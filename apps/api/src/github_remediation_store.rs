@@ -14,6 +14,7 @@ use crate::{
 };
 
 const PAGE_SIZE: usize = 30;
+const HISTORY_LIMIT: i32 = 30;
 
 #[derive(Debug)]
 pub(crate) enum Error {
@@ -83,8 +84,11 @@ pub(crate) struct Task {
     pub(crate) owner_member_id: Option<String>,
     #[sqlx(json(nullable))]
     pub(crate) proof: Option<VerifiedProof>,
+    /// Latest 30 task history entries, newest first. The full history is retained.
     #[sqlx(json)]
     pub(crate) history: Vec<HistoryEntry>,
+    /// Whether this task has additional retained history beyond the entries shown.
+    pub(crate) history_truncated: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -103,26 +107,28 @@ const TASK_SELECT: &str = "SELECT task.id::text AS id, task.failure_run_id::text
                 'observedAt', proof.recorded_at, 'verifiedAt', task.verified_at,
                 'verifiedBy', task.verified_by
             ) END AS proof,
-            COALESCE((
-                SELECT jsonb_agg(jsonb_build_object(
-                    'kind', entry.kind, 'taskId', entry.task_id::text,
-                    'actorMemberId', entry.actor_member_id, 'ownerMemberId', entry.owner_member_id,
-                    'proofRunId', entry.proof_run_id::text, 'proofCheckId', entry.proof_check_id,
-                    'recordedAt', entry.recorded_at
-                ) ORDER BY entry.id DESC)
-                FROM (
-                    SELECT id, kind, task_id, actor_member_id, owner_member_id, proof_run_id,
-                           proof_check_id, recorded_at
-                    FROM github_remediation_history
-                    WHERE (workspace_id, task_id) = (task.workspace_id, task.id)
-                    ORDER BY id DESC LIMIT 30
-                ) entry
-            ), '[]'::jsonb) AS history
+            history.entries AS history, history.truncated AS history_truncated
      FROM github_remediations task
      JOIN github_scheduled_check_runs failure
        ON (failure.workspace_id, failure.id) = (task.workspace_id, task.failure_run_id)
      LEFT JOIN github_scheduled_check_runs proof
        ON (proof.workspace_id, proof.id) = (task.workspace_id, task.proof_run_id)
+     CROSS JOIN LATERAL (
+         SELECT COALESCE(jsonb_agg(jsonb_build_object(
+                    'kind', entry.kind, 'taskId', entry.task_id::text,
+                    'actorMemberId', entry.actor_member_id, 'ownerMemberId', entry.owner_member_id,
+                    'proofRunId', entry.proof_run_id::text, 'proofCheckId', entry.proof_check_id,
+                    'recordedAt', entry.recorded_at
+                ) ORDER BY entry.id DESC) - $2::integer, '[]'::jsonb) AS entries,
+                count(*) > $2 AS truncated
+         FROM (
+             SELECT id, kind, task_id, actor_member_id, owner_member_id, proof_run_id,
+                    proof_check_id, recorded_at
+             FROM github_remediation_history
+             WHERE (workspace_id, task_id) = (task.workspace_id, task.id)
+             ORDER BY id DESC LIMIT ($2 + 1)
+         ) entry
+     ) history
      WHERE task.workspace_id = $1";
 
 pub(crate) async fn read(
@@ -131,9 +137,10 @@ pub(crate) async fn read(
     before: Option<i64>,
 ) -> Result<Page, Error> {
     let mut tasks = sqlx::query_as::<_, Task>(&format!(
-        "{TASK_SELECT} AND ($2::bigint IS NULL OR task.id < $2) ORDER BY task.id DESC LIMIT $3"
+        "{TASK_SELECT} AND ($3::bigint IS NULL OR task.id < $3) ORDER BY task.id DESC LIMIT $4"
     ))
     .bind(workspace)
+    .bind(HISTORY_LIMIT)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut **tx)
@@ -178,7 +185,7 @@ pub(crate) async fn assign(
     let prior = sqlx::query_as::<_, (i64, bool)>(
         "SELECT entry.task_id, (task.failure_run_id, task.failure_check_id, entry.owner_member_id) =
                               ($4, $5, $6) AS matches
-         FROM github_remediation_history entry
+         FROM github_remediation_assignment_receipts entry
          JOIN github_remediations task
            ON (task.workspace_id, task.id) = (entry.workspace_id, entry.task_id)
          WHERE entry.workspace_id = $1 AND entry.actor_member_id = $2 AND entry.request_id = $3",
@@ -251,6 +258,17 @@ pub(crate) async fn assign(
     .await?;
     let id = match id {
         Some(id) => {
+            sqlx::query(
+                "INSERT INTO github_remediation_history
+                     (workspace_id, task_id, kind, actor_member_id, owner_member_id)
+                 VALUES ($1, $2, 'assigned', $3, $4)",
+            )
+            .bind(workspace)
+            .bind(id)
+            .bind(actor)
+            .bind(&input.owner_member_id)
+            .execute(&mut **tx)
+            .await?;
             access::event(
                 tx,
                 workspace,
@@ -275,9 +293,9 @@ pub(crate) async fn assign(
         .ok_or(Error::Conflict)?,
     };
     sqlx::query(
-        "INSERT INTO github_remediation_history
-             (workspace_id, task_id, kind, actor_member_id, owner_member_id, request_id)
-         VALUES ($1, $2, 'assigned', $3, $4, $5)",
+        "INSERT INTO github_remediation_assignment_receipts
+             (workspace_id, task_id, actor_member_id, owner_member_id, request_id)
+         VALUES ($1, $2, $3, $4, $5)",
     )
     .bind(workspace)
     .bind(id)
@@ -290,8 +308,9 @@ pub(crate) async fn assign(
 }
 
 async fn task(tx: &mut Transaction<'_, Postgres>, workspace: &str, id: i64) -> Result<Task, Error> {
-    sqlx::query_as(&format!("{TASK_SELECT} AND task.id = $2"))
+    sqlx::query_as(&format!("{TASK_SELECT} AND task.id = $3"))
         .bind(workspace)
+        .bind(HISTORY_LIMIT)
         .bind(id)
         .fetch_optional(&mut **tx)
         .await?
