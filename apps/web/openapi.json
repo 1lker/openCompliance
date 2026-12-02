@@ -788,7 +788,7 @@
         "tags": [
           "github_remediation"
         ],
-        "operationId": "history",
+        "operationId": "remediationHistory",
         "parameters": [
           {
             "name": "before",
@@ -867,7 +867,7 @@
         "tags": [
           "github_remediation"
         ],
-        "operationId": "assign",
+        "operationId": "assignRemediation",
         "requestBody": {
           "content": {
             "application/json": {
@@ -957,7 +957,7 @@
         "tags": [
           "github_remediation"
         ],
-        "operationId": "verify",
+        "operationId": "verifyRemediation",
         "parameters": [
           {
             "name": "id",
@@ -1021,7 +1021,7 @@
             }
           },
           "404": {
-            "description": "Task or proof is unavailable in this workspace",
+            "description": "Task is unavailable in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -1031,7 +1031,7 @@
             }
           },
           "409": {
-            "description": "Proof does not verify the original failure",
+            "description": "Proof is unavailable, ineligible, or conflicts with an existing verification",
             "content": {
               "application/json": {
                 "schema": {
@@ -1234,6 +1234,7 @@
         "required": [
           "workspaceId",
           "memberId",
+          "requestId",
           "failureRunId",
           "failureCheckId",
           "ownerMemberId"
@@ -1249,6 +1250,9 @@
             "type": "string"
           },
           "ownerMemberId": {
+            "type": "string"
+          },
+          "requestId": {
             "type": "string"
           },
           "workspaceId": {
@@ -1432,6 +1436,55 @@
             "$ref": "#/components/schemas/Health"
           }
         }
+      },
+      "HistoryEntry": {
+        "type": "object",
+        "required": [
+          "kind",
+          "taskId",
+          "actorMemberId",
+          "recordedAt"
+        ],
+        "properties": {
+          "actorMemberId": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/HistoryKind"
+          },
+          "ownerMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proofCheckId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proofRunId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "taskId": {
+            "type": "string"
+          }
+        }
+      },
+      "HistoryKind": {
+        "type": "string",
+        "enum": [
+          "assigned",
+          "verified"
+        ]
       },
       "Member": {
         "type": "object",
@@ -1709,7 +1762,8 @@
           "failureCheckId",
           "observedAt",
           "openedAt",
-          "assignedAt"
+          "assignedAt",
+          "history"
         ],
         "properties": {
           "assignedAt": {
@@ -1721,6 +1775,12 @@
           },
           "failureRunId": {
             "type": "string"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryEntry"
+            }
           },
           "id": {
             "type": "string"

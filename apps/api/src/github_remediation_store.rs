@@ -31,6 +31,7 @@ impl From<sqlx::Error> for Error {
 }
 
 pub(crate) struct Assignment {
+    pub(crate) request_id: String,
     pub(crate) failure_run_id: i64,
     pub(crate) failure_check_id: String,
     pub(crate) owner_member_id: String,
@@ -51,6 +52,25 @@ pub(crate) struct VerifiedProof {
     pub(crate) verified_by: String,
 }
 
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum HistoryKind {
+    Assigned,
+    Verified,
+}
+
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct HistoryEntry {
+    pub(crate) kind: HistoryKind,
+    pub(crate) task_id: String,
+    pub(crate) actor_member_id: String,
+    pub(crate) owner_member_id: Option<String>,
+    pub(crate) proof_run_id: Option<String>,
+    pub(crate) proof_check_id: Option<String>,
+    pub(crate) recorded_at: DateTime<Utc>,
+}
+
 #[derive(Debug, FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Task {
@@ -63,6 +83,8 @@ pub(crate) struct Task {
     pub(crate) owner_member_id: Option<String>,
     #[sqlx(json(nullable))]
     pub(crate) proof: Option<VerifiedProof>,
+    #[sqlx(json)]
+    pub(crate) history: Vec<HistoryEntry>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -80,7 +102,22 @@ const TASK_SELECT: &str = "SELECT task.id::text AS id, task.failure_run_id::text
                 'runId', proof.id::text, 'checkId', task.proof_check_id,
                 'observedAt', proof.recorded_at, 'verifiedAt', task.verified_at,
                 'verifiedBy', task.verified_by
-            ) END AS proof
+            ) END AS proof,
+            COALESCE((
+                SELECT jsonb_agg(jsonb_build_object(
+                    'kind', entry.kind, 'taskId', entry.task_id::text,
+                    'actorMemberId', entry.actor_member_id, 'ownerMemberId', entry.owner_member_id,
+                    'proofRunId', entry.proof_run_id::text, 'proofCheckId', entry.proof_check_id,
+                    'recordedAt', entry.recorded_at
+                ) ORDER BY entry.id DESC)
+                FROM (
+                    SELECT id, kind, task_id, actor_member_id, owner_member_id, proof_run_id,
+                           proof_check_id, recorded_at
+                    FROM github_remediation_history
+                    WHERE (workspace_id, task_id) = (task.workspace_id, task.id)
+                    ORDER BY id DESC LIMIT 30
+                ) entry
+            ), '[]'::jsonb) AS history
      FROM github_remediations task
      JOIN github_scheduled_check_runs failure
        ON (failure.workspace_id, failure.id) = (task.workspace_id, task.failure_run_id)
@@ -127,6 +164,41 @@ pub(crate) async fn assign(
     actor: &str,
     input: Assignment,
 ) -> Result<Task, Error> {
+    // Serialize reuse of a request ID before checking its original payload.
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtextextended(
+             jsonb_build_array('github-remediation-assignment'::text, $1::text, $2::text, $3::text)::text, 0
+         ))",
+    )
+    .bind(workspace)
+    .bind(actor)
+    .bind(&input.request_id)
+    .execute(&mut **tx)
+    .await?;
+    let prior = sqlx::query_as::<_, (i64, bool)>(
+        "SELECT entry.task_id, (task.failure_run_id, task.failure_check_id, entry.owner_member_id) =
+                              ($4, $5, $6) AS matches
+         FROM github_remediation_history entry
+         JOIN github_remediations task
+           ON (task.workspace_id, task.id) = (entry.workspace_id, entry.task_id)
+         WHERE entry.workspace_id = $1 AND entry.actor_member_id = $2 AND entry.request_id = $3",
+    )
+    .bind(workspace)
+    .bind(actor)
+    .bind(&input.request_id)
+    .bind(input.failure_run_id)
+    .bind(&input.failure_check_id)
+    .bind(&input.owner_member_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    if let Some((id, matches)) = prior {
+        return if matches {
+            task(tx, workspace, id).await
+        } else {
+            Err(Error::Conflict)
+        };
+    }
+
     let failure = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS (
              SELECT 1 FROM github_scheduled_check_run_checks link
@@ -202,6 +274,18 @@ pub(crate) async fn assign(
         .await?
         .ok_or(Error::Conflict)?,
     };
+    sqlx::query(
+        "INSERT INTO github_remediation_history
+             (workspace_id, task_id, kind, actor_member_id, owner_member_id, request_id)
+         VALUES ($1, $2, 'assigned', $3, $4, $5)",
+    )
+    .bind(workspace)
+    .bind(id)
+    .bind(actor)
+    .bind(&input.owner_member_id)
+    .bind(&input.request_id)
+    .execute(&mut **tx)
+    .await?;
     task(tx, workspace, id).await
 }
 
@@ -217,6 +301,7 @@ async fn task(tx: &mut Transaction<'_, Postgres>, workspace: &str, id: i64) -> R
 #[derive(FromRow)]
 struct RunCapture {
     repository_id: String,
+    repository: String,
     window_from: DateTime<Utc>,
     due_at: DateTime<Utc>,
     #[sqlx(flatten)]
@@ -261,6 +346,13 @@ impl RunCapture {
             .read(evidence_store)
             .await
             .map_err(|_| evidence_unavailable())?;
+        if document
+            .get("repository")
+            .and_then(serde_json::Value::as_str)
+            != Some(self.repository.as_str())
+        {
+            return Err(evidence_unavailable());
+        }
         let (record_id, document) =
             github_store::capture_identity(document).map_err(|_| evidence_unavailable())?;
         if record_id != check_id {
@@ -315,7 +407,8 @@ pub(crate) async fn verify(
 
     // Confirm the scoped run and check links before reading stored evidence.
     let captures = sqlx::query_as::<_, RunCapture>(
-        "SELECT run.repository_id::text, run.window_from, run.due_at, capture.record, capture.artifact_digest
+        "SELECT run.repository_id::text, receipt.repository, run.window_from, run.due_at,
+                capture.record, capture.artifact_digest
          FROM github_remediations task
          JOIN github_scheduled_check_runs failure
            ON (failure.workspace_id, failure.id) = (task.workspace_id, task.failure_run_id)
@@ -327,14 +420,14 @@ pub(crate) async fn verify(
          JOIN github_scheduled_check_run_checks proof_link
            ON (proof_link.workspace_id, proof_link.run_id, proof_link.check_id) =
               (proof.workspace_id, proof.id, $4)
-         JOIN checks proof_check
-           ON (proof_check.workspace_id, proof_check.id) = (proof_link.workspace_id, proof_link.check_id)
-          AND proof_check.status = 'passed'
          JOIN github_scheduled_check_runs run
            ON run.workspace_id = task.workspace_id AND run.id IN (failure.id, proof.id)
+         JOIN checks receipt
+           ON receipt.workspace_id = run.workspace_id
+          AND receipt.id = CASE WHEN run.id = failure.id THEN task.failure_check_id ELSE proof_link.check_id END
+          AND receipt.status = CASE WHEN run.id = failure.id THEN 'failed'::check_status ELSE 'passed'::check_status END
          LEFT JOIN github_change_captures capture
-           ON capture.workspace_id = run.workspace_id
-          AND capture.check_id = CASE WHEN run.id = failure.id THEN task.failure_check_id ELSE $4 END
+           ON (capture.workspace_id, capture.check_id) = (receipt.workspace_id, receipt.id)
          WHERE task.workspace_id = $1 AND task.id = $2 AND failure.rule_version = $5
            AND task.failure_check_id <> $4
          ORDER BY run.due_at",
@@ -367,6 +460,19 @@ pub(crate) async fn verify(
     .bind(input.run_id)
     .bind(&input.check_id)
     .bind(actor)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO github_remediation_history
+             (workspace_id, task_id, kind, actor_member_id, owner_member_id, proof_run_id, proof_check_id)
+         VALUES ($1, $2, 'verified', $3, $4, $5, $6)",
+    )
+    .bind(workspace)
+    .bind(id)
+    .bind(actor)
+    .bind(&current.owner_member_id)
+    .bind(input.run_id)
+    .bind(&input.check_id)
     .execute(&mut **tx)
     .await?;
     access::event(

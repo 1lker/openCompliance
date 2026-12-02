@@ -38,6 +38,7 @@ pub(crate) struct RemediationResponse {
 pub(crate) struct AssignRequest {
     workspace_id: String,
     member_id: String,
+    request_id: String,
     failure_run_id: String,
     failure_check_id: String,
     owner_member_id: String,
@@ -55,6 +56,7 @@ pub(crate) struct VerifyRequest {
 #[utoipa::path(
     get,
     path = "/api/remediations/github",
+    operation_id = "remediationHistory",
     params(("before" = Option<String>, Query, description = "Return tasks before this workspace task ID")),
     responses(
         (status = 200, description = "Workspace remediation tasks and eligible owners", body = RemediationResponse),
@@ -91,6 +93,7 @@ pub(crate) async fn history(
 #[utoipa::path(
     post,
     path = "/api/remediations/github",
+    operation_id = "assignRemediation",
     request_body = AssignRequest,
     responses(
         (status = 200, description = "Assigned open remediation task", body = Task),
@@ -109,7 +112,10 @@ pub(crate) async fn assign(
 ) -> Result<Json<Task>, ApiFailure> {
     let Json(input) = input.map_err(|_| invalid_request())?;
     let failure_run_id = parse_id(&input.failure_run_id)?;
-    if !valid_check_id(&input.failure_check_id) || !crate::valid_id(&input.owner_member_id) {
+    if !crate::valid_id(&input.request_id)
+        || !valid_check_id(&input.failure_check_id)
+        || !crate::valid_id(&input.owner_member_id)
+    {
         return Err(invalid_request());
     }
     let (mut tx, member) =
@@ -119,6 +125,7 @@ pub(crate) async fn assign(
         &member.workspace_id,
         &member.member_id,
         Assignment {
+            request_id: input.request_id,
             failure_run_id,
             failure_check_id: input.failure_check_id,
             owner_member_id: input.owner_member_id,
@@ -133,6 +140,7 @@ pub(crate) async fn assign(
 #[utoipa::path(
     post,
     path = "/api/remediations/github/{id}/verify",
+    operation_id = "verifyRemediation",
     params(("id" = String, Path, description = "Decimal workspace remediation task ID")),
     request_body = VerifyRequest,
     responses(
@@ -140,8 +148,8 @@ pub(crate) async fn assign(
         (status = 400, description = "Invalid verification request", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Scope, role, member, or origin was refused", body = ApiError),
-        (status = 404, description = "Task or proof is unavailable in this workspace", body = ApiError),
-        (status = 409, description = "Proof does not verify the original failure", body = ApiError),
+        (status = 404, description = "Task is unavailable in this workspace", body = ApiError),
+        (status = 409, description = "Proof is unavailable, ineligible, or conflicts with an existing verification", body = ApiError),
         (status = 500, description = "Remediation could not be verified", body = ApiError)
     )
 )]

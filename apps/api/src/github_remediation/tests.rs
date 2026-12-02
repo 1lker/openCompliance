@@ -1,4 +1,4 @@
-use std::{num::NonZeroU64, path::Path};
+use std::{fs, num::NonZeroU64, os::unix::fs::PermissionsExt, path::Path};
 
 use axum::{
     Router,
@@ -6,12 +6,13 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use serde_json::{Value, json};
-use sqlx::{PgPool, Postgres, Transaction};
+use sqlx::{PgPool, Postgres, Transaction, types::Json};
 use tower::ServiceExt;
 
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
+    evidence_store::EvidenceStore,
     github_approval::{Outcome, RULE_VERSION},
     github_schedule_store::{self as schedules, Scope},
     github_store,
@@ -45,9 +46,33 @@ async fn call(app: &Router, path: &str, cookie: &str, body: Option<Value>) -> (S
     (status, serde_json::from_slice(&bytes).unwrap())
 }
 
+async fn sign_in(app: &Router, code: &str) -> String {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post("/api/session")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({"code": code}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    response.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
 async fn fixture_check(
     tx: &mut Transaction<'_, Postgres>,
+    store: &EvidenceStore,
     workspace: &str,
+    repository_name: &str,
     number: u64,
     decision: Option<&str>,
     merged_at: &str,
@@ -67,11 +92,11 @@ async fn fixture_check(
     .unwrap();
     let capture = github_store::store_capture(
         tx,
-        None,
+        Some(store),
         workspace,
         &Repository {
             owner: "example",
-            name: "remediation",
+            name: repository_name,
         },
         NonZeroU64::new(number).unwrap(),
         Capture {
@@ -141,13 +166,13 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
     .unwrap();
     sqlx::migrate!().run(&pool).await.unwrap();
     let workspace = access::random_token().unwrap();
-    let code = access::issue_code(&pool, &workspace, "operator", Role::Operator, None)
+    let alice_code = access::issue_code(&pool, &workspace, "alice", Role::Operator, None)
+        .await
+        .unwrap();
+    let bob_code = access::issue_code(&pool, &workspace, "bob", Role::Operator, None)
         .await
         .unwrap();
     let mut tx = pool.begin().await.unwrap();
-    access::grant(&mut tx, &workspace, "owner", Role::Operator, None)
-        .await
-        .unwrap();
     schedules::configure(
         &mut tx,
         &workspace,
@@ -160,10 +185,24 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
     )
     .await
     .unwrap();
-    let failure = fixture_check(&mut tx, &workspace, 71, None, "2026-01-01T12:00:00Z").await;
+    let evidence_directory = tempfile::tempdir().unwrap();
+    fs::set_permissions(evidence_directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let evidence_store = EvidenceStore::open(evidence_directory.path().to_owned()).unwrap();
+    let failure = fixture_check(
+        &mut tx,
+        &evidence_store,
+        &workspace,
+        "remediation",
+        71,
+        None,
+        "2026-01-01T12:00:00Z",
+    )
+    .await;
     let proof = fixture_check(
         &mut tx,
+        &evidence_store,
         &workspace,
+        "remediation-renamed",
         72,
         Some("2026-01-02T11:00:00Z"),
         "2026-01-02T12:00:00Z",
@@ -182,60 +221,91 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
         &proof,
     )
     .await;
+    let artifacts: Vec<(String, String)> = sqlx::query_as(
+        "SELECT check_id, artifact_digest FROM github_change_captures
+         WHERE workspace_id = $1 AND record IS NULL",
+    )
+    .bind(&workspace)
+    .fetch_all(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(artifacts.len(), 2);
+    let artifact = |check: &str| {
+        let (_, digest) = artifacts.iter().find(|(id, _)| id == check).unwrap();
+        evidence_directory.path().join("objects").join(digest)
+    };
+    let failure_artifact = artifact(&failure);
+    let proof_artifact = artifact(&proof);
     tx.commit().await.unwrap();
 
     let app = crate::app(
         AppState {
             pool: pool.clone(),
-            evidence_store: None,
+            evidence_store: Some(evidence_store),
             access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
             oidc: None,
             github: None,
         },
         Path::new("unused"),
     );
-    let sign_in = app
-        .clone()
-        .oneshot(
-            Request::post("/api/session")
-                .header(header::ORIGIN, ORIGIN)
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(json!({"code": code}).to_string()))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(sign_in.status(), StatusCode::NO_CONTENT);
-    let cookie = sign_in.headers()[header::SET_COOKIE]
-        .to_str()
-        .unwrap()
-        .split(';')
-        .next()
-        .unwrap();
+    let cookie = &sign_in(&app, &alice_code).await;
+    let bob_cookie = &sign_in(&app, &bob_code).await;
 
     let (status, page) = call(&app, HISTORY, cookie, None).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(page["owners"], json!(["operator", "owner"]));
+    assert_eq!(page["owners"], json!(["alice", "bob"]));
     assert_eq!(page["tasks"], json!([]));
-    let assign = json!({
-        "workspaceId": workspace, "memberId": "operator", "failureRunId": "1",
-        "failureCheckId": failure, "ownerMemberId": "owner",
-    });
-    let (status, task) = call(&app, HISTORY, cookie, Some(assign.clone())).await;
+    let assign = |actor: &str, owner: &str| {
+        json!({
+            "workspaceId": workspace, "memberId": actor, "requestId": "same-client-request",
+            "failureRunId": "1", "failureCheckId": failure, "ownerMemberId": owner,
+        })
+    };
+    let (first, repeated) = tokio::join!(
+        call(&app, HISTORY, cookie, Some(assign("alice", "alice"))),
+        call(&app, HISTORY, cookie, Some(assign("alice", "alice"))),
+    );
+    assert_eq!(first, repeated);
+    let (status, task) = first;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(task["ownerMemberId"], "owner");
+    assert_eq!(task["ownerMemberId"], "alice");
     assert_eq!(task["failureCheckId"], failure);
     assert_eq!(task["observedAt"], "2026-01-02T00:01:00Z");
     assert!(task["proof"].is_null());
+    assert_eq!(task["history"].as_array().unwrap().len(), 1);
+
+    let (status, reassigned) = call(&app, HISTORY, bob_cookie, Some(assign("bob", "bob"))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(reassigned["id"], task["id"]);
+    assert_eq!(reassigned["ownerMemberId"], "bob");
+    assert_eq!(reassigned["history"].as_array().unwrap().len(), 2);
+    for (entry, member) in reassigned["history"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(["bob", "alice"])
+    {
+        assert_eq!(entry["kind"], "assigned");
+        assert_eq!(entry["taskId"], task["id"]);
+        assert_eq!(entry["actorMemberId"], member);
+        assert_eq!(entry["ownerMemberId"], member);
+    }
     assert_eq!(
-        call(&app, HISTORY, cookie, Some(assign)).await,
-        (StatusCode::OK, task.clone())
+        call(&app, HISTORY, cookie, Some(assign("alice", "alice"))).await,
+        (StatusCode::OK, reassigned.clone())
+    );
+    assert_eq!(
+        call(&app, HISTORY, cookie, Some(assign("alice", "bob"))).await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "remediation_conflict"})
+        )
     );
 
     let verify_path = format!("{HISTORY}/{}/verify", task["id"].as_str().unwrap());
     let confirm = |run: &str, check: &str| {
         json!({
-            "workspaceId": workspace, "memberId": "operator", "proofRunId": run, "proofCheckId": check,
+            "workspaceId": workspace, "memberId": "alice", "proofRunId": run, "proofCheckId": check,
         })
     };
     assert_eq!(
@@ -244,21 +314,124 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
             .0,
         StatusCode::CONFLICT
     );
-    let (status, verified) = call(&app, &verify_path, cookie, Some(confirm("2", &proof))).await;
+    let missing = evidence_directory.path().join("parked-failure");
+    fs::rename(&failure_artifact, &missing).unwrap();
+    let unavailable = (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        json!({"error": "access_unavailable"}),
+    );
+    assert_eq!(
+        call(&app, &verify_path, cookie, Some(confirm("2", &proof))).await,
+        unavailable
+    );
+    fs::rename(&missing, &failure_artifact).unwrap();
+
+    let original = fs::read(&proof_artifact).unwrap();
+    let mut corrupt = original.clone();
+    corrupt.push(b'\n');
+    fs::write(&proof_artifact, corrupt).unwrap();
+    assert_eq!(
+        call(&app, &verify_path, cookie, Some(confirm("2", &proof))).await,
+        unavailable
+    );
+    fs::write(&proof_artifact, original).unwrap();
+
+    for (check, artifact) in [(&failure, &failure_artifact), (&proof, &proof_artifact)] {
+        let mut record: Value = serde_json::from_slice(&fs::read(artifact).unwrap()).unwrap();
+        record["repository"] = json!("example/unrelated");
+        assert_eq!(
+            github_store::capture_identity(record.clone()).unwrap().0,
+            *check
+        );
+        sqlx::query(
+            "UPDATE github_change_captures SET record = $3, artifact_digest = NULL
+             WHERE workspace_id = $1 AND check_id = $2",
+        )
+        .bind(&workspace)
+        .bind(check)
+        .bind(Json(record))
+        .execute(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            call(&app, &verify_path, cookie, Some(confirm("2", &proof))).await,
+            unavailable
+        );
+        sqlx::query(
+            "UPDATE github_change_captures SET record = NULL, artifact_digest = $3
+             WHERE workspace_id = $1 AND check_id = $2",
+        )
+        .bind(&workspace)
+        .bind(check)
+        .bind(artifact.file_name().unwrap().to_str().unwrap())
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let (status, page) = call(&app, HISTORY, cookie, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["tasks"][0], reassigned);
+
+    let (first, repeated) = tokio::join!(
+        call(&app, &verify_path, cookie, Some(confirm("2", &proof))),
+        call(&app, &verify_path, cookie, Some(confirm("2", &proof))),
+    );
+    assert_eq!(first, repeated);
+    let (status, verified) = first;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(verified["failureCheckId"], failure);
     assert_eq!(verified["observedAt"], task["observedAt"]);
     assert_eq!(verified["proof"]["checkId"], proof);
     assert_eq!(verified["proof"]["observedAt"], "2026-01-03T00:01:00Z");
+    let history = verified["history"].as_array().unwrap();
+    assert_eq!(history.len(), 3);
+    assert_eq!(&history[1..], reassigned["history"].as_array().unwrap());
+    assert_eq!(history[0]["kind"], "verified");
+    assert_eq!(history[0]["taskId"], task["id"]);
+    assert_eq!(history[0]["actorMemberId"], "alice");
+    assert_eq!(history[0]["ownerMemberId"], "bob");
+    assert_eq!(history[0]["proofRunId"], "2");
+    assert_eq!(history[0]["proofCheckId"], proof);
     assert_eq!(
         call(&app, &verify_path, cookie, Some(confirm("2", &proof))).await,
         (StatusCode::OK, verified.clone())
     );
 
-    access::revoke(&pool, &workspace, "owner").await.unwrap();
+    let events: Vec<(String, String, Option<String>)> = sqlx::query_as(
+        "SELECT kind, member_id, check_id FROM access_events
+         WHERE workspace_id = $1 AND kind IN ('github_remediation_assigned', 'github_remediation_verified')
+         ORDER BY id",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        events,
+        [
+            (
+                "github_remediation_assigned".into(),
+                "alice".into(),
+                Some(failure.clone())
+            ),
+            (
+                "github_remediation_assigned".into(),
+                "bob".into(),
+                Some(failure.clone())
+            ),
+            (
+                "github_remediation_verified".into(),
+                "alice".into(),
+                Some(proof)
+            )
+        ]
+    );
+
+    access::revoke(&pool, &workspace, "bob").await.unwrap();
     let (_, page) = call(&app, HISTORY, cookie, None).await;
     assert_eq!(page["tasks"].as_array().unwrap().len(), 1);
     assert!(page["tasks"][0]["ownerMemberId"].is_null());
     assert_eq!(page["tasks"][0]["proof"], verified["proof"]);
     assert_eq!(page["tasks"][0]["failureCheckId"], failure);
+    assert_eq!(page["tasks"][0]["history"], verified["history"]);
 }
