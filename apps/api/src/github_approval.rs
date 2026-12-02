@@ -169,14 +169,12 @@ fn evaluate_history(snapshot: &ApprovalSnapshot) -> Option<Outcome> {
         }
 
         let (approval, other_decision) = match decision {
-            ReviewDecision::Approved => {
-                let commit_sha = review.commit_sha.as_ref();
-                if submitted < merge && commit_sha.is_none() {
-                    return None;
-                }
-                let matches_head = commit_sha == Some(head_sha);
-                (matches_head, !matches_head)
-            }
+            ReviewDecision::Approved => match review.commit_sha.as_ref() {
+                Some(commit_sha) => (commit_sha == head_sha, commit_sha != head_sha),
+                None if submitted < merge => return None,
+                // At the merge timestamp, both order and applicability are unknown.
+                None => (true, true),
+            },
             ReviewDecision::ChangesRequested => (false, true),
             _ => continue,
         };
@@ -398,6 +396,26 @@ mod tests {
         assert_eq!(
             evaluate(&snapshot(vec![review(3, 2, 10), outdated])).outcome,
             Outcome::InsufficientEvidence
+        );
+    }
+
+    #[test]
+    fn an_approval_tied_with_merge_and_missing_the_sha_is_inconclusive() {
+        let tied = || Review {
+            commit_sha: None,
+            ..review(4, 2, 20)
+        };
+        assert_eq!(
+            evaluate(&snapshot(vec![tied()])).outcome,
+            Outcome::InsufficientEvidence
+        );
+        assert_eq!(
+            evaluate(&snapshot(vec![review(3, 2, 10), tied()])).outcome,
+            Outcome::InsufficientEvidence
+        );
+        assert_eq!(
+            evaluate(&snapshot(vec![review(3, 6, 10), tied()])).outcome,
+            Outcome::Passed
         );
     }
 
