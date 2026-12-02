@@ -1,0 +1,419 @@
+import { execFileSync } from "node:child_process";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { Check, WorkspaceAccess } from "../src/api";
+
+const project = process.env.OPEN_COMPLIANCE_AUDIT_TEST_PROJECT;
+const repoRoot = new URL("../../../", import.meta.url);
+
+const sampleCheck: Check = {
+  id: "check-in-window-1",
+  title: "Alpha in-window passed check",
+  description: "Synthetic check inside observation period.",
+  repository: "sample/alpha-core",
+  checkedAt: "2026-01-12T10:00:00Z",
+  status: "passed",
+  rule: "Independent review required before merge.",
+  observations: [],
+};
+
+const roadmapPayload = {
+  milestones: [
+    {
+      id: "m1",
+      title: "Audit workspace",
+      description: "Scoped workspace roles and handoffs.",
+      items: [{ id: "i1", title: "Role views", description: "Separate reviewer and tester scopes.", status: "done" }],
+    },
+  ],
+};
+
+function compose(service: string, command: string[]): string {
+  if (!project || !/^[a-zA-Z0-9_-]+$/.test(project)) {
+    throw new Error("An isolated Compose project is required");
+  }
+  return execFileSync("docker", ["compose", "-p", project, "exec", "-T", service, ...command], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  }).trim();
+}
+
+function issueCode(workspace: string, member: string, role: "operator" | "reviewer" | "tester"): string {
+  const issued = compose("app", ["open-compliance-api", "issue-access", workspace, member, role]);
+  if (!/^[0-9a-f]{64}$/.test(issued)) throw new Error("Expected one 64-hex access code");
+  return issued;
+}
+
+async function expectNoHorizontalOverflow(page: Page) {
+  const dimensions = await page.evaluate(() => ({
+    content: document.documentElement.scrollWidth,
+    viewport: document.documentElement.clientWidth,
+  }));
+  expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport);
+}
+
+async function expectZeroAxeViolations(page: Page) {
+  const accessibility = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(accessibility.violations.map(({ id, nodes }) => ({ id, count: nodes.length }))).toEqual([]);
+}
+
+async function openNavigation(page: Page): Promise<Locator> {
+  const compact = (page.viewportSize()?.width ?? 1440) < 1024;
+  if (!compact) {
+    const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+    await expect(sidebar).toBeVisible();
+    return sidebar;
+  }
+  const toggle = page.getByRole("button", { name: "Open navigation", exact: true });
+  await expect(toggle).toBeVisible();
+  await toggle.click();
+  const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
+  await expect(drawer).toBeVisible();
+  return drawer;
+}
+
+async function closeCompactNavigation(page: Page) {
+  const compact = (page.viewportSize()?.width ?? 1440) < 1024;
+  if (!compact) return;
+  const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
+  if (await drawer.isVisible()) {
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+  }
+}
+
+async function expectRoleBadgeAndLinks(
+  page: Page,
+  workspaceId: string,
+  roleLabel: "Operator" | "Reviewer" | "Tester",
+  expectedLinks: string[],
+  forbiddenLinks: string[],
+) {
+  const nav = await openNavigation(page);
+  await expect(nav.getByText(workspaceId, { exact: true })).toBeVisible();
+  await expect(nav.getByText(roleLabel, { exact: true })).toBeVisible();
+  for (const label of expectedLinks) {
+    await expect(nav.getByRole("link", { name: label, exact: true })).toBeVisible();
+  }
+  for (const label of forbiddenLinks) {
+    await expect(nav.getByRole("link", { name: label, exact: true })).toHaveCount(0);
+  }
+  await closeCompactNavigation(page);
+}
+
+test.describe("Mocked shell & role-scoped navigation", () => {
+  test.skip(Boolean(project), "Run without Compose project for mocked shell verification.");
+
+  test("public TopNav shows only Overview, Evidence, and Roadmap while protected sign-in supports engagements and findings", async ({ page }) => {
+    await page.route("**/api/checks", (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
+    await page.route("**/api/session", (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+    await page.route("**/roadmap.json", (route) => route.fulfill({ json: roadmapPayload }));
+    await page.route("**/roadmap-live/progress.json", (route) => route.fulfill({ status: 404 }));
+
+    await page.goto("/?view=roadmap");
+    await expect(page.getByRole("heading", { name: "Roadmap", exact: true, level: 1 })).toBeVisible();
+    const topNav = page.getByRole("navigation").first();
+    for (const label of ["Overview", "Evidence", "Roadmap"]) {
+      await expect(topNav.getByRole("link", { name: label, exact: true })).toBeVisible();
+    }
+    await expect(topNav.getByRole("link", { name: "Audit engagements", exact: true })).toHaveCount(0);
+    await expect(topNav.getByRole("link", { name: "External findings", exact: true })).toHaveCount(0);
+    await expectZeroAxeViolations(page);
+    await expectNoHorizontalOverflow(page);
+
+    await page.goto("/?view=engagements");
+    await expect(page.getByRole("heading", { name: "Sign in to view audit engagements", exact: true })).toBeVisible();
+    await expectZeroAxeViolations(page);
+    await expectNoHorizontalOverflow(page);
+
+    await page.goto("/?view=findings");
+    await expect(page.getByRole("heading", { name: "Sign in to view external findings", exact: true })).toBeVisible();
+    await expectZeroAxeViolations(page);
+    await expectNoHorizontalOverflow(page);
+  });
+
+  test("scopes SideNav links and badges for operator, reviewer, and tester across Light and Dark modes", async ({ page }) => {
+    let activeAccess: WorkspaceAccess = { workspaceId: "alpha", memberId: "alpha-operator", role: "operator" };
+
+    await page.route("**/api/checks", (route) =>
+      route.fulfill({ json: { access: activeAccess, checks: activeAccess.role === "tester" ? [] : [sampleCheck] } }));
+    await page.route("**/api/session", (route) => route.fulfill({ json: activeAccess }));
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+    await page.route("**/api/connectors/github/schedule", (route) => route.fulfill({ status: 404 }));
+    await page.route("**/roadmap.json", (route) => route.fulfill({ json: roadmapPayload }));
+    await page.route("**/roadmap-live/progress.json", (route) => route.fulfill({ status: 404 }));
+
+    // Operator scope
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Overview", exact: true, level: 1 })).toBeVisible();
+    await expectRoleBadgeAndLinks(
+      page,
+      "alpha",
+      "Operator",
+      ["Overview", "Evidence", "Audit engagements", "External findings", "Roadmap", "GitHub connection"],
+      [],
+    );
+    await expectZeroAxeViolations(page);
+    await expectNoHorizontalOverflow(page);
+
+    // Switch to Dark mode + Blue accent and verify contrast & persistence across navigation
+    const navForTheme = await openNavigation(page);
+    await navForTheme.getByRole("button", { name: /Appearance/ }).click();
+    await page.getByRole("menuitemradio", { name: "Dark" }).click();
+    await navForTheme.getByRole("button", { name: /Appearance/ }).click();
+    await page.getByRole("menuitemradio", { name: "Blue" }).click();
+    await navForTheme.getByRole("link", { name: "Audit engagements", exact: true }).click();
+    await expect(page).toHaveURL("/?view=engagements");
+    await expect(page.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
+    await expectZeroAxeViolations(page);
+    await expectNoHorizontalOverflow(page);
+
+    // Reviewer scope: no External findings or GitHub connection
+    activeAccess = { workspaceId: "alpha", memberId: "alpha-auditor", role: "reviewer" };
+    await page.goto("/");
+    await expectRoleBadgeAndLinks(
+      page,
+      "alpha",
+      "Reviewer",
+      ["Overview", "Evidence", "Audit engagements", "Roadmap"],
+      ["External findings", "GitHub connection"],
+    );
+    await page.goto("/?view=findings");
+    await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Back to overview", exact: true })).toBeVisible();
+    await page.goto("/?view=github");
+    await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+    await expectZeroAxeViolations(page);
+
+    // Tester scope: `/` normalizes to `/?view=findings`, distinct Tester badge, restricted views show EmptyState
+    activeAccess = { workspaceId: "alpha", memberId: "alpha-tester", role: "tester" };
+    await page.goto("/");
+    await expect(page).toHaveURL("/?view=findings");
+    await expect(page.getByRole("heading", { name: "External findings", exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByText("No checks yet")).toHaveCount(0);
+    await expectRoleBadgeAndLinks(
+      page,
+      "alpha",
+      "Tester",
+      ["External findings", "Roadmap"],
+      ["Overview", "Evidence", "Audit engagements", "GitHub connection"],
+    );
+    await expectZeroAxeViolations(page);
+    await expectNoHorizontalOverflow(page);
+
+    for (const restricted of ["/?view=evidence", "/?view=engagements", "/?view=github"]) {
+      await page.goto(restricted);
+      await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Go to external findings", exact: true })).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+    }
+  });
+
+  test("shows pending skeletons and revalidates session on transitions, Back/Forward, and revocation", async ({ page }) => {
+    let active: "operator" | "expired" = "operator";
+    let holdSession: Promise<void> | undefined;
+    let releaseSession: (() => void) | undefined;
+
+    const operatorAccess: WorkspaceAccess = { workspaceId: "alpha", memberId: "alpha-operator", role: "operator" };
+    await page.route("**/api/checks", (route) => {
+      if (active === "expired") return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+      return route.fulfill({ json: { access: operatorAccess, checks: [sampleCheck] } });
+    });
+    await page.route("**/api/session", async (route) => {
+      if (holdSession) await holdSession;
+      if (active === "expired") return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+      return route.fulfill({ json: operatorAccess });
+    });
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+    await page.route("**/api/connectors/github/schedule", (route) => route.fulfill({ status: 404 }));
+    await page.route("**/roadmap.json", (route) => route.fulfill({ json: roadmapPayload }));
+    await page.route("**/roadmap-live/progress.json", (route) => route.fulfill({ status: 404 }));
+
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Overview", exact: true, level: 1 })).toBeVisible();
+
+    const compact = (page.viewportSize()?.width ?? 1440) < 1024;
+    const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+    const originalSidebar = compact ? undefined : await sidebar.elementHandle();
+
+    // Hold /api/session when navigating to External findings -> shows pending skeleton
+    holdSession = new Promise<void>((resolve) => { releaseSession = resolve; });
+    try {
+      const nav = await openNavigation(page);
+      await nav.getByRole("link", { name: "External findings", exact: true }).click();
+      await expect(page).toHaveURL("/?view=findings");
+      await expect(page.getByRole("status").filter({ hasText: "Loading external findings" })).toBeVisible();
+      if (originalSidebar) {
+        expect(await sidebar.evaluate((el, orig) => el === orig, originalSidebar)).toBe(true);
+      }
+    } finally {
+      holdSession = undefined;
+      releaseSession?.();
+    }
+    await expect(page.getByRole("heading", { name: "External findings", exact: true, level: 1 })).toBeVisible();
+
+    // Hold /api/session when navigating to Audit engagements -> shows pending skeleton
+    holdSession = new Promise<void>((resolve) => { releaseSession = resolve; });
+    try {
+      const nav = await openNavigation(page);
+      await nav.getByRole("link", { name: "Audit engagements", exact: true }).click();
+      await expect(page).toHaveURL("/?view=engagements");
+      await expect(page.getByRole("status").filter({ hasText: "Loading audit engagements" })).toBeVisible();
+    } finally {
+      holdSession = undefined;
+      releaseSession?.();
+    }
+    await expect(page.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
+
+    // Navigate to Roadmap, expire session, and hit Back -> must show sign-in for engagements
+    const navToRoadmap = await openNavigation(page);
+    await navToRoadmap.getByRole("link", { name: "Roadmap", exact: true }).click();
+    await expect(page).toHaveURL("/?view=roadmap");
+
+    active = "expired";
+    await page.goBack();
+    await expect(page).toHaveURL("/?view=engagements");
+    await expect(page.getByRole("heading", { name: "Sign in to view audit engagements", exact: true })).toBeVisible();
+  });
+});
+
+test.describe("Isolated Docker Compose role & fixture boundaries", () => {
+  test.skip(!project, "Run scripts/test-audit-workspace.sh for the isolated Docker Compose stack.");
+
+  test("verifies operator, engagement auditor, unassigned reviewer, tester, and foreign workspace isolation", async ({
+    browser,
+    baseURL,
+  }) => {
+    const origin = new URL(baseURL!).origin;
+
+    // 1. Operator in alpha sees seeded checks and seeded external findings (with reports inside/outside window)
+    const operatorContext = await browser.newContext({ baseURL });
+    try {
+      const opPage = await operatorContext.newPage();
+      const opCode = issueCode("alpha", "alpha-operator", "operator");
+      await opPage.goto("/");
+      await opPage.getByLabel("Access code").fill(opCode);
+      await opPage.getByLabel("Access code").press("Enter");
+      await expect(opPage.getByRole("heading", { name: "Overview", exact: true, level: 1 })).toBeVisible();
+      await expectRoleBadgeAndLinks(
+        opPage,
+        "alpha",
+        "Operator",
+        ["Overview", "Evidence", "Audit engagements", "External findings", "Roadmap", "GitHub connection"],
+        [],
+      );
+      await expectZeroAxeViolations(opPage);
+      await expectNoHorizontalOverflow(opPage);
+
+      const findingsRes = await opPage.request.get("/api/external-findings");
+      expect(findingsRes.status()).toBe(200);
+      const findingsJson = await findingsRes.json();
+      expect(findingsJson.findings.map((f: { id: string }) => f.id).sort()).toEqual([
+        "finding-alpha-in-window",
+        "finding-alpha-pending",
+      ]);
+
+      const findingDetailRes = await opPage.request.get("/api/external-findings/finding-alpha-in-window");
+      expect(findingDetailRes.status()).toBe(200);
+      const detail = await findingDetailRes.json();
+      expect(detail.reports).toHaveLength(3);
+      expect(detail.reports[0].documentDigest).toMatch(/^sha256:[0-9a-f]{64}$/);
+    } finally {
+      await operatorContext.close();
+    }
+
+    // 2. Engagement auditor (reviewer WITHOUT check-id) cannot access external findings or GitHub
+    const auditorContext = await browser.newContext({ baseURL });
+    try {
+      const audPage = await auditorContext.newPage();
+      const audCode = issueCode("alpha", "alpha-auditor", "reviewer");
+      await audPage.goto("/?view=engagements");
+      await expect(audPage.getByRole("heading", { name: "Sign in to view audit engagements", exact: true })).toBeVisible();
+      await audPage.getByLabel("Access code").fill(audCode);
+      await audPage.getByLabel("Access code").press("Enter");
+      await expect(audPage.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
+      await expectRoleBadgeAndLinks(
+        audPage,
+        "alpha",
+        "Reviewer",
+        ["Overview", "Evidence", "Audit engagements", "Roadmap"],
+        ["External findings", "GitHub connection"],
+      );
+      await expectZeroAxeViolations(audPage);
+      await expectNoHorizontalOverflow(audPage);
+
+      expect((await audPage.request.get("/api/external-findings")).status()).toBe(404);
+      await audPage.goto("/?view=findings");
+      await expect(audPage.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+    } finally {
+      await auditorContext.close();
+    }
+
+    // 3. External tester lands on `/` -> normalizes to `/?view=findings`, sees only assigned findings
+    const testerContext = await browser.newContext({ baseURL });
+    try {
+      const testerPage = await testerContext.newPage();
+      const testerCode = issueCode("alpha", "alpha-tester", "tester");
+      await testerPage.goto("/");
+      await testerPage.getByLabel("Access code").fill(testerCode);
+      await testerPage.getByLabel("Access code").press("Enter");
+      await expect(testerPage).toHaveURL("/?view=findings");
+      await expect(testerPage.getByRole("heading", { name: "External findings", exact: true, level: 1 })).toBeVisible();
+      await expectRoleBadgeAndLinks(
+        testerPage,
+        "alpha",
+        "Tester",
+        ["External findings", "Roadmap"],
+        ["Overview", "Evidence", "Audit engagements", "GitHub connection"],
+      );
+      await expectZeroAxeViolations(testerPage);
+      await expectNoHorizontalOverflow(testerPage);
+
+      expect((await testerPage.request.get("/api/audit-engagements")).status()).toBe(404);
+      const testerFindings = await testerPage.request.get("/api/external-findings");
+      expect(testerFindings.status()).toBe(200);
+      expect((await testerFindings.json()).findings).toHaveLength(2);
+      // Foreign beta finding is 404
+      expect((await testerPage.request.get("/api/external-findings/finding-beta-1")).status()).toBe(404);
+
+      await testerPage.goto("/?view=engagements");
+      await expect(testerPage.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+    } finally {
+      await testerContext.close();
+    }
+
+    // 4. Unassigned tester and foreign beta reviewer cannot access alpha findings
+    const unassignedContext = await browser.newContext({ baseURL });
+    try {
+      const unassignedCode = issueCode("alpha", "alpha-tester-unassigned", "tester");
+      const signIn = await unassignedContext.request.post("/api/session", {
+        headers: { Origin: origin },
+        data: { code: unassignedCode },
+      });
+      expect(signIn.status()).toBe(204);
+      const list = await unassignedContext.request.get("/api/external-findings");
+      expect(list.status()).toBe(200);
+      expect((await list.json()).findings).toEqual([]);
+      expect((await unassignedContext.request.get("/api/external-findings/finding-alpha-in-window")).status()).toBe(404);
+    } finally {
+      await unassignedContext.close();
+    }
+
+    const betaContext = await browser.newContext({ baseURL });
+    try {
+      const betaCode = issueCode("beta", "beta-reviewer", "reviewer");
+      const signIn = await betaContext.request.post("/api/session", {
+        headers: { Origin: origin },
+        data: { code: betaCode },
+      });
+      expect(signIn.status()).toBe(204);
+      expect((await betaContext.request.get("/api/checks/check-in-window-1/review")).status()).toBe(404);
+      expect((await betaContext.request.get("/api/external-findings/finding-alpha-in-window")).status()).toBe(404);
+    } finally {
+      await betaContext.close();
+    }
+  });
+});

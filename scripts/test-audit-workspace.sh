@@ -1,0 +1,125 @@
+#!/usr/bin/env sh
+set -eu
+
+cd "$(dirname "$0")/.."
+project="${OPEN_COMPLIANCE_AUDIT_TEST_PROJECT:-oc-swarm-audit-qa}"
+port="${OPEN_COMPLIANCE_AUDIT_TEST_PORT:-4531}"
+origin="http://127.0.0.1:$port"
+
+case "$project" in
+    *[!a-zA-Z0-9_-]*|"")
+        echo "Invalid Compose project name: $project" >&2
+        exit 1
+        ;;
+esac
+
+export OPEN_COMPLIANCE_PORT="$port"
+export OPEN_COMPLIANCE_ORIGIN="$origin"
+export OPEN_COMPLIANCE_DATABASE_URL=postgres://portable:portable@db:5432/portable
+
+test -z "$(docker compose -p "$project" ps -aq)"
+cleanup() {
+    docker compose -p "$project" down --volumes >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+docker compose -p "$project" up --build -d
+curl -fsS --retry 20 --retry-all-errors --retry-delay 1 "$origin/api/health" >/dev/null
+
+# Provision isolated workspace roles before seeding findings/assignments FK rows.
+docker compose -p "$project" exec -T app sh -eu <<'SH'
+open-compliance-api issue-access alpha alpha-operator operator >/dev/null
+open-compliance-api issue-access alpha alpha-auditor reviewer >/dev/null
+open-compliance-api issue-access alpha alpha-reviewer-unassigned reviewer >/dev/null
+open-compliance-api issue-access alpha alpha-tester tester >/dev/null
+open-compliance-api issue-access alpha alpha-tester-unassigned tester >/dev/null
+open-compliance-api issue-access beta beta-operator operator >/dev/null
+open-compliance-api issue-access beta beta-reviewer reviewer >/dev/null
+open-compliance-api issue-access beta beta-tester tester >/dev/null
+SH
+
+docker compose -p "$project" exec -T db psql -X -U portable -v ON_ERROR_STOP=1 <<'SQL'
+INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+VALUES
+    ('alpha', 'check-in-window-1', 'Alpha in-window passed check', 'Synthetic check inside observation period', 'sample/alpha-core', '2026-01-12T10:00:00Z', 'passed', 'Independent review required before merge.'),
+    ('alpha', 'check-in-window-2', 'Alpha in-window failed check', 'Synthetic failed check inside observation period', 'sample/alpha-web', '2026-01-15T14:30:00Z', 'failed', 'Independent review required before merge.'),
+    ('alpha', 'check-outside-window', 'Alpha outside-window check', 'Synthetic check outside observation period', 'sample/alpha-infra', '2026-01-22T09:00:00Z', 'insufficient_evidence', 'Independent review required before merge.'),
+    ('beta', 'beta-check', 'Beta workspace check', 'Foreign workspace synthetic check', 'sample/beta-core', '2026-01-12T10:00:00Z', 'failed', 'Foreign workspace rule.');
+
+INSERT INTO observations (workspace_id, id, check_id, label, detail, recorded_at, source)
+VALUES
+    ('alpha', 'obs-alpha-1', 'check-in-window-1', 'Approval verified', 'Pull request #42 approved on head commit.', '2026-01-12T10:00:00Z', 'Synthetic fixture'),
+    ('alpha', 'obs-alpha-2', 'check-in-window-2', 'Missing approval', 'Pull request #43 merged without final head approval.', '2026-01-15T14:30:00Z', 'Synthetic fixture'),
+    ('alpha', 'obs-alpha-3', 'check-outside-window', 'Incomplete logs', 'Audit trail missing for post-period commit.', '2026-01-22T09:00:00Z', 'Synthetic fixture'),
+    ('beta', 'obs-beta-1', 'beta-check', 'Beta observation', 'Foreign workspace observation detail.', '2026-01-12T10:00:00Z', 'Synthetic fixture');
+
+INSERT INTO external_findings (
+    workspace_id, id, created_by_member_id, request_id, title, scope, tester_member_id, remediation_owner_member_id, created_at
+)
+VALUES
+    (
+        'alpha', 'finding-alpha-in-window', 'alpha-operator', 'seed-finding-alpha-1',
+        'Synthetic external finding: TLS configuration',
+        'External assessment of TLS cipher suites and certificate renewal.',
+        'alpha-tester', 'alpha-operator', '2026-01-11T09:00:00Z'
+    ),
+    (
+        'alpha', 'finding-alpha-pending', 'alpha-operator', 'seed-finding-alpha-2',
+        'Synthetic external finding: Session timeout review',
+        'Verify idle session expiration across administrative endpoints.',
+        'alpha-tester', 'alpha-operator', '2026-01-13T09:00:00Z'
+    ),
+    (
+        'beta', 'finding-beta-1', 'beta-operator', 'seed-finding-beta-1',
+        'Synthetic beta finding: Access control matrix',
+        'Foreign workspace external assessment fixture.',
+        'beta-tester', 'beta-operator', '2026-01-11T09:00:00Z'
+    );
+
+INSERT INTO external_finding_assignments (workspace_id, finding_id, member_id)
+VALUES
+    ('alpha', 'finding-alpha-in-window', 'alpha-tester'),
+    ('alpha', 'finding-alpha-pending', 'alpha-tester'),
+    ('beta', 'finding-beta-1', 'beta-tester');
+
+INSERT INTO external_finding_reports (
+    workspace_id, finding_id, id, revision_number, recorded_by_member_id, request_id,
+    assessed_on, recorded_at, document_reference, document_digest, summary, outcome
+)
+VALUES
+    (
+        'alpha', 'finding-alpha-in-window', 'report-alpha-1-r1', 1, 'alpha-tester', 'seed-report-alpha-1-r1',
+        DATE '2026-01-12', '2026-01-12T12:00:00Z', 'ext-tls-2026-01-12.pdf',
+        'sha256:1111111111111111111111111111111111111111111111111111111111111111',
+        'Original assessment confirmed legacy TLS 1.1 cipher suite enabled.',
+        'finding_confirmed'
+    ),
+    (
+        'alpha', 'finding-alpha-in-window', 'report-alpha-1-r2', 2, 'alpha-tester', 'seed-report-alpha-1-r2',
+        DATE '2026-01-18', '2026-01-18T15:00:00Z', 'ext-tls-retest-2026-01-18.pdf',
+        'sha256:2222222222222222222222222222222222222222222222222222222222222222',
+        'Retest confirmed ingress updated, fallback endpoint still open.',
+        'still_open'
+    ),
+    (
+        'alpha', 'finding-alpha-in-window', 'report-alpha-1-r3', 3, 'alpha-tester', 'seed-report-alpha-1-r3',
+        DATE '2026-01-25', '2026-01-25T16:00:00Z', 'ext-tls-retest-2026-01-25.pdf',
+        'sha256:3333333333333333333333333333333333333333333333333333333333333333',
+        'Post-window retest verified legacy cipher removal.',
+        'resolved'
+    ),
+    (
+        'beta', 'finding-beta-1', 'report-beta-1-r1', 1, 'beta-tester', 'seed-report-beta-1-r1',
+        DATE '2026-01-12', '2026-01-12T12:00:00Z', 'beta-acl-2026-01-12.pdf',
+        'sha256:4444444444444444444444444444444444444444444444444444444444444444',
+        'Beta workspace finding confirmed.',
+        'finding_confirmed'
+    );
+SQL
+
+if [ "$#" -eq 0 ]; then
+    set -- tests/audit-workspace-shell.spec.ts
+fi
+
+OPEN_COMPLIANCE_AUDIT_TEST_PROJECT="$project" OPEN_COMPLIANCE_BASE_URL="$origin" \
+    pnpm --dir apps/web test --workers=1 "$@"

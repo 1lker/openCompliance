@@ -29,6 +29,7 @@ import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
 type WorkspaceState =
   | { kind: "loading" }
   | { kind: "ready"; evidence: Evidence; loadedAt: string; stale?: boolean }
+  | { kind: "session_ready"; loadedAt: string; stale?: boolean }
   | { kind: "sign_in" }
   | { kind: "denied" }
   | { kind: "error" };
@@ -40,11 +41,65 @@ type VerifiedReview404 = ConfirmedReview404 & {
   checkId: string;
 };
 
-function parseView(search: string) {
+type View = keyof typeof views | "github";
+
+function parseView(search: string): View {
   const requestedView = new URLSearchParams(search).get("view");
-  return requestedView === "evidence" || requestedView === "roadmap" || requestedView === "github"
+  return requestedView === "evidence"
+    || requestedView === "engagements"
+    || requestedView === "findings"
+    || requestedView === "roadmap"
+    || requestedView === "github"
     ? requestedView
     : "overview";
+}
+
+interface WorkspaceSectionProps {
+  access: WorkspaceAccess;
+  search: string;
+  verifyingNavigation?: boolean;
+  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  onAccessChange: (error?: ApiError) => void;
+}
+
+function AuditEngagementsSection({
+  access,
+  search,
+  verifyingNavigation,
+  onNavigateSearch,
+  onAccessChange,
+}: WorkspaceSectionProps) {
+  void search;
+  void onNavigateSearch;
+  void onAccessChange;
+  if (verifyingNavigation) return <WorkspacePending view="engagements" />;
+  return (
+    <EmptyState
+      title="Audit engagements"
+      description={`Signed in to ${access.workspaceId} as ${access.role}. Select an engagement to inspect pinned evidence.`}
+      headingLevel={2}
+    />
+  );
+}
+
+function ExternalFindingsSection({
+  access,
+  search,
+  verifyingNavigation,
+  onNavigateSearch,
+  onAccessChange,
+}: WorkspaceSectionProps) {
+  void search;
+  void onNavigateSearch;
+  void onAccessChange;
+  if (verifyingNavigation) return <WorkspacePending view="findings" />;
+  return (
+    <EmptyState
+      title="External findings"
+      description={`Signed in to ${access.workspaceId} as ${access.role}. Assigned findings and reports appear here.`}
+      headingLevel={2}
+    />
+  );
 }
 
 function focusNarrowDetail(heading: HTMLHeadingElement | null) {
@@ -360,6 +415,8 @@ function WorkspaceApp({
   const scopeRevision = useRef(0);
   const searchRef = useRef(search);
   searchRef.current = search;
+  const accessRef = useRef(access);
+  accessRef.current = access;
   const navRevisionRef = useRef(navRevision);
   navRevisionRef.current = navRevision;
   const verifiedNavRevisionRef = useRef(verifiedNavRevision);
@@ -367,14 +424,18 @@ function WorkspaceApp({
   const params = new URLSearchParams(search);
   const view = parseView(search);
   const checkView = view === "overview" || view === "evidence";
+  const sessionView = view === "engagements" || view === "findings";
+  const protectedView = checkView || sessionView;
   const checkViewRef = useRef(checkView);
   checkViewRef.current = checkView;
   const hasProtectedScope = access !== undefined
     || (state.kind === "ready" && state.evidence.access != null);
   const hasProtectedScopeRef = useRef(hasProtectedScope);
   hasProtectedScopeRef.current = hasProtectedScope;
-  const verifyingNavigation = checkView && state.kind === "ready"
-    && hasProtectedScope && verifiedNavRevision !== navRevision;
+  const verifyingNavigation = protectedView && (
+    (checkView && state.kind === "ready" && hasProtectedScope)
+    || (sessionView && state.kind === "session_ready" && access !== undefined)
+  ) && verifiedNavRevision !== navRevision;
   const clearSelectionFocus = useCallback(() => setRestoreSelectionFocus(false), []);
 
   const discardScope = useCallback((state: WorkspaceState) => {
@@ -387,7 +448,7 @@ function WorkspaceApp({
     setState(state);
   }, []);
   const refresh = useCallback(() => {
-    setState((current) => current.kind === "ready" ? current : { kind: "loading" });
+    setState((current) => current.kind === "ready" || current.kind === "session_ready" ? current : { kind: "loading" });
     setAttempt((value) => value + 1);
   }, []);
   const endSession = useCallback(() => discardScope({ kind: "sign_in" }), [discardScope]);
@@ -398,16 +459,34 @@ function WorkspaceApp({
 
   const commitSearch = useCallback((nextSearch: string) => {
     if (nextSearch === searchRef.current) return;
+    const currentView = parseView(searchRef.current);
+    const nextView = parseView(nextSearch);
     searchRef.current = nextSearch;
     setSearch(nextSearch);
-    if (!hasProtectedScopeRef.current) return;
-    const nextView = parseView(nextSearch);
+    if (!hasProtectedScopeRef.current) {
+      if (nextView !== currentView) {
+        setState((current) => (current.kind === "denied" || current.kind === "error") ? { kind: "loading" } : current);
+      }
+      return;
+    }
     const nextCheckView = nextView === "overview" || nextView === "evidence";
-    if (!nextCheckView || !checkViewRef.current) {
-      setState((current) => current.kind === "ready" ? { kind: "loading" } : current);
+    if (nextView !== currentView && (!nextCheckView || !checkViewRef.current)) {
+      setState((current) => current.kind === "loading" ? current : { kind: "loading" });
     }
     setNavRevision((value) => value + 1);
   }, []);
+
+  const onNavigateSearch = useCallback((nextSearch: string, options?: { replace?: boolean }) => {
+    const normalized = nextSearch === "" || nextSearch.startsWith("?") ? nextSearch : `?${nextSearch}`;
+    const targetUrl = normalized ? `/${normalized}` : "/";
+    if (normalized === searchRef.current) return;
+    if (options?.replace) {
+      window.history.replaceState(null, "", targetUrl);
+    } else {
+      window.history.pushState(null, "", targetUrl);
+    }
+    commitSearch(normalized);
+  }, [commitSearch]);
 
   useEffect(() => {
     const onHistory = () => commitSearch(window.location.search);
@@ -423,7 +502,14 @@ function WorkspaceApp({
     const destination = new URL(link.href);
     if (destination.origin !== window.location.origin || destination.pathname !== "/" || destination.hash) return;
     const requested = destination.searchParams.get("view");
-    if (requested !== null && requested !== "evidence" && requested !== "roadmap" && requested !== "github") return;
+    if (
+      requested !== null
+      && requested !== "evidence"
+      && requested !== "engagements"
+      && requested !== "findings"
+      && requested !== "roadmap"
+      && requested !== "github"
+    ) return;
     event.preventDefault();
     if (destination.search === window.location.search) return;
     window.history.pushState(null, "", destination.pathname + destination.search);
@@ -436,10 +522,11 @@ function WorkspaceApp({
       discardScope(failure);
     } else {
       setSessionResolved(true);
-      setState((current) => current.kind === "ready" ? { ...current, stale: true } : failure);
+      setState((current) =>
+        current.kind === "ready" || current.kind === "session_ready" ? { ...current, stale: true } : failure);
     }
   }, [discardScope]);
-  const onScheduleAccessChange = useCallback((error?: ApiError) => {
+  const onWorkspaceAccessChange = useCallback((error?: ApiError) => {
     if (error) onFailure(error);
     else {
       discardScope({ kind: "loading" });
@@ -511,7 +598,47 @@ function WorkspaceApp({
   }, [checkView, attempt, navRevision, discardScope]);
 
   useEffect(() => {
-    if (checkView && !access) return;
+    if (!sessionView) return;
+    const controller = new AbortController();
+    const revision = scopeRevision.current;
+    const startedNav = navRevision;
+    const active = () => !controller.signal.aborted && revision === scopeRevision.current;
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
+    void loadSession(signal).then(
+      (next) => {
+        if (!active()) return;
+        const unchanged = accessRef.current !== undefined && sameAccess(accessRef.current, next);
+        setAccess((current) => current && sameAccess(current, next) ? current : next);
+        setSessionResolved(true);
+        setVerifiedNavRevision((current) => Math.max(current, startedNav));
+        setState((current) =>
+          current.kind === "session_ready" && unchanged
+            ? { kind: "session_ready", loadedAt: current.loadedAt }
+            : { kind: "session_ready", loadedAt: new Date().toISOString() },
+        );
+      },
+      (error: unknown) => {
+        if (!active()) return;
+        if (error instanceof ApiError && error.status === 404) {
+          discardScope({ kind: "denied" });
+          return;
+        }
+        const failure = accessFailure(error);
+        if (failure.kind === "sign_in" || failure.kind === "denied") {
+          discardScope(failure);
+        } else {
+          setSessionResolved(true);
+          setState((current) => current.kind === "session_ready" && verifiedNavRevisionRef.current >= startedNav
+            ? { ...current, stale: true }
+            : failure);
+        }
+      },
+    );
+    return () => controller.abort();
+  }, [sessionView, attempt, navRevision, discardScope]);
+
+  useEffect(() => {
+    if (protectedView && !access) return;
     const revision = scopeRevision.current;
     return monitorSession(
       (next) => {
@@ -527,7 +654,7 @@ function WorkspaceApp({
       },
       (error) => {
         if (revision !== scopeRevision.current) return;
-        if (!checkView && !access) {
+        if (!protectedView && !access) {
           setSessionResolved(true);
         } else if (error instanceof ApiError && error.status === 404) {
           discardScope({ kind: "loading" });
@@ -536,9 +663,16 @@ function WorkspaceApp({
           onFailure(error);
         }
       },
-      !checkView,
+      !protectedView,
     );
-  }, [checkView, access, discardScope, onFailure]);
+  }, [protectedView, access, discardScope, onFailure]);
+
+  const needsTesterHomeRedirect = access?.role === "tester" && search === "";
+  useEffect(() => {
+    if (needsTesterHomeRedirect) {
+      onNavigateSearch("?view=findings", { replace: true });
+    }
+  }, [needsTesterHomeRedirect, onNavigateSearch]);
 
   const requestedId = view === "evidence" ? params.get("check") : null;
   const rawChecks = state.kind === "ready" ? state.evidence.checks : [];
@@ -565,15 +699,52 @@ function WorkspaceApp({
     }
   }, [restoreSelectionFocus, verifyingNavigation, state.kind, view, selected]);
 
-  if ((!sessionResolved || (checkView && state.kind === "loading")) && !access) {
+  if ((!sessionResolved || (protectedView && state.kind === "loading")) && !access) {
     return <WorkspaceEntryPending appearanceMenu={appearanceMenu} />;
   }
-  if (checkView && state.kind === "sign_in") {
+  if (protectedView && state.kind === "sign_in") {
     return <WorkspaceSignIn view={view} onSuccess={refresh} appearanceMenu={appearanceMenu} />;
   }
+
+  const shellView: View = needsTesterHomeRedirect ? "findings" : view;
+  const roleRestricted = access && (
+    (access.role === "tester" && (view === "overview" || view === "evidence" || view === "engagements" || view === "github"))
+    || (access.role === "reviewer" && (view === "findings" || view === "github"))
+  );
+
   let content: ReactNode;
   if (view === "roadmap") {
     content = <Roadmap />;
+  } else if (needsTesterHomeRedirect) {
+    content = <WorkspacePending view="findings" />;
+  } else if (protectedView && (state.kind === "loading" || (checkView && verifyingNavigation))) {
+    content = <WorkspacePending view={view} />;
+  } else if (protectedView && state.kind === "denied") {
+    content = <Banner status="warning" role="alert"
+      title={<Heading level={2}>{checkView ? "Evidence access unavailable" : "Workspace access unavailable"}</Heading>}
+      description={checkView
+        ? "You do not have permission to view these checks."
+        : "You do not have permission to view this workspace area."} />;
+  } else if (protectedView && state.kind === "error") {
+    content = <Banner status="error" role="alert"
+      title={<Heading level={2}>{checkView ? "Could not load evidence" : "Could not verify workspace session"}</Heading>}
+      description={checkView
+        ? "The checks could not be retrieved. Try again."
+        : "Your workspace session could not be verified. Try again."}
+      endContent={<Button label="Retry" onClick={refresh} />} />;
+  } else if (roleRestricted && access) {
+    content = (
+      <EmptyState
+        title="View unavailable"
+        description="This view is not available for your current workspace role."
+        headingLevel={2}
+        actions={
+          <Link href={access.role === "tester" ? views.findings.href : views.overview.href} hasUnderline>
+            {access.role === "tester" ? "Go to external findings" : "Back to overview"}
+          </Link>
+        }
+      />
+    );
   } else if (view === "github") {
     content = (
       <>
@@ -581,17 +752,28 @@ function WorkspaceApp({
         <GitHubConnection />
       </>
     );
-  } else if (state.kind === "loading" || verifyingNavigation) {
-    content = <WorkspacePending view={view} />;
-  } else if (state.kind === "denied") {
-    content = <Banner status="warning" role="alert"
-      title={<Heading level={2}>Evidence access unavailable</Heading>}
-      description="You do not have permission to view these checks." />;
-  } else if (state.kind === "error") {
-    content = <Banner status="error" role="alert"
-      title={<Heading level={2}>Could not load evidence</Heading>}
-      description="The checks could not be retrieved. Try again."
-      endContent={<Button label="Retry" onClick={refresh} />} />;
+  } else if (view === "engagements" && access) {
+    content = (
+      <AuditEngagementsSection
+        key={sessionKey}
+        access={access}
+        search={search}
+        verifyingNavigation={verifyingNavigation}
+        onNavigateSearch={onNavigateSearch}
+        onAccessChange={onWorkspaceAccessChange}
+      />
+    );
+  } else if (view === "findings" && access) {
+    content = (
+      <ExternalFindingsSection
+        key={sessionKey}
+        access={access}
+        search={search}
+        verifyingNavigation={verifyingNavigation}
+        onNavigateSearch={onNavigateSearch}
+        onAccessChange={onWorkspaceAccessChange}
+      />
+    );
   } else if (view === "evidence" && requestedId !== null && !requested) {
     content = <EmptyState title="Check unavailable" description="This check could not be found in the current workspace."
       headingLevel={2} actions={<Link href={views.evidence.href} hasUnderline>Back to checks</Link>} />;
@@ -606,7 +788,7 @@ function WorkspaceApp({
       onFocusRestored={clearSelectionFocus}
       onEvidenceSynced={syncReviewedEvidence}
       onReviewNotFound={handleReviewNotFound}
-      onAccessChange={onScheduleAccessChange}
+      onAccessChange={onWorkspaceAccessChange}
       onSelect={(check) => {
         const href = evidenceHref(check.id);
         const nextSearch = new URL(href, window.location.origin).search;
@@ -631,7 +813,7 @@ function WorkspaceApp({
           <GitHubSchedule
             key={JSON.stringify([access.workspaceId, access.memberId])}
             access={access}
-            onAccessChange={onScheduleAccessChange}
+            onAccessChange={onWorkspaceAccessChange}
           />
         )}
       </>
@@ -641,7 +823,7 @@ function WorkspaceApp({
   return (
     <div className="workspace-app" onClick={navigate}>
       <WorkspaceShell
-        view={view}
+        view={shellView}
         access={access}
         appearanceMenu={appearanceMenu}
         railAppearanceMenu={railAppearanceMenu}
@@ -653,7 +835,7 @@ function WorkspaceApp({
           <WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} isCompact />
         )}
         onNavigate={navigate}
-        actions={access && view === "evidence" && selected && !verifyingNavigation ? (
+        actions={access && view === "evidence" && selected && !verifyingNavigation && access.role !== "tester" ? (
           <EvidenceExportAction
             key={`${sessionKey}:${selected.id}`}
             access={access}
@@ -666,7 +848,7 @@ function WorkspaceApp({
         {signOutState.error && (
           <Banner status="error" role="alert" title={signOutState.error} />
         )}
-        {checkView && state.kind === "ready" && state.stale && !verifyingNavigation && (
+        {protectedView && (state.kind === "ready" || state.kind === "session_ready") && state.stale && !verifyingNavigation && (
           <Banner status="warning" role="status" title="Workspace data could not be refreshed"
             description={<>Showing results loaded at <CheckTimestamp value={state.loadedAt} />.</>}
             endContent={<Button label="Retry" onClick={refresh} />} />
