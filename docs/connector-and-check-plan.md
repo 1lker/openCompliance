@@ -31,7 +31,7 @@ The first release proves one end-to-end control. A self-hosted install collects 
 
 An operator creates a finding with a scope, an external tester, and a remediation owner in the workspace. The assigned tester records an original assessment followed by dated retests. The API retains each report with its own ID, author, assessment date, recording time, and external outcome. Reuse the same request ID to retry an identical write.
 
-The report reference is an opaque document key. Keep the original file with its custodian and record the SHA-256 digest of its exact bytes. The application stores the reference and digest with the report summary. Revoking the tester removes active access and preserves the retained report history.
+The report reference is an opaque document key. Keep the original file with its custodian and record the SHA-256 digest of its exact bytes. The application stores the reference and digest with the report summary. Finding detail returns the latest reports first. To read older reports, pass `nextBeforeRevision` from the response as `beforeRevision` on the same finding. Revoking the tester removes active access and preserves the retained report history.
 
 Findings and external report outcomes are separate from automated check results and auditor dispositions. Auditor access to an external report requires an explicit grant in its engagement.
 

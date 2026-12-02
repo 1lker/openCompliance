@@ -477,6 +477,8 @@ export interface components {
             workspaceId: string;
         };
         FindingDetails: components["schemas"]["Finding"] & {
+            /** Format: int32 */
+            nextBeforeRevision?: number | null;
             reports: components["schemas"]["Report"][];
         };
         FindingPage: {
@@ -1873,7 +1875,10 @@ export interface operations {
     };
     getExternalFinding: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Use nextBeforeRevision from the preceding page */
+                beforeRevision?: number;
+            };
             header?: never;
             path: {
                 /** @description External finding ID */
@@ -1883,13 +1888,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Finding and retained dated reports in recording order */
+            /** @description Finding and up to 50 dated reports, newest revision first */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["FindingDetails"];
+                };
+            };
+            /** @description Invalid report cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Sign-in required */

@@ -1,6 +1,9 @@
 use axum::{
     Json,
-    extract::{Path, Query, State, rejection::JsonRejection},
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
@@ -133,11 +136,18 @@ pub(crate) struct FindingDetails {
     #[serde(flatten)]
     finding: Finding,
     reports: Vec<Report>,
+    next_before_revision: Option<i32>,
 }
 
 #[derive(Deserialize)]
 pub(crate) struct PageQuery {
     after: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ReportPageQuery {
+    before_revision: Option<i32>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -301,9 +311,13 @@ async fn retry_finding(
 
 #[utoipa::path(
     get, path = "/api/external-findings/{id}", operation_id = "getExternalFinding",
-    params(("id" = String, Path, description = "External finding ID")),
+    params(
+        ("id" = String, Path, description = "External finding ID"),
+        ("beforeRevision" = Option<i32>, Query, description = "Use nextBeforeRevision from the preceding page")
+    ),
     responses(
-        (status = 200, description = "Finding and retained dated reports in recording order", body = FindingDetails),
+        (status = 200, description = "Finding and up to 50 dated reports, newest revision first", body = FindingDetails),
+        (status = 400, description = "Invalid report cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Finding unavailable in this scope", body = ApiError)
     )
@@ -311,22 +325,41 @@ async fn retry_finding(
 pub(crate) async fn read(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    page: Result<Query<ReportPageQuery>, QueryRejection>,
     headers: HeaderMap,
 ) -> Result<Json<FindingDetails>, ApiFailure> {
     let (mut tx, member) = authorize(&state, &headers, None).await?;
     let finding = scoped_finding(&mut tx, &member, &id, false).await?;
-    let reports = sqlx::query_as::<_, Report>(
+    let Query(page) = page.map_err(|_| invalid_request())?;
+    if page.before_revision.is_some_and(|revision| revision <= 0) {
+        return Err(invalid_request());
+    }
+    let mut reports = sqlx::query_as::<_, Report>(
         "SELECT * FROM external_finding_reports
-         WHERE workspace_id = $1 AND finding_id = $2 ORDER BY revision_number",
+         WHERE workspace_id = $1 AND finding_id = $2
+           AND ($3::integer IS NULL OR revision_number < $3)
+         ORDER BY revision_number DESC LIMIT $4",
     )
     .bind(&member.workspace_id)
     .bind(&id)
+    .bind(page.before_revision)
+    .bind(PAGE_SIZE as i64 + 1)
     .fetch_all(&mut *tx)
     .await
     .map_err(access::unavailable)?;
+    let next_before_revision = if reports.len() > PAGE_SIZE {
+        reports.truncate(PAGE_SIZE);
+        reports.last().map(|report| report.revision_number)
+    } else {
+        None
+    };
     event(&mut tx, &member, "external_finding_read", Some(&id)).await?;
     tx.commit().await.map_err(access::unavailable)?;
-    Ok(Json(FindingDetails { finding, reports }))
+    Ok(Json(FindingDetails {
+        finding,
+        reports,
+        next_before_revision,
+    }))
 }
 
 #[utoipa::path(

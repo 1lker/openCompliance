@@ -245,8 +245,18 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
         missing
     );
     original["memberId"] = json!("tester");
-    let (status, report) = call(&app, &reports, &tester, Some(original.clone())).await;
-    assert_eq!(status, StatusCode::CREATED, "{report}");
+    let (left, right) = tokio::join!(
+        call(&app, &reports, &tester, Some(original.clone())),
+        call(&app, &reports, &tester, Some(original.clone())),
+    );
+    let (new, retry) = if left.0 == StatusCode::CREATED {
+        (left, right)
+    } else {
+        (right, left)
+    };
+    assert_eq!(new.0, StatusCode::CREATED, "{}", new.1);
+    assert_eq!(retry, (StatusCode::OK, new.1.clone()));
+    let report = new.1;
     let (status, later) = call(&app, &reports, &tester, Some(retest.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{later}");
     assert_eq!(later["findingId"], id);
@@ -270,7 +280,7 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
     );
     assert_eq!(
         call(&app, &detail, &owner, None).await.1["reports"],
-        json!([report, later])
+        json!([later, report])
     );
 
     assert_eq!(
@@ -330,5 +340,34 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
             "external_report_recorded",
             "external_report_recorded"
         ]
+    );
+
+    sqlx::query(
+        "INSERT INTO external_finding_reports
+            (workspace_id, finding_id, revision_number, recorded_by_member_id, request_id, assessed_on,
+             document_reference, document_digest, summary, outcome)
+         SELECT $1, $2, n, 'tester', 'fixture-' || n, DATE '2026-01-20', 'retest.pdf',
+                'sha256:' || repeat('c', 64), 'Synthetic retained retest', 'inconclusive'
+         FROM generate_series(3, 52) n",
+    )
+    .bind(&workspace)
+    .bind(&id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, newest) = call(&app, &detail, &owner, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(newest["reports"].as_array().unwrap().len(), 50);
+    assert_eq!(newest["reports"][0]["revisionNumber"], 52);
+    assert_eq!(newest["nextBeforeRevision"], 3);
+    let older_path = format!("{detail}?beforeRevision={}", newest["nextBeforeRevision"]);
+    let (status, older) = call(&app, &older_path, &owner, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(older["reports"], json!([later, report]));
+    assert!(older["nextBeforeRevision"].is_null());
+    assert_eq!(call(&app, &older_path, &reissued, None).await, missing);
+    assert_eq!(
+        call(&app, &format!("{detail}?beforeRevision=0"), &owner, None).await,
+        (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"}))
     );
 }

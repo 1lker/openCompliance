@@ -1396,15 +1396,35 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "beforeRevision",
+            "in": "query",
+            "description": "Use nextBeforeRevision from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Finding and retained dated reports in recording order",
+            "description": "Finding and up to 50 dated reports, newest revision first",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FindingDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid report cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2505,6 +2525,13 @@
               "reports"
             ],
             "properties": {
+              "nextBeforeRevision": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32"
+              },
               "reports": {
                 "type": "array",
                 "items": {
