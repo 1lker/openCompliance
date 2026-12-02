@@ -200,16 +200,26 @@ async fn main() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
 
-    if evidence_store.is_none()
-        && sqlx::query_scalar::<_, bool>(
-            "SELECT EXISTS (SELECT 1 FROM github_change_captures WHERE artifact_digest IS NOT NULL)",
+    if let Some(store) = &evidence_store {
+        let digests = sqlx::query_scalar::<_, String>(
+            "SELECT DISTINCT artifact_digest FROM github_change_captures
+             WHERE artifact_digest IS NOT NULL",
         )
-        .fetch_one(&pool)
-        .await?
+        .fetch_all(&pool)
+        .await?;
+        store.verify_references(digests).await.map_err(|_| {
+            io::Error::other("The private evidence directory is missing required artifacts")
+        })?;
+    } else if sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT 1 FROM github_change_captures WHERE artifact_digest IS NOT NULL)",
+    )
+    .fetch_one(&pool)
+    .await?
     {
         return Err(io::Error::other(
             "OPEN_COMPLIANCE_EVIDENCE_DIRECTORY is required for this database",
-        ).into());
+        )
+        .into());
     }
 
     let mut access = runtime_access.expect("server access policy was validated before startup");

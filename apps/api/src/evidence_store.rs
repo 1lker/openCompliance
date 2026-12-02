@@ -1,4 +1,5 @@
 use std::{
+    collections::HashSet,
     fs::{self, DirBuilder, File, Metadata, OpenOptions},
     io::{self, Read, Write},
     os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
@@ -38,13 +39,25 @@ impl EvidenceStore {
         let store = self.clone();
         let digest = digest.to_owned();
         tokio::task::spawn_blocking(move || {
-            let objects = store.objects()?.ok_or_else(|| {
-                io::Error::new(
-                    io::ErrorKind::NotFound,
-                    "evidence object directory is missing",
-                )
-            })?;
+            let objects = store.required_objects()?;
             read_object(&objects, &digest)
+        })
+        .await
+        .map_err(io::Error::other)?
+    }
+
+    pub(crate) async fn verify_references(&self, digests: Vec<String>) -> io::Result<()> {
+        if digests.is_empty() {
+            return Ok(());
+        }
+        let store = self.clone();
+        tokio::task::spawn_blocking(move || {
+            let objects = store.required_objects()?;
+            for digest in digests {
+                validate_digest(&digest)?;
+                object_metadata(&objects.join(digest))?;
+            }
+            Ok(())
         })
         .await
         .map_err(io::Error::other)?
@@ -80,13 +93,27 @@ impl EvidenceStore {
 
     pub(crate) fn restore(&self, reader: impl Read, digest: &str) -> io::Result<()> {
         validate_digest(digest)?;
+        if let Some(objects) = self.objects()?
+            && fs::read_dir(&objects)?.next().transpose()?.is_some()
+        {
+            return verify_archive_against_objects(reader, digest, &objects);
+        }
+
         let work = tempfile::Builder::new()
             .prefix(".evidence-restore-")
             .tempdir_in(&self.root)?;
         let stage = work.path().join("objects");
         DirBuilder::new().mode(0o700).create(&stage)?;
 
-        restore_archive(reader, digest, &stage)?;
+        scan_archive(reader, digest, |object, bytes| {
+            let mut file = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(stage.join(object))?;
+            file.write_all(bytes)?;
+            file.sync_all()
+        })?;
         sync_directory(&stage)?;
 
         let target = self.root.join("objects");
@@ -115,6 +142,15 @@ impl EvidenceStore {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(error),
         }
+    }
+
+    fn required_objects(&self) -> io::Result<PathBuf> {
+        self.objects()?.ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                "evidence object directory is missing",
+            )
+        })
     }
 
     fn write_object(&self, bytes: &[u8]) -> io::Result<String> {
@@ -190,12 +226,20 @@ fn sync_directory(path: &Path) -> io::Result<()> {
     File::open(path)?.sync_all()
 }
 
-fn read_object(objects: &Path, digest: &str) -> io::Result<Vec<u8>> {
-    let path = objects.join(digest);
-    let entry = fs::symlink_metadata(&path)?;
+fn object_metadata(path: &Path) -> io::Result<Metadata> {
+    let entry = fs::symlink_metadata(path)?;
     if !entry.is_file() || !is_private(&entry) {
         return Err(invalid("evidence object must be a private regular file"));
     }
+    if entry.len() > MAX_OBJECT_BYTES as u64 {
+        return Err(invalid("evidence object exceeds 8 MiB"));
+    }
+    Ok(entry)
+}
+
+fn read_object(objects: &Path, digest: &str) -> io::Result<Vec<u8>> {
+    let path = objects.join(digest);
+    let entry = object_metadata(&path)?;
     let file = File::open(path)?;
     let opened = file.metadata()?;
     if !opened.is_file()
@@ -216,7 +260,11 @@ fn read_object(objects: &Path, digest: &str) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn restore_archive(reader: impl Read, digest: &str, stage: &Path) -> io::Result<()> {
+fn scan_archive(
+    reader: impl Read,
+    digest: &str,
+    mut on_object: impl FnMut(&str, &[u8]) -> io::Result<()>,
+) -> io::Result<()> {
     struct ArchiveReader<R> {
         source: R,
         hash: Sha256,
@@ -261,18 +309,12 @@ fn restore_archive(reader: impl Read, digest: &str, stage: &Path) -> io::Result<
             return Err(invalid("evidence object exceeds 8 MiB"));
         }
         let size = size as usize;
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(stage.join(object))?;
         let mut bytes = vec![0; size];
         reader.read_exact(&mut bytes)?;
         if sha256(&bytes) != object {
             return Err(invalid("archive object digest does not match its name"));
         }
-        file.write_all(&bytes)?;
-        file.sync_all()?;
+        on_object(object, &bytes)?;
 
         let padding = (TAR_BLOCK - size % TAR_BLOCK) % TAR_BLOCK;
         reader.read_exact(&mut block[..padding])?;
@@ -287,6 +329,32 @@ fn restore_archive(reader: impl Read, digest: &str, stage: &Path) -> io::Result<
     }
     if format!("{:x}", reader.hash.finalize()) != digest {
         return Err(invalid("evidence archive digest does not match"));
+    }
+    Ok(())
+}
+
+fn verify_archive_against_objects(
+    reader: impl Read,
+    digest: &str,
+    objects: &Path,
+) -> io::Result<()> {
+    let mut seen = HashSet::new();
+    scan_archive(reader, digest, |object, _| {
+        if !seen.insert(object.to_owned()) {
+            return Err(invalid("duplicate evidence archive member"));
+        }
+        read_object(objects, object)?;
+        Ok(())
+    })?;
+
+    for item in fs::read_dir(objects)? {
+        let name = item?.file_name();
+        if !name.to_str().is_some_and(|name| seen.remove(name)) {
+            return Err(invalid("existing evidence does not match archive"));
+        }
+    }
+    if !seen.is_empty() {
+        return Err(invalid("existing evidence does not match archive"));
     }
     Ok(())
 }
@@ -397,6 +465,115 @@ mod tests {
         assert!(target.restore(archive.as_slice(), &digest).is_err());
         assert_eq!(target.read(&additional).await.unwrap(), b"new evidence");
         assert_eq!(fs::metadata(path).unwrap().ino(), inode);
+    }
+
+    #[tokio::test]
+    async fn startup_checks_reference_metadata_without_reading_object_contents() {
+        let (_root, store) = store();
+        let expected = sha256(b"capture");
+        assert!(store.verify_references(Vec::new()).await.is_ok());
+        assert!(
+            store
+                .verify_references(vec![expected.clone()])
+                .await
+                .is_err()
+        );
+
+        assert_eq!(store.write(b"capture".to_vec()).await.unwrap(), expected);
+        let objects = store.root.join("objects");
+        let path = objects.join(&expected);
+        assert!(
+            store
+                .verify_references(vec![expected.clone()])
+                .await
+                .is_ok()
+        );
+        assert!(
+            store
+                .verify_references(vec![expected.to_ascii_uppercase()])
+                .await
+                .is_err()
+        );
+        let symlink = sha256(b"symlink");
+        std::os::unix::fs::symlink(&path, objects.join(&symlink)).unwrap();
+        assert!(store.verify_references(vec![symlink]).await.is_err());
+
+        fs::write(&path, b"corrupt").unwrap();
+        assert!(
+            store
+                .verify_references(vec![expected.clone()])
+                .await
+                .is_ok()
+        );
+        assert!(store.read(&expected).await.is_err());
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
+        assert!(
+            store
+                .verify_references(vec![expected.clone()])
+                .await
+                .is_err()
+        );
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+        OpenOptions::new()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_len(MAX_OBJECT_BYTES as u64 + 1)
+            .unwrap();
+        assert!(store.verify_references(vec![expected]).await.is_err());
+    }
+
+    #[test]
+    fn populated_restore_retry_streams_without_writing_and_checks_exact_membership() {
+        struct NoStaging<'a> {
+            archive: &'a [u8],
+            root: &'a Path,
+        }
+
+        impl Read for NoStaging<'_> {
+            fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+                for entry in fs::read_dir(self.root)? {
+                    assert_eq!(entry?.file_name(), "objects");
+                }
+                self.archive.read(bytes)
+            }
+        }
+
+        let (_root, target) = store();
+        let bytes = b"capture";
+        let digest = sha256(bytes);
+        let archive = object_archive(&digest, bytes, tar::EntryType::Regular, 1);
+        let archive_digest = sha256(&archive);
+        target.restore(archive.as_slice(), &archive_digest).unwrap();
+        fs::set_permissions(&target.root, fs::Permissions::from_mode(0o500)).unwrap();
+        let modified = fs::metadata(&target.root).unwrap().modified().unwrap();
+        let retry = NoStaging {
+            archive: &archive,
+            root: &target.root,
+        };
+        target.restore(retry, &archive_digest).unwrap();
+        assert_eq!(
+            fs::metadata(&target.root).unwrap().modified().unwrap(),
+            modified
+        );
+
+        let duplicate = object_archive(&digest, bytes, tar::EntryType::Regular, 2);
+        assert!(
+            target
+                .restore(duplicate.as_slice(), &sha256(&duplicate))
+                .is_err()
+        );
+        let empty = tar::Builder::new(Vec::new()).into_inner().unwrap();
+        assert!(target.restore(empty.as_slice(), &sha256(&empty)).is_err());
+        let missing = object_archive(&sha256(b"other"), b"other", tar::EntryType::Regular, 1);
+        assert!(
+            target
+                .restore(missing.as_slice(), &sha256(&missing))
+                .is_err()
+        );
+        fs::write(target.root.join("objects").join(digest), b"corrupt").unwrap();
+        assert!(target.restore(archive.as_slice(), &archive_digest).is_err());
+        fs::set_permissions(&target.root, fs::Permissions::from_mode(0o700)).unwrap();
     }
 
     #[test]

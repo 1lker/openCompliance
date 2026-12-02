@@ -17,7 +17,7 @@ The helper creates a new directory containing `database.dump` and a versioned SH
 
 ### Keep normalized evidence on a separate volume
 
-Add `-f compose.evidence-store.yaml` after your other Compose files when building and starting the app. New GitHub captures use the private `evidence-data` volume. Existing captures remain readable from PostgreSQL. The app checks access before opening an artifact, and checks its bytes against the stored digest before exporting it.
+Add `-f compose.evidence-store.yaml` after your other Compose files when building and starting the app. New GitHub captures use the private `evidence-data` volume. Existing captures remain readable from PostgreSQL. Before serving traffic, the app checks that the volume contains every artifact referenced by the database. Exports check access and verify the artifact bytes against the stored digest.
 
 Pass the same overlay to the backup helper. The snapshot contains `database.dump`, `evidence.tar`, and one manifest that binds their digests. Keep the three files together. The helper takes the database snapshot first, then archives the immutable artifacts and checks that every database reference is present.
 
@@ -37,7 +37,7 @@ curl --fail --retry 15 --retry-all-errors --retry-delay 1 http://127.0.0.1:3100/
 
 Pass every Compose override to each command. Check their volume names before starting the recovery project. Restore your authentication settings from your secret manager before starting a protected installation. Confirm evidence dates as an operator, then check reviewer grants and identity links against your current access list. Check capture history and rerun a representative [verification bundle offline](../README.md#verify-an-evidence-bundle-offline) before switching traffic. Keep the source database or its pre-upgrade snapshot and the previous release available for rollback.
 
-For a snapshot with `evidence.tar`, add `-f compose.evidence-store.yaml` to the recovery project commands. Build the target app image with `docker compose build app` using the same project and files before running restore. Use a new evidence volume alongside the new database volume. Restore verifies and publishes the evidence volume before loading the database. If the database load rolls back, retrying the same snapshot can reuse the verified evidence volume.
+For a snapshot with `evidence.tar`, add `-f compose.evidence-store.yaml` to the recovery project commands. Build the target app image using `docker compose build app` with the same project and files. Use a new evidence volume alongside the new database volume. Restore verifies and publishes the evidence volume before loading the database. If the database load rolls back, the retry verifies the files in place and reuses them.
 
 Restore checks the version, the digest, and the archive contents before applying it in one PostgreSQL transaction. It rejects archived sign-in credentials. If an archive fails to restore, the transaction rolls back. Start the app after the restore succeeds. [PostgreSQL restore documentation](https://www.postgresql.org/docs/16/app-pgrestore.html)
 

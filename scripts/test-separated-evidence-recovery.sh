@@ -61,6 +61,8 @@ def run(scratch):
         ports = {source: first.getsockname()[1], target: second.getsockname()[1]}
     image = os.environ.get("OPEN_COMPLIANCE_SEPARATED_EVIDENCE_TEST_IMAGE")
     image_override = scratch / "image.yaml"
+    wrong_volume_override = scratch / "wrong-evidence-volume.yaml"
+    wrong_volume_name = target + "_wrong-evidence-data"
     owned = []
 
     def environment(project):
@@ -278,6 +280,14 @@ CREATE OR REPLACE FUNCTION public.evidence_recovery_guard(integer) RETURNS boole
                           "--entrypoint", "cat", image_id, f"{EVIDENCE_DIRECTORY}/objects/{records[numbers[101]]}"])
         require(staged == originals[numbers[101]], "PostgreSQL rollback did not leave the expected staged evidence")
 
+        phase = "validating staged evidence without writing to the volume"
+        execute(["docker", "run", "--rm", "-i", "--pull", "never", "--network", "none", "--read-only",
+                 "--mount", f"type=volume,source={target_volume},target={EVIDENCE_DIRECTORY},readonly",
+                 "-e", f"OPEN_COMPLIANCE_EVIDENCE_DIRECTORY={EVIDENCE_DIRECTORY}",
+                 image_id, "restore-evidence", sha256_file(archive)], data=archive.read_bytes())
+        require_empty_database(target)
+        print("Exact archive retry accepted an already-staged read-only volume", flush=True)
+
         phase = "retrying restore with the same staged evidence in the independent target"
         recovery("restore", target, backup)
         require(disk_records(target) == records, "Restored capture metadata differs from source")
@@ -340,6 +350,42 @@ CREATE OR REPLACE FUNCTION public.evidence_recovery_guard(integer) RETURNS boole
             compose(target, "exec", "-T", "app", "mv", "-f", saved, object_path)
         require(bundle(target, operator, private_check)[0] == 200, "Restoring the original object did not restore bundle access")
         print("Scoped grants survived; missing/corrupt objects failed safely after authorization", flush=True)
+
+        phase = "refusing startup with the wrong empty evidence volume"
+        db_container = compose(target, "ps", "-q", "db").strip()
+        compose(target, "stop", "app")
+        wrong_volume_override.write_text(f"""services:
+  app:
+    volumes: !override
+      - wrong-evidence-data:{EVIDENCE_DIRECTORY}
+volumes:
+  wrong-evidence-data:
+""")
+        execute(["docker", "compose", *options(target), "-f", str(wrong_volume_override),
+                 "up", "-d", "--no-deps", "--no-build", "--pull", "never", "--force-recreate", "app"],
+                environment=environment(target))
+        wrong_volume = evidence_volume(target)
+        require(wrong_volume != target_volume and wrong_volume == wrong_volume_name,
+                "Wrong-volume fixture selected an unexpected volume")
+        require(compose(target, "ps", "-q", "db").strip() == db_container and disk_records(target) == records,
+                "Wrong-volume fixture changed the restored database")
+        candidate = app_container(target)
+        for _ in range(80):
+            state = execute(["docker", "inspect", "--format", "{{.State.Status}}", candidate]).strip()
+            if state == b"exited":
+                break
+            time.sleep(0.5)
+        else:
+            raise TestFailure("App did not exit when pointed at an empty evidence volume")
+        require(b"The private evidence directory is missing required artifacts" in
+                compose(target, "logs", "--no-color", "app"), "Startup did not report missing artifacts in the wrong volume")
+
+        phase = "restarting the same database with its original evidence volume"
+        compose(target, "up", "-d", "--no-deps", "--no-build", "--pull", "never", "--force-recreate", "app")
+        wait_for_app(target)
+        require(evidence_volume(target) == target_volume, "App did not return to the original evidence volume")
+        require(bundle(target, operator, numbers[101])[0] == 200, "Original evidence volume did not restore bundle access")
+        print("Startup refused the wrong empty volume and recovered with the original volume", flush=True)
     finally:
         cleanup_failed = False
         for project in reversed(owned):
@@ -348,6 +394,17 @@ CREATE OR REPLACE FUNCTION public.evidence_recovery_guard(integer) RETURNS boole
             if result.returncode:
                 print(f"Could not clean up the owned fixture project {project}", file=sys.stderr)
                 cleanup_failed = True
+        if target in owned and wrong_volume_override.exists():
+            volume = subprocess.run(["docker", "volume", "inspect", "--format",
+                                     '{{index .Labels "com.docker.compose.project"}}', wrong_volume_name],
+                                    capture_output=True)
+            if volume.returncode == 0:
+                if volume.stdout.decode().strip() != target:
+                    print("Refusing to remove an unowned alternate evidence volume", file=sys.stderr)
+                    cleanup_failed = True
+                elif subprocess.run(["docker", "volume", "rm", wrong_volume_name], capture_output=True).returncode:
+                    print("Could not clean up the owned alternate evidence volume", file=sys.stderr)
+                    cleanup_failed = True
         if cleanup_failed and sys.exc_info()[0] is None:
             raise TestFailure("Owned project cleanup failed")
 
