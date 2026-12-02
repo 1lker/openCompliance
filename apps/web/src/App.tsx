@@ -18,6 +18,7 @@ import { ApiError, loadChecks, loadSession, type Check, type Evidence, type Work
 import { AppearanceMenu, useAppearance } from "./appearance";
 import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from "./AuditorReview";
 import { EvidenceExportAction, useWorkspaceSignOut, WorkspaceSignOut } from "./EvidenceAccess";
+import ExternalFindings from "./ExternalFindings";
 import GitHubConnection from "./GitHubConnection";
 import GitHubSchedule from "./GitHubSchedule";
 import Roadmap from "./Roadmap";
@@ -77,26 +78,6 @@ function AuditEngagementsSection({
     <EmptyState
       title="Audit engagements"
       description={`Signed in to ${access.workspaceId} as ${access.role}. Select an engagement to inspect pinned evidence.`}
-      headingLevel={2}
-    />
-  );
-}
-
-function ExternalFindingsSection({
-  access,
-  search,
-  verifyingNavigation,
-  onNavigateSearch,
-  onAccessChange,
-}: WorkspaceSectionProps) {
-  void search;
-  void onNavigateSearch;
-  void onAccessChange;
-  if (verifyingNavigation) return <WorkspacePending view="findings" />;
-  return (
-    <EmptyState
-      title="External findings"
-      description={`Signed in to ${access.workspaceId} as ${access.role}. Assigned findings and reports appear here.`}
       headingLevel={2}
     />
   );
@@ -765,7 +746,7 @@ function WorkspaceApp({
     );
   } else if (view === "findings" && access) {
     content = (
-      <ExternalFindingsSection
+      <ExternalFindings
         key={sessionKey}
         access={access}
         search={search}
