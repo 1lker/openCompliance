@@ -2652,7 +2652,7 @@ function EngagementDetailPanel({
               >
                 <VStack gap={0.5}>
                   <Text type="label" weight="semibold">{formatSelectionLabel(selection)}</Text>{" "}
-                  <Code color="secondary" className="engagements-code">
+                  <Code color={selected ? "primary" : "secondary"} className="engagements-code">
                     <bdi>{detailText}</bdi>
                   </Code>
                 </VStack>
@@ -3167,11 +3167,11 @@ export default function AuditEngagements({
                             >
                               {engagement.title}
                             </Text>{" "}
-                            <Text type="supporting" color="secondary" display="block">
+                            <Text type="supporting" color={selected ? "primary" : "secondary"} display="block">
                               <time dateTime={engagement.periodFrom}>{engagement.periodFrom}</time> to{" "}
                               <time dateTime={engagement.periodUntil}>{engagement.periodUntil}</time>
                             </Text>{" "}
-                            <Code color="secondary" className="engagements-code">
+                            <Code color={selected ? "primary" : "secondary"} className="engagements-code">
                               <bdi>{engagement.reviewerMemberId}</bdi>
                             </Code>
                           </VStack>
