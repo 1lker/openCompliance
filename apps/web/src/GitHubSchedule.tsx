@@ -188,32 +188,37 @@ export default function GitHubSchedule({
     failure: ApiError,
     signal: AbortSignal,
     source: "initial" | "action",
-  ) => {
-    if (signal.aborted || revalidation.current !== null) return;
+  ): Promise<boolean> => {
+    if (signal.aborted || revalidation.current !== null) return true;
     const token = {};
     revalidation.current = token;
     try {
       const session = await loadSession(AbortSignal.any([signal, AbortSignal.timeout(5_000)]));
-      if (signal.aborted) return;
+      if (signal.aborted) return true;
       if (!sameAccess(session, workspaceId, memberId, role)) {
         onAccessChange();
-        return;
+        return true;
+      }
+      if (failure.status === 403 && source === "action" && session.role === "operator") {
+        return false;
       }
       if (failure.status === 401) {
         if (source === "action") {
           onAccessChange();
-          return;
+          return true;
         }
         if (!retriedInitialAuth.current) {
           retriedInitialAuth.current = true;
           setAttempt((current) => current + 1);
-          return;
+          return true;
         }
       }
       onAccessChange(failure);
+      return true;
     } catch (sessionFailure) {
-      if (signal.aborted) return;
+      if (signal.aborted) return true;
       onAccessChange(sessionFailure instanceof ApiError ? sessionFailure : failure);
+      return true;
     } finally {
       if (revalidation.current === token) revalidation.current = null;
     }
@@ -277,10 +282,9 @@ export default function GitHubSchedule({
     } catch (failure) {
       if (signal.aborted) return;
       if (isAccessError(failure)) {
-        await revalidateAccess(failure, signal, "action");
-      } else {
-        setError(update ? "Could not update the schedule. Try again." : "Could not load runs. Try again.");
+        if (await revalidateAccess(failure, signal, "action") || signal.aborted) return;
       }
+      setError(update ? "Could not update the schedule. Try again." : "Could not load runs. Try again.");
     } finally {
       pending.current = false;
       if (!signal.aborted) setBusy(undefined);
@@ -357,8 +361,8 @@ export default function GitHubSchedule({
                 onAccessFailure={(failure) => {
                   if (!isAccessError(failure)) return false;
                   const signal = lifetime.current?.signal;
-                  if (signal && !signal.aborted) void revalidateAccess(failure, signal, "action");
-                  return true;
+                  if (!signal || signal.aborted) return true;
+                  return revalidateAccess(failure, signal, "action");
                 }}
               />
               <Button label="Close backfill" variant="ghost" onClick={() => setBackfill(undefined)} />

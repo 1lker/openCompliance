@@ -392,3 +392,63 @@ test("shows sign-in or denied without looping when session revalidation confirms
   expect(checksGets).toBeLessThanOrEqual(2);
   expect(scheduleGets).toBeLessThanOrEqual(2);
 });
+
+test("keeps overview mounted and shows panel alerts when schedule or backfill POST 403 confirms the same operator", async ({ page }) => {
+  const from = "2026-11-24T01:00:00Z";
+  const until = "2026-11-24T09:00:00Z";
+  const cutoff = "2026-11-24T05:00:00Z";
+  let checksGets = 0;
+  let sessionGets = 0;
+
+  await page.clock.setFixedTime(new Date("2026-12-02T12:00:00Z"));
+  await page.route("**/api/checks", (route) => {
+    checksGets += 1;
+    return route.fulfill({ json: { checks: [], access: { ...scope, role: "operator" } } });
+  });
+  await page.route("**/api/session", (route) => {
+    sessionGets += 1;
+    return route.fulfill({ json: { ...scope, role: "operator" } });
+  });
+  await page.route(path, (route) => {
+    if (route.request().method() === "POST") {
+      return route.fulfill({ status: 403, json: { error: "permission_denied" } });
+    }
+    return route.fulfill({ json: {
+      ...scope, configured: true, requiresScopeRefresh: false, schedule: null,
+      runs: [{ ...run, id: "9010", windowFrom: from, windowUntil: until, result: "insufficient_evidence",
+        complete: false, reason: "source_window_limit", checkIds: [] }],
+      nextBefore: null,
+    } });
+  });
+  await page.route("**/api/connectors/github/window", (route) => route.fulfill({
+    status: 403,
+    json: { error: "permission_denied" },
+  }));
+
+  await page.goto("/");
+  const panel = page.getByRole("region", { name: "GitHub schedule" });
+  await expect(panel.getByRole("button", { name: "Enable schedule" })).toBeVisible();
+  const initialChecks = checksGets;
+
+  await panel.getByRole("button", { name: "Enable schedule" }).click();
+  await expect(panel.getByRole("alert").filter({ hasText: "Could not update the schedule. Try again." })).toBeVisible();
+  await expect(page.getByText("Workspace example · Operator")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Evidence access unavailable" })).toHaveCount(0);
+  expect(checksGets).toBe(initialChecks);
+  expect(sessionGets).toBeGreaterThanOrEqual(1);
+
+  const sessionBeforeBackfill = sessionGets;
+  await panel.getByRole("button", { name: "Backfill a shorter window" }).click();
+  const form = panel.getByRole("form", { name: "Backfill a shorter window" });
+  const field = form.getByLabel("Cutoff (UTC, exclusive)");
+  await expect(field).toBeFocused();
+  await field.fill(cutoff);
+  await field.press("Enter");
+
+  await expect(form.getByRole("alert")).toHaveText("Could not collect this window. Try again.");
+  await expect(field).toBeFocused();
+  await expect(page.getByText("Workspace example · Operator")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Evidence access unavailable" })).toHaveCount(0);
+  expect(checksGets).toBe(initialChecks);
+  expect(sessionGets).toBeGreaterThan(sessionBeforeBackfill);
+});

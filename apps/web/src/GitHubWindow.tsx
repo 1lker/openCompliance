@@ -113,7 +113,7 @@ export default function GitHubWindow({
   workspaceId: string;
   memberId: string;
   signal: AbortSignal;
-  onAccessFailure: (error: unknown) => boolean;
+  onAccessFailure: (error: unknown) => boolean | Promise<boolean>;
   backfill?: { runId: string; from: string; until: string };
 }) {
   const [from, setFrom] = useState<ISODateString>();
@@ -172,7 +172,9 @@ export default function GitHubWindow({
       const result = await collectWindow(workspaceId, memberId, start, end, requestSignal, backfill?.runId);
       if (!requestSignal.aborted) setResult(result);
     } catch (failure) {
-      if (!requestSignal.aborted && !onAccessFailure(failure)) setError(collectionError(failure));
+      if (!requestSignal.aborted && !(await onAccessFailure(failure)) && !requestSignal.aborted) {
+        setError(collectionError(failure));
+      }
     } finally {
       submitting.current = false;
       if (!requestSignal.aborted) setBusy(false);
