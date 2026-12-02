@@ -10,6 +10,8 @@ use axum::{
     response::{IntoResponse, Redirect, Response},
 };
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use sqlx::PgPool;
 use utoipa::ToSchema;
 
 use crate::{
@@ -41,19 +43,50 @@ pub(crate) fn setting(key: &str) -> Option<String> {
 
 pub(crate) async fn configure(
     policy: &access::AccessPolicy,
+    pool: &PgPool,
 ) -> Result<Option<(Provider, access::OidcSessionPolicy)>, io::Error> {
+    let mode = setting("OPEN_COMPLIANCE_AUTH_MODE");
     let issuer = setting("OPEN_COMPLIANCE_OIDC_ISSUER");
     let client_id = setting("OPEN_COMPLIANCE_OIDC_CLIENT_ID");
     let secret = setting("OPEN_COMPLIANCE_OIDC_CLIENT_SECRET");
     let secret_file = setting("OPEN_COMPLIANCE_OIDC_CLIENT_SECRET_FILE");
     let assurance = setting("OPEN_COMPLIANCE_OIDC_REQUIRED_ACR");
-    if issuer.is_none()
-        && client_id.is_none()
-        && secret.is_none()
-        && secret_file.is_none()
-        && assurance.is_none()
-    {
-        return Ok(None);
+    let loopback_http = setting("OPEN_COMPLIANCE_OIDC_ALLOW_LOOPBACK_HTTP");
+    let provider_settings = [
+        &issuer,
+        &client_id,
+        &secret,
+        &secret_file,
+        &assurance,
+        &loopback_http,
+    ]
+    .into_iter()
+    .any(Option::is_some);
+    match mode.as_deref() {
+        None | Some("preview") => {
+            if provider_settings || (policy.secure() && mode.is_none()) {
+                return Err(io::Error::other(
+                    "set OPEN_COMPLIANCE_AUTH_MODE explicitly for shared or HTTPS sign-in",
+                ));
+            }
+            if !policy.public_demo
+                && oidc_store::activate_policy(pool, None, mode.is_some())
+                    .await
+                    .map_err(|_| io::Error::other("could not activate the authentication policy"))?
+                    .is_none()
+            {
+                return Err(io::Error::other(
+                    "explicit authentication mode is required on a database configured for OIDC",
+                ));
+            }
+            return Ok(None);
+        }
+        Some("oidc") => {}
+        Some(_) => {
+            return Err(io::Error::other(
+                "OPEN_COMPLIANCE_AUTH_MODE must be oidc or preview",
+            ));
+        }
     }
     if policy.public_demo {
         return Err(io::Error::other("OIDC is unavailable in public demo mode"));
@@ -84,26 +117,34 @@ pub(crate) async fn configure(
     }
 
     let redirect = format!("{}/api/oidc/callback", policy.origin());
-    Provider::discover(Config {
+    let provider = Provider::discover(Config {
         issuer: &issuer,
         client_id: &client_id,
         client_secret: Some(&secret),
         redirect_uri: &redirect,
         required_acr: Some(&assurance),
-        allow_loopback_http: !policy.secure()
-            && setting("OPEN_COMPLIANCE_OIDC_ALLOW_LOOPBACK_HTTP").as_deref() == Some("true"),
+        allow_loopback_http: !policy.secure() && loopback_http.as_deref() == Some("true"),
     })
     .await
-    .map(|provider| {
-        Some((
-            provider,
-            access::OidcSessionPolicy {
-                issuer,
-                acr: assurance,
-            },
-        ))
-    })
-    .map_err(|_| io::Error::other("could not initialize the configured OIDC provider"))
+    .map_err(|_| io::Error::other("could not initialize the configured OIDC provider"))?;
+    let mut fingerprint = Sha256::new();
+    for field in [&issuer, &client_id, &assurance, &redirect] {
+        fingerprint.update((field.len() as u64).to_be_bytes());
+        fingerprint.update(field.as_bytes());
+    }
+    let fingerprint = fingerprint.finalize();
+    let generation = oidc_store::activate_policy(pool, Some(fingerprint.as_slice()), false)
+        .await
+        .map_err(|_| io::Error::other("could not activate the authentication policy"))?
+        .ok_or_else(|| io::Error::other("could not activate the authentication policy"))?;
+    Ok(Some((
+        provider,
+        access::OidcSessionPolicy {
+            issuer,
+            acr: assurance,
+            generation,
+        },
+    )))
 }
 
 fn failed() -> ApiFailure {
@@ -174,13 +215,20 @@ pub(crate) async fn start(
     }
 
     let attempt = provider.begin();
-    let browser_state = attempt.pending.state();
-    let cookie = flow_cookie(&state.access, browser_state, 5 * 60)?;
+    let policy = state.access.oidc.as_ref().ok_or_else(failed)?;
+    let browser_secret = access::random_token()
+        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable"))?;
+    let browser_digest = access::digest_token(&browser_secret).expect("Generated token is valid");
+    let previous = state.access.session_digest(&headers);
+    let cookie = flow_cookie(&state.access, &browser_secret, 5 * 60)?;
     oidc_store::start(
         &state.pool,
-        browser_state,
+        attempt.pending.state(),
+        browser_digest.as_slice(),
         &payload.workspace_id,
         &attempt.pending,
+        policy.generation,
+        previous.as_ref().map(|digest| digest.as_slice()),
     )
     .await
     .map_err(access::unavailable)?;
@@ -209,24 +257,33 @@ pub(crate) async fn callback(
         .as_ref()
         .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
     let Query(payload) = payload.map_err(|_| failed())?;
-    if payload.state.len() > 256
-        || payload.code.is_empty()
-        || payload.code.len() > 4096
-        || access::unique_cookie(&headers, flow_cookie_name(&state.access))
-            != Some(payload.state.as_str())
-    {
+    if payload.state.len() > 256 || payload.code.is_empty() || payload.code.len() > 4096 {
         return Err(failed());
     }
-
-    let attempt = oidc_store::consume(&state.pool, &payload.state)
-        .await
-        .map_err(access::unavailable)?
+    let browser_digest = access::unique_cookie(&headers, flow_cookie_name(&state.access))
+        .and_then(access::digest_token)
         .ok_or_else(failed)?;
+    let policy = state.access.oidc.as_ref().ok_or_else(failed)?;
+    let attempt = oidc_store::consume(
+        &state.pool,
+        &payload.state,
+        browser_digest.as_slice(),
+        policy.generation,
+    )
+    .await
+    .map_err(access::unavailable)?
+    .ok_or_else(failed)?;
     let identity = provider
         .complete(payload.code, &payload.state, attempt.pending.0)
         .await
         .map_err(|_| failed())?;
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    if !oidc_store::require_current_policy(&mut tx, policy.generation)
+        .await
+        .map_err(access::unavailable)?
+    {
+        return Err(failed());
+    }
     let member = oidc_store::member(
         &mut tx,
         &attempt.workspace_id,
@@ -239,10 +296,9 @@ pub(crate) async fn callback(
     let token = access::random_token()
         .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable"))?;
     let digest = access::digest_token(&token).expect("Generated token is valid");
-    let policy = state.access.oidc.as_ref().ok_or_else(failed)?;
     sqlx::query(
-        "INSERT INTO sessions (digest, workspace_id, member_id, authentication_method, identity_issuer, identity_subject, identity_acr)
-         VALUES ($1, $2, $3, 'oidc', $4, $5, $6)",
+        "INSERT INTO sessions (digest, workspace_id, member_id, authentication_method, identity_issuer, identity_subject, identity_acr, oidc_generation)
+         VALUES ($1, $2, $3, 'oidc', $4, $5, $6, $7)",
     )
     .bind(digest.as_slice())
     .bind(&member.workspace_id)
@@ -250,9 +306,28 @@ pub(crate) async fn callback(
     .bind(&identity.issuer)
     .bind(&identity.subject)
     .bind(&policy.acr)
+    .bind(policy.generation)
     .execute(&mut *tx)
     .await
     .map_err(access::unavailable)?;
+    let previous = attempt
+        .previous_session_digest
+        .map(|digest| <[u8; 32]>::try_from(digest).map_err(|_| failed()))
+        .transpose()?;
+    if let Some(previous) = previous {
+        access::end_session(&mut tx, &previous)
+            .await
+            .map_err(access::unavailable)?;
+    }
+    if let Some(current) = state
+        .access
+        .session_digest(&headers)
+        .filter(|digest| Some(*digest) != previous)
+    {
+        access::end_session(&mut tx, &current)
+            .await
+            .map_err(access::unavailable)?;
+    }
     access::event(
         &mut tx,
         &member.workspace_id,

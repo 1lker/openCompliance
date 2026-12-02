@@ -3,7 +3,7 @@ use std::{env, error::Error, io, num::NonZeroU64};
 use serde::Deserialize;
 use sqlx::PgPool;
 
-use crate::{github_approval::ApprovalSnapshot, github_store};
+use crate::{github_approval::ApprovalSnapshot, github_store, oidc_store};
 
 const WORKSPACE: &str = "approval-example";
 
@@ -15,6 +15,13 @@ struct Case {
 }
 
 pub(crate) fn require_local_settings() -> io::Result<()> {
+    if env::var_os("OPEN_COMPLIANCE_AUTH_MODE")
+        .is_some_and(|mode| !mode.is_empty() && mode != "preview")
+    {
+        return Err(io::Error::other(
+            "the approval example requires preview authentication",
+        ));
+    }
     let configured_provider = env::vars_os().any(|(key, value)| {
         !value.is_empty()
             && key.to_str().is_some_and(|name| {
@@ -31,6 +38,14 @@ pub(crate) fn require_local_settings() -> io::Result<()> {
 }
 
 pub(crate) async fn seed(pool: &PgPool) -> Result<(), Box<dyn Error>> {
+    if oidc_store::activate_policy(pool, None, false)
+        .await?
+        .is_none()
+    {
+        return Err(
+            io::Error::other("the approval example requires a separate preview database").into(),
+        );
+    }
     let cases: Vec<Case> = serde_json::from_str(include_str!("../approval-example.json"))?;
     let mut transaction = pool.begin().await?;
     sqlx::query("INSERT INTO workspaces (id) VALUES ($1) ON CONFLICT DO NOTHING")

@@ -164,7 +164,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         approval_example::seed(&pool).await?;
         (None, None)
     } else {
-        let oidc = oidc_routes::configure(&access)
+        let oidc = oidc_routes::configure(&access, &pool)
             .await?
             .map(|(provider, policy)| {
                 access.oidc = Some(policy);

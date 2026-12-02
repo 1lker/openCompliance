@@ -27,6 +27,7 @@ pub(crate) struct AccessPolicy {
 pub(crate) struct OidcSessionPolicy {
     pub(crate) issuer: String,
     pub(crate) acr: String,
+    pub(crate) generation: i64,
 }
 
 impl AccessPolicy {
@@ -120,7 +121,7 @@ impl AccessPolicy {
         [(header::SET_COOKIE, value)]
     }
 
-    fn session_digest(&self, headers: &HeaderMap) -> Option<[u8; 32]> {
+    pub(crate) fn session_digest(&self, headers: &HeaderMap) -> Option<[u8; 32]> {
         digest_token(unique_cookie(headers, self.cookie_name())?)
     }
 }
@@ -205,14 +206,19 @@ pub(crate) async fn member(
          JOIN workspace_members m USING (workspace_id, member_id)
          WHERE s.digest = $1 AND s.expires_at > statement_timestamp()
            AND (
-               ($2::text IS NULL AND s.authentication_method = 'preview')
-               OR (s.authentication_method = 'oidc' AND s.identity_issuer = $2 AND s.identity_acr = $3)
+               ($2::text IS NULL AND s.authentication_method = 'preview'
+                AND NOT EXISTS (SELECT 1 FROM oidc_session_policy WHERE fingerprint IS NOT NULL))
+               OR (s.authentication_method = 'oidc' AND s.identity_issuer = $2 AND s.identity_acr = $3
+                   AND s.oidc_generation = $4 AND EXISTS (
+                       SELECT 1 FROM oidc_session_policy WHERE fingerprint IS NOT NULL AND generation = $4
+                   ))
            )
          FOR SHARE OF m",
     )
     .bind(digest.as_slice())
     .bind(policy.oidc.as_ref().map(|config| config.issuer.as_str()))
     .bind(policy.oidc.as_ref().map(|config| config.acr.as_str()))
+    .bind(policy.oidc.as_ref().map(|config| config.generation))
     .fetch_optional(connection)
     .await
     .map_err(unavailable)
@@ -310,6 +316,7 @@ pub(crate) async fn sign_in(
          )
          INSERT INTO sessions (digest, workspace_id, member_id)
          SELECT $2, workspace_id, member_id FROM consumed
+         WHERE NOT EXISTS (SELECT 1 FROM oidc_session_policy WHERE fingerprint IS NOT NULL)
          RETURNING workspace_id, member_id",
     )
     .bind(code.as_slice())
@@ -360,7 +367,10 @@ pub(crate) async fn sign_out(
     Ok((StatusCode::NO_CONTENT, state.access.cookie("", 0)))
 }
 
-async fn end_session(connection: &mut PgConnection, digest: &[u8; 32]) -> Result<(), sqlx::Error> {
+pub(crate) async fn end_session(
+    connection: &mut PgConnection,
+    digest: &[u8; 32],
+) -> Result<(), sqlx::Error> {
     if let Some((workspace, member)) = sqlx::query_as::<_, (String, String)>(
         "DELETE FROM sessions WHERE digest = $1 RETURNING workspace_id, member_id",
     )
