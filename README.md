@@ -25,6 +25,8 @@ The demo serves only its synthetic workspace. Run it with the provider settings 
 
 When moving or renaming an existing checkout, reuse its Compose project name with `docker compose -p <existing-project-name>` for every command. Get the name from `docker compose ls` while the stack is running. This keeps the existing PostgreSQL volume attached.
 
+See [Backup, restore, and upgrade](docs/workspace-recovery.md) to take a snapshot of the bundled PostgreSQL database and verify it in a separate Compose installation.
+
 ### Run the change approval example
 
 The example runs the same versioned approval check used by the GitHub connector. It uses a dedicated Compose project and database volume, local sign-in, and bundled synthetic snapshots. It starts without a GitHub App or identity provider.
