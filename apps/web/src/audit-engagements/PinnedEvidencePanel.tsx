@@ -1,0 +1,208 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Code } from "@astryxdesign/core/Code";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Heading } from "@astryxdesign/core/Heading";
+import { HStack } from "@astryxdesign/core/HStack";
+import { List, ListItem } from "@astryxdesign/core/List";
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Spinner } from "@astryxdesign/core/Spinner";
+import { Text } from "@astryxdesign/core/Text";
+import { VStack } from "@astryxdesign/core/VStack";
+import { CheckResult, CheckTimestamp } from "../WorkspaceOverview";
+import { ReportOutcomeBadge } from "./EngagementBadges";
+import { parsePinnedCheckEvidence } from "./helpers";
+import type { AuditCheckEvidence, AuditReportEvidence, AuditSelection } from "./types";
+
+export function PinnedEvidencePanel({
+  selection,
+  checkEvidence,
+  reportEvidence,
+  loading,
+  error,
+  onRetry,
+  onClearInvalid,
+  isInvalidItem,
+}: {
+  selection?: AuditSelection;
+  checkEvidence?: AuditCheckEvidence;
+  reportEvidence?: AuditReportEvidence;
+  loading: boolean;
+  error?: string;
+  onRetry: () => void;
+  onClearInvalid: () => void;
+  isInvalidItem: boolean;
+}) {
+  if (isInvalidItem) {
+    return (
+      <EmptyState
+        title="Selected item unavailable"
+        description="The requested evidence item is not part of this engagement."
+        headingLevel={4}
+        actions={
+          <Button label="Clear item selection" variant="secondary" onClick={onClearInvalid} />
+        }
+      />
+    );
+  }
+
+  if (!selection) {
+    return (
+      <Text as="p" color="secondary">
+        Select a pinned check revision or external report above to inspect it.
+      </Text>
+    );
+  }
+
+  if (loading) {
+    return <Spinner label="Loading pinned evidence" />;
+  }
+
+  if (error) {
+    return (
+      <Banner
+        status="error"
+        role="alert"
+        title={error}
+        endContent={<Button label="Retry" onClick={onRetry} />}
+      />
+    );
+  }
+
+  if (selection.kind === "check" && checkEvidence) {
+    const parsedCheck = parsePinnedCheckEvidence(checkEvidence.evidence);
+    if (!parsedCheck) {
+      return (
+        <VStack gap={3} className="engagements-card-surface">
+          <Heading level={4}>Pinned check receipt</Heading>
+          <Code className="engagements-code">
+            <bdi>{checkEvidence.evidenceRevisionDigest}</bdi>
+          </Code>
+          <pre className="engagements-raw-receipt">
+            {JSON.stringify(checkEvidence.evidence, null, 2)}
+          </pre>
+        </VStack>
+      );
+    }
+
+    return (
+      <VStack gap={4} className="engagements-card-surface" aria-labelledby="pinned-check-heading">
+        <VStack gap={2}>
+          <Heading level={4} id="pinned-check-heading">{parsedCheck.title}</Heading>
+          <HStack gap={2} wrap="wrap" vAlign="center">
+            <CheckResult status={parsedCheck.status} />
+            <Code color="secondary" className="engagements-code">
+              <bdi>{parsedCheck.id}</bdi>
+            </Code>
+          </HStack>
+          <Text as="p" color="secondary">{parsedCheck.description}</Text>
+        </VStack>
+
+        <div className="evidence-metadata-panel">
+          <MetadataList label={{ position: "top" }} orientation="horizontal">
+            <MetadataListItem label="Repository">
+              <Code className="engagements-code"><bdi>{parsedCheck.repository}</bdi></Code>
+            </MetadataListItem>
+            <MetadataListItem label="Checked">
+              <CheckTimestamp value={parsedCheck.checkedAt} />
+            </MetadataListItem>
+            <MetadataListItem label="Evidence revision">
+              <Code className="engagements-code"><bdi>{checkEvidence.evidenceRevisionDigest}</bdi></Code>
+            </MetadataListItem>
+            {checkEvidence.captureDigest && (
+              <MetadataListItem label="Capture digest">
+                <Code className="engagements-code"><bdi>{checkEvidence.captureDigest}</bdi></Code>
+              </MetadataListItem>
+            )}
+          </MetadataList>
+        </div>
+
+        <VStack gap={1}>
+          <Heading level={5}>Rule</Heading>
+          <Text as="p">{parsedCheck.rule}</Text>
+        </VStack>
+
+        <VStack gap={2}>
+          <Heading level={5}>Observations</Heading>
+          {parsedCheck.observations.length > 0 ? (
+            <List density="compact" hasDividers edge="flush" listStyle="decimal">
+              {parsedCheck.observations.map((observation) => (
+                <ListItem
+                  key={observation.id}
+                  label={<Text type="label" weight="semibold">{observation.label}</Text>}
+                  description={
+                    <VStack as="span" gap={1}>
+                      <Text color="secondary">
+                        <span className="engagements-pre">{observation.detail}</span>
+                      </Text>
+                      <Text type="supporting" color="secondary">
+                        <CheckTimestamp value={observation.recordedAt} />
+                      </Text>
+                      <Text type="supporting">
+                        <Text type="supporting" weight="semibold">Source</Text>{" "}
+                        <bdi>{observation.source}</bdi>
+                      </Text>
+                    </VStack>
+                  }
+                />
+              ))}
+            </List>
+          ) : (
+            <Text as="p" color="secondary">No observations were recorded for this check.</Text>
+          )}
+        </VStack>
+      </VStack>
+    );
+  }
+
+  if (selection.kind === "report" && reportEvidence) {
+    const { report } = reportEvidence;
+    return (
+      <VStack gap={4} className="engagements-card-surface" aria-labelledby="pinned-report-heading">
+        <VStack gap={2}>
+          <HStack gap={2} wrap="wrap" vAlign="center">
+            <Heading level={4} id="pinned-report-heading">
+              External report · Revision {report.revisionNumber}
+            </Heading>
+            <ReportOutcomeBadge outcome={report.outcome} />
+          </HStack>
+          <HStack gap={2} wrap="wrap">
+            <Code color="secondary" className="engagements-code">
+              <bdi>{report.findingId}</bdi>
+            </Code>
+            <Code color="secondary" className="engagements-code">
+              <bdi>{report.id}</bdi>
+            </Code>
+          </HStack>
+        </VStack>
+
+        <div className="evidence-metadata-panel">
+          <MetadataList label={{ position: "top" }} orientation="horizontal">
+            <MetadataListItem label="Assessed on (UTC)">
+              <time dateTime={report.assessedOn}>{report.assessedOn}</time>
+            </MetadataListItem>
+            <MetadataListItem label="Recorded">
+              <CheckTimestamp value={report.recordedAt} />
+            </MetadataListItem>
+            <MetadataListItem label="Recorded by">
+              <Code className="engagements-code"><bdi>{report.recordedByMemberId}</bdi></Code>
+            </MetadataListItem>
+            <MetadataListItem label="Document reference">
+              <Code className="engagements-code"><bdi>{report.documentReference}</bdi></Code>
+            </MetadataListItem>
+            <MetadataListItem label="Document digest">
+              <Code className="engagements-code"><bdi>{report.documentDigest}</bdi></Code>
+            </MetadataListItem>
+          </MetadataList>
+        </div>
+
+        <VStack gap={1}>
+          <Heading level={5}>Summary</Heading>
+          <Text as="p" className="engagements-pre">{report.summary}</Text>
+        </VStack>
+      </VStack>
+    );
+  }
+
+  return null;
+}
