@@ -345,7 +345,8 @@
           "id": "audit-export",
           "title": "Audit handoff and report exports",
           "description": "Export a scoped evidence index, control mappings, test records, and independent reports with references and revision history.",
-          "status": "planned"
+          "status": "in_progress",
+          "pullRequest": 30
         },
         {
           "id": "IAN-15",
