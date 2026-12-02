@@ -6,14 +6,20 @@
   "packageManager": "pnpm@11.25.0",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc --noEmit && vite build",
-    "generate:api": "openapi-typescript openapi.json -o src/generated/schema.d.ts"
+    "build": "tsc --noEmit && vite build && node scripts/bundle-licenses.mjs",
+    "generate:api": "openapi-typescript openapi.json -o src/generated/schema.d.ts",
+    "test": "playwright test"
   },
   "dependencies": {
+    "@astryxdesign/core": "0.7.17",
+    "@astryxdesign/theme-neutral": "0.7.17",
+    "@stylexjs/stylex": "0.19.2",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.59.1",
     "@types/node": "22.20.7",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",

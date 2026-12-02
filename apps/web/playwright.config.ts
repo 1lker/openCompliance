@@ -1,0 +1,27 @@
+import { defineConfig } from "@playwright/test";
+
+const localOrigin = "http://127.0.0.1:4173";
+const externalOrigin = process.env.PORTABLE_COMPLIANCE_BASE_URL;
+const browsers = ["chromium", "webkit"] as const;
+const viewports = [
+  { width: 360, height: 800 },
+  { width: 768, height: 1024 },
+  { width: 1440, height: 1000 },
+];
+
+export default defineConfig({
+  testDir: "./tests",
+  fullyParallel: true,
+  forbidOnly: Boolean(process.env.CI),
+  workers: 2,
+  use: { baseURL: externalOrigin ?? localOrigin, trace: "retain-on-failure" },
+  webServer: externalOrigin
+    ? undefined
+    : { command: "pnpm exec vite --host 127.0.0.1 --port 4173 --strictPort", url: localOrigin },
+  projects: browsers.flatMap((browserName) =>
+    viewports.map((viewport) => ({
+      name: `${browserName}-${viewport.width}`,
+      use: { browserName, viewport },
+    })),
+  ),
+});
