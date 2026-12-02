@@ -1,7 +1,7 @@
 use std::{num::NonZeroU64, ops::Range};
 
 use chrono::{DateTime, Utc};
-use sqlx::{Acquire, Postgres, Transaction, types::Json};
+use sqlx::{Acquire, PgPool, Postgres, Transaction, types::Json};
 
 use crate::{
     access::DEMO_WORKSPACE,
@@ -15,6 +15,7 @@ pub struct WindowOutcome {
     pub(crate) complete: bool,
     pub(crate) checkpoint: Option<DateTime<Utc>>,
     pub(crate) captured: usize,
+    pub(crate) check_ids: Vec<String>,
     pub(crate) failure: Option<SourceError>,
 }
 
@@ -53,8 +54,8 @@ async fn inspect_window(
     from: DateTime<Utc>,
     until: DateTime<Utc>,
 ) -> Result<(Option<DateTime<Utc>>, Option<WindowOutcome>), WindowStoreError> {
-    let (checkpoint, captured): (Option<DateTime<Utc>>, Option<i64>) = sqlx::query_as(
-        "SELECT scope.checkpoint, completed.captured
+    let (checkpoint, check_ids): (Option<DateTime<Utc>>, Option<Vec<String>>) = sqlx::query_as(
+        "SELECT scope.checkpoint, completed.check_ids
          FROM github_collection_checkpoints scope
          LEFT JOIN github_collection_runs completed
            ON completed.workspace_id = scope.workspace_id
@@ -72,14 +73,14 @@ async fn inspect_window(
     .fetch_optional(&mut **transaction)
     .await?
     .unwrap_or_default();
-    if let Some(captured) = captured {
-        let captured = usize::try_from(captured).map_err(|_| WindowStoreError::Storage)?;
+    if let Some(check_ids) = check_ids {
         return Ok((
             checkpoint,
             Some(WindowOutcome {
                 complete: true,
                 checkpoint,
-                captured,
+                captured: check_ids.len(),
+                check_ids,
                 failure: None,
             }),
         ));
@@ -90,6 +91,25 @@ async fn inspect_window(
         return Err(WindowStoreError::NonContiguous(checkpoint));
     }
     Ok((checkpoint, None))
+}
+
+pub(crate) async fn checkpoint(
+    pool: &PgPool,
+    workspace: &str,
+    installation_id: NonZeroU64,
+    repository_id: NonZeroU64,
+) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
+    sqlx::query_scalar::<_, Option<DateTime<Utc>>>(
+        "SELECT checkpoint FROM github_collection_checkpoints
+         WHERE workspace_id = $1 AND installation_id = $2::text::numeric
+           AND repository_id = $3::text::numeric",
+    )
+    .bind(workspace)
+    .bind(installation_id.to_string())
+    .bind(repository_id.to_string())
+    .fetch_optional(pool)
+    .await
+    .map(Option::flatten)
 }
 
 pub(crate) async fn preflight(
@@ -226,6 +246,7 @@ pub(crate) async fn record(
         complete,
         checkpoint: if complete { Some(until) } else { checkpoint },
         captured,
+        check_ids,
         failure,
     })
 }

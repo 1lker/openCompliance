@@ -16,7 +16,9 @@ use crate::{
     api_error,
     github_approval::Outcome,
     github_store,
-    github_transport::{AppCredentials, GitHubTransport, Repository, SourceError},
+    github_transport::{
+        AppCredentials, GitHubTransport, Repository, SourceError, WindowCaptures, WindowSource,
+    },
     github_window_store::{self, WindowOutcome, WindowStoreError},
     oidc_routes::setting,
 };
@@ -33,7 +35,32 @@ pub(crate) struct Connection {
 }
 
 impl Connection {
-    fn repository(&self) -> Repository<'_> {
+    pub(crate) fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    pub(crate) fn installation_id(&self) -> NonZeroU64 {
+        self.credentials.installation_id()
+    }
+
+    pub(crate) async fn prepare_window(&self) -> Result<WindowSource, SourceError> {
+        self.transport
+            .prepare_window(&self.credentials, &self.repository())
+            .await
+    }
+
+    pub(crate) async fn capture_window(
+        &self,
+        source: WindowSource,
+        from: DateTime<Utc>,
+        until: DateTime<Utc>,
+    ) -> Result<WindowCaptures, SourceError> {
+        self.transport
+            .capture_window(source, self.repository(), from, until)
+            .await
+    }
+
+    pub(crate) fn repository(&self) -> Repository<'_> {
         Repository {
             owner: &self.owner,
             name: &self.name,
@@ -154,11 +181,11 @@ pub(crate) struct WindowResult {
 
 type WindowReply = (StatusCode, Json<WindowResult>);
 
-fn denied() -> ApiFailure {
+pub(crate) fn denied() -> ApiFailure {
     api_error(StatusCode::FORBIDDEN, "permission_denied")
 }
 
-async fn operator(state: &AppState, headers: &HeaderMap) -> Result<Member, ApiFailure> {
+pub(crate) async fn operator(state: &AppState, headers: &HeaderMap) -> Result<Member, ApiFailure> {
     state.access.require_private_mode()?;
     let mut connection = state.pool.acquire().await.map_err(access::unavailable)?;
     let member = access::member(&mut connection, &state.access, headers)
@@ -170,7 +197,7 @@ async fn operator(state: &AppState, headers: &HeaderMap) -> Result<Member, ApiFa
     Ok(member)
 }
 
-fn connection_for<'a>(
+pub(crate) fn connection_for<'a>(
     state: &'a AppState,
     member: &Member,
     workspace_id: &str,
@@ -185,7 +212,7 @@ fn connection_for<'a>(
         .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))
 }
 
-async fn require_same_operator(
+pub(crate) async fn require_same_operator(
     transaction: &mut Transaction<'_, Postgres>,
     policy: &AccessPolicy,
     headers: &HeaderMap,
@@ -203,7 +230,7 @@ async fn require_same_operator(
     Ok(())
 }
 
-fn source_status(error: SourceError) -> (StatusCode, &'static str) {
+pub(crate) fn source_status(error: SourceError) -> (StatusCode, &'static str) {
     match error {
         SourceError::RateLimited => (StatusCode::TOO_MANY_REQUESTS, "source_rate_limited"),
         SourceError::ScopeDenied => (StatusCode::BAD_GATEWAY, "source_scope_unavailable"),
@@ -215,7 +242,7 @@ fn source_status(error: SourceError) -> (StatusCode, &'static str) {
     }
 }
 
-fn source_error(error: SourceError) -> ApiFailure {
+pub(crate) fn source_error(error: SourceError) -> ApiFailure {
     let (status, code) = source_status(error);
     api_error(status, code)
 }
@@ -352,16 +379,11 @@ pub(crate) async fn capture_window(
     let member = operator(&state, &headers).await?;
     let connection = connection_for(&state, &member, &payload.workspace_id)?;
     let repository = connection.repository();
-    let installation_id = connection.credentials.installation_id();
-    let prepared = tokio::time::timeout(
-        Duration::from_secs(30),
-        connection
-            .transport
-            .prepare_window(&connection.credentials, &repository),
-    )
-    .await
-    .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
-    .map_err(source_error)?;
+    let installation_id = connection.installation_id();
+    let prepared = tokio::time::timeout(Duration::from_secs(30), connection.prepare_window())
+        .await
+        .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
+        .map_err(source_error)?;
 
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     require_same_operator(&mut tx, &state.access, &headers, &member).await?;
@@ -382,12 +404,7 @@ pub(crate) async fn capture_window(
 
     let result = tokio::time::timeout(
         Duration::from_secs(90),
-        connection.transport.capture_window(
-            prepared,
-            connection.repository(),
-            payload.from,
-            payload.until,
-        ),
+        connection.capture_window(prepared, payload.from, payload.until),
     )
     .await
     .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?

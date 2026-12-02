@@ -63,6 +63,34 @@ async fn post_fixture_response(router: &Router, cookie: &str, path: &str, body: 
         .unwrap()
 }
 
+async fn sign_in_fixture(router: &Router, code: &str) -> String {
+    let response = post_fixture_response(router, "", "/api/session", json!({"code": code})).await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    response.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+async fn schedule_history(router: &Router, cookie: &str, path: &str) -> (StatusCode, Value) {
+    let response = router
+        .clone()
+        .oneshot(
+            Request::get(path)
+                .header(header::COOKIE, cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
 #[tokio::test]
 #[ignore = "requires openssl and OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
 async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous_windows() {
@@ -75,6 +103,8 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
 
     let block_events = Arc::new(AtomicBool::new(false));
     let fixture_events = Arc::clone(&block_events);
+    let source_unavailable = Arc::new(AtomicBool::new(false));
+    let installation_down = Arc::clone(&source_unavailable);
     let list_reads = Arc::new(AtomicUsize::new(0));
     let fixture_lists = Arc::clone(&list_reads);
     let server = Router::new()
@@ -99,9 +129,12 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
         )
         .route(
             "/installation/repositories",
-            get(|headers: HeaderMap| async move {
+            get(move |headers: HeaderMap| async move {
                 assert_eq!(headers[header::AUTHORIZATION], "Bearer synthetic-installation-token");
-                Json(json!({"total_count": 1, "repositories": [{"id": 987, "full_name": "example/app"}]}))
+                if installation_down.load(Ordering::Relaxed) {
+                    return StatusCode::SERVICE_UNAVAILABLE.into_response();
+                }
+                Json(json!({"total_count": 1, "repositories": [{"id": 987, "full_name": "example/app"}]})).into_response()
             }),
         )
         .route(
@@ -180,45 +213,30 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
     let directory = tempfile::tempdir().unwrap();
     std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let evidence_store = EvidenceStore::open(directory.path().to_path_buf()).unwrap();
-    let router = crate::app(
-        AppState {
-            pool: pool.clone(),
-            evidence_store: Some(evidence_store),
-            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
-            oidc: None,
-            github: Some(Arc::new(Connection {
-                workspace: workspace.clone(),
-                owner: "example".into(),
-                name: "app".into(),
-                credentials: AppCredentials::new(
-                    NonZeroU64::new(1).unwrap(),
-                    NonZeroU64::new(2).unwrap(),
-                    &key.stdout,
-                )
-                .unwrap(),
-                transport: GitHubTransport::with_api(api).unwrap(),
-            })),
-        },
-        Path::new("unused"),
-    );
-    let sign_in = router
-        .clone()
-        .oneshot(
-            Request::post("/api/session")
-                .header(header::CONTENT_TYPE, "application/json")
-                .header(header::ORIGIN, ORIGIN)
-                .body(Body::from(json!({"code": code}).to_string()))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(sign_in.status(), StatusCode::NO_CONTENT);
-    let cookie = sign_in.headers()[header::SET_COOKIE]
-        .to_str()
-        .unwrap()
-        .split(';')
-        .next()
-        .unwrap();
+    let connection = |workspace: String| {
+        Arc::new(Connection {
+            workspace,
+            owner: "example".into(),
+            name: "app".into(),
+            credentials: AppCredentials::new(
+                NonZeroU64::new(1).unwrap(),
+                NonZeroU64::new(2).unwrap(),
+                &key.stdout,
+            )
+            .unwrap(),
+            transport: GitHubTransport::with_api(api.clone()).unwrap(),
+        })
+    };
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: Some(evidence_store),
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: Some(connection(workspace.clone())),
+    };
+    let router = crate::app(state.clone(), Path::new("unused"));
+    let cookie = sign_in_fixture(&router, &code).await;
+    let cookie = cookie.as_str();
 
     assert_eq!(
         fixture_capture(&router, "", &workspace).await.0,
@@ -449,5 +467,116 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
     .await
     .unwrap();
     assert_eq!(window_events, 5);
+
+    let path = "/api/connectors/github/schedule";
+    let reviewer = access::issue_code(&pool, &workspace, "reviewer", Role::Reviewer, Some(check))
+        .await
+        .unwrap();
+    let reviewer_cookie = sign_in_fixture(&router, &reviewer).await;
+    assert_eq!(
+        schedule_history(&router, &reviewer_cookie, path).await.0,
+        StatusCode::FORBIDDEN
+    );
+
+    let scheduled_workspace = access::random_token().unwrap();
+    let state = AppState {
+        github: Some(connection(scheduled_workspace.clone())),
+        ..state
+    };
+    let scheduled_router = crate::app(state.clone(), Path::new("unused"));
+    let code = access::issue_code(&pool, &scheduled_workspace, "owner", Role::Operator, None)
+        .await
+        .unwrap();
+    let scheduled_cookie = sign_in_fixture(&scheduled_router, &code).await;
+    let settings = |enabled: bool| json!({"workspaceId": scheduled_workspace, "intervalHours": 24, "enabled": enabled});
+    assert_eq!(
+        schedule_history(&scheduled_router, "", path).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        post_fixture(
+            &scheduled_router,
+            &scheduled_cookie,
+            path,
+            json!({"workspaceId": workspace, "intervalHours": 24, "enabled": true})
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN,
+    );
+    let csrf_response = scheduled_router
+        .clone()
+        .oneshot(
+            Request::post(path)
+                .header(header::ORIGIN, "https://other.example.invalid")
+                .header(header::COOKIE, &scheduled_cookie)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(settings(true).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(csrf_response.status(), StatusCode::FORBIDDEN);
+    let (status, response) =
+        post_fixture(&scheduled_router, &scheduled_cookie, path, settings(true)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(response["workspaceId"], scheduled_workspace);
+    assert_eq!(response["memberId"], "owner");
+    assert_eq!(response["runs"], json!([]));
+    sqlx::query("UPDATE github_check_schedules SET start_at = $2::text::timestamptz, next_due_at = $3::text::timestamptz WHERE workspace_id = $1")
+        .bind(&scheduled_workspace).bind(from).bind(until).execute(&pool).await.unwrap();
+
+    let (first_delivery, repeat_delivery) = tokio::join!(
+        crate::github_schedule::run_once(&state),
+        crate::github_schedule::run_once(&state)
+    );
+    assert_ne!(first_delivery.unwrap(), repeat_delivery.unwrap());
+    let (status, complete) = schedule_history(&scheduled_router, &scheduled_cookie, path).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(complete["runs"].as_array().unwrap().len(), 1);
+    let completed = &complete["runs"][0];
+    assert_eq!(
+        completed["ruleVersion"],
+        crate::github_approval::RULE_VERSION
+    );
+    assert_eq!(completed["result"], "passed");
+    assert_eq!(completed["complete"], true);
+    assert_eq!(completed["checkIds"], json!([check]));
+
+    source_unavailable.store(true, Ordering::Relaxed);
+    assert!(crate::github_schedule::run_once(&state).await.unwrap());
+    let (_, unavailable) = schedule_history(&scheduled_router, &scheduled_cookie, path).await;
+    assert_eq!(unavailable["runs"].as_array().unwrap().len(), 2);
+    assert_eq!(unavailable["runs"][0]["result"], "insufficient_evidence");
+    assert_eq!(unavailable["runs"][0]["complete"], false);
+    assert!(unavailable["runs"][0]["reason"].is_string());
+    assert_eq!(&unavailable["runs"][1], completed);
+    let checkpoint: chrono::DateTime<Utc> = sqlx::query_scalar(
+        "SELECT checkpoint FROM github_collection_checkpoints WHERE workspace_id = $1",
+    )
+    .bind(&scheduled_workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(checkpoint, until.parse::<chrono::DateTime<Utc>>().unwrap());
+
+    source_unavailable.store(false, Ordering::Relaxed);
+    assert!(crate::github_schedule::run_once(&state).await.unwrap());
+    let (_, caught_up) = schedule_history(&scheduled_router, &scheduled_cookie, path).await;
+    assert_eq!(caught_up["runs"].as_array().unwrap().len(), 3);
+    let empty = &caught_up["runs"][0];
+    assert_eq!(empty["windowFrom"], until);
+    assert_eq!(empty["result"], "insufficient_evidence");
+    assert_eq!(empty["complete"], true);
+    assert_eq!(empty["reason"], "no_changes");
+    assert_eq!(empty["checkIds"], json!([]));
+    assert_eq!(caught_up["runs"][1], unavailable["runs"][0]);
+    source_unavailable.store(true, Ordering::Relaxed);
+    let (status, paused) =
+        post_fixture(&scheduled_router, &scheduled_cookie, path, settings(false)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(paused["schedule"]["enabled"], false);
+    assert!(!crate::github_schedule::run_once(&state).await.unwrap());
+    assert_eq!(paused["runs"], caught_up["runs"]);
     listener_task.abort();
 }

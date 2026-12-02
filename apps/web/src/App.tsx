@@ -21,6 +21,7 @@ import { ApiError, loadChecks, loadSession, type Check, type Evidence, type Work
 import { AppearanceMenu, useAppearance } from "./appearance";
 import { EvidenceSession, EvidenceSignIn } from "./EvidenceAccess";
 import GitHubConnection from "./GitHubConnection";
+import GitHubSchedule from "./GitHubSchedule";
 import Roadmap from "./Roadmap";
 import WorkspaceOverview, { CheckResult, CheckTimestamp, evidenceHref } from "./WorkspaceOverview";
 
@@ -246,6 +247,10 @@ function CheckWorkspace({ view }: { view: "overview" | "evidence" }) {
     setState({ kind: "loading" });
     setAttempt((value) => value + 1);
   }, []);
+  const onScheduleAccessChange = useCallback((error?: ApiError) => {
+    if (error) setState(accessFailure(error));
+    else refresh();
+  }, [refresh]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -360,6 +365,13 @@ function CheckWorkspace({ view }: { view: "overview" | "evidence" }) {
             title="No checks yet"
             description="Recorded check results will appear here."
             headingLevel={2}
+          />
+        )}
+        {view === "overview" && access?.role === "operator" && (
+          <GitHubSchedule
+            key={JSON.stringify([access.workspaceId, access.memberId])}
+            access={access}
+            onAccessChange={onScheduleAccessChange}
           />
         )}
       </>

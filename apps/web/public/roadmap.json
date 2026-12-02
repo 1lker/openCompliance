@@ -111,7 +111,7 @@
           "id": "IAN-12",
           "title": "Scheduled checks and remediation",
           "description": "Record recurring results, assign remediation, and retest exceptions.",
-          "status": "planned"
+          "status": "in_progress"
         },
         {
           "id": "IAN-13",
