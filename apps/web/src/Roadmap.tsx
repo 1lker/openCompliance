@@ -30,6 +30,7 @@ type RoadmapItem = {
   description: string;
   status: keyof typeof statusLabels;
   pullRequest?: number;
+  relatedPullRequests?: number[];
 };
 
 type Milestone = Pick<RoadmapItem, "id" | "title" | "description"> & {
@@ -76,15 +77,23 @@ function hasCatalogFields(value: Record<string, unknown>) {
     && typeof value.description === "string";
 }
 
+function isPullRequestNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 2_147_483_647;
+}
+
+function itemPullRequests(item: RoadmapItem): number[] {
+  const related = item.relatedPullRequests ?? [];
+  return [...new Set(item.pullRequest === undefined ? related : [item.pullRequest, ...related])];
+}
+
 function isItem(value: unknown): value is RoadmapItem {
   return isRecord(value)
     && hasCatalogFields(value)
     && typeof value.status === "string"
     && Object.hasOwn(statusLabels, value.status)
-    && (value.pullRequest === undefined
-      || (typeof value.pullRequest === "number"
-        && Number.isSafeInteger(value.pullRequest)
-        && value.pullRequest > 0));
+    && (value.pullRequest === undefined || isPullRequestNumber(value.pullRequest))
+    && (value.relatedPullRequests === undefined
+      || (Array.isArray(value.relatedPullRequests) && value.relatedPullRequests.every(isPullRequestNumber)));
 }
 
 function isMilestone(value: unknown): value is Milestone {
@@ -210,7 +219,7 @@ function RoadmapPlan({ milestones, repository }: Catalog) {
     const numbers = new Set<string>();
     for (const milestone of milestones) {
       for (const item of milestone.items) {
-        if (item.pullRequest !== undefined) numbers.add(String(item.pullRequest));
+        for (const number of itemPullRequests(item)) numbers.add(String(number));
       }
     }
     return numbers;
@@ -270,33 +279,31 @@ function RoadmapPlan({ milestones, repository }: Catalog) {
             </HStack>
             <Text as="p" color="secondary">{milestone.description}</Text>
             <List density="compact" hasDividers edge="flush">
-              {milestone.items.map((item) => {
-                const pr = item.pullRequest === undefined
-                  ? undefined
-                  : sync.snapshot?.pullRequests[item.pullRequest];
-                return (
-                  <ListItem
-                    key={item.id}
-                    label={<Text type="label" weight="semibold">{item.title}</Text>}
-                    description={
-                      <VStack as="span" gap={1}>
-                        <Text color="secondary">{item.description}</Text>
-                        {pr && (
-                          <Text type="supporting">
-                            <Link href={pr.url} hasUnderline>PR #{item.pullRequest}</Link>
+              {milestone.items.map((item) => (
+                <ListItem
+                  key={item.id}
+                  label={<Text type="label" weight="semibold">{item.title}</Text>}
+                  description={
+                    <VStack as="span" gap={1}>
+                      <Text color="secondary">{item.description}</Text>
+                      {itemPullRequests(item).map((number) => {
+                        const pr = sync.snapshot?.pullRequests[number];
+                        return pr && (
+                          <Text key={number} type="supporting">
+                            <Link href={pr.url} hasUnderline>PR #{number}</Link>
                             {" · "}
                             <Text type="supporting">
                               {pr.state === "OPEN" && pr.draft ? "Draft" : pullRequestLabels[pr.state]}
                             </Text>
                             {pr.state === "OPEN" && <> · {checkLabels[pr.checks]}</>}
                           </Text>
-                        )}
-                      </VStack>
-                    }
-                    endContent={<Badge label={statusLabels[item.status]} />}
-                  />
-                );
-              })}
+                        );
+                      })}
+                    </VStack>
+                  }
+                  endContent={<Badge label={statusLabels[item.status]} />}
+                />
+              ))}
             </List>
           </VStack>
         );
