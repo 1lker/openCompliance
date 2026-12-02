@@ -54,9 +54,14 @@ export function useAuditEngagements({
   useLayoutEffect(() => {
     if (!verifyingNavigation) return;
     controllerRef.current?.abort();
+    // Operators can read every engagement in their workspace, including revoked ones.
+    if (access.role === "operator") {
+      setLoadingMore(false);
+      return;
+    }
     clearListState();
     setLoading(true);
-  }, [clearListState, verifyingNavigation]);
+  }, [access.role, clearListState, verifyingNavigation]);
 
   useEffect(() => {
     if (verifyingNavigation) return;
