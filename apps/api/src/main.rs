@@ -1,5 +1,7 @@
 mod access;
 mod approval_example;
+mod check_review;
+mod check_review_store;
 mod checks;
 mod evidence_store;
 mod github_approval;
@@ -75,7 +77,12 @@ pub(crate) struct AppState {
         github_schedule::configure,
         github_remediation::history,
         github_remediation::assign,
-        github_remediation::verify
+        github_remediation::verify,
+        check_review::read,
+        check_review::disposition,
+        check_review::request_follow_up,
+        check_review::respond,
+        check_review::resolve
     ),
     components(schemas(Health, ApiError)),
     info(title = "Open Compliance API")
@@ -423,6 +430,23 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/remediations/github/{id}/verify",
             post(github_remediation::verify).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route("/checks/{id}/review", get(check_review::read))
+        .route(
+            "/checks/{id}/review/disposition",
+            post(check_review::disposition).layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/checks/{id}/review/follow-ups",
+            post(check_review::request_follow_up).layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/checks/{id}/review/follow-ups/{follow_up_id}/responses",
+            post(check_review::respond).layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/checks/{id}/review/follow-ups/{follow_up_id}/resolve",
+            post(check_review::resolve).layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route("/checks", get(list_checks))
         .route("/authentication", get(oidc_routes::options))

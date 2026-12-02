@@ -1,0 +1,414 @@
+use std::path::Path;
+
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{Request, Response, StatusCode, header},
+};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+use crate::{
+    AppState,
+    access::{self, AccessPolicy, Role},
+};
+
+const ORIGIN: &str = "http://127.0.0.1:3000";
+const REVIEW: &str = "/api/checks/change-approval/review";
+const DISPOSITION: &str = "/api/checks/change-approval/review/disposition";
+const FOLLOW_UPS: &str = "/api/checks/change-approval/review/follow-ups";
+
+async fn send(
+    app: &Router,
+    path: &str,
+    cookie: Option<&str>,
+    origin: &str,
+    payload: Option<Value>,
+) -> Response<Body> {
+    let mut request = match payload {
+        Some(body) => Request::post(path)
+            .header(header::ORIGIN, origin)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string())),
+        None => Request::get(path).body(Body::empty()),
+    }
+    .unwrap();
+    if let Some(cookie) = cookie {
+        request
+            .headers_mut()
+            .insert(header::COOKIE, cookie.parse().unwrap());
+    }
+    app.clone().oneshot(request).await.unwrap()
+}
+
+async fn result(response: Response<Body>) -> (StatusCode, Value) {
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 128 * 1024).await.unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+async fn call(
+    app: &Router,
+    path: &str,
+    cookie: &str,
+    payload: Option<Value>,
+) -> (StatusCode, Value) {
+    result(send(app, path, Some(cookie), ORIGIN, payload).await).await
+}
+
+async fn sign_in(app: &Router, code: String) -> String {
+    let response = send(
+        app,
+        "/api/session",
+        None,
+        ORIGIN,
+        Some(json!({"code": code})),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    response.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+fn action(
+    workspace: &str,
+    member: &str,
+    revision: &str,
+    request_id: &str,
+    details: Value,
+) -> Value {
+    let mut body = json!({
+        "workspaceId": workspace, "memberId": member,
+        "evidenceRevisionDigest": revision, "requestId": request_id,
+    });
+    body.as_object_mut()
+        .unwrap()
+        .extend(details.as_object().unwrap().clone());
+    body
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revision() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    sqlx::query("INSERT INTO workspaces (id) VALUES ($1), ($2)")
+        .bind(&workspace)
+        .bind(&foreign_workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+         SELECT input.workspace_id, input.id, 'Change approval', 'Synthetic review fixture',
+                'example/audit-test', '2026-01-01T00:00:00Z', 'passed', 'Approval before merge'
+         FROM (VALUES ($1, 'change-approval'), ($1, 'ungranted'), ($2, 'foreign-only')) AS input(workspace_id, id)",
+    )
+    .bind(&workspace)
+    .bind(&foreign_workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO observations (workspace_id, id, check_id, label, detail, recorded_at, source)
+         VALUES
+            ($1, 'approval-observation', 'change-approval', 'Review', 'Reviewed final commit', '2026-01-01T00:00:00Z', 'Synthetic'),
+            ($1, 'other-observation', 'ungranted', 'Review', 'Other merge', '2026-01-01T00:00:00Z', 'Synthetic')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let reviewer_code = access::issue_code(
+        &pool,
+        &workspace,
+        "auditor",
+        Role::Reviewer,
+        Some("change-approval"),
+    )
+    .await
+    .unwrap();
+    let operator_code = access::issue_code(&pool, &workspace, "operator", Role::Operator, None)
+        .await
+        .unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let auditor = sign_in(&app, reviewer_code).await;
+    let operator = sign_in(&app, operator_code).await;
+
+    assert_eq!(
+        result(send(&app, REVIEW, None, ORIGIN, None).await).await,
+        (
+            StatusCode::UNAUTHORIZED,
+            json!({"error":"sign_in_required"})
+        )
+    );
+    let unavailable = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    for path in [
+        "/api/checks/ungranted/review",
+        "/api/checks/foreign-only/review",
+        "/api/checks/missing/review",
+    ] {
+        assert_eq!(
+            call(&app, path, &auditor, None).await,
+            unavailable,
+            "{path}"
+        );
+    }
+    let (status, initial) = call(&app, REVIEW, &auditor, None).await;
+    assert_eq!(status, StatusCode::OK, "{initial}");
+    assert_eq!(initial["workspaceId"], workspace);
+    assert_eq!(initial["checkId"], "change-approval");
+    assert_eq!(initial["memberId"], "auditor");
+    assert_eq!(initial["role"], "reviewer");
+    assert_eq!(initial["disposition"], "pending_review");
+    assert!(initial["currentDisposition"].is_null());
+    let revision = initial["evidenceRevisionDigest"].as_str().unwrap();
+    let (status, evidence_before) = call(&app, "/api/checks", &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{evidence_before}");
+
+    let accepted = json!({"disposition":"accepted", "rationale":"Reviewed final commit."});
+    let accept = action(
+        &workspace,
+        "auditor",
+        revision,
+        "accept-1",
+        accepted.clone(),
+    );
+    assert_eq!(
+        call(
+            &app,
+            "/api/checks/ungranted/review/disposition",
+            &auditor,
+            Some(accept.clone())
+        )
+        .await,
+        unavailable
+    );
+    assert_eq!(
+        result(
+            send(
+                &app,
+                DISPOSITION,
+                Some(&auditor),
+                "http://127.0.0.1:4000",
+                Some(accept.clone())
+            )
+            .await
+        )
+        .await,
+        (StatusCode::FORBIDDEN, json!({"error":"origin_not_allowed"}))
+    );
+    let misbound = action(
+        &workspace,
+        "operator",
+        revision,
+        "accept-1",
+        accepted.clone(),
+    );
+    assert_eq!(
+        call(&app, DISPOSITION, &auditor, Some(misbound.clone())).await,
+        (StatusCode::FORBIDDEN, json!({"error":"session_changed"}))
+    );
+    assert_eq!(
+        call(&app, DISPOSITION, &operator, Some(misbound)).await,
+        (
+            StatusCode::FORBIDDEN,
+            json!({"error":"reviewer_role_required"})
+        )
+    );
+    let foreign_binding = action(
+        &foreign_workspace,
+        "auditor",
+        revision,
+        "accept-1",
+        accepted,
+    );
+    assert_eq!(
+        call(&app, DISPOSITION, &auditor, Some(foreign_binding)).await,
+        unavailable
+    );
+
+    let (status, recorded) = call(&app, DISPOSITION, &auditor, Some(accept.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{recorded}");
+    assert_eq!(recorded["disposition"], "accepted");
+    assert_eq!(
+        recorded["currentDisposition"]["reviewerMemberId"],
+        "auditor"
+    );
+    assert_eq!(recorded["dispositionHistory"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        call(&app, DISPOSITION, &auditor, Some(accept.clone())).await,
+        (StatusCode::OK, recorded.clone())
+    );
+    let mut changed_action = accept.clone();
+    changed_action["rationale"] = json!("Changed on retry.");
+    assert_eq!(
+        call(&app, DISPOSITION, &auditor, Some(changed_action)).await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"idempotency_conflict"})
+        )
+    );
+
+    let mut follow_up = action(
+        &workspace,
+        "auditor",
+        revision,
+        "follow-up-1",
+        json!({
+            "observationId":"other-observation", "prompt":"Provide the change ticket."
+        }),
+    );
+    assert_eq!(
+        call(&app, FOLLOW_UPS, &auditor, Some(follow_up.clone())).await,
+        (
+            StatusCode::BAD_REQUEST,
+            json!({"error":"invalid_observation"})
+        )
+    );
+    follow_up["observationId"] = json!("approval-observation");
+    let (status, opened) = call(&app, FOLLOW_UPS, &auditor, Some(follow_up)).await;
+    assert_eq!(status, StatusCode::CREATED, "{opened}");
+    let id = opened["followUps"][0]["id"].as_str().unwrap();
+    let response_path = format!("{FOLLOW_UPS}/{id}/responses");
+    let resolve_path = format!("{FOLLOW_UPS}/{id}/resolve");
+    assert_eq!(opened["followUps"][0]["status"], "open");
+    assert_eq!(
+        opened["followUps"][0]["observationId"],
+        "approval-observation"
+    );
+    assert_eq!(opened["followUps"][0]["requestedByMemberId"], "auditor");
+
+    let response_note = json!({"note":"Change ticket supplied.", "sourceReference":"CHG-411"});
+    let wrong_responder = action(
+        &workspace,
+        "auditor",
+        revision,
+        "response-1",
+        response_note.clone(),
+    );
+    assert_eq!(
+        call(&app, &response_path, &auditor, Some(wrong_responder)).await,
+        (
+            StatusCode::FORBIDDEN,
+            json!({"error":"operator_role_required"})
+        )
+    );
+    let response = action(
+        &workspace,
+        "operator",
+        revision,
+        "response-1",
+        response_note,
+    );
+    let (status, responded) = call(&app, &response_path, &operator, Some(response.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{responded}");
+    assert_eq!(responded["followUps"][0]["status"], "responded");
+    let note = &responded["followUps"][0]["responses"][0];
+    assert_eq!(note["authorMemberId"], "operator");
+    assert_eq!(note["sourceReference"], "CHG-411");
+
+    let resolution = action(
+        &workspace,
+        "auditor",
+        revision,
+        "resolve-1",
+        json!({
+            "resolutionNote":"Verified the change ticket."
+        }),
+    );
+    let (status, resolved) = call(&app, &resolve_path, &auditor, Some(resolution)).await;
+    assert_eq!(status, StatusCode::OK, "{resolved}");
+    let closed = &resolved["followUps"][0];
+    assert_eq!(closed["status"], "resolved");
+    assert_eq!(closed["resolvedByMemberId"], "auditor");
+    assert_eq!(closed["resolutionNote"], "Verified the change ticket.");
+    assert_eq!(closed["responses"], json!([note]));
+    let (status, replayed) = call(&app, &response_path, &operator, Some(response.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed["followUps"][0], *closed);
+    let mut new_response = response;
+    new_response["requestId"] = json!("response-2");
+    assert_eq!(
+        call(&app, &response_path, &operator, Some(new_response)).await,
+        (StatusCode::CONFLICT, json!({"error":"follow_up_resolved"}))
+    );
+    assert_eq!(
+        call(&app, "/api/checks", &operator, None).await,
+        (StatusCode::OK, evidence_before)
+    );
+
+    sqlx::query(
+        "UPDATE observations SET detail = 'Revised evidence for the final commit'
+         WHERE workspace_id = $1 AND id = 'approval-observation'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, conflict) = call(&app, DISPOSITION, &auditor, Some(accept)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
+    assert_eq!(conflict["error"], "revision_changed");
+    let current_revision = conflict["currentRevisionDigest"].as_str().unwrap();
+    assert_ne!(current_revision, revision);
+    let (status, revised) = call(&app, REVIEW, &auditor, None).await;
+    assert_eq!(status, StatusCode::OK, "{revised}");
+    assert_eq!(revised["evidenceRevisionDigest"], current_revision);
+    assert_eq!(revised["disposition"], "pending_review");
+    assert_eq!(
+        revised["currentDisposition"],
+        recorded["currentDisposition"]
+    );
+    assert_eq!(
+        revised["dispositionHistory"],
+        recorded["dispositionHistory"]
+    );
+    assert_eq!(revised["followUps"][0], *closed);
+
+    let audit: Vec<(String, String)> = sqlx::query_as(
+        "SELECT kind, member_id FROM access_events
+         WHERE workspace_id = $1 AND check_id = 'change-approval'
+           AND kind IN ('review_disposition_recorded', 'review_follow_up_opened',
+                        'review_follow_up_responded', 'review_follow_up_resolved')
+         ORDER BY id",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        audit
+            .iter()
+            .map(|(kind, member)| (kind.as_str(), member.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("review_disposition_recorded", "auditor"),
+            ("review_follow_up_opened", "auditor"),
+            ("review_follow_up_responded", "operator"),
+            ("review_follow_up_resolved", "auditor"),
+        ]
+    );
+}

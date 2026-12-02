@@ -1,0 +1,510 @@
+use axum::{
+    Json,
+    extract::{Path, State, rejection::JsonRejection},
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
+};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use sqlx::{Postgres, Transaction};
+use utoipa::ToSchema;
+
+use crate::{
+    ApiError, ApiFailure, AppState,
+    access::{self, Member, Role},
+    api_error,
+    check_review_store::{self as store, Action, CheckReview, Disposition},
+    checks,
+    github_store::{self, CaptureLocation},
+    oidc_store,
+};
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct Binding {
+    workspace_id: String,
+    member_id: String,
+    /// Reuse this token only when retrying the same action.
+    request_id: String,
+    evidence_revision_digest: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RecordDispositionRequest {
+    #[serde(flatten)]
+    binding: Binding,
+    disposition: Disposition,
+    rationale: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CreateFollowUpRequest {
+    #[serde(flatten)]
+    binding: Binding,
+    observation_id: Option<String>,
+    prompt: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct FollowUpResponseRequest {
+    #[serde(flatten)]
+    binding: Binding,
+    note: String,
+    source_reference: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ResolveFollowUpRequest {
+    #[serde(flatten)]
+    binding: Binding,
+    resolution_note: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct RevisionConflict {
+    error: &'static str,
+    current_revision_digest: String,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(untagged)]
+enum ReviewErrorBody {
+    Stale(RevisionConflict),
+    Standard(ApiError),
+}
+
+pub(crate) struct ReviewFailure(StatusCode, ReviewErrorBody);
+
+impl From<ApiFailure> for ReviewFailure {
+    fn from((status, Json(error)): ApiFailure) -> Self {
+        Self(status, ReviewErrorBody::Standard(error))
+    }
+}
+
+impl IntoResponse for ReviewFailure {
+    fn into_response(self) -> Response {
+        (self.0, Json(self.1)).into_response()
+    }
+}
+
+type ReviewResult = Result<Json<CheckReview>, ReviewFailure>;
+
+#[utoipa::path(
+    get,
+    path = "/api/checks/{id}/review",
+    operation_id = "getCheckReview",
+    params(("id" = String, Path, description = "Workspace check ID")),
+    responses(
+        (status = 200, description = "Evidence revision and review history", body = CheckReview),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 404, description = "Check unavailable in this scope", body = ApiError),
+        (status = 500, description = "Review unavailable", body = ApiError)
+    )
+)]
+pub(crate) async fn read(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> ReviewResult {
+    let (mut tx, member) = authorize(&state, &headers, &id, false).await?;
+    let revision = evidence_revision(&state, &mut tx, &member, &id).await?;
+    let review = store::read(&mut tx, &member, &id, &revision)
+        .await
+        .map_err(store_error)?;
+    access::event(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        "review_read",
+        Some(&id),
+    )
+    .await
+    .map_err(database_error)?;
+    tx.commit().await.map_err(database_error)?;
+    Ok(Json(review))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/checks/{id}/review/disposition",
+    operation_id = "recordReviewDisposition",
+    params(("id" = String, Path, description = "Workspace check ID")),
+    request_body = RecordDispositionRequest,
+    responses(
+        (status = 200, description = "Recorded disposition and review history", body = CheckReview),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Reviewer or session binding required", body = ApiError),
+        (status = 404, description = "Check unavailable in this scope", body = ApiError),
+        (status = 409, description = "Review or evidence revision conflict", body = ReviewErrorBody),
+        (status = 500, description = "Review unavailable", body = ApiError)
+    )
+)]
+pub(crate) async fn disposition(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<RecordDispositionRequest>, JsonRejection>,
+) -> ReviewResult {
+    let Json(payload) = payload.map_err(|_| invalid("invalid_request"))?;
+    let rationale = text(payload.rationale, 2000, "rationale_required")?;
+    mutate(
+        &state,
+        &headers,
+        &id,
+        payload.binding,
+        Role::Reviewer,
+        Action::Disposition {
+            disposition: payload.disposition,
+            rationale,
+        },
+    )
+    .await
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/checks/{id}/review/follow-ups",
+    operation_id = "createReviewFollowUp",
+    params(("id" = String, Path, description = "Workspace check ID")),
+    request_body = CreateFollowUpRequest,
+    responses(
+        (status = 201, description = "Follow-up opened", body = CheckReview),
+        (status = 400, description = "Invalid request or observation", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Reviewer or session binding required", body = ApiError),
+        (status = 404, description = "Check unavailable in this scope", body = ApiError),
+        (status = 409, description = "Review or evidence revision conflict", body = ReviewErrorBody),
+        (status = 500, description = "Review unavailable", body = ApiError)
+    )
+)]
+pub(crate) async fn request_follow_up(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<CreateFollowUpRequest>, JsonRejection>,
+) -> Result<(StatusCode, Json<CheckReview>), ReviewFailure> {
+    let Json(payload) = payload.map_err(|_| invalid("invalid_request"))?;
+    let prompt = text(payload.prompt, 2000, "prompt_required")?;
+    let observation_id = payload
+        .observation_id
+        .map(|value| text(value, 256, "invalid_observation"))
+        .transpose()?;
+    let review = mutate(
+        &state,
+        &headers,
+        &id,
+        payload.binding,
+        Role::Reviewer,
+        Action::Request {
+            observation_id,
+            prompt,
+        },
+    )
+    .await?;
+    Ok((StatusCode::CREATED, review))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/checks/{id}/review/follow-ups/{followUpId}/responses",
+    operation_id = "respondToReviewFollowUp",
+    params(("id" = String, Path, description = "Workspace check ID"), ("followUpId" = String, Path, description = "Decimal follow-up ID")),
+    request_body = FollowUpResponseRequest,
+    responses(
+        (status = 200, description = "Response recorded", body = CheckReview),
+        (status = 400, description = "Invalid response", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Operator or session binding required", body = ApiError),
+        (status = 404, description = "Follow-up unavailable in this scope", body = ApiError),
+        (status = 409, description = "Review or evidence revision conflict", body = ReviewErrorBody),
+        (status = 500, description = "Review unavailable", body = ApiError)
+    )
+)]
+pub(crate) async fn respond(
+    State(state): State<AppState>,
+    Path((id, follow_up_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    payload: Result<Json<FollowUpResponseRequest>, JsonRejection>,
+) -> ReviewResult {
+    let Json(payload) = payload.map_err(|_| invalid("invalid_request"))?;
+    let source_reference = payload
+        .source_reference
+        .map(|value| text(value, 512, "invalid_source_reference"))
+        .transpose()?;
+    if source_reference
+        .as_deref()
+        .is_some_and(|value| !valid_reference(value))
+    {
+        return Err(invalid("invalid_source_reference"));
+    }
+    let note = text(payload.note, 2000, "note_required")?;
+    mutate(
+        &state,
+        &headers,
+        &id,
+        payload.binding,
+        Role::Operator,
+        Action::Respond {
+            follow_up_id: positive_id(&follow_up_id)?,
+            note,
+            source_reference,
+        },
+    )
+    .await
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/checks/{id}/review/follow-ups/{followUpId}/resolve",
+    operation_id = "resolveReviewFollowUp",
+    params(("id" = String, Path, description = "Workspace check ID"), ("followUpId" = String, Path, description = "Decimal follow-up ID")),
+    request_body = ResolveFollowUpRequest,
+    responses(
+        (status = 200, description = "Follow-up resolved", body = CheckReview),
+        (status = 400, description = "Invalid resolution", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Reviewer or session binding required", body = ApiError),
+        (status = 404, description = "Follow-up unavailable in this scope", body = ApiError),
+        (status = 409, description = "Review or evidence revision conflict", body = ReviewErrorBody),
+        (status = 500, description = "Review unavailable", body = ApiError)
+    )
+)]
+pub(crate) async fn resolve(
+    State(state): State<AppState>,
+    Path((id, follow_up_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    payload: Result<Json<ResolveFollowUpRequest>, JsonRejection>,
+) -> ReviewResult {
+    let Json(payload) = payload.map_err(|_| invalid("invalid_request"))?;
+    let resolution_note = payload
+        .resolution_note
+        .map(|value| text(value, 1000, "invalid_request"))
+        .transpose()?;
+    mutate(
+        &state,
+        &headers,
+        &id,
+        payload.binding,
+        Role::Reviewer,
+        Action::Resolve {
+            follow_up_id: positive_id(&follow_up_id)?,
+            resolution_note,
+        },
+    )
+    .await
+}
+
+async fn mutate(
+    state: &AppState,
+    headers: &HeaderMap,
+    id: &str,
+    binding: Binding,
+    role: Role,
+    action: Action,
+) -> ReviewResult {
+    if !crate::valid_id(&binding.request_id) || !valid_revision(&binding.evidence_revision_digest) {
+        return Err(invalid("invalid_request"));
+    }
+    let (mut tx, member) = authorize(state, headers, id, true).await?;
+    if member.workspace_id != binding.workspace_id {
+        return Err(not_found());
+    }
+    if member.member_id != binding.member_id {
+        return Err(api_error(StatusCode::FORBIDDEN, "session_changed").into());
+    }
+    if member.role != role {
+        let reason = if role == Role::Reviewer {
+            "reviewer_role_required"
+        } else {
+            "operator_role_required"
+        };
+        return Err(api_error(StatusCode::FORBIDDEN, reason).into());
+    }
+    let revision = evidence_revision(state, &mut tx, &member, id).await?;
+    if revision != binding.evidence_revision_digest {
+        return Err(ReviewFailure(
+            StatusCode::CONFLICT,
+            ReviewErrorBody::Stale(RevisionConflict {
+                error: "revision_changed",
+                current_revision_digest: revision,
+            }),
+        ));
+    }
+    store::apply(&mut tx, &member, id, &revision, &binding.request_id, action)
+        .await
+        .map_err(store_error)?;
+    let review = store::read(&mut tx, &member, id, &revision)
+        .await
+        .map_err(store_error)?;
+    tx.commit().await.map_err(database_error)?;
+    Ok(Json(review))
+}
+
+async fn authorize(
+    state: &AppState,
+    headers: &HeaderMap,
+    id: &str,
+    write: bool,
+) -> Result<(Transaction<'static, Postgres>, Member), ReviewFailure> {
+    state.access.require_private_mode()?;
+    if write {
+        state.access.require_origin(headers)?;
+    }
+    let mut tx = state.pool.begin().await.map_err(database_error)?;
+    let member = access::member(&mut tx, &state.access, headers)
+        .await?
+        .ok_or_else(sign_in_required)?;
+    if write {
+        let current = if let Some(policy) = &state.access.oidc {
+            oidc_store::require_current_policy(&mut tx, policy.generation).await
+        } else {
+            oidc_store::require_preview_policy(&mut tx).await
+        }
+        .map_err(database_error)?;
+        if !current {
+            return Err(sign_in_required());
+        }
+    }
+    if let Some(reviewer) = member.reviewer() {
+        sqlx::query_scalar::<_, i32>(
+            "SELECT 1 FROM review_grants WHERE workspace_id = $1 AND check_id = $2 AND member_id = $3 FOR SHARE"
+        ).bind(&member.workspace_id).bind(id).bind(reviewer).fetch_optional(&mut *tx)
+            .await.map_err(database_error)?.ok_or_else(not_found)?;
+    }
+    let lock = if write {
+        "SELECT 1 FROM checks WHERE workspace_id = $1 AND id = $2 FOR UPDATE"
+    } else {
+        "SELECT 1 FROM checks WHERE workspace_id = $1 AND id = $2 FOR SHARE"
+    };
+    sqlx::query_scalar::<_, i32>(lock)
+        .bind(&member.workspace_id)
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(database_error)?
+        .ok_or_else(not_found)?;
+    Ok((tx, member))
+}
+
+async fn evidence_revision(
+    state: &AppState,
+    tx: &mut Transaction<'_, Postgres>,
+    member: &Member,
+    id: &str,
+) -> Result<String, ReviewFailure> {
+    let check = checks::read(tx, &member.workspace_id, member.reviewer(), Some(id))
+        .await
+        .map_err(database_error)?
+        .pop()
+        .ok_or_else(not_found)?;
+    let capture = sqlx::query_as::<_, CaptureLocation>(
+        "SELECT record, artifact_digest FROM github_change_captures WHERE workspace_id = $1 AND check_id = $2"
+    ).bind(&member.workspace_id).bind(id).fetch_optional(&mut **tx).await.map_err(database_error)?;
+    let mut record = None;
+    if let Some(location) = capture {
+        let mut value = location
+            .read(state.evidence_store.as_ref())
+            .await
+            .map_err(|_| unavailable())?;
+        let (identity, _) =
+            github_store::capture_identity(value.clone()).map_err(|_| unavailable())?;
+        if identity != id
+            || value.get("repository").and_then(serde_json::Value::as_str)
+                != Some(check.repository())
+        {
+            return Err(unavailable());
+        }
+        value.sort_all_objects();
+        record = Some(value);
+    }
+    let mut hash = Sha256::new();
+    hash.update(b"oc-check-revision-v1\0");
+    hash.update(
+        serde_json::to_vec(&(&member.workspace_id, check, record)).map_err(|_| unavailable())?,
+    );
+    Ok(format!("sha256:{:x}", hash.finalize()))
+}
+
+fn valid_revision(value: &str) -> bool {
+    value.strip_prefix("sha256:").is_some_and(|hex| {
+        hex.len() == 64
+            && hex
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    })
+}
+
+fn positive_id(value: &str) -> Result<i64, ReviewFailure> {
+    value
+        .parse()
+        .ok()
+        .filter(|id| *id > 0 && value.bytes().all(|byte| byte.is_ascii_digit()))
+        .ok_or_else(|| invalid("invalid_request"))
+}
+
+fn text(value: String, max: usize, reason: &'static str) -> Result<String, ReviewFailure> {
+    let value = value.trim();
+    if value.is_empty()
+        || value.chars().count() > max
+        || value
+            .chars()
+            .any(|character| character.is_control() && !matches!(character, '\n' | '\r' | '\t'))
+    {
+        return Err(invalid(reason));
+    }
+    Ok(value.to_owned())
+}
+
+fn valid_reference(value: &str) -> bool {
+    if value.contains(':') {
+        return url::Url::parse(value).is_ok_and(|url| {
+            url.scheme() == "https"
+                && url.host_str().is_some()
+                && url.username().is_empty()
+                && url.password().is_none()
+        });
+    }
+    !value.starts_with("//")
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"-_./#".contains(&byte))
+}
+
+fn invalid(reason: &'static str) -> ReviewFailure {
+    api_error(StatusCode::BAD_REQUEST, reason).into()
+}
+
+fn not_found() -> ReviewFailure {
+    api_error(StatusCode::NOT_FOUND, "not_found").into()
+}
+
+fn sign_in_required() -> ReviewFailure {
+    api_error(StatusCode::UNAUTHORIZED, "sign_in_required").into()
+}
+
+fn unavailable() -> ReviewFailure {
+    api_error(StatusCode::INTERNAL_SERVER_ERROR, "review_unavailable").into()
+}
+
+fn database_error(_: sqlx::Error) -> ReviewFailure {
+    tracing::error!("Check review database operation failed");
+    unavailable()
+}
+
+fn store_error(error: store::Error) -> ReviewFailure {
+    match error {
+        store::Error::NotFound => not_found(),
+        store::Error::InvalidObservation => invalid("invalid_observation"),
+        store::Error::Conflict(reason) => api_error(StatusCode::CONFLICT, reason).into(),
+        store::Error::Storage(error) => database_error(error),
+    }
+}
+
+#[cfg(test)]
+mod tests;

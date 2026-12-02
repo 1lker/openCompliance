@@ -28,6 +28,12 @@ pub(crate) struct Check {
     observations: Json<Vec<Observation>>,
 }
 
+impl Check {
+    pub(crate) fn repository(&self) -> &str {
+        &self.repository
+    }
+}
+
 #[derive(Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "check_status", rename_all = "snake_case")]

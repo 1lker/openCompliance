@@ -1,0 +1,388 @@
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use sqlx::{FromRow, Postgres, Transaction};
+use utoipa::ToSchema;
+
+use crate::access::{self, Member, Role};
+
+// Preserve the full history in each response and allow existing follow-ups to
+// be resolved even after the check reaches this limit.
+const HISTORY_LIMIT: i64 = 200;
+
+#[derive(Debug)]
+pub(crate) enum Error {
+    Storage(sqlx::Error),
+    NotFound,
+    Conflict(&'static str),
+    InvalidObservation,
+}
+
+impl From<sqlx::Error> for Error {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Storage(error)
+    }
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "review_recorded_disposition", rename_all = "snake_case")]
+#[schema(as = RecordedDisposition)]
+pub(crate) enum Disposition {
+    Accepted,
+    FollowUpRequested,
+    ExceptionNoted,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ReviewDisposition {
+    PendingReview,
+    Accepted,
+    FollowUpRequested,
+    ExceptionNoted,
+}
+
+impl From<Disposition> for ReviewDisposition {
+    fn from(value: Disposition) -> Self {
+        match value {
+            Disposition::Accepted => Self::Accepted,
+            Disposition::FollowUpRequested => Self::FollowUpRequested,
+            Disposition::ExceptionNoted => Self::ExceptionNoted,
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub(crate) enum Action {
+    Disposition {
+        disposition: Disposition,
+        rationale: String,
+    },
+    Request {
+        observation_id: Option<String>,
+        prompt: String,
+    },
+    Respond {
+        follow_up_id: i64,
+        note: String,
+        source_reference: Option<String>,
+    },
+    Resolve {
+        follow_up_id: i64,
+        resolution_note: Option<String>,
+    },
+}
+
+#[derive(Clone, FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DispositionRevision {
+    id: String,
+    revision_number: i32,
+    disposition: Disposition,
+    rationale: String,
+    reviewer_member_id: String,
+    evidence_revision_digest: String,
+    recorded_at: DateTime<Utc>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum FollowUpStatus {
+    Open,
+    Responded,
+    Resolved,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct FollowUpResponse {
+    id: String,
+    author_member_id: String,
+    note: String,
+    source_reference: Option<String>,
+    recorded_at: DateTime<Utc>,
+}
+
+#[derive(FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ReviewFollowUp {
+    id: String,
+    #[sqlx(json)]
+    status: FollowUpStatus,
+    observation_id: Option<String>,
+    prompt: String,
+    requested_by_member_id: String,
+    requested_at: DateTime<Utc>,
+    evidence_revision_digest: String,
+    #[sqlx(json)]
+    responses: Vec<FollowUpResponse>,
+    resolved_by_member_id: Option<String>,
+    resolved_at: Option<DateTime<Utc>>,
+    resolution_note: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CheckReview {
+    workspace_id: String,
+    member_id: String,
+    role: Role,
+    check_id: String,
+    evidence_revision_digest: String,
+    disposition: ReviewDisposition,
+    current_disposition: Option<DispositionRevision>,
+    disposition_history: Vec<DispositionRevision>,
+    follow_ups: Vec<ReviewFollowUp>,
+}
+
+pub(crate) async fn read(
+    tx: &mut Transaction<'_, Postgres>,
+    member: &Member,
+    check_id: &str,
+    digest: &str,
+) -> Result<CheckReview, Error> {
+    let disposition_history = sqlx::query_as::<_, DispositionRevision>(
+        "SELECT revision_number::text AS id, revision_number, disposition, rationale,
+                reviewer_member_id, evidence_revision_digest, recorded_at
+         FROM review_dispositions
+         WHERE workspace_id = $1 AND check_id = $2
+         ORDER BY revision_number DESC",
+    )
+    .bind(&member.workspace_id)
+    .bind(check_id)
+    .fetch_all(&mut **tx)
+    .await?;
+    let current_disposition = disposition_history.first().cloned();
+    let disposition = current_disposition
+        .as_ref()
+        .filter(|revision| revision.evidence_revision_digest == digest)
+        .map_or(ReviewDisposition::PendingReview, |revision| {
+            revision.disposition.into()
+        });
+    let follow_ups = sqlx::query_as(
+        "SELECT fu.id::text AS id, fu.observation_id, fu.prompt, fu.requested_by_member_id,
+                fu.requested_at, fu.evidence_revision_digest, fu.resolved_by_member_id,
+                fu.resolved_at, fu.resolution_note, COALESCE(notes.responses, '[]'::jsonb) AS responses,
+                to_jsonb(CASE WHEN fu.resolved_at IS NOT NULL THEN 'resolved'
+                              WHEN notes.responses IS NOT NULL THEN 'responded'
+                              ELSE 'open' END) AS status
+         FROM review_follow_ups fu
+         CROSS JOIN LATERAL (
+             SELECT jsonb_agg(jsonb_build_object(
+                 'id', id::text, 'authorMemberId', author_member_id, 'note', note,
+                 'sourceReference', source_reference, 'recordedAt', recorded_at
+             ) ORDER BY recorded_at, id) AS responses
+             FROM review_follow_up_responses
+             WHERE (workspace_id, check_id, follow_up_id) = (fu.workspace_id, fu.check_id, fu.id)
+         ) notes
+         WHERE fu.workspace_id = $1 AND fu.check_id = $2
+         ORDER BY fu.requested_at DESC, fu.id DESC",
+    )
+    .bind(&member.workspace_id)
+    .bind(check_id)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(CheckReview {
+        workspace_id: member.workspace_id.clone(),
+        member_id: member.member_id.clone(),
+        role: member.role,
+        check_id: check_id.to_owned(),
+        evidence_revision_digest: digest.to_owned(),
+        disposition,
+        current_disposition,
+        disposition_history,
+        follow_ups,
+    })
+}
+
+/// The caller authorizes the actor, pins the evidence digest, and holds the
+/// check row write lock to serialize commands and their audit records.
+pub(crate) async fn apply(
+    tx: &mut Transaction<'_, Postgres>,
+    member: &Member,
+    check_id: &str,
+    digest: &str,
+    request_id: &str,
+    action: Action,
+) -> Result<(), Error> {
+    let encoded = serde_json::to_vec(&(digest, &action))
+        .map_err(|_| sqlx::Error::Protocol("could not encode review action".into()))?;
+    let action_digest = Sha256::digest(encoded);
+    let workspace = &member.workspace_id;
+    let actor = &member.member_id;
+    let prior = sqlx::query_scalar::<_, Vec<u8>>(
+        "SELECT action_digest FROM review_mutation_requests
+         WHERE workspace_id = $1 AND check_id = $2 AND member_id = $3 AND request_id = $4",
+    )
+    .bind(workspace)
+    .bind(check_id)
+    .bind(actor)
+    .bind(request_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    if let Some(prior) = prior {
+        return if prior == action_digest.as_slice() {
+            Ok(())
+        } else {
+            Err(Error::Conflict("idempotency_conflict"))
+        };
+    }
+
+    let adds_history = !matches!(action, Action::Resolve { .. });
+    if adds_history {
+        let full = sqlx::query_scalar::<_, bool>(
+            "SELECT count(*) >= $3 FROM review_mutation_requests
+             WHERE workspace_id = $1 AND check_id = $2 AND adds_history",
+        )
+        .bind(workspace)
+        .bind(check_id)
+        .bind(HISTORY_LIMIT)
+        .fetch_one(&mut **tx)
+        .await?;
+        if full {
+            return Err(Error::Conflict("review_history_limit"));
+        }
+    }
+
+    let kind = match action {
+        Action::Disposition {
+            disposition,
+            rationale,
+        } => {
+            sqlx::query(
+                "INSERT INTO review_dispositions
+                  (workspace_id, check_id, revision_number, disposition, rationale, reviewer_member_id,
+                   evidence_revision_digest)
+                 SELECT $1, $2, COALESCE(max(revision_number), 0) + 1, $3, $4, $5, $6
+                 FROM review_dispositions WHERE workspace_id = $1 AND check_id = $2",
+            )
+            .bind(workspace)
+            .bind(check_id)
+            .bind(disposition)
+            .bind(rationale)
+            .bind(actor)
+            .bind(digest)
+            .execute(&mut **tx)
+            .await?;
+            "review_disposition_recorded"
+        }
+        Action::Request {
+            observation_id,
+            prompt,
+        } => {
+            if let Some(id) = &observation_id {
+                let exists = sqlx::query_scalar::<_, bool>(
+                    "SELECT EXISTS (
+                         SELECT 1 FROM observations WHERE workspace_id = $1 AND check_id = $2 AND id = $3
+                     )",
+                )
+                .bind(workspace)
+                .bind(check_id)
+                .bind(id)
+                .fetch_one(&mut **tx)
+                .await?;
+                if !exists {
+                    return Err(Error::InvalidObservation);
+                }
+            }
+            // Retain the link on the historical revision if an observation is replaced.
+            sqlx::query(
+                "INSERT INTO review_follow_ups
+                  (workspace_id, check_id, observation_id, prompt, requested_by_member_id, evidence_revision_digest)
+                 VALUES ($1, $2, $3, $4, $5, $6)",
+            )
+            .bind(workspace)
+            .bind(check_id)
+            .bind(observation_id)
+            .bind(prompt)
+            .bind(actor)
+            .bind(digest)
+            .execute(&mut **tx)
+            .await?;
+            "review_follow_up_opened"
+        }
+        Action::Respond {
+            follow_up_id,
+            note,
+            source_reference,
+        } => {
+            lock_open_follow_up(tx, workspace, check_id, digest, follow_up_id).await?;
+            sqlx::query(
+                "INSERT INTO review_follow_up_responses
+                  (workspace_id, check_id, follow_up_id, author_member_id, note, source_reference)
+                 VALUES ($1, $2, $3, $4, $5, $6)",
+            )
+            .bind(workspace)
+            .bind(check_id)
+            .bind(follow_up_id)
+            .bind(actor)
+            .bind(note)
+            .bind(source_reference)
+            .execute(&mut **tx)
+            .await?;
+            "review_follow_up_responded"
+        }
+        Action::Resolve {
+            follow_up_id,
+            resolution_note,
+        } => {
+            lock_open_follow_up(tx, workspace, check_id, digest, follow_up_id).await?;
+            sqlx::query(
+                "UPDATE review_follow_ups
+                 SET resolved_by_member_id = $5, resolved_at = statement_timestamp(), resolution_note = $6
+                 WHERE workspace_id = $1 AND check_id = $2 AND id = $3 AND evidence_revision_digest = $4",
+            )
+            .bind(workspace)
+            .bind(check_id)
+            .bind(follow_up_id)
+            .bind(digest)
+            .bind(actor)
+            .bind(resolution_note)
+            .execute(&mut **tx)
+            .await?;
+            "review_follow_up_resolved"
+        }
+    };
+    sqlx::query(
+        "INSERT INTO review_mutation_requests
+          (workspace_id, check_id, member_id, request_id, action_digest, adds_history)
+         VALUES ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(workspace)
+    .bind(check_id)
+    .bind(actor)
+    .bind(request_id)
+    .bind(action_digest.as_slice())
+    .bind(adds_history)
+    .execute(&mut **tx)
+    .await?;
+    access::event(tx, workspace, actor, kind, Some(check_id)).await?;
+    Ok(())
+}
+
+async fn lock_open_follow_up(
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    check_id: &str,
+    digest: &str,
+    id: i64,
+) -> Result<(), Error> {
+    let resolved = sqlx::query_scalar::<_, bool>(
+        "SELECT resolved_at IS NOT NULL FROM review_follow_ups
+         WHERE workspace_id = $1 AND check_id = $2 AND id = $3 AND evidence_revision_digest = $4
+         FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(check_id)
+    .bind(id)
+    .bind(digest)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Error::NotFound)?;
+    if resolved {
+        return Err(Error::Conflict("follow_up_resolved"));
+    }
+    Ok(())
+}
