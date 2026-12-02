@@ -1,0 +1,238 @@
+.auditor-review-section {
+  --auditor-surface-elevated: var(--oc-card-bg, var(--color-background-surface));
+  --auditor-surface-subtle: var(
+    --oc-subtle-bg,
+    color-mix(in srgb, var(--color-background-body) 55%, var(--color-background-surface) 45%)
+  );
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.auditor-review-card {
+  box-sizing: border-box;
+  border-radius: var(--radius-container);
+  border: 1px solid var(--color-border);
+  background-color: var(--auditor-surface-subtle);
+  overflow: hidden;
+  min-inline-size: 0;
+}
+
+.auditor-review-card-header {
+  padding: var(--spacing-3-5, 0.875rem) var(--spacing-4);
+  border-block-end: 1px solid var(--color-border);
+  background-color: var(--auditor-surface-elevated);
+}
+
+.auditor-review-header-title {
+  flex: 1 1 15rem;
+  min-inline-size: 0;
+}
+
+.auditor-review-card-body {
+  padding: var(--spacing-4);
+}
+
+.auditor-review-eyebrow {
+  font-size: 0.75rem;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+.auditor-review-metadata {
+  padding: var(--spacing-3) var(--spacing-3-5, 0.875rem);
+  border-radius: var(--radius-element);
+  background-color: var(--auditor-surface-elevated);
+  border: 1px solid var(--color-border);
+}
+
+.auditor-digest,
+.auditor-member-id,
+.auditor-source-code {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  font-size: var(--font-size-sm);
+}
+
+.auditor-rationale-block {
+  padding: var(--spacing-3) var(--spacing-3-5, 0.875rem);
+  border-radius: var(--radius-element);
+  background-color: var(--auditor-surface-elevated);
+  border: 1px solid var(--color-border);
+}
+
+.auditor-prose {
+  white-space: pre-wrap;
+  unicode-bidi: plaintext;
+  overflow-wrap: anywhere;
+}
+
+.auditor-form-surface {
+  padding: var(--spacing-4);
+  border-radius: var(--radius-element);
+  background-color: var(--auditor-surface-elevated);
+  border: 1px solid var(--color-border);
+}
+
+.auditor-history-collapsible {
+  border-radius: var(--radius-element);
+  background-color: var(--auditor-surface-elevated);
+  border: 1px solid var(--color-border);
+  padding: var(--spacing-2) var(--spacing-3-5, 0.875rem);
+}
+
+.auditor-history-meta {
+  min-inline-size: 0;
+}
+
+.auditor-snapshot-panel {
+  box-sizing: border-box;
+  border-radius: var(--radius-element);
+  background-color: var(--auditor-surface-elevated);
+  border: 1px solid var(--color-border-emphasized);
+  padding: var(--spacing-3-5, 0.875rem) var(--spacing-4);
+  min-inline-size: 0;
+}
+
+.auditor-followup-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+
+.auditor-followup-card {
+  box-sizing: border-box;
+  border-radius: var(--radius-element);
+  background-color: var(--auditor-surface-elevated);
+  border: 1px solid var(--color-border);
+  padding: var(--spacing-3-5, 0.875rem) var(--spacing-4);
+  min-inline-size: 0;
+}
+
+.auditor-followup-responses {
+  padding-inline-start: var(--spacing-3);
+  border-inline-start: 2px solid var(--color-border-emphasized);
+}
+
+.auditor-followup-resolution,
+.auditor-followup-superseded {
+  padding: var(--spacing-2-5, 0.625rem) var(--spacing-3);
+  border-radius: var(--radius-inner);
+  background-color: var(--auditor-surface-subtle);
+  border: 1px solid var(--color-border);
+}
+
+.auditor-followup-superseded {
+  border-style: dashed;
+}
+
+.auditor-source-link {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.auditor-readonly-note {
+  padding: var(--spacing-2-5, 0.625rem) var(--spacing-3);
+  border-radius: var(--radius-element);
+  background-color: var(--auditor-surface-elevated);
+  border: 1px dashed var(--color-border-emphasized);
+}
+
+/* Accent-invariant review disposition & follow-up status badges */
+.review-badge {
+  block-size: auto;
+  border: 1px solid transparent;
+  font-weight: var(--font-weight-medium);
+}
+
+.review-badge-label {
+  white-space: normal;
+}
+
+.review-badge-pending_review {
+  background-color: var(--color-background-gray);
+  color: var(--color-text-gray);
+  border-color: var(--color-border-emphasized);
+}
+
+.review-badge-accepted {
+  background-color: var(--color-background-green);
+  color: var(--color-text-green);
+  border-color: light-dark(
+    color-mix(in srgb, var(--color-border-green) 80%, transparent),
+    color-mix(in srgb, var(--color-border-green) 45%, transparent)
+  );
+}
+
+.review-badge-follow_up_requested {
+  background-color: var(--color-background-blue);
+  color: var(--color-text-blue);
+  border-color: light-dark(
+    color-mix(in srgb, var(--color-border-blue) 80%, transparent),
+    color-mix(in srgb, var(--color-border-blue) 45%, transparent)
+  );
+}
+
+.review-badge-exception_noted {
+  background-color: var(--color-background-purple);
+  color: var(--color-text-purple);
+  border-color: light-dark(
+    color-mix(in srgb, var(--color-border-purple) 80%, transparent),
+    color-mix(in srgb, var(--color-border-purple) 45%, transparent)
+  );
+}
+
+.followup-badge-open {
+  background-color: var(--color-background-orange);
+  color: var(--color-text-orange);
+  border-color: light-dark(
+    color-mix(in srgb, var(--color-border-orange) 80%, transparent),
+    color-mix(in srgb, var(--color-border-orange) 45%, transparent)
+  );
+}
+
+.followup-badge-responded {
+  background-color: var(--color-background-blue);
+  color: var(--color-text-blue);
+  border-color: light-dark(
+    color-mix(in srgb, var(--color-border-blue) 80%, transparent),
+    color-mix(in srgb, var(--color-border-blue) 45%, transparent)
+  );
+}
+
+.followup-badge-resolved {
+  background-color: var(--color-background-gray);
+  color: var(--color-text-gray);
+  border-color: var(--color-border);
+}
+
+.followup-badge-superseded {
+  background-color: var(--color-background-gray);
+  color: var(--color-text-secondary);
+  border-color: var(--color-border-emphasized);
+  border-style: dashed;
+}
+
+.auditor-action-bar > * {
+  min-inline-size: 0;
+}
+
+@media (pointer: coarse), (width < 64rem) {
+  .auditor-review-section :is(button, [role="combobox"], [role="radio"]) {
+    min-block-size: var(--spacing-11);
+  }
+}
+
+@media (width < 48rem) {
+  .auditor-review-card-header,
+  .auditor-review-card-body,
+  .auditor-form-surface,
+  .auditor-followup-card,
+  .auditor-snapshot-panel {
+    padding-inline: var(--spacing-3);
+  }
+}
