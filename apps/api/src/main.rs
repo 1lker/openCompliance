@@ -1,5 +1,6 @@
 mod access;
 mod approval_example;
+mod assignment_members;
 mod audit_engagement;
 mod check_review;
 mod check_review_store;
@@ -74,6 +75,7 @@ pub(crate) struct AppState {
         export_check,
         export_bundle,
         access::current_session,
+        assignment_members::list,
         access::sign_in,
         access::sign_out,
         oidc_routes::options,
@@ -523,6 +525,7 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             get(audit_engagement::feedback::thread),
         )
         .route("/overview", get(workspace_overview))
+        .route("/workspace/members", get(assignment_members::list))
         .route("/checks", get(list_checks))
         .route("/check-summaries", get(list_check_summaries))
         .route("/checks/{id}", get(check_detail))
