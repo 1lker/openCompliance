@@ -10,8 +10,9 @@ mod github_window_store;
 mod oidc_provider;
 mod oidc_routes;
 mod oidc_store;
+mod portable_bundle;
 
-use std::{env, error::Error, io, path::Path, sync::Arc, time::Duration};
+use std::{env, error::Error, fs::File, io, path::Path, sync::Arc, time::Duration};
 
 use axum::{
     Json, Router,
@@ -21,7 +22,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use sqlx::{
-    PgPool,
+    PgPool, Postgres, Transaction,
     postgres::{PgConnectOptions, PgPoolOptions},
 };
 use tokio::net::TcpListener;
@@ -45,6 +46,7 @@ pub(crate) struct AppState {
         health,
         list_checks,
         export_check,
+        export_bundle,
         access::current_session,
         access::sign_in,
         access::sign_out,
@@ -83,6 +85,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let arguments: Vec<String> = env::args().skip(1).collect();
     if arguments == ["--print-openapi"] {
         println!("{}", Api::openapi().to_pretty_json()?);
+        return Ok(());
+    }
+    if let [command, path] = arguments.as_slice()
+        && command == "verify-bundle"
+    {
+        let file = io::BufReader::new(File::open(path)?);
+        let result = portable_bundle::verify(file)
+            .map_err(|error| io::Error::other(format!("{}: {error}", error.code())))?;
+        println!("{}", serde_json::to_string(&result)?);
         return Ok(());
     }
     let command = access_command(&arguments)?;
@@ -230,7 +241,7 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "usage: open-compliance-api [--print-openapi | issue-access <workspace> <member> operator | issue-access <workspace> <member> reviewer <check-id> | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> operator | link-oidc-identity <workspace> <member> <subject> reviewer <check-id>]",
+            "usage: open-compliance-api [--print-openapi | verify-bundle <path> | issue-access <workspace> <member> operator | issue-access <workspace> <member> reviewer <check-id> | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> operator | link-oidc-identity <workspace> <member> <subject> reviewer <check-id>]",
         )
     };
     let valid_subject = |subject: &str| {
@@ -329,6 +340,10 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/checks/{id}/export",
             post(export_check).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/checks/{id}/bundle",
+            post(export_bundle).layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/session",
@@ -442,34 +457,8 @@ async fn export_check(
     headers: HeaderMap,
     payload: Result<Json<ExportRequest>, JsonRejection>,
 ) -> Result<([(header::HeaderName, HeaderValue); 1], Json<Check>), ApiFailure> {
-    if state.access.public_demo {
-        return Err(api_error(StatusCode::UNAUTHORIZED, "sign_in_required"));
-    }
-    state.access.require_origin(&headers)?;
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    let member = access::member(&mut tx, &state.access, &headers)
-        .await?
-        .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "sign_in_required"))?;
-    let Json(payload) =
-        payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
-    if payload.workspace_id != member.workspace_id {
-        return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
-    }
-    let check = checks::read(&mut tx, &member.workspace_id, member.reviewer(), Some(&id))
-        .await
-        .map_err(access::unavailable)?
-        .pop()
-        .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
-    access::event(
-        &mut tx,
-        &member.workspace_id,
-        &member.member_id,
-        "evidence_exported",
-        Some(&id),
-    )
-    .await
-    .map_err(access::unavailable)?;
-    tx.commit().await.map_err(access::unavailable)?;
+    let (tx, member, check) = scoped_export(&state, &id, &headers, payload).await?;
+    finish_export(tx, &member, &id).await?;
     Ok((
         [(
             header::CONTENT_DISPOSITION,
@@ -477,6 +466,121 @@ async fn export_check(
         )],
         Json(check),
     ))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/checks/{id}/bundle",
+    params(("id" = String, Path, description = "Check identifier within the session workspace")),
+    request_body = ExportRequest,
+    responses(
+        (status = 200, description = "Portable verification archive", body = Vec<u8>, content_type = "application/x-tar"),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Request origin is not allowed", body = ApiError),
+        (status = 404, description = "A portable bundle is unavailable in the session scope", body = ApiError),
+        (status = 500, description = "Bundle could not be prepared", body = ApiError)
+    )
+)]
+async fn export_bundle(
+    State(state): State<AppState>,
+    RoutePath(id): RoutePath<String>,
+    headers: HeaderMap,
+    payload: Result<Json<ExportRequest>, JsonRejection>,
+) -> Result<([(header::HeaderName, HeaderValue); 2], Vec<u8>), ApiFailure> {
+    let (mut tx, member, check) = scoped_export(&state, &id, &headers, payload).await?;
+    #[derive(sqlx::FromRow)]
+    struct BundleInput {
+        record: sqlx::types::Json<serde_json::Value>,
+        window_from: Option<chrono::DateTime<chrono::Utc>>,
+        window_until: Option<chrono::DateTime<chrono::Utc>>,
+        window_complete: Option<bool>,
+    }
+    let input: BundleInput = sqlx::query_as(
+        "SELECT capture.record, linked.window_from, linked.window_until, linked.window_complete
+         FROM github_change_captures capture
+         LEFT JOIN LATERAL (
+             SELECT window_from, window_until, failure IS NULL AS window_complete
+             FROM github_collection_runs
+             WHERE workspace_id = capture.workspace_id AND capture.check_id = ANY(check_ids)
+             ORDER BY id LIMIT 1
+         ) linked ON TRUE
+         WHERE capture.workspace_id = $1 AND capture.check_id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?
+    .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
+    let window = match (input.window_from, input.window_until, input.window_complete) {
+        (Some(from), Some(until), Some(complete)) => Some(portable_bundle::CollectionWindow {
+            from,
+            until,
+            complete,
+        }),
+        _ => None,
+    };
+    let archive = portable_bundle::build(&check, &member.workspace_id, &input.record.0, window)
+        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "bundle_unavailable"))?;
+    finish_export(tx, &member, &id).await?;
+    Ok((
+        [
+            (
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("application/x-tar"),
+            ),
+            (
+                header::CONTENT_DISPOSITION,
+                HeaderValue::from_static("attachment; filename=evidence-bundle.tar"),
+            ),
+        ],
+        archive,
+    ))
+}
+
+async fn scoped_export(
+    state: &AppState,
+    id: &str,
+    headers: &HeaderMap,
+    payload: Result<Json<ExportRequest>, JsonRejection>,
+) -> Result<(Transaction<'static, Postgres>, access::Member, Check), ApiFailure> {
+    if state.access.public_demo {
+        return Err(api_error(StatusCode::UNAUTHORIZED, "sign_in_required"));
+    }
+    state.access.require_origin(headers)?;
+    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let member = access::member(&mut tx, &state.access, headers)
+        .await?
+        .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "sign_in_required"))?;
+    let Json(payload) =
+        payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
+    if payload.workspace_id != member.workspace_id {
+        return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
+    }
+    let check = checks::read(&mut tx, &member.workspace_id, member.reviewer(), Some(id))
+        .await
+        .map_err(access::unavailable)?
+        .pop()
+        .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
+    Ok((tx, member, check))
+}
+
+async fn finish_export(
+    mut tx: Transaction<'_, Postgres>,
+    member: &access::Member,
+    id: &str,
+) -> Result<(), ApiFailure> {
+    access::event(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        "evidence_exported",
+        Some(id),
+    )
+    .await
+    .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)
 }
 
 async fn api_not_found() -> ApiFailure {

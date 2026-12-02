@@ -6,7 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ApiError, changeSession, exportCheck, loadAuthentication, type WorkspaceAccess } from "./api";
+import { ApiError, changeSession, downloadVerificationBundle, exportCheck, loadAuthentication, type WorkspaceAccess } from "./api";
 
 export function EvidenceSignIn({ onSuccess }: { onSuccess: () => void }) {
   const [method, setMethod] = useState<"loading" | "unavailable" | "oidc" | "code">("loading");
@@ -116,46 +116,68 @@ function AccessCodeSignIn({ onSuccess }: { onSuccess: () => void }) {
   );
 }
 
+type SessionAction = "export" | "bundle" | "signout";
+
+const sessionErrors: Record<SessionAction, string> = {
+  export: "Could not download this evidence.",
+  bundle: "Could not download this verification bundle.",
+  signout: "Could not sign out. Try again.",
+};
+
 export function EvidenceSession({
   access,
   checkId,
+  bundleAvailable,
   onEnd,
 }: {
   access: WorkspaceAccess;
   checkId?: string;
+  bundleAvailable?: boolean;
   onEnd: () => void;
 }) {
-  const [busy, setBusy] = useState<"export" | "signout">();
+  const [busy, setBusy] = useState<SessionAction>();
   const [error, setError] = useState("");
   const pending = useRef(false);
+  const lifetime = useRef<AbortController | null>(null);
 
-  async function run(action: "export" | "signout") {
-    if (pending.current) return;
+  useEffect(() => {
+    const controller = new AbortController();
+    lifetime.current = controller;
+    return () => controller.abort();
+  }, []);
+
+  async function run(action: SessionAction) {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted || pending.current) return;
     pending.current = true;
     setBusy(action);
     setError("");
     try {
       if (action === "signout") {
         await changeSession();
-        onEnd();
+        if (!signal.aborted) onEnd();
       } else if (checkId) {
-        const blob = await exportCheck(checkId, access.workspaceId);
+        const bundle = action === "bundle";
+        const download = bundle ? downloadVerificationBundle : exportCheck;
+        const blob = await download(checkId, access.workspaceId, signal);
+        if (signal.aborted) return;
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = url;
-        link.download = "evidence.json";
+        link.download = bundle ? "evidence-bundle.tar" : "evidence.json";
         link.click();
         window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
       }
     } catch (failure) {
+      if (signal.aborted) return;
       if (failure instanceof ApiError && failure.status === 401) {
         onEnd();
       } else {
-        setError(action === "signout" ? "Could not sign out. Try again." : "Could not download this evidence.");
+        setError(sessionErrors[action]);
       }
     } finally {
       pending.current = false;
-      setBusy(undefined);
+      if (!signal.aborted) setBusy(undefined);
     }
   }
 
@@ -171,6 +193,11 @@ export function EvidenceSession({
             <Button label="Download evidence" variant="secondary"
               isLoading={busy === "export"} isDisabled={busy !== undefined}
               onClick={() => void run("export")} />
+          )}
+          {checkId && bundleAvailable && (
+            <Button label="Download verification bundle" variant="secondary"
+              isLoading={busy === "bundle"} isDisabled={busy !== undefined}
+              onClick={() => void run("bundle")} />
           )}
           <Button label="Sign out" variant="ghost"
             isLoading={busy === "signout"} isDisabled={busy !== undefined}
