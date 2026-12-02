@@ -144,7 +144,9 @@ test("changes appearance by keyboard and remembers the result", async ({ page, b
   const choose = async (name: string) => {
     const selected = option(name);
     await expect(selected).toBeVisible();
-    const count = await page.getByRole("menuitemradio").count();
+    const options = page.getByRole("menuitemradio");
+    await expect(options.and(page.locator(":focus"))).toBeVisible();
+    const count = await options.count();
     for (let step = 0; step < count; step += 1) {
       if (await selected.evaluate((item) => document.activeElement === item)) break;
       await page.keyboard.press("ArrowDown");
