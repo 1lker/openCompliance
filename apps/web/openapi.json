@@ -250,6 +250,489 @@
         }
       }
     },
+    "/api/checks/{id}/review": {
+      "get": {
+        "tags": [
+          "check_review"
+        ],
+        "operationId": "getCheckReview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Workspace check ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Evidence revision and review history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckReview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Check unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Review unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/checks/{id}/review/disposition": {
+      "post": {
+        "tags": [
+          "check_review"
+        ],
+        "operationId": "recordReviewDisposition",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Workspace check ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordDispositionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Recorded disposition and review history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckReview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Reviewer or session binding required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Check unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Review or evidence revision conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Review unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/checks/{id}/review/follow-ups": {
+      "post": {
+        "tags": [
+          "check_review"
+        ],
+        "operationId": "createReviewFollowUp",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Workspace check ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFollowUpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Follow-up opened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckReview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or observation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Reviewer or session binding required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Check unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Review or evidence revision conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Review unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/checks/{id}/review/follow-ups/{followUpId}/resolve": {
+      "post": {
+        "tags": [
+          "check_review"
+        ],
+        "operationId": "resolveReviewFollowUp",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Workspace check ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "followUpId",
+            "in": "path",
+            "description": "Decimal follow-up ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveFollowUpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Follow-up resolved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckReview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid resolution",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Reviewer or session binding required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Follow-up unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Review or evidence revision conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Review unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/checks/{id}/review/follow-ups/{followUpId}/responses": {
+      "post": {
+        "tags": [
+          "check_review"
+        ],
+        "operationId": "respondToReviewFollowUp",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Workspace check ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "followUpId",
+            "in": "path",
+            "description": "Decimal follow-up ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FollowUpResponseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Response recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckReview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator or session binding required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Follow-up unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Review or evidence revision conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Review unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/connectors/github": {
       "get": {
         "tags": [
@@ -1271,6 +1754,30 @@
           }
         }
       },
+      "Binding": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "evidenceRevisionDigest"
+        ],
+        "properties": {
+          "evidenceRevisionDigest": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "description": "Reuse this token only when retrying the same action."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
       "CaptureRequest": {
         "type": "object",
         "required": [
@@ -1352,6 +1859,61 @@
           }
         }
       },
+      "CheckReview": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "role",
+          "checkId",
+          "evidenceRevisionDigest",
+          "disposition",
+          "dispositionHistory",
+          "followUps"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "currentDisposition": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DispositionRevision"
+              }
+            ]
+          },
+          "disposition": {
+            "$ref": "#/components/schemas/ReviewDisposition"
+          },
+          "dispositionHistory": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DispositionRevision"
+            }
+          },
+          "evidenceRevisionDigest": {
+            "type": "string"
+          },
+          "followUps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewFollowUp"
+            }
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
       "CheckStatus": {
         "type": "string",
         "enum": [
@@ -1409,6 +1971,67 @@
           }
         }
       },
+      "CreateFollowUpRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Binding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "prompt"
+            ],
+            "properties": {
+              "observationId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "prompt": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "DispositionRevision": {
+        "type": "object",
+        "required": [
+          "id",
+          "revisionNumber",
+          "disposition",
+          "rationale",
+          "reviewerMemberId",
+          "evidenceRevisionDigest",
+          "recordedAt"
+        ],
+        "properties": {
+          "disposition": {
+            "$ref": "#/components/schemas/RecordedDisposition"
+          },
+          "evidenceRevisionDigest": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewerMemberId": {
+            "type": "string"
+          },
+          "revisionNumber": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "ExportRequest": {
         "type": "object",
         "required": [
@@ -1419,6 +2042,68 @@
             "type": "string"
           }
         }
+      },
+      "FollowUpResponse": {
+        "type": "object",
+        "required": [
+          "id",
+          "authorMemberId",
+          "note",
+          "recordedAt"
+        ],
+        "properties": {
+          "authorMemberId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "sourceReference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "FollowUpResponseRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Binding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "note"
+            ],
+            "properties": {
+              "note": {
+                "type": "string"
+              },
+              "sourceReference": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "FollowUpStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "responded",
+          "resolved"
+        ]
       },
       "Health": {
         "type": "string",
@@ -1541,6 +2226,36 @@
           "insufficient_evidence"
         ]
       },
+      "RecordDispositionRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Binding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "disposition",
+              "rationale"
+            ],
+            "properties": {
+              "disposition": {
+                "$ref": "#/components/schemas/RecordedDisposition"
+              },
+              "rationale": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "RecordedDisposition": {
+        "type": "string",
+        "enum": [
+          "accepted",
+          "follow_up_requested",
+          "exception_noted"
+        ]
+      },
       "RemediationResponse": {
         "type": "object",
         "required": [
@@ -1572,6 +2287,122 @@
             }
           },
           "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "ResolveFollowUpRequest": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Binding"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "resolutionNote": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "ReviewDisposition": {
+        "type": "string",
+        "enum": [
+          "pending_review",
+          "accepted",
+          "follow_up_requested",
+          "exception_noted"
+        ]
+      },
+      "ReviewErrorBody": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/RevisionConflict"
+          },
+          {
+            "$ref": "#/components/schemas/ApiError"
+          }
+        ]
+      },
+      "ReviewFollowUp": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "prompt",
+          "requestedByMemberId",
+          "requestedAt",
+          "evidenceRevisionDigest",
+          "responses"
+        ],
+        "properties": {
+          "evidenceRevisionDigest": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "observationId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "requestedByMemberId": {
+            "type": "string"
+          },
+          "resolutionNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "resolvedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "resolvedByMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "responses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FollowUpResponse"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/FollowUpStatus"
+          }
+        }
+      },
+      "RevisionConflict": {
+        "type": "object",
+        "required": [
+          "error",
+          "currentRevisionDigest"
+        ],
+        "properties": {
+          "currentRevisionDigest": {
+            "type": "string"
+          },
+          "error": {
             "type": "string"
           }
         }

@@ -68,6 +68,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/checks/{id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCheckReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/checks/{id}/review/disposition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordReviewDisposition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/checks/{id}/review/follow-ups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createReviewFollowUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/checks/{id}/review/follow-ups/{followUpId}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resolveReviewFollowUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/checks/{id}/review/follow-ups/{followUpId}/responses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["respondToReviewFollowUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/github": {
         parameters: {
             query?: never;
@@ -246,6 +326,13 @@ export interface components {
         AuthOptions: {
             oidc: boolean;
         };
+        Binding: {
+            evidenceRevisionDigest: string;
+            memberId: string;
+            /** @description Reuse this token only when retrying the same action. */
+            requestId: string;
+            workspaceId: string;
+        };
         CaptureRequest: {
             /** Format: int32 */
             pullRequest: number;
@@ -267,6 +354,17 @@ export interface components {
             status: components["schemas"]["CheckStatus"];
             title: string;
         };
+        CheckReview: {
+            checkId: string;
+            currentDisposition?: null | components["schemas"]["DispositionRevision"];
+            disposition: components["schemas"]["ReviewDisposition"];
+            dispositionHistory: components["schemas"]["DispositionRevision"][];
+            evidenceRevisionDigest: string;
+            followUps: components["schemas"]["ReviewFollowUp"][];
+            memberId: string;
+            role: components["schemas"]["Role"];
+            workspaceId: string;
+        };
         /** @enum {string} */
         CheckStatus: "passed" | "failed" | "insufficient_evidence";
         Checks: {
@@ -279,9 +377,38 @@ export interface components {
             repository?: string | null;
             workspaceId: string;
         };
+        CreateFollowUpRequest: components["schemas"]["Binding"] & {
+            observationId?: string | null;
+            prompt: string;
+        };
+        DispositionRevision: {
+            disposition: components["schemas"]["RecordedDisposition"];
+            evidenceRevisionDigest: string;
+            id: string;
+            rationale: string;
+            /** Format: date-time */
+            recordedAt: string;
+            reviewerMemberId: string;
+            /** Format: int32 */
+            revisionNumber: number;
+        };
         ExportRequest: {
             workspaceId: string;
         };
+        FollowUpResponse: {
+            authorMemberId: string;
+            id: string;
+            note: string;
+            /** Format: date-time */
+            recordedAt: string;
+            sourceReference?: string | null;
+        };
+        FollowUpResponseRequest: components["schemas"]["Binding"] & {
+            note: string;
+            sourceReference?: string | null;
+        };
+        /** @enum {string} */
+        FollowUpStatus: "open" | "responded" | "resolved";
         /** @enum {string} */
         Health: "ok";
         HealthResponse: {
@@ -314,12 +441,43 @@ export interface components {
         };
         /** @enum {string} */
         Outcome: "passed" | "failed" | "insufficient_evidence";
+        RecordDispositionRequest: components["schemas"]["Binding"] & {
+            disposition: components["schemas"]["RecordedDisposition"];
+            rationale: string;
+        };
+        /** @enum {string} */
+        RecordedDisposition: "accepted" | "follow_up_requested" | "exception_noted";
         RemediationResponse: {
             memberId: string;
             nextBefore?: string | null;
             owners: string[];
             tasks: components["schemas"]["Task"][];
             workspaceId: string;
+        };
+        ResolveFollowUpRequest: components["schemas"]["Binding"] & {
+            resolutionNote?: string | null;
+        };
+        /** @enum {string} */
+        ReviewDisposition: "pending_review" | "accepted" | "follow_up_requested" | "exception_noted";
+        ReviewErrorBody: components["schemas"]["RevisionConflict"] | components["schemas"]["ApiError"];
+        ReviewFollowUp: {
+            evidenceRevisionDigest: string;
+            id: string;
+            observationId?: string | null;
+            prompt: string;
+            /** Format: date-time */
+            requestedAt: string;
+            requestedByMemberId: string;
+            resolutionNote?: string | null;
+            /** Format: date-time */
+            resolvedAt?: string | null;
+            resolvedByMemberId?: string | null;
+            responses: components["schemas"]["FollowUpResponse"][];
+            status: components["schemas"]["FollowUpStatus"];
+        };
+        RevisionConflict: {
+            currentRevisionDigest: string;
+            error: string;
         };
         /** @enum {string} */
         Role: "operator" | "reviewer";
@@ -619,6 +777,384 @@ export interface operations {
                 };
             };
             /** @description Export could not be prepared */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getCheckReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace check ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Evidence revision and review history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckReview"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Check unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Review unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordReviewDisposition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace check ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordDispositionRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded disposition and review history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckReview"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Reviewer or session binding required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Check unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Review or evidence revision conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Review unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createReviewFollowUp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace check ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFollowUpRequest"];
+            };
+        };
+        responses: {
+            /** @description Follow-up opened */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckReview"];
+                };
+            };
+            /** @description Invalid request or observation */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Reviewer or session binding required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Check unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Review or evidence revision conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Review unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    resolveReviewFollowUp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace check ID */
+                id: string;
+                /** @description Decimal follow-up ID */
+                followUpId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveFollowUpRequest"];
+            };
+        };
+        responses: {
+            /** @description Follow-up resolved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckReview"];
+                };
+            };
+            /** @description Invalid resolution */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Reviewer or session binding required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Follow-up unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Review or evidence revision conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Review unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    respondToReviewFollowUp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace check ID */
+                id: string;
+                /** @description Decimal follow-up ID */
+                followUpId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FollowUpResponseRequest"];
+            };
+        };
+        responses: {
+            /** @description Response recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckReview"];
+                };
+            };
+            /** @description Invalid response */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator or session binding required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Follow-up unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Review or evidence revision conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Review unavailable */
             500: {
                 headers: {
                     [name: string]: unknown;
