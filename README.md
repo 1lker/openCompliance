@@ -21,7 +21,7 @@ OPEN_COMPLIANCE_PORT=3001 docker compose -f compose.yaml -f compose.demo.yaml up
 
 Open [http://127.0.0.1:3001](http://127.0.0.1:3001).
 
-The demo serves only its synthetic workspace. Sign-in and export are available through regular workspaces. Regular workspaces require a session to read or export evidence. PostgreSQL data persists in the Compose volume across restarts. Use `docker compose down` to stop the stack and keep the volume.
+The demo serves only its synthetic workspace. Run it with the provider settings unset. Its startup leaves stored authentication policy intact. Regular workspaces require a session to read or export evidence. PostgreSQL data persists in the Compose volume across restarts. Use `docker compose down` to stop the stack and keep the volume.
 
 When moving or renaming an existing checkout, reuse its Compose project name with `docker compose -p <existing-project-name>` for every command. Get the name from `docker compose ls` while the stack is running. This keeps the existing PostgreSQL volume attached.
 
@@ -37,7 +37,7 @@ docker compose exec -T app open-compliance-api revoke-access default external-re
 
 The server audits reads and exports and checks workspace and reviewer permissions on each request. Open evidence views recheck the session every 15 seconds and when the tab returns to focus. An operator can see their workspace's checks. A reviewer can see and export only specifically shared checks. Reissuing a code replaces unused codes for that membership. Revocation removes its sessions, codes, and reviewer grants. Earlier evidence is migrated to the protected `default` workspace when the schema upgrades.
 
-Compose defaults to an HTTP loopback origin. Set `OPEN_COMPLIANCE_ORIGIN` to the exact browser-facing origin when using a different local hostname, the Vite dev server, or an HTTPS reverse proxy. The private preview uses operator-issued codes. Shared sign-in with required MFA follows the [OIDC and Keycloak decision](docs/decisions/0002-authentication.md). HTTPS origins use a Secure session cookie. Keep the local default database connection credentials confined to the isolated Compose preview network.
+Compose defaults to an HTTP loopback origin. Set `OPEN_COMPLIANCE_ORIGIN` to the exact browser-facing origin when using a different local hostname, the Vite dev server, or an HTTPS reverse proxy. Operator-issued codes are available in preview mode. An unset authentication mode selects preview only for an HTTP loopback origin and a database that has never used OIDC. Set `OPEN_COMPLIANCE_AUTH_MODE=preview` to opt in to codes on an HTTPS private preview. HTTPS origins use a Secure session cookie. Keep the local default database connection credentials confined to the isolated Compose preview network.
 
 Run `scripts/test-evidence-access.sh` to verify both roles in Chromium and WebKit against a fresh, isolated Docker database with synthetic records.
 
@@ -47,6 +47,7 @@ Use a confidential OpenID Connect client with S256 PKCE. Keycloak is the self-ho
 
 | Setting | Value |
 | --- | --- |
+| `OPEN_COMPLIANCE_AUTH_MODE` | Set to `oidc` explicitly when using shared sign-in |
 | `OPEN_COMPLIANCE_ORIGIN` | The app's HTTPS origin on a shared deployment |
 | `OPEN_COMPLIANCE_OIDC_ISSUER` | The exact OIDC issuer advertised by the provider |
 | `OPEN_COMPLIANCE_OIDC_CLIENT_ID` | The provider's confidential client ID |
@@ -54,7 +55,7 @@ Use a confidential OpenID Connect client with S256 PKCE. Keycloak is the self-ho
 | `OPEN_COMPLIANCE_OIDC_REQUIRED_ACR` | The exact ACR value emitted by the approved MFA flow |
 | `OPEN_COMPLIANCE_OIDC_ALLOW_LOOPBACK_HTTP` | Set to `true` for an isolated local fixture with an HTTP loopback issuer and app |
 
-Start or recreate the app after setting these values. Restart after changing provider metadata or signing keys. A Docker deployment needs an issuer URL reachable from both the browser and the app container. Keep the demonstration stack separate from the identity provider configuration.
+Start or recreate the app after setting these values. Startup requires all provider settings in OIDC mode. Restart after changing provider metadata or signing keys. Changing the issuer, client ID, or required ACR retires existing app sessions. Returning to an earlier configuration still requires users to sign in again. A Docker deployment needs an issuer URL reachable from both the browser and the app container. Keep the demonstration stack separate from the identity provider configuration. [OIDC and Keycloak decision](docs/decisions/0002-authentication.md)
 
 An operator grants access to the exact immutable subject from the configured issuer. Use the provider's administrator view to identify the subject. For a default Keycloak realm this is the user's ID.
 

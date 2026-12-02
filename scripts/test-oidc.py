@@ -14,17 +14,18 @@ postgres='postgres:16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd5
 lab='open-compliance-ian22-'+secrets.token_hex(4)
 pg,pidp=lab+'-db',lab+'-idp'
 origin=f'http://127.0.0.1:{app_port}'
-provider=f'http://127.0.0.1:{idp_port}'
+provider=f'http://localhost:{idp_port}'
 issuer=provider+'/realms/oidc-lab'
+other_issuer=provider+'/realms/oidc-policy-lab'
 client='local-open-compliance'
+other_client='local-open-compliance-policy'
 acr='2'
 secret=secrets.token_urlsafe(48)
 pgpw=secrets.token_hex(16)
-users={}
-for mode in ('chromium','webkit'):
-    for membership in ('member','unlinked'):
-        key=mode+'-'+membership
-        users[key]=dict(subject=str(uuid.uuid4()),username=key,password=secrets.token_urlsafe(32),otp=secrets.token_hex(20))
+user_keys=[f'{mode}-{membership}' for mode in ('chromium','webkit') for membership in ('member','unlinked')]
+user_keys+=['replacement-member','issuer-policy-member','client-policy-member']
+users={key:dict(subject=str(uuid.uuid4()),username=key,password=secrets.token_urlsafe(32),otp=secrets.token_hex(20))
+       for key in user_keys}
 
 class LabFailure(Exception): pass
 
@@ -99,12 +100,15 @@ try:
           flow_execution('auth-otp-form',priority=20),
         ]},
       ],
-      'clients':[{'clientId':client,'secret':secret,'clientAuthenticatorType':'client-secret','enabled':True,
+      'clients':[{'clientId':client_id,'secret':secret,'clientAuthenticatorType':'client-secret','enabled':True,
         'protocol':'openid-connect','publicClient':False,'standardFlowEnabled':True,'directAccessGrantsEnabled':False,
-        'redirectUris':[origin+'/api/oidc/callback'],'attributes':{'pkce.code.challenge.method':'S256'}}],
+        'redirectUris':[origin+'/api/oidc/callback'],'attributes':{'pkce.code.challenge.method':'S256'}}
+        for client_id in (client,other_client)],
       'users':imported,
     }
     fixture=imports/'oidc-lab-realm.json';fixture.write_text(json.dumps(realm));fixture.chmod(0o644)
+    alternate=imports/'oidc-policy-lab-realm.json'
+    alternate.write_text(json.dumps({**realm,'realm':'oidc-policy-lab','users':[]}));alternate.chmod(0o644)
     stage='Docker services startup'
     docker('run','-d','--rm','--name',pg,'-p',f'127.0.0.1:{db_port}:5432','-e','POSTGRES_USER=oidclab',
       '-e','POSTGRES_PASSWORD','-e','POSTGRES_DB=oidclab',postgres,env={**os.environ,'POSTGRES_PASSWORD':pgpw});lab_cleanup.callback(cleanup,pg)
@@ -112,10 +116,11 @@ try:
       '--mount',f'type=bind,source={imports.resolve()},target=/opt/keycloak/data/import,readonly','-e','JAVA_OPTS_KC_HEAP=-Xms128m -Xmx512m',
       image,'start-dev','--import-realm',f'--hostname={provider}');lab_cleanup.callback(cleanup,pidp)
     poll(lambda: subprocess.run(['docker','exec',pg,'pg_isready','-h','127.0.0.1','-U','oidclab'],capture_output=True).returncode==0,'postgres readiness')
-    base_env={k:v for k,v in os.environ.items() if not k.startswith('OPEN_COMPLIANCE_OIDC_')}
+    base_env={k:v for k,v in os.environ.items()
+      if not k.startswith('OPEN_COMPLIANCE_OIDC_') and k!='OPEN_COMPLIANCE_AUTH_MODE'}
     base_env.update(APP_BIND=f'127.0.0.1:{app_port}',APP_ORIGIN=origin,DATABASE_URL=f'postgres://oidclab:{pgpw}@127.0.0.1:{db_port}/oidclab',
       WEB_DIST=str(dist),DEMO_DATA='false',PUBLIC_DEMO='false')
-    auth_env={**base_env,'OPEN_COMPLIANCE_OIDC_ISSUER':issuer,'OPEN_COMPLIANCE_OIDC_CLIENT_ID':client,
+    auth_env={**base_env,'OPEN_COMPLIANCE_AUTH_MODE':'oidc','OPEN_COMPLIANCE_OIDC_ISSUER':issuer,'OPEN_COMPLIANCE_OIDC_CLIENT_ID':client,
       'OPEN_COMPLIANCE_OIDC_CLIENT_SECRET':secret,'OPEN_COMPLIANCE_OIDC_REQUIRED_ACR':acr,'OPEN_COMPLIANCE_OIDC_ALLOW_LOOPBACK_HTTP':'true'}
     def cli(env,*args): return subprocess.run([binary,*args],env=env,capture_output=True,check=True,text=True).stdout.strip()
     def app(env):
@@ -126,6 +131,36 @@ try:
         return request(opener(),origin+'/api/health')[0]==200
       poll(healthy,'app health')
       return proc
+    def refuse_start(env,message):
+      proc=subprocess.run([binary],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,text=True,timeout=15)
+      need(proc.returncode!=0 and message in proc.stderr,'startup did not refuse the expected authentication configuration')
+    def options():
+      status, body = request(opener(),origin+'/api/authentication')
+      need(status==200,'authentication option status')
+      return json.loads(body)
+    def browser_session(user=None):
+      receipt, sender = os.pipe()
+      try:
+        try:
+          result=subprocess.run(['node',str(Path(__file__).with_name('test-oidc-browser.mjs'))],text=True,
+            pass_fds=(sender,), input=json.dumps({'project':str(project),'origin':origin,'issuer':issuer,
+                'assurance':acr,'users':users,'sessionFd':sender,'sessionUser':user}))
+        finally:
+          os.close(sender)
+        need(result.returncode==0,'browser flow checks did not all pass')
+        cookie=os.read(receipt,1024).decode('ascii')
+      finally:
+        os.close(receipt)
+      need(cookie.startswith('oc_loopback_session='),'browser did not return a local test session')
+      return cookie
+    def assert_session(cookie, expected, message):
+      need(request(opener(),origin+'/api/checks',headers={'Cookie':cookie})[0]==expected,message)
+
+    stage='authentication startup configuration'
+    refuse_start({**base_env,'OPEN_COMPLIANCE_AUTH_MODE':'oidc'},
+      'OIDC requires issuer, client ID, client secret, and required ACR settings')
+    refuse_start({**base_env,'APP_ORIGIN':'https://127.0.0.1'},'set OPEN_COMPLIANCE_AUTH_MODE explicitly')
+    print('Missing explicit OIDC settings and implicit HTTPS preview were refused',flush=True)
     stage='provisioning a genuine preview code and preview session'
     legacy=cli(base_env,'issue-access','default','legacy-preview-session','operator')
     still_valid=cli(base_env,'issue-access','default','unused-preview-code','operator')
@@ -137,6 +172,7 @@ try:
     stop(preview)
     stage='matching native Keycloak discovery'
     poll(lambda:request(opener(),issuer+'/.well-known/openid-configuration')[0]==200,'Keycloak readiness')
+    poll(lambda:request(opener(),other_issuer+'/.well-known/openid-configuration')[0]==200,'alternate Keycloak realm readiness')
     discovery=json.loads(request(opener(),issuer+'/.well-known/openid-configuration')[1])
     need(discovery['issuer']==issuer and 'S256' in discovery['code_challenge_methods_supported'],'Keycloak issuer and S256')
     stage='linking opted-in synthetic identities'
@@ -144,30 +180,44 @@ try:
       if key.endswith('-member'): cli(auth_env,'link-oidc-identity','default','fixture-'+key,user['subject'],'operator')
     stage='starting OIDC application and verifying preview bypass boundaries'
     oidc_app=app(auth_env)
-    need(json.loads(request(opener(),origin+'/api/authentication')[1])=={'oidc':True},'OIDC auth options')
+    need(options()=={'oidc':True},'OIDC auth options')
     need(request(previous,origin+'/api/checks')[0]==401,'old preview session unexpectedly granted access')
     need(request(opener(),origin+'/api/session',{'code':still_valid})[0]==404,'preview code unexpectedly accepted under OIDC')
     print('OIDC options, valid preview-code rejection and preexisting session rejection passed',flush=True)
     stage='synthetic OIDC browser flow'
-    receipt, sender = os.pipe()
-    try:
-      try:
-        result=subprocess.run(['node',str(Path(__file__).with_name('test-oidc-browser.mjs'))],text=True,
-          pass_fds=(sender,), input=json.dumps({'project':str(project),'origin':origin,'issuer':issuer,
-              'assurance':acr,'users':users,'sessionFd':sender}))
-      finally:
-        os.close(sender)
-      need(result.returncode==0,'browser flow checks did not all pass')
-      cookie=os.read(receipt,1024).decode('ascii')
-    finally:
-      os.close(receipt)
-    stage='restarting with a different required assurance'
-    need(cookie.startswith('oc_loopback_session='),'browser did not return a local test session')
+    cookie=browser_session()
+    assert_session(cookie,200,'browser receipt must be valid before policy tests')
+    stage='stored OIDC policy survives isolated public demo startup'
     stop(oidc_app)
-    app({**auth_env,'OPEN_COMPLIANCE_OIDC_REQUIRED_ACR':'1'})
-    need(request(opener(),origin+'/api/checks',headers={'Cookie':cookie})[0]==401,
-         'the old OIDC session survived a required-assurance change')
-    print('Changing required ACR rejected the existing OIDC session',flush=True)
+    refuse_start(base_env,'explicit authentication mode is required')
+    demo=app({**base_env,'DEMO_DATA':'true','PUBLIC_DEMO':'true'})
+    need(options()=={'oidc':False},'demo must expose only its public mode')
+    status, data=request(opener(),origin+'/api/checks',headers={'Cookie':cookie})
+    evidence=json.loads(data)
+    need(status==200 and evidence.get('access') is None and all(
+      check['id']!='oidc-fixture' for check in evidence['checks']),'public demo must stay within synthetic evidence')
+    stop(demo)
+    oidc_app=app(auth_env)
+    assert_session(cookie,200,'demo startup changed the stored OIDC policy')
+    print('Stored OIDC policy refused implicit preview and survived public demo startup',flush=True)
+
+    for name, setting, value, user in (
+      ('required ACR','OPEN_COMPLIANCE_OIDC_REQUIRED_ACR','1',None),
+      ('issuer','OPEN_COMPLIANCE_OIDC_ISSUER',other_issuer,'issuer-policy-member'),
+      ('client ID','OPEN_COMPLIANCE_OIDC_CLIENT_ID',other_client,'client-policy-member'),
+    ):
+      stage=f'policy generation change for {name}'
+      if user is not None: cookie=browser_session(user)
+      assert_session(cookie,200,'the original-policy session must be valid before the change')
+      stop(oidc_app)
+      alternate_app=app({**auth_env,setting:value})
+      need(options()=={'oidc':True},'changed policy must still use OIDC')
+      assert_session(cookie,401,'the old OIDC session survived the policy change')
+      stop(alternate_app)
+      oidc_app=app(auth_env)
+      need(options()=={'oidc':True},'restored policy must still use OIDC')
+      assert_session(cookie,401,'restoring earlier settings revived the old session')
+      print(f'Changing and restoring {name} kept the existing OIDC session invalid',flush=True)
 except LabFailure as exc:
   print(f'{stage}: {exc}',flush=True);sys.exit(1)
 except Exception as exc:

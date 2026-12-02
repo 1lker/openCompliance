@@ -132,7 +132,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         seed_demo,
         env::var("PUBLIC_DEMO").is_ok_and(|value| value == "true"),
     )?;
-    let oidc = oidc_routes::configure(&access)
+    let oidc = oidc_routes::configure(&access, &pool)
         .await?
         .map(|(provider, policy)| {
             access.oidc = Some(policy);
