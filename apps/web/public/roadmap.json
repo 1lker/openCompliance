@@ -49,10 +49,11 @@
           "pullRequest": 4
         },
         {
-          "id": "oidc-shared-sign-in",
+          "id": "IAN-22",
           "title": "OpenID Connect sign-in and required MFA",
           "description": "Use a configurable OIDC provider and Keycloak as the self-hosted reference for shared deployments. Preserve explicit workspace permissions.",
-          "status": "planned"
+          "status": "in_progress",
+          "pullRequest": 6
         }
       ]
     },
@@ -64,14 +65,16 @@
         {
           "id": "IAN-20",
           "title": "Read-only GitHub connector",
-          "description": "Collect complete repository and review snapshots from a scoped GitHub App installation. Test expiry, missing scope, pagination, and retries.",
-          "status": "planned"
+          "description": "Collect reviews and dismissals from a scoped GitHub App installation. Verify expiry, missing scopes, pagination, retries, and date-window checkpoints.",
+          "status": "in_progress",
+          "pullRequest": 7
         },
         {
           "id": "IAN-9",
           "title": "GitHub change approval check",
-          "description": "Read a scoped snapshot and evaluate whether independent approval preceded the merge.",
-          "status": "planned"
+          "description": "Verify whether an independent reviewer approved the final pull request commit before merge.",
+          "status": "in_progress",
+          "pullRequest": 7
         }
       ]
     },
