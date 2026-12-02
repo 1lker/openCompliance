@@ -272,6 +272,30 @@ def run(scratch):
         require(sql(source, AUTH_ROWS) == "2|1|1|1", "Backup altered source credentials or policy")
         print("Exclusive nested backup and overwrite refusal passed", flush=True)
 
+        phase = "refusing backup when deployed database settings drift from Compose"
+        drift = scratch / "deployed-drift.yaml"
+        rejected = scratch / "rejected-drift"
+        for service, key, value, diagnostic in [
+            ("app", "DATABASE_URL", "postgres://portable:portable@db:5432/other_database",
+             "The deployed app is not using the bundled Compose database."),
+            ("app", "DATABASE_URL", "postgres://portable:portable@example.invalid:5432/portable",
+             "The deployed app is not using the bundled Compose database."),
+            ("db", "POSTGRES_DB", "other_database",
+             "The deployed db does not match the configured Compose database."),
+        ]:
+            drift.write_text(f"services:\n  {service}:\n    environment:\n      {key}: {json.dumps(value)}\n")
+            execute(["docker", "compose", *options(source), "-f", str(drift),
+                     "up", "--no-start", "--no-deps", "--force-recreate", "--no-build", "--pull", "never", service],
+                    environment=environment)
+            recovery("backup", source, rejected, diagnostic)
+            require(not rejected.exists(), "Database drift refusal left a backup directory behind")
+            if service == "db":
+                compose(source, "up", "-d", "--wait", "db")
+            else:
+                compose(source, "up", "--no-start", "--no-deps", "--force-recreate", "--no-build", "--pull", "never", "app")
+        require(sql(source, HISTORY) == original, "Recreating the disposable services changed source history")
+        print("Backup refused deployed app or database drift before writing", flush=True)
+
         phase = "rejecting missing, malformed, unsupported and modified backups"
         for name, content, error in [
             ("missing-manifest", None, "The backup is missing database.dump or manifest."),
@@ -291,6 +315,25 @@ def run(scratch):
                     changed.write(b"changed fixture bytes")
             recovery("restore", target, directory, error)
 
+        phase = "rejecting a checksum-valid archive containing transient sign-in data"
+        transient = scratch / "transient-credentials"
+        transient.mkdir()
+        transient_dump = transient / "database.dump"
+        transient_dump.write_bytes(compose(source, "exec", "-T", "--user", "postgres", "db",
+                                          "pg_dump", "--format=custom", "-U", "portable", "-d", "portable"))
+        contents = compose(source, "exec", "-T", "db", "pg_restore", "--list", data=transient_dump.read_bytes())
+        for table in ["sessions", "access_codes", "oidc_login_attempts"]:
+            require(f"TABLE DATA public {table} ".encode() in contents,
+                    f"Expected transient TABLE DATA entry for {table} in the test fixture")
+        (transient / "manifest").write_text(f"{FORMAT} {sha256_file(transient_dump)}\n")
+        recovery("restore", target, transient, "Backup contains transient sign-in data.")
+        require(sql(target, "SELECT to_regclass('public.sessions') IS NULL AND "
+                            "to_regclass('public.access_codes') IS NULL AND "
+                            "to_regclass('public.oidc_login_attempts') IS NULL AND "
+                            "to_regclass('public._sqlx_migrations') IS NULL;") == "t",
+                "The transient-data refusal left database objects behind")
+        print("Restore rejected a checksum-valid archive with transient TABLE DATA entries", flush=True)
+
         phase = "rolling back a checksum-valid archive with invalid row data"
         sql(source, """
 CREATE FUNCTION public.recovery_guard(integer) RETURNS boolean LANGUAGE sql IMMUTABLE AS 'SELECT true';
@@ -299,11 +342,7 @@ INSERT INTO public.recovery_abort_fixture VALUES (1);
 CREATE OR REPLACE FUNCTION public.recovery_guard(integer) RETURNS boolean LANGUAGE sql IMMUTABLE AS 'SELECT false';
 """)
         conflicting = scratch / "constraint-failure"
-        conflicting.mkdir()
-        conflicting_dump = conflicting / "database.dump"
-        conflicting_dump.write_bytes(compose(source, "exec", "-T", "--user", "postgres", "db",
-                                             "pg_dump", "--format=custom", "-U", "portable", "-d", "portable"))
-        (conflicting / "manifest").write_text(f"{FORMAT} {sha256_file(conflicting_dump)}\n")
+        recovery("backup", source, conflicting)
         recovery("restore", target, conflicting, "violates check constraint")
         require(sql(target, "SELECT to_regclass('public.recovery_abort_fixture') IS NULL AND "
                             "to_regprocedure('public.recovery_guard(integer)') IS NULL AND "

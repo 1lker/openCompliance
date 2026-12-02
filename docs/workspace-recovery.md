@@ -31,6 +31,6 @@ curl --fail --retry 15 --retry-all-errors --retry-delay 1 http://127.0.0.1:3100/
 
 Pass every Compose override to each command. Check their volume names before starting the recovery project. Restore your authentication settings from your secret manager before starting a protected installation. Confirm evidence dates as an operator, then check reviewer grants and identity links against your current access list. Check capture history and rerun a representative [verification bundle offline](../README.md#verify-an-evidence-bundle-offline) before switching traffic. Keep the source database or its pre-upgrade snapshot and the previous release available for rollback.
 
-Restore checks the version and digest before applying the archive in one PostgreSQL transaction. If an archive fails to restore, the transaction rolls back. Start the app after the restore succeeds. [PostgreSQL restore documentation](https://www.postgresql.org/docs/16/app-pgrestore.html)
+Restore checks the version, the digest, and the archive contents before applying it in one PostgreSQL transaction. It rejects archived sign-in credentials. If an archive fails to restore, the transaction rolls back. Start the app after the restore succeeds. [PostgreSQL restore documentation](https://www.postgresql.org/docs/16/app-pgrestore.html)
 
 Run `scripts/test-workspace-recovery.sh` to exercise a synthetic backup and recovery in disposable Docker projects.
