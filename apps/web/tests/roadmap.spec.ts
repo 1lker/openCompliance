@@ -69,7 +69,7 @@ test("shows the roadmap plan when the live feed is unavailable", async ({ page, 
     const focusNext = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
     await page.keyboard.press(focusNext);
     await expect(page.getByRole("link", { name: "Skip to content", exact: true })).toBeFocused();
-    for (const name of ["Evidence", "Roadmap"]) {
+    for (const name of ["Overview", "Evidence", "Roadmap"]) {
       await page.keyboard.press(focusNext);
       const link = page.getByRole("link", { name, exact: true });
       await expect(link).toBeFocused();
