@@ -27,6 +27,18 @@ export async function loadChecks(signal?: AbortSignal): Promise<Evidence> {
   return await response.json() as Evidence;
 }
 
+export async function loadAuthentication(signal: AbortSignal): Promise<boolean> {
+  const response = await fetch("/api/authentication", { signal, cache: "no-store" });
+  if (!response.ok) throw new ApiError(response.status);
+
+  const configuration: unknown = await response.json();
+  if (typeof configuration !== "object" || configuration === null
+    || !("oidc" in configuration) || typeof configuration.oidc !== "boolean") {
+    throw new Error("Invalid authentication configuration");
+  }
+  return configuration.oidc;
+}
+
 export async function changeSession(code?: string): Promise<void> {
   const response = await fetch("/api/session", code === undefined
     ? { method: "DELETE" }
