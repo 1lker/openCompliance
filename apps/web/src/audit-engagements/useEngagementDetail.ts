@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { isAuthError, isNotFoundError, sameAccess, selectionMatches } from "./helpers";
+import { isAuthError, isNotFoundError, sameAccess, selectionKey, selectionMatches } from "./helpers";
 import {
   exportAuditHandoff,
   getAuditEngagement,
@@ -58,9 +58,15 @@ export function useEngagementDetail({
 
   const controllerRef = useRef<AbortController | null>(null);
   const hasDetailRef = useRef(false);
+  const probedMissingKeyRef = useRef<string | undefined>(undefined);
+  const onAuthFailureRef = useRef(onAuthFailure);
+  onAuthFailureRef.current = onAuthFailure;
+  const onEngagementMissingRef = useRef(onEngagementMissing);
+  onEngagementMissingRef.current = onEngagementMissing;
 
   useEffect(() => {
     hasDetailRef.current = false;
+    probedMissingKeyRef.current = undefined;
     setDetail(undefined);
     setDetailLoadedAt(undefined);
     setDetailLoading(true);
@@ -90,7 +96,7 @@ export function useEngagementDetail({
       (nextDetail) => {
         if (controller.signal.aborted) return;
         if (!sameAccess(nextDetail.access, access)) {
-          onAuthFailure();
+          onAuthFailureRef.current();
           return;
         }
         hasDetailRef.current = true;
@@ -101,7 +107,7 @@ export function useEngagementDetail({
       (failure: unknown) => {
         if (controller.signal.aborted) return;
         if (isAuthError(failure)) {
-          onAuthFailure(failure);
+          onAuthFailureRef.current(failure);
           return;
         }
         if (isNotFoundError(failure)) {
@@ -109,7 +115,7 @@ export function useEngagementDetail({
           setDetail(undefined);
           setDetailLoading(false);
           setDetailMissing(true);
-          onEngagementMissing();
+          onEngagementMissingRef.current();
           return;
         }
         setDetailLoading(false);
@@ -122,7 +128,7 @@ export function useEngagementDetail({
     );
 
     return () => controller.abort();
-  }, [access, detailRefreshNonce, engagementId, localRefresh, onAuthFailure, onEngagementMissing]);
+  }, [access, detailRefreshNonce, engagementId, localRefresh]);
 
   const activeSelection = useMemo(() => {
     if (!detail || requestedItem === "invalid") return undefined;
@@ -135,12 +141,17 @@ export function useEngagementDetail({
   const isInvalidItem = Boolean(
     detail && (requestedItem === "invalid" || (requestedItem !== undefined && activeSelection === undefined)),
   );
+  const hasDetail = Boolean(detail);
+  const activeSelectionKey = activeSelection ? selectionKey(activeSelection) : undefined;
+  const activeSelectionRef = useRef(activeSelection);
+  activeSelectionRef.current = activeSelection;
 
   useEffect(() => {
+    const currentSelection = activeSelectionRef.current;
     setCheckEvidence(undefined);
     setReportEvidence(undefined);
     setEvidenceError("");
-    if (!detail || !activeSelection) {
+    if (!hasDetail || !currentSelection || !activeSelectionKey) {
       setEvidenceLoading(false);
       return;
     }
@@ -149,32 +160,34 @@ export function useEngagementDetail({
     setEvidenceLoading(true);
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
 
-    const request = activeSelection.kind === "check"
+    const request = currentSelection.kind === "check"
       ? readAuditCheckRevision(
           engagementId,
-          activeSelection.checkId,
-          activeSelection.evidenceRevisionDigest,
+          currentSelection.checkId,
+          currentSelection.evidenceRevisionDigest,
           signal,
         ).then((response) => {
           if (controller.signal.aborted) return;
           if (!sameAccess(response.access, access)) {
-            onAuthFailure();
+            onAuthFailureRef.current();
             return;
           }
+          probedMissingKeyRef.current = undefined;
           setCheckEvidence(response);
           setEvidenceLoading(false);
         })
       : readAuditExternalReport(
           engagementId,
-          activeSelection.findingId,
-          activeSelection.reportId,
+          currentSelection.findingId,
+          currentSelection.reportId,
           signal,
         ).then((response) => {
           if (controller.signal.aborted) return;
           if (!sameAccess(response.access, access)) {
-            onAuthFailure();
+            onAuthFailureRef.current();
             return;
           }
+          probedMissingKeyRef.current = undefined;
           setReportEvidence(response);
           setEvidenceLoading(false);
         });
@@ -182,32 +195,38 @@ export function useEngagementDetail({
     void request.catch((failure: unknown) => {
       if (controller.signal.aborted) return;
       if (isAuthError(failure)) {
-        onAuthFailure(failure);
+        onAuthFailureRef.current(failure);
         return;
       }
       if (isNotFoundError(failure)) {
         setEvidenceLoading(false);
-        setLocalRefresh((v) => v + 1);
         setEvidenceError(
-          activeSelection.kind === "check"
+          currentSelection.kind === "check"
             ? "This pinned check revision is no longer available."
             : "This pinned external report is no longer available.",
         );
+        if (probedMissingKeyRef.current !== activeSelectionKey) {
+          probedMissingKeyRef.current = activeSelectionKey;
+          setLocalRefresh((v) => v + 1);
+        }
         return;
       }
       setEvidenceLoading(false);
       setEvidenceError(
-        activeSelection.kind === "check"
+        currentSelection.kind === "check"
           ? "Could not load pinned check evidence."
           : "Could not load pinned external report.",
       );
     });
 
     return () => controller.abort();
-  }, [access, activeSelection, detail, engagementId, evidenceRetry, onAuthFailure]);
+  }, [access, activeSelectionKey, engagementId, evidenceRetry, hasDetail]);
 
   const refreshDetail = useCallback(() => setLocalRefresh((v) => v + 1), []);
-  const retryEvidence = useCallback(() => setEvidenceRetry((v) => v + 1), []);
+  const retryEvidence = useCallback(() => {
+    probedMissingKeyRef.current = undefined;
+    setEvidenceRetry((v) => v + 1);
+  }, []);
 
   const confirmRevoke = useCallback(async () => {
     const signal = controllerRef.current?.signal;

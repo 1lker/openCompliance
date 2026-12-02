@@ -678,3 +678,59 @@ test("withholds cached engagements until the new same-session scope is loaded", 
   await expect(page.getByRole("heading", { name: "Permitted engagement", exact: true })).toBeVisible();
   await expect(page.getByText("Revoked engagement", { exact: true })).toHaveCount(0);
 });
+
+test("displays pinned evidence 404 error without infinite refetch loop when engagement detail remains 200", async ({ page }) => {
+  let detailCalls = 0;
+  let evidenceCalls = 0;
+  const engagement = {
+    id: "eng-404-evidence",
+    workspaceId: "alpha",
+    title: "Evidence 404 probe",
+    reviewerMemberId: "auditor",
+    periodFrom: "2026-01-10",
+    periodUntil: "2026-01-20",
+    createdByMemberId: "operator",
+    createdAt: "2026-01-15T08:00:00Z",
+    revokedAt: null,
+    revokedByMemberId: null,
+  };
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: reviewerScope }));
+  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+    json: { access: reviewerScope, engagements: [engagement], nextAfter: null },
+  }));
+  await page.route("**/api/audit-engagements/eng-404-evidence", (route) => {
+    detailCalls += 1;
+    return route.fulfill({
+      json: {
+        access: reviewerScope,
+        engagement,
+        selections: [{ kind: "check", checkId: "check-1", evidenceRevisionDigest: digestA }],
+      },
+    });
+  });
+  await page.route("**/api/audit-engagements/eng-404-evidence/checks/check-1/revisions/*", (route) => {
+    evidenceCalls += 1;
+    return route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+  await page.route("**/api/audit-engagements/eng-404-evidence/feedback*", (route) => route.fulfill({
+    json: { access: reviewerScope, entries: [], nextBefore: null },
+  }));
+
+  await page.goto("/?view=engagements&engagement=eng-404-evidence");
+  await expect(page.getByText("This pinned check revision is no longer available.")).toBeVisible();
+  // Allow one settle cycle to verify no repeated detail/evidence polling loop occurs
+  // (vite dev StrictMode may double-invoke initial mount effect once, hence <= 3).
+  await page.waitForTimeout(300);
+  expect(evidenceCalls).toBe(1);
+  expect(detailCalls).toBeLessThanOrEqual(3);
+  const settledDetailCalls = detailCalls;
+
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect.poll(() => evidenceCalls).toBe(2);
+  await expect.poll(() => detailCalls).toBe(settledDetailCalls + 1);
+  await expect(page.getByText("This pinned check revision is no longer available.")).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(evidenceCalls).toBe(2);
+  expect(detailCalls).toBe(settledDetailCalls + 1);
+});
