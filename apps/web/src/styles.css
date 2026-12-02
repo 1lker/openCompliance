@@ -73,3 +73,7 @@
     display: none;
   }
 }
+
+.evidence-sign-in {
+  width: min(100%, 26rem);
+}

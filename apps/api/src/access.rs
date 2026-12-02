@@ -1,0 +1,415 @@
+use std::{fmt::Write, io};
+
+use axum::{
+    Json,
+    extract::{State, rejection::JsonRejection},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
+};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use sqlx::{PgConnection, PgPool};
+use url::{Host, Url};
+use utoipa::ToSchema;
+
+use crate::{ApiError, ApiFailure, AppState, api_error};
+
+pub(crate) const DEMO_WORKSPACE: &str = "demo";
+
+#[derive(Clone)]
+pub(crate) struct AccessPolicy {
+    origin: HeaderValue,
+    secure: bool,
+    pub(crate) public_demo: bool,
+}
+
+impl AccessPolicy {
+    pub(crate) fn new(origin: &str, seed_demo: bool, public_demo: bool) -> io::Result<Self> {
+        let valid_origin = || {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "APP_ORIGIN must be an HTTPS origin or a loopback HTTP origin",
+            )
+        };
+        let url = Url::parse(origin).map_err(|_| valid_origin())?;
+        let loopback = match url.host() {
+            Some(Host::Domain("localhost")) => true,
+            Some(Host::Ipv4(ip)) => ip.is_loopback(),
+            Some(Host::Ipv6(ip)) => ip.is_loopback(),
+            _ => false,
+        };
+        let secure = url.scheme() == "https";
+        if !(secure || (url.scheme() == "http" && loopback))
+            || url.host().is_none()
+            || !url.username().is_empty()
+            || url.password().is_some()
+            || url.path() != "/"
+            || url.query().is_some()
+            || url.fragment().is_some()
+        {
+            return Err(valid_origin());
+        }
+        if public_demo && !(seed_demo && loopback) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "PUBLIC_DEMO requires DEMO_DATA and a loopback APP_ORIGIN",
+            ));
+        }
+
+        Ok(Self {
+            origin: HeaderValue::from_str(&url.origin().ascii_serialization())
+                .map_err(|_| valid_origin())?,
+            secure,
+            public_demo,
+        })
+    }
+
+    pub(crate) fn require_origin(&self, headers: &HeaderMap) -> Result<(), ApiFailure> {
+        let mut values = headers.get_all(header::ORIGIN).iter();
+        if values.next() == Some(&self.origin) && values.next().is_none() {
+            Ok(())
+        } else {
+            Err(api_error(StatusCode::FORBIDDEN, "origin_not_allowed"))
+        }
+    }
+
+    fn cookie_name(&self) -> &'static str {
+        if self.secure {
+            "__Host-oc_session"
+        } else {
+            "oc_loopback_session"
+        }
+    }
+
+    fn cookie(&self, value: &str, max_age: u32) -> [(header::HeaderName, HeaderValue); 1] {
+        let secure = if self.secure { "; Secure" } else { "" };
+        let cookie = format!(
+            "{}={value}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Strict{secure}",
+            self.cookie_name(),
+        );
+        let mut value =
+            HeaderValue::from_str(&cookie).expect("Internal session cookie is valid ASCII");
+        value.set_sensitive(true);
+        [(header::SET_COOKIE, value)]
+    }
+
+    fn session_digest(&self, headers: &HeaderMap) -> Option<[u8; 32]> {
+        let mut matches = headers
+            .get_all(header::COOKIE)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .flat_map(|value| value.split(';'))
+            .filter_map(|part| part.trim().split_once('='))
+            .filter_map(|(name, value)| (name == self.cookie_name()).then_some(value));
+        let token = matches.next()?;
+        if matches.next().is_some() {
+            return None;
+        }
+        digest_token(token)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(type_name = "workspace_role", rename_all = "lowercase")]
+pub(crate) enum Role {
+    Operator,
+    Reviewer,
+}
+
+#[derive(Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Member {
+    pub(crate) workspace_id: String,
+    pub(crate) member_id: String,
+    pub(crate) role: Role,
+}
+
+impl Member {
+    pub(crate) fn reviewer(&self) -> Option<&str> {
+        (self.role == Role::Reviewer).then_some(self.member_id.as_str())
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+pub(crate) struct SignIn {
+    code: String,
+}
+
+pub(crate) fn random_token() -> Result<String, getrandom::Error> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes)?;
+    let mut token = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        write!(token, "{byte:02x}").expect("Formatting into a string cannot fail");
+    }
+    Ok(token)
+}
+
+pub(crate) fn digest_token(token: &str) -> Option<[u8; 32]> {
+    (token.len() == 64
+        && token
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+    .then(|| Sha256::digest(token.as_bytes()).into())
+}
+
+pub(crate) fn unavailable(_: sqlx::Error) -> ApiFailure {
+    tracing::error!("Evidence access database operation failed");
+    api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable")
+}
+
+fn unauthorized() -> ApiFailure {
+    api_error(StatusCode::UNAUTHORIZED, "sign_in_required")
+}
+
+pub(crate) async fn member(
+    connection: &mut PgConnection,
+    policy: &AccessPolicy,
+    headers: &HeaderMap,
+) -> Result<Option<Member>, ApiFailure> {
+    let Some(digest) = policy.session_digest(headers) else {
+        return Ok(None);
+    };
+    sqlx::query_as(
+        "SELECT m.workspace_id, m.member_id, m.role
+         FROM sessions s
+         JOIN workspace_members m USING (workspace_id, member_id)
+         WHERE s.digest = $1 AND s.expires_at > statement_timestamp()
+         FOR SHARE OF m",
+    )
+    .bind(digest.as_slice())
+    .fetch_optional(connection)
+    .await
+    .map_err(unavailable)
+}
+
+pub(crate) async fn event(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    kind: &str,
+    check_id: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, check_id) VALUES ($1, $2, $3, $4)",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(kind)
+    .bind(check_id)
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/session",
+    request_body = SignIn,
+    responses(
+        (status = 204, description = "Session cookie issued"),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "Code is invalid, expired, or already used", body = ApiError),
+        (status = 403, description = "Request origin is not allowed", body = ApiError),
+        (status = 500, description = "Session could not be created", body = ApiError)
+    )
+)]
+pub(crate) async fn sign_in(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    payload: Result<Json<SignIn>, JsonRejection>,
+) -> Result<(StatusCode, [(header::HeaderName, HeaderValue); 1]), ApiFailure> {
+    state.access.require_origin(&headers)?;
+    let Json(payload) =
+        payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
+    let code = digest_token(&payload.code).ok_or_else(unauthorized)?;
+    let token = random_token()
+        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable"))?;
+    let digest = digest_token(&token).expect("Generated token is valid");
+
+    let mut transaction = state.pool.begin().await.map_err(unavailable)?;
+    let member = sqlx::query_as::<_, (String, String)>(
+        "WITH consumed AS (
+            DELETE FROM access_codes WHERE digest = $1 AND expires_at > statement_timestamp()
+            RETURNING workspace_id, member_id
+         )
+         INSERT INTO sessions (digest, workspace_id, member_id)
+         SELECT $2, workspace_id, member_id FROM consumed
+         RETURNING workspace_id, member_id",
+    )
+    .bind(code.as_slice())
+    .bind(digest.as_slice())
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(unavailable)?
+    .ok_or_else(unauthorized)?;
+    if let Some(previous) = state.access.session_digest(&headers) {
+        end_session(&mut transaction, &previous)
+            .await
+            .map_err(unavailable)?;
+    }
+    event(&mut transaction, &member.0, &member.1, "signed_in", None)
+        .await
+        .map_err(unavailable)?;
+    transaction.commit().await.map_err(unavailable)?;
+
+    Ok((
+        StatusCode::NO_CONTENT,
+        state.access.cookie(&token, 8 * 60 * 60),
+    ))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/session",
+    responses(
+        (status = 204, description = "Session ended"),
+        (status = 403, description = "Request origin is not allowed", body = ApiError),
+        (status = 500, description = "Session could not be ended", body = ApiError)
+    )
+)]
+pub(crate) async fn sign_out(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<(StatusCode, [(header::HeaderName, HeaderValue); 1]), ApiFailure> {
+    state.access.require_origin(&headers)?;
+    if let Some(digest) = state.access.session_digest(&headers) {
+        let mut transaction = state.pool.begin().await.map_err(unavailable)?;
+        end_session(&mut transaction, &digest)
+            .await
+            .map_err(unavailable)?;
+        transaction.commit().await.map_err(unavailable)?;
+    }
+    Ok((StatusCode::NO_CONTENT, state.access.cookie("", 0)))
+}
+
+async fn end_session(connection: &mut PgConnection, digest: &[u8; 32]) -> Result<(), sqlx::Error> {
+    if let Some((workspace, member)) = sqlx::query_as::<_, (String, String)>(
+        "DELETE FROM sessions WHERE digest = $1 RETURNING workspace_id, member_id",
+    )
+    .bind(digest.as_slice())
+    .fetch_optional(&mut *connection)
+    .await?
+    {
+        event(connection, &workspace, &member, "signed_out", None).await?;
+    }
+    Ok(())
+}
+
+pub(crate) async fn issue_code(
+    pool: &PgPool,
+    workspace: &str,
+    member: &str,
+    role: Role,
+    check: Option<&str>,
+) -> Result<String, Box<dyn std::error::Error>> {
+    let token =
+        random_token().map_err(|_| io::Error::other("could not generate an access code"))?;
+    let digest = digest_token(&token).expect("Generated token is valid");
+    let mut tx = pool.begin().await?;
+    sqlx::query("INSERT INTO workspaces (id) VALUES ($1) ON CONFLICT DO NOTHING")
+        .bind(workspace)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "INSERT INTO workspace_members (workspace_id, member_id, role) VALUES ($1, $2, $3)
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(role)
+    .execute(&mut *tx)
+    .await?;
+    let current = sqlx::query_scalar::<_, Role>(
+        "SELECT role FROM workspace_members WHERE workspace_id = $1 AND member_id = $2 FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if current != Some(role) {
+        return Err(
+            io::Error::other("existing membership has a different role; revoke it first").into(),
+        );
+    }
+    if let Some(check_id) = check {
+        sqlx::query(
+            "INSERT INTO review_grants (workspace_id, member_id, check_id)
+             VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+        )
+        .bind(workspace)
+        .bind(member)
+        .bind(check_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    sqlx::query("DELETE FROM access_codes WHERE workspace_id = $1 AND member_id = $2")
+        .bind(workspace)
+        .bind(member)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("INSERT INTO access_codes (digest, workspace_id, member_id) VALUES ($1, $2, $3)")
+        .bind(digest.as_slice())
+        .bind(workspace)
+        .bind(member)
+        .execute(&mut *tx)
+        .await?;
+    event(&mut tx, workspace, member, "access_issued", check).await?;
+    tx.commit().await?;
+    Ok(token)
+}
+
+pub(crate) async fn revoke(
+    pool: &PgPool,
+    workspace: &str,
+    member: &str,
+) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    let deleted =
+        sqlx::query("DELETE FROM workspace_members WHERE workspace_id = $1 AND member_id = $2")
+            .bind(workspace)
+            .bind(member)
+            .execute(&mut *tx)
+            .await?;
+    if deleted.rows_affected() > 0 {
+        event(&mut tx, workspace, member, "access_revoked", None).await?;
+    }
+    tx.commit().await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn https_uses_a_host_only_secure_cookie() {
+        let policy = AccessPolicy::new("https://evidence.example", false, false).unwrap();
+        let [(_, cookie)] = policy.cookie("value", 60);
+        assert_eq!(
+            cookie.to_str().unwrap(),
+            "__Host-oc_session=value; Path=/; Max-Age=60; HttpOnly; SameSite=Strict; Secure"
+        );
+        assert!(cookie.is_sensitive());
+
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::ORIGIN,
+            HeaderValue::from_static("https://evidence.example"),
+        );
+        assert!(policy.require_origin(&headers).is_ok());
+        headers.append(
+            header::ORIGIN,
+            HeaderValue::from_static("https://evidence.example"),
+        );
+        assert!(policy.require_origin(&headers).is_err());
+    }
+
+    #[test]
+    fn insecure_origins_and_unseeded_public_demos_are_rejected() {
+        assert!(AccessPolicy::new("http://evidence.example", false, false).is_err());
+        assert!(AccessPolicy::new("https://evidence.example/path", false, false).is_err());
+        assert!(AccessPolicy::new("https://evidence.example", true, true).is_err());
+        assert!(AccessPolicy::new("http://127.0.0.1:3000", false, true).is_err());
+        assert!(AccessPolicy::new("http://127.0.0.1:3000", true, true).is_ok());
+    }
+}

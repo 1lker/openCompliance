@@ -1,0 +1,51 @@
+#!/usr/bin/env sh
+set -eu
+
+cd "$(dirname "$0")/.."
+project="open-compliance-access-test-$$"
+port="${OPEN_COMPLIANCE_ACCESS_TEST_PORT:-4341}"
+origin="http://127.0.0.1:$port"
+
+export OPEN_COMPLIANCE_PORT="$port"
+export OPEN_COMPLIANCE_ORIGIN="$origin"
+export OPEN_COMPLIANCE_DATABASE_URL=postgres://portable:portable@db:5432/portable
+
+test -z "$(docker compose -p "$project" ps -aq)"
+cleanup() {
+    docker compose -p "$project" down --volumes >/dev/null
+}
+trap cleanup EXIT
+
+docker compose -p "$project" up --build -d
+curl -fsS --retry 15 --retry-all-errors --retry-delay 1 "$origin/api/health" >/dev/null
+
+docker compose -p "$project" exec -T db psql -X -U portable -v ON_ERROR_STOP=1 <<'SQL'
+INSERT INTO workspaces (id) VALUES ('alpha'), ('beta');
+
+INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+VALUES
+    ('alpha', 'shared', 'Alpha shared check', 'Fictional evidence', 'sample/alpha', '2026-01-01T00:00:00Z', 'passed', 'Review required'),
+    ('alpha', 'private', 'Alpha internal check', 'Fictional evidence', 'sample/alpha', '2026-01-02T00:00:00Z', 'passed', 'Review required'),
+    ('beta', 'shared', 'Beta shared check', 'Fictional evidence', 'sample/beta', '2026-01-01T00:00:00Z', 'failed', 'Review required'),
+    ('beta', 'beta-only', 'Beta private check', 'Fictional evidence', 'sample/beta', '2026-01-03T00:00:00Z', 'failed', 'Review required');
+
+INSERT INTO observations (workspace_id, id, check_id, label, detail, recorded_at, source)
+VALUES
+    ('alpha', 'observation', 'shared', 'Alpha observation', 'Alpha observation detail', '2026-01-01T00:00:00Z', 'Fixture'),
+    ('beta', 'observation', 'shared', 'Beta observation', 'Beta observation detail', '2026-01-01T00:00:00Z', 'Fixture');
+SQL
+
+OPEN_COMPLIANCE_ACCESS_TEST_PROJECT="$project" OPEN_COMPLIANCE_BASE_URL="$origin" \
+    pnpm --dir apps/web test tests/evidence-access.spec.ts "$@"
+
+docker compose -p "$project" -f compose.yaml -f - up --no-deps --no-build -d app <<'YAML'
+services:
+  app:
+    environment:
+      DEMO_DATA: "true"
+      PUBLIC_DEMO: "true"
+YAML
+curl -fsS --retry 15 --retry-all-errors --retry-delay 1 "$origin/api/checks" | jq -e '
+    .access == null and (.checks | map(.id) | sort) == ["demo-change-104", "demo-change-28", "demo-change-63"]
+' >/dev/null
+test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" "$origin/api/checks/demo-change-104/export")" = 401

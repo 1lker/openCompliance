@@ -17,7 +17,8 @@ import { Theme } from "@astryxdesign/core/theme";
 import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState, type Ref } from "react";
-import { ApiError, loadChecks, type Check, type CheckStatus } from "./api";
+import { ApiError, loadChecks, type Check, type CheckStatus, type Evidence } from "./api";
+import { EvidenceSession, EvidenceSignIn } from "./EvidenceAccess";
 import { AppearanceMenu, useAppearance } from "./appearance";
 import Roadmap from "./Roadmap";
 
@@ -41,8 +42,9 @@ const dateFormatter = new Intl.DateTimeFormat("en-GB", {
 
 type WorkspaceState =
   | { kind: "loading" }
-  | { kind: "ready"; checks: Check[] }
-  | { kind: "denied"; status: 401 | 403 }
+  | { kind: "ready"; evidence: Evidence }
+  | { kind: "sign_in" }
+  | { kind: "denied" }
   | { kind: "error" };
 
 function Timestamp({ value }: { value: string }) {
@@ -214,17 +216,25 @@ function EvidenceWorkspace() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const selectedButtonRef = useRef<HTMLButtonElement>(null);
 
+  function refresh() {
+    setSelectedId(undefined);
+    setState({ kind: "loading" });
+    setAttempt((value) => value + 1);
+  }
+
   useEffect(() => {
     const controller = new AbortController();
 
     void loadChecks(controller.signal).then(
-      (checks) => {
-        if (!controller.signal.aborted) setState({ kind: "ready", checks });
+      (evidence) => {
+        if (!controller.signal.aborted) setState({ kind: "ready", evidence });
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
-          setState({ kind: "denied", status: error.status });
+        if (error instanceof ApiError && error.status === 401) {
+          setState({ kind: "sign_in" });
+        } else if (error instanceof ApiError && error.status === 403) {
+          setState({ kind: "denied" });
         } else {
           setState({ kind: "error" });
         }
@@ -242,15 +252,15 @@ function EvidenceWorkspace() {
     );
   }
 
+  if (state.kind === "sign_in") return <EvidenceSignIn onSuccess={refresh} />;
+
   if (state.kind === "denied") {
     return (
       <Banner
         status="warning"
         role="alert"
         title={<Heading level={2}>Evidence access unavailable</Heading>}
-        description={state.status === 403
-          ? "You do not have permission to view these checks."
-          : "Sign in to the host to view these checks."}
+        description="You do not have permission to view these checks."
       />
     );
   }
@@ -263,47 +273,45 @@ function EvidenceWorkspace() {
         title={<Heading level={2}>Could not load evidence</Heading>}
         description="The checks could not be retrieved. Try again."
         endContent={
-          <Button label="Retry" onClick={() => {
-            setState({ kind: "loading" });
-            setAttempt((value) => value + 1);
-          }} />
+          <Button label="Retry" onClick={refresh} />
         }
       />
     );
   }
 
-  const { checks } = state;
+  const { checks, access } = state.evidence;
   const check = checks.find((entry) => entry.id === selectedId) ?? checks[0];
 
-  if (!check) {
-    return (
-      <EmptyState
-        title="No checks yet"
-        description="Recorded check results will appear here."
-        headingLevel={2}
-      />
-    );
-  }
-
   return (
-    <div className="evidence-layout">
-      <CheckTable
-        checks={checks}
-        selectedId={check.id}
-        selectedButtonRef={selectedButtonRef}
-        onSelect={(id) => {
-          setSelectedId(id);
-          if (!window.matchMedia("(min-width: 48rem)").matches) {
-            window.requestAnimationFrame(() => headingRef.current?.focus());
-          }
-        }}
-      />
-      <CheckDetail
-        check={check}
-        headingRef={headingRef}
-        onBack={() => selectedButtonRef.current?.focus()}
-      />
-    </div>
+    <>
+      {access && <EvidenceSession access={access} checkId={check?.id} onEnd={refresh} />}
+      {check ? (
+        <div className="evidence-layout">
+          <CheckTable
+            checks={checks}
+            selectedId={check.id}
+            selectedButtonRef={selectedButtonRef}
+            onSelect={(id) => {
+              setSelectedId(id);
+              if (!window.matchMedia("(min-width: 48rem)").matches) {
+                window.requestAnimationFrame(() => headingRef.current?.focus());
+              }
+            }}
+          />
+          <CheckDetail
+            check={check}
+            headingRef={headingRef}
+            onBack={() => selectedButtonRef.current?.focus()}
+          />
+        </div>
+      ) : (
+        <EmptyState
+          title="No checks yet"
+          description="Recorded check results will appear here."
+          headingLevel={2}
+        />
+      )}
+    </>
   );
 }
 

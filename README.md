@@ -21,9 +21,29 @@ OPEN_COMPLIANCE_PORT=3001 docker compose -f compose.yaml -f compose.demo.yaml up
 
 Open [http://127.0.0.1:3001](http://127.0.0.1:3001).
 
-This loopback-only development preview is for synthetic data. Authentication is required before a release that accepts real evidence. PostgreSQL data persists in the Compose volume across restarts. Use `docker compose down` to stop the stack and keep the volume.
+The demo exposes its isolated synthetic workspace for read-only viewing. Regular workspaces require a session to read or export evidence. PostgreSQL data persists in the Compose volume across restarts. Use `docker compose down` to stop the stack and keep the volume.
 
 When moving or renaming an existing checkout, reuse its Compose project name with `docker compose -p <existing-project-name>` for every command. Get the name from `docker compose ls` while the stack is running. This keeps the existing PostgreSQL volume attached.
+
+## Evidence access
+
+On the deployment host, an operator can issue a 15-minute, single-use sign-in code. A session lasts up to eight hours. Keep codes in a private operator-to-recipient channel.
+
+```sh
+docker compose exec -T app open-compliance-api issue-access default owner operator
+docker compose exec -T app open-compliance-api issue-access default external-reviewer reviewer CHECK_ID
+docker compose exec -T app open-compliance-api revoke-access default external-reviewer
+```
+
+The server records access events and checks workspace and reviewer permissions on every read and export. An operator can see their workspace's checks. A reviewer can see and export only specifically shared checks. Reissuing a code replaces unused codes for that membership. Revocation removes its sessions, codes, and reviewer grants. Earlier evidence is migrated to the protected `default` workspace when the schema upgrades.
+
+Compose defaults to an HTTP loopback origin. Set `OPEN_COMPLIANCE_ORIGIN` to the exact browser-facing origin when using a different local hostname, the Vite dev server, or an HTTPS reverse proxy. Shared installations require TLS and use a Secure session cookie. Keep the local default database connection credentials confined to the isolated Compose preview network.
+
+Run `scripts/test-evidence-access.sh` to verify both roles in Chromium and WebKit against a fresh, isolated Docker database with synthetic records.
+
+## Connector credentials
+
+See the [self-hosted connector setup guide](docs/connector-setup.md) for bring-your-own Google credentials and optional Doppler injection.
 
 ## Roadmap
 

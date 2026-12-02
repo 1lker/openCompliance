@@ -34,13 +34,15 @@ jobs:
           EOF
           curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:3000/api/health
           curl --fail --silent --show-error http://127.0.0.1:3000/ | grep -F '<title>Open Compliance</title>'
-          curl --fail --silent --show-error http://127.0.0.1:3000/api/checks | jq -e '.checks == []'
+          test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3000/api/checks)" = 401
       - name: Test evidence in Chromium and WebKit
         run: |
           pnpm --dir apps/web exec playwright install --with-deps chromium webkit
           OPEN_COMPLIANCE_PORT=3001 docker compose -f compose.yaml -f compose.demo.yaml up --build --detach
           curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:3001/api/health
           OPEN_COMPLIANCE_BASE_URL=http://127.0.0.1:3001 OPEN_COMPLIANCE_DEMO=1 pnpm --dir apps/web test
+      - name: Test secure evidence access
+        run: scripts/test-evidence-access.sh
       - name: Show Compose logs
         if: failure()
         run: |
