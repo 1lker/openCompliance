@@ -18,6 +18,12 @@ Recreate the application service after changing its connection settings. Sign in
 
 The check compares the commit reviewed by an independent actor with the final head GitHub reports for the merged pull request. It accounts for later review decisions and dismissals. Approval from an older commit cannot satisfy it. [GitHub pull requests](https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request) · [GitHub review records](https://docs.github.com/en/rest/pulls/reviews#list-reviews-for-a-pull-request)
 
+### Collect a date window
+
+In **GitHub connection**, collect pull requests merged from the inclusive UTC start up to the exclusive UTC end. Choose a past cutoff. After the first complete window, start each new window at the reported checkpoint. An empty but complete window advances the checkpoint. After confirming the repository identity, repeating a completed window returns its recorded count and the current checkpoint without listing pull requests again.
+
+The collector verifies the selected repository against the installation’s accessible repositories, pages through closed pull requests, and confirms the listing after retrieving reviews and dismissal events. Missing required facts, such as the final commit SHA, leave the checkpoint in place and are reported separately from the approval result. New captures retain their immutable repository identity across name changes. If more than 50 pull requests match, use a shorter window. Each source listing is limited to 20 pages of up to 100 records. An older start outside that range can remain unreachable even with an earlier end. [GitHub installation repositories](https://docs.github.com/en/rest/apps/installations#list-repositories-accessible-to-the-app-installation) · [GitHub pull request listing](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests) · [GitHub REST pagination](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api)
+
 ## Google Workspace setup
 
 The Google Workspace connector is planned. Its installation guide will identify the exact API, consent screen, scopes, and callback URL before it accepts a credential.

@@ -5,7 +5,9 @@ use axum::{
     extract::{State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
 };
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use sqlx::{Postgres, Transaction};
 use utoipa::ToSchema;
 
 use crate::{
@@ -15,6 +17,7 @@ use crate::{
     github_approval::Outcome,
     github_store,
     github_transport::{AppCredentials, GitHubTransport, Repository, SourceError},
+    github_window_store::{self, WindowOutcome, WindowStoreError},
     oidc_routes::setting,
 };
 
@@ -105,6 +108,7 @@ pub(crate) fn configure(policy: &AccessPolicy) -> io::Result<Option<Connection>>
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ConnectionStatus {
     workspace_id: String,
+    member_id: String,
     configured: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     repository: Option<String>,
@@ -124,6 +128,32 @@ pub(crate) struct CaptureResult {
     outcome: Outcome,
 }
 
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WindowRequest {
+    workspace_id: String,
+    from: DateTime<Utc>,
+    until: DateTime<Utc>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum WindowStatus {
+    Complete,
+    Incomplete,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct WindowResult {
+    status: WindowStatus,
+    checkpoint: Option<DateTime<Utc>>,
+    captured: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<&'static str>,
+}
+
+type WindowReply = (StatusCode, Json<WindowResult>);
+
 fn denied() -> ApiFailure {
     api_error(StatusCode::FORBIDDEN, "permission_denied")
 }
@@ -138,6 +168,56 @@ async fn operator(state: &AppState, headers: &HeaderMap) -> Result<Member, ApiFa
         return Err(denied());
     }
     Ok(member)
+}
+
+fn connection_for<'a>(
+    state: &'a AppState,
+    member: &Member,
+    workspace_id: &str,
+) -> Result<&'a Connection, ApiFailure> {
+    if member.workspace_id != workspace_id {
+        return Err(denied());
+    }
+    state
+        .github
+        .as_deref()
+        .filter(|item| item.workspace == member.workspace_id)
+        .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))
+}
+
+async fn require_same_operator(
+    transaction: &mut Transaction<'_, Postgres>,
+    policy: &AccessPolicy,
+    headers: &HeaderMap,
+    expected: &Member,
+) -> Result<(), ApiFailure> {
+    let active = access::member(transaction, policy, headers)
+        .await?
+        .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "sign_in_required"))?;
+    if active.role != Role::Operator
+        || active.workspace_id != expected.workspace_id
+        || active.member_id != expected.member_id
+    {
+        return Err(denied());
+    }
+    Ok(())
+}
+
+fn source_status(error: SourceError) -> (StatusCode, &'static str) {
+    match error {
+        SourceError::RateLimited => (StatusCode::TOO_MANY_REQUESTS, "source_rate_limited"),
+        SourceError::ScopeDenied => (StatusCode::BAD_GATEWAY, "source_scope_unavailable"),
+        SourceError::Authentication => (StatusCode::BAD_GATEWAY, "source_authentication_failed"),
+        SourceError::InvalidResponse => (StatusCode::BAD_GATEWAY, "source_coverage_incomplete"),
+        SourceError::PageLimit => (StatusCode::BAD_GATEWAY, "source_page_limit"),
+        SourceError::WindowLimit => (StatusCode::BAD_GATEWAY, "source_window_limit"),
+        _ => (StatusCode::BAD_GATEWAY, "source_unavailable"),
+    }
+}
+
+fn source_error(error: SourceError) -> ApiFailure {
+    let (status, code) = source_status(error);
+    api_error(status, code)
 }
 
 #[utoipa::path(
@@ -162,6 +242,7 @@ pub(crate) async fn status(
         .map(|item| format!("{}/{}", item.owner, item.name));
     Ok(Json(ConnectionStatus {
         workspace_id: member.workspace_id,
+        member_id: member.member_id,
         configured: repository.is_some(),
         repository,
     }))
@@ -193,14 +274,7 @@ pub(crate) async fn capture(
     let number = NonZeroU64::new(u64::from(payload.pull_request))
         .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "invalid_pull_request"))?;
     let member = operator(&state, &headers).await?;
-    if member.workspace_id != payload.workspace_id {
-        return Err(denied());
-    }
-    let connection = state
-        .github
-        .as_ref()
-        .filter(|item| item.workspace == member.workspace_id)
-        .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
+    let connection = connection_for(&state, &member, &payload.workspace_id)?;
     let repository = connection.repository();
     let captured = tokio::time::timeout(
         Duration::from_secs(30),
@@ -210,34 +284,19 @@ pub(crate) async fn capture(
     )
     .await
     .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
-    .map_err(|error| match error {
-        SourceError::RateLimited => api_error(StatusCode::TOO_MANY_REQUESTS, "source_rate_limited"),
-        SourceError::ScopeDenied => api_error(StatusCode::BAD_GATEWAY, "source_scope_unavailable"),
-        SourceError::Authentication => {
-            api_error(StatusCode::BAD_GATEWAY, "source_authentication_failed")
-        }
-        _ => api_error(StatusCode::BAD_GATEWAY, "source_unavailable"),
-    })?;
+    .map_err(source_error)?;
 
     // The upstream request runs without a DB lock. Recheck the same session when storing.
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    let active = access::member(&mut tx, &state.access, &headers)
-        .await?
-        .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "sign_in_required"))?;
-    if active.role != Role::Operator
-        || active.workspace_id != member.workspace_id
-        || active.member_id != member.member_id
-    {
-        return Err(denied());
-    }
+    require_same_operator(&mut tx, &state.access, &headers, &member).await?;
     let stored =
-        github_store::store_capture(&mut tx, &active.workspace_id, &repository, number, captured)
+        github_store::store_capture(&mut tx, &member.workspace_id, &repository, number, captured)
             .await
             .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "capture_unavailable"))?;
     access::event(
         &mut tx,
-        &active.workspace_id,
-        &active.member_id,
+        &member.workspace_id,
+        &member.member_id,
         "github_evidence_captured",
         Some(&stored.check_id),
     )
@@ -248,4 +307,147 @@ pub(crate) async fn capture(
         check_id: stored.check_id,
         outcome: stored.outcome,
     }))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/connectors/github/window",
+    request_body = WindowRequest,
+    responses(
+        (status = 200, description = "Collection coverage and durable checkpoint", body = WindowResult),
+        (status = 400, description = "Invalid or future collection window", body = ApiError),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Scope, role, or request origin was refused", body = ApiError),
+        (status = 404, description = "No connection in the workspace", body = ApiError),
+        (status = 409, description = "The next window must start at the returned checkpoint", body = WindowResult),
+        (status = 429, description = "GitHub rate limited the request", body = ApiError),
+        (status = 502, description = "GitHub could not start collection", body = ApiError)
+    )
+)]
+pub(crate) async fn capture_window(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    payload: Result<Json<WindowRequest>, JsonRejection>,
+) -> Result<WindowReply, ApiFailure> {
+    state.access.require_private_mode()?;
+    state.access.require_origin(&headers)?;
+    let Json(payload) =
+        payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
+    if payload.from >= payload.until
+        || payload.until > Utc::now()
+        || !payload.from.timestamp_subsec_nanos().is_multiple_of(1_000)
+        || !payload.until.timestamp_subsec_nanos().is_multiple_of(1_000)
+    {
+        return Err(api_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_collection_window",
+        ));
+    }
+    let member = operator(&state, &headers).await?;
+    let connection = connection_for(&state, &member, &payload.workspace_id)?;
+    let repository = connection.repository();
+    let installation_id = connection.credentials.installation_id();
+    let prepared = tokio::time::timeout(
+        Duration::from_secs(30),
+        connection
+            .transport
+            .prepare_window(&connection.credentials, &repository),
+    )
+    .await
+    .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
+    .map_err(source_error)?;
+
+    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    require_same_operator(&mut tx, &state.access, &headers, &member).await?;
+    match github_window_store::preflight(
+        &mut tx,
+        &member.workspace_id,
+        installation_id,
+        prepared.repository_id,
+        payload.from,
+        payload.until,
+    )
+    .await
+    {
+        Ok(Some(replay)) => return finish_window(tx, &member, replay).await,
+        Ok(None) => tx.commit().await.map_err(access::unavailable)?,
+        Err(error) => return window_error(error),
+    }
+
+    let result = tokio::time::timeout(
+        Duration::from_secs(90),
+        connection.transport.capture_window(
+            prepared,
+            connection.repository(),
+            payload.from,
+            payload.until,
+        ),
+    )
+    .await
+    .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
+    .map_err(source_error)?;
+    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    require_same_operator(&mut tx, &state.access, &headers, &member).await?;
+    let outcome = github_window_store::record(
+        &mut tx,
+        &member.workspace_id,
+        installation_id,
+        &repository,
+        payload.from,
+        payload.until,
+        result,
+    )
+    .await;
+    match outcome {
+        Ok(outcome) => finish_window(tx, &member, outcome).await,
+        Err(error) => window_error(error),
+    }
+}
+
+fn window_error(error: WindowStoreError) -> Result<WindowReply, ApiFailure> {
+    match error {
+        WindowStoreError::NonContiguous(checkpoint) => Ok((
+            StatusCode::CONFLICT,
+            Json(WindowResult {
+                status: WindowStatus::Incomplete,
+                checkpoint: Some(checkpoint),
+                captured: 0,
+                reason: Some("non_contiguous_window"),
+            }),
+        )),
+        _ => Err(api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "collection_unavailable",
+        )),
+    }
+}
+
+async fn finish_window(
+    mut tx: Transaction<'_, Postgres>,
+    member: &Member,
+    outcome: WindowOutcome,
+) -> Result<WindowReply, ApiFailure> {
+    access::event(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        "github_window_collected",
+        None,
+    )
+    .await
+    .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok((
+        StatusCode::OK,
+        Json(WindowResult {
+            status: if outcome.complete {
+                WindowStatus::Complete
+            } else {
+                WindowStatus::Incomplete
+            },
+            checkpoint: outcome.checkpoint,
+            captured: outcome.captured,
+            reason: outcome.failure.map(|error| source_status(error).1),
+        }),
+    ))
 }

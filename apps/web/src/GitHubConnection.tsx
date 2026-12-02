@@ -1,6 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
+import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -12,13 +13,15 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "./api";
 import { EvidenceSignIn } from "./EvidenceAccess";
+import GitHubWindow from "./GitHubWindow";
 import { evidenceHref } from "./WorkspaceOverview";
 
 const connectorPath = "/api/connectors/github";
 const maxPullRequestNumber = 4_294_967_295;
 
-type ConfiguredConnection = { configured: true; workspaceId: string; repository: string };
-type Connection = ConfiguredConnection | { configured: false };
+type ConnectionScope = { workspaceId: string; memberId: string };
+type ConfiguredConnection = ConnectionScope & { configured: true; repository: string };
+type Connection = ConfiguredConnection | (ConnectionScope & { configured: false });
 type AccessFailure = "sign_in" | "denied";
 type State =
   | { kind: "loading" | "error" | AccessFailure }
@@ -39,21 +42,23 @@ async function loadConnection(signal: AbortSignal): Promise<Connection> {
   const payload = await connectorRequest(connectorPath, { signal });
   if (typeof payload !== "object" || payload === null
     || !("workspaceId" in payload) || typeof payload.workspaceId !== "string" || !payload.workspaceId
+    || !("memberId" in payload) || typeof payload.memberId !== "string" || !payload.memberId
     || !("configured" in payload) || typeof payload.configured !== "boolean") {
     throw new Error("Invalid GitHub connection");
   }
-  if (!payload.configured) return { configured: false };
+  const scope = { workspaceId: payload.workspaceId, memberId: payload.memberId };
+  if (!payload.configured) return { ...scope, configured: false };
   if (!("repository" in payload) || typeof payload.repository !== "string"
     || !/^[\w.-]+\/[\w.-]+$/.test(payload.repository)) {
     throw new Error("Invalid configured repository");
   }
-  return { configured: true, workspaceId: payload.workspaceId, repository: payload.repository };
+  return { ...scope, configured: true, repository: payload.repository };
 }
 
 function sameConnection(previous: Connection | undefined, next: Connection) {
-  if (!previous || previous.configured !== next.configured) return false;
-  return !previous.configured || (next.configured
-    && previous.workspaceId === next.workspaceId && previous.repository === next.repository);
+  return previous?.workspaceId === next.workspaceId && previous.memberId === next.memberId
+    && previous.configured === next.configured
+    && (!previous.configured || (next.configured && previous.repository === next.repository));
 }
 
 function CapturePullRequest({
@@ -63,7 +68,7 @@ function CapturePullRequest({
 }: {
   connection: ConfiguredConnection;
   signal: AbortSignal;
-  onAccessFailure: (failure: AccessFailure) => void;
+  onAccessFailure: (error: unknown) => boolean;
 }) {
   const [number, setNumber] = useState("");
   const [error, setError] = useState("");
@@ -94,9 +99,7 @@ function CapturePullRequest({
       window.location.assign(evidenceHref(payload.checkId));
     } catch (failure) {
       if (signal.aborted) return;
-      const denied = accessFailure(failure);
-      if (denied) onAccessFailure(denied);
-      else setError("Could not record this pull request. Try again.");
+      if (!onAccessFailure(failure)) setError("Could not record this pull request. Try again.");
       submitting.current = false;
       setBusy(false);
     }
@@ -104,12 +107,8 @@ function CapturePullRequest({
 
   return (
     <form onSubmit={(event) => void submit(event)}>
-      <VStack gap={4} maxWidth="26rem">
-        <MetadataList label={{ position: "top" }}>
-          <MetadataListItem label="Repository">
-            <Code style={{ overflowWrap: "anywhere" }}>{connection.repository}</Code>
-          </MetadataListItem>
-        </MetadataList>
+      <VStack gap={4}>
+        <Heading level={2}>Single pull request</Heading>
         <TextInput
           label="Pull request number"
           type="text"
@@ -136,6 +135,14 @@ export default function GitHubConnection() {
     lifetime.current?.abort();
     setState({ kind: "loading" });
     setAttempt((value) => value + 1);
+  }
+
+  function handleAccessFailure(error: unknown) {
+    const kind = accessFailure(error);
+    if (!kind) return false;
+    lifetime.current?.abort();
+    setState({ kind });
+    return true;
   }
 
   useEffect(() => {
@@ -216,15 +223,29 @@ export default function GitHubConnection() {
     case "ready":
       return state.connection.configured
         ? (
-          <CapturePullRequest
-            key={`${state.connection.workspaceId}:${state.connection.repository}`}
-            connection={state.connection}
-            signal={state.signal}
-            onAccessFailure={(kind) => {
-              lifetime.current?.abort();
-              setState({ kind });
-            }}
-          />
+          <VStack
+            key={JSON.stringify([state.connection.workspaceId, state.connection.memberId, state.connection.repository])}
+            gap={6}
+            maxWidth="26rem"
+            style={{ overflowWrap: "anywhere" }}
+          >
+            <MetadataList label={{ position: "top" }}>
+              <MetadataListItem label="Repository">
+                <Code>{state.connection.repository}</Code>
+              </MetadataListItem>
+            </MetadataList>
+            <CapturePullRequest
+              connection={state.connection}
+              signal={state.signal}
+              onAccessFailure={handleAccessFailure}
+            />
+            <Divider />
+            <GitHubWindow
+              workspaceId={state.connection.workspaceId}
+              signal={state.signal}
+              onAccessFailure={handleAccessFailure}
+            />
+          </VStack>
         )
         : (
           <EmptyState
