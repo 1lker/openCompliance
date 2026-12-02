@@ -47,7 +47,7 @@ See the [self-hosted connector setup guide](docs/connector-setup.md) for bring-y
 
 ## Roadmap
 
-Edit `apps/web/public/roadmap.json` to update scope and delivery status. Completion counts use the items marked `done` in that file. The live feed updates PR state, draft labels, and CI summaries. Mark an item done after it ships to the intended release or deployment, including work that passes through intermediate branches in a PR stack.
+Edit `apps/web/public/roadmap.json` to update scope and delivery status. Use `relatedPullRequests` to track additional pull requests for the same item. Completion counts use the items marked `done` in that file. The live feed updates PR state, draft labels, and CI summaries. Mark an item done after it ships to the intended release or deployment, including work that passes through intermediate branches in a PR stack.
 
 For private repositories, install GitHub CLI and set `GH_TOKEN` in the host shell. Prefer a read-only GitHub App installation token scoped to the repository in the roadmap. Installation tokens expire after one hour. Refresh the token and restart the watcher with the updated environment before it expires. A short-lived, read-only fine-grained personal access token scoped to the same repository also works when it can read the GraphQL fields. [Installation tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app) · [Fine-grained tokens](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) · [GitHub CLI environment](https://cli.github.com/manual/gh_help_environment)
 

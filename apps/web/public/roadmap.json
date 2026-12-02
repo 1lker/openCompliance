@@ -67,14 +67,16 @@
           "title": "Read-only GitHub connector",
           "description": "Collect reviews and dismissals from a scoped GitHub App installation. Verify expiry, missing scopes, pagination, retries, and date-window checkpoints.",
           "status": "in_progress",
-          "pullRequest": 7
+          "pullRequest": 7,
+          "relatedPullRequests": [10]
         },
         {
           "id": "IAN-9",
           "title": "GitHub change approval check",
           "description": "Verify whether an independent reviewer approved the final pull request commit before merge.",
           "status": "in_progress",
-          "pullRequest": 7
+          "pullRequest": 7,
+          "relatedPullRequests": [9]
         }
       ]
     },
