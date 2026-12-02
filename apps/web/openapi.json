@@ -296,6 +296,106 @@
         }
       }
     },
+    "/api/connectors/github/window": {
+      "post": {
+        "tags": [
+          "github_routes"
+        ],
+        "operationId": "capture_window",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WindowRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Collection coverage and durable checkpoint",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WindowResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or future collection window",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope, role, or request origin was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No connection in the workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The next window must start at the returned checkpoint",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WindowResult"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "GitHub rate limited the request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "GitHub could not start collection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [],
@@ -708,11 +808,15 @@
         "type": "object",
         "required": [
           "workspaceId",
+          "memberId",
           "configured"
         ],
         "properties": {
           "configured": {
             "type": "boolean"
+          },
+          "memberId": {
+            "type": "string"
           },
           "repository": {
             "type": [
@@ -836,6 +940,63 @@
             "type": "string"
           }
         }
+      },
+      "WindowRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "from",
+          "until"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "WindowResult": {
+        "type": "object",
+        "required": [
+          "status",
+          "captured"
+        ],
+        "properties": {
+          "captured": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "checkpoint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/WindowStatus"
+          }
+        }
+      },
+      "WindowStatus": {
+        "type": "string",
+        "enum": [
+          "complete",
+          "incomplete"
+        ]
       }
     }
   }

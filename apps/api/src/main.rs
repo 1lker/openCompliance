@@ -5,6 +5,7 @@ mod github_routes;
 mod github_source;
 mod github_store;
 mod github_transport;
+mod github_window_store;
 mod oidc_provider;
 mod oidc_routes;
 mod oidc_store;
@@ -50,7 +51,8 @@ pub(crate) struct AppState {
         oidc_routes::start,
         oidc_routes::callback,
         github_routes::status,
-        github_routes::capture
+        github_routes::capture,
+        github_routes::capture_window
     ),
     components(schemas(Health, ApiError)),
     info(title = "Open Compliance API")
@@ -289,6 +291,10 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/connectors/github/capture",
             post(github_routes::capture).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/connectors/github/window",
+            post(github_routes::capture_window).layer(DefaultBodyLimit::max(1024)),
         )
         .route("/checks", get(list_checks))
         .route("/authentication", get(oidc_routes::options))

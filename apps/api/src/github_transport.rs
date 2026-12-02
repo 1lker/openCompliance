@@ -11,6 +11,8 @@ use crate::{
     github_source::{self, Collected, IssueEvent, PullRequest, PullRequestReview},
 };
 
+mod window;
+
 const API: &str = "https://api.github.com/";
 const API_VERSION: &str = "2022-11-28";
 const PAGE_SIZE: usize = 100;
@@ -27,6 +29,7 @@ pub(crate) enum SourceError {
     Unavailable,
     InvalidResponse,
     PageLimit,
+    WindowLimit,
 }
 
 impl fmt::Display for SourceError {
@@ -39,6 +42,7 @@ impl fmt::Display for SourceError {
             Self::Unavailable => "GitHub API is unavailable",
             Self::InvalidResponse => "GitHub returned an invalid source response",
             Self::PageLimit => "GitHub source pagination exceeded the capture limit",
+            Self::WindowLimit => "GitHub window contains more than 50 merged pull requests",
         })
     }
 }
@@ -83,6 +87,10 @@ impl AppCredentials {
         })
     }
 
+    pub(crate) fn installation_id(&self) -> NonZeroU64 {
+        self.installation_id
+    }
+
     fn assertion(&self) -> Result<String, SourceError> {
         #[derive(Serialize)]
         struct Claims {
@@ -108,6 +116,12 @@ pub(crate) struct Capture {
     pub(crate) snapshot: ApprovalSnapshot,
     pub(crate) review_failure: Option<SourceError>,
     pub(crate) dismissal_failure: Option<SourceError>,
+}
+
+pub(crate) struct WindowCaptures {
+    pub(crate) repository_id: NonZeroU64,
+    pub(crate) captures: Vec<(NonZeroU64, Capture)>,
+    pub(crate) failure: Option<SourceError>,
 }
 
 pub(crate) struct GitHubTransport {
@@ -140,15 +154,16 @@ impl GitHubTransport {
             return Err(SourceError::Configuration);
         }
         let token = self
-            .installation_token(credentials, repository.name)
+            .installation_token(credentials, repository.name, false)
             .await?;
-        self.read_snapshot(&token, &repository, number).await
+        self.read_snapshot(&token, &repository, number, None).await
     }
 
     async fn installation_token(
         &self,
         credentials: &AppCredentials,
         repository: &str,
+        needs_metadata: bool,
     ) -> Result<String, SourceError> {
         #[derive(Serialize)]
         struct Restrictions<'a> {
@@ -158,12 +173,14 @@ impl GitHubTransport {
         #[derive(Serialize)]
         struct Permissions {
             pull_requests: &'static str,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            metadata: Option<&'static str>,
         }
         #[derive(Deserialize)]
         struct InstallationToken {
             token: String,
         }
-        let installation = credentials.installation_id.to_string();
+        let installation = credentials.installation_id().to_string();
         let endpoint = self.url(&["app", "installations", &installation, "access_tokens"]);
         let request = self
             .client
@@ -173,6 +190,7 @@ impl GitHubTransport {
                 repositories: [repository],
                 permissions: Permissions {
                     pull_requests: "read",
+                    metadata: needs_metadata.then_some("read"),
                 },
             });
         let response = Self::send(request, false).await?;
@@ -188,7 +206,15 @@ impl GitHubTransport {
         token: &str,
         repository: &Repository<'_>,
         number: NonZeroU64,
+        expected_id: Option<NonZeroU64>,
     ) -> Result<Capture, SourceError> {
+        #[derive(Deserialize)]
+        struct PullDetail {
+            id: Option<NonZeroU64>,
+            #[serde(flatten)]
+            pull: PullRequest,
+        }
+
         let number_path = number.to_string();
         let pull_scope = [
             "repos",
@@ -207,7 +233,7 @@ impl GitHubTransport {
             &number_path,
             "events",
         ];
-        let pull: PullRequest = decode(
+        let detail: PullDetail = decode(
             Self::send(
                 self.client.get(self.url(&pull_scope)).bearer_auth(token),
                 true,
@@ -215,7 +241,11 @@ impl GitHubTransport {
             .await?,
         )
         .await?;
-        if !pull.matches_scope(number, repository.owner, repository.name) {
+        if (expected_id.is_some() && detail.id != expected_id)
+            || !detail
+                .pull
+                .matches_scope(number, repository.owner, repository.name)
+        {
             return Err(SourceError::InvalidResponse);
         }
         let ((reviews, review_failure), (events, dismissal_failure)) = tokio::join!(
@@ -223,7 +253,7 @@ impl GitHubTransport {
             self.pages::<IssueEvent>(token, &events),
         );
         Ok(Capture {
-            snapshot: github_source::normalize(pull, reviews, events),
+            snapshot: github_source::normalize(detail.pull, reviews, events),
             review_failure,
             dismissal_failure,
         })
@@ -590,6 +620,7 @@ mod tests {
                         name: "app",
                     },
                     NonZeroU64::new(10).unwrap(),
+                    None,
                 )
                 .await
                 .unwrap();
