@@ -95,3 +95,36 @@ test("refreshes pull request status and completion without reloading the roadmap
   await expect(completion).toHaveAttribute("aria-valuetext", "2 of 3 complete");
   expect(documentNavigations).toBe(1);
 });
+
+test("retains the last usable snapshot and focused link when the feed becomes empty", async ({ page }) => {
+  const refreshInterval = 45_000;
+  const now = new Date("2026-11-28T12:00:00Z");
+  const mergedAt = now.toISOString();
+  await page.clock.install({ time: now });
+  await page.route(planPath, (route) => route.fulfill({ json: plan }));
+  const merged = { 42: { state: "MERGED", draft: false, url: pullRequestURL, checks: "passing" } };
+  let snapshot: { syncedAt: string; pullRequests: Partial<typeof merged> } = { syncedAt: mergedAt, pullRequests: merged };
+  await page.route(progressPath, (route) => route.fulfill({ json: snapshot }));
+  await page.goto(roadmapURL);
+
+  const completion = page.getByRole("progressbar", { name: "Roadmap completion", exact: true });
+  const linked = page.getByRole("listitem").filter({ hasText: linkedTitle });
+  await expect(linked.getByText("Done", { exact: true })).toBeVisible();
+  await expect(completion).toHaveAttribute("aria-valuetext", "2 of 3 complete");
+  const prLink = linked.getByRole("link", { name: "PR #42", exact: true });
+  await prLink.focus();
+  await expect(prLink).toBeFocused();
+
+  snapshot = { syncedAt: new Date(now.getTime() + refreshInterval).toISOString(), pullRequests: {} };
+  await page.clock.fastForward(refreshInterval);
+  await expect(page.getByText("GitHub status unavailable. Showing the last successful snapshot.", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Last successful GitHub sync/).locator("time")).toHaveAttribute("datetime", mergedAt);
+  await expect(linked.getByText("Done", { exact: true })).toBeVisible();
+  await expect(completion).toHaveAttribute("aria-valuetext", "2 of 3 complete");
+  await expect(prLink).toBeFocused();
+
+  await page.reload();
+  await expect(page.getByText("GitHub status unavailable. Showing the roadmap plan.", { exact: true })).toBeVisible();
+  await expect(linked.getByText("Planned", { exact: true })).toBeVisible();
+  await expect(completion).toHaveAttribute("aria-valuetext", "1 of 3 complete");
+});

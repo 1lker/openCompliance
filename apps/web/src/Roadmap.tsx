@@ -11,7 +11,7 @@ import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 const refreshInterval = 45_000;
 const staleAfter = 15 * 60_000;
@@ -54,7 +54,7 @@ type PullRequest = {
 };
 
 type Snapshot = { syncedAt: string; pullRequests: Record<string, PullRequest> };
-type SyncState = { phase: "checking" | "available" | "unavailable"; snapshot?: Snapshot };
+type SyncState = { phase: "plan" | "checking" | "available" | "unavailable"; snapshot?: Snapshot };
 type CatalogState =
   | { phase: "loading" }
   | { phase: "error" }
@@ -112,12 +112,26 @@ function isPullRequest(value: unknown, number: string, repository?: string): val
     && (repository === undefined || match[1]?.toLowerCase() === repository.toLowerCase());
 }
 
-function isSnapshot(value: unknown, repository?: string): value is Snapshot {
-  return isRecord(value)
-    && typeof value.syncedAt === "string"
-    && Date.parse(value.syncedAt) <= Date.now() + 60_000
-    && isRecord(value.pullRequests)
-    && Object.entries(value.pullRequests).every(([number, pr]) => isPullRequest(pr, number, repository));
+function trackedSnapshot(
+  value: unknown,
+  repository: string | undefined,
+  trackedPullRequests: ReadonlySet<string>,
+): Snapshot | undefined {
+  if (!isRecord(value) || typeof value.syncedAt !== "string" || !isRecord(value.pullRequests)) {
+    return;
+  }
+  const time = Date.parse(value.syncedAt);
+  if (!Number.isFinite(time) || time > Date.now() + 60_000) return;
+
+  const entries = Object.entries(value.pullRequests).filter(
+    (entry): entry is [string, PullRequest] => {
+      const [number, pr] = entry;
+      return trackedPullRequests.has(number) && isPullRequest(pr, number, repository);
+    },
+  );
+  if (entries.length) {
+    return { syncedAt: value.syncedAt, pullRequests: Object.fromEntries(entries) };
+  }
 }
 
 async function readJson(path: string, signal: AbortSignal): Promise<unknown> {
@@ -129,22 +143,31 @@ async function readJson(path: string, signal: AbortSignal): Promise<unknown> {
   return response.json() as Promise<unknown>;
 }
 
-function useSnapshot(repository: string | undefined) {
-  const [sync, setSync] = useState<SyncState>({ phase: "checking" });
+function useSnapshot(repository: string | undefined, trackedPullRequests: ReadonlySet<string>) {
+  const [sync, setSync] = useState<SyncState>({
+    phase: trackedPullRequests.size ? "checking" : "plan",
+  });
 
   useEffect(() => {
+    if (!trackedPullRequests.size) return;
+
     const controller = new AbortController();
     let timer: number | undefined;
 
     async function refresh() {
       try {
-        const snapshot = await readJson("/roadmap-live/progress.json", controller.signal);
-        if (!isSnapshot(snapshot, repository)) throw new Error("Invalid GitHub snapshot");
+        const value = await readJson("/roadmap-live/progress.json", controller.signal);
+        const snapshot = trackedSnapshot(value, repository, trackedPullRequests);
+        if (!snapshot) throw new Error("GitHub snapshot has no usable tracked pull requests");
         if (!controller.signal.aborted) {
-          setSync((previous) => previous.snapshot
-            && Date.parse(previous.snapshot.syncedAt) > Date.parse(snapshot.syncedAt)
-            ? { ...previous, phase: "unavailable" }
-            : { phase: "available", snapshot });
+          setSync((previous) => {
+            const last = previous.snapshot;
+            if (last && (Date.parse(last.syncedAt) > Date.parse(snapshot.syncedAt)
+              || Object.keys(last.pullRequests).some((number) => !Object.hasOwn(snapshot.pullRequests, number)))) {
+              return { ...previous, phase: "unavailable" };
+            }
+            return { phase: "available", snapshot };
+          });
         }
       } catch {
         if (!controller.signal.aborted) {
@@ -162,12 +185,13 @@ function useSnapshot(repository: string | undefined) {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [repository]);
+  }, [repository, trackedPullRequests]);
 
   return sync;
 }
 
 function freshnessLabel(sync: SyncState) {
+  if (sync.phase === "plan") return "Showing the bundled roadmap plan.";
   if (!sync.snapshot) {
     return sync.phase === "checking"
       ? "Checking GitHub status. Showing the roadmap plan."
@@ -190,7 +214,16 @@ function statusFor(item: RoadmapItem, pr: PullRequest | undefined): Status {
 }
 
 function RoadmapPlan({ milestones, repository }: Catalog) {
-  const sync = useSnapshot(repository);
+  const trackedPullRequests = useMemo(() => {
+    const numbers = new Set<string>();
+    for (const milestone of milestones) {
+      for (const item of milestone.items) {
+        if (item.pullRequest !== undefined) numbers.add(String(item.pullRequest));
+      }
+    }
+    return numbers;
+  }, [milestones]);
+  const sync = useSnapshot(repository, trackedPullRequests);
   const progress = milestones.map((milestone) => {
     const items = milestone.items.map((item) => {
       const pr = item.pullRequest === undefined

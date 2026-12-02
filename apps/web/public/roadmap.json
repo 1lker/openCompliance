@@ -106,9 +106,9 @@
       ]
     },
     {
-      "id": "frameworks",
-      "title": "Frameworks, migration, and publishing",
-      "description": "Reuse evidence across scoped frameworks and share approved material selectively.",
+      "id": "program",
+      "title": "Compliance program",
+      "description": "Define what is in scope, which controls apply, and who owns the work.",
       "items": [
         {
           "id": "framework-mappings",
@@ -116,6 +116,241 @@
           "description": "Link controls and evidence to SOC 2, ISO 27001, NIST, and CIS references while retaining their scope and versions.",
           "status": "planned"
         },
+        {
+          "id": "program-scope",
+          "title": "Scope and control ownership",
+          "description": "Define systems, entities, environments, control owners, review periods, and applicability.",
+          "status": "planned"
+        },
+        {
+          "id": "risk-register",
+          "title": "Risk register and Statement of Applicability",
+          "description": "Link risks to treatment, chosen controls, implementation status, and inclusion or exclusion rationale.",
+          "status": "planned"
+        },
+        {
+          "id": "policy-library",
+          "title": "Policy lifecycle and attestations",
+          "description": "Draft, review, publish, and revise policies. Record who acknowledged each published version.",
+          "status": "planned"
+        },
+        {
+          "id": "readiness-dashboard",
+          "title": "Readiness and coverage dashboard",
+          "description": "See assessed scope, evidence gaps, stale sources, exceptions, and overdue work with drill-down to records.",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "id": "connector-coverage",
+      "title": "Connectors and inventory",
+      "description": "Collect the minimum necessary provider data and show the exact scope and freshness of each source.",
+      "items": [
+        {
+          "id": "connector-health",
+          "title": "Connector setup, health, and credential lifecycle",
+          "description": "Select resources and read scopes. Show expiry, permission changes, rate limits, partial sync, and last complete collection.",
+          "status": "planned"
+        },
+        {
+          "id": "identity-connectors",
+          "title": "Identity directory integrations",
+          "description": "Choose an identity provider with a design partner to verify multi-factor authentication, group access, and offboarding.",
+          "status": "planned"
+        },
+        {
+          "id": "cloud-connectors",
+          "title": "Cloud configuration and logging integrations",
+          "description": "Verify one scoped AWS control through a read-only role, then extend provider coverage by demand.",
+          "status": "planned"
+        },
+        {
+          "id": "inventory",
+          "title": "Asset, account, and device inventory",
+          "description": "Reconcile provider resources with ownership and scope. Track unmanaged devices, accounts, and stale records.",
+          "status": "planned"
+        },
+        {
+          "id": "connector-extensions",
+          "title": "Connector extension contract",
+          "description": "Document normalized observations, permission requirements, test fixtures, and versioned compatibility for community integrations.",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "id": "control-testing",
+      "title": "Compliance tests and remediation",
+      "description": "Explain how each control was assessed and give owners a traceable path from a finding to a retest.",
+      "items": [
+        {
+          "id": "test-catalog",
+          "title": "Test catalog and run history",
+          "description": "Show test type, rule version, linked controls, evaluated scope, result, source coverage, and the evidence behind each run.",
+          "status": "planned"
+        },
+        {
+          "id": "custom-checks",
+          "title": "Versioned custom checks",
+          "description": "Create a scoped rule and validate it against saved fixtures before enabling it. Preserve the rule used by each result.",
+          "status": "planned"
+        },
+        {
+          "id": "manual-evidence",
+          "title": "Manual evidence and control reviews",
+          "description": "Assign manual checks and record submitted evidence, the review criteria, and the reviewer decision.",
+          "status": "planned"
+        },
+        {
+          "id": "exception-governance",
+          "title": "Compensating controls and exception approvals",
+          "description": "Track rationale, owner, expiry, approval, and retest while preserving the original result.",
+          "status": "planned"
+        },
+        {
+          "id": "remediation-workflows",
+          "title": "Remediation, notifications, and issue links",
+          "description": "Assign findings with due dates and notify owners about actionable changes. Link follow-up work to external issue trackers.",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "id": "evidence-library",
+      "title": "Evidence library and governance",
+      "description": "Keep a trace from each finding to the exact record that supported it.",
+      "items": [
+        {
+          "id": "evidence-ingest",
+          "title": "Evidence collection, upload, and revisions",
+          "description": "Accept scoped uploads and provider records. Track source, collection time, revision, and links to tests and controls.",
+          "status": "planned"
+        },
+        {
+          "id": "audit-periods",
+          "title": "Audit windows, population, and sampling",
+          "description": "Record the audit period, population coverage, sample selection, and the exact evidence version used.",
+          "status": "planned"
+        },
+        {
+          "id": "evidence-requests",
+          "title": "Evidence requests and reviewer feedback",
+          "description": "Request specific evidence with an owner and due date. Preserve submission, revision, review, and follow-up history.",
+          "status": "planned"
+        },
+        {
+          "id": "evidence-lifecycle",
+          "title": "Retention, redaction, and export controls",
+          "description": "Set evidence retention, redact sensitive fields, and control which revisions can be shared or deleted.",
+          "status": "planned"
+        },
+        {
+          "id": "activity-log",
+          "title": "Workspace and evidence audit log",
+          "description": "Record who accessed, changed, approved, or exported evidence and configuration with timestamped events.",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "id": "operational-assurance",
+      "title": "People, vendors, and resilience",
+      "description": "Track the organizational practices that need evidence beyond infrastructure checks.",
+      "items": [
+        {
+          "id": "personnel-assurance",
+          "title": "Personnel onboarding, training, and offboarding",
+          "description": "Track assigned policy acknowledgments, training, access changes, and termination evidence by owner and date.",
+          "status": "planned"
+        },
+        {
+          "id": "access-reviews",
+          "title": "Access reviews",
+          "description": "Review scoped users and groups, approve justified access, and follow through on removal or correction.",
+          "status": "planned"
+        },
+        {
+          "id": "vendor-risk",
+          "title": "Vendor inventory and due diligence",
+          "description": "Track critical vendors, assessment scope, review dates, findings, and retained assurance reports.",
+          "status": "planned"
+        },
+        {
+          "id": "resilience-exercises",
+          "title": "Incident response and recovery exercises",
+          "description": "Record incident timelines, planned response exercises, recovery test evidence, owners, and corrective actions.",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "id": "audit-trust",
+      "title": "Audit operations and external trust",
+      "description": "Share scoped records with independent reviewers and publish material after approval.",
+      "items": [
+        {
+          "id": "audit-program",
+          "title": "Audit planning and reviewer workspace",
+          "description": "Set audit scope and milestones. Give independent reviewers limited access to samples, requests, and findings.",
+          "status": "planned"
+        },
+        {
+          "id": "external-security-review",
+          "title": "Independent testing and retest tracking",
+          "description": "Record external assessment scope, findings, remediation, retest evidence, and the tester’s conclusion.",
+          "status": "planned"
+        },
+        {
+          "id": "audit-export",
+          "title": "Audit handoff and report exports",
+          "description": "Export a scoped evidence index, control mappings, test records, and independent reports with references and revision history.",
+          "status": "planned"
+        },
+        {
+          "id": "IAN-15",
+          "title": "Trust Center publishing",
+          "description": "Publish approved records with explicit visibility and revision history.",
+          "status": "planned"
+        },
+        {
+          "id": "trust-requests",
+          "title": "Trust Center document requests",
+          "description": "Review access requests for restricted reports and track approval, expiry, and downloads.",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "id": "platform-operations",
+      "title": "Self-hosting and workspace administration",
+      "description": "Operate the app with durable permissions, storage, and predictable releases.",
+      "items": [
+        {
+          "id": "workspace-admin",
+          "title": "Workspace membership and SSO",
+          "description": "Manage invitations and reviewer access. Add identity-provider sign-in and lifecycle control when a shared installation needs them.",
+          "status": "planned"
+        },
+        {
+          "id": "production-deployment",
+          "title": "Production deployment and diagnostics",
+          "description": "Document TLS, secrets, external PostgreSQL and object storage, and health diagnostics with recovery checks.",
+          "status": "planned"
+        },
+        {
+          "id": "public-release",
+          "title": "Open-source release and upgrade channels",
+          "description": "Publish an agreed license, versioned releases, operator guidance, migration notes, and supported deployment configurations.",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "id": "interoperability",
+      "title": "Interoperability and assurance packs",
+      "description": "Move evidence between tools and extend the same model to new programs.",
+      "items": [
         {
           "id": "oscal-exchange",
           "title": "OSCAL exchange",
@@ -129,15 +364,21 @@
           "status": "planned"
         },
         {
-          "id": "IAN-15",
-          "title": "Trust Center publishing",
-          "description": "Publish approved records with explicit visibility and revision history.",
-          "status": "planned"
-        },
-        {
           "id": "sector-packs",
           "title": "Privacy and sector workflows",
           "description": "Validate demand with design partners for GDPR, KVKK, PCI DSS, HIPAA, DORA, NIS2, and AI governance.",
+          "status": "planned"
+        },
+        {
+          "id": "operator-api",
+          "title": "Operator API, exports, and events",
+          "description": "Document scoped interfaces and export versioning for internal tools and community integrations.",
+          "status": "planned"
+        },
+        {
+          "id": "ai-control-mapping",
+          "title": "Source-linked AI mapping and summaries",
+          "description": "Suggest control mappings or evidence summaries with citations and record approved decisions and model provenance.",
           "status": "planned"
         }
       ]

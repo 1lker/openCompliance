@@ -30,6 +30,21 @@ async function sync() {
   }
 
   const pullRequests = numbers.length ? await fetchPullRequests(repository, numbers) : {};
+  const count = Object.keys(pullRequests).length;
+  if (count === 0 && numbers.length > 0) {
+    throw new Error("GitHub returned no data for the tracked pull requests.");
+  }
+  if (count < numbers.length) {
+    const previous = await readSnapshot();
+    const missing = numbers.find((number) =>
+      !Object.hasOwn(pullRequests, number) &&
+      matchesPullRequestUrl(previous?.pullRequests?.[number]?.url, repository[0], number),
+    );
+    if (missing !== undefined) {
+      throw new Error(`GitHub did not return previously published pull request #${missing}.`);
+    }
+  }
+
   await mkdir(snapshotDir, { recursive: true });
   const temporary = new URL(`.progress-${randomUUID()}.tmp`, snapshotDir);
   try {
@@ -39,8 +54,21 @@ async function sync() {
   } finally {
     await rm(temporary, { force: true });
   }
-  const count = Object.keys(pullRequests).length;
   console.log(`Synced ${count} of ${numbers.length} pull requests to .local/roadmap/progress.json.`);
+}
+
+async function readSnapshot() {
+  try {
+    return JSON.parse(await readFile(snapshotPath, "utf8"));
+  } catch (error) {
+    if (error.code === "ENOENT" || error instanceof SyntaxError) return null;
+    throw error;
+  }
+}
+
+function matchesPullRequestUrl(url, repository, number) {
+  return typeof url === "string" &&
+    url.toLowerCase() === `https://github.com/${repository.toLowerCase()}/pull/${number}`;
 }
 
 async function fetchPullRequests([repository, owner, name], numbers) {
@@ -90,10 +118,9 @@ async function fetchPullRequests([repository, owner, name], numbers) {
     const pr = records[alias];
     const rollup = pr?.commits?.nodes?.[0]?.commit?.statusCheckRollup;
     const checks = rollup === null ? "none" : checkStates.get(rollup?.state);
-    const expectedUrl = `https://github.com/${repository}/pull/${number}`;
     if (
       pr?.number !== number || !["OPEN", "CLOSED", "MERGED"].includes(pr.state) ||
-      typeof pr.isDraft !== "boolean" || pr.url?.toLowerCase() !== expectedUrl.toLowerCase() ||
+      typeof pr.isDraft !== "boolean" || !matchesPullRequestUrl(pr.url, repository, number) ||
       !checks
     ) {
       throw new Error(`GitHub returned incomplete data for pull request #${number}.`);
