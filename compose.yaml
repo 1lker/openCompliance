@@ -3,7 +3,6 @@ services:
     build: .
     environment:
       DATABASE_URL: postgres://portable:portable@db:5432/portable
-      DEMO_DATA: ${DEMO_DATA:-false}
     depends_on:
       db:
         condition: service_healthy

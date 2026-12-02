@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -28,7 +28,13 @@ jobs:
       - run: pnpm --dir apps/web build
       - name: Smoke-test a clean Compose install
         run: |
-          docker compose up --build --detach
+          printf 'SELECT pg_sleep(8);\n' > "$RUNNER_TEMP/slow-init.sql"
+          docker compose -f compose.yaml -f - up --build --detach <<EOF
+          services:
+            db:
+              volumes:
+                - "$RUNNER_TEMP/slow-init.sql:/docker-entrypoint-initdb.d/slow-init.sql:ro"
+          EOF
           curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:3000/api/health
           curl --fail --silent --show-error http://127.0.0.1:3000/ | grep -F '<title>Portable Compliance</title>'
           curl --fail --silent --show-error http://127.0.0.1:3000/api/checks | jq -e '.checks == []'
