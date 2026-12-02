@@ -95,7 +95,10 @@ pub(crate) struct AppState {
         audit_engagement::read,
         audit_engagement::revoke,
         audit_engagement::read_check,
-        audit_engagement::read_report
+        audit_engagement::read_report,
+        audit_engagement::feedback::list,
+        audit_engagement::feedback::thread,
+        audit_engagement::feedback::record
     ),
     components(schemas(Health, ApiError)),
     info(title = "Open Compliance API")
@@ -496,6 +499,16 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}",
             get(audit_engagement::read_report),
+        )
+        .route(
+            "/audit-engagements/{id}/feedback",
+            get(audit_engagement::feedback::list)
+                .post(audit_engagement::feedback::record)
+                .layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/audit-engagements/{id}/feedback/{follow_up_id}",
+            get(audit_engagement::feedback::thread),
         )
         .route("/checks", get(list_checks))
         .route("/authentication", get(oidc_routes::options))

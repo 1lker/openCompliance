@@ -52,6 +52,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/{id}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAuditEngagementFeedback"];
+        put?: never;
+        post: operations["recordAuditEngagementFeedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit-engagements/{id}/feedback/{follow_up_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAuditEngagementFollowUp"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}": {
         parameters: {
             query?: never;
@@ -496,6 +528,51 @@ export interface components {
             engagements: components["schemas"]["AuditEngagement"][];
             nextAfter?: string | null;
         };
+        AuditFeedbackAction: {
+            /** @enum {string} */
+            action: "disposition";
+            disposition: components["schemas"]["RecordedDisposition"];
+            rationale: string;
+            selection: components["schemas"]["AuditSelection"];
+        } | {
+            /** @enum {string} */
+            action: "follow_up";
+            prompt: string;
+            selection: components["schemas"]["AuditSelection"];
+        } | {
+            /** @enum {string} */
+            action: "response";
+            followUpId: string;
+            note: string;
+        } | {
+            /** @enum {string} */
+            action: "resolution";
+            followUpId: string;
+            note?: string | null;
+        };
+        AuditFeedbackEvent: {
+            authorMemberId: string;
+            authorRole: components["schemas"]["Role"];
+            disposition?: null | components["schemas"]["RecordedDisposition"];
+            followUpId?: string | null;
+            id: string;
+            kind: components["schemas"]["AuditFeedbackKind"];
+            message?: string | null;
+            /** Format: date-time */
+            recordedAt: string;
+            selection: components["schemas"]["AuditSelection"];
+        };
+        /** @enum {string} */
+        AuditFeedbackKind: "disposition" | "follow_up" | "response" | "resolution";
+        AuditFeedbackPage: {
+            access: components["schemas"]["Member"];
+            entries: components["schemas"]["AuditFeedbackEvent"][];
+            nextBefore?: string | null;
+        };
+        AuditFeedbackThread: components["schemas"]["AuditFeedbackPage"] & {
+            followUp: components["schemas"]["AuditFeedbackEvent"];
+            resolved: boolean;
+        };
         AuditReportEvidence: {
             access: components["schemas"]["Member"];
             report: components["schemas"]["Report"];
@@ -873,6 +950,10 @@ export interface components {
         };
         /** @enum {string} */
         WindowStatus: "complete" | "incomplete";
+        WriteAuditFeedback: components["schemas"]["EngagementActor"] & components["schemas"]["AuditFeedbackAction"] & {
+            /** @description Reuse this ID when retrying this exact submission. */
+            requestId: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -1077,6 +1158,195 @@ export interface operations {
                 };
             };
             /** @description Check revision unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listAuditEngagementFeedback: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 50 feedback events, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditFeedbackPage"];
+                };
+            };
+            /** @description Invalid cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordAuditEngagementFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WriteAuditFeedback"];
+            };
+        };
+        responses: {
+            /** @description The original event for an identical retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditFeedbackEvent"];
+                };
+            };
+            /** @description Feedback event recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditFeedbackEvent"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement, selection, or follow-up unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID conflict or follow-up already resolved */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getAuditEngagementFollowUp: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+                /** @description Follow-up event ID */
+                follow_up_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Follow-up, current resolution state, and up to 50 replies or resolution entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditFeedbackThread"];
+                };
+            };
+            /** @description Invalid cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Follow-up unavailable in this scope */
             404: {
                 headers: {
                     [name: string]: unknown;

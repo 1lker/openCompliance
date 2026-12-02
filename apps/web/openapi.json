@@ -268,6 +268,254 @@
         }
       }
     },
+    "/api/audit-engagements/{id}/feedback": {
+      "get": {
+        "tags": [
+          "audit_engagement::feedback"
+        ],
+        "operationId": "listAuditEngagementFeedback",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 50 feedback events, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditFeedbackPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "audit_engagement::feedback"
+        ],
+        "operationId": "recordAuditEngagementFeedback",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WriteAuditFeedback"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The original event for an identical retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditFeedbackEvent"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Feedback event recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditFeedbackEvent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement, selection, or follow-up unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID conflict or follow-up already resolved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audit-engagements/{id}/feedback/{follow_up_id}": {
+      "get": {
+        "tags": [
+          "audit_engagement::feedback"
+        ],
+        "operationId": "getAuditEngagementFollowUp",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "follow_up_id",
+            "in": "path",
+            "description": "Follow-up event ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Follow-up, current resolution state, and up to 50 replies or resolution entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditFeedbackThread"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Follow-up unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}": {
       "get": {
         "tags": [
@@ -2672,6 +2920,213 @@
           }
         }
       },
+      "AuditFeedbackAction": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "selection",
+              "disposition",
+              "rationale",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "disposition"
+                ]
+              },
+              "disposition": {
+                "$ref": "#/components/schemas/RecordedDisposition"
+              },
+              "rationale": {
+                "type": "string"
+              },
+              "selection": {
+                "$ref": "#/components/schemas/AuditSelection"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "selection",
+              "prompt",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "follow_up"
+                ]
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "selection": {
+                "$ref": "#/components/schemas/AuditSelection"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "followUpId",
+              "note",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "response"
+                ]
+              },
+              "followUpId": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "followUpId",
+              "action"
+            ],
+            "properties": {
+              "action": {
+                "type": "string",
+                "enum": [
+                  "resolution"
+                ]
+              },
+              "followUpId": {
+                "type": "string"
+              },
+              "note": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "AuditFeedbackEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "selection",
+          "authorMemberId",
+          "authorRole",
+          "recordedAt"
+        ],
+        "properties": {
+          "authorMemberId": {
+            "type": "string"
+          },
+          "authorRole": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "disposition": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RecordedDisposition"
+              }
+            ]
+          },
+          "followUpId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AuditFeedbackKind"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/AuditSelection"
+          }
+        }
+      },
+      "AuditFeedbackKind": {
+        "type": "string",
+        "enum": [
+          "disposition",
+          "follow_up",
+          "response",
+          "resolution"
+        ]
+      },
+      "AuditFeedbackPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "entries"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditFeedbackEvent"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "AuditFeedbackThread": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AuditFeedbackPage"
+          },
+          {
+            "type": "object",
+            "required": [
+              "followUp",
+              "resolved"
+            ],
+            "properties": {
+              "followUp": {
+                "$ref": "#/components/schemas/AuditFeedbackEvent"
+              },
+              "resolved": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
+      },
       "AuditReportEvidence": {
         "type": "object",
         "required": [
@@ -4173,6 +4628,28 @@
         "enum": [
           "complete",
           "incomplete"
+        ]
+      },
+      "WriteAuditFeedback": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EngagementActor"
+          },
+          {
+            "$ref": "#/components/schemas/AuditFeedbackAction"
+          },
+          {
+            "type": "object",
+            "required": [
+              "requestId"
+            ],
+            "properties": {
+              "requestId": {
+                "type": "string",
+                "description": "Reuse this ID when retrying this exact submission."
+              }
+            }
+          }
         ]
       }
     }
