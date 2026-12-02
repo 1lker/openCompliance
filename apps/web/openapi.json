@@ -273,7 +273,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CheckReview"
+                  "$ref": "#/components/schemas/ReviewResponse"
                 }
               }
             }
@@ -344,7 +344,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CheckReview"
+                  "$ref": "#/components/schemas/ReviewResponse"
                 }
               }
             }
@@ -445,7 +445,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CheckReview"
+                  "$ref": "#/components/schemas/ReviewResponse"
                 }
               }
             }
@@ -555,7 +555,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CheckReview"
+                  "$ref": "#/components/schemas/ReviewResponse"
                 }
               }
             }
@@ -665,7 +665,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CheckReview"
+                  "$ref": "#/components/schemas/ReviewResponse"
                 }
               }
             }
@@ -716,6 +716,86 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Review unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/checks/{id}/review/revisions/{digest}": {
+      "get": {
+        "tags": [
+          "check_review"
+        ],
+        "operationId": "getReviewedEvidenceRevision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Workspace check ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "digest",
+            "in": "path",
+            "description": "Recorded SHA-256 revision",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Evidence snapshot retained for a recorded review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid digest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Check or revision unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -2102,7 +2182,8 @@
         "enum": [
           "open",
           "responded",
-          "resolved"
+          "resolved",
+          "superseded"
         ]
       },
       "Health": {
@@ -2225,6 +2306,25 @@
           "failed",
           "insufficient_evidence"
         ]
+      },
+      "Receipt": {
+        "type": "object",
+        "required": [
+          "evidenceRevisionDigest",
+          "evidence"
+        ],
+        "properties": {
+          "captureDigest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "evidence": {},
+          "evidenceRevisionDigest": {
+            "type": "string"
+          }
+        }
       },
       "RecordDispositionRequest": {
         "allOf": [
@@ -2391,6 +2491,24 @@
             "$ref": "#/components/schemas/FollowUpStatus"
           }
         }
+      },
+      "ReviewResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CheckReview"
+          },
+          {
+            "type": "object",
+            "required": [
+              "evidence"
+            ],
+            "properties": {
+              "evidence": {
+                "$ref": "#/components/schemas/Check"
+              }
+            }
+          }
+        ]
       },
       "RevisionConflict": {
         "type": "object",

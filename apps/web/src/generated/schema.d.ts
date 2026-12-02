@@ -148,6 +148,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/checks/{id}/review/revisions/{digest}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getReviewedEvidenceRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/github": {
         parameters: {
             query?: never;
@@ -408,7 +424,7 @@ export interface components {
             sourceReference?: string | null;
         };
         /** @enum {string} */
-        FollowUpStatus: "open" | "responded" | "resolved";
+        FollowUpStatus: "open" | "responded" | "resolved" | "superseded";
         /** @enum {string} */
         Health: "ok";
         HealthResponse: {
@@ -441,6 +457,11 @@ export interface components {
         };
         /** @enum {string} */
         Outcome: "passed" | "failed" | "insufficient_evidence";
+        Receipt: {
+            captureDigest?: string | null;
+            evidence: unknown;
+            evidenceRevisionDigest: string;
+        };
         RecordDispositionRequest: components["schemas"]["Binding"] & {
             disposition: components["schemas"]["RecordedDisposition"];
             rationale: string;
@@ -474,6 +495,9 @@ export interface components {
             resolvedByMemberId?: string | null;
             responses: components["schemas"]["FollowUpResponse"][];
             status: components["schemas"]["FollowUpStatus"];
+        };
+        ReviewResponse: components["schemas"]["CheckReview"] & {
+            evidence: components["schemas"]["Check"];
         };
         RevisionConflict: {
             currentRevisionDigest: string;
@@ -808,7 +832,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CheckReview"];
+                    "application/json": components["schemas"]["ReviewResponse"];
                 };
             };
             /** @description Sign-in required */
@@ -862,7 +886,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CheckReview"];
+                    "application/json": components["schemas"]["ReviewResponse"];
                 };
             };
             /** @description Invalid request */
@@ -943,7 +967,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CheckReview"];
+                    "application/json": components["schemas"]["ReviewResponse"];
                 };
             };
             /** @description Invalid request or observation */
@@ -1026,7 +1050,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CheckReview"];
+                    "application/json": components["schemas"]["ReviewResponse"];
                 };
             };
             /** @description Invalid resolution */
@@ -1109,7 +1133,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CheckReview"];
+                    "application/json": components["schemas"]["ReviewResponse"];
                 };
             };
             /** @description Invalid response */
@@ -1155,6 +1179,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Review unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getReviewedEvidenceRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace check ID */
+                id: string;
+                /** @description Recorded SHA-256 revision */
+                digest: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Evidence snapshot retained for a recorded review */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Receipt"];
+                };
+            };
+            /** @description Invalid digest */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Check or revision unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Review unavailable */
