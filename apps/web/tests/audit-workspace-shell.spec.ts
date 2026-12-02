@@ -135,18 +135,21 @@ test.describe("Mocked shell & role-scoped navigation", () => {
     await expectNoHorizontalOverflow(page);
   });
 
-  test("scopes SideNav links and badges for operator, reviewer, and tester across Light and Dark modes", async ({ page }) => {
-    let activeAccess: WorkspaceAccess = { workspaceId: "alpha", memberId: "alpha-operator", role: "operator" };
+  test("scopes SideNav links and badge for operator across Light and Dark modes", async ({ page }) => {
+    const activeAccess: WorkspaceAccess = { workspaceId: "alpha", memberId: "alpha-operator", role: "operator" };
 
     await page.route("**/api/checks", (route) =>
-      route.fulfill({ json: { access: activeAccess, checks: activeAccess.role === "tester" ? [] : [sampleCheck] } }));
+      route.fulfill({ json: { access: activeAccess, checks: [sampleCheck] } }));
     await page.route("**/api/session", (route) => route.fulfill({ json: activeAccess }));
     await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
     await page.route("**/api/connectors/github/schedule", (route) => route.fulfill({ status: 404 }));
+    await page.route("**/api/audit-engagements*", (route) =>
+      route.fulfill({ json: { access: activeAccess, engagements: [], nextAfter: null } }));
+    await page.route("**/api/external-findings*", (route) =>
+      route.fulfill({ json: { findings: [], nextAfter: null } }));
     await page.route("**/roadmap.json", (route) => route.fulfill({ json: roadmapPayload }));
     await page.route("**/roadmap-live/progress.json", (route) => route.fulfill({ status: 404 }));
 
-    // Operator scope
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Overview", exact: true, level: 1 })).toBeVisible();
     await expectRoleBadgeAndLinks(
@@ -170,9 +173,18 @@ test.describe("Mocked shell & role-scoped navigation", () => {
     await expect(page.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
+  });
 
-    // Reviewer scope: no External findings or GitHub connection
-    activeAccess = { workspaceId: "alpha", memberId: "alpha-auditor", role: "reviewer" };
+  test("scopes SideNav links and badge for reviewer and blocks findings/github views", async ({ page }) => {
+    const activeAccess: WorkspaceAccess = { workspaceId: "alpha", memberId: "alpha-auditor", role: "reviewer" };
+
+    await page.route("**/api/checks", (route) =>
+      route.fulfill({ json: { access: activeAccess, checks: [sampleCheck] } }));
+    await page.route("**/api/session", (route) => route.fulfill({ json: activeAccess }));
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+    await page.route("**/api/audit-engagements*", (route) =>
+      route.fulfill({ json: { access: activeAccess, engagements: [], nextAfter: null } }));
+
     await page.goto("/");
     await expectRoleBadgeAndLinks(
       page,
@@ -187,9 +199,19 @@ test.describe("Mocked shell & role-scoped navigation", () => {
     await page.goto("/?view=github");
     await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
     await expectZeroAxeViolations(page);
+    await expectNoHorizontalOverflow(page);
+  });
 
-    // Tester scope: `/` normalizes to `/?view=findings`, distinct Tester badge, restricted views show EmptyState
-    activeAccess = { workspaceId: "alpha", memberId: "alpha-tester", role: "tester" };
+  test("scopes SideNav links and badge for tester and normalizes / to External findings", async ({ page }) => {
+    const activeAccess: WorkspaceAccess = { workspaceId: "alpha", memberId: "alpha-tester", role: "tester" };
+
+    await page.route("**/api/checks", (route) =>
+      route.fulfill({ json: { access: activeAccess, checks: [] } }));
+    await page.route("**/api/session", (route) => route.fulfill({ json: activeAccess }));
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+    await page.route("**/api/external-findings*", (route) =>
+      route.fulfill({ json: { findings: [], nextAfter: null } }));
+
     await page.goto("/");
     await expect(page).toHaveURL("/?view=findings");
     await expect(page.getByRole("heading", { name: "External findings", exact: true, level: 1 })).toBeVisible();
@@ -229,6 +251,10 @@ test.describe("Mocked shell & role-scoped navigation", () => {
     });
     await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
     await page.route("**/api/connectors/github/schedule", (route) => route.fulfill({ status: 404 }));
+    await page.route("**/api/audit-engagements*", (route) =>
+      route.fulfill({ json: { access: operatorAccess, engagements: [], nextAfter: null } }));
+    await page.route("**/api/external-findings*", (route) =>
+      route.fulfill({ json: { findings: [], nextAfter: null } }));
     await page.route("**/roadmap.json", (route) => route.fulfill({ json: roadmapPayload }));
     await page.route("**/roadmap-live/progress.json", (route) => route.fulfill({ status: 404 }));
 
