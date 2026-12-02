@@ -16,6 +16,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode, type Ref } from "react";
 import { ApiError, loadChecks, loadSession, type Check, type Evidence, type WorkspaceAccess } from "./api";
 import { AppearanceMenu, useAppearance } from "./appearance";
+import AuditEngagements from "./AuditEngagements";
 import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from "./AuditorReview";
 import { EvidenceExportAction, useWorkspaceSignOut, WorkspaceSignOut } from "./EvidenceAccess";
 import GitHubConnection from "./GitHubConnection";
@@ -60,26 +61,6 @@ interface WorkspaceSectionProps {
   verifyingNavigation?: boolean;
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
-}
-
-function AuditEngagementsSection({
-  access,
-  search,
-  verifyingNavigation,
-  onNavigateSearch,
-  onAccessChange,
-}: WorkspaceSectionProps) {
-  void search;
-  void onNavigateSearch;
-  void onAccessChange;
-  if (verifyingNavigation) return <WorkspacePending view="engagements" />;
-  return (
-    <EmptyState
-      title="Audit engagements"
-      description={`Signed in to ${access.workspaceId} as ${access.role}. Select an engagement to inspect pinned evidence.`}
-      headingLevel={2}
-    />
-  );
 }
 
 function ExternalFindingsSection({
@@ -754,7 +735,7 @@ function WorkspaceApp({
     );
   } else if (view === "engagements" && access) {
     content = (
-      <AuditEngagementsSection
+      <AuditEngagements
         key={sessionKey}
         access={access}
         search={search}
