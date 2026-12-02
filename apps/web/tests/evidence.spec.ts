@@ -104,6 +104,13 @@ test("shows real check totals and links directly to recent evidence", async ({ p
   const details = page.getByRole("article", { name: incompleteCheck.title, exact: true });
   await expect(details).toBeVisible();
   await expect(details).toContainText(incompleteCheck.observations[0].source);
+
+  await page.goto("/?view=evidence&check=missing");
+  await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("article")).toHaveCount(0);
+  await page.getByRole("link", { name: "Back to checks", exact: true }).click();
+  await expect(page).toHaveURL(/\?view=evidence$/);
+  await expect(page.getByRole("table", { name: "Checks", exact: true })).toBeVisible();
 });
 
 test("shows the selected check and exposes its evidence at this width", async ({ page }) => {

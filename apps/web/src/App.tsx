@@ -284,6 +284,18 @@ function CheckWorkspace({
 
   const { checks } = state;
   const first = checks[0];
+  const requested = checks.find((entry) => entry.id === requestedCheckId);
+
+  if (view === "evidence" && requestedCheckId !== null && !requested) {
+    return (
+      <EmptyState
+        title="Check unavailable"
+        description="This check is unavailable in the current workspace."
+        headingLevel={2}
+        actions={<Button label="Back to checks" href={views.evidence.href} variant="secondary" />}
+      />
+    );
+  }
 
   if (!first) {
     return (
@@ -297,7 +309,6 @@ function CheckWorkspace({
 
   if (view === "overview") return <WorkspaceOverview checks={checks} />;
 
-  const requested = checks.find((entry) => entry.id === requestedCheckId);
   return (
     <EvidenceWorkspace
       checks={checks}
