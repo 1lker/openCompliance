@@ -340,11 +340,11 @@
         },
         "responses": {
           "200": {
-            "description": "Recorded disposition and review history",
+            "description": "Recorded disposition and review history or replay acknowledgement",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ReviewResponse"
+                  "$ref": "#/components/schemas/ReviewMutationResponse"
                 }
               }
             }
@@ -440,6 +440,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "Committed follow-up request acknowledged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayAcknowledgement"
+                }
+              }
+            }
+          },
           "201": {
             "description": "Follow-up opened",
             "content": {
@@ -551,11 +561,11 @@
         },
         "responses": {
           "200": {
-            "description": "Follow-up resolved",
+            "description": "Follow-up resolved or replay acknowledgement",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ReviewResponse"
+                  "$ref": "#/components/schemas/ReviewMutationResponse"
                 }
               }
             }
@@ -661,11 +671,11 @@
         },
         "responses": {
           "200": {
-            "description": "Response recorded",
+            "description": "Response recorded or replay acknowledgement",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ReviewResponse"
+                  "$ref": "#/components/schemas/ReviewMutationResponse"
                 }
               }
             }
@@ -2391,6 +2401,44 @@
           }
         }
       },
+      "ReplayAcknowledgement": {
+        "type": "object",
+        "description": "The original request committed. Read the current review card before another action.",
+        "required": [
+          "kind",
+          "workspaceId",
+          "memberId",
+          "checkId",
+          "evidenceRevisionDigest",
+          "requestId"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "evidenceRevisionDigest": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ReplayKind"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "ReplayKind": {
+        "type": "string",
+        "enum": [
+          "replay_acknowledged"
+        ]
+      },
       "ResolveFollowUpRequest": {
         "allOf": [
           {
@@ -2419,14 +2467,22 @@
         ]
       },
       "ReviewErrorBody": {
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/RevisionConflict"
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "currentRevisionDigest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Present when the submitted evidence revision has changed."
           },
-          {
-            "$ref": "#/components/schemas/ApiError"
+          "error": {
+            "type": "string"
           }
-        ]
+        }
       },
       "ReviewFollowUp": {
         "type": "object",
@@ -2492,6 +2548,16 @@
           }
         }
       },
+      "ReviewMutationResponse": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ReviewResponse"
+          },
+          {
+            "$ref": "#/components/schemas/ReplayAcknowledgement"
+          }
+        ]
+      },
       "ReviewResponse": {
         "allOf": [
           {
@@ -2509,21 +2575,6 @@
             }
           }
         ]
-      },
-      "RevisionConflict": {
-        "type": "object",
-        "required": [
-          "error",
-          "currentRevisionDigest"
-        ],
-        "properties": {
-          "currentRevisionDigest": {
-            "type": "string"
-          },
-          "error": {
-            "type": "string"
-          }
-        }
       },
       "Role": {
         "type": "string",

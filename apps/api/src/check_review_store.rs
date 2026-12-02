@@ -210,6 +210,21 @@ pub(crate) struct Receipt {
     pub(crate) capture_digest: Option<String>,
 }
 
+pub(crate) fn revision_digest(
+    workspace: &str,
+    evidence: &Value,
+    capture_digest: Option<&str>,
+) -> Result<String, Error> {
+    let mut evidence = evidence.clone();
+    evidence.sort_all_objects();
+    let encoded = serde_json::to_vec(&(workspace, &evidence, capture_digest))
+        .map_err(|_| sqlx::Error::Protocol("could not encode review evidence revision".into()))?;
+    let mut hash = Sha256::new();
+    hash.update(b"oc-check-revision-v1\0");
+    hash.update(encoded);
+    Ok(format!("sha256:{:x}", hash.finalize()))
+}
+
 pub(crate) async fn save_receipt(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
@@ -247,7 +262,7 @@ pub(crate) async fn receipt(
     check_id: &str,
     digest: &str,
 ) -> Result<Receipt, Error> {
-    sqlx::query_as(
+    let receipt: Receipt = sqlx::query_as(
         "SELECT evidence_revision_digest, evidence, capture_digest
          FROM review_evidence_receipts
          WHERE workspace_id = $1 AND check_id = $2 AND evidence_revision_digest = $3",
@@ -257,7 +272,20 @@ pub(crate) async fn receipt(
     .bind(digest)
     .fetch_optional(&mut **tx)
     .await?
-    .ok_or(Error::NotFound)
+    .ok_or(Error::NotFound)?;
+    let actual = revision_digest(
+        &member.workspace_id,
+        &receipt.evidence,
+        receipt.capture_digest.as_deref(),
+    )?;
+    if actual != receipt.evidence_revision_digest
+        || receipt.evidence.get("id").and_then(Value::as_str) != Some(check_id)
+    {
+        return Err(
+            sqlx::Error::Protocol("stored review evidence receipt is invalid".into()).into(),
+        );
+    }
+    Ok(receipt)
 }
 
 fn action_digest(digest: &str, action: &Action) -> Result<[u8; 32], Error> {

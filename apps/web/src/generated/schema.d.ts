@@ -475,12 +475,27 @@ export interface components {
             tasks: components["schemas"]["Task"][];
             workspaceId: string;
         };
+        /** @description The original request committed. Read the current review card before another action. */
+        ReplayAcknowledgement: {
+            checkId: string;
+            evidenceRevisionDigest: string;
+            kind: components["schemas"]["ReplayKind"];
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
+        /** @enum {string} */
+        ReplayKind: "replay_acknowledged";
         ResolveFollowUpRequest: components["schemas"]["Binding"] & {
             resolutionNote?: string | null;
         };
         /** @enum {string} */
         ReviewDisposition: "pending_review" | "accepted" | "follow_up_requested" | "exception_noted";
-        ReviewErrorBody: components["schemas"]["RevisionConflict"] | components["schemas"]["ApiError"];
+        ReviewErrorBody: {
+            /** @description Present when the submitted evidence revision has changed. */
+            currentRevisionDigest?: string | null;
+            error: string;
+        };
         ReviewFollowUp: {
             evidenceRevisionDigest: string;
             id: string;
@@ -496,12 +511,9 @@ export interface components {
             responses: components["schemas"]["FollowUpResponse"][];
             status: components["schemas"]["FollowUpStatus"];
         };
+        ReviewMutationResponse: components["schemas"]["ReviewResponse"] | components["schemas"]["ReplayAcknowledgement"];
         ReviewResponse: components["schemas"]["CheckReview"] & {
             evidence: components["schemas"]["Check"];
-        };
-        RevisionConflict: {
-            currentRevisionDigest: string;
-            error: string;
         };
         /** @enum {string} */
         Role: "operator" | "reviewer";
@@ -880,13 +892,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Recorded disposition and review history */
+            /** @description Recorded disposition and review history or replay acknowledgement */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ReviewResponse"];
+                    "application/json": components["schemas"]["ReviewMutationResponse"];
                 };
             };
             /** @description Invalid request */
@@ -961,6 +973,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Committed follow-up request acknowledged */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplayAcknowledgement"];
+                };
+            };
             /** @description Follow-up opened */
             201: {
                 headers: {
@@ -1044,13 +1065,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Follow-up resolved */
+            /** @description Follow-up resolved or replay acknowledgement */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ReviewResponse"];
+                    "application/json": components["schemas"]["ReviewMutationResponse"];
                 };
             };
             /** @description Invalid resolution */
@@ -1127,13 +1148,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Response recorded */
+            /** @description Response recorded or replay acknowledgement */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ReviewResponse"];
+                    "application/json": components["schemas"]["ReviewMutationResponse"];
                 };
             };
             /** @description Invalid response */

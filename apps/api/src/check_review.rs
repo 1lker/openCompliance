@@ -66,23 +66,24 @@ pub(crate) struct ResolveFollowUpRequest {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-struct RevisionConflict {
+struct ReviewErrorBody {
     error: &'static str,
-    current_revision_digest: String,
-}
-
-#[derive(Serialize, ToSchema)]
-#[serde(untagged)]
-enum ReviewErrorBody {
-    Stale(RevisionConflict),
-    Standard(ApiError),
+    /// Present when the submitted evidence revision has changed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    current_revision_digest: Option<String>,
 }
 
 pub(crate) struct ReviewFailure(StatusCode, ReviewErrorBody);
 
 impl From<ApiFailure> for ReviewFailure {
     fn from((status, Json(error)): ApiFailure) -> Self {
-        Self(status, ReviewErrorBody::Standard(error))
+        Self(
+            status,
+            ReviewErrorBody {
+                error: error.error,
+                current_revision_digest: None,
+            },
+        )
     }
 }
 
@@ -101,6 +102,31 @@ pub(crate) struct ReviewResponse {
     evidence: serde_json::Value,
 }
 
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum ReplayKind {
+    ReplayAcknowledged,
+}
+
+/// The original request committed. Read the current review card before another action.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ReplayAcknowledgement {
+    kind: ReplayKind,
+    workspace_id: String,
+    member_id: String,
+    check_id: String,
+    evidence_revision_digest: String,
+    request_id: String,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(untagged)]
+pub(crate) enum ReviewMutationResponse {
+    Updated(ReviewResponse),
+    Acknowledged(ReplayAcknowledgement),
+}
+
 struct EvidenceRevision {
     digest: String,
     evidence: serde_json::Value,
@@ -108,6 +134,7 @@ struct EvidenceRevision {
 }
 
 type ReviewResult = Result<Json<ReviewResponse>, ReviewFailure>;
+type MutationResult = Result<(StatusCode, Json<ReviewMutationResponse>), ReviewFailure>;
 
 #[utoipa::path(
     get,
@@ -192,7 +219,7 @@ pub(crate) async fn read_revision(
     params(("id" = String, Path, description = "Workspace check ID")),
     request_body = RecordDispositionRequest,
     responses(
-        (status = 200, description = "Recorded disposition and review history", body = ReviewResponse),
+        (status = 200, description = "Recorded disposition and review history or replay acknowledgement", body = ReviewMutationResponse),
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Reviewer or session binding required", body = ApiError),
@@ -206,7 +233,7 @@ pub(crate) async fn disposition(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<RecordDispositionRequest>, JsonRejection>,
-) -> ReviewResult {
+) -> MutationResult {
     let Json(payload) = payload.map_err(|_| invalid("invalid_request"))?;
     let rationale = text(payload.rationale, 2000, "rationale_required")?;
     mutate(
@@ -231,6 +258,7 @@ pub(crate) async fn disposition(
     request_body = CreateFollowUpRequest,
     responses(
         (status = 201, description = "Follow-up opened", body = ReviewResponse),
+        (status = 200, description = "Committed follow-up request acknowledged", body = ReplayAcknowledgement),
         (status = 400, description = "Invalid request or observation", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Reviewer or session binding required", body = ApiError),
@@ -244,14 +272,14 @@ pub(crate) async fn request_follow_up(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<CreateFollowUpRequest>, JsonRejection>,
-) -> Result<(StatusCode, Json<ReviewResponse>), ReviewFailure> {
+) -> MutationResult {
     let Json(payload) = payload.map_err(|_| invalid("invalid_request"))?;
     let prompt = text(payload.prompt, 2000, "prompt_required")?;
     let observation_id = payload
         .observation_id
         .map(|value| text(value, 256, "invalid_observation"))
         .transpose()?;
-    let review = mutate(
+    mutate(
         &state,
         &headers,
         &id,
@@ -262,8 +290,7 @@ pub(crate) async fn request_follow_up(
             prompt,
         },
     )
-    .await?;
-    Ok((StatusCode::CREATED, review))
+    .await
 }
 
 #[utoipa::path(
@@ -273,7 +300,7 @@ pub(crate) async fn request_follow_up(
     params(("id" = String, Path, description = "Workspace check ID"), ("followUpId" = String, Path, description = "Decimal follow-up ID")),
     request_body = FollowUpResponseRequest,
     responses(
-        (status = 200, description = "Response recorded", body = ReviewResponse),
+        (status = 200, description = "Response recorded or replay acknowledgement", body = ReviewMutationResponse),
         (status = 400, description = "Invalid response", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator or session binding required", body = ApiError),
@@ -287,7 +314,7 @@ pub(crate) async fn respond(
     Path((id, follow_up_id)): Path<(String, String)>,
     headers: HeaderMap,
     payload: Result<Json<FollowUpResponseRequest>, JsonRejection>,
-) -> ReviewResult {
+) -> MutationResult {
     let Json(payload) = payload.map_err(|_| invalid("invalid_request"))?;
     let source_reference = payload
         .source_reference
@@ -322,7 +349,7 @@ pub(crate) async fn respond(
     params(("id" = String, Path, description = "Workspace check ID"), ("followUpId" = String, Path, description = "Decimal follow-up ID")),
     request_body = ResolveFollowUpRequest,
     responses(
-        (status = 200, description = "Follow-up resolved", body = ReviewResponse),
+        (status = 200, description = "Follow-up resolved or replay acknowledgement", body = ReviewMutationResponse),
         (status = 400, description = "Invalid resolution", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Reviewer or session binding required", body = ApiError),
@@ -336,7 +363,7 @@ pub(crate) async fn resolve(
     Path((id, follow_up_id)): Path<(String, String)>,
     headers: HeaderMap,
     payload: Result<Json<ResolveFollowUpRequest>, JsonRejection>,
-) -> ReviewResult {
+) -> MutationResult {
     let Json(payload) = payload.map_err(|_| invalid("invalid_request"))?;
     let resolution_note = payload
         .resolution_note
@@ -363,7 +390,7 @@ async fn mutate(
     binding: Binding,
     role: Role,
     action: Action,
-) -> ReviewResult {
+) -> MutationResult {
     if !crate::valid_id(&binding.request_id) || !valid_revision(&binding.evidence_revision_digest) {
         return Err(invalid("invalid_request"));
     }
@@ -393,27 +420,32 @@ async fn mutate(
     .await
     .map_err(store_error)?
     {
-        let digest = &binding.evidence_revision_digest;
-        let receipt = store::receipt(&mut tx, &member, id, digest)
-            .await
-            .map_err(store_error)?;
-        let review = store::read(&mut tx, &member, id, digest)
+        store::receipt(&mut tx, &member, id, &binding.evidence_revision_digest)
             .await
             .map_err(store_error)?;
         tx.commit().await.map_err(database_error)?;
-        return Ok(Json(ReviewResponse {
-            review,
-            evidence: receipt.evidence,
-        }));
+        return Ok((
+            StatusCode::OK,
+            Json(ReviewMutationResponse::Acknowledged(
+                ReplayAcknowledgement {
+                    kind: ReplayKind::ReplayAcknowledged,
+                    workspace_id: member.workspace_id,
+                    member_id: member.member_id,
+                    check_id: id.to_owned(),
+                    evidence_revision_digest: binding.evidence_revision_digest,
+                    request_id: binding.request_id,
+                },
+            )),
+        ));
     }
     let revision = evidence_revision(state, &mut tx, &member, id).await?;
     if revision.digest != binding.evidence_revision_digest {
         return Err(ReviewFailure(
             StatusCode::CONFLICT,
-            ReviewErrorBody::Stale(RevisionConflict {
+            ReviewErrorBody {
                 error: "revision_changed",
-                current_revision_digest: revision.digest,
-            }),
+                current_revision_digest: Some(revision.digest),
+            },
         ));
     }
     store::save_receipt(
@@ -426,6 +458,11 @@ async fn mutate(
     )
     .await
     .map_err(store_error)?;
+    let status = if matches!(&action, Action::Request { .. }) {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
     store::apply(
         &mut tx,
         &member,
@@ -440,10 +477,13 @@ async fn mutate(
         .await
         .map_err(store_error)?;
     tx.commit().await.map_err(database_error)?;
-    Ok(Json(ReviewResponse {
-        review,
-        evidence: revision.evidence,
-    }))
+    Ok((
+        status,
+        Json(ReviewMutationResponse::Updated(ReviewResponse {
+            review,
+            evidence: revision.evidence,
+        })),
+    ))
 }
 
 async fn authorize(
@@ -529,14 +569,10 @@ async fn evidence_revision(
     };
     let mut evidence = serde_json::to_value(check).map_err(|_| unavailable())?;
     evidence.sort_all_objects();
-    let mut hash = Sha256::new();
-    hash.update(b"oc-check-revision-v1\0");
-    hash.update(
-        serde_json::to_vec(&(&member.workspace_id, &evidence, &capture_digest))
-            .map_err(|_| unavailable())?,
-    );
+    let digest = store::revision_digest(&member.workspace_id, &evidence, capture_digest.as_deref())
+        .map_err(store_error)?;
     Ok(EvidenceRevision {
-        digest: format!("sha256:{:x}", hash.finalize()),
+        digest,
         evidence,
         capture_digest,
     })

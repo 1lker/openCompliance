@@ -94,6 +94,20 @@ fn action(
     body
 }
 
+fn replay_acknowledgement(request: &Value) -> (StatusCode, Value) {
+    (
+        StatusCode::OK,
+        json!({
+            "kind": "replay_acknowledged",
+            "workspaceId": request["workspaceId"],
+            "memberId": request["memberId"],
+            "checkId": "change-approval",
+            "evidenceRevisionDigest": request["evidenceRevisionDigest"],
+            "requestId": request["requestId"],
+        }),
+    )
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revision() {
@@ -273,7 +287,7 @@ async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revis
     assert_eq!(recorded["dispositionHistory"].as_array().unwrap().len(), 1);
     assert_eq!(
         call(&app, DISPOSITION, &auditor, Some(accept.clone())).await,
-        (StatusCode::OK, recorded.clone())
+        replay_acknowledgement(&accept)
     );
     let mut changed_action = accept.clone();
     changed_action["rationale"] = json!("Changed on retry.");
@@ -302,8 +316,12 @@ async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revis
         )
     );
     follow_up["observationId"] = json!("approval-observation");
-    let (status, opened) = call(&app, FOLLOW_UPS, &auditor, Some(follow_up)).await;
+    let (status, opened) = call(&app, FOLLOW_UPS, &auditor, Some(follow_up.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{opened}");
+    assert_eq!(
+        call(&app, FOLLOW_UPS, &auditor, Some(follow_up.clone())).await,
+        replay_acknowledgement(&follow_up)
+    );
     let id = opened["followUps"][0]["id"].as_str().unwrap();
     let response_path = format!("{FOLLOW_UPS}/{id}/responses");
     let resolve_path = format!("{FOLLOW_UPS}/{id}/resolve");
@@ -352,16 +370,21 @@ async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revis
             "resolutionNote":"Verified the change ticket."
         }),
     );
-    let (status, resolved) = call(&app, &resolve_path, &auditor, Some(resolution)).await;
+    let (status, resolved) = call(&app, &resolve_path, &auditor, Some(resolution.clone())).await;
     assert_eq!(status, StatusCode::OK, "{resolved}");
     let closed = &resolved["followUps"][0];
     assert_eq!(closed["status"], "resolved");
     assert_eq!(closed["resolvedByMemberId"], "auditor");
     assert_eq!(closed["resolutionNote"], "Verified the change ticket.");
     assert_eq!(closed["responses"], json!([note]));
-    let (status, replayed) = call(&app, &response_path, &operator, Some(response.clone())).await;
-    assert_eq!(status, StatusCode::OK, "{replayed}");
-    assert_eq!(replayed["followUps"][0], *closed);
+    assert_eq!(
+        call(&app, &resolve_path, &auditor, Some(resolution.clone())).await,
+        replay_acknowledgement(&resolution)
+    );
+    assert_eq!(
+        call(&app, &response_path, &operator, Some(response.clone())).await,
+        replay_acknowledgement(&response)
+    );
     let mut new_response = response;
     new_response["requestId"] = json!("response-2");
     assert_eq!(
@@ -399,17 +422,16 @@ async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revis
     assert_eq!(receipt["evidenceRevisionDigest"], revision);
     assert_eq!(receipt["evidence"], initial["evidence"]);
 
-    let (status, retry) = call(&app, DISPOSITION, &auditor, Some(accept.clone())).await;
-    assert_eq!(status, StatusCode::OK, "{retry}");
-    assert_eq!(retry["evidenceRevisionDigest"], revision);
-    assert_eq!(retry["evidence"], receipt["evidence"]);
-    let mut new_accept = accept;
+    let mut new_accept = accept.clone();
     new_accept["requestId"] = json!("new-stale-accept");
     let (status, conflict) = call(&app, DISPOSITION, &auditor, Some(new_accept)).await;
     assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
-    assert_eq!(conflict["error"], "revision_changed");
     let current_revision = conflict["currentRevisionDigest"].as_str().unwrap();
     assert_ne!(current_revision, revision);
+    assert_eq!(
+        conflict,
+        json!({"error":"revision_changed", "currentRevisionDigest": current_revision})
+    );
     let (status, revised) = call(&app, REVIEW, &auditor, None).await;
     assert_eq!(status, StatusCode::OK, "{revised}");
     assert_eq!(revised["evidenceRevisionDigest"], current_revision);
@@ -432,6 +454,77 @@ async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revis
         |entry| entry["status"] == "superseded" && entry["evidenceRevisionDigest"] == revision
     ));
 
+    let exception = action(
+        &workspace,
+        "auditor",
+        current_revision,
+        "exception-revised",
+        json!({"disposition":"exception_noted", "rationale":"The revised evidence documents an exception."}),
+    );
+    let (status, recorded_exception) = call(&app, DISPOSITION, &auditor, Some(exception)).await;
+    assert_eq!(status, StatusCode::OK, "{recorded_exception}");
+    assert_eq!(recorded_exception["disposition"], "exception_noted");
+    let revised_follow_up = action(
+        &workspace,
+        "auditor",
+        current_revision,
+        "follow-up-revised",
+        json!({"prompt":"Confirm the revised exception."}),
+    );
+    let (status, current) = call(&app, FOLLOW_UPS, &auditor, Some(revised_follow_up)).await;
+    assert_eq!(status, StatusCode::CREATED, "{current}");
+    assert_eq!(current["evidenceRevisionDigest"], current_revision);
+    assert_eq!(current["disposition"], "exception_noted");
+    let open = current["followUps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["evidenceRevisionDigest"] == current_revision)
+        .unwrap();
+    assert_eq!(open["status"], "open");
+    assert_eq!(open["prompt"], "Confirm the revised exception.");
+
+    assert_eq!(
+        call(&app, DISPOSITION, &auditor, Some(accept.clone())).await,
+        replay_acknowledgement(&accept)
+    );
+    assert_eq!(
+        call(&app, FOLLOW_UPS, &auditor, Some(follow_up.clone())).await,
+        replay_acknowledgement(&follow_up)
+    );
+    assert_eq!(
+        call(&app, REVIEW, &auditor, None).await,
+        (StatusCode::OK, current.clone())
+    );
+
+    let changed = sqlx::query(
+        "UPDATE review_evidence_receipts
+         SET evidence = jsonb_set(evidence, '{observations,0,detail}', to_jsonb('Altered archived evidence'::text))
+         WHERE workspace_id = $1 AND check_id = 'change-approval' AND evidence_revision_digest = $2",
+    )
+    .bind(&workspace)
+    .bind(revision)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(changed.rows_affected(), 1);
+    let invalid_receipt = (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        json!({"error":"review_unavailable"}),
+    );
+    assert_eq!(
+        call(&app, &receipt_path, &auditor, None).await,
+        invalid_receipt
+    );
+    assert_eq!(
+        call(&app, DISPOSITION, &auditor, Some(accept)).await,
+        invalid_receipt
+    );
+    assert_eq!(
+        call(&app, REVIEW, &auditor, None).await,
+        (StatusCode::OK, current)
+    );
+
     let audit: Vec<(String, String)> = sqlx::query_as(
         "SELECT kind, member_id FROM access_events
          WHERE workspace_id = $1 AND check_id = 'change-approval'
@@ -453,6 +546,8 @@ async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revis
             ("review_follow_up_opened", "auditor"),
             ("review_follow_up_responded", "operator"),
             ("review_follow_up_resolved", "auditor"),
+            ("review_follow_up_opened", "auditor"),
+            ("review_disposition_recorded", "auditor"),
             ("review_follow_up_opened", "auditor"),
         ]
     );
