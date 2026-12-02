@@ -1,9 +1,11 @@
 mod access;
 mod approval_example;
 mod audit_engagement;
+mod check_drafts;
 mod check_review;
 mod check_review_store;
 mod checks;
+mod draft_store;
 mod evidence_store;
 mod external_findings;
 mod github_approval;
@@ -19,6 +21,7 @@ mod github_window_store;
 mod oidc_provider;
 mod oidc_routes;
 mod oidc_store;
+mod ollama;
 mod portable_bundle;
 
 use std::{
@@ -87,6 +90,9 @@ pub(crate) struct AppState {
         github_remediation::history,
         github_remediation::assign,
         github_remediation::verify,
+        check_drafts::list,
+        check_drafts::generate,
+        check_drafts::decide,
         check_review::read,
         check_review::read_revision,
         check_review::disposition,
@@ -295,7 +301,18 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .github
         .is_some()
         .then(|| tokio::spawn(github_schedule::run(state.clone())));
-    let result = axum::serve(listener, app(state, Path::new(&web_dist)))
+    let router = app(state, Path::new(&web_dist));
+    let router = match ollama::Provider::from_env() {
+        Ok(Some(provider)) => router.layer(axum::Extension(provider)),
+        Ok(None) => router,
+        Err(_) => {
+            tracing::warn!(
+                "Evidence draft generation is disabled because the local Ollama configuration is invalid"
+            );
+            router
+        }
+    };
+    let result = axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
         .await;
     if let Some(scheduler) = scheduler {
@@ -456,6 +473,16 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/remediations/github/{id}/verify",
             post(github_remediation::verify).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/checks/{id}/drafts",
+            get(check_drafts::list)
+                .post(check_drafts::generate)
+                .layer(DefaultBodyLimit::max(8 * 1024)),
+        )
+        .route(
+            "/checks/{id}/drafts/{draft_id}/decisions",
+            post(check_drafts::decide).layer(DefaultBodyLimit::max(8 * 1024)),
         )
         .route("/checks/{id}/review", get(check_review::read))
         .route(

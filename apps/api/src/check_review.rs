@@ -502,7 +502,7 @@ async fn mutate(
     ))
 }
 
-async fn authorize(
+pub(crate) async fn authorize(
     state: &AppState,
     headers: &HeaderMap,
     id: &str,

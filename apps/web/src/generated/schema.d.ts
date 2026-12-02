@@ -212,6 +212,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/checks/{id}/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listCheckDrafts"];
+        put?: never;
+        post: operations["generateCheckDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/checks/{id}/drafts/{draft_id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordCheckDraftDecision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/checks/{id}/export": {
         parameters: {
             query?: never;
@@ -755,6 +787,19 @@ export interface components {
             observationId?: string | null;
             prompt: string;
         };
+        Decision: {
+            /** @enum {string} */
+            action: "edit";
+            text: string;
+        } | {
+            /** @enum {string} */
+            action: "accept";
+        } | {
+            /** @enum {string} */
+            action: "reject";
+        };
+        /** @enum {string} */
+        DecisionKind: "edit" | "accept" | "reject";
         DispositionRevision: {
             disposition: components["schemas"]["RecordedDisposition"];
             evidenceRevisionDigest: string;
@@ -766,6 +811,46 @@ export interface components {
             /** Format: int32 */
             revisionNumber: number;
         };
+        Draft: {
+            decisions?: components["schemas"]["DraftDecision"][] | null;
+            evidenceRevisionDigest: string;
+            /** Format: date-time */
+            generatedAt: string;
+            generatedText?: string | null;
+            id: string;
+            model: string;
+            observation: components["schemas"]["SourceObservation"];
+            promptDigest: string;
+            promptTemplate: string;
+            /** Format: date-time */
+            requestedAt: string;
+            requestedBy: string;
+            status: components["schemas"]["DraftStatus"];
+            text: string;
+            /** Format: int32 */
+            version: number;
+        };
+        DraftDecision: {
+            action: components["schemas"]["DecisionKind"];
+            actorMemberId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            text: string;
+            /** Format: int32 */
+            version: number;
+        };
+        DraftPage: {
+            access: components["schemas"]["Member"];
+            drafts: components["schemas"]["Draft"][];
+            generationEnabled: boolean;
+            nextBefore: string | null;
+        };
+        DraftResponse: {
+            access: components["schemas"]["Member"];
+            draft: components["schemas"]["Draft"];
+        };
+        /** @enum {string} */
+        DraftStatus: "pending" | "accepted" | "rejected";
         EngagementActor: {
             memberId: string;
             workspaceId: string;
@@ -812,6 +897,9 @@ export interface components {
         };
         /** @enum {string} */
         FollowUpStatus: "open" | "responded" | "resolved" | "superseded";
+        GenerateDraft: components["schemas"]["Binding"] & {
+            observationId: string;
+        };
         Handoff: {
             checks: components["schemas"]["SelectedCheck"][];
             engagement: components["schemas"]["AuditEngagement"];
@@ -872,6 +960,10 @@ export interface components {
             captureDigest?: string | null;
             evidence: unknown;
             evidenceRevisionDigest: string;
+        };
+        RecordDecision: components["schemas"]["Binding"] & components["schemas"]["Decision"] & {
+            /** Format: int32 */
+            version: number;
         };
         RecordDispositionRequest: components["schemas"]["Binding"] & {
             disposition: components["schemas"]["RecordedDisposition"];
@@ -1006,6 +1098,14 @@ export interface components {
         };
         SignIn: {
             code: string;
+        };
+        SourceObservation: {
+            detail: string;
+            id: string;
+            label: string;
+            /** Format: date-time */
+            recordedAt: string;
+            source: string;
         };
         StartLogin: {
             workspaceId: string;
@@ -1883,6 +1983,273 @@ export interface operations {
                 };
             };
             /** @description Bundle could not be prepared */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listCheckDrafts: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Source-linked drafts visible for the check */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftPage"];
+                };
+            };
+            /** @description Invalid cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Check unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Drafts could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    generateCheckDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerateDraft"];
+            };
+        };
+        responses: {
+            /** @description Existing draft for this exact request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftResponse"];
+                };
+            };
+            /** @description Generated draft pending operator review */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftResponse"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, actor or operator role refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Check or observation unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Revision changed, conflicting request ID or generation in progress */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Observation exceeds the prompt limit */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Draft could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Local generation unavailable or invalid */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Draft generation is disabled */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Local generation timed out */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordCheckDraftDecision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordDecision"];
+            };
+        };
+        responses: {
+            /** @description Draft with its recorded operator decisions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftResponse"];
+                };
+            };
+            /** @description Invalid request or edited text */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, actor or operator role refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Check or draft unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Draft changed, is closed or request ID conflicts */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Draft decision could not be stored */
             500: {
                 headers: {
                     [name: string]: unknown;

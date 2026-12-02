@@ -1,0 +1,21 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_OLLAMA_URL: http://127.0.0.1:11434
+      OPEN_COMPLIANCE_OLLAMA_MODEL: "${OPEN_COMPLIANCE_OLLAMA_MODEL:?Set an installed local Ollama model}"
+
+  ollama:
+    image: "${OPEN_COMPLIANCE_OLLAMA_IMAGE:?Set the locally loaded Ollama image}"
+    pull_policy: never
+    network_mode: "service:app"
+    environment:
+      OLLAMA_HOST: "127.0.0.1:11434"
+      OLLAMA_MODELS: /models
+      OLLAMA_NO_CLOUD: "1"
+    volumes:
+      - type: bind
+        source: "${OPEN_COMPLIANCE_OLLAMA_MODELS_DIRECTORY:?Set the existing Ollama models directory}"
+        target: /models
+        read_only: true
+        bind:
+          create_host_path: false

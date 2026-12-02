@@ -45,6 +45,20 @@ Engagement feedback records an auditor’s disposition or request against one se
 
 An operator or the assigned reviewer can download a versioned JSON handoff with `POST /api/audit-engagements/{id}/export`. Supply the signed-in `workspaceId` and `memberId`. The download retains the engagement period, pinned evidence receipts, selected external report metadata, and complete feedback in recording order. It returns the same bytes while those records remain unchanged. Successful downloads are audited. The endpoint returns `422 audit_handoff_too_large` when the uncompressed PostgreSQL receipt text exceeds 12 MiB, the serialized download exceeds 8 MiB, or the engagement has more than 1,000 feedback events. The handoff includes receipt and report digests. The individual portable verification bundle remains the format for offline rule replay.
 
+### Source-linked drafts
+
+Draft generation is off by default. To enable it, configure both `OPEN_COMPLIANCE_OLLAMA_URL` and `OPEN_COMPLIANCE_OLLAMA_MODEL` on the API process. Use an operator-controlled Ollama server reachable on a literal HTTP loopback address with an explicit port, such as `http://127.0.0.1:11434`. The model must already be installed on that server. Set `OLLAMA_NO_CLOUD=1` on the Ollama server and restart it before enabling drafts. Loopback is relative to the API process, including when it runs in a container. [Ollama local configuration](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)
+
+For Docker Compose, add `compose.ollama.yaml` explicitly. Set `OPEN_COMPLIANCE_OLLAMA_IMAGE` to a trusted, pinned Ollama image already loaded into Docker. Set `OPEN_COMPLIANCE_OLLAMA_MODELS_DIRECTORY` to the absolute path of the existing model store, including its `blobs` and `manifests` directories. Set `OPEN_COMPLIANCE_OLLAMA_MODEL` to the installed local name and tag.
+
+```sh
+docker compose -f compose.yaml -f compose.ollama.yaml up --build -d
+```
+
+The override starts Ollama in the app container’s network namespace on loopback. It mounts the model store read-only and publishes no Ollama port. Use the normal Compose files without this override for a provider-free preview. [Ollama Docker setup](https://docs.ollama.com/docker)
+
+An operator selects one observation and submits its current check revision. The API sends the observation's label and detail to `POST /api/generate` with the configured local model. It records the exact source, evidence revision, returned model name, prompt-template ID and prompt digest with the draft. Editing, acceptance, and rejection record the operator, timestamp, and text version. Only accepted suggestions are visible to a reviewer with access to that check. Drafts do not change check results or create reviewer follow-ups. If generation is disabled or unavailable, the manual review flow remains usable. [Ollama generate API](https://docs.ollama.com/api/generate)
+
 ## Framework packs
 
 Keep first-party checks and the versioned external references separate. Support SOC 2 time windows and evidence samples, ISO 27001 scope and Statement of Applicability, NIST CSF control mappings, and CIS IG1 prioritization before targeting sector workflows. Use OSCAL to exchange scoped catalogs and later assessment results. Ship third-party framework text only with the applicable permission. [AICPA criteria](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022) · [ISO 27001](https://www.iso.org/standard/27001) · [NIST CSF](https://www.nist.gov/cyberframework) · [OSCAL](https://pages.nist.gov/OSCAL/learn/concepts/layer/) · [CIS implementation groups](https://www.cisecurity.org/controls/implementation-groups) · [CIS reuse terms](https://www.cisecurity.org/terms-of-use-for-non-member-cis-products)
