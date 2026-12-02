@@ -9,7 +9,10 @@ use axum::{
     routing::get,
 };
 use serde::Serialize;
-use sqlx::{PgPool, postgres::PgPoolOptions};
+use sqlx::{
+    PgPool,
+    postgres::{PgConnectOptions, PgPoolOptions},
+};
 use tokio::net::TcpListener;
 use tower_http::{services::ServeDir, set_header::SetResponseHeaderLayer};
 use utoipa::{OpenApi, ToSchema};
@@ -61,10 +64,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
 
     tracing_subscriber::fmt().init();
+    let options = env::var("DATABASE_URL")?
+        .parse::<PgConnectOptions>()?
+        .options([("timezone", "UTC")]);
     let pool = PgPoolOptions::new()
         .max_connections(5)
         .acquire_timeout(Duration::from_secs(3))
-        .connect(&env::var("DATABASE_URL")?)
+        .connect_with(options)
         .await?;
     sqlx::migrate!().run(&pool).await?;
 
