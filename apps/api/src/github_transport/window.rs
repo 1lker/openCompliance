@@ -4,9 +4,11 @@ use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use url::Url;
 
+use crate::github_source::has_required_facts;
+
 use super::{
     AppCredentials, GitHubTransport, MAX_PAGES, PAGE_SIZE, Repository, SourceError, WindowCaptures,
-    decode, next_page,
+    WindowSource, decode, next_page,
 };
 
 const MAX_WINDOW_CAPTURES: usize = 50;
@@ -24,6 +26,12 @@ impl RepositoryMetadata {
                 && name.eq_ignore_ascii_case(repository.name)
         })
     }
+}
+
+#[derive(Deserialize)]
+struct InstallationRepositories {
+    total_count: usize,
+    repositories: Vec<RepositoryMetadata>,
 }
 
 #[derive(Deserialize, PartialEq, Eq)]
@@ -56,31 +64,68 @@ struct Listing {
 }
 
 impl GitHubTransport {
-    pub(crate) async fn capture_window(
+    pub(crate) async fn prepare_window(
         &self,
         credentials: &AppCredentials,
+        repository: &Repository<'_>,
+    ) -> Result<WindowSource, SourceError> {
+        if !repository.valid() {
+            return Err(SourceError::Configuration);
+        }
+        let token = self
+            .installation_token(credentials, repository.name, true)
+            .await?;
+        self.prepare_source(token, repository).await
+    }
+
+    async fn prepare_source(
+        &self,
+        token: String,
+        repository: &Repository<'_>,
+    ) -> Result<WindowSource, SourceError> {
+        let repository_id = self.repository_id(&token, repository).await?;
+        Ok(WindowSource {
+            repository_id,
+            repository_name: format!("{}/{}", repository.owner, repository.name),
+            token,
+        })
+    }
+
+    pub(crate) async fn capture_window(
+        &self,
+        source: WindowSource,
         repository: Repository<'_>,
         from: DateTime<Utc>,
         until: DateTime<Utc>,
     ) -> Result<WindowCaptures, SourceError> {
-        if !repository.valid() || from >= until || until > Utc::now() {
+        if !repository.valid()
+            || !source
+                .repository_name
+                .eq_ignore_ascii_case(&format!("{}/{}", repository.owner, repository.name))
+            || from >= until
+            || until > Utc::now()
+        {
             return Err(SourceError::Configuration);
         }
-
-        let token = self
-            .installation_token(credentials, repository.name, true)
-            .await?;
-        self.read_window(&token, &repository, from, until).await
+        Ok(self
+            .read_window(
+                &source.token,
+                &repository,
+                source.repository_id,
+                from,
+                until,
+            )
+            .await)
     }
 
     async fn read_window(
         &self,
         token: &str,
         repository: &Repository<'_>,
+        repository_id: NonZeroU64,
         from: DateTime<Utc>,
         until: DateTime<Utc>,
-    ) -> Result<WindowCaptures, SourceError> {
-        let repository_id = self.repository_id(token, repository).await?;
+    ) -> WindowCaptures {
         let listing = self
             .list_window(token, repository, repository_id, from)
             .await;
@@ -102,12 +147,17 @@ impl GitHubTransport {
             .collect::<Vec<_>>();
         if candidates.len() > MAX_WINDOW_CAPTURES {
             window.failure.get_or_insert(SourceError::WindowLimit);
-            return Ok(window);
+            return window;
         }
 
         for (pull, merged_at) in candidates {
             let capture = match self
-                .read_snapshot(token, repository, pull.number, Some(pull.id))
+                .read_snapshot(
+                    token,
+                    repository,
+                    pull.number,
+                    Some((pull.id, repository_id)),
+                )
                 .await
             {
                 Ok(capture) if capture.snapshot.merged_at == Some(merged_at) => capture,
@@ -125,8 +175,9 @@ impl GitHubTransport {
                 .or(capture.dismissal_failure)
                 .or_else(|| {
                     (!capture.snapshot.reviews_complete
-                        || !capture.snapshot.dismissal_history_complete)
-                        .then_some(SourceError::InvalidResponse)
+                        || !capture.snapshot.dismissal_history_complete
+                        || !has_required_facts(&capture.snapshot))
+                    .then_some(SourceError::InvalidResponse)
                 });
             window.captures.push((pull.number, capture));
             if let Some(error) = failure {
@@ -151,7 +202,7 @@ impl GitHubTransport {
             }
         }
 
-        Ok(window)
+        window
     }
 
     async fn repository_id(
@@ -159,11 +210,16 @@ impl GitHubTransport {
         token: &str,
         repository: &Repository<'_>,
     ) -> Result<NonZeroU64, SourceError> {
-        let endpoint = self.url(&["repos", repository.owner, repository.name]);
-        let metadata: RepositoryMetadata =
-            decode(Self::send(self.client.get(endpoint).bearer_auth(token), true).await?).await?;
-        if !metadata.matches(repository) {
-            return Err(SourceError::InvalidResponse);
+        let endpoint = self.url(&["installation", "repositories"]);
+        let response =
+            Self::send(self.client.get(endpoint.clone()).bearer_auth(token), true).await?;
+        let next = next_page(response.headers(), &endpoint, 1, &mut None)?;
+        let scope: InstallationRepositories = decode(response).await?;
+        let [metadata] = scope.repositories.as_slice() else {
+            return Err(SourceError::ScopeDenied);
+        };
+        if next || scope.total_count != 1 || !metadata.matches(repository) {
+            return Err(SourceError::ScopeDenied);
         }
         Ok(metadata.id)
     }
@@ -293,6 +349,22 @@ mod tests {
         EmptyRepositoryChanged,
         TooManyCandidates,
         OlderStartPageLimit,
+        MissingHead,
+        InvalidHead,
+        MissingAuthor,
+        MissingReviewId,
+        MissingReviewer,
+        MissingSubmission,
+        MissingCommit,
+        MissingDismissal,
+        MissingDismissalId,
+        MissingDismissalState,
+        MissingDetailRepo,
+        WrongDetailRepo,
+        EmptyInstallation,
+        WrongInstallationRepo,
+        WideInstallation,
+        ContradictoryInstallation,
     }
 
     #[derive(Clone)]
@@ -332,7 +404,21 @@ mod tests {
         } else {
             900
         };
-        Json(json!({"id": id, "full_name": "Example/app"}))
+        let repository = json!({"id": id, "full_name": "Example/app"});
+        let body = match fixture.mode {
+            Mode::EmptyInstallation => json!({"total_count": 0, "repositories": []}),
+            Mode::WrongInstallationRepo => json!({"total_count": 1, "repositories": [
+                {"id": 901, "full_name": "Unrelated/app"}
+            ]}),
+            Mode::WideInstallation => json!({"total_count": 2, "repositories": [
+                repository, {"id": 901, "full_name": "Example/other"}
+            ]}),
+            Mode::ContradictoryInstallation => {
+                json!({"total_count": 2, "repositories": [repository]})
+            }
+            _ => json!({"total_count": 1, "repositories": [repository]}),
+        };
+        Json(body)
     }
 
     async fn listing(State(fixture): State<Fixture>, Query(query): Query<PageQuery>) -> Response {
@@ -415,7 +501,7 @@ mod tests {
             5 => WITHIN,
             _ => panic!("collector captured a pull request outside the window"),
         };
-        Json(json!({
+        let mut body = json!({
             "id": if fixture.mode == Mode::DetailChanged { 999 } else { 100 + number },
             "number": number,
             "base": {"repo": {"id": 900, "full_name": "Example/app"}},
@@ -423,33 +509,66 @@ mod tests {
             "head": {"sha": HEAD},
             "merged": true,
             "merged_at": merged_at,
-        }))
+        });
+        match fixture.mode {
+            Mode::MissingHead => body["head"] = Value::Null,
+            Mode::InvalidHead => body["head"]["sha"] = json!("nonsense"),
+            Mode::MissingAuthor => body["user"] = Value::Null,
+            Mode::MissingDetailRepo => body["base"]["repo"]["id"] = Value::Null,
+            Mode::WrongDetailRepo => body["base"]["repo"]["id"] = json!(901),
+            _ => {}
+        }
+        Json(body)
     }
 
-    async fn reviews(Path(number): Path<u64>) -> Json<Vec<Value>> {
+    async fn reviews(State(fixture): State<Fixture>, Path(number): Path<u64>) -> Json<Vec<Value>> {
         let submitted_at = if number == 5 {
             WITHIN
         } else {
             "2026-01-01T23:00:00Z"
         };
-        Json(vec![json!({
+        let mut review = json!({
             "id": 1,
             "user": {"id": 2},
             "state": "APPROVED",
             "commit_id": HEAD,
             "submitted_at": submitted_at,
-        })])
+        });
+        match fixture.mode {
+            Mode::MissingReviewId => review["id"] = Value::Null,
+            Mode::MissingReviewer => review["user"] = Value::Null,
+            Mode::MissingSubmission => review["submitted_at"] = Value::Null,
+            Mode::MissingCommit => review["commit_id"] = Value::Null,
+            Mode::MissingDismissal | Mode::MissingDismissalId | Mode::MissingDismissalState => {
+                review["state"] = json!("DISMISSED");
+            }
+            _ => {}
+        }
+        Json(vec![review])
     }
 
     async fn events(State(fixture): State<Fixture>) -> Result<Json<Vec<Value>>, StatusCode> {
-        if fixture.mode == Mode::MissingDismissals {
-            Err(StatusCode::SERVICE_UNAVAILABLE)
-        } else {
-            Ok(Json(vec![]))
+        match fixture.mode {
+            Mode::MissingDismissals => Err(StatusCode::SERVICE_UNAVAILABLE),
+            Mode::MissingDismissalId | Mode::MissingDismissalState => {
+                let mut event = json!({
+                    "id": 2,
+                    "event": "review_dismissed",
+                    "created_at": "2026-01-03T01:00:00Z",
+                    "dismissed_review": {"review_id": 1, "state": "approved"},
+                });
+                if fixture.mode == Mode::MissingDismissalId {
+                    event["id"] = Value::Null;
+                } else {
+                    event["dismissed_review"]["state"] = Value::Null;
+                }
+                Ok(Json(vec![event]))
+            }
+            _ => Ok(Json(vec![])),
         }
     }
 
-    async fn capture(mode: Mode) -> (WindowCaptures, Fixture) {
+    async fn start_fixture(mode: Mode) -> (GitHubTransport, Fixture, tokio::task::JoinHandle<()>) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let fixture = Fixture {
             api: Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap(),
@@ -460,21 +579,37 @@ mod tests {
             detail_reads: Arc::new(AtomicUsize::new(0)),
         };
         let app = Router::new()
-            .route("/repos/example/app", get(metadata))
+            .route("/installation/repositories", get(metadata))
             .route("/repos/example/app/pulls", get(listing))
             .route("/repos/example/app/pulls/{number}", get(detail))
             .route("/repos/example/app/pulls/{number}/reviews", get(reviews))
             .route("/repos/example/app/issues/{number}/events", get(events))
             .with_state(fixture.clone());
-        let server = tokio::spawn(axum::serve(listener, app).into_future());
+        let server = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
         let transport = GitHubTransport::with_api(fixture.api.clone()).unwrap();
+        (transport, fixture, server)
+    }
+
+    async fn capture(mode: Mode) -> (WindowCaptures, Fixture) {
+        let (transport, fixture, server) = start_fixture(mode).await;
+        let repository = Repository {
+            owner: "example",
+            name: "app",
+        };
+        let source = transport
+            .prepare_source("synthetic-token".to_owned(), &repository)
+            .await
+            .unwrap();
+        assert_eq!(source.repository_id.get(), 900);
+        assert_eq!(fixture.repository_reads.load(Ordering::Relaxed), 1);
+        assert_eq!(fixture.listing_pages.load(Ordering::Relaxed), 0);
+        assert_eq!(fixture.detail_reads.load(Ordering::Relaxed), 0);
         let result = transport
-            .read_window(
-                "synthetic-token",
-                &Repository {
-                    owner: "example",
-                    name: "app",
-                },
+            .capture_window(
+                source,
+                repository,
                 FROM.parse().unwrap(),
                 UNTIL.parse().unwrap(),
             )
@@ -482,6 +617,50 @@ mod tests {
             .unwrap();
         server.abort();
         (result, fixture)
+    }
+
+    #[tokio::test]
+    async fn preparation_requires_exactly_the_configured_installation_repository() {
+        for mode in [
+            Mode::EmptyInstallation,
+            Mode::WrongInstallationRepo,
+            Mode::WideInstallation,
+            Mode::ContradictoryInstallation,
+        ] {
+            let (transport, fixture, server) = start_fixture(mode).await;
+            let repository = Repository {
+                owner: "example",
+                name: "app",
+            };
+            let prepared = transport
+                .prepare_source("synthetic-token".to_owned(), &repository)
+                .await;
+            assert!(matches!(prepared, Err(SourceError::ScopeDenied)));
+            assert_eq!(fixture.repository_reads.load(Ordering::Relaxed), 1);
+            assert_eq!(fixture.listing_pages.load(Ordering::Relaxed), 0);
+            server.abort();
+        }
+
+        let (transport, fixture, server) = start_fixture(Mode::Stable).await;
+        let repository = Repository {
+            owner: "example",
+            name: "app",
+        };
+        let source = transport
+            .prepare_source("synthetic-token".to_owned(), &repository)
+            .await
+            .unwrap();
+        let other = Repository {
+            owner: "unrelated",
+            name: "app",
+        };
+        let result = transport
+            .capture_window(source, other, FROM.parse().unwrap(), UNTIL.parse().unwrap())
+            .await;
+        assert!(matches!(result, Err(SourceError::Configuration)));
+        assert_eq!(fixture.listing_pages.load(Ordering::Relaxed), 0);
+        assert_eq!(fixture.detail_reads.load(Ordering::Relaxed), 0);
+        server.abort();
     }
 
     #[tokio::test]
@@ -497,6 +676,12 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![(5, Outcome::InsufficientEvidence), (2, Outcome::Passed)],
         );
+        assert!(
+            window
+                .captures
+                .iter()
+                .all(|(_, capture)| capture.repository_id == Some(window.repository_id))
+        );
         assert_eq!(fixture.detail_reads.load(Ordering::Relaxed), 2);
         assert_eq!(fixture.listing_passes.load(Ordering::Relaxed), 2);
         assert_eq!(fixture.repository_reads.load(Ordering::Relaxed), 2);
@@ -510,6 +695,8 @@ mod tests {
             (Mode::WrongOrder, 0, 1),
             (Mode::MissingMergeField, 0, 1),
             (Mode::DetailChanged, 0, 1),
+            (Mode::MissingDetailRepo, 0, 1),
+            (Mode::WrongDetailRepo, 0, 1),
             (Mode::MergeChanged, 0, 1),
         ] {
             let (window, fixture) = capture(mode).await;
@@ -519,6 +706,27 @@ mod tests {
                 fixture.listing_passes.load(Ordering::Relaxed),
                 confirmations
             );
+        }
+    }
+
+    #[tokio::test]
+    async fn missing_or_invalid_facts_block_a_checkpoint_even_with_complete_pages() {
+        for mode in [
+            Mode::MissingHead,
+            Mode::InvalidHead,
+            Mode::MissingAuthor,
+            Mode::MissingReviewId,
+            Mode::MissingReviewer,
+            Mode::MissingSubmission,
+            Mode::MissingCommit,
+            Mode::MissingDismissal,
+            Mode::MissingDismissalId,
+            Mode::MissingDismissalState,
+        ] {
+            let (window, fixture) = capture(mode).await;
+            assert_eq!(window.failure, Some(SourceError::InvalidResponse));
+            assert_eq!(window.captures.len(), 1);
+            assert_eq!(fixture.listing_passes.load(Ordering::Relaxed), 1);
         }
     }
 

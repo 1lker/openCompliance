@@ -17,7 +17,7 @@ use crate::{
     github_approval::Outcome,
     github_store,
     github_transport::{AppCredentials, GitHubTransport, Repository, SourceError},
-    github_window_store::{self, WindowStoreError},
+    github_window_store::{self, WindowOutcome, WindowStoreError},
     oidc_routes::setting,
 };
 
@@ -151,6 +151,8 @@ pub(crate) struct WindowResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     reason: Option<&'static str>,
 }
+
+type WindowReply = (StatusCode, Json<WindowResult>);
 
 fn denied() -> ApiFailure {
     api_error(StatusCode::FORBIDDEN, "permission_denied")
@@ -326,7 +328,7 @@ pub(crate) async fn capture_window(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<WindowRequest>, JsonRejection>,
-) -> Result<(StatusCode, Json<WindowResult>), ApiFailure> {
+) -> Result<WindowReply, ApiFailure> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let Json(payload) =
@@ -343,10 +345,39 @@ pub(crate) async fn capture_window(
     }
     let member = operator(&state, &headers).await?;
     let connection = connection_for(&state, &member, &payload.workspace_id)?;
+    let repository = connection.repository();
+    let installation_id = connection.credentials.installation_id();
+    let prepared = tokio::time::timeout(
+        Duration::from_secs(30),
+        connection
+            .transport
+            .prepare_window(&connection.credentials, &repository),
+    )
+    .await
+    .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
+    .map_err(source_error)?;
+
+    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    require_same_operator(&mut tx, &state.access, &headers, &member).await?;
+    match github_window_store::preflight(
+        &mut tx,
+        &member.workspace_id,
+        installation_id,
+        prepared.repository_id,
+        payload.from,
+        payload.until,
+    )
+    .await
+    {
+        Ok(Some(replay)) => return finish_window(tx, &member, replay).await,
+        Ok(None) => tx.commit().await.map_err(access::unavailable)?,
+        Err(error) => return window_error(error),
+    }
+
     let result = tokio::time::timeout(
         Duration::from_secs(90),
         connection.transport.capture_window(
-            &connection.credentials,
+            prepared,
             connection.repository(),
             payload.from,
             payload.until,
@@ -360,33 +391,42 @@ pub(crate) async fn capture_window(
     let outcome = github_window_store::record(
         &mut tx,
         &member.workspace_id,
-        connection.credentials.installation_id(),
-        &connection.repository(),
+        installation_id,
+        &repository,
         payload.from,
         payload.until,
         result,
     )
     .await;
-    let outcome = match outcome {
-        Ok(outcome) => outcome,
-        Err(WindowStoreError::NonContiguous(checkpoint)) => {
-            return Ok((
-                StatusCode::CONFLICT,
-                Json(WindowResult {
-                    status: WindowStatus::Incomplete,
-                    checkpoint: Some(checkpoint),
-                    captured: 0,
-                    reason: Some("non_contiguous_window"),
-                }),
-            ));
-        }
-        Err(_) => {
-            return Err(api_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "collection_unavailable",
-            ));
-        }
-    };
+    match outcome {
+        Ok(outcome) => finish_window(tx, &member, outcome).await,
+        Err(error) => window_error(error),
+    }
+}
+
+fn window_error(error: WindowStoreError) -> Result<WindowReply, ApiFailure> {
+    match error {
+        WindowStoreError::NonContiguous(checkpoint) => Ok((
+            StatusCode::CONFLICT,
+            Json(WindowResult {
+                status: WindowStatus::Incomplete,
+                checkpoint: Some(checkpoint),
+                captured: 0,
+                reason: Some("non_contiguous_window"),
+            }),
+        )),
+        _ => Err(api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "collection_unavailable",
+        )),
+    }
+}
+
+async fn finish_window(
+    mut tx: Transaction<'_, Postgres>,
+    member: &Member,
+    outcome: WindowOutcome,
+) -> Result<WindowReply, ApiFailure> {
     access::event(
         &mut tx,
         &member.workspace_id,

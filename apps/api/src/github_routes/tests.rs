@@ -3,7 +3,7 @@ use std::{
     process::Command,
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
 
@@ -69,6 +69,8 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
 
     let block_events = Arc::new(AtomicBool::new(false));
     let fixture_events = Arc::clone(&block_events);
+    let list_reads = Arc::new(AtomicUsize::new(0));
+    let fixture_lists = Arc::clone(&list_reads);
     let server = Router::new()
         .route(
             "/app/installations/2/access_tokens",
@@ -90,12 +92,16 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
             ),
         )
         .route(
-            "/repos/example/app",
-            get(|| async { Json(json!({"id": 987, "full_name": "example/app"})) }),
+            "/installation/repositories",
+            get(|headers: HeaderMap| async move {
+                assert_eq!(headers[header::AUTHORIZATION], "Bearer synthetic-installation-token");
+                Json(json!({"total_count": 1, "repositories": [{"id": 987, "full_name": "example/app"}]}))
+            }),
         )
         .route(
             "/repos/example/app/pulls",
-            get(|| async {
+            get(move || async move {
+                fixture_lists.fetch_add(1, Ordering::Relaxed);
                 Json(json!([{
                     "id": 746,
                     "number": 10,
@@ -298,6 +304,8 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
         window.1,
         json!({"status":"complete", "checkpoint": until, "captured": 1})
     );
+    let verified_lists = list_reads.load(Ordering::Relaxed);
+    block_events.store(true, Ordering::Relaxed);
     assert_eq!(
         window,
         post_fixture(
@@ -319,6 +327,8 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
     .await;
     assert_eq!(gap.0, StatusCode::CONFLICT);
     assert_eq!(gap.1["checkpoint"], until);
+    assert_eq!(list_reads.load(Ordering::Relaxed), verified_lists);
+    block_events.store(false, Ordering::Relaxed);
     let empty = post_fixture(
         &router,
         cookie,
@@ -353,5 +363,14 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
     assert_eq!(winner.0, StatusCode::OK);
     assert_eq!(competing.0, StatusCode::CONFLICT);
     assert_eq!(winner.1["checkpoint"], competing.1["checkpoint"]);
+    let window_events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND member_id = 'operator'
+           AND kind = 'github_window_collected'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(window_events, 5);
     listener_task.abort();
 }

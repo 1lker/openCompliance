@@ -48,6 +48,8 @@ impl From<sqlx::Error> for StoreError {
 #[serde(rename_all = "camelCase")]
 struct Record {
     format_version: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    repository_id: Option<NonZeroU64>,
     repository: String,
     pull_request: NonZeroU64,
     evaluation: Evaluation,
@@ -78,6 +80,7 @@ pub(crate) async fn store_capture(
     }
 
     let Capture {
+        repository_id,
         mut snapshot,
         review_failure,
         dismissal_failure,
@@ -89,6 +92,7 @@ pub(crate) async fn store_capture(
 
     let record = Record {
         format_version: 1,
+        repository_id,
         repository: format!("{}/{}", repository.owner, repository.name).to_ascii_lowercase(),
         pull_request: number,
         evaluation: github_approval::evaluate(&snapshot),
@@ -99,7 +103,17 @@ pub(crate) async fn store_capture(
     let mut document = serde_json::to_value(&record).map_err(|_| StoreError::Serialization)?;
     document.sort_all_objects();
     let encoded = serde_json::to_string(&document).map_err(|_| StoreError::Serialization)?;
-    let digest = Sha256::digest(encoded.as_bytes());
+    // An archived record keeps the display slug from its first collection.
+    // The immutable ID replaces that slug in the identity of new revisions.
+    let digest = if repository_id.is_some() {
+        document
+            .as_object_mut()
+            .ok_or(StoreError::Serialization)?
+            .remove("repository");
+        Sha256::digest(serde_json::to_vec(&document).map_err(|_| StoreError::Serialization)?)
+    } else {
+        Sha256::digest(encoded.as_bytes())
+    };
     let check_id = format!("github-approval-{digest:x}");
     let outcome = record.evaluation.outcome;
     let status = match outcome {
@@ -147,11 +161,13 @@ pub(crate) async fn store_capture(
     } else {
         let same = sqlx::query_scalar::<_, bool>(
             "SELECT EXISTS (SELECT 1 FROM github_change_captures
-                            WHERE workspace_id = $1 AND check_id = $2 AND record = $3::text::jsonb)",
+                            WHERE workspace_id = $1 AND check_id = $2
+                              AND (CASE WHEN $4 THEN record - 'repository' ELSE record END) = $3)",
         )
         .bind(workspace)
         .bind(&check_id)
-        .bind(&encoded)
+        .bind(Json(document))
+        .bind(repository_id.is_some())
         .fetch_one(&mut *write)
         .await?;
         if !same {
@@ -330,6 +346,7 @@ mod tests {
             dismissals.push(dismissal());
         }
         Capture {
+            repository_id: None,
             snapshot: ApprovalSnapshot {
                 author_id: Some(id(1)),
                 merged_at: Some(timestamp(20)),
@@ -427,6 +444,7 @@ mod tests {
         assert_eq!(record.0["snapshot"]["reviewsComplete"], true);
         assert_eq!(record.0["pullRequest"], 77);
         assert_eq!(record.0["repository"], "sample/synthetic");
+        assert!(record.0.get("repositoryId").is_none());
         assert_eq!(record.0["snapshot"]["headSha"], HEAD);
         assert_eq!(record.0["snapshot"]["reviews"][0]["commitSha"], HEAD);
         for label in ["Pull request merged", "Pull request review"] {
@@ -573,5 +591,65 @@ mod tests {
         let (first, retry) = tokio::join!(create(), create());
         assert_eq!(first, retry);
         assert_eq!(check_count(&mut connection, "default").await, 1);
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+    async fn postgres_capture_identity_survives_repository_rename() {
+        let pool = PgPool::connect(
+            &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+        )
+        .await
+        .unwrap();
+        sqlx::migrate!().run(&pool).await.unwrap();
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::query("INSERT INTO workspaces (id) VALUES ('capture-identity')")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let repo = Repository {
+            owner: "sample",
+            name: "first-slug",
+        };
+        let renamed = Repository {
+            owner: "new-owner",
+            name: "renamed",
+        };
+        let with_id = |repository_id| {
+            let mut fixture = capture(false);
+            fixture.repository_id = Some(id(repository_id));
+            fixture
+        };
+        let first = store_capture(&mut tx, "capture-identity", &repo, id(77), with_id(42))
+            .await
+            .unwrap();
+        let retry = store_capture(&mut tx, "capture-identity", &renamed, id(77), with_id(42))
+            .await
+            .unwrap();
+        assert_eq!(first.check_id, retry.check_id);
+        let replacement = store_capture(&mut tx, "capture-identity", &repo, id(77), with_id(43))
+            .await
+            .unwrap();
+        assert_ne!(first.check_id, replacement.check_id);
+        assert_eq!(check_count(&mut tx, "capture-identity").await, 2);
+
+        let archived: (String, Json<serde_json::Value>) = sqlx::query_as(
+            "SELECT checks.repository, capture.record FROM checks
+             JOIN github_change_captures capture ON capture.workspace_id = checks.workspace_id AND capture.check_id = checks.id
+             WHERE checks.workspace_id = 'capture-identity' AND checks.id = $1",
+        )
+        .bind(&first.check_id)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(archived.0, "sample/first-slug");
+        let mut record = archived.1.0;
+        assert_eq!(record["repository"], "sample/first-slug");
+        assert_eq!(record["repositoryId"], 42);
+        record.as_object_mut().unwrap().remove("repository");
+        record.sort_all_objects();
+        let digest = Sha256::digest(record.to_string().as_bytes());
+        assert_eq!(first.check_id, format!("github-approval-{digest:x}"));
+        tx.rollback().await.unwrap();
     }
 }

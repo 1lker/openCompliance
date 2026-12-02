@@ -113,9 +113,16 @@ impl AppCredentials {
 }
 
 pub(crate) struct Capture {
+    pub(crate) repository_id: Option<NonZeroU64>,
     pub(crate) snapshot: ApprovalSnapshot,
     pub(crate) review_failure: Option<SourceError>,
     pub(crate) dismissal_failure: Option<SourceError>,
+}
+
+pub(crate) struct WindowSource {
+    pub(crate) repository_id: NonZeroU64,
+    repository_name: String,
+    token: String,
 }
 
 pub(crate) struct WindowCaptures {
@@ -206,7 +213,7 @@ impl GitHubTransport {
         token: &str,
         repository: &Repository<'_>,
         number: NonZeroU64,
-        expected_id: Option<NonZeroU64>,
+        expected_identity: Option<(NonZeroU64, NonZeroU64)>,
     ) -> Result<Capture, SourceError> {
         #[derive(Deserialize)]
         struct PullDetail {
@@ -241,7 +248,9 @@ impl GitHubTransport {
             .await?,
         )
         .await?;
-        if (expected_id.is_some() && detail.id != expected_id)
+        let repository_id = detail.pull.repository_id();
+        if expected_identity
+            .is_some_and(|(pull, repo)| detail.id != Some(pull) || repository_id != Some(repo))
             || !detail
                 .pull
                 .matches_scope(number, repository.owner, repository.name)
@@ -253,6 +262,7 @@ impl GitHubTransport {
             self.pages::<IssueEvent>(token, &events),
         );
         Ok(Capture {
+            repository_id,
             snapshot: github_source::normalize(detail.pull, reviews, events),
             review_failure,
             dismissal_failure,
@@ -626,6 +636,7 @@ mod tests {
                 .unwrap();
             server.abort();
             assert_eq!(requests.load(Ordering::Relaxed), if retry { 2 } else { 1 });
+            assert_eq!(response.repository_id, None);
             assert_eq!(response.dismissal_failure, None);
             assert_eq!(response.review_failure, expected);
             assert_eq!(
