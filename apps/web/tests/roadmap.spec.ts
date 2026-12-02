@@ -145,6 +145,37 @@ test("refreshes GitHub coverage without counting a merge as roadmap completion",
   expect(documentNavigations).toBe(1);
 });
 
+test("shows related drafts on one roadmap item without counting the item twice", async ({ page }) => {
+  const now = new Date("2026-11-28T12:00:00Z");
+  const relatedURL = `https://github.com/${repository}/pull/44`;
+  await page.clock.install({ time: now });
+  await page.route(planPath, (route) => route.fulfill({ json: {
+    ...plan,
+    milestones: plan.milestones.map((milestone) => ({
+      ...milestone,
+      items: milestone.items.map((item) => item.id === "verification"
+        ? { ...item, relatedPullRequests: [42, 44, 44] }
+        : item),
+    })),
+  } }));
+  await page.route(progressPath, (route) => route.fulfill({ json: {
+    syncedAt: now.toISOString(),
+    pullRequests: {
+      42: { state: "OPEN", draft: true, url: pullRequestURL, checks: "passing" },
+      43: { state: "OPEN", draft: false, url: secondPullRequestURL, checks: "none" },
+      44: { state: "OPEN", draft: true, url: relatedURL, checks: "pending" },
+    },
+  } }));
+  await page.goto(roadmapURL);
+  const linked = page.getByRole("listitem").filter({ hasText: linkedTitle });
+  await expect(linked.getByRole("link", { name: "PR #42", exact: true })).toHaveAttribute("href", pullRequestURL);
+  await expect(linked.getByRole("link", { name: "PR #44", exact: true })).toHaveAttribute("href", relatedURL);
+  await expect(linked.getByRole("link")).toHaveCount(2);
+  await expect(page.getByText("GitHub status is current.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Roadmap completion", exact: true }))
+    .toHaveAttribute("aria-valuetext", "1 of 3 complete");
+});
+
 test("retains the last usable snapshot and focused link when the feed becomes empty", async ({ page }) => {
   const refreshInterval = 45_000;
   const now = new Date("2026-11-28T12:00:00Z");

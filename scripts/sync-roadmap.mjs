@@ -22,9 +22,13 @@ async function sync() {
   const repository = /^([a-z\d-]+)\/([a-z\d_.-]+)$/i.exec(plan.repository);
   if (!repository) throw new Error("Roadmap repository must be in owner/name form.");
 
-  const numbers = [...new Set(plan.milestones.flatMap(({ items }) =>
-    items.map(({ pullRequest }) => pullRequest).filter((number) => number !== undefined),
-  ))];
+  const numbers = [...new Set(plan.milestones.flatMap(({ items }) => items.flatMap((item) => {
+    const { pullRequest, relatedPullRequests = [] } = item;
+    if (!Array.isArray(relatedPullRequests)) {
+      throw new Error("Roadmap relatedPullRequests must be an array.");
+    }
+    return pullRequest === undefined ? relatedPullRequests : [pullRequest, ...relatedPullRequests];
+  })))];
   if (numbers.some((number) => !Number.isInteger(number) || number < 1 || number > 2_147_483_647)) {
     throw new Error("Roadmap pull request numbers must be positive GraphQL integers.");
   }
