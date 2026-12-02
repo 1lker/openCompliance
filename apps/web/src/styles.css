@@ -1,10 +1,22 @@
+.workspace-app {
+  display: contents;
+}
+
 .evidence-page, .evidence-topbar {
   width: min(100%, 80rem);
   margin-inline: auto;
 }
 
 .evidence-page {
-  padding: var(--spacing-6) var(--spacing-4) var(--spacing-10);
+  padding: var(--spacing-5) var(--spacing-4) var(--spacing-10);
+}
+
+.evidence-page-editorial {
+  width: min(100%, 72rem);
+}
+
+.evidence-page-wide {
+  width: min(100%, 76rem);
 }
 
 .evidence-sign-in {
@@ -12,19 +24,8 @@
 }
 
 .workspace-overview {
-  width: min(100%, 64rem);
+  width: 100%;
   overflow-wrap: anywhere;
-}
-
-.overview-metrics {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--spacing-4);
-  margin: 0;
-}
-
-.overview-metrics dd {
-  margin: 0;
 }
 
 .accent-swatch {
@@ -36,7 +37,7 @@
 
 .evidence-layout {
   display: grid;
-  gap: var(--spacing-8);
+  gap: var(--spacing-6);
   align-items: start;
 }
 
@@ -45,10 +46,48 @@
   overflow-wrap: anywhere;
 }
 
+.evidence-list-panel,
+.evidence-detail-sheet {
+  box-sizing: border-box;
+  border-radius: var(--radius-container);
+  background-color: var(--oc-card-bg, var(--color-background-card));
+  border: 1px solid var(--color-border);
+  box-shadow: var(--oc-card-shadow, none);
+}
+
+.evidence-check-id {
+  font-size: var(--font-size-sm);
+  line-height: var(--text-supporting-leading);
+}
+
+.evidence-list-panel {
+  overflow: hidden;
+}
+
+.evidence-list-header {
+  padding: var(--spacing-3) var(--spacing-4);
+  border-block-end: 1px solid var(--color-border);
+}
+
+.evidence-detail-sheet {
+  padding: var(--spacing-5);
+}
+
+.evidence-metadata-panel {
+  padding: var(--spacing-3) var(--spacing-4);
+  border-radius: var(--radius-element);
+  background-color: var(--oc-subtle-bg, var(--color-background-body));
+  border: 1px solid var(--color-border);
+}
+
 .check-trigger {
   min-block-size: var(--spacing-11);
   justify-content: start;
   text-align: start;
+}
+
+.check-trigger-repo {
+  font-family: var(--font-family-code);
 }
 
 .check-trigger, .result-label {
@@ -65,6 +104,8 @@
 
 .back-to-checks {
   align-self: start;
+  min-block-size: var(--spacing-11);
+  min-inline-size: var(--spacing-11);
 }
 
 .observation-detail {
@@ -73,7 +114,7 @@
 }
 
 .roadmap-content {
-  width: min(100%, 64rem);
+  width: 100%;
   overflow-wrap: anywhere;
 }
 
@@ -85,13 +126,13 @@
   .evidence-topbar .astryx-top-nav-item {
     padding-inline: var(--spacing-1-5);
   }
+
+  .evidence-detail-sheet {
+    padding: var(--spacing-4);
+  }
 }
 
 @media (min-width: 48rem) {
-  .overview-metrics {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
   .evidence-page {
     padding-inline: var(--spacing-6);
   }

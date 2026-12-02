@@ -95,6 +95,8 @@ test("shows real check totals and links directly to recent evidence", async ({ p
 
   const recentChecks = page.getByRole("region", { name: "Recent checks", exact: true });
   await expect(recentChecks.getByRole("listitem")).toHaveCount(5);
+  await expect(recentChecks.locator("time").first()).toHaveAttribute("datetime", checkedAt);
+  await expect(recentChecks.locator("time").first()).toHaveText(/14:20 UTC$/);
   const recent = recentChecks.getByRole("link", { name: incompleteLabel, exact: true });
   await expect(recent).toHaveAttribute("href", `${evidencePath}&check=${incompleteCheck.id}`);
   await expectAccessible(page);
@@ -290,7 +292,8 @@ test("shows loading until the request completes, then shows the empty workspace"
   });
   try {
     await page.goto(evidencePath, { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("progressbar", { name: "Loading evidence", exact: true })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Loading workspace" })).toHaveCount(1);
+    await expect(page.getByRole("heading", { name: "No checks yet", exact: true })).toHaveCount(0);
   } finally {
     releaseResponse();
   }

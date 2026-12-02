@@ -91,15 +91,56 @@ export function useAppearance() {
   };
 }
 
+function AppearanceGlyph() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
 export function AppearanceMenu({
   appearance,
   onChange,
+  alignment = "end",
+  placement,
+  className,
+  showIcon = false,
+  isIconOnly = false,
 }: {
   appearance: Appearance;
   onChange: (appearance: Appearance) => void;
+  alignment?: "start" | "center" | "end";
+  placement?: "above" | "below" | "start" | "end";
+  className?: string;
+  showIcon?: boolean;
+  isIconOnly?: boolean;
 }) {
   return (
-    <DropdownMenu button={{ label: "Appearance", variant: "ghost", size: "sm" }} alignment="end">
+    <DropdownMenu
+      button={{
+        label: "Appearance",
+        variant: "ghost",
+        size: "sm",
+        className,
+        isIconOnly,
+        icon: showIcon || isIconOnly ? <AppearanceGlyph /> : undefined,
+        tooltip: isIconOnly ? "Appearance" : undefined,
+      }}
+      alignment={alignment}
+      placement={placement}
+    >
       <DropdownMenuGroup title="Theme">
         <DropdownMenuRadioGroup
           label="Theme"

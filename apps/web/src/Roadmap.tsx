@@ -8,10 +8,10 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useState } from "react";
+import { WorkspacePending } from "./WorkspaceFeedback";
 
 const refreshInterval = 45_000;
 const staleAfter = 15 * 60_000;
@@ -336,11 +336,7 @@ export default function Roadmap() {
   }, [attempt]);
 
   if (catalog.phase === "loading") {
-    return (
-      <HStack justify="center" paddingBlock={8}>
-        <Spinner label="Loading roadmap" />
-      </HStack>
-    );
+    return <WorkspacePending view="roadmap" />;
   }
   if (catalog.phase === "error") {
     return (
