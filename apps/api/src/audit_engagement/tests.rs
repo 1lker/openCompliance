@@ -1,0 +1,404 @@
+use std::{num::NonZeroU64, path::Path};
+
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{Request, header},
+};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+use super::*;
+use crate::{
+    access::AccessPolicy,
+    github_transport::{Capture, Repository},
+};
+
+const ORIGIN: &str = "http://127.0.0.1:3000";
+const ENGAGEMENTS: &str = "/api/audit-engagements";
+const FINDINGS: &str = "/api/external-findings";
+
+async fn send(
+    app: &Router,
+    path: &str,
+    cookie: Option<&str>,
+    body: Option<Value>,
+) -> axum::response::Response {
+    let mut request = match body {
+        Some(_) => Request::post(path)
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::CONTENT_TYPE, "application/json"),
+        None => Request::get(path),
+    };
+    if let Some(cookie) = cookie {
+        request = request.header(header::COOKIE, cookie);
+    }
+    let request = request
+        .body(body.map_or_else(Body::empty, |value| Body::from(value.to_string())))
+        .unwrap();
+    app.clone().oneshot(request).await.unwrap()
+}
+
+async fn call(app: &Router, path: &str, cookie: &str, body: Option<Value>) -> (StatusCode, Value) {
+    let response = send(app, path, Some(cookie), body).await;
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 128 * 1024).await.unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+async fn sign_in(
+    app: &Router,
+    pool: &PgPool,
+    workspace: &str,
+    member: &str,
+    role: Role,
+    check: Option<&str>,
+) -> String {
+    let code = access::issue_code(pool, workspace, member, role, check)
+        .await
+        .unwrap();
+    let response = send(app, "/api/session", None, Some(json!({"code":code}))).await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    response.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+async fn capture(pool: &PgPool, workspace: &str, number: u64, merged_at: Option<&str>) -> String {
+    let mut tx = pool.begin().await.unwrap();
+    let captured = github_store::store_capture(
+        &mut tx,
+        None,
+        workspace,
+        &Repository {
+            owner: "fixture",
+            name: "audit",
+        },
+        NonZeroU64::new(number).unwrap(),
+        Capture {
+            repository_id: NonZeroU64::new(800),
+            snapshot: serde_json::from_value(json!({
+                "authorId":1, "mergedAt":merged_at,
+                "headSha":"abcdabcdabcdabcdabcdabcdabcdabcdabcdabcd",
+                "reviewsComplete":true, "dismissalHistoryComplete":true,
+                "reviews":[], "dismissals":[]
+            }))
+            .unwrap(),
+            review_failure: None,
+            dismissal_failure: None,
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    captured.check_id
+}
+
+async fn check_selection(app: &Router, operator: &str, id: &str) -> Value {
+    let (status, response) = call(app, &format!("/api/checks/{id}/review"), operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{response}");
+    json!({
+        "kind":"check", "checkId":id, "evidenceRevisionDigest":response["evidenceRevisionDigest"]
+    })
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn engagement_shares_exact_evidence_and_period_with_effective_revocation() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state.clone(), Path::new("unused"));
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    let reviewer = sign_in(&app, &pool, &workspace, "auditor", Role::Reviewer, None).await;
+    let outsider = sign_in(&app, &pool, &workspace, "outsider", Role::Reviewer, None).await;
+    let tester = sign_in(&app, &pool, &workspace, "tester", Role::Tester, None).await;
+    let foreign = sign_in(
+        &app,
+        &pool,
+        &other_workspace,
+        "operator",
+        Role::Operator,
+        None,
+    )
+    .await;
+    let public_demo = crate::app(
+        AppState {
+            access: AccessPolicy::new(ORIGIN, true, true).unwrap(),
+            ..state
+        },
+        Path::new("unused"),
+    );
+    assert_eq!(
+        send(&public_demo, ENGAGEMENTS, None, None).await.status(),
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        send(&app, ENGAGEMENTS, None, None).await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+    sqlx::query(
+        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, 'manual', 'Earlier evidence', 'Fixture', 'manual/case', '2026-01-09T23:59:59Z', 'passed', 'Fixture')"
+    )
+    .bind(&workspace).execute(&pool).await.unwrap();
+    let legacy = sign_in(
+        &app,
+        &pool,
+        &workspace,
+        "legacy",
+        Role::Reviewer,
+        Some("manual"),
+    )
+    .await;
+    let earlier = check_selection(&app, &operator, "manual").await;
+    let (status, _) = call(&app, "/api/checks/manual/review/disposition", &legacy, Some(json!({
+        "workspaceId":workspace, "memberId":"legacy", "requestId":"retain-early",
+        "evidenceRevisionDigest":earlier["evidenceRevisionDigest"], "disposition":"accepted", "rationale":"Fixture review"
+    }))).await;
+    assert_eq!(status, StatusCode::OK);
+    let legacy_revision = |selection: &Value| {
+        format!(
+            "/api/checks/manual/review/revisions/{}",
+            selection["evidenceRevisionDigest"].as_str().unwrap()
+        )
+    };
+    assert_eq!(
+        call(&app, &legacy_revision(&earlier), &legacy, None)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    sqlx::query(
+        "UPDATE checks SET checked_at = '2026-01-10T00:00:00Z', title = 'Pinned evidence'
+         WHERE workspace_id = $1 AND id = 'manual'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let manual = check_selection(&app, &operator, "manual").await;
+    let github_id = capture(&pool, &workspace, 1, Some("2026-01-09T19:00:00-05:00")).await;
+    let excluded_github = capture(&pool, &workspace, 2, Some("2026-01-20T00:00:00Z")).await;
+    let undated_github = capture(&pool, &workspace, 3, None).await;
+    let github = check_selection(&app, &operator, &github_id).await;
+    let excluded = check_selection(&app, &operator, &excluded_github).await;
+    let undated = check_selection(&app, &operator, &undated_github).await;
+
+    let (status, finding) = call(
+        &app,
+        FINDINGS,
+        &operator,
+        Some(json!({
+            "workspaceId":workspace, "memberId":"operator", "requestId":"finding",
+            "title":"Synthetic external assessment", "scope":"Fixture", "testerMemberId":"tester",
+            "remediationOwnerMemberId":"operator"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let finding_id = finding["id"].as_str().unwrap();
+    let mut reports = Vec::new();
+    for (index, date, outcome) in [
+        (1, "2026-01-10", "finding_confirmed"),
+        (2, "2026-01-19", "still_open"),
+        (3, "2026-01-20", "resolved"),
+    ] {
+        let (status, report) = call(&app, &format!("{FINDINGS}/{finding_id}/reports"), &tester, Some(json!({
+            "workspaceId":workspace, "memberId":"tester", "requestId":format!("report-{index}"),
+            "assessedOn":date, "outcome":outcome, "documentReference":format!("fixture-{index}.pdf"),
+            "documentDigest":format!("sha256:{}", "a".repeat(64)), "summary":"Synthetic report"
+        }))).await;
+        assert_eq!(status, StatusCode::CREATED);
+        reports.push(report);
+    }
+    let report_selection = |index: usize| {
+        json!({
+            "kind":"report", "findingId":finding_id, "reportId":reports[index]["id"]
+        })
+    };
+    let input = json!({
+        "workspaceId":workspace, "memberId":"operator", "requestId":"audit-1", "title":"January sample",
+        "periodFrom":"2026-01-10", "periodUntil":"2026-01-20", "reviewerMemberId":"auditor",
+        "selections":[manual, github, report_selection(0)]
+    });
+    let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    assert_eq!(call(&app, ENGAGEMENTS, &tester, None).await, hidden);
+    assert_eq!(
+        call(&app, ENGAGEMENTS, &reviewer, Some(input.clone())).await,
+        hidden
+    );
+    for bad in [earlier, excluded, undated, report_selection(2)] {
+        let mut invalid = input.clone();
+        invalid["selections"] = json!([manual, bad]);
+        assert_eq!(
+            call(&app, ENGAGEMENTS, &operator, Some(invalid)).await,
+            (
+                StatusCode::CONFLICT,
+                json!({"error":"selection_unavailable"})
+            )
+        );
+    }
+    assert_eq!(
+        call(&app, ENGAGEMENTS, &operator, None).await.1["engagements"],
+        json!([])
+    );
+    let (left, right) = tokio::join!(
+        call(&app, ENGAGEMENTS, &operator, Some(input.clone())),
+        call(&app, ENGAGEMENTS, &operator, Some(input.clone())),
+    );
+    let (new, retried) = if left.0 == StatusCode::CREATED {
+        (left, right)
+    } else {
+        (right, left)
+    };
+    assert_eq!(new.0, StatusCode::CREATED, "{}", new.1);
+    assert_eq!(retried, (StatusCode::OK, new.1.clone()));
+    let id = new.1["id"].as_str().unwrap();
+    let detail = format!("{ENGAGEMENTS}/{id}");
+    let mut reordered = input.clone();
+    reordered["selections"].as_array_mut().unwrap().reverse();
+    assert_eq!(
+        call(&app, ENGAGEMENTS, &operator, Some(reordered)).await.0,
+        StatusCode::OK
+    );
+    let mut changed = input.clone();
+    changed["title"] = json!("Different sample");
+    assert_eq!(
+        call(&app, ENGAGEMENTS, &operator, Some(changed)).await,
+        (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
+    );
+
+    let (status, visible) = call(&app, &detail, &reviewer, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(visible["access"]["memberId"], "auditor");
+    assert_eq!(visible["selections"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        call(&app, &legacy_revision(&manual), &legacy, None).await,
+        hidden
+    );
+    for cookie in [&outsider, &foreign, &legacy] {
+        assert_eq!(call(&app, &detail, cookie, None).await, hidden);
+    }
+    assert_eq!(
+        call(&app, "/api/checks", &reviewer, None).await.1["checks"],
+        json!([])
+    );
+    assert_eq!(
+        call(&app, "/api/checks/manual/review", &reviewer, None).await,
+        hidden
+    );
+    assert_eq!(
+        call(
+            &app,
+            "/api/checks/manual/export",
+            &reviewer,
+            Some(json!({"workspaceId":workspace}))
+        )
+        .await,
+        hidden
+    );
+    assert_eq!(
+        call(&app, &format!("{FINDINGS}/{finding_id}"), &reviewer, None).await,
+        hidden
+    );
+    let selected_path = |selection: &Value| {
+        format!(
+            "{detail}/checks/{}/revisions/{}",
+            selection["checkId"].as_str().unwrap(),
+            selection["evidenceRevisionDigest"].as_str().unwrap()
+        )
+    };
+    let report_path = |index: usize| {
+        format!(
+            "{detail}/findings/{finding_id}/reports/{}",
+            reports[index]["id"].as_str().unwrap()
+        )
+    };
+    assert_eq!(
+        call(&app, &selected_path(&github), &reviewer, None).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        call(&app, &report_path(0), &reviewer, None).await.1["report"],
+        reports[0]
+    );
+    assert_eq!(call(&app, &report_path(1), &reviewer, None).await, hidden);
+    assert_eq!(call(&app, &report_path(2), &reviewer, None).await, hidden);
+    sqlx::query("UPDATE checks SET title = 'Current evidence', checked_at = '2026-01-20T00:00:00Z' WHERE workspace_id = $1 AND id = 'manual'")
+        .bind(&workspace).execute(&pool).await.unwrap();
+    let current = check_selection(&app, &operator, "manual").await;
+    assert_eq!(
+        call(&app, &selected_path(&current), &reviewer, None).await,
+        hidden
+    );
+    assert_eq!(
+        call(&app, &selected_path(&manual), &reviewer, None).await.1["evidence"]["title"],
+        "Pinned evidence"
+    );
+    assert_eq!(
+        call(&app, "/api/checks", &legacy, None).await.1["checks"][0]["title"],
+        "Current evidence"
+    );
+    let revocation = json!({"workspaceId":workspace,"memberId":"operator"});
+    let revoke_url = format!("{detail}/revoke");
+    let first = call(&app, &revoke_url, &operator, Some(revocation.clone())).await;
+    assert_eq!(first.0, StatusCode::OK);
+    assert_eq!(first.1["revokedByMemberId"], "operator");
+    assert_eq!(
+        call(&app, &revoke_url, &operator, Some(revocation)).await,
+        first
+    );
+    for path in [detail.clone(), selected_path(&manual), report_path(0)] {
+        assert_eq!(call(&app, &path, &reviewer, None).await, hidden);
+    }
+    let mut second = input;
+    second["requestId"] = json!("audit-2");
+    let (status, other) = call(&app, ENGAGEMENTS, &operator, Some(second.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{other}");
+    let other_detail = format!("{ENGAGEMENTS}/{}", other["id"].as_str().unwrap());
+    assert_eq!(
+        call(&app, &other_detail, &reviewer, None).await.0,
+        StatusCode::OK
+    );
+    access::revoke(&pool, &workspace, "auditor").await.unwrap();
+    assert_eq!(
+        call(&app, &other_detail, &reviewer, None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    let renewed = sign_in(&app, &pool, &workspace, "auditor", Role::Reviewer, None).await;
+    assert_eq!(
+        call(&app, ENGAGEMENTS, &operator, Some(second)).await,
+        (StatusCode::OK, other)
+    );
+    assert_eq!(call(&app, &other_detail, &renewed, None).await, hidden);
+    assert_eq!(
+        call(&app, ENGAGEMENTS, &renewed, None).await.1["engagements"],
+        json!([])
+    );
+    let report_reads: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND audit_engagement_id = $2
+         AND kind = 'audit_report_read' AND member_id = 'auditor' AND external_finding_id = $3 AND audit_item_id = $4"
+    )
+    .bind(&workspace).bind(id).bind(finding_id).bind(reports[0]["id"].as_str().unwrap())
+    .fetch_one(&pool).await.unwrap();
+    assert_eq!(report_reads, 1);
+}

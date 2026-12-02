@@ -1,9 +1,9 @@
 use std::{fmt, num::NonZeroU64};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use sqlx::{Acquire, Postgres, Transaction, types::Json};
+use sqlx::{Acquire, PgConnection, Postgres, Transaction, types::Json};
 
 use crate::{
     access::DEMO_WORKSPACE,
@@ -71,6 +71,52 @@ impl CaptureLocation {
             _ => Err(StoreError::Database),
         }
     }
+}
+
+pub(crate) struct ReviewCapture {
+    pub(crate) digest: String,
+    pub(crate) merged_on: Option<NaiveDate>,
+}
+
+pub(crate) async fn review_capture(
+    connection: &mut PgConnection,
+    evidence_store: Option<&EvidenceStore>,
+    workspace: &str,
+    check_id: &str,
+    repository: &str,
+) -> Result<Option<ReviewCapture>, StoreError> {
+    let location = sqlx::query_as::<_, CaptureLocation>(
+        "SELECT record, artifact_digest FROM github_change_captures WHERE workspace_id = $1 AND check_id = $2",
+    )
+    .bind(workspace)
+    .bind(check_id)
+    .fetch_optional(connection)
+    .await?;
+    let Some(location) = location else {
+        return if check_id.starts_with("github-approval-") {
+            Err(StoreError::Artifact)
+        } else {
+            Ok(None)
+        };
+    };
+    let mut record = location.read(evidence_store).await?;
+    let (identity, _) = capture_identity(record.clone())?;
+    if identity != check_id
+        || record.get("repository").and_then(serde_json::Value::as_str) != Some(repository)
+    {
+        return Err(StoreError::ConflictingRecord);
+    }
+    let merged_on = record
+        .pointer("/snapshot/mergedAt")
+        .and_then(serde_json::Value::as_str)
+        .and_then(|value| DateTime::parse_from_rfc3339(value).ok())
+        .map(|time| time.with_timezone(&Utc).date_naive());
+    record.sort_all_objects();
+    let bytes = serde_json::to_vec(&record).map_err(|_| StoreError::Serialization)?;
+    Ok(Some(ReviewCapture {
+        digest: format!("sha256:{:x}", Sha256::digest(bytes)),
+        merged_on,
+    }))
 }
 
 #[derive(Serialize)]

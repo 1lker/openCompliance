@@ -72,7 +72,9 @@ docker compose exec -T app open-compliance-api revoke-access default external-re
 
 The server audits reads and exports and checks workspace and reviewer permissions on each request. Open evidence views recheck the session every 15 seconds and when the tab returns to focus. An operator can see their workspace's checks. A reviewer can see and export only specifically shared checks. Use the `tester` role for an external tester who can work with assigned findings through the API. Earlier evidence is migrated to the protected `default` workspace when the schema upgrades.
 
-Reissuing a code replaces unused codes for that membership. Revocation removes its sessions, codes, reviewer grants, and active finding assignments. Dated reports and their recorded authors remain in history.
+Omit `CHECK_ID` when provisioning a reviewer for an audit engagement. Assign the reviewer and select the evidence through the audit engagements API.
+
+Reissuing a code replaces unused codes for that membership. Revocation removes its sessions, codes, reviewer grants, active finding assignments, and engagement access. Dated reports and their recorded authors remain in history.
 
 Compose defaults to an HTTP loopback origin. Set `OPEN_COMPLIANCE_ORIGIN` to the exact browser-facing origin when using a different local hostname, the Vite dev server, or an HTTPS reverse proxy. Operator-issued codes are available in preview mode. An unset authentication mode selects preview only for an HTTP loopback origin and a database that has never used OIDC. Set `OPEN_COMPLIANCE_AUTH_MODE=preview` to opt in to codes on an HTTPS private preview. HTTPS origins use a Secure session cookie. Keep the local default database connection credentials confined to the isolated Compose preview network.
 

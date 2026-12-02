@@ -1,5 +1,6 @@
 mod access;
 mod approval_example;
+mod audit_engagement;
 mod check_review;
 mod check_review_store;
 mod checks;
@@ -88,7 +89,13 @@ pub(crate) struct AppState {
         external_findings::list,
         external_findings::create,
         external_findings::read,
-        external_findings::record_report
+        external_findings::record_report,
+        audit_engagement::list,
+        audit_engagement::create,
+        audit_engagement::read,
+        audit_engagement::revoke,
+        audit_engagement::read_check,
+        audit_engagement::read_report
     ),
     components(schemas(Health, ApiError)),
     info(title = "Open Compliance API")
@@ -332,7 +339,7 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "usage: open-compliance-api [--print-openapi | verify-bundle <path> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester> | issue-access <workspace> <member> reviewer <check-id> | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester> | link-oidc-identity <workspace> <member> <subject> reviewer <check-id>]",
+            "usage: open-compliance-api [--print-openapi | verify-bundle <path> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
         )
     };
     let valid_subject = |subject: &str| {
@@ -342,6 +349,7 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
     };
     let standalone_role = |role: &str| match role {
         "operator" => Ok(Role::Operator),
+        "reviewer" => Ok(Role::Reviewer),
         "tester" => Ok(Role::Tester),
         _ => Err(invalid()),
     };
@@ -469,6 +477,25 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/external-findings/{id}/reports",
             post(external_findings::record_report).layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/audit-engagements",
+            get(audit_engagement::list)
+                .post(audit_engagement::create)
+                .layer(DefaultBodyLimit::max(32 * 1024)),
+        )
+        .route("/audit-engagements/{id}", get(audit_engagement::read))
+        .route(
+            "/audit-engagements/{id}/revoke",
+            post(audit_engagement::revoke).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/audit-engagements/{id}/checks/{check_id}/revisions/{digest}",
+            get(audit_engagement::read_check),
+        )
+        .route(
+            "/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}",
+            get(audit_engagement::read_report),
         )
         .route("/checks", get(list_checks))
         .route("/authentication", get(oidc_routes::options))

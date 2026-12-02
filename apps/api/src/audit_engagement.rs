@@ -1,0 +1,745 @@
+use axum::{
+    Json,
+    extract::{Path, Query, State, rejection::JsonRejection},
+    http::{HeaderMap, StatusCode},
+};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use sqlx::{PgConnection, Postgres, Transaction};
+use utoipa::ToSchema;
+
+use crate::{
+    ApiError, ApiFailure, AppState,
+    access::{self, Member, Role},
+    api_error, check_review,
+    check_review_store::{self as reviews, Receipt},
+    external_findings::Report,
+    github_store::{self, ReviewCapture},
+    oidc_store, valid_id,
+};
+
+const PAGE_SIZE: usize = 50;
+const MAX_SELECTIONS: usize = 50;
+const SCOPE: &str = "e.workspace_id = $1 AND ($2 OR (e.revoked_at IS NULL AND EXISTS (
+    SELECT 1 FROM audit_engagement_reviewers r
+    WHERE r.workspace_id = e.workspace_id AND r.engagement_id = e.id AND r.member_id = $3
+)))";
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct EngagementActor {
+    workspace_id: String,
+    member_id: String,
+}
+
+impl EngagementActor {
+    fn validate(&self, member: &Member) -> Result<(), ApiFailure> {
+        if self.workspace_id != member.workspace_id {
+            return Err(not_found());
+        }
+        if self.member_id != member.member_id {
+            return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum AuditSelection {
+    Check {
+        #[serde(rename = "checkId")]
+        check_id: String,
+        #[serde(rename = "evidenceRevisionDigest")]
+        evidence_revision_digest: String,
+    },
+    Report {
+        #[serde(rename = "findingId")]
+        finding_id: String,
+        #[serde(rename = "reportId")]
+        report_id: String,
+    },
+}
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CreateAuditEngagement {
+    #[serde(flatten)]
+    actor: EngagementActor,
+    request_id: String,
+    title: String,
+    reviewer_member_id: String,
+    /// First included UTC date.
+    period_from: NaiveDate,
+    /// First excluded UTC date.
+    period_until: NaiveDate,
+    /// At most 50 exact check revisions and external reports.
+    selections: Vec<AuditSelection>,
+}
+
+#[derive(Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AuditEngagement {
+    id: String,
+    workspace_id: String,
+    title: String,
+    reviewer_member_id: String,
+    period_from: NaiveDate,
+    period_until: NaiveDate,
+    created_by_member_id: String,
+    created_at: DateTime<Utc>,
+    revoked_by_member_id: Option<String>,
+    revoked_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct AuditEngagementCursor {
+    after: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AuditEngagementPage {
+    access: Member,
+    engagements: Vec<AuditEngagement>,
+    next_after: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AuditEngagementDetail {
+    access: Member,
+    engagement: AuditEngagement,
+    selections: Vec<AuditSelection>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct AuditCheckEvidence {
+    access: Member,
+    #[serde(flatten)]
+    receipt: Receipt,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct AuditReportEvidence {
+    access: Member,
+    report: Report,
+}
+
+#[utoipa::path(
+    get, path = "/api/audit-engagements", operation_id = "listAuditEngagements",
+    params(("after" = Option<String>, Query, description = "Use nextAfter from the preceding page")),
+    responses(
+        (status = 200, description = "Engagements visible to the current member", body = AuditEngagementPage),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 404, description = "Audit engagements unavailable in this scope", body = ApiError)
+    )
+)]
+pub(crate) async fn list(
+    State(state): State<AppState>,
+    Query(cursor): Query<AuditEngagementCursor>,
+    headers: HeaderMap,
+) -> Result<Json<AuditEngagementPage>, ApiFailure> {
+    let (mut tx, member) = actor(&state, &headers, false).await?;
+    let query = format!(
+        "SELECT e.* FROM audit_engagements e WHERE {SCOPE}
+         AND ($4::text IS NULL OR e.id > $4) ORDER BY e.id LIMIT $5 FOR SHARE OF e"
+    );
+    let mut engagements = sqlx::query_as::<_, AuditEngagement>(&query)
+        .bind(&member.workspace_id)
+        .bind(member.role == Role::Operator)
+        .bind(&member.member_id)
+        .bind(cursor.after)
+        .bind(PAGE_SIZE as i64 + 1)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
+    let next_after = if engagements.len() > PAGE_SIZE {
+        engagements.truncate(PAGE_SIZE);
+        engagements.last().map(|row| row.id.clone())
+    } else {
+        None
+    };
+    event(&mut tx, &member, "audit_engagement_read", AuditTarget::List).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(AuditEngagementPage {
+        access: member,
+        engagements,
+        next_after,
+    }))
+}
+
+#[utoipa::path(
+    post, path = "/api/audit-engagements", operation_id = "createAuditEngagement",
+    request_body = CreateAuditEngagement,
+    responses(
+        (status = 201, description = "Scoped auditor engagement created", body = AuditEngagement),
+        (status = 200, description = "Existing engagement for an identical retry", body = AuditEngagement),
+        (status = 400, description = "Invalid input", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin or actor binding refused", body = ApiError),
+        (status = 404, description = "Reviewer unavailable in this workspace", body = ApiError),
+        (status = 409, description = "Selection outside the period or unavailable, or the request ID conflicts", body = ApiError)
+    )
+)]
+pub(crate) async fn create(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    payload: Result<Json<CreateAuditEngagement>, JsonRejection>,
+) -> Result<(StatusCode, Json<AuditEngagement>), ApiFailure> {
+    let (mut tx, member) = actor(&state, &headers, true).await?;
+    let Json(mut input) = payload.map_err(|_| invalid())?;
+    input.actor.validate(&member)?;
+    validate(&mut input)?;
+    let bytes = serde_json::to_vec(&input).map_err(|_| invalid())?;
+    let digest: [u8; 32] = Sha256::digest(bytes).into();
+    let engagement = sqlx::query_as::<_, AuditEngagement>(
+        "INSERT INTO audit_engagements
+             (workspace_id, title, period_from, period_until, reviewer_member_id, created_by_member_id, request_id, request_digest)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING RETURNING *",
+    )
+    .bind(&member.workspace_id)
+    .bind(&input.title)
+    .bind(input.period_from)
+    .bind(input.period_until)
+    .bind(&input.reviewer_member_id)
+    .bind(&member.member_id)
+    .bind(&input.request_id)
+    .bind(digest.as_slice())
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let Some(engagement) = engagement else {
+        let previous_id = sqlx::query_scalar::<_, String>(
+            "SELECT id FROM audit_engagements
+             WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3 AND request_digest = $4",
+        )
+        .bind(&member.workspace_id)
+        .bind(&member.member_id)
+        .bind(&input.request_id)
+        .bind(digest.as_slice())
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(access::unavailable)?
+        .ok_or_else(|| conflict("request_id_reused"))?;
+        let existing = engagement_in_scope(&mut tx, &member, &previous_id, false).await?;
+        tx.commit().await.map_err(access::unavailable)?;
+        return Ok((StatusCode::OK, Json(existing)));
+    };
+    sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM workspace_members WHERE workspace_id = $1 AND member_id = $2 AND role = 'reviewer' FOR SHARE",
+    )
+    .bind(&member.workspace_id)
+    .bind(&input.reviewer_member_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?
+    .ok_or_else(not_found)?;
+    for selection in &input.selections {
+        attach(&state, &mut tx, &member, &engagement, selection).await?;
+    }
+    sqlx::query(
+        "INSERT INTO audit_engagement_reviewers (workspace_id, engagement_id, member_id)
+         VALUES ($1, $2, $3)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&engagement.id)
+    .bind(&input.reviewer_member_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    event(
+        &mut tx,
+        &member,
+        "audit_engagement_created",
+        AuditTarget::Engagement(&engagement.id),
+    )
+    .await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok((StatusCode::CREATED, Json(engagement)))
+}
+
+#[utoipa::path(
+    get, path = "/api/audit-engagements/{id}", operation_id = "getAuditEngagement",
+    params(("id" = String, Path, description = "Audit engagement ID")),
+    responses(
+        (status = 200, description = "Engagement metadata and selected evidence identifiers", body = AuditEngagementDetail),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 404, description = "Engagement unavailable in this scope", body = ApiError)
+    )
+)]
+pub(crate) async fn read(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<AuditEngagementDetail>, ApiFailure> {
+    let (mut tx, member) = actor(&state, &headers, false).await?;
+    let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    let checks = sqlx::query_as::<_, (String, String)>(
+        "SELECT check_id, evidence_revision_digest FROM audit_engagement_checks
+         WHERE workspace_id = $1 AND engagement_id = $2 ORDER BY check_id, evidence_revision_digest",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let reports = sqlx::query_as::<_, (String, String)>(
+        "SELECT finding_id, report_id FROM audit_engagement_reports
+         WHERE workspace_id = $1 AND engagement_id = $2 ORDER BY finding_id, report_id",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let selections = checks
+        .into_iter()
+        .map(
+            |(check_id, evidence_revision_digest)| AuditSelection::Check {
+                check_id,
+                evidence_revision_digest,
+            },
+        )
+        .chain(
+            reports
+                .into_iter()
+                .map(|(finding_id, report_id)| AuditSelection::Report {
+                    finding_id,
+                    report_id,
+                }),
+        )
+        .collect();
+    event(
+        &mut tx,
+        &member,
+        "audit_engagement_read",
+        AuditTarget::Engagement(&id),
+    )
+    .await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(AuditEngagementDetail {
+        access: member,
+        engagement,
+        selections,
+    }))
+}
+
+#[utoipa::path(
+    post, path = "/api/audit-engagements/{id}/revoke", operation_id = "revokeAuditEngagement",
+    params(("id" = String, Path, description = "Audit engagement ID")),
+    request_body = EngagementActor,
+    responses(
+        (status = 200, description = "Revocation recorded or already in effect", body = AuditEngagement),
+        (status = 400, description = "Invalid input", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin or actor binding refused", body = ApiError),
+        (status = 404, description = "Engagement unavailable in this scope", body = ApiError)
+    )
+)]
+pub(crate) async fn revoke(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<EngagementActor>, JsonRejection>,
+) -> Result<Json<AuditEngagement>, ApiFailure> {
+    let (mut tx, member) = actor(&state, &headers, true).await?;
+    let Json(binding) = payload.map_err(|_| invalid())?;
+    binding.validate(&member)?;
+    let mut engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
+    if engagement.revoked_at.is_none() {
+        engagement = sqlx::query_as(
+            "UPDATE audit_engagements SET revoked_at = statement_timestamp(), revoked_by_member_id = $3
+             WHERE workspace_id = $1 AND id = $2 RETURNING *",
+        )
+        .bind(&member.workspace_id)
+        .bind(&id)
+        .bind(&member.member_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
+        event(
+            &mut tx,
+            &member,
+            "audit_engagement_revoked",
+            AuditTarget::Engagement(&id),
+        )
+        .await?;
+    }
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(engagement))
+}
+
+#[utoipa::path(
+    get, path = "/api/audit-engagements/{id}/checks/{check_id}/revisions/{digest}", operation_id = "readAuditCheckRevision",
+    params(("id" = String, Path, description = "Audit engagement ID"), ("check_id" = String, Path, description = "Check ID"), ("digest" = String, Path, description = "Selected evidence revision digest")),
+    responses(
+        (status = 200, description = "Exact check evidence selected for the engagement", body = AuditCheckEvidence),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 404, description = "Check revision unavailable in this scope", body = ApiError)
+    )
+)]
+pub(crate) async fn read_check(
+    State(state): State<AppState>,
+    Path((id, check_id, digest)): Path<(String, String, String)>,
+    headers: HeaderMap,
+) -> Result<Json<AuditCheckEvidence>, ApiFailure> {
+    let (mut tx, member) = actor(&state, &headers, false).await?;
+    let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM audit_engagement_checks
+         WHERE workspace_id = $1 AND engagement_id = $2 AND check_id = $3 AND evidence_revision_digest = $4
+           AND effective_on >= $5 AND effective_on < $6",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .bind(&check_id)
+    .bind(&digest)
+    .bind(engagement.period_from)
+    .bind(engagement.period_until)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?
+    .ok_or_else(not_found)?;
+    let receipt = reviews::receipt(&mut tx, &member, &check_id, &digest)
+        .await
+        .map_err(receipt_error)?;
+    event(
+        &mut tx,
+        &member,
+        "audit_check_read",
+        AuditTarget::Check(&id, &check_id, &digest),
+    )
+    .await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(AuditCheckEvidence {
+        access: member,
+        receipt,
+    }))
+}
+
+#[utoipa::path(
+    get, path = "/api/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}", operation_id = "readAuditExternalReport",
+    params(("id" = String, Path, description = "Audit engagement ID"), ("finding_id" = String, Path, description = "External finding ID"), ("report_id" = String, Path, description = "Selected report ID")),
+    responses(
+        (status = 200, description = "Exact external report selected for the engagement", body = AuditReportEvidence),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 404, description = "Report unavailable in this scope", body = ApiError)
+    )
+)]
+pub(crate) async fn read_report(
+    State(state): State<AppState>,
+    Path((id, finding_id, report_id)): Path<(String, String, String)>,
+    headers: HeaderMap,
+) -> Result<Json<AuditReportEvidence>, ApiFailure> {
+    let (mut tx, member) = actor(&state, &headers, false).await?;
+    let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    let report = sqlx::query_as::<_, Report>(
+        "SELECT r.* FROM audit_engagement_reports selection
+         JOIN external_finding_reports r ON (r.workspace_id, r.finding_id, r.id) =
+             (selection.workspace_id, selection.finding_id, selection.report_id)
+         WHERE selection.workspace_id = $1 AND selection.engagement_id = $2
+           AND selection.finding_id = $3 AND selection.report_id = $4
+           AND r.assessed_on >= $5 AND r.assessed_on < $6",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .bind(&finding_id)
+    .bind(&report_id)
+    .bind(engagement.period_from)
+    .bind(engagement.period_until)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?
+    .ok_or_else(not_found)?;
+    event(
+        &mut tx,
+        &member,
+        "audit_report_read",
+        AuditTarget::Report(&id, &finding_id, &report_id),
+    )
+    .await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(AuditReportEvidence {
+        access: member,
+        report,
+    }))
+}
+
+async fn attach(
+    state: &AppState,
+    tx: &mut Transaction<'_, Postgres>,
+    actor: &Member,
+    engagement: &AuditEngagement,
+    selection: &AuditSelection,
+) -> Result<(), ApiFailure> {
+    let inserted = match selection {
+        AuditSelection::Check { check_id, evidence_revision_digest } => {
+            let effective_on = pin_check(state, tx, actor, check_id, evidence_revision_digest).await?;
+            if effective_on < engagement.period_from || effective_on >= engagement.period_until {
+                return Err(selection_unavailable());
+            }
+            sqlx::query(
+                "INSERT INTO audit_engagement_checks (workspace_id, engagement_id, check_id, evidence_revision_digest, effective_on)
+                 VALUES ($1, $2, $3, $4, $5)",
+            )
+            .bind(&actor.workspace_id)
+            .bind(&engagement.id)
+            .bind(check_id)
+            .bind(evidence_revision_digest)
+            .bind(effective_on)
+            .execute(&mut **tx)
+            .await
+        }
+        AuditSelection::Report { finding_id, report_id } => sqlx::query(
+            "INSERT INTO audit_engagement_reports (workspace_id, engagement_id, finding_id, report_id)
+             SELECT workspace_id, $2, finding_id, id FROM external_finding_reports
+             WHERE workspace_id = $1 AND finding_id = $3 AND id = $4 AND assessed_on >= $5 AND assessed_on < $6",
+        )
+        .bind(&actor.workspace_id)
+        .bind(&engagement.id)
+        .bind(finding_id)
+        .bind(report_id)
+        .bind(engagement.period_from)
+        .bind(engagement.period_until)
+        .execute(&mut **tx)
+        .await,
+    }
+    .map_err(access::unavailable)?;
+    if inserted.rows_affected() != 1 {
+        return Err(selection_unavailable());
+    }
+    Ok(())
+}
+
+async fn pin_check(
+    state: &AppState,
+    tx: &mut Transaction<'_, Postgres>,
+    member: &Member,
+    check_id: &str,
+    digest: &str,
+) -> Result<NaiveDate, ApiFailure> {
+    sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM checks WHERE workspace_id = $1 AND id = $2 FOR SHARE",
+    )
+    .bind(&member.workspace_id)
+    .bind(check_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(access::unavailable)?
+    .ok_or_else(selection_unavailable)?;
+    match reviews::receipt(tx, member, check_id, digest).await {
+        Ok(receipt) => {
+            let repository = receipt
+                .evidence
+                .get("repository")
+                .and_then(serde_json::Value::as_str)
+                .ok_or_else(evidence_unavailable)?;
+            let capture = github_store::review_capture(
+                tx,
+                state.evidence_store.as_ref(),
+                &member.workspace_id,
+                check_id,
+                repository,
+            )
+            .await
+            .map_err(|_| evidence_unavailable())?;
+            if receipt.capture_digest.as_deref()
+                != capture.as_ref().map(|capture| capture.digest.as_str())
+            {
+                return Err(evidence_unavailable());
+            }
+            effective_date(&receipt.evidence, capture.as_ref()).ok_or_else(selection_unavailable)
+        }
+        Err(reviews::Error::NotFound) => {
+            let revision = check_review::evidence_revision(state, tx, member, check_id)
+                .await
+                .map_err(|_| evidence_unavailable())?;
+            if revision.digest != digest {
+                return Err(selection_unavailable());
+            }
+            let date = effective_date(&revision.evidence, revision.capture.as_ref())
+                .ok_or_else(selection_unavailable)?;
+            reviews::save_receipt(
+                tx,
+                member,
+                check_id,
+                digest,
+                &revision.evidence,
+                revision.capture_digest(),
+            )
+            .await
+            .map_err(receipt_error)?;
+            Ok(date)
+        }
+        Err(_) => Err(evidence_unavailable()),
+    }
+}
+
+fn effective_date(
+    evidence: &serde_json::Value,
+    capture: Option<&ReviewCapture>,
+) -> Option<NaiveDate> {
+    match capture {
+        Some(capture) => capture.merged_on,
+        None => evidence
+            .get("checkedAt")
+            .and_then(serde_json::Value::as_str)
+            .and_then(|time| DateTime::parse_from_rfc3339(time).ok())
+            .map(|time| time.with_timezone(&Utc).date_naive()),
+    }
+}
+
+async fn engagement_in_scope(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: &str,
+    write: bool,
+) -> Result<AuditEngagement, ApiFailure> {
+    let lock = if write { "UPDATE" } else { "SHARE" };
+    let query =
+        format!("SELECT e.* FROM audit_engagements e WHERE {SCOPE} AND e.id = $4 FOR {lock} OF e");
+    sqlx::query_as(&query)
+        .bind(&member.workspace_id)
+        .bind(member.role == Role::Operator)
+        .bind(&member.member_id)
+        .bind(id)
+        .fetch_optional(connection)
+        .await
+        .map_err(access::unavailable)?
+        .ok_or_else(not_found)
+}
+
+async fn actor(
+    state: &AppState,
+    headers: &HeaderMap,
+    write: bool,
+) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
+    state.access.require_private_mode()?;
+    if write {
+        state.access.require_origin(headers)?;
+    }
+    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let sign_in_required = || api_error(StatusCode::UNAUTHORIZED, "sign_in_required");
+    let member = access::member(&mut tx, &state.access, headers)
+        .await?
+        .ok_or_else(sign_in_required)?;
+    if member.role == Role::Tester || (write && member.role != Role::Operator) {
+        return Err(not_found());
+    }
+    if write {
+        let current = match &state.access.oidc {
+            Some(config) => oidc_store::require_current_policy(&mut tx, config.generation).await,
+            None => oidc_store::require_preview_policy(&mut tx).await,
+        }
+        .map_err(access::unavailable)?;
+        if !current {
+            return Err(sign_in_required());
+        }
+    }
+    Ok((tx, member))
+}
+
+enum AuditTarget<'a> {
+    List,
+    Engagement(&'a str),
+    Check(&'a str, &'a str, &'a str),
+    Report(&'a str, &'a str, &'a str),
+}
+
+async fn event(
+    connection: &mut PgConnection,
+    member: &Member,
+    kind: &str,
+    target: AuditTarget<'_>,
+) -> Result<(), ApiFailure> {
+    let (engagement, check, finding, item) = match target {
+        AuditTarget::List => (None, None, None, None),
+        AuditTarget::Engagement(id) => (Some(id), None, None, None),
+        AuditTarget::Check(id, check, digest) => (Some(id), Some(check), None, Some(digest)),
+        AuditTarget::Report(id, finding, report) => (Some(id), None, Some(finding), Some(report)),
+    };
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, audit_engagement_id, check_id, external_finding_id, audit_item_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(kind)
+    .bind(engagement)
+    .bind(check)
+    .bind(finding)
+    .bind(item)
+    .execute(connection)
+    .await
+    .map_err(access::unavailable)?;
+    Ok(())
+}
+
+fn validate(input: &mut CreateAuditEngagement) -> Result<(), ApiFailure> {
+    input.title = input.title.trim().to_owned();
+    if input.title.is_empty()
+        || input.title.chars().count() > 160
+        || input.title.chars().any(char::is_control)
+        || !valid_id(&input.request_id)
+        || !valid_id(&input.reviewer_member_id)
+        || input.actor.member_id == input.reviewer_member_id
+        || input.period_from >= input.period_until
+        || input.period_from.year() < 1
+        || input.period_until.year() > 9999
+        || input.selections.is_empty()
+        || input.selections.len() > MAX_SELECTIONS
+    {
+        return Err(invalid());
+    }
+    let valid_key = |value: &str| !value.is_empty() && value.len() <= 256 && !value.contains('\0');
+    if input.selections.iter().any(|selection| match selection {
+        AuditSelection::Check {
+            check_id,
+            evidence_revision_digest,
+        } => !valid_key(check_id) || !check_review::valid_revision(evidence_revision_digest),
+        AuditSelection::Report {
+            finding_id,
+            report_id,
+        } => !valid_key(finding_id) || !valid_key(report_id),
+    }) {
+        return Err(invalid());
+    }
+    input.selections.sort();
+    if input.selections.windows(2).any(|pair| pair[0] == pair[1]) {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+fn invalid() -> ApiFailure {
+    api_error(StatusCode::BAD_REQUEST, "invalid_request")
+}
+
+fn not_found() -> ApiFailure {
+    api_error(StatusCode::NOT_FOUND, "not_found")
+}
+
+fn conflict(reason: &'static str) -> ApiFailure {
+    api_error(StatusCode::CONFLICT, reason)
+}
+
+fn selection_unavailable() -> ApiFailure {
+    conflict("selection_unavailable")
+}
+
+fn receipt_error(error: reviews::Error) -> ApiFailure {
+    match error {
+        reviews::Error::NotFound => not_found(),
+        _ => evidence_unavailable(),
+    }
+}
+
+fn evidence_unavailable() -> ApiFailure {
+    api_error(StatusCode::INTERNAL_SERVER_ERROR, "evidence_unavailable")
+}
+
+#[cfg(test)]
+mod tests;
