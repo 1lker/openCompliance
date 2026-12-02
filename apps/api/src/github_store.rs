@@ -49,6 +49,8 @@ impl From<sqlx::Error> for StoreError {
 struct Record {
     format_version: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
+    source: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     repository_id: Option<NonZeroU64>,
     repository: String,
     pull_request: NonZeroU64,
@@ -75,6 +77,42 @@ pub(crate) async fn store_capture(
     number: NonZeroU64,
     capture: Capture,
 ) -> Result<StoredCapture, StoreError> {
+    store(transaction, workspace, repository, number, capture, None).await
+}
+
+pub(crate) async fn store_example(
+    transaction: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    number: NonZeroU64,
+    snapshot: ApprovalSnapshot,
+) -> Result<StoredCapture, StoreError> {
+    store(
+        transaction,
+        workspace,
+        &Repository {
+            owner: "example",
+            name: "approval-demo",
+        },
+        number,
+        Capture {
+            repository_id: None,
+            snapshot,
+            review_failure: None,
+            dismissal_failure: None,
+        },
+        Some("synthetic_example"),
+    )
+    .await
+}
+
+async fn store(
+    transaction: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    repository: &Repository<'_>,
+    number: NonZeroU64,
+    capture: Capture,
+    source: Option<&'static str>,
+) -> Result<StoredCapture, StoreError> {
     if workspace == DEMO_WORKSPACE {
         return Err(StoreError::DemoWorkspace);
     }
@@ -92,6 +130,7 @@ pub(crate) async fn store_capture(
 
     let record = Record {
         format_version: 1,
+        source,
         repository_id,
         repository: format!("{}/{}", repository.owner, repository.name).to_ascii_lowercase(),
         pull_request: number,
@@ -121,18 +160,29 @@ pub(crate) async fn store_capture(
         Outcome::Failed => "failed",
         Outcome::InsufficientEvidence => "insufficient_evidence",
     };
-    let description = format!("Approval evidence for GitHub pull request #{number}.");
+    let (title, description) = if source.is_some() {
+        (
+            format!("Synthetic change approval #{number}"),
+            format!("Synthetic approval evidence for pull request #{number}."),
+        )
+    } else {
+        (
+            "Change approval".to_owned(),
+            format!("Approval evidence for GitHub pull request #{number}."),
+        )
+    };
 
     let mut write = transaction.begin().await?;
     let recorded_at = sqlx::query_scalar::<_, DateTime<Utc>>(
         "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
-         VALUES ($1, $2, 'Change approval', $3, $4, statement_timestamp(), $5::text::check_status,
+         VALUES ($1, $2, $3, $4, $5, statement_timestamp(), $6::text::check_status,
                  'The latest effective decision by an independent reviewer must approve the final pull request head before merge.')
          ON CONFLICT (workspace_id, id) DO NOTHING
          RETURNING checked_at",
     )
     .bind(workspace)
     .bind(&check_id)
+    .bind(title)
     .bind(description)
     .bind(&record.repository)
     .bind(status)
@@ -199,6 +249,18 @@ fn canonicalize(snapshot: &mut ApprovalSnapshot) {
 
 fn observations(record: &Record, recorded_at: DateTime<Utc>) -> Vec<Observation> {
     let snapshot = &record.snapshot;
+    let source = |live| {
+        if record.source.is_some() {
+            "Bundled synthetic evidence"
+        } else {
+            live
+        }
+    };
+    let reporter = if record.source.is_some() {
+        "The example"
+    } else {
+        "GitHub"
+    };
     let coverage = |complete| if complete { "complete" } else { "incomplete" };
     let mut coverage_detail = format!(
         "Submitted review coverage is {}. Dismissal history coverage is {}.",
@@ -216,12 +278,12 @@ fn observations(record: &Record, recorded_at: DateTime<Utc>) -> Vec<Observation>
         label: "GitHub source coverage",
         detail: coverage_detail,
         recorded_at,
-        source: "GitHub REST collection",
+        source: source("GitHub REST collection"),
     }];
 
     if let Some(merged_at) = snapshot.merged_at {
         let mut detail = format!(
-            "GitHub records the merge of pull request #{}.",
+            "{reporter} records the merge of pull request #{}.",
             record.pull_request
         );
         if let Some(head_sha) = &snapshot.head_sha {
@@ -232,7 +294,7 @@ fn observations(record: &Record, recorded_at: DateTime<Utc>) -> Vec<Observation>
             label: "Pull request merged",
             detail,
             recorded_at: merged_at,
-            source: "GitHub REST pull request",
+            source: source("GitHub REST pull request"),
         });
     }
 
@@ -253,7 +315,7 @@ fn observations(record: &Record, recorded_at: DateTime<Utc>) -> Vec<Observation>
                 ReviewState::Dismissed => "dismissed",
             };
             let mut detail =
-                format!("GitHub records review #{id} by actor #{reviewer} as {state}.");
+                format!("{reporter} records review #{id} by actor #{reviewer} as {state}.");
             if let Some(commit_sha) = &review.commit_sha {
                 detail.push_str(&format!(" Reviewed commit {}.", commit_sha.as_str()));
             }
@@ -262,7 +324,7 @@ fn observations(record: &Record, recorded_at: DateTime<Utc>) -> Vec<Observation>
                 label: "Pull request review",
                 detail,
                 recorded_at: submitted_at,
-                source: "GitHub REST pull request reviews",
+                source: source("GitHub REST pull request reviews"),
             });
         }
     }
@@ -286,10 +348,10 @@ fn observations(record: &Record, recorded_at: DateTime<Utc>) -> Vec<Observation>
                 id: format!("dismissal-{index}"),
                 label: "Pull request review dismissed",
                 detail: format!(
-                    "GitHub event #{event} dismissed review #{review}. Its original state was {original}."
+                    "{reporter} event #{event} dismissed review #{review}. Its original state was {original}."
                 ),
                 recorded_at: dismissed_at,
-                source: "GitHub REST pull request issue events",
+                source: source("GitHub REST pull request issue events"),
             });
         }
     }

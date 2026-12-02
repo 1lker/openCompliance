@@ -1,4 +1,5 @@
 mod access;
+mod approval_example;
 mod checks;
 mod github_approval;
 mod github_routes;
@@ -85,6 +86,28 @@ async fn main() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
     let command = access_command(&arguments)?;
+    let seed_example =
+        command.is_none() && env::var("APPROVAL_EXAMPLE").is_ok_and(|value| value == "true");
+    let seed_demo = env::var("DEMO_DATA").is_ok_and(|value| value == "true");
+    let runtime_access = if command.is_none() {
+        let access = AccessPolicy::new(
+            &env::var("APP_ORIGIN").unwrap_or_else(|_| "http://127.0.0.1:3000".into()),
+            seed_demo,
+            env::var("PUBLIC_DEMO").is_ok_and(|value| value == "true"),
+        )?;
+        if seed_example {
+            if seed_demo || access.secure() {
+                return Err(io::Error::other(
+                    "the approval example requires a private loopback HTTP origin",
+                )
+                .into());
+            }
+            approval_example::require_local_settings()?;
+        }
+        Some(access)
+    } else {
+        None
+    };
 
     tracing_subscriber::fmt().with_writer(io::stderr).init();
     let options = env::var("DATABASE_URL")?
@@ -136,19 +159,19 @@ async fn main() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
 
-    let seed_demo = env::var("DEMO_DATA").is_ok_and(|value| value == "true");
-    let mut access = AccessPolicy::new(
-        &env::var("APP_ORIGIN").unwrap_or_else(|_| "http://127.0.0.1:3000".into()),
-        seed_demo,
-        env::var("PUBLIC_DEMO").is_ok_and(|value| value == "true"),
-    )?;
-    let oidc = oidc_routes::configure(&access, &pool)
-        .await?
-        .map(|(provider, policy)| {
-            access.oidc = Some(policy);
-            Arc::new(provider)
-        });
-    let github = github_routes::configure(&access)?.map(Arc::new);
+    let mut access = runtime_access.expect("server access policy was validated before startup");
+    let (oidc, github) = if seed_example {
+        approval_example::seed(&pool).await?;
+        (None, None)
+    } else {
+        let oidc = oidc_routes::configure(&access, &pool)
+            .await?
+            .map(|(provider, policy)| {
+                access.oidc = Some(policy);
+                Arc::new(provider)
+            });
+        (oidc, github_routes::configure(&access)?.map(Arc::new))
+    };
     if seed_demo {
         checks::seed_demo(&pool).await?;
     }
