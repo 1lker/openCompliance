@@ -16,7 +16,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode, type Ref } from "react";
 import { ApiError, loadChecks, loadSession, type Check, type Evidence, type WorkspaceAccess } from "./api";
 import { AppearanceMenu, useAppearance } from "./appearance";
-import { EvidenceSession } from "./EvidenceAccess";
+import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
 import GitHubConnection from "./GitHubConnection";
 import Roadmap from "./Roadmap";
 import WorkspaceOverview, { CheckResult, CheckTimestamp, evidenceHref } from "./WorkspaceOverview";
@@ -47,8 +47,10 @@ function CheckTable({
   onSelect: (check: Check) => void;
 }) {
   return (
-    <VStack as="section" gap={3} aria-labelledby="checks-heading">
-      <Heading level={2} id="checks-heading">Checks</Heading>
+    <VStack as="section" gap={0} aria-labelledby="checks-heading" className="evidence-list-panel">
+      <div className="evidence-list-header">
+        <Heading level={2} id="checks-heading">Checks</Heading>
+      </div>
       <Table
         aria-labelledby="checks-heading"
         data={checks}
@@ -82,6 +84,7 @@ function CheckTable({
                   type="supporting"
                   color={check.id === selectedId ? "primary" : "secondary"}
                   display="block"
+                  className="check-trigger-repo"
                 >
                   {check.repository}
                 </Text>
@@ -91,7 +94,7 @@ function CheckTable({
           {
             key: "status",
             header: "Status",
-            width: pixel(168),
+            width: pixel(184),
             renderCell: (check) => <CheckResult status={check.status} />,
           },
         ]}
@@ -110,7 +113,7 @@ function CheckDetail({
   onBack: () => void;
 }) {
   return (
-    <VStack as="article" id="check-detail" aria-labelledby="selected-check" gap={6}>
+    <VStack as="article" id="check-detail" aria-labelledby="selected-check" gap={6} className="evidence-detail-sheet">
       <VStack as="header" gap={2}>
         <Heading level={2} id="selected-check" tabIndex={-1} ref={headingRef}>
           {check.title}
@@ -129,10 +132,12 @@ function CheckDetail({
         />
       </VStack>
 
-      <MetadataList label={{ position: "top" }} orientation="horizontal">
-        <MetadataListItem label="Repository"><Code>{check.repository}</Code></MetadataListItem>
-        <MetadataListItem label="Checked"><CheckTimestamp value={check.checkedAt} /></MetadataListItem>
-      </MetadataList>
+      <div className="evidence-metadata-panel">
+        <MetadataList label={{ position: "top" }} orientation="horizontal">
+          <MetadataListItem label="Repository"><Code>{check.repository}</Code></MetadataListItem>
+          <MetadataListItem label="Checked"><CheckTimestamp value={check.checkedAt} /></MetadataListItem>
+        </MetadataList>
+      </div>
 
       <Divider />
 
@@ -263,7 +268,15 @@ function monitorSession(
   };
 }
 
-function WorkspaceApp({ appearanceMenu }: { appearanceMenu: ReactNode }) {
+function WorkspaceApp({
+  appearanceMenu,
+  railAppearanceMenu,
+  collapsedAppearanceMenu,
+}: {
+  appearanceMenu: ReactNode;
+  railAppearanceMenu: ReactNode;
+  collapsedAppearanceMenu: ReactNode;
+}) {
   const [search, setSearch] = useState(() => window.location.search);
   const [state, setState] = useState<WorkspaceState>({ kind: "loading" });
   const [access, setAccess] = useState<WorkspaceAccess>();
@@ -414,13 +427,30 @@ function WorkspaceApp({ appearanceMenu }: { appearanceMenu: ReactNode }) {
     content = <EmptyState title="No checks yet" description="Recorded check results will appear here." headingLevel={2} />;
   }
 
+  const sessionKey = access
+    ? JSON.stringify([access.workspaceId, access.memberId, access.role])
+    : undefined;
+
   return (
     <div className="workspace-app" onClick={navigate}>
-      <WorkspaceShell view={view} access={access} appearanceMenu={appearanceMenu} onNavigate={navigate}
-        actions={access && <EvidenceSession
-          key={JSON.stringify([access.workspaceId, access.memberId, access.role])}
-          access={access} checkId={view === "evidence" ? selected?.id : undefined}
-          onEnd={endSession} showConnector={view !== "github"} />}>
+      <WorkspaceShell
+        view={view}
+        access={access}
+        appearanceMenu={appearanceMenu}
+        railAppearanceMenu={railAppearanceMenu}
+        collapsedAppearanceMenu={collapsedAppearanceMenu}
+        signOutControl={access && <WorkspaceSignOut key={sessionKey} onEnd={endSession} />}
+        collapsedSignOutControl={access && <WorkspaceSignOut key={`${sessionKey}:compact`} onEnd={endSession} isCompact />}
+        onNavigate={navigate}
+        actions={access && view === "evidence" && selected ? (
+          <EvidenceExportAction
+            key={`${sessionKey}:${selected.id}`}
+            access={access}
+            checkId={selected.id}
+            onEnd={endSession}
+          />
+        ) : undefined}
+      >
         {checkView && state.kind === "ready" && state.stale && (
           <Banner status="warning" role="status" title="Workspace data could not be refreshed"
             description={<>Showing results loaded at <CheckTimestamp value={state.loadedAt} />.</>}
@@ -436,7 +466,28 @@ export default function App() {
   const { appearance, setAppearance, theme } = useAppearance();
   return (
     <Theme theme={theme} mode={appearance.mode}>
-      <WorkspaceApp appearanceMenu={<AppearanceMenu appearance={appearance} onChange={setAppearance} />} />
+      <WorkspaceApp
+        appearanceMenu={<AppearanceMenu appearance={appearance} onChange={setAppearance} />}
+        railAppearanceMenu={
+          <AppearanceMenu
+            appearance={appearance}
+            onChange={setAppearance}
+            alignment="start"
+            placement="above"
+            className="workspace-rail-utility-button"
+          />
+        }
+        collapsedAppearanceMenu={
+          <AppearanceMenu
+            appearance={appearance}
+            onChange={setAppearance}
+            alignment="start"
+            placement="end"
+            className="workspace-rail-icon-button"
+            isIconOnly
+          />
+        }
+      />
     </Theme>
   );
 }

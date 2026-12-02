@@ -1,7 +1,7 @@
 import { execFile, execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 const project = process.env.OPEN_COMPLIANCE_ACCESS_TEST_PROJECT;
@@ -34,6 +34,23 @@ function codeFor(member: string, role: "operator" | "reviewer", workspace = "alp
   return issued;
 }
 
+async function expectWorkspaceIdentity(page: Page, workspace: string, role: "Operator" | "Reviewer") {
+  const compact = (page.viewportSize()?.width ?? 1440) < 1024;
+  if (compact) {
+    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByText(workspace, { exact: true })).toBeVisible();
+    await expect(drawer.getByText(role, { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    return;
+  }
+  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  await expect(nav.getByText(workspace, { exact: true })).toBeVisible();
+  await expect(nav.getByText(role, { exact: true })).toBeVisible();
+}
+
 test("operators and reviewers see their scope in the browser", async ({ page, browser, baseURL }, info) => {
   const operator = `operator-${info.project.name}`;
   const reviewer = `reviewer-${info.project.name}`;
@@ -45,7 +62,7 @@ test("operators and reviewers see their scope in the browser", async ({ page, br
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
   await page.getByLabel("Access code").fill(operatorCode);
   await page.getByLabel("Access code").press("Enter");
-  await expect(page.getByLabel("Top navigation", { exact: true }).getByText("Workspace alpha · Operator")).toBeVisible();
+  await expectWorkspaceIdentity(page, "alpha", "Operator");
   await expect(page.getByRole("button", { name: /Alpha internal check/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Beta/ })).toHaveCount(0);
   const [cookie] = await page.context().cookies();
@@ -61,7 +78,7 @@ test("operators and reviewers see their scope in the browser", async ({ page, br
     await reviewPage.goto("/?view=evidence");
     await reviewPage.getByLabel("Access code").fill(reviewerCode);
     await reviewPage.getByRole("button", { name: "Sign in", exact: true }).click();
-    await expect(reviewPage.getByLabel("Top navigation", { exact: true }).getByText("Workspace alpha · Reviewer")).toBeVisible();
+    await expectWorkspaceIdentity(reviewPage, "alpha", "Reviewer");
     await expect(reviewPage.getByRole("button", { name: /Alpha shared check/ })).toBeVisible();
     await expect(reviewPage.getByRole("button", { name: /Alpha internal check|Beta/ })).toHaveCount(0);
     await expect(reviewPage.getByText("Alpha observation detail")).toBeVisible();
@@ -89,6 +106,8 @@ test("operators and reviewers see their scope in the browser", async ({ page, br
   } finally {
     await context.close();
   }
+  const operatorNavigation = page.getByRole("button", { name: "Open navigation", exact: true });
+  if (await operatorNavigation.isVisible()) await operatorNavigation.click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
 });
@@ -105,12 +124,12 @@ test("export stays bound to the workspace shown after the shared cookie changes"
 
   expect((await signIn(alphaCode)).status()).toBe(204);
   await page.goto("/?view=evidence");
-  await expect(page.getByLabel("Top navigation", { exact: true }).getByText("Workspace alpha · Operator")).toBeVisible();
+  await expectWorkspaceIdentity(page, "alpha", "Operator");
   await page.getByRole("button", { name: /Alpha shared check/ }).click();
   await expect(page.getByText("Alpha observation detail")).toBeVisible();
 
   expect((await signIn(betaCode)).status()).toBe(204);
-  await expect(page.getByLabel("Top navigation", { exact: true }).getByText("Workspace alpha · Operator")).toBeVisible();
+  await expectWorkspaceIdentity(page, "alpha", "Operator");
   const [staleExport] = await Promise.all([
     waitForExport(),
     page.getByRole("button", { name: "Download evidence" }).click(),
@@ -126,7 +145,7 @@ test("export stays bound to the workspace shown after the shared cookie changes"
   expect(await mismatch.json()).toEqual({ error: "not_found" });
 
   await page.reload();
-  await expect(page.getByLabel("Top navigation", { exact: true }).getByText("Workspace beta · Operator")).toBeVisible();
+  await expectWorkspaceIdentity(page, "beta", "Operator");
   await page.getByRole("button", { name: /Beta shared check/ }).click();
   const [currentExport, download] = await Promise.all([
     waitForExport(),

@@ -4,7 +4,8 @@
 }
 
 .workspace-feedback-content,
-.workspace-feedback-row > * {
+.workspace-feedback-row > *,
+.workspace-feedback-observation > * {
   min-inline-size: 0;
 }
 
@@ -13,20 +14,74 @@
   max-inline-size: 100%;
 }
 
+.workspace-feedback-section-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+}
+
+.workspace-feedback-card {
+  min-block-size: 5.5rem;
+}
+
+.workspace-feedback-posture {
+  min-block-size: 3.75rem;
+}
+
+.workspace-feedback-panel {
+  overflow: hidden;
+}
+
+.workspace-feedback-panel-header {
+  padding: var(--spacing-3) var(--spacing-4);
+  border-block-end: 1px solid var(--color-border);
+}
+
+.workspace-feedback-column-strip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, min(30%, 5.5rem));
+  align-items: center;
+  gap: var(--spacing-3);
+  padding: var(--spacing-2) var(--spacing-4);
+  background-color: var(--color-background-body);
+  border-block-end: 1px solid var(--color-border);
+}
+
+.workspace-feedback-framed-rows {
+  padding-inline: var(--spacing-4);
+}
+
 .workspace-feedback-row {
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, min(28%, 6rem));
+  grid-template-columns: minmax(0, 1fr) minmax(0, min(30%, 5.5rem));
   align-items: center;
   gap: var(--spacing-3);
-  min-block-size: var(--spacing-11);
-  padding-block: var(--spacing-2);
+  min-block-size: var(--spacing-12, 3rem);
+  padding-block: var(--spacing-2-5, var(--spacing-2));
+}
+
+.workspace-feedback-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
 }
 
 .workspace-feedback-metadata {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--spacing-4);
+}
+
+.workspace-feedback-observation {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--spacing-3);
+  padding-block: var(--spacing-3);
 }
 
 .workspace-feedback-connection {
@@ -40,4 +95,10 @@
 .workspace-sign-in-header button {
   min-block-size: var(--spacing-11);
   min-inline-size: var(--spacing-11);
+}
+
+@media (width < 30rem) {
+  .workspace-feedback-metadata {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

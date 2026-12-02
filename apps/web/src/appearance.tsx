@@ -5,6 +5,7 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
 } from "@astryxdesign/core/DropdownMenu";
+import { Icon } from "@astryxdesign/core/Icon";
 import { defineTheme } from "@astryxdesign/core/theme";
 import { neutralPalettes } from "@astryxdesign/theme-neutral";
 import { neutralTheme } from "@astryxdesign/theme-neutral/built";
@@ -94,12 +95,32 @@ export function useAppearance() {
 export function AppearanceMenu({
   appearance,
   onChange,
+  alignment = "end",
+  placement,
+  className,
+  isIconOnly = false,
 }: {
   appearance: Appearance;
   onChange: (appearance: Appearance) => void;
+  alignment?: "start" | "center" | "end";
+  placement?: "above" | "below" | "start" | "end";
+  className?: string;
+  isIconOnly?: boolean;
 }) {
   return (
-    <DropdownMenu button={{ label: "Appearance", variant: "ghost", size: "sm" }} alignment="end">
+    <DropdownMenu
+      button={{
+        label: "Appearance",
+        variant: "ghost",
+        size: "sm",
+        className,
+        isIconOnly,
+        icon: isIconOnly ? <Icon icon="moreHorizontal" size="sm" /> : undefined,
+        tooltip: isIconOnly ? "Appearance" : undefined,
+      }}
+      alignment={alignment}
+      placement={placement}
+    >
       <DropdownMenuGroup title="Theme">
         <DropdownMenuRadioGroup
           label="Theme"

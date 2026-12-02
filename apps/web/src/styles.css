@@ -11,10 +11,6 @@
   padding: var(--spacing-6) var(--spacing-4) var(--spacing-10);
 }
 
-.workspace-sidebar {
-  inline-size: min(15rem, 260px);
-}
-
 .evidence-sign-in {
   width: min(100%, 26rem);
 }
@@ -22,17 +18,6 @@
 .workspace-overview {
   width: min(100%, 64rem);
   overflow-wrap: anywhere;
-}
-
-.overview-metrics {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--spacing-4);
-  margin: 0;
-}
-
-.overview-metrics dd {
-  margin: 0;
 }
 
 .accent-swatch {
@@ -44,7 +29,7 @@
 
 .evidence-layout {
   display: grid;
-  gap: var(--spacing-8);
+  gap: var(--spacing-6);
   align-items: start;
 }
 
@@ -53,10 +38,42 @@
   overflow-wrap: anywhere;
 }
 
+.evidence-list-panel,
+.evidence-detail-sheet {
+  box-sizing: border-box;
+  border-radius: var(--radius-container);
+  background-color: var(--color-background-card);
+  border: 1px solid var(--color-border-emphasized);
+}
+
+.evidence-list-panel {
+  overflow: hidden;
+}
+
+.evidence-list-header {
+  padding: var(--spacing-3) var(--spacing-4);
+  border-block-end: 1px solid var(--color-border);
+}
+
+.evidence-detail-sheet {
+  padding: var(--spacing-5);
+}
+
+.evidence-metadata-panel {
+  padding: var(--spacing-3) var(--spacing-4);
+  border-radius: var(--radius-element);
+  background-color: var(--color-background-body);
+  border: 1px solid var(--color-border);
+}
+
 .check-trigger {
   min-block-size: var(--spacing-11);
   justify-content: start;
   text-align: start;
+}
+
+.check-trigger-repo {
+  font-family: var(--font-family-code);
 }
 
 .check-trigger, .result-label {
@@ -93,13 +110,13 @@
   .evidence-topbar .astryx-top-nav-item {
     padding-inline: var(--spacing-1-5);
   }
+
+  .evidence-detail-sheet {
+    padding: var(--spacing-4);
+  }
 }
 
 @media (min-width: 48rem) {
-  .overview-metrics {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
   .evidence-page {
     padding-inline: var(--spacing-6);
   }

@@ -46,18 +46,18 @@ function Placeholder({
   );
 }
 
-function PendingRows({ count }: { count: number }) {
+function PendingRows({ count, framed = false }: { count: number; framed?: boolean }) {
   return (
-    <VStack gap={0}>
+    <VStack gap={0} className={framed ? "workspace-feedback-framed-rows" : undefined}>
       {Array.from({ length: count }, (_, index) => (
         <VStack key={index} gap={0}>
           {index > 0 && <Divider />}
           <div className="workspace-feedback-row">
             <VStack gap={1}>
-              <Placeholder width="min(80%, 15rem)" />
-              <Placeholder width="min(65%, 10rem)" height={3} />
+              <Placeholder width={index % 2 === 0 ? "min(82%, 15rem)" : "min(68%, 12.5rem)"} />
+              <Placeholder width={index % 2 === 0 ? "min(58%, 10rem)" : "min(50%, 8.5rem)"} height={3} />
             </VStack>
-            <Placeholder radius="rounded" />
+            <Placeholder width="min(100%, 5.5rem)" height={5} radius="rounded" />
           </div>
         </VStack>
       ))}
@@ -69,20 +69,36 @@ function OverviewPending() {
   return (
     <VStack className="workspace-overview" gap={6}>
       <VStack gap={3}>
-        <Placeholder width="min(75%, 10rem)" height={6} />
+        <div className="workspace-feedback-section-header">
+          <Placeholder width="min(75%, 9.5rem)" height={6} />
+          <Placeholder width="min(60%, 11rem)" height={3} />
+        </div>
         <div className="overview-metrics">
           {[0, 1, 2, 3].map((index) => (
-            <VStack key={index} gap={1}>
-              <Placeholder width="min(90%, 6rem)" height={3} />
+            <div key={index} className="overview-metric-card workspace-feedback-card">
+              <Placeholder width="min(85%, 6.5rem)" height={3} />
               <Placeholder width="var(--spacing-10)" height={8} />
-            </VStack>
+            </div>
           ))}
         </div>
+        <div className="overview-posture-summary workspace-feedback-posture">
+          <Placeholder height={2} radius="rounded" />
+          <Placeholder width="min(90%, 24rem)" height={3} />
+        </div>
       </VStack>
-      <Divider />
-      <VStack gap={2}>
-        <Placeholder width="min(75%, 11rem)" height={6} />
-        <PendingRows count={5} />
+
+      <VStack gap={3}>
+        <div className="workspace-feedback-section-header">
+          <Placeholder width="min(75%, 10.5rem)" height={6} />
+          <Placeholder width="min(45%, 7rem)" height={3} />
+        </div>
+        <div className="overview-ledger">
+          <div className="workspace-feedback-column-strip">
+            <Placeholder width="min(70%, 8rem)" height={3} />
+            <Placeholder width="min(100%, 4.5rem)" height={3} />
+          </div>
+          <PendingRows count={5} framed />
+        </div>
       </VStack>
     </VStack>
   );
@@ -91,35 +107,65 @@ function OverviewPending() {
 function EvidencePending() {
   return (
     <div className="evidence-layout">
-      <VStack gap={3}>
-        <Placeholder width="min(75%, 8rem)" height={6} />
-        <PendingRows count={4} />
-      </VStack>
-      <VStack gap={6}>
-        <VStack gap={2}>
-          <Placeholder width="min(80%, 16rem)" height={6} />
-          <Placeholder width="min(55%, 11rem)" height={3} />
-          <Placeholder width="85%" />
-        </VStack>
-        <div className="workspace-feedback-metadata">
+      <div className="evidence-list-panel workspace-feedback-panel">
+        <div className="workspace-feedback-panel-header">
+          <Placeholder width="min(70%, 6rem)" height={5} />
+        </div>
+        <div className="workspace-feedback-column-strip">
+          <Placeholder width="min(65%, 5rem)" height={3} />
+          <Placeholder width="min(100%, 4rem)" height={3} />
+        </div>
+        <PendingRows count={4} framed />
+      </div>
+
+      <VStack gap={6} className="evidence-detail-sheet workspace-feedback-sheet">
+        <VStack gap={3}>
+          <Placeholder width="min(82%, 17rem)" height={6} />
+          <div className="workspace-feedback-badges">
+            <Placeholder width="6.5rem" height={5} radius="rounded" />
+            <Placeholder width="8rem" height={5} radius={1} />
+          </div>
           <VStack gap={1}>
-            <Placeholder width="min(85%, 5rem)" height={3} />
-            <Placeholder width="75%" />
+            <Placeholder width="94%" />
+            <Placeholder width="68%" />
+          </VStack>
+        </VStack>
+
+        <div className="evidence-metadata-panel workspace-feedback-metadata">
+          <VStack gap={1}>
+            <Placeholder width="min(80%, 5rem)" height={3} />
+            <Placeholder width="min(90%, 11rem)" />
           </VStack>
           <VStack gap={1}>
-            <Placeholder width="min(85%, 5rem)" height={3} />
-            <Placeholder width="95%" />
+            <Placeholder width="min(80%, 4.5rem)" height={3} />
+            <Placeholder width="min(95%, 12rem)" />
           </VStack>
         </div>
+
         <Divider />
+
         <VStack gap={2}>
           <Placeholder width="var(--spacing-12)" height={5} />
-          <Placeholder width="90%" />
+          <Placeholder width="92%" />
         </VStack>
-        <VStack gap={2}>
-          <Placeholder width="min(75%, 10rem)" height={5} />
-          <Placeholder width="85%" />
-          <Placeholder width="60%" height={3} />
+
+        <VStack gap={3}>
+          <Placeholder width="min(70%, 8.5rem)" height={5} />
+          <VStack gap={0}>
+            {[0, 1].map((index) => (
+              <VStack key={index} gap={0}>
+                {index > 0 && <Divider />}
+                <div className="workspace-feedback-observation">
+                  <Placeholder width="var(--spacing-4)" height={4} radius="rounded" />
+                  <VStack gap={1}>
+                    <Placeholder width={index === 0 ? "min(78%, 13rem)" : "min(66%, 11rem)"} />
+                    <Placeholder width="94%" height={3} />
+                    <Placeholder width="min(65%, 12rem)" height={3} />
+                  </VStack>
+                </div>
+              </VStack>
+            ))}
+          </VStack>
         </VStack>
       </VStack>
     </div>

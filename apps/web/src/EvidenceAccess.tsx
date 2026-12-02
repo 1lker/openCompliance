@@ -1,6 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
+import { Icon } from "@astryxdesign/core/Icon";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -122,71 +122,112 @@ function AccessCodeSignIn({ onSuccess }: { onSuccess: () => void }) {
   );
 }
 
-export function EvidenceSession({
+export function EvidenceExportAction({
   access,
   checkId,
   onEnd,
-  showConnector = true,
 }: {
   access: WorkspaceAccess;
-  checkId?: string;
+  checkId: string;
   onEnd: () => void;
-  showConnector?: boolean;
 }) {
-  const [busy, setBusy] = useState<"export" | "signout">();
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const pending = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => pending.current?.abort(), []);
 
-  async function run(action: "export" | "signout") {
+  async function downloadEvidence() {
     if (pending.current) return;
     const controller = new AbortController();
     pending.current = controller;
-    setBusy(action);
+    setBusy(true);
     setError("");
     try {
-      if (action === "signout") {
-        await changeSession();
-        if (!controller.signal.aborted) onEnd();
-      } else if (checkId) {
-        const blob = await exportCheck(checkId, access.workspaceId, controller.signal);
-        if (controller.signal.aborted) return;
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = "evidence.json";
-        link.click();
-        window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-      }
+      const blob = await exportCheck(checkId, access.workspaceId, controller.signal);
+      if (controller.signal.aborted) return;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "evidence.json";
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
     } catch (failure) {
       if (controller.signal.aborted) return;
       if (failure instanceof ApiError && failure.status === 401) {
         onEnd();
       } else {
-        setError(action === "signout" ? "Could not sign out. Try again." : "Could not download this evidence.");
+        setError("Could not download this evidence.");
       }
     } finally {
       pending.current = undefined;
-      if (!controller.signal.aborted) setBusy(undefined);
+      if (!controller.signal.aborted) setBusy(false);
     }
   }
 
   return (
-    <VStack gap={2}>
-      <HStack gap={2} wrap="wrap" vAlign="center">
-        {showConnector && access.role === "operator" && (
-          <Button label="GitHub connection" href="/?view=github" variant="ghost" />
-        )}
-        {checkId && (
-          <Button label="Download evidence" variant="secondary"
-            isLoading={busy === "export"} isDisabled={busy !== undefined}
-            onClick={() => void run("export")} />
-        )}
-        <Button label="Sign out" variant="ghost"
-          isLoading={busy === "signout"} isDisabled={busy !== undefined}
-          onClick={() => void run("signout")} />
-      </HStack>
-      {error && <Text as="p" role="alert">{error}</Text>}
+    <VStack gap={2} className="evidence-export-action">
+      <Button
+        label="Download evidence"
+        variant="secondary"
+        isLoading={busy}
+        isDisabled={busy}
+        onClick={() => void downloadEvidence()}
+      />
+      {error && <Text as="p" role="alert" type="supporting" className="workspace-action-error">{error}</Text>}
+    </VStack>
+  );
+}
+
+export function WorkspaceSignOut({
+  onEnd,
+  isCompact = false,
+}: {
+  onEnd: () => void;
+  isCompact?: boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const pending = useRef<AbortController | undefined>(undefined);
+  useEffect(() => () => pending.current?.abort(), []);
+
+  async function signOut() {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setBusy(true);
+    setError("");
+    try {
+      await changeSession();
+      if (!controller.signal.aborted) onEnd();
+    } catch (failure) {
+      if (controller.signal.aborted) return;
+      if (failure instanceof ApiError && failure.status === 401) {
+        onEnd();
+      } else {
+        setError("Could not sign out. Try again.");
+      }
+    } finally {
+      pending.current = undefined;
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+
+  return (
+    <VStack gap={2} className="workspace-sign-out">
+      <Button
+        label="Sign out"
+        variant="ghost"
+        size="sm"
+        width={isCompact ? undefined : "100%"}
+        isIconOnly={isCompact}
+        icon={isCompact ? <Icon icon="externalLink" size="sm" /> : undefined}
+        tooltip={isCompact ? "Sign out" : undefined}
+        className={isCompact ? "workspace-rail-icon-button" : "workspace-rail-utility-button"}
+        isLoading={busy}
+        isDisabled={busy}
+        onClick={() => void signOut()}
+      />
+      {error && !isCompact && <Text as="p" role="alert" type="supporting" className="workspace-action-error">{error}</Text>}
     </VStack>
   );
 }

@@ -94,9 +94,11 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
     return sidebar;
   };
   const overviewNavigation = await navigation();
-  for (const name of ["Overview", "Evidence", "Roadmap"]) {
+  for (const name of ["Overview", "Evidence", "Roadmap", "GitHub connection"]) {
     await expect(overviewNavigation.getByRole("link", { name, exact: true })).toBeVisible();
   }
+  await expect(overviewNavigation.getByText(workspace, { exact: true })).toBeVisible();
+  await expect(overviewNavigation.getByText("Operator", { exact: true })).toBeVisible();
   await expect(overviewNavigation.getByRole("link", { name: "Overview", exact: true }))
     .toHaveAttribute("aria-current", "page");
   await overviewNavigation.getByRole("link", { name: "Evidence", exact: true }).click();
@@ -115,7 +117,7 @@ test("keeps evidence private until sign-in and opens the real workspace sidebar"
   await (await navigation()).getByRole("link", { name: "Overview", exact: true }).click();
   await expect(heading("Overview")).toBeVisible();
 
-  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await (await navigation()).getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(signIn).toBeVisible();
   await expect(sidebar).toHaveCount(0);
   await expect(navigationToggle).toHaveCount(0);
