@@ -1,9 +1,17 @@
-use std::{path::Path, process::Command, sync::Arc};
+use std::{
+    path::Path,
+    process::Command,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
+};
 
 use axum::{
     Router,
     body::{Body, to_bytes},
     http::{Request, header},
+    response::IntoResponse,
     routing::{get, post},
 };
 use serde_json::{Value, json};
@@ -16,16 +24,29 @@ use super::*;
 const ORIGIN: &str = "http://127.0.0.1:3000";
 
 async fn fixture_capture(router: &Router, cookie: &str, workspace: &str) -> (StatusCode, Value) {
+    post_fixture(
+        router,
+        cookie,
+        "/api/connectors/github/capture",
+        json!({"workspaceId": workspace, "pullRequest": 10}),
+    )
+    .await
+}
+
+async fn post_fixture(
+    router: &Router,
+    cookie: &str,
+    path: &str,
+    body: Value,
+) -> (StatusCode, Value) {
     let response = router
         .clone()
         .oneshot(
-            Request::post("/api/connectors/github/capture")
+            Request::post(path)
                 .header(header::CONTENT_TYPE, "application/json")
                 .header(header::ORIGIN, ORIGIN)
                 .header(header::COOKIE, cookie)
-                .body(Body::from(
-                    json!({"workspaceId": workspace, "pullRequest": 10}).to_string(),
-                ))
+                .body(Body::from(body.to_string()))
                 .unwrap(),
         )
         .await
@@ -38,7 +59,7 @@ async fn fixture_capture(router: &Router, cookie: &str, workspace: &str) -> (Sta
 
 #[tokio::test]
 #[ignore = "requires openssl and OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
-async fn operator_captures_from_scoped_fixture_and_keeps_one_evidence_revision() {
+async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous_windows() {
     let pool = sqlx::PgPool::connect(
         &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
     )
@@ -46,6 +67,10 @@ async fn operator_captures_from_scoped_fixture_and_keeps_one_evidence_revision()
     .unwrap();
     sqlx::migrate!().run(&pool).await.unwrap();
 
+    let block_events = Arc::new(AtomicBool::new(false));
+    let fixture_events = Arc::clone(&block_events);
+    let list_reads = Arc::new(AtomicUsize::new(0));
+    let fixture_lists = Arc::clone(&list_reads);
     let server = Router::new()
         .route(
             "/app/installations/2/access_tokens",
@@ -53,9 +78,11 @@ async fn operator_captures_from_scoped_fixture_and_keeps_one_evidence_revision()
                 |headers: HeaderMap, Json(restrictions): Json<Value>| async move {
                     let assertion = headers[header::AUTHORIZATION].to_str().unwrap();
                     assert!(assertion.starts_with("Bearer ") && assertion.split('.').count() == 3);
-                    assert_eq!(
-                        restrictions,
-                        json!({"repositories": ["app"], "permissions": {"pull_requests": "read"}})
+                    assert_eq!(restrictions["repositories"], json!(["app"]));
+                    let permissions = &restrictions["permissions"];
+                    assert!(
+                        permissions == &json!({"pull_requests": "read"})
+                            || permissions == &json!({"pull_requests": "read", "metadata": "read"})
                     );
                     (
                         StatusCode::CREATED,
@@ -65,6 +92,27 @@ async fn operator_captures_from_scoped_fixture_and_keeps_one_evidence_revision()
             ),
         )
         .route(
+            "/installation/repositories",
+            get(|headers: HeaderMap| async move {
+                assert_eq!(headers[header::AUTHORIZATION], "Bearer synthetic-installation-token");
+                Json(json!({"total_count": 1, "repositories": [{"id": 987, "full_name": "example/app"}]}))
+            }),
+        )
+        .route(
+            "/repos/example/app/pulls",
+            get(move || async move {
+                fixture_lists.fetch_add(1, Ordering::Relaxed);
+                Json(json!([{
+                    "id": 746,
+                    "number": 10,
+                    "state": "closed",
+                    "base": {"repo": {"id": 987, "full_name": "example/app"}},
+                    "updated_at": "2026-01-01T00:04:00Z",
+                    "merged_at": "2026-01-01T00:03:00Z"
+                }]))
+            }),
+        )
+        .route(
             "/repos/example/app/pulls/10",
             get(|headers: HeaderMap| async move {
                 assert_eq!(
@@ -72,8 +120,9 @@ async fn operator_captures_from_scoped_fixture_and_keeps_one_evidence_revision()
                     "Bearer synthetic-installation-token"
                 );
                 Json(json!({
+                    "id": 746,
                     "number": 10,
-                    "base": {"repo": {"full_name": "example/app"}},
+                    "base": {"repo": {"id": 987, "full_name": "example/app"}},
                     "head": {"sha": "abcdef0123abcdef0123abcdef0123abcdef0123"},
                     "user": {"id": 1},
                     "merged": true,
@@ -95,7 +144,13 @@ async fn operator_captures_from_scoped_fixture_and_keeps_one_evidence_revision()
         )
         .route(
             "/repos/example/app/issues/10/events",
-            get(|| async { Json(json!([])) }),
+            get(move || async move {
+                if fixture_events.load(Ordering::Relaxed) {
+                    StatusCode::FORBIDDEN.into_response()
+                } else {
+                    Json(json!([])).into_response()
+                }
+            }),
         );
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let api = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
@@ -190,5 +245,132 @@ async fn operator_captures_from_scoped_fixture_and_keeps_one_evidence_revision()
     .await
     .unwrap();
     assert_eq!(saved, 1);
+
+    let window_path = "/api/connectors/github/window";
+    let from = "2026-01-01T00:00:00Z";
+    let until = "2026-01-02T00:00:00Z";
+    let payload = |workspace: &str, from: &str, until: &str| {
+        json!({
+            "workspaceId": workspace, "from": from, "until": until
+        })
+    };
+    assert_eq!(
+        post_fixture(&router, "", window_path, payload(&workspace, from, until))
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        post_fixture(&router, cookie, window_path, payload("other", from, until))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        post_fixture(
+            &router,
+            cookie,
+            window_path,
+            payload(&workspace, from, from)
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+
+    block_events.store(true, Ordering::Relaxed);
+    let partial = post_fixture(
+        &router,
+        cookie,
+        window_path,
+        payload(&workspace, from, until),
+    )
+    .await;
+    assert_eq!(partial.0, StatusCode::OK);
+    assert_eq!(partial.1["status"], "incomplete");
+    assert!(partial.1["checkpoint"].is_null());
+    assert_eq!(partial.1["reason"], "source_scope_unavailable");
+
+    block_events.store(false, Ordering::Relaxed);
+    let window = post_fixture(
+        &router,
+        cookie,
+        window_path,
+        payload(&workspace, from, until),
+    )
+    .await;
+    assert_eq!(window.0, StatusCode::OK);
+    assert_eq!(
+        window.1,
+        json!({"status":"complete", "checkpoint": until, "captured": 1})
+    );
+    let verified_lists = list_reads.load(Ordering::Relaxed);
+    block_events.store(true, Ordering::Relaxed);
+    assert_eq!(
+        window,
+        post_fixture(
+            &router,
+            cookie,
+            window_path,
+            payload(&workspace, from, until)
+        )
+        .await
+    );
+
+    let later = "2026-01-03T00:00:00Z";
+    let gap = post_fixture(
+        &router,
+        cookie,
+        window_path,
+        payload(&workspace, later, "2026-01-04T00:00:00Z"),
+    )
+    .await;
+    assert_eq!(gap.0, StatusCode::CONFLICT);
+    assert_eq!(gap.1["checkpoint"], until);
+    assert_eq!(list_reads.load(Ordering::Relaxed), verified_lists);
+    block_events.store(false, Ordering::Relaxed);
+    let empty = post_fixture(
+        &router,
+        cookie,
+        window_path,
+        payload(&workspace, until, later),
+    )
+    .await;
+    assert_eq!(empty.0, StatusCode::OK);
+    assert_eq!(
+        empty.1,
+        json!({"status":"complete", "checkpoint": later, "captured": 0})
+    );
+    let (one, two) = tokio::join!(
+        post_fixture(
+            &router,
+            cookie,
+            window_path,
+            payload(&workspace, later, "2026-01-04T00:00:00Z")
+        ),
+        post_fixture(
+            &router,
+            cookie,
+            window_path,
+            payload(&workspace, later, "2026-01-05T00:00:00Z")
+        ),
+    );
+    let (winner, competing) = if one.0 == StatusCode::OK {
+        (one, two)
+    } else {
+        (two, one)
+    };
+    assert_eq!(winner.0, StatusCode::OK);
+    assert_eq!(competing.0, StatusCode::CONFLICT);
+    assert_eq!(winner.1["checkpoint"], competing.1["checkpoint"]);
+    let window_events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events WHERE workspace_id = $1 AND member_id = 'operator'
+           AND kind = 'github_window_collected'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(window_events, 5);
     listener_task.abort();
 }

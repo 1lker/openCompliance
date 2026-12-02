@@ -25,6 +25,10 @@ pub(crate) struct PullRequest {
 }
 
 impl PullRequest {
+    pub(crate) fn repository_id(&self) -> Option<NonZeroU64> {
+        self.base.as_ref()?.repo.as_ref()?.id
+    }
+
     pub(crate) fn matches_scope(&self, number: NonZeroU64, owner: &str, repository: &str) -> bool {
         self.number == Some(number)
             && self
@@ -47,6 +51,7 @@ struct PullBase {
 
 #[derive(Deserialize)]
 struct PullRepository {
+    id: Option<NonZeroU64>,
     full_name: Option<String>,
 }
 
@@ -228,6 +233,79 @@ pub(crate) fn normalize(
         reviews: Some(reviews),
         dismissals: Some(dismissals),
     }
+}
+
+/// Check the facts needed to evaluate a merged pull request. Complete facts can
+/// still produce an inconclusive outcome when timestamps leave the order unknown.
+pub(crate) fn has_required_facts(snapshot: &ApprovalSnapshot) -> bool {
+    let (Some(author), Some(merge), Some(_), Some(reviews), Some(dismissals)) = (
+        snapshot.author_id,
+        snapshot.merged_at,
+        snapshot.head_sha.as_ref(),
+        snapshot.reviews.as_ref(),
+        snapshot.dismissals.as_ref(),
+    ) else {
+        return false;
+    };
+
+    let mut reviews_by_id = BTreeMap::new();
+    for review in reviews {
+        let (Some(id), Some(_), Some(_), Some(_)) = (
+            review.id,
+            review.reviewer_id,
+            review.submitted_at,
+            review.state,
+        ) else {
+            return false;
+        };
+        if reviews_by_id
+            .insert(id, review)
+            .is_some_and(|previous| previous != review)
+        {
+            return false;
+        }
+    }
+
+    let mut dismissals_by_id = BTreeMap::new();
+    let mut dismissals_by_review = BTreeMap::new();
+    for dismissal in dismissals {
+        let (Some(event_id), Some(review_id), Some(dismissed), Some(_)) = (
+            dismissal.event_id,
+            dismissal.review_id,
+            dismissal.dismissed_at,
+            dismissal.prior_state,
+        ) else {
+            return false;
+        };
+        let Some(review) = reviews_by_id.get(&review_id) else {
+            return false;
+        };
+        if review.state != Some(ReviewState::Dismissed)
+            || Some(dismissed) < review.submitted_at
+            || dismissals_by_id
+                .insert(event_id, dismissal)
+                .is_some_and(|previous| previous != dismissal)
+            || dismissals_by_review
+                .insert(review_id, dismissal)
+                .is_some_and(|previous| previous != dismissal)
+        {
+            return false;
+        }
+    }
+
+    reviews_by_id.into_iter().all(|(id, review)| {
+        let dismissal = dismissals_by_review.get(&id);
+        if review.state == Some(ReviewState::Dismissed) && dismissal.is_none() {
+            return false;
+        }
+
+        let approval = review.state == Some(ReviewState::Approved)
+            || dismissal.is_some_and(|event| event.prior_state == Some(ReviewDecision::Approved));
+        let could_apply = review.reviewer_id != Some(author)
+            && review.submitted_at <= Some(merge)
+            && dismissal.is_none_or(|event| event.dismissed_at >= Some(merge));
+        !approval || !could_apply || review.commit_sha.is_some()
+    })
 }
 
 #[cfg(test)]

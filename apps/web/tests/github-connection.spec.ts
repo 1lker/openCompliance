@@ -6,7 +6,7 @@ const capturePath = `${connectionPath}/capture`;
 
 test("records one scoped pull request and opens its exact evidence", async ({ page }) => {
   await page.route(connectionPath, (route) => route.fulfill({
-    json: { workspaceId: "example", configured: true, repository: "example/dispatch" },
+    json: { workspaceId: "example", memberId: "operator", configured: true, repository: "example/dispatch" },
   }));
   await page.route(capturePath, async (route) => {
     expect(route.request().method()).toBe("POST");
@@ -33,7 +33,7 @@ test("records one scoped pull request and opens its exact evidence", async ({ pa
 
 test("clears the capture form when workspace permissions change", async ({ page }) => {
   await page.route(connectionPath, (route) => route.fulfill({
-    json: { workspaceId: "example", configured: true, repository: "example/dispatch" },
+    json: { workspaceId: "example", memberId: "operator", configured: true, repository: "example/dispatch" },
   }));
   await page.route(capturePath, (route) => route.fulfill({ status: 403 }));
 
@@ -54,7 +54,7 @@ test("keeps the capture form on unchanged refresh and cancels it when access is 
   const completedCapture = new Promise<void>((resolve) => { captureSettled = resolve; });
 
   await page.route(connectionPath, (route) => allowed
-    ? route.fulfill({ json: { workspaceId: "example", configured: true, repository: "example/dispatch" } })
+    ? route.fulfill({ json: { workspaceId: "example", memberId: "operator", configured: true, repository: "example/dispatch" } })
     : route.fulfill({ status: 403 }));
   await page.route(capturePath, async (route) => {
     await heldCapture;

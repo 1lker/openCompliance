@@ -1,0 +1,493 @@
+use std::num::NonZeroU64;
+
+use chrono::{DateTime, Utc};
+use sqlx::{Acquire, Postgres, Transaction, types::Json};
+
+use crate::{
+    access::DEMO_WORKSPACE,
+    github_store,
+    github_transport::{Repository, SourceError, WindowCaptures},
+};
+
+#[derive(Debug)]
+pub struct WindowOutcome {
+    pub(crate) complete: bool,
+    pub(crate) checkpoint: Option<DateTime<Utc>>,
+    pub(crate) captured: usize,
+    pub(crate) failure: Option<SourceError>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum WindowStoreError {
+    NonContiguous(DateTime<Utc>),
+    Storage,
+}
+
+impl From<sqlx::Error> for WindowStoreError {
+    fn from(_: sqlx::Error) -> Self {
+        Self::Storage
+    }
+}
+
+fn validate_window(
+    workspace: &str,
+    from: DateTime<Utc>,
+    until: DateTime<Utc>,
+) -> Result<(), WindowStoreError> {
+    if workspace == DEMO_WORKSPACE
+        || from >= until
+        || !from.timestamp_subsec_nanos().is_multiple_of(1_000)
+        || !until.timestamp_subsec_nanos().is_multiple_of(1_000)
+    {
+        return Err(WindowStoreError::Storage);
+    }
+    Ok(())
+}
+
+async fn inspect_window(
+    transaction: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    installation_id: &str,
+    repository_id: &str,
+    from: DateTime<Utc>,
+    until: DateTime<Utc>,
+) -> Result<(Option<DateTime<Utc>>, Option<WindowOutcome>), WindowStoreError> {
+    let (checkpoint, captured): (Option<DateTime<Utc>>, Option<i64>) = sqlx::query_as(
+        "SELECT scope.checkpoint, completed.captured
+         FROM github_collection_checkpoints scope
+         LEFT JOIN github_collection_runs completed
+           ON completed.workspace_id = scope.workspace_id
+           AND completed.installation_id = scope.installation_id
+           AND completed.repository_id = scope.repository_id
+           AND completed.window_from = $4 AND completed.window_until = $5 AND completed.failure IS NULL
+         WHERE scope.workspace_id = $1 AND scope.installation_id = $2::text::numeric
+           AND scope.repository_id = $3::text::numeric",
+    )
+    .bind(workspace)
+    .bind(installation_id)
+    .bind(repository_id)
+    .bind(from)
+    .bind(until)
+    .fetch_optional(&mut **transaction)
+    .await?
+    .unwrap_or_default();
+    if let Some(captured) = captured {
+        let captured = usize::try_from(captured).map_err(|_| WindowStoreError::Storage)?;
+        return Ok((
+            checkpoint,
+            Some(WindowOutcome {
+                complete: true,
+                checkpoint,
+                captured,
+                failure: None,
+            }),
+        ));
+    }
+    if let Some(checkpoint) = checkpoint
+        && from != checkpoint
+    {
+        return Err(WindowStoreError::NonContiguous(checkpoint));
+    }
+    Ok((checkpoint, None))
+}
+
+pub(crate) async fn preflight(
+    transaction: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    installation_id: NonZeroU64,
+    repository_id: NonZeroU64,
+    from: DateTime<Utc>,
+    until: DateTime<Utc>,
+) -> Result<Option<WindowOutcome>, WindowStoreError> {
+    validate_window(workspace, from, until)?;
+    let (_, replay) = inspect_window(
+        transaction,
+        workspace,
+        &installation_id.to_string(),
+        &repository_id.to_string(),
+        from,
+        until,
+    )
+    .await?;
+    Ok(replay)
+}
+
+pub(crate) async fn record(
+    transaction: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    installation_id: NonZeroU64,
+    repository: &Repository<'_>,
+    from: DateTime<Utc>,
+    until: DateTime<Utc>,
+    result: WindowCaptures,
+) -> Result<WindowOutcome, WindowStoreError> {
+    validate_window(workspace, from, until)?;
+    let installation_id = installation_id.to_string();
+    let repository_id = result.repository_id.to_string();
+    let mut write = transaction.begin().await?;
+
+    // Collection finishes before this transaction. Serialize only the writes
+    // for this installation and immutable repository identity.
+    sqlx::query(
+        "INSERT INTO github_collection_checkpoints (workspace_id, installation_id, repository_id)
+         VALUES ($1, $2::text::numeric, $3::text::numeric)
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(&installation_id)
+    .bind(&repository_id)
+    .execute(&mut *write)
+    .await?;
+    sqlx::query_scalar::<_, i32>(
+        "SELECT 1 FROM github_collection_checkpoints
+         WHERE workspace_id = $1 AND installation_id = $2::text::numeric AND repository_id = $3::text::numeric
+         FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(&installation_id)
+    .bind(&repository_id)
+    .fetch_one(&mut *write)
+    .await?;
+
+    // Read after acquiring the lock so we can see a concurrent writer's completed run.
+    let (checkpoint, replay) = inspect_window(
+        &mut write,
+        workspace,
+        &installation_id,
+        &repository_id,
+        from,
+        until,
+    )
+    .await?;
+    if let Some(replay) = replay {
+        write.commit().await?;
+        return Ok(replay);
+    }
+
+    let captured = result.captures.len();
+    let count = i64::try_from(captured).map_err(|_| WindowStoreError::Storage)?;
+    let mut failure = result.failure;
+    let mut check_ids = Vec::with_capacity(captured);
+    for (number, capture) in result.captures {
+        if capture.repository_id != Some(result.repository_id) {
+            return Err(WindowStoreError::Storage);
+        }
+        failure = failure
+            .or(capture.review_failure)
+            .or(capture.dismissal_failure);
+        let stored =
+            github_store::store_capture(&mut write, workspace, repository, number, capture)
+                .await
+                .map_err(|_| WindowStoreError::Storage)?;
+        check_ids.push(stored.check_id);
+    }
+    let complete = failure.is_none();
+    sqlx::query(
+        "INSERT INTO github_collection_runs
+             (workspace_id, installation_id, repository_id, window_from, window_until, captured, check_ids, failure)
+         VALUES ($1, $2::text::numeric, $3::text::numeric, $4, $5, $6, $7, $8)",
+    )
+    .bind(workspace)
+    .bind(&installation_id)
+    .bind(&repository_id)
+    .bind(from)
+    .bind(until)
+    .bind(count)
+    .bind(&check_ids)
+    .bind(failure.map(Json))
+    .execute(&mut *write)
+    .await?;
+
+    if complete {
+        sqlx::query(
+            "UPDATE github_collection_checkpoints SET checkpoint = $4
+             WHERE workspace_id = $1 AND installation_id = $2::text::numeric AND repository_id = $3::text::numeric",
+        )
+        .bind(workspace)
+        .bind(&installation_id)
+        .bind(&repository_id)
+        .bind(until)
+        .execute(&mut *write)
+        .await?;
+    }
+    write.commit().await?;
+    Ok(WindowOutcome {
+        complete,
+        checkpoint: if complete { Some(until) } else { checkpoint },
+        captured,
+        failure,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use sqlx::PgPool;
+
+    use super::*;
+    use crate::{github_approval::ApprovalSnapshot, github_transport::Capture};
+
+    fn day(offset: i64) -> DateTime<Utc> {
+        DateTime::from_timestamp(1_767_225_600 + offset * 86_400, 0).unwrap()
+    }
+
+    fn id(value: u64) -> NonZeroU64 {
+        NonZeroU64::new(value).unwrap()
+    }
+
+    fn window(repository_id: u64, failure: Option<SourceError>) -> WindowCaptures {
+        WindowCaptures {
+            repository_id: id(repository_id),
+            captures: vec![],
+            failure,
+        }
+    }
+
+    fn capture(
+        repository_id: u64,
+        merged_at: DateTime<Utc>,
+        review_failure: Option<SourceError>,
+    ) -> Capture {
+        Capture {
+            repository_id: Some(id(repository_id)),
+            snapshot: ApprovalSnapshot {
+                author_id: Some(id(1)),
+                merged_at: Some(merged_at),
+                head_sha: None,
+                reviews_complete: true,
+                dismissal_history_complete: true,
+                reviews: Some(vec![]),
+                dismissals: Some(vec![]),
+            },
+            review_failure,
+            dismissal_failure: None,
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+    async fn postgres_partial_attempts_contiguous_windows_and_replays() {
+        let pool = PgPool::connect(
+            &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+        )
+        .await
+        .unwrap();
+        sqlx::migrate!().run(&pool).await.unwrap();
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::query("INSERT INTO workspaces (id) VALUES ('window-a'), ('window-b')")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let repo = Repository {
+            owner: "sample",
+            name: "synthetic",
+        };
+        let renamed = Repository {
+            owner: "sample",
+            name: "renamed",
+        };
+        let installation = id(u64::MAX);
+        let repository_id = u64::MAX - 1;
+
+        assert!(
+            preflight(
+                &mut tx,
+                "window-a",
+                installation,
+                id(repository_id),
+                day(0),
+                day(2)
+            )
+            .await
+            .unwrap()
+            .is_none()
+        );
+        let scope_count: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM github_collection_checkpoints WHERE workspace_id = 'window-a'",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(scope_count, 0);
+
+        let partial = record(
+            &mut tx,
+            "window-a",
+            installation,
+            &repo,
+            day(0),
+            day(2),
+            window(repository_id, Some(SourceError::RateLimited)),
+        )
+        .await
+        .unwrap();
+        assert!(!partial.complete);
+        assert_eq!(partial.checkpoint, None);
+        assert_eq!(partial.failure, Some(SourceError::RateLimited));
+
+        let mut first = window(repository_id, None);
+        first
+            .captures
+            .push((id(7), capture(repository_id, day(0), None)));
+        let complete = record(
+            &mut tx,
+            "window-a",
+            installation,
+            &repo,
+            day(0),
+            day(1),
+            first,
+        )
+        .await
+        .unwrap();
+        assert!(complete.complete);
+        assert_eq!(complete.checkpoint, Some(day(1)));
+        assert_eq!(complete.captured, 1);
+
+        for from in [day(0), day(2)] {
+            let error = preflight(
+                &mut tx,
+                "window-a",
+                installation,
+                id(repository_id),
+                from,
+                day(3),
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(error, WindowStoreError::NonContiguous(day(1)));
+            let error = record(
+                &mut tx,
+                "window-a",
+                installation,
+                &renamed,
+                from,
+                day(3),
+                window(repository_id, None),
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(error, WindowStoreError::NonContiguous(day(1)));
+        }
+
+        let mut partial = window(repository_id, None);
+        partial.captures.push((
+            id(8),
+            capture(repository_id, day(1), Some(SourceError::Unavailable)),
+        ));
+        let result = record(
+            &mut tx,
+            "window-a",
+            installation,
+            &renamed,
+            day(1),
+            day(2),
+            partial,
+        )
+        .await
+        .unwrap();
+        assert!(!result.complete);
+        assert_eq!(result.checkpoint, Some(day(1)));
+        assert_eq!(result.captured, 1);
+        assert_eq!(result.failure, Some(SourceError::Unavailable));
+
+        let next = record(
+            &mut tx,
+            "window-a",
+            installation,
+            &renamed,
+            day(1),
+            day(3),
+            window(repository_id, None),
+        )
+        .await
+        .unwrap();
+        assert_eq!(next.checkpoint, Some(day(3)));
+
+        let replay = preflight(
+            &mut tx,
+            "window-a",
+            installation,
+            id(repository_id),
+            day(0),
+            day(1),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert!(replay.complete);
+        assert_eq!(replay.captured, 1);
+        assert_eq!(replay.checkpoint, Some(day(3)));
+
+        let replay = record(
+            &mut tx,
+            "window-a",
+            installation,
+            &renamed,
+            day(0),
+            day(1),
+            window(repository_id, Some(SourceError::Unavailable)),
+        )
+        .await
+        .unwrap();
+        assert!(replay.complete);
+        assert_eq!(replay.checkpoint, Some(day(3)));
+        assert_eq!(replay.captured, 1);
+        assert_eq!(replay.failure, None);
+        let linked_pull_request: String = sqlx::query_scalar(
+            "SELECT capture.record->>'pullRequest' FROM github_collection_runs run
+             JOIN github_change_captures capture ON capture.workspace_id = run.workspace_id
+               AND capture.check_id = ANY(run.check_ids)
+             WHERE run.workspace_id = 'window-a' AND run.failure IS NULL",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(linked_pull_request, "7");
+        let attempts: Vec<Option<String>> = sqlx::query_scalar(
+            "SELECT failure #>> '{}' FROM github_collection_runs WHERE workspace_id = 'window-a' ORDER BY id",
+        ).fetch_all(&mut *tx).await.unwrap();
+        assert_eq!(
+            attempts,
+            vec![
+                Some("rate_limited".into()),
+                None,
+                Some("unavailable".into()),
+                None
+            ]
+        );
+
+        for (workspace, installation, repository_id) in [
+            ("window-b", installation, repository_id),
+            ("window-a", id(20), repository_id),
+            ("window-a", installation, 30),
+        ] {
+            let result = record(
+                &mut tx,
+                workspace,
+                installation,
+                &repo,
+                day(0),
+                day(1),
+                window(repository_id, None),
+            )
+            .await
+            .unwrap();
+            assert_eq!(result.checkpoint, Some(day(1)));
+        }
+        assert_eq!(
+            record(
+                &mut tx,
+                DEMO_WORKSPACE,
+                installation,
+                &repo,
+                day(0),
+                day(1),
+                window(repository_id, None),
+            )
+            .await
+            .unwrap_err(),
+            WindowStoreError::Storage
+        );
+        tx.rollback().await.unwrap();
+    }
+}
