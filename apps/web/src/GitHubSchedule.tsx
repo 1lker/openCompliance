@@ -11,8 +11,8 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ApiError, type WorkspaceAccess } from "./api";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { ApiError, loadSession, type WorkspaceAccess } from "./api";
 import type { components } from "./generated/schema";
 import GitHubWindow from "./GitHubWindow";
 import { CheckResult, CheckTimestamp, evidenceHref } from "./WorkspaceOverview";
@@ -104,6 +104,21 @@ function sameScope(summary: Summary, workspaceId: string, memberId: string) {
   return summary.workspaceId === workspaceId && summary.memberId === memberId;
 }
 
+function isAccessError(failure: unknown): failure is ApiError {
+  return failure instanceof ApiError && (failure.status === 401 || failure.status === 403);
+}
+
+function sameAccess(
+  session: WorkspaceAccess,
+  workspaceId: string,
+  memberId: string,
+  role: WorkspaceAccess["role"],
+) {
+  return session.workspaceId === workspaceId
+    && session.memberId === memberId
+    && session.role === role;
+}
+
 function RunRow({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
   const explanation = run.reason ? runMessages.get(run.reason) : undefined;
   return (
@@ -150,7 +165,7 @@ export default function GitHubSchedule({
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { workspaceId, memberId } = access;
+  const { workspaceId, memberId, role } = access;
   const [summary, setSummary] = useState<Summary>();
   const [interval, setInterval] = useState(String(defaultIntervalHours));
   const [busy, setBusy] = useState<Action>();
@@ -160,12 +175,49 @@ export default function GitHubSchedule({
   const [older, setOlder] = useState(false);
   const [backfill, setBackfill] = useState<Run>();
   const pending = useRef(false);
+  const revalidation = useRef<object | null>(null);
+  const retriedInitialAuth = useRef(false);
   const lifetime = useRef<AbortController | null>(null);
   const intervalHours = Number(interval.trim());
   const valid = /^[0-9]+$/.test(interval.trim()) && isInterval(intervalHours);
   const enabled = summary?.schedule?.enabled === true;
   const canBackfill = summary?.configured === true && !summary.requiresScopeRefresh;
   const backfillSignal = lifetime.current?.signal;
+
+  const revalidateAccess = useCallback(async (
+    failure: ApiError,
+    signal: AbortSignal,
+    source: "initial" | "action",
+  ) => {
+    if (signal.aborted || revalidation.current !== null) return;
+    const token = {};
+    revalidation.current = token;
+    try {
+      const session = await loadSession(AbortSignal.any([signal, AbortSignal.timeout(5_000)]));
+      if (signal.aborted) return;
+      if (!sameAccess(session, workspaceId, memberId, role)) {
+        onAccessChange();
+        return;
+      }
+      if (failure.status === 401) {
+        if (source === "action") {
+          onAccessChange();
+          return;
+        }
+        if (!retriedInitialAuth.current) {
+          retriedInitialAuth.current = true;
+          setAttempt((current) => current + 1);
+          return;
+        }
+      }
+      onAccessChange(failure);
+    } catch (sessionFailure) {
+      if (signal.aborted) return;
+      onAccessChange(sessionFailure instanceof ApiError ? sessionFailure : failure);
+    } finally {
+      if (revalidation.current === token) revalidation.current = null;
+    }
+  }, [memberId, onAccessChange, role, workspaceId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -179,20 +231,21 @@ export default function GitHubSchedule({
           onAccessChange();
           return;
         }
+        retriedInitialAuth.current = false;
         setSummary(next);
         setInterval(String(next.schedule?.intervalHours ?? defaultIntervalHours));
       },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
-        if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-          onAccessChange(failure);
+        if (isAccessError(failure)) {
+          void revalidateAccess(failure, controller.signal, "initial");
         } else {
           setInitialError(true);
         }
       },
     );
     return () => controller.abort();
-  }, [attempt, memberId, onAccessChange, workspaceId]);
+  }, [attempt, memberId, onAccessChange, revalidateAccess, workspaceId]);
 
   async function run(action: Action) {
     const signal = lifetime.current?.signal;
@@ -223,8 +276,8 @@ export default function GitHubSchedule({
       if (update) setInterval(String(next.schedule?.intervalHours ?? defaultIntervalHours));
     } catch (failure) {
       if (signal.aborted) return;
-      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
-        onAccessChange(failure);
+      if (isAccessError(failure)) {
+        await revalidateAccess(failure, signal, "action");
       } else {
         setError(update ? "Could not update the schedule. Try again." : "Could not load runs. Try again.");
       }
@@ -300,10 +353,11 @@ export default function GitHubSchedule({
                 workspaceId={workspaceId}
                 memberId={memberId}
                 signal={backfillSignal}
-                backfill={{ from: backfill.windowFrom, until: backfill.windowUntil }}
+                backfill={{ runId: backfill.id, from: backfill.windowFrom, until: backfill.windowUntil }}
                 onAccessFailure={(failure) => {
-                  if (!(failure instanceof ApiError) || (failure.status !== 401 && failure.status !== 403)) return false;
-                  onAccessChange(failure);
+                  if (!isAccessError(failure)) return false;
+                  const signal = lifetime.current?.signal;
+                  if (signal && !signal.aborted) void revalidateAccess(failure, signal, "action");
                   return true;
                 }}
               />

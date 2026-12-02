@@ -20,14 +20,28 @@ const sourceMessages = new Map([
   ["source_coverage_incomplete", "GitHub returned incomplete source data."],
 ]);
 
+class BackfillScopeChangedError extends Error {
+  constructor() {
+    super("Backfill scope changed");
+    this.name = "BackfillScopeChangedError";
+  }
+}
+
 async function collectWindow(
   workspaceId: string,
   memberId: string,
   from: string,
   until: string,
   signal: AbortSignal,
+  backfillRunId?: string,
 ): Promise<WindowResult> {
-  const request: WindowRequest = { workspaceId, memberId, from, until };
+  const request: WindowRequest = {
+    workspaceId,
+    memberId,
+    from,
+    until,
+    ...(backfillRunId !== undefined ? { backfillRunId } : {}),
+  };
   const response = await fetch("/api/connectors/github/window", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -38,8 +52,14 @@ async function collectWindow(
   if (!response.ok && response.status !== 409) throw new ApiError(response.status);
 
   const payload: unknown = await response.json();
-  if (typeof payload !== "object" || payload === null
-    || !("status" in payload) || (payload.status !== "complete" && payload.status !== "incomplete")
+  if (typeof payload !== "object" || payload === null) {
+    throw new Error("Invalid collection result");
+  }
+  if (response.status === 409 && backfillRunId !== undefined
+    && "error" in payload && payload.error === "backfill_scope_changed") {
+    throw new BackfillScopeChangedError();
+  }
+  if (!("status" in payload) || (payload.status !== "complete" && payload.status !== "incomplete")
     || !("checkpoint" in payload) || (payload.checkpoint !== null
       && (typeof payload.checkpoint !== "string" || !Number.isFinite(Date.parse(payload.checkpoint))))
     || !("captured" in payload) || typeof payload.captured !== "number"
@@ -56,6 +76,9 @@ async function collectWindow(
 }
 
 function collectionError(failure: unknown) {
+  if (failure instanceof BackfillScopeChangedError) {
+    return "The GitHub connection changed since this run. This run cannot be backfilled with the current connection.";
+  }
   if (failure instanceof ApiError && failure.status === 429) {
     return "GitHub rate limited collection. Try again later.";
   }
@@ -91,7 +114,7 @@ export default function GitHubWindow({
   memberId: string;
   signal: AbortSignal;
   onAccessFailure: (error: unknown) => boolean;
-  backfill?: { from: string; until: string };
+  backfill?: { runId: string; from: string; until: string };
 }) {
   const [from, setFrom] = useState<ISODateString>();
   const [until, setUntil] = useState<ISODateString>();
@@ -102,6 +125,7 @@ export default function GitHubWindow({
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
   const untilField = useRef<HTMLInputElement>(null);
+  const restoreFocus = useRef<HTMLElement | null>(null);
   const lifetime = useRef<AbortController | null>(null);
   const headingId = useId();
   const focusCutoff = backfill !== undefined;
@@ -122,17 +146,30 @@ export default function GitHubWindow({
     return () => controller.abort();
   }, [focusCutoff]);
 
+  useEffect(() => {
+    if (busy || !restoreFocus.current) return;
+    const target = restoreFocus.current;
+    restoreFocus.current = null;
+    if (target.isConnected && (document.activeElement === null || document.activeElement === document.body)) {
+      target.focus();
+    }
+  }, [busy]);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const localSignal = lifetime.current?.signal;
     if (!localSignal || signal.aborted || localSignal.aborted || submitting.current || !start || !end || !valid) return;
     const requestSignal = AbortSignal.any([signal, localSignal]);
+    restoreFocus.current = document.activeElement instanceof HTMLElement
+      && event.currentTarget.contains(document.activeElement)
+      ? document.activeElement
+      : null;
     submitting.current = true;
     setBusy(true);
     setError("");
     setResult(undefined);
     try {
-      const result = await collectWindow(workspaceId, memberId, start, end, requestSignal);
+      const result = await collectWindow(workspaceId, memberId, start, end, requestSignal, backfill?.runId);
       if (!requestSignal.aborted) setResult(result);
     } catch (failure) {
       if (!requestSignal.aborted && !onAccessFailure(failure)) setError(collectionError(failure));

@@ -156,3 +156,25 @@ test("clears both forms and cancels a pending window when the active operator ch
     releaseWindow();
   }
 });
+
+test("omits backfillRunId on manual windows and keeps non-checkpoint 409 errors out of checkpoint recovery UI", async ({ page }) => {
+  await page.clock.setFixedTime(today);
+  await page.route(connectionPath, (route) => route.fulfill({ json: connection }));
+  const payloads: Record<string, unknown>[] = [];
+  await page.route(windowPath, async (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    payloads.push(body);
+    await route.fulfill({ status: 409, json: { error: "backfill_scope_changed" } });
+  });
+
+  await page.goto("/?view=github");
+  await page.getByLabel("From date (UTC, inclusive)").fill(fromDay);
+  await page.getByLabel("Until date (UTC, exclusive)").fill(untilDay);
+  await page.getByRole("button", { name: "Collect date window" }).click();
+
+  expect(payloads).toEqual([{ workspaceId: "example", memberId: "operator", from, until }]);
+  expect(payloads[0]).not.toHaveProperty("backfillRunId");
+  await expect(page.getByRole("alert").filter({ hasText: "Could not collect this window. Try again." })).toBeVisible();
+  await expect(page.getByText("Start the next window at the checkpoint.")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Use checkpoint as start" })).toHaveCount(0);
+});
