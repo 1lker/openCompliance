@@ -289,10 +289,16 @@ pub(crate) async fn capture(
     // The upstream request runs without a DB lock. Recheck the same session when storing.
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     require_same_operator(&mut tx, &state.access, &headers, &member).await?;
-    let stored =
-        github_store::store_capture(&mut tx, &member.workspace_id, &repository, number, captured)
-            .await
-            .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "capture_unavailable"))?;
+    let stored = github_store::store_capture(
+        &mut tx,
+        state.evidence_store.as_ref(),
+        &member.workspace_id,
+        &repository,
+        number,
+        captured,
+    )
+    .await
+    .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "capture_unavailable"))?;
     access::event(
         &mut tx,
         &member.workspace_id,
@@ -390,11 +396,11 @@ pub(crate) async fn capture_window(
     require_same_operator(&mut tx, &state.access, &headers, &member).await?;
     let outcome = github_window_store::record(
         &mut tx,
+        state.evidence_store.as_ref(),
         &member.workspace_id,
         installation_id,
         &repository,
-        payload.from,
-        payload.until,
+        payload.from..payload.until,
         result,
     )
     .await;

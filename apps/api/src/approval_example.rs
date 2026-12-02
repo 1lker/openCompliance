@@ -3,7 +3,9 @@ use std::{env, error::Error, io, num::NonZeroU64};
 use serde::Deserialize;
 use sqlx::PgPool;
 
-use crate::{github_approval::ApprovalSnapshot, github_store, oidc_store};
+use crate::{
+    evidence_store::EvidenceStore, github_approval::ApprovalSnapshot, github_store, oidc_store,
+};
 
 const WORKSPACE: &str = "approval-example";
 
@@ -37,7 +39,10 @@ pub(crate) fn require_local_settings() -> io::Result<()> {
     Ok(())
 }
 
-pub(crate) async fn seed(pool: &PgPool) -> Result<(), Box<dyn Error>> {
+pub(crate) async fn seed(
+    pool: &PgPool,
+    evidence_store: Option<&EvidenceStore>,
+) -> Result<(), Box<dyn Error>> {
     if oidc_store::activate_policy(pool, None, false)
         .await?
         .is_none()
@@ -55,6 +60,7 @@ pub(crate) async fn seed(pool: &PgPool) -> Result<(), Box<dyn Error>> {
     for case in cases {
         github_store::store_example(
             &mut transaction,
+            evidence_store,
             WORKSPACE,
             case.pull_request,
             case.snapshot,

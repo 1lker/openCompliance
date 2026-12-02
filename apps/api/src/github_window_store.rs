@@ -1,10 +1,11 @@
-use std::num::NonZeroU64;
+use std::{num::NonZeroU64, ops::Range};
 
 use chrono::{DateTime, Utc};
 use sqlx::{Acquire, Postgres, Transaction, types::Json};
 
 use crate::{
     access::DEMO_WORKSPACE,
+    evidence_store::EvidenceStore,
     github_store,
     github_transport::{Repository, SourceError, WindowCaptures},
 };
@@ -114,13 +115,17 @@ pub(crate) async fn preflight(
 
 pub(crate) async fn record(
     transaction: &mut Transaction<'_, Postgres>,
+    evidence_store: Option<&EvidenceStore>,
     workspace: &str,
     installation_id: NonZeroU64,
     repository: &Repository<'_>,
-    from: DateTime<Utc>,
-    until: DateTime<Utc>,
+    window: Range<DateTime<Utc>>,
     result: WindowCaptures,
 ) -> Result<WindowOutcome, WindowStoreError> {
+    let Range {
+        start: from,
+        end: until,
+    } = window;
     validate_window(workspace, from, until)?;
     let installation_id = installation_id.to_string();
     let repository_id = result.repository_id.to_string();
@@ -175,10 +180,16 @@ pub(crate) async fn record(
         failure = failure
             .or(capture.review_failure)
             .or(capture.dismissal_failure);
-        let stored =
-            github_store::store_capture(&mut write, workspace, repository, number, capture)
-                .await
-                .map_err(|_| WindowStoreError::Storage)?;
+        let stored = github_store::store_capture(
+            &mut write,
+            evidence_store,
+            workspace,
+            repository,
+            number,
+            capture,
+        )
+        .await
+        .map_err(|_| WindowStoreError::Storage)?;
         check_ids.push(stored.check_id);
     }
     let complete = failure.is_none();
@@ -311,11 +322,11 @@ mod tests {
 
         let partial = record(
             &mut tx,
+            None,
             "window-a",
             installation,
             &repo,
-            day(0),
-            day(2),
+            day(0)..day(2),
             window(repository_id, Some(SourceError::RateLimited)),
         )
         .await
@@ -330,11 +341,11 @@ mod tests {
             .push((id(7), capture(repository_id, day(0), None)));
         let complete = record(
             &mut tx,
+            None,
             "window-a",
             installation,
             &repo,
-            day(0),
-            day(1),
+            day(0)..day(1),
             first,
         )
         .await
@@ -357,11 +368,11 @@ mod tests {
             assert_eq!(error, WindowStoreError::NonContiguous(day(1)));
             let error = record(
                 &mut tx,
+                None,
                 "window-a",
                 installation,
                 &renamed,
-                from,
-                day(3),
+                from..day(3),
                 window(repository_id, None),
             )
             .await
@@ -376,11 +387,11 @@ mod tests {
         ));
         let result = record(
             &mut tx,
+            None,
             "window-a",
             installation,
             &renamed,
-            day(1),
-            day(2),
+            day(1)..day(2),
             partial,
         )
         .await
@@ -392,11 +403,11 @@ mod tests {
 
         let next = record(
             &mut tx,
+            None,
             "window-a",
             installation,
             &renamed,
-            day(1),
-            day(3),
+            day(1)..day(3),
             window(repository_id, None),
         )
         .await
@@ -420,11 +431,11 @@ mod tests {
 
         let replay = record(
             &mut tx,
+            None,
             "window-a",
             installation,
             &renamed,
-            day(0),
-            day(1),
+            day(0)..day(1),
             window(repository_id, Some(SourceError::Unavailable)),
         )
         .await
@@ -463,11 +474,11 @@ mod tests {
         ] {
             let result = record(
                 &mut tx,
+                None,
                 workspace,
                 installation,
                 &repo,
-                day(0),
-                day(1),
+                day(0)..day(1),
                 window(repository_id, None),
             )
             .await
@@ -477,11 +488,11 @@ mod tests {
         assert_eq!(
             record(
                 &mut tx,
+                None,
                 DEMO_WORKSPACE,
                 installation,
                 &repo,
-                day(0),
-                day(1),
+                day(0)..day(1),
                 window(repository_id, None),
             )
             .await

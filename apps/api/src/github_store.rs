@@ -7,6 +7,7 @@ use sqlx::{Acquire, Postgres, Transaction, types::Json};
 
 use crate::{
     access::DEMO_WORKSPACE,
+    evidence_store::EvidenceStore,
     github_approval::{self, ApprovalSnapshot, Evaluation, Outcome, ReviewDecision, ReviewState},
     github_transport::{Capture, Repository, SourceError},
 };
@@ -22,6 +23,7 @@ pub(crate) enum StoreError {
     DemoWorkspace,
     Serialization,
     ConflictingRecord,
+    Artifact,
     Database,
 }
 
@@ -31,6 +33,7 @@ impl fmt::Display for StoreError {
             Self::DemoWorkspace => "GitHub captures require a private workspace",
             Self::Serialization => "GitHub capture could not be encoded",
             Self::ConflictingRecord => "GitHub capture conflicts with an existing check",
+            Self::Artifact => "GitHub evidence artifact is unavailable",
             Self::Database => "GitHub capture could not be stored",
         })
     }
@@ -41,6 +44,32 @@ impl std::error::Error for StoreError {}
 impl From<sqlx::Error> for StoreError {
     fn from(_: sqlx::Error) -> Self {
         Self::Database
+    }
+}
+
+#[derive(sqlx::FromRow)]
+pub(crate) struct CaptureLocation {
+    record: Option<Json<serde_json::Value>>,
+    artifact_digest: Option<String>,
+}
+
+impl CaptureLocation {
+    pub(crate) async fn read(
+        self,
+        evidence_store: Option<&EvidenceStore>,
+    ) -> Result<serde_json::Value, StoreError> {
+        match (self.record, self.artifact_digest) {
+            (Some(Json(record)), None) => Ok(record),
+            (None, Some(digest)) => {
+                let store = evidence_store.ok_or(StoreError::Artifact)?;
+                let bytes = store
+                    .read(&digest)
+                    .await
+                    .map_err(|_| StoreError::Artifact)?;
+                serde_json::from_slice(&bytes).map_err(|_| StoreError::Artifact)
+            }
+            _ => Err(StoreError::Database),
+        }
     }
 }
 
@@ -72,22 +101,34 @@ struct Observation {
 /// Save a capture in the workspace already authorized by the caller.
 pub(crate) async fn store_capture(
     transaction: &mut Transaction<'_, Postgres>,
+    evidence_store: Option<&EvidenceStore>,
     workspace: &str,
     repository: &Repository<'_>,
     number: NonZeroU64,
     capture: Capture,
 ) -> Result<StoredCapture, StoreError> {
-    store(transaction, workspace, repository, number, capture, None).await
+    store(
+        transaction,
+        evidence_store,
+        workspace,
+        repository,
+        number,
+        capture,
+        None,
+    )
+    .await
 }
 
 pub(crate) async fn store_example(
     transaction: &mut Transaction<'_, Postgres>,
+    evidence_store: Option<&EvidenceStore>,
     workspace: &str,
     number: NonZeroU64,
     snapshot: ApprovalSnapshot,
 ) -> Result<StoredCapture, StoreError> {
     store(
         transaction,
+        evidence_store,
         workspace,
         &Repository {
             owner: "example",
@@ -107,6 +148,7 @@ pub(crate) async fn store_example(
 
 async fn store(
     transaction: &mut Transaction<'_, Postgres>,
+    evidence_store: Option<&EvidenceStore>,
     workspace: &str,
     repository: &Repository<'_>,
     number: NonZeroU64,
@@ -179,12 +221,26 @@ async fn store(
     .await?;
 
     if let Some(recorded_at) = recorded_at {
-        sqlx::query("INSERT INTO github_change_captures (workspace_id, check_id, record) VALUES ($1, $2, $3::text::jsonb)")
-            .bind(workspace)
-            .bind(&check_id)
-            .bind(&encoded)
-            .execute(&mut *write)
-            .await?;
+        let (inline, artifact_digest) = if let Some(store) = evidence_store {
+            // Publish the immutable bytes before committing a reference.
+            let digest = store
+                .write(encoded.into_bytes())
+                .await
+                .map_err(|_| StoreError::Artifact)?;
+            (None, Some(digest))
+        } else {
+            (Some(encoded), None)
+        };
+        sqlx::query(
+            "INSERT INTO github_change_captures (workspace_id, check_id, record, artifact_digest)
+             VALUES ($1, $2, $3::text::jsonb, $4)",
+        )
+        .bind(workspace)
+        .bind(&check_id)
+        .bind(inline)
+        .bind(artifact_digest)
+        .execute(&mut *write)
+        .await?;
 
         sqlx::query(
             "INSERT INTO observations (workspace_id, id, check_id, label, detail, recorded_at, source)
@@ -198,18 +254,17 @@ async fn store(
         .execute(&mut *write)
         .await?;
     } else {
-        let same = sqlx::query_scalar::<_, bool>(
-            "SELECT EXISTS (SELECT 1 FROM github_change_captures
-                            WHERE workspace_id = $1 AND check_id = $2
-                              AND (CASE WHEN $4 THEN record - 'repository' ELSE record END) = $3)",
+        let existing: CaptureLocation = sqlx::query_as(
+            "SELECT record, artifact_digest FROM github_change_captures
+             WHERE workspace_id = $1 AND check_id = $2",
         )
         .bind(workspace)
         .bind(&check_id)
-        .bind(Json(identity))
-        .bind(repository_id.is_some())
-        .fetch_one(&mut *write)
-        .await?;
-        if !same {
+        .fetch_optional(&mut *write)
+        .await?
+        .ok_or(StoreError::ConflictingRecord)?;
+        let (_, prior_identity) = capture_identity(existing.read(evidence_store).await?)?;
+        if identity != prior_identity {
             return Err(StoreError::ConflictingRecord);
         }
     }
@@ -368,6 +423,8 @@ fn observations(record: &Record, recorded_at: DateTime<Utc>) -> Vec<Observation>
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
     use sqlx::{PgConnection, PgPool};
 
     use super::*;
@@ -483,9 +540,16 @@ mod tests {
             name: "synthetic",
         };
         let number = id(77);
-        let first = store_capture(&mut tx, "capture-a", &repository, number, capture(false))
-            .await
-            .unwrap();
+        let first = store_capture(
+            &mut tx,
+            None,
+            "capture-a",
+            &repository,
+            number,
+            capture(false),
+        )
+        .await
+        .unwrap();
         assert_eq!(first.outcome, Outcome::Passed);
         assert_eq!(
             first
@@ -538,6 +602,7 @@ mod tests {
         for (retry_repository, reordered) in [(&repository, true), (&case_only, false)] {
             let repeat = store_capture(
                 &mut tx,
+                None,
                 "capture-a",
                 retry_repository,
                 number,
@@ -561,16 +626,23 @@ mod tests {
                 .is_empty()
         );
 
-        let separate = store_capture(&mut tx, "capture-b", &repository, number, capture(false))
-            .await
-            .unwrap();
+        let separate = store_capture(
+            &mut tx,
+            None,
+            "capture-b",
+            &repository,
+            number,
+            capture(false),
+        )
+        .await
+        .unwrap();
         assert_eq!(separate.check_id, first.check_id);
         assert_eq!(check_count(&mut tx, "capture-b").await, 1);
 
         let mut partial = capture(false);
         partial.review_failure = Some(SourceError::RateLimited);
         partial.dismissal_failure = Some(SourceError::ScopeDenied);
-        let changed = store_capture(&mut tx, "capture-a", &repository, number, partial)
+        let changed = store_capture(&mut tx, None, "capture-a", &repository, number, partial)
             .await
             .unwrap();
         assert_ne!(changed.check_id, first.check_id);
@@ -610,8 +682,15 @@ mod tests {
             "insufficient_evidence"
         );
 
-        let forbidden =
-            store_capture(&mut tx, DEMO_WORKSPACE, &repository, number, capture(false)).await;
+        let forbidden = store_capture(
+            &mut tx,
+            None,
+            DEMO_WORKSPACE,
+            &repository,
+            number,
+            capture(false),
+        )
+        .await;
         assert!(matches!(forbidden, Err(StoreError::DemoWorkspace)));
         assert_eq!(check_count(&mut tx, DEMO_WORKSPACE).await, 0);
 
@@ -619,15 +698,22 @@ mod tests {
             .execute(&mut *tx)
             .await
             .unwrap();
-        let collision =
-            store_capture(&mut tx, "capture-b", &repository, number, capture(false)).await;
+        let collision = store_capture(
+            &mut tx,
+            None,
+            "capture-b",
+            &repository,
+            number,
+            capture(false),
+        )
+        .await;
         assert!(matches!(collision, Err(StoreError::ConflictingRecord)));
         assert_eq!(check_count(&mut tx, "capture-b").await, 1);
 
         let mut bad_time = capture(false);
         bad_time.snapshot.merged_at = DateTime::from_timestamp(253_402_300_800, 0);
         let failing_write =
-            store_capture(&mut tx, "capture-a", &repository, number, bad_time).await;
+            store_capture(&mut tx, None, "capture-a", &repository, number, bad_time).await;
         assert!(matches!(failing_write, Err(StoreError::Database)));
         assert_eq!(check_count(&mut tx, "capture-a").await, 2);
         let captures: i64 = sqlx::query_scalar(
@@ -647,6 +733,7 @@ mod tests {
             let mut parallel = pool.begin().await.unwrap();
             let stored = store_capture(
                 &mut parallel,
+                None,
                 "default",
                 &repository,
                 id(80),
@@ -689,17 +776,60 @@ mod tests {
             fixture.repository_id = Some(id(repository_id));
             fixture
         };
-        let first = store_capture(&mut tx, "capture-identity", &repo, id(77), with_id(42))
-            .await
-            .unwrap();
-        let retry = store_capture(&mut tx, "capture-identity", &renamed, id(77), with_id(42))
-            .await
-            .unwrap();
+        let directory = tempfile::tempdir().unwrap();
+        std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+        let evidence_store = EvidenceStore::open(directory.path().to_path_buf()).unwrap();
+        let first = store_capture(
+            &mut tx,
+            None,
+            "capture-identity",
+            &repo,
+            id(77),
+            with_id(42),
+        )
+        .await
+        .unwrap();
+        let retry = store_capture(
+            &mut tx,
+            Some(&evidence_store),
+            "capture-identity",
+            &renamed,
+            id(77),
+            with_id(42),
+        )
+        .await
+        .unwrap();
         assert_eq!(first.check_id, retry.check_id);
-        let replacement = store_capture(&mut tx, "capture-identity", &repo, id(77), with_id(43))
-            .await
-            .unwrap();
+        let replacement = store_capture(
+            &mut tx,
+            Some(&evidence_store),
+            "capture-identity",
+            &repo,
+            id(77),
+            with_id(43),
+        )
+        .await
+        .unwrap();
         assert_ne!(first.check_id, replacement.check_id);
+        let external_retry = store_capture(
+            &mut tx,
+            Some(&evidence_store),
+            "capture-identity",
+            &renamed,
+            id(77),
+            with_id(43),
+        )
+        .await
+        .unwrap();
+        assert_eq!(replacement.check_id, external_retry.check_id);
+        let location: CaptureLocation = sqlx::query_as(
+            "SELECT record, artifact_digest FROM github_change_captures WHERE workspace_id = 'capture-identity' AND check_id = $1"
+        ).bind(&replacement.check_id).fetch_one(&mut *tx).await.unwrap();
+        assert!(location.record.is_none());
+        assert!(location.artifact_digest.is_some());
+        let external = location.read(Some(&evidence_store)).await.unwrap();
+        assert_eq!(external["repository"], "sample/first-slug");
+        assert_eq!(external["repositoryId"], 43);
         assert_eq!(check_count(&mut tx, "capture-identity").await, 2);
 
         let archived: (String, Json<serde_json::Value>) = sqlx::query_as(

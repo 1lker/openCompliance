@@ -95,9 +95,10 @@
         {
           "id": "IAN-11",
           "title": "Backup, restore, and upgrade",
-          "description": "Restore a workspace and verify that its checks and evidence survive an upgrade.",
-          "status": "in_progress",
-          "pullRequest": 15
+          "description": "Restore PostgreSQL and a private evidence volume, preserve access and history through upgrades, and replay recovered checks offline.",
+          "status": "done",
+          "pullRequest": 15,
+          "relatedPullRequests": [16]
         }
       ]
     },

@@ -1,6 +1,7 @@
 mod access;
 mod approval_example;
 mod checks;
+mod evidence_store;
 mod github_approval;
 mod github_routes;
 mod github_source;
@@ -12,7 +13,15 @@ mod oidc_routes;
 mod oidc_store;
 mod portable_bundle;
 
-use std::{env, error::Error, fs::File, io, path::Path, sync::Arc, time::Duration};
+use std::{
+    env,
+    error::Error,
+    fs::File,
+    io::{self, Write},
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
 
 use axum::{
     Json, Router,
@@ -31,10 +40,12 @@ use utoipa::{OpenApi, ToSchema};
 
 use access::{AccessPolicy, Role};
 use checks::{Check, Checks};
+use evidence_store::EvidenceStore;
 
 #[derive(Clone)]
 pub(crate) struct AppState {
     pool: PgPool,
+    evidence_store: Option<EvidenceStore>,
     access: AccessPolicy,
     oidc: Option<Arc<oidc_provider::Provider>>,
     github: Option<Arc<github_routes::Connection>>,
@@ -96,7 +107,26 @@ async fn main() -> Result<(), Box<dyn Error>> {
         println!("{}", serde_json::to_string(&result)?);
         return Ok(());
     }
+    match arguments.as_slice() {
+        [command] if command == "archive-evidence" => {
+            let mut output = io::stdout().lock();
+            required_evidence_store()?.archive(&mut output)?;
+            output.flush()?;
+            return Ok(());
+        }
+        [command, digest] if command == "restore-evidence" => {
+            required_evidence_store()?.restore(io::stdin().lock(), digest)?;
+            return Ok(());
+        }
+        _ => {}
+    }
+
     let command = access_command(&arguments)?;
+    let evidence_store = if command.is_none() {
+        configured_evidence_store()?
+    } else {
+        None
+    };
     let seed_example =
         command.is_none() && env::var("APPROVAL_EXAMPLE").is_ok_and(|value| value == "true");
     let seed_demo = env::var("DEMO_DATA").is_ok_and(|value| value == "true");
@@ -170,9 +200,31 @@ async fn main() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
 
+    if let Some(store) = &evidence_store {
+        let digests = sqlx::query_scalar::<_, String>(
+            "SELECT DISTINCT artifact_digest FROM github_change_captures
+             WHERE artifact_digest IS NOT NULL",
+        )
+        .fetch_all(&pool)
+        .await?;
+        store.verify_references(digests).await.map_err(|_| {
+            io::Error::other("The private evidence directory is missing required artifacts")
+        })?;
+    } else if sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT 1 FROM github_change_captures WHERE artifact_digest IS NOT NULL)",
+    )
+    .fetch_one(&pool)
+    .await?
+    {
+        return Err(io::Error::other(
+            "OPEN_COMPLIANCE_EVIDENCE_DIRECTORY is required for this database",
+        )
+        .into());
+    }
+
     let mut access = runtime_access.expect("server access policy was validated before startup");
     let (oidc, github) = if seed_example {
-        approval_example::seed(&pool).await?;
+        approval_example::seed(&pool, evidence_store.as_ref()).await?;
         (None, None)
     } else {
         let oidc = oidc_routes::configure(&access, &pool)
@@ -197,6 +249,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         app(
             AppState {
                 pool,
+                evidence_store,
                 access,
                 oidc,
                 github,
@@ -207,6 +260,18 @@ async fn main() -> Result<(), Box<dyn Error>> {
     .with_graceful_shutdown(shutdown())
     .await?;
     Ok(())
+}
+
+fn configured_evidence_store() -> io::Result<Option<EvidenceStore>> {
+    env::var_os("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY")
+        .filter(|value| !value.is_empty())
+        .map(|value| EvidenceStore::open(PathBuf::from(value)))
+        .transpose()
+}
+
+fn required_evidence_store() -> io::Result<EvidenceStore> {
+    configured_evidence_store()?
+        .ok_or_else(|| io::Error::other("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY is required"))
 }
 
 enum AccessCommand<'a> {
@@ -241,7 +306,7 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "usage: open-compliance-api [--print-openapi | verify-bundle <path> | issue-access <workspace> <member> operator | issue-access <workspace> <member> reviewer <check-id> | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> operator | link-oidc-identity <workspace> <member> <subject> reviewer <check-id>]",
+            "usage: open-compliance-api [--print-openapi | verify-bundle <path> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> operator | issue-access <workspace> <member> reviewer <check-id> | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> operator | link-oidc-identity <workspace> <member> <subject> reviewer <check-id>]",
         )
     };
     let valid_subject = |subject: &str| {
@@ -491,13 +556,15 @@ async fn export_bundle(
     let (mut tx, member, check) = scoped_export(&state, &id, &headers, payload).await?;
     #[derive(sqlx::FromRow)]
     struct BundleInput {
-        record: sqlx::types::Json<serde_json::Value>,
+        #[sqlx(flatten)]
+        capture: github_store::CaptureLocation,
         window_from: Option<chrono::DateTime<chrono::Utc>>,
         window_until: Option<chrono::DateTime<chrono::Utc>>,
         window_complete: Option<bool>,
     }
     let input: BundleInput = sqlx::query_as(
-        "SELECT capture.record, linked.window_from, linked.window_until, linked.window_complete
+        "SELECT capture.record, capture.artifact_digest,
+                linked.window_from, linked.window_until, linked.window_complete
          FROM github_change_captures capture
          LEFT JOIN LATERAL (
              SELECT window_from, window_until, failure IS NULL AS window_complete
@@ -521,8 +588,14 @@ async fn export_bundle(
         }),
         _ => None,
     };
-    let archive = portable_bundle::build(&check, &member.workspace_id, &input.record.0, window)
-        .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "bundle_unavailable"))?;
+    let failure = || api_error(StatusCode::INTERNAL_SERVER_ERROR, "bundle_unavailable");
+    let capture = input
+        .capture
+        .read(state.evidence_store.as_ref())
+        .await
+        .map_err(|_| failure())?;
+    let archive = portable_bundle::build(&check, &member.workspace_id, &capture, window)
+        .map_err(|_| failure())?;
     finish_export(tx, &member, &id).await?;
     Ok((
         [
@@ -628,6 +701,7 @@ mod tests {
         let app = app(
             AppState {
                 pool,
+                evidence_store: None,
                 access,
                 oidc: None,
                 github: None,
