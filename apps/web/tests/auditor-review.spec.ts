@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import type { Check, WorkspaceAccess } from "../src/api";
-import type { ReviewedEvidenceReceipt, ReviewResponse } from "../src/auditorReviewApi";
+import type { ReviewedEvidenceReceipt, ReviewResponse } from "../src/auditor-review/types";
 
 const checksPath = "**/api/checks";
 const sessionPath = "**/api/session";
