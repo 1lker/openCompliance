@@ -1,4 +1,3 @@
-import { AppShell } from "@astryxdesign/core/AppShell";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
@@ -14,21 +13,16 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { pixel, proportional, Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { Theme } from "@astryxdesign/core/theme";
-import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useRef, useState, type Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { ApiError, loadChecks, loadSession, type Check, type Evidence, type WorkspaceAccess } from "./api";
 import { AppearanceMenu, useAppearance } from "./appearance";
-import { EvidenceSession, EvidenceSignIn } from "./EvidenceAccess";
+import { EvidenceSession } from "./EvidenceAccess";
 import GitHubConnection from "./GitHubConnection";
 import Roadmap from "./Roadmap";
 import WorkspaceOverview, { CheckResult, CheckTimestamp, evidenceHref } from "./WorkspaceOverview";
-
-const views = {
-  overview: { label: "Overview", href: "/" },
-  evidence: { label: "Evidence", href: "/?view=evidence" },
-  roadmap: { label: "Roadmap", href: "/?view=roadmap" },
-} as const;
+import WorkspaceShell, { views } from "./WorkspaceShell";
+import WorkspaceSignIn from "./WorkspaceSignIn";
 
 type WorkspaceState =
   | { kind: "loading" }
@@ -232,7 +226,55 @@ function accessFailure(error: unknown): WorkspaceState {
   return { kind: "error" };
 }
 
-function CheckWorkspace({ view }: { view: "overview" | "evidence" }) {
+function sameAccess(current: WorkspaceAccess, next: WorkspaceAccess) {
+  return current.workspaceId === next.workspaceId && current.memberId === next.memberId
+    && current.role === next.role;
+}
+
+function monitorSession(
+  onResult: (access: WorkspaceAccess) => void,
+  onFailure: (error: unknown) => void,
+  checkImmediately = false,
+) {
+  const controller = new AbortController();
+  let checking = false;
+
+  async function revalidate() {
+    if (checking || controller.signal.aborted) return;
+    checking = true;
+    try {
+      const access = await loadSession(AbortSignal.any([controller.signal, AbortSignal.timeout(5_000)]));
+      if (!controller.signal.aborted) onResult(access);
+    } catch (error) {
+      if (!controller.signal.aborted) onFailure(error);
+    } finally {
+      checking = false;
+    }
+  }
+
+  const onFocus = () => void revalidate();
+  const onVisible = () => {
+    if (!document.hidden) onFocus();
+  };
+  const interval = window.setInterval(onFocus, 15_000);
+  window.addEventListener("focus", onFocus);
+  document.addEventListener("visibilitychange", onVisible);
+  if (checkImmediately) onFocus();
+  return () => {
+    controller.abort();
+    window.clearInterval(interval);
+    window.removeEventListener("focus", onFocus);
+    document.removeEventListener("visibilitychange", onVisible);
+  };
+}
+
+function CheckWorkspace({
+  view,
+  appearanceMenu,
+}: {
+  view: "overview" | "evidence";
+  appearanceMenu: ReactNode;
+}) {
   const [state, setState] = useState<WorkspaceState>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
   const refresh = useCallback(() => {
@@ -258,51 +300,30 @@ function CheckWorkspace({ view }: { view: "overview" | "evidence" }) {
   const activeAccess = state.kind === "ready" ? state.evidence.access : undefined;
   useEffect(() => {
     if (!activeAccess) return;
-    const controller = new AbortController();
-    let checking = false;
-
-    async function revalidate() {
-      if (checking) return;
-      checking = true;
-      try {
-        const access = await loadSession(AbortSignal.any([controller.signal, AbortSignal.timeout(5_000)]));
-        if (!controller.signal.aborted && activeAccess
-          && (access.workspaceId !== activeAccess.workspaceId || access.memberId !== activeAccess.memberId
-            || access.role !== activeAccess.role)) refresh();
-      } catch (error) {
-        if (!controller.signal.aborted) setState(accessFailure(error));
-      } finally {
-        checking = false;
-      }
-    }
-
-    const onFocus = () => void revalidate();
-    const onVisible = () => {
-      if (!document.hidden) onFocus();
-    };
-    const interval = window.setInterval(onFocus, 15_000);
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      controller.abort();
-      window.clearInterval(interval);
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
+    return monitorSession(
+      (next) => { if (!sameAccess(activeAccess, next)) refresh(); },
+      (error) => setState(accessFailure(error)),
+    );
   }, [activeAccess, refresh]);
 
+  if (state.kind === "sign_in") return <WorkspaceSignIn view={view} onSuccess={refresh} appearanceMenu={appearanceMenu} />;
+
+  const frame = (children: ReactNode) => (
+    <WorkspaceShell view={view} access={activeAccess ?? undefined} appearanceMenu={appearanceMenu}>
+      {children}
+    </WorkspaceShell>
+  );
+
   if (state.kind === "loading") {
-    return (
+    return frame(
       <HStack justify="center" paddingBlock={8}>
         <Spinner label={view === "evidence" ? "Loading evidence" : "Loading workspace overview"} />
       </HStack>
     );
   }
 
-  if (state.kind === "sign_in") return <EvidenceSignIn onSuccess={refresh} />;
-
   if (state.kind === "denied") {
-    return (
+    return frame(
       <Banner
         status="warning"
         role="alert"
@@ -313,7 +334,7 @@ function CheckWorkspace({ view }: { view: "overview" | "evidence" }) {
   }
 
   if (state.kind === "error") {
-    return (
+    return frame(
       <Banner
         status="error"
         role="alert"
@@ -331,7 +352,7 @@ function CheckWorkspace({ view }: { view: "overview" | "evidence" }) {
   const requested = checks.find((entry) => entry.id === requestedCheckId);
 
   if (view === "evidence" && requestedCheckId !== null && !requested) {
-    return (
+    return frame(
       <>
         {session}
         <EmptyState
@@ -345,7 +366,7 @@ function CheckWorkspace({ view }: { view: "overview" | "evidence" }) {
   }
 
   if (!first || view === "overview") {
-    return (
+    return frame(
       <>
         {session}
         {first ? <WorkspaceOverview checks={checks} /> : (
@@ -359,7 +380,7 @@ function CheckWorkspace({ view }: { view: "overview" | "evidence" }) {
     );
   }
 
-  return (
+  return frame(
     <EvidenceWorkspace
       checks={checks}
       initialCheck={requested ?? first}
@@ -370,6 +391,33 @@ function CheckWorkspace({ view }: { view: "overview" | "evidence" }) {
   );
 }
 
+function SupplementalWorkspace({
+  view,
+  appearanceMenu,
+}: {
+  view: "roadmap" | "github";
+  appearanceMenu: ReactNode;
+}) {
+  const [access, setAccess] = useState<WorkspaceAccess>();
+
+  useEffect(() => monitorSession(
+    (next) => setAccess((current) => current && sameAccess(current, next) ? current : next),
+    () => setAccess(undefined),
+    true,
+  ), []);
+
+  return (
+    <WorkspaceShell view={view} access={access} appearanceMenu={appearanceMenu}>
+      {view === "roadmap" ? <Roadmap /> : (
+        <>
+          <Link href={views.evidence.href} hasUnderline>Back to evidence</Link>
+          <GitHubConnection />
+        </>
+      )}
+    </WorkspaceShell>
+  );
+}
+
 export default function App() {
   const { appearance, setAppearance, theme } = useAppearance();
   const [params] = useState(() => new URLSearchParams(window.location.search));
@@ -377,44 +425,13 @@ export default function App() {
   const view = requestedView === "evidence" || requestedView === "roadmap" || requestedView === "github"
     ? requestedView
     : "overview";
+  const appearanceMenu = <AppearanceMenu appearance={appearance} onChange={setAppearance} />;
 
   return (
     <Theme theme={theme} mode={appearance.mode}>
-      <AppShell
-        height="auto"
-        variant="section"
-        mobileNav={false}
-        topNav={
-          <TopNav
-            className="evidence-topbar"
-            heading={<TopNavHeading heading="Open Compliance" />}
-            centerContent={
-              <HStack gap={1} wrap="wrap" justify="center" className="workspace-nav-links">
-                {Object.values(views).map(({ label, href }) => (
-                  <TopNavItem
-                    key={href}
-                    label={label}
-                    href={href}
-                    isSelected={view !== "github" && views[view].href === href}
-                  />
-                ))}
-              </HStack>
-            }
-            endContent={<AppearanceMenu appearance={appearance} onChange={setAppearance} />}
-          />
-        }
-      >
-        <VStack gap={6} className="evidence-page">
-          <Heading level={1}>{view === "github" ? "GitHub connection" : views[view].label}</Heading>
-          <Divider />
-          {view === "github" ? (
-            <>
-              <Link href={views.evidence.href} hasUnderline>Back to evidence</Link>
-              <GitHubConnection />
-            </>
-          ) : view === "roadmap" ? <Roadmap /> : <CheckWorkspace view={view} />}
-        </VStack>
-      </AppShell>
+      {view === "overview" || view === "evidence"
+        ? <CheckWorkspace view={view} appearanceMenu={appearanceMenu} />
+        : <SupplementalWorkspace view={view} appearanceMenu={appearanceMenu} />}
     </Theme>
   );
 }

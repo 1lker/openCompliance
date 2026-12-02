@@ -37,7 +37,7 @@ docker compose -p open-compliance-approval-example \
   open-compliance-api issue-access approval-example owner operator
 ```
 
-Open [Evidence on port 3002](http://127.0.0.1:3002/?view=evidence) and enter the printed access code. Pull request #101 passes because the independent approval covers the final commit. #102 fails because the approval covers an older commit. #103 has insufficient evidence because the dismissal history is missing. The evidence view and its downloads label these records as synthetic.
+Open [the example on port 3002](http://127.0.0.1:3002/) and enter the printed access code. The workspace opens on Overview. Choose Evidence in the navigation to inspect the three synthetic records. Pull request #101 passes because the independent approval covers the final commit. #102 fails because the approval covers an older commit. #103 has insufficient evidence because the dismissal history is missing.
 
 Run `scripts/test-approval-example.sh` to verify the example in Chromium and WebKit with a fresh Docker database.
 

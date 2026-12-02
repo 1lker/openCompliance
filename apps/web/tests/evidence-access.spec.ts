@@ -82,7 +82,7 @@ test("operators and reviewers see their scope in the browser", async ({ page, br
     await expect(reviewPage.getByRole("link", { name: /Alpha shared check/ })).toBeVisible();
     compose("app", ["open-compliance-api", "revoke-access", "alpha", reviewer]);
     await reviewPage.clock.fastForward(15_000);
-    await expect(reviewPage.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
+    await expect(reviewPage.getByRole("heading", { name: "Sign in to Open Compliance" })).toBeVisible();
     await expect(reviewPage.getByRole("link", { name: /Alpha shared check/ })).toHaveCount(0);
   } finally {
     await context.close();

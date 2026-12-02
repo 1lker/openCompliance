@@ -26,7 +26,7 @@ for (const engine of sessionUser ? [chromium] : [chromium, webkit]) {
     stage = 'app sign-in UI';
     if (!replacing) {
       await page.goto(origin);
-      await page.getByRole('heading', { name: 'Sign in to view evidence' }).waitFor();
+      await page.getByRole('heading', { name: 'Sign in to Open Compliance' }).waitFor();
       await page.getByRole('textbox', { name: /Workspace ID/ }).fill('default');
       demand(await page.getByLabel('Access code').count() === 0, 'OIDC must omit preview code controls');
     }

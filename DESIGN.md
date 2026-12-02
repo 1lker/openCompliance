@@ -6,6 +6,7 @@ Use neutral surfaces, text, lines and badges for the base interface. Keep semant
 
 ## Workspace overview
 
+- Use a standalone sign-in screen for protected workspace entry. Show the active workspace and real navigation in the signed-in shell. Keep the navigation reachable from the mobile layout and preserve visible focus when it opens or closes.
 - Show total, failed, insufficient-evidence and passed counts from the same check response used by Evidence.
 - Show the five latest checks in API order with repository, UTC timestamp and outcome. Open an individual check through its Evidence URL.
 - Use the shared loading, empty, permission and failure states for both check views.

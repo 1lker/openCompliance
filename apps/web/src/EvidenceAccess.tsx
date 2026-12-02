@@ -8,7 +8,13 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, changeSession, exportCheck, loadAuthentication, type WorkspaceAccess } from "./api";
 
-export function EvidenceSignIn({ onSuccess }: { onSuccess: () => void }) {
+export function EvidenceSignIn({
+  onSuccess,
+  showHeading = true,
+}: {
+  onSuccess: () => void;
+  showHeading?: boolean;
+}) {
   const [method, setMethod] = useState<"loading" | "unavailable" | "oidc" | "code">("loading");
   const [attempt, setAttempt] = useState(0);
 
@@ -28,8 +34,8 @@ export function EvidenceSignIn({ onSuccess }: { onSuccess: () => void }) {
   }, [attempt]);
 
   return (
-    <VStack as="section" className="evidence-sign-in" gap={4}>
-      <Heading level={2}>Sign in to view evidence</Heading>
+    <VStack as={showHeading ? "section" : "div"} className="evidence-sign-in" gap={4}>
+      {showHeading && <Heading level={2}>Sign in to view evidence</Heading>}
       {method === "loading" && <Spinner label="Loading sign-in options" />}
       {method === "unavailable" && (
         <>
