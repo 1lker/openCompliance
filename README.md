@@ -23,11 +23,25 @@ Open [http://127.0.0.1:3001](http://127.0.0.1:3001).
 
 This loopback-only development preview is for synthetic data. Authentication is required before a release that accepts real evidence. PostgreSQL data persists in the Compose volume across restarts. Use `docker compose down` to stop the stack and keep the volume.
 
+## Roadmap
+
+The Roadmap view comes from `apps/web/public/roadmap.json`. Update item scope and planned status there as the project changes. Tracked pull requests can supply current review and CI state. A merged pull request counts as complete.
+
+For live updates, sign in to GitHub CLI on the host and create the first snapshot. Start the app with the optional status mount, then leave the watcher running in a terminal.
+
+```sh
+node scripts/sync-roadmap.mjs
+docker compose -f compose.yaml -f compose.roadmap.yaml up --build -d
+node scripts/sync-roadmap.mjs --watch
+```
+
+The watcher refreshes the host snapshot every minute. The app reads the snapshot from a read-only directory and shows the last successful sync. It uses the bundled plan when the feed is unavailable. GitHub credentials stay on the host.
+
 ## Contribute
 
 Get an independent review on each pull request before merging.
 
-See the [runtime decision](docs/decisions/0001-runtime.md), [domain terms](CONTEXT.md), and [design language](DESIGN.md). Use the Rust version in `rust-toolchain.toml`, Node.js 22.13 or newer, and pnpm 11.25.
+See the [runtime decision](docs/decisions/0001-runtime.md), [domain terms](CONTEXT.md), [design language](DESIGN.md), and [connector and check plan](docs/connector-and-check-plan.md). Use the Rust version in `rust-toolchain.toml`, Node.js 22.13 or newer, and pnpm 11.25.
 
 ```sh
 pnpm --dir apps/web install --frozen-lockfile

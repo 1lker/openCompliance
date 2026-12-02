@@ -5,3 +5,4 @@ target
 **/dist
 **/test-results
 **/playwright-report
+.local/roadmap

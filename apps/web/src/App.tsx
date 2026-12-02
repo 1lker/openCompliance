@@ -14,11 +14,12 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { pixel, proportional, Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { Theme } from "@astryxdesign/core/theme";
-import { TopNav, TopNavHeading } from "@astryxdesign/core/TopNav";
+import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState, type Ref } from "react";
 import { ApiError, loadChecks, type Check, type CheckStatus } from "./api";
 import { AppearanceMenu, useAppearance } from "./appearance";
+import Roadmap from "./Roadmap";
 
 const results = {
   passed: { label: "Passed", icon: "check" },
@@ -308,24 +309,32 @@ function EvidenceWorkspace() {
 
 export default function App() {
   const { appearance, setAppearance, theme } = useAppearance();
+  const isRoadmap = new URLSearchParams(window.location.search).get("view") === "roadmap";
 
   return (
     <Theme theme={theme} mode={appearance.mode}>
       <AppShell
         height="auto"
         variant="section"
+        mobileNav={false}
         topNav={
           <TopNav
             className="evidence-topbar"
             heading={<TopNavHeading heading="Portable Compliance" />}
+            centerContent={
+              <>
+                <TopNavItem label="Evidence" href="/" isSelected={!isRoadmap} />
+                <TopNavItem label="Roadmap" href="/?view=roadmap" isSelected={isRoadmap} />
+              </>
+            }
             endContent={<AppearanceMenu appearance={appearance} onChange={setAppearance} />}
           />
         }
       >
         <VStack gap={6} className="evidence-page">
-          <Heading level={1}>Evidence</Heading>
+          <Heading level={1}>{isRoadmap ? "Roadmap" : "Evidence"}</Heading>
           <Divider />
-          <EvidenceWorkspace />
+          {isRoadmap ? <Roadmap /> : <EvidenceWorkspace />}
         </VStack>
       </AppShell>
     </Theme>

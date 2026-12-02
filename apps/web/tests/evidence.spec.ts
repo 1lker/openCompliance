@@ -158,8 +158,14 @@ test("changes appearance by keyboard and remembers the result", async ({ page, b
 
   await expect(main).toHaveCSS("color-scheme", "light");
   await expect(activeTitle).toHaveCSS("color", monochrome);
+  const evidenceLink = page.getByRole("link", { name: "Evidence", exact: true });
+  const roadmapLink = page.getByRole("link", { name: "Roadmap", exact: true });
   const focusNext = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
   await page.keyboard.press(focusNext);
+  await page.keyboard.press(focusNext);
+  await expect(evidenceLink).toBeFocused();
+  await page.keyboard.press(focusNext);
+  await expect(roadmapLink).toBeFocused();
   await page.keyboard.press(focusNext);
   await expect(appearance).toBeFocused();
   await page.keyboard.press("Enter");
@@ -185,6 +191,13 @@ test("changes appearance by keyboard and remembers the result", async ({ page, b
   await page.reload();
   await expect(main).toHaveCSS("color-scheme", "dark");
   await expect(activeTitle).toHaveCSS("color", blue);
+
+  await roadmapLink.click();
+  await expect(page).toHaveURL(/\?view=roadmap$/);
+  await expect(main).toHaveCSS("color-scheme", "dark");
+  await evidenceLink.click();
+  await expect(activeTitle).toHaveCSS("color", blue);
+
   await appearance.press("Enter");
   await expect(option("Dark")).toHaveAttribute("aria-checked", "true");
   await expect(option("Blue")).toHaveAttribute("aria-checked", "true");
