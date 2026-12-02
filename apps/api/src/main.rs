@@ -86,9 +86,26 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let command = access_command(&arguments)?;
     let seed_example =
         command.is_none() && env::var("APPROVAL_EXAMPLE").is_ok_and(|value| value == "true");
-    if seed_example {
-        approval_example::require_local_settings()?;
-    }
+    let seed_demo = env::var("DEMO_DATA").is_ok_and(|value| value == "true");
+    let runtime_access = if command.is_none() {
+        let access = AccessPolicy::new(
+            &env::var("APP_ORIGIN").unwrap_or_else(|_| "http://127.0.0.1:3000".into()),
+            seed_demo,
+            env::var("PUBLIC_DEMO").is_ok_and(|value| value == "true"),
+        )?;
+        if seed_example {
+            if seed_demo || access.secure() {
+                return Err(io::Error::other(
+                    "the approval example requires a private loopback HTTP origin",
+                )
+                .into());
+            }
+            approval_example::require_local_settings()?;
+        }
+        Some(access)
+    } else {
+        None
+    };
 
     tracing_subscriber::fmt().with_writer(io::stderr).init();
     let options = env::var("DATABASE_URL")?
@@ -140,19 +157,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
 
-    let seed_demo = env::var("DEMO_DATA").is_ok_and(|value| value == "true");
-    let mut access = AccessPolicy::new(
-        &env::var("APP_ORIGIN").unwrap_or_else(|_| "http://127.0.0.1:3000".into()),
-        seed_demo,
-        env::var("PUBLIC_DEMO").is_ok_and(|value| value == "true"),
-    )?;
+    let mut access = runtime_access.expect("server access policy was validated before startup");
     let (oidc, github) = if seed_example {
-        if seed_demo || access.secure() {
-            return Err(io::Error::other(
-                "the approval example requires a private loopback HTTP origin",
-            )
-            .into());
-        }
         approval_example::seed(&pool).await?;
         (None, None)
     } else {
