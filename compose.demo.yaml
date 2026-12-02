@@ -1,0 +1,11 @@
+name: portable-compliance-demo
+services:
+  app:
+    environment:
+      DEMO_DATA: "true"
+  db:
+    volumes:
+      - demo-data:/var/lib/postgresql/data
+
+volumes:
+  demo-data:

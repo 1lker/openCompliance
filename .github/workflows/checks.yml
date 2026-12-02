@@ -1,0 +1,43 @@
+name: Checks
+on: [workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "22"
+      - run: npm install --global pnpm@11.25.0
+      - run: pnpm --dir apps/web install --frozen-lockfile
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
+      - name: Check generated API contract
+        run: |
+          cargo run --quiet --locked -p portable-compliance-api -- --print-openapi > apps/web/openapi.json
+          pnpm --dir apps/web generate:api
+          git diff --exit-code -- apps/web/openapi.json apps/web/src/generated/
+      - run: pnpm --dir apps/web build
+      - name: Smoke-test a clean Compose install
+        run: |
+          printf 'SELECT pg_sleep(8);\n' > "$RUNNER_TEMP/slow-init.sql"
+          docker compose -f compose.yaml -f - up --build --detach <<EOF
+          services:
+            db:
+              volumes:
+                - "$RUNNER_TEMP/slow-init.sql:/docker-entrypoint-initdb.d/slow-init.sql:ro"
+          EOF
+          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:3000/api/health
+          curl --fail --silent --show-error http://127.0.0.1:3000/ | grep -F '<title>Portable Compliance</title>'
+          curl --fail --silent --show-error http://127.0.0.1:3000/api/checks | jq -e '.checks == []'
+      - name: Show Compose logs
+        if: failure()
+        run: docker compose logs
+      - name: Stop Compose
+        if: always()
+        run: docker compose down --volumes
