@@ -41,6 +41,8 @@ An operator selects one reviewer and exact check revisions and external reports 
 
 Provision an engagement reviewer with the `reviewer` role and omit the check ID. The engagement grants access through its own routes. It shares only the chosen report revisions, even when the finding has later retests. Revoking the engagement ends that access. Separately issued check grants can be revoked through workspace access management.
 
+Engagement feedback records an auditor’s disposition or request against one selected revision. Operators append replies to the original request, and the assigned auditor can resolve it. Each event retains its author, role, and recording time. Reuse the request ID for an identical retry. Engagement feedback stays with its selected evidence when a check is updated or a retest is recorded.
+
 ## Framework packs
 
 Keep first-party checks and the versioned external references separate. Support SOC 2 time windows and evidence samples, ISO 27001 scope and Statement of Applicability, NIST CSF control mappings, and CIS IG1 prioritization before targeting sector workflows. Use OSCAL to exchange scoped catalogs and later assessment results. Ship third-party framework text only with the applicable permission. [AICPA criteria](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022) · [ISO 27001](https://www.iso.org/standard/27001) · [NIST CSF](https://www.nist.gov/cyberframework) · [OSCAL](https://pages.nist.gov/OSCAL/learn/concepts/layer/) · [CIS implementation groups](https://www.cisecurity.org/controls/implementation-groups) · [CIS reuse terms](https://www.cisecurity.org/terms-of-use-for-non-member-cis-products)

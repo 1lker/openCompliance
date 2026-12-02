@@ -358,6 +358,153 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
         call(&app, "/api/checks", &legacy, None).await.1["checks"][0]["title"],
         "Current evidence"
     );
+
+    let feedback = format!("{detail}/feedback");
+    let feedback_body = |member: &str, request: &str, action: Value| {
+        let mut body = json!({"workspaceId":workspace,"memberId":member,"requestId":request});
+        body.as_object_mut()
+            .unwrap()
+            .extend(action.as_object().unwrap().clone());
+        body
+    };
+    for denied in [&outsider, &foreign, &legacy, &tester] {
+        assert_eq!(call(&app, &feedback, denied, None).await, hidden);
+    }
+    for unselected in [current, report_selection(1)] {
+        let payload = feedback_body(
+            "auditor",
+            "outside-selection",
+            json!({"action":"follow_up","selection":unselected,"prompt":"Unselected evidence"}),
+        );
+        assert_eq!(
+            call(&app, &feedback, &reviewer, Some(payload)).await,
+            hidden
+        );
+    }
+    let request = json!({
+        "action":"follow_up","selection":report_selection(0),"prompt":"Please confirm the original report date."
+    });
+    assert_eq!(
+        call(
+            &app,
+            &feedback,
+            &operator,
+            Some(feedback_body("operator", "wrong-role", request.clone()))
+        )
+        .await,
+        hidden
+    );
+    let (status, question) = call(
+        &app,
+        &feedback,
+        &reviewer,
+        Some(feedback_body("auditor", "follow-up", request)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{question}");
+    assert_eq!(question["authorRole"], "reviewer");
+    let follow_up_id = question["id"].as_str().unwrap();
+    let thread = format!("{feedback}/{follow_up_id}");
+    assert_eq!(
+        call(&app, &thread, &reviewer, None).await.1["resolved"],
+        false
+    );
+
+    let reply = |request: &str| {
+        feedback_body(
+            "operator",
+            request,
+            json!({
+                "action":"response","followUpId":follow_up_id,"note":"The retained report date is January 10."
+            }),
+        )
+    };
+    let (left, right) = tokio::join!(
+        call(&app, &feedback, &operator, Some(reply("reply"))),
+        call(&app, &feedback, &operator, Some(reply("reply"))),
+    );
+    let (created, replayed) = if left.0 == StatusCode::CREATED {
+        (left, right)
+    } else {
+        (right, left)
+    };
+    assert_eq!(created.0, StatusCode::CREATED, "{}", created.1);
+    assert_eq!(created.1["selection"], report_selection(0));
+    assert_eq!(created.1["followUpId"], follow_up_id);
+    assert_eq!(created.1["authorRole"], "operator");
+    assert_eq!(replayed, (StatusCode::OK, created.1.clone()));
+    for index in 0..50 {
+        let payload = reply(&format!("additional-reply-{index}"));
+        assert_eq!(
+            call(&app, &feedback, &operator, Some(payload)).await.0,
+            StatusCode::CREATED
+        );
+    }
+
+    let disposition = feedback_body(
+        "auditor",
+        "disposition",
+        json!({
+            "action":"disposition","selection":manual,"disposition":"accepted","rationale":"Reviewed the pinned evidence."
+        }),
+    );
+    let (status, conclusion) = call(&app, &feedback, &reviewer, Some(disposition)).await;
+    assert_eq!(status, StatusCode::CREATED, "{conclusion}");
+    assert_eq!(conclusion["disposition"], "accepted");
+    assert_eq!(conclusion["selection"], manual);
+    assert_eq!(
+        call(&app, &legacy_revision(&manual), &legacy, None).await,
+        hidden
+    );
+    let close = feedback_body(
+        "auditor",
+        "resolve",
+        json!({
+            "action":"resolution","followUpId":follow_up_id,"note":"Date confirmed."
+        }),
+    );
+    assert_eq!(
+        call(&app, &feedback, &reviewer, Some(close.clone()))
+            .await
+            .0,
+        StatusCode::CREATED
+    );
+    assert_eq!(
+        call(&app, &feedback, &reviewer, Some(close)).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        call(&app, &feedback, &operator, Some(reply("reply"))).await,
+        (StatusCode::OK, created.1.clone())
+    );
+    let mut changed_reply = reply("reply");
+    changed_reply["note"] = json!("Changed");
+    assert_eq!(
+        call(&app, &feedback, &operator, Some(changed_reply)).await,
+        (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
+    );
+    assert_eq!(
+        call(&app, &feedback, &operator, Some(reply("late-reply"))).await,
+        (StatusCode::CONFLICT, json!({"error":"follow_up_resolved"}))
+    );
+    let (status, active_thread) = call(&app, &thread, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{active_thread}");
+    assert_eq!(active_thread["resolved"], true);
+    assert_eq!(active_thread["followUp"], question);
+    assert_eq!(active_thread["entries"].as_array().unwrap().len(), 50);
+    assert_eq!(active_thread["entries"][0]["kind"], "resolution");
+    let older_thread = format!(
+        "{thread}?before={}",
+        active_thread["nextBefore"].as_str().unwrap()
+    );
+    let (_, oldest) = call(&app, &older_thread, &reviewer, None).await;
+    assert_eq!(oldest["entries"].as_array().unwrap().len(), 2);
+    assert_eq!(oldest["entries"][1], created.1);
+    assert!(oldest["nextBefore"].is_null());
+    let (_, ledger) = call(&app, &feedback, &reviewer, None).await;
+    assert_eq!(ledger["entries"].as_array().unwrap().len(), 50);
+    assert!(ledger["nextBefore"].is_string());
+
     let revocation = json!({"workspaceId":workspace,"memberId":"operator"});
     let revoke_url = format!("{detail}/revoke");
     let first = call(&app, &revoke_url, &operator, Some(revocation.clone())).await;
@@ -370,11 +517,30 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     for path in [detail.clone(), selected_path(&manual), report_path(0)] {
         assert_eq!(call(&app, &path, &reviewer, None).await, hidden);
     }
+    assert_eq!(call(&app, &thread, &reviewer, None).await, hidden);
+    assert_eq!(
+        call(&app, &feedback, &operator, Some(reply("reply"))).await,
+        hidden
+    );
+    assert_eq!(
+        call(&app, &thread, &operator, None).await.1["resolved"],
+        true
+    );
     let mut second = input;
     second["requestId"] = json!("audit-2");
     let (status, other) = call(&app, ENGAGEMENTS, &operator, Some(second.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{other}");
     let other_detail = format!("{ENGAGEMENTS}/{}", other["id"].as_str().unwrap());
+    assert_eq!(
+        call(
+            &app,
+            &format!("{other_detail}/feedback"),
+            &operator,
+            Some(reply("foreign-thread"))
+        )
+        .await,
+        hidden
+    );
     assert_eq!(
         call(&app, &other_detail, &reviewer, None).await.0,
         StatusCode::OK
