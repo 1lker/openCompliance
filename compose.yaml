@@ -17,7 +17,7 @@ services:
       POSTGRES_USER: portable
       POSTGRES_PASSWORD: portable
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "portable", "-d", "portable"]
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "portable", "-d", "portable"]
       interval: 2s
       timeout: 3s
       retries: 15
