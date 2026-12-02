@@ -1,0 +1,446 @@
+#!/usr/bin/env sh
+set +x
+set -eu
+umask 077
+cd "$(dirname "$0")/.."
+exec python3 - <<'PY'
+import hashlib
+import http.cookiejar
+import json
+import os
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.request import HTTPCookieProcessor, ProxyHandler, Request, build_opener
+
+LEGACY = "7ec1dc9d2ae9ab1250c6562476fb097afc48434e"
+WORKSPACE = "recovery-fixture"
+REPOSITORY = "example/recovery-fixture"
+CHECKED_AT = "2026-01-15T12:00:00.123456Z"
+REVIEWED_AT = "2026-01-15T11:30:00.654321Z"
+OLD_SESSION = "ab" * 32
+OLD_CODE = "cd" * 32
+FORMAT = "open-compliance-postgres-v1"
+
+
+class TestFailure(Exception):
+    pass
+
+
+def require(condition, message):
+    if not condition:
+        raise TestFailure(message)
+
+
+def execute(args, data=None, environment=None):
+    result = subprocess.run(args, input=data, env=environment, capture_output=True)
+    require(result.returncode == 0, f"{args[0]} failed during {phase} (exit {result.returncode})")
+    return result.stdout
+
+
+def sql_string(value):
+    return "'" + value.replace("'", "''") + "'"
+
+
+def token_digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def sha256_file(path):
+    checksum = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(64 * 1024), b""):
+            checksum.update(chunk)
+    return checksum.hexdigest()
+
+
+def build_legacy_release():
+    execute(["git", "merge-base", "--is-ancestor", LEGACY, "HEAD"])
+    with subprocess.Popen(["git", "archive", LEGACY], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as archive:
+        try:
+            image = subprocess.run(["docker", "build", "-q", "-"], stdin=archive.stdout, capture_output=True)
+        finally:
+            archive.stdout.close()
+        archive_status = archive.wait()
+    require(image.returncode == 0, "Docker could not build the pinned legacy release")
+    require(archive_status == 0, "Could not stream the pinned legacy release from Git")
+    return image.stdout.decode().strip()
+
+
+def historical_fixture():
+    head = "a" * 40
+    capture = json.dumps({
+        "formatVersion": 1,
+        "repository": REPOSITORY,
+        "pullRequest": 77,
+        "evaluation": {"ruleVersion": "github.change-approval@1", "outcome": "passed"},
+        "snapshot": {
+            "authorId": 1, "mergedAt": "2026-01-15T12:00:00.234567Z", "headSha": head,
+            "reviewsComplete": True, "dismissalHistoryComplete": True,
+            "reviews": [{"id": 11, "reviewerId": 2, "submittedAt": REVIEWED_AT, "state": "approved", "commitSha": head}],
+            "dismissals": [],
+        },
+        "reviewFailure": None,
+        "dismissalFailure": None,
+    }, sort_keys=True, separators=(",", ":"))
+    check = "github-approval-" + hashlib.sha256(capture.encode()).hexdigest()
+    history = f"""
+INSERT INTO workspaces (id) VALUES ('{WORKSPACE}');
+INSERT INTO workspace_members (workspace_id, member_id, role) VALUES
+    ('{WORKSPACE}', 'owner', 'operator'), ('{WORKSPACE}', 'reviewer', 'reviewer');
+INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule) VALUES
+    ('{WORKSPACE}', '{check}', 'Historical approval', 'Approval evidence for GitHub pull request #77.',
+     '{REPOSITORY}', '{CHECKED_AT}', 'passed', 'Review the final commit before merge.'),
+    ('{WORKSPACE}', 'private-check', 'Unshared internal check', 'Synthetic history',
+     '{REPOSITORY}', '{CHECKED_AT}', 'failed', 'Review required.');
+INSERT INTO observations (workspace_id, id, check_id, label, detail, recorded_at, source) VALUES
+    ('{WORKSPACE}', 'review-event', '{check}', 'Pull request review', 'Independent approval of the final commit.',
+     '{REVIEWED_AT}', 'GitHub REST pull request reviews');
+INSERT INTO github_change_captures (workspace_id, check_id, record)
+    VALUES ('{WORKSPACE}', '{check}', {sql_string(capture)}::jsonb);
+INSERT INTO review_grants (workspace_id, member_id, check_id) VALUES ('{WORKSPACE}', 'reviewer', '{check}');
+INSERT INTO access_events (workspace_id, member_id, kind, check_id, occurred_at)
+    VALUES ('{WORKSPACE}', 'owner', 'github_evidence_captured', '{check}', '{CHECKED_AT}');
+INSERT INTO oidc_identities (workspace_id, issuer, subject, member_id)
+    VALUES ('{WORKSPACE}', 'https://recovery.example.invalid', 'fixture-subject', 'reviewer');
+INSERT INTO sessions (digest, workspace_id, member_id)
+    VALUES (decode('{token_digest(OLD_SESSION)}', 'hex'), '{WORKSPACE}', 'owner');
+INSERT INTO access_codes (digest, workspace_id, member_id)
+    VALUES (decode('{token_digest(OLD_CODE)}', 'hex'), '{WORKSPACE}', 'owner');
+"""
+    historical_auth = f"""
+INSERT INTO sessions (digest, workspace_id, member_id, authentication_method, identity_issuer,
+                      identity_subject, identity_acr, oidc_generation)
+    VALUES (decode(repeat('31', 32), 'hex'), '{WORKSPACE}', 'reviewer', 'oidc',
+            'https://recovery.example.invalid', 'fixture-subject', '2', 5);
+INSERT INTO oidc_login_attempts (state_digest, workspace_id, pending, browser_digest, oidc_generation)
+    VALUES (decode(repeat('32', 32), 'hex'), '{WORKSPACE}', '{{}}', decode(repeat('33', 32), 'hex'), 5);
+INSERT INTO oidc_session_policy (id, fingerprint, generation) VALUES (true, decode(repeat('34', 32), 'hex'), 5)
+    ON CONFLICT (id) DO UPDATE SET fingerprint = EXCLUDED.fingerprint, generation = EXCLUDED.generation;
+"""
+    return history, historical_auth, check
+
+
+
+HISTORY = """
+SET TIME ZONE 'UTC';
+SELECT jsonb_build_object(
+    'migrations', (SELECT jsonb_agg(to_jsonb(m) ORDER BY m.version) FROM _sqlx_migrations m),
+    'workspaces', (SELECT jsonb_agg(to_jsonb(w) ORDER BY w.id) FROM workspaces w),
+    'members', (SELECT jsonb_agg(to_jsonb(m) ORDER BY m.workspace_id, m.member_id) FROM workspace_members m),
+    'checks', (SELECT jsonb_agg(to_jsonb(c) ORDER BY c.workspace_id, c.id) FROM checks c),
+    'observations', (SELECT jsonb_agg(to_jsonb(o) ORDER BY o.workspace_id, o.id) FROM observations o),
+    'captures', (SELECT jsonb_agg(to_jsonb(c) ORDER BY c.workspace_id, c.check_id) FROM github_change_captures c),
+    'grants', (SELECT jsonb_agg(to_jsonb(g) ORDER BY g.workspace_id, g.member_id, g.check_id) FROM review_grants g),
+    'audit', (SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM access_events a),
+    'identities', (SELECT jsonb_agg(to_jsonb(i) ORDER BY i.workspace_id, i.issuer, i.subject) FROM oidc_identities i),
+    'authentication_policy', (SELECT jsonb_agg(to_jsonb(p)) FROM oidc_session_policy p)
+);
+"""
+
+AUTH_ROWS = """
+SELECT (SELECT count(*) FROM sessions), (SELECT count(*) FROM access_codes),
+       (SELECT count(*) FROM oidc_login_attempts), (SELECT count(*) FROM oidc_session_policy);
+"""
+
+
+def run(scratch):
+    global phase
+    prefix = "open-compliance-recovery-test-" + secrets.token_hex(5)
+    source, target = prefix + "-source", prefix + "-target"
+    owned = []
+    environment = os.environ.copy()
+    published_port = int(environment.get("OPEN_COMPLIANCE_RECOVERY_TEST_PORT", "0"))
+    with socket.socket() as reservation:
+        reservation.bind(("127.0.0.1", published_port))
+        port = reservation.getsockname()[1]
+    origin = f"http://127.0.0.1:{port}"
+    environment["OPEN_COMPLIANCE_RECOVERY_FIXTURE_MODE"] = ""
+    image = environment.get("OPEN_COMPLIANCE_RECOVERY_TEST_IMAGE")
+    phase = "preparing the pinned historical release image"
+    legacy_image = environment.get("OPEN_COMPLIANCE_RECOVERY_TEST_LEGACY_IMAGE") or build_legacy_release()
+    overrides = {}
+    for project, candidate in [(source, legacy_image), (target, image)]:
+        override = scratch / f"{project}.yaml"
+        image_override = f"    image: {json.dumps(candidate)}\n    build: !reset null\n" if candidate else ""
+        override.write_text(f"""services:
+  app:
+{image_override}    environment: !override
+      APP_ORIGIN: {json.dumps(origin)}
+      DATABASE_URL: postgres://portable:portable@db:5432/portable
+      OPEN_COMPLIANCE_AUTH_MODE: "${{OPEN_COMPLIANCE_RECOVERY_FIXTURE_MODE:-}}"
+    ports: !override
+      - "127.0.0.1:{port}:3000"
+""")
+        overrides[project] = override
+
+    def options(project):
+        return ["--env-file", "/dev/null", "-p", project, "-f", "compose.yaml", "-f", str(overrides[project])]
+
+    def compose(project, *args, data=None):
+        return execute(["docker", "compose", *options(project), *args], data, environment)
+
+    def sql(project, statement):
+        return compose(project, "exec", "-T", "--user", "postgres", "db", "psql", "-X", "-qAt", "-1",
+                       "-U", "portable", "-d", "portable", "-v", "ON_ERROR_STOP=1", "-f", "-",
+                       data=statement.encode()).decode().strip()
+
+    def recovery(operation, project, directory, expected_error=None):
+        args = ["scripts/workspace-recovery.sh", operation, str(directory), *options(project)]
+        if expected_error is None:
+            return execute(args, environment=environment)
+        result = subprocess.run(args, env=environment, capture_output=True)
+        require(result.returncode != 0, f"{operation} unexpectedly succeeded during {phase}")
+        require(expected_error.encode() in result.stderr,
+                f"{operation} did not report the expected diagnostic during {phase}: {expected_error}")
+
+    def request(path, *, method="GET", data=None, cookie_jar=None, headers=None):
+        jar = cookie_jar if cookie_jar is not None else http.cookiejar.CookieJar()
+        client = build_opener(ProxyHandler({}), HTTPCookieProcessor(jar))
+        request_headers = {"Origin": origin, **(headers or {})}
+        if data is not None:
+            request_headers["Content-Type"] = "application/json"
+            data = json.dumps(data).encode()
+        request = Request(origin + path, data=data, headers=request_headers, method=method)
+        try:
+            response = client.open(request, timeout=3)
+        except HTTPError as error:
+            response = error
+        with response:
+            return response.status, response.read()
+
+    def wait_for(check, description):
+        for _ in range(80):
+            try:
+                if check():
+                    return
+            except (OSError, URLError):
+                pass
+            time.sleep(0.5)
+        raise TestFailure(description)
+
+    def sign_in(code):
+        jar = http.cookiejar.CookieJar()
+        status, _ = request("/api/session", method="POST", data={"code": code}, cookie_jar=jar)
+        require(status == 204, f"Fresh access code failed during {phase} (HTTP {status})")
+        return jar
+
+    try:
+        phase = "setting up the dedicated source and target projects"
+        for project in (source, target):
+            require(not compose(project, "ps", "-aq").strip(), "Fixture project already has containers")
+            require(not execute(["docker", "volume", "ls", "-q", "--filter", f"label=com.docker.compose.project={project}"]).strip(),
+                    "Fixture project already has volumes")
+            owned.append(project)
+            compose(project, "up", "-d", "--wait", "db")
+        for candidate in (legacy_image, image):
+            if candidate:
+                execute(["docker", "image", "inspect", candidate])
+
+        phase = "applying historical migrations and loading evidence"
+        fixture, historical_auth, check = historical_fixture()
+        compose(source, "up", "-d", "--no-deps", "--no-build", "--pull", "never", "app")
+        wait_for(lambda: request("/api/health")[0] == 200, "Historical release did not become healthy")
+        sql(source, fixture)
+        require(sql(source, "SELECT string_agg(version::text, ',' ORDER BY version) FROM _sqlx_migrations WHERE success;")
+                == "1,2,3,4,5,6,7,9", "Historical release did not produce the expected migration history")
+        status, body = request("/api/checks", headers={"Cookie": f"oc_loopback_session={OLD_SESSION}"})
+        require(status == 200 and {item["id"] for item in json.loads(body)["checks"]} == {check, "private-check"},
+                "Historical release could not read its fixture evidence before backup")
+        compose(source, "stop", "app")
+        print("Historical release applied its migrations and read the fixture before backup", flush=True)
+        sql(source, historical_auth)
+        original = sql(source, HISTORY)
+        require(sql(source, AUTH_ROWS) == "2|1|1|1", "Historical auth fixtures were not populated")
+        require(sql(source, "SELECT to_regclass('public.github_collection_runs') IS NULL;") == "t", "Historical source unexpectedly has current schema")
+
+        phase = "first nested backup and overwrite refusal"
+        backup = scratch / "nested" / "archives" / "legacy"
+        recovery("backup", source, backup)
+        archive, manifest = backup / "database.dump", backup / "manifest"
+        digest = sha256_file(archive)
+        require(manifest.read_bytes() == f"{FORMAT} {digest}\n".encode(), "Backup manifest did not bind the written archive")
+        recovery("backup", source, backup, "Choose a backup directory that does not exist.")
+        require(sha256_file(archive) == digest and manifest.read_bytes() == f"{FORMAT} {digest}\n".encode(),
+                "The duplicate backup changed the original files")
+        require(sql(source, AUTH_ROWS) == "2|1|1|1", "Backup altered source credentials or policy")
+        print("Exclusive nested backup and overwrite refusal passed", flush=True)
+
+        phase = "refusing backup when deployed database settings drift from Compose"
+        drift = scratch / "deployed-drift.yaml"
+        rejected = scratch / "rejected-drift"
+        for service, key, value, diagnostic in [
+            ("app", "DATABASE_URL", "postgres://portable:portable@db:5432/other_database",
+             "The deployed app is not using the bundled Compose database."),
+            ("app", "DATABASE_URL", "postgres://portable:portable@example.invalid:5432/portable",
+             "The deployed app is not using the bundled Compose database."),
+            ("db", "POSTGRES_DB", "other_database",
+             "The deployed db does not match the configured Compose database."),
+        ]:
+            drift.write_text(f"services:\n  {service}:\n    environment:\n      {key}: {json.dumps(value)}\n")
+            execute(["docker", "compose", *options(source), "-f", str(drift),
+                     "up", "--no-start", "--no-deps", "--force-recreate", "--no-build", "--pull", "never", service],
+                    environment=environment)
+            recovery("backup", source, rejected, diagnostic)
+            require(not rejected.exists(), "Database drift refusal left a backup directory behind")
+            if service == "db":
+                compose(source, "up", "-d", "--wait", "db")
+            else:
+                compose(source, "up", "--no-start", "--no-deps", "--force-recreate", "--no-build", "--pull", "never", "app")
+        require(sql(source, HISTORY) == original, "Recreating the disposable services changed source history")
+        print("Backup refused deployed app or database drift before writing", flush=True)
+
+        phase = "rejecting missing, malformed, unsupported and modified backups"
+        for name, content, error in [
+            ("missing-manifest", None, "The backup is missing database.dump or manifest."),
+            ("missing-archive", manifest.read_bytes(), "The backup is missing database.dump or manifest."),
+            ("malformed", manifest.read_bytes() + b"\n", "Invalid backup manifest."),
+            ("unsupported", f"unsupported-format {digest}\n".encode(), "Unsupported backup format."),
+            ("modified", manifest.read_bytes(), "Backup checksum does not match database.dump."),
+        ]:
+            directory = scratch / name
+            directory.mkdir()
+            if name != "missing-archive":
+                shutil.copyfile(archive, directory / "database.dump")
+            if content is not None:
+                (directory / "manifest").write_bytes(content)
+            if name == "modified":
+                with (directory / "database.dump").open("ab") as changed:
+                    changed.write(b"changed fixture bytes")
+            recovery("restore", target, directory, error)
+
+        phase = "rejecting a checksum-valid archive containing transient sign-in data"
+        transient = scratch / "transient-credentials"
+        transient.mkdir()
+        transient_dump = transient / "database.dump"
+        transient_dump.write_bytes(compose(source, "exec", "-T", "--user", "postgres", "db",
+                                          "pg_dump", "--format=custom", "-U", "portable", "-d", "portable"))
+        contents = compose(source, "exec", "-T", "db", "pg_restore", "--list", data=transient_dump.read_bytes())
+        for table in ["sessions", "access_codes", "oidc_login_attempts"]:
+            require(f"TABLE DATA public {table} ".encode() in contents,
+                    f"Expected transient TABLE DATA entry for {table} in the test fixture")
+        (transient / "manifest").write_text(f"{FORMAT} {sha256_file(transient_dump)}\n")
+        recovery("restore", target, transient, "Backup contains transient sign-in data.")
+        require(sql(target, "SELECT to_regclass('public.sessions') IS NULL AND "
+                            "to_regclass('public.access_codes') IS NULL AND "
+                            "to_regclass('public.oidc_login_attempts') IS NULL AND "
+                            "to_regclass('public._sqlx_migrations') IS NULL;") == "t",
+                "The transient-data refusal left database objects behind")
+        print("Restore rejected a checksum-valid archive with transient TABLE DATA entries", flush=True)
+
+        phase = "rolling back a checksum-valid archive with invalid row data"
+        sql(source, """
+CREATE FUNCTION public.recovery_guard(integer) RETURNS boolean LANGUAGE sql IMMUTABLE AS 'SELECT true';
+CREATE TABLE public.recovery_abort_fixture (value integer CHECK (public.recovery_guard(value)));
+INSERT INTO public.recovery_abort_fixture VALUES (1);
+CREATE OR REPLACE FUNCTION public.recovery_guard(integer) RETURNS boolean LANGUAGE sql IMMUTABLE AS 'SELECT false';
+""")
+        conflicting = scratch / "constraint-failure"
+        recovery("backup", source, conflicting)
+        recovery("restore", target, conflicting, "violates check constraint")
+        require(sql(target, "SELECT to_regclass('public.recovery_abort_fixture') IS NULL AND "
+                            "to_regprocedure('public.recovery_guard(integer)') IS NULL AND "
+                            "to_regclass('public._sqlx_migrations') IS NULL;") == "t",
+                "A failed restore left tables, functions or migration history behind")
+        print("Rejected invalid backups; checksum-valid COPY failure rolled back schema and data", flush=True)
+
+        phase = "restoring legacy history and protecting a nonempty target"
+        recovery("restore", target, backup)
+        require(sql(target, HISTORY) == original, "Historical data changed during restore")
+        require(sql(target, AUTH_ROWS) == "0|0|0|1", "Restore copied transient authentication or lost the policy")
+        recovery("restore", target, backup, "Restore requires an empty database.")
+        require(sql(target, HISTORY) == original, "Restore refusal changed the target data")
+        print("Restored historical evidence, timestamps, grants, audit trail and policy; transient credentials excluded", flush=True)
+
+        phase = "starting the upgraded app without an explicit authentication mode"
+        if not image:
+            compose(target, "build", "app")
+        compose(target, "up", "-d", "--no-deps", "--no-build", "--pull", "never", "app")
+        app_container = compose(target, "ps", "-aq", "app").decode().strip()
+        wait_for(lambda: execute(["docker", "inspect", "--format", "{{.State.Status}}", app_container]).strip() == b"exited",
+                 "App did not refuse implicit preview on the restored OIDC policy")
+        app_log = compose(target, "logs", "--no-color", "app")
+        require(b"explicit authentication mode is required on a database configured for OIDC" in app_log,
+                "App did not report the restored OIDC policy as the reason for refusing startup")
+        require(sql(target, "SELECT string_agg(version::text, ',' ORDER BY version) FROM _sqlx_migrations WHERE success;")
+                == "1,2,3,4,5,6,7,8,9", "Current app did not apply the missing migration to the restored database")
+        require(sql(target, "SELECT generation FROM oidc_session_policy WHERE fingerprint IS NOT NULL;") == "5",
+                "Implicit preview attempt should not replace the restored OIDC policy")
+
+        phase = "starting the upgraded app in explicit preview mode"
+        environment["OPEN_COMPLIANCE_RECOVERY_FIXTURE_MODE"] = "preview"
+        compose(target, "up", "-d", "--no-deps", "--no-build", "--pull", "never", "--force-recreate", "app")
+        wait_for(lambda: request("/api/health")[0] == 200, "Explicit preview app did not become healthy")
+        require(sql(target, "SELECT generation FROM oidc_session_policy WHERE fingerprint IS NULL;") == "6",
+                "Explicit preview did not advance the restored policy")
+        recovery("restore", target, backup, "Stop the app service before restoring")
+        require(request("/api/checks", headers={"Cookie": f"oc_loopback_session={OLD_SESSION}"})[0] == 401,
+                "A historical preview session regained access")
+        require(request("/api/session", method="POST", data={"code": OLD_CODE})[0] == 401,
+                "A historical preview access code regained access")
+        print("Upgraded historical migrations, retained OIDC mode protection and rejected historical credentials", flush=True)
+
+        phase = "verifying restored operator and reviewer access"
+        code = compose(target, "exec", "-T", "app", "open-compliance-api", "issue-access", WORKSPACE, "owner", "operator").decode().strip()
+        require(len(code) == 64 and all(c in "0123456789abcdef" for c in code), "Operator CLI did not issue a fixture code")
+        operator = sign_in(code)
+        status, body = request("/api/checks", cookie_jar=operator)
+        require(status == 200, "Operator could not read restored checks")
+        evidence = json.loads(body)
+        require({entry["id"] for entry in evidence["checks"]} == {check, "private-check"}, "Restored check scope drifted")
+        restored = next(entry for entry in evidence["checks"] if entry["id"] == check)
+        require(restored["checkedAt"] == CHECKED_AT and restored["observations"][0]["recordedAt"] == REVIEWED_AT,
+                "Upgraded API lost historical timestamp precision")
+
+        reviewer_code = secrets.token_hex(32)
+        # Do not re-grant the check. Give the restored reviewer a fresh code only.
+        sql(target, "INSERT INTO access_codes (digest, workspace_id, member_id) VALUES "
+                    f"(decode('{token_digest(reviewer_code)}', 'hex'), '{WORKSPACE}', 'reviewer');")
+        reviewer = sign_in(reviewer_code)
+        status, body = request("/api/checks", cookie_jar=reviewer)
+        require(status == 200 and [entry["id"] for entry in json.loads(body)["checks"]] == [check],
+                "Restored reviewer grant did not preserve access scope")
+        status, archive_bytes = request(f"/api/checks/{check}/bundle", method="POST", data={"workspaceId": WORKSPACE}, cookie_jar=reviewer)
+        require(status == 200, f"Restored reviewer could not export the granted bundle (HTTP {status})")
+        require(request("/api/checks/private-check/bundle", method="POST", data={"workspaceId": WORKSPACE}, cookie_jar=reviewer)[0] == 404,
+                "Reviewer could export an ungranted check")
+
+        phase = "replaying restored evidence in an offline container"
+        bundle = scratch / "restored.tar"
+        bundle.write_bytes(archive_bytes)
+        bundle.chmod(0o644)
+        image_id = execute(["docker", "inspect", "--type", "container", "--format", "{{.Image}}",
+                            compose(target, "ps", "-q", "app").decode().strip()]).decode().strip()
+        proof = json.loads(execute(["docker", "run", "--rm", "--pull", "never", "--network", "none", "--read-only",
+                                    "--mount", f"type=bind,source={bundle},target=/bundle.tar,readonly",
+                                    image_id, "verify-bundle", "/bundle.tar"]))
+        require(proof["checkId"] == check and proof["recordedOutcome"] == proof["outcome"] == "passed"
+                and proof["source"]["repository"] == REPOSITORY and proof["source"]["pullRequest"] == 77,
+                "Recovered evidence did not replay to the original result and provenance")
+        print("Restored reviewer grant, export and database-free offline replay passed", flush=True)
+    finally:
+        for project in reversed(owned):
+            if project not in (source, target):
+                continue
+            result = subprocess.run(["docker", "compose", *options(project), "down", "--volumes"],
+                                    env=environment, capture_output=True)
+            if result.returncode:
+                print(f"Could not clean up the owned fixture project {project}", file=sys.stderr)
+                if sys.exc_info()[0] is None:
+                    raise TestFailure("Owned project cleanup failed")
+
+
+phase = "setting up the recovery harness"
+try:
+    with tempfile.TemporaryDirectory(prefix="open-compliance-recovery-test.", dir="/tmp") as directory:
+        run(Path(directory))
+except TestFailure as error:
+    print(f"Recovery test failed during {phase}. {error}", file=sys.stderr)
+    raise SystemExit(1)
+PY
