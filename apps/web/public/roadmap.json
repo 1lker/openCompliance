@@ -118,7 +118,8 @@
           "id": "IAN-13",
           "title": "Independent review",
           "description": "Let a tester or auditor inspect evidence, request follow-up, and record a conclusion separately from the check.",
-          "status": "planned"
+          "status": "in_progress",
+          "pullRequest": 24
         },
         {
           "id": "IAN-18",
