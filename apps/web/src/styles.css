@@ -50,6 +50,12 @@
   overflow-wrap: anywhere;
 }
 
+@media (width < 48rem) {
+  .evidence-topbar .astryx-top-nav-item {
+    padding-inline: var(--spacing-1-5);
+  }
+}
+
 @media (min-width: 48rem) {
   .evidence-page {
     padding-inline: var(--spacing-6);

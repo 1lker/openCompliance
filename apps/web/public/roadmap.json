@@ -343,6 +343,18 @@
           "title": "Open-source release and upgrade channels",
           "description": "Publish an agreed license, versioned releases, operator guidance, migration notes, and supported deployment configurations.",
           "status": "planned"
+        },
+        {
+          "id": "ci-cost-controls",
+          "title": "CI budget and free runner evaluation",
+          "description": "Run the full matrix locally first. Compare free standard GitHub runners after publication with an isolated OCI Always Free runner, including ARM browser support and capacity.",
+          "status": "planned"
+        },
+        {
+          "id": "branch-release-policy",
+          "title": "Branch, review, and release policy",
+          "description": "Before publication, define protected main, short-lived branches, required independent review, release tags, and the checks each change needs.",
+          "status": "planned"
         }
       ]
     },

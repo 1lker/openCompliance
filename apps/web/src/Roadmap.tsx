@@ -22,15 +22,13 @@ const statusLabels = {
   in_progress: "In progress",
   in_review: "In review",
   done: "Done",
-  closed: "Closed",
 } as const;
-type Status = keyof typeof statusLabels;
 
 type RoadmapItem = {
   id: string;
   title: string;
   description: string;
-  status: Exclude<Status, "closed">;
+  status: keyof typeof statusLabels;
   pullRequest?: number;
 };
 
@@ -45,6 +43,8 @@ const checkLabels = {
   pending: "Checks pending",
   none: "No checks",
 } as const;
+
+const pullRequestLabels = { OPEN: "Open", MERGED: "Merged", CLOSED: "Closed" } as const;
 
 type PullRequest = {
   state: "OPEN" | "MERGED" | "CLOSED";
@@ -80,7 +80,6 @@ function isItem(value: unknown): value is RoadmapItem {
   return isRecord(value)
     && hasCatalogFields(value)
     && typeof value.status === "string"
-    && value.status !== "closed"
     && Object.hasOwn(statusLabels, value.status)
     && (value.pullRequest === undefined
       || (typeof value.pullRequest === "number"
@@ -190,7 +189,7 @@ function useSnapshot(repository: string | undefined, trackedPullRequests: Readon
   return sync;
 }
 
-function freshnessLabel(sync: SyncState) {
+function freshnessLabel(sync: SyncState, hasFullCoverage: boolean) {
   if (sync.phase === "plan") return "Showing the bundled roadmap plan.";
   if (!sync.snapshot) {
     return sync.phase === "checking"
@@ -203,14 +202,7 @@ function freshnessLabel(sync: SyncState) {
   if (Date.now() - Date.parse(sync.snapshot.syncedAt) > staleAfter) {
     return "GitHub status is stale. Showing the last successful snapshot.";
   }
-  return "GitHub status is current.";
-}
-
-function statusFor(item: RoadmapItem, pr: PullRequest | undefined): Status {
-  if (!pr) return item.status;
-  if (pr.state === "MERGED") return "done";
-  if (pr.state === "CLOSED") return "closed";
-  return pr.draft && item.status !== "in_review" ? "in_progress" : "in_review";
+  return hasFullCoverage ? "GitHub status is current." : null;
 }
 
 function RoadmapPlan({ milestones, repository }: Catalog) {
@@ -224,16 +216,12 @@ function RoadmapPlan({ milestones, repository }: Catalog) {
     return numbers;
   }, [milestones]);
   const sync = useSnapshot(repository, trackedPullRequests);
-  const progress = milestones.map((milestone) => {
-    const items = milestone.items.map((item) => {
-      const pr = item.pullRequest === undefined
-        ? undefined
-        : sync.snapshot?.pullRequests[item.pullRequest];
-      return { item, pr, status: statusFor(item, pr) };
-    });
-    const done = items.filter(({ status }) => status === "done").length;
-    return { ...milestone, items, done };
-  });
+  const covered = sync.snapshot ? Object.keys(sync.snapshot.pullRequests).length : 0;
+  const freshness = freshnessLabel(sync, covered === trackedPullRequests.size);
+  const progress = milestones.map((milestone) => ({
+    ...milestone,
+    done: milestone.items.filter(({ status }) => status === "done").length,
+  }));
   const total = progress.reduce((sum, milestone) => sum + milestone.items.length, 0);
   const done = progress.reduce((sum, milestone) => sum + milestone.done, 0);
 
@@ -244,16 +232,19 @@ function RoadmapPlan({ milestones, repository }: Catalog) {
   return (
     <VStack gap={6} className="roadmap-content">
       <VStack gap={2} role="status">
-        <Text as="p">{freshnessLabel(sync)}</Text>
+        {freshness && <Text as="p">{freshness}</Text>}
+        {covered > 0 && covered < trackedPullRequests.size && (
+          <Text as="p">GitHub status covers {covered} of {trackedPullRequests.size} tracked pull requests.</Text>
+        )}
         {sync.snapshot && (
           <Text as="p" type="supporting" color="secondary">
             Last successful GitHub sync{" "}
             <time dateTime={sync.snapshot.syncedAt}>{syncDate.format(new Date(sync.snapshot.syncedAt))}</time>
           </Text>
         )}
-        {sync.snapshot && progress.some(({ items }) => items.some(({ pr }) => !pr)) && (
+        {sync.snapshot && (
           <Text as="p" type="supporting" color="secondary">
-            Items without a GitHub update use the roadmap plan.
+            Completion counts verified roadmap items.
           </Text>
         )}
       </VStack>
@@ -279,26 +270,33 @@ function RoadmapPlan({ milestones, repository }: Catalog) {
             </HStack>
             <Text as="p" color="secondary">{milestone.description}</Text>
             <List density="compact" hasDividers edge="flush">
-              {milestone.items.map(({ item, pr, status }) => (
-                <ListItem
-                  key={item.id}
-                  label={<Text type="label" weight="semibold">{item.title}</Text>}
-                  description={
-                    <VStack as="span" gap={1}>
-                      <Text color="secondary">{item.description}</Text>
-                      {pr && (
-                        <Text type="supporting">
-                          <Link href={pr.url} hasUnderline>PR #{item.pullRequest}</Link>
-                          {pr.state === "OPEN" && (
-                            <> · {pr.draft && "Draft · "}{checkLabels[pr.checks]}</>
-                          )}
-                        </Text>
-                      )}
-                    </VStack>
-                  }
-                  endContent={<Badge label={statusLabels[status]} />}
-                />
-              ))}
+              {milestone.items.map((item) => {
+                const pr = item.pullRequest === undefined
+                  ? undefined
+                  : sync.snapshot?.pullRequests[item.pullRequest];
+                return (
+                  <ListItem
+                    key={item.id}
+                    label={<Text type="label" weight="semibold">{item.title}</Text>}
+                    description={
+                      <VStack as="span" gap={1}>
+                        <Text color="secondary">{item.description}</Text>
+                        {pr && (
+                          <Text type="supporting">
+                            <Link href={pr.url} hasUnderline>PR #{item.pullRequest}</Link>
+                            {" · "}
+                            <Text type="supporting">
+                              {pr.state === "OPEN" && pr.draft ? "Draft" : pullRequestLabels[pr.state]}
+                            </Text>
+                            {pr.state === "OPEN" && <> · {checkLabels[pr.checks]}</>}
+                          </Text>
+                        )}
+                      </VStack>
+                    }
+                    endContent={<Badge label={statusLabels[item.status]} />}
+                  />
+                );
+              })}
             </List>
           </VStack>
         );

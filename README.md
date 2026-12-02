@@ -25,9 +25,13 @@ This loopback-only development preview is for synthetic data. Authentication is 
 
 ## Roadmap
 
-The Roadmap view comes from `apps/web/public/roadmap.json`. Update item scope and planned status there as the project changes. Tracked pull requests can supply current review and CI state. A merged pull request counts as complete.
+Edit `apps/web/public/roadmap.json` to update scope and delivery status. Completion counts use the items marked `done` in that file. The live feed updates PR state, draft labels, and CI summaries. Mark an item done after it ships to the intended release or deployment, including work that passes through intermediate branches in a PR stack.
 
-For live updates, sign in to GitHub CLI on the host and create the first snapshot. Start the app with the optional status mount, then leave the watcher running in a terminal.
+For private repositories, install GitHub CLI and set `GH_TOKEN` in the host shell. Prefer a read-only GitHub App installation token scoped to the repository in the roadmap. Installation tokens expire after one hour. Refresh the token and restart the watcher with the updated environment before it expires. A short-lived, read-only fine-grained personal access token scoped to the same repository also works when it can read the GraphQL fields. [Installation tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app) · [Fine-grained tokens](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens) · [GitHub CLI environment](https://cli.github.com/manual/gh_help_environment)
+
+For a GitHub App, start with read-only **Pull requests** for PR metadata and **Checks** and **Commit statuses** for the data behind the head commit's status rollup. Confirm the credential can read the GraphQL fields with the first sync. [GitHub App repository permissions](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps) · [GitHub App GraphQL authorization](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app#choosing-permissions-for-graphql-api-access)
+
+Create the first snapshot, start the app with the optional status mount, and leave the watcher running on the host.
 
 ```sh
 node scripts/sync-roadmap.mjs
@@ -35,7 +39,7 @@ docker compose -f compose.yaml -f compose.roadmap.yaml up --build -d
 node scripts/sync-roadmap.mjs --watch
 ```
 
-The watcher refreshes the host snapshot every minute. The app reads the snapshot from a read-only directory and shows the last successful sync. It uses the bundled plan when the feed is unavailable. GitHub credentials stay on the host.
+The watcher refreshes the snapshot every minute. Docker mounts a read-only feed containing the last successful sync time and each tracked PR’s number, URL, state, draft flag, and CI summary. The browser reads that feed, and the GitHub credential stays on the host. The bundled plan remains available when the feed is unavailable.
 
 ## Contribute
 
@@ -60,6 +64,12 @@ pnpm --dir apps/web test
 ```
 
 To include real evidence from the demo stack on port 3001, run `PORTABLE_COMPLIANCE_BASE_URL=http://127.0.0.1:3001 PORTABLE_COMPLIANCE_DEMO=1 pnpm --dir apps/web test`.
+
+### CI budget
+
+The hosted workflow is opt-in. Run the checks locally on private drafts and use a hosted run for a specific review or release decision. GitHub requires a dispatchable workflow to exist on the default branch before manual dispatch is available. [GitHub workflow dispatch](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+
+Standard GitHub-hosted runners are free for public repositories. For private work, evaluate OCI Always Free only if we need another machine. Verify capacity, idle reclamation, architecture support for Chromium and WebKit, and storage or network costs before adopting it. A self-hosted runner should run trusted jobs in an isolated environment without production secrets. [GitHub Actions billing](https://docs.github.com/en/actions/concepts/billing-and-usage) · [GitHub runner security](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/add-runners) · [OCI Always Free resources](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)
 
 After changing the Rust API contract, regenerate and commit both artifacts.
 
