@@ -1,0 +1,75 @@
+import { ApiError, type Check, type WorkspaceAccess } from "../api";
+import type { components, paths } from "../generated/schema";
+
+export type AuditEngagement = components["schemas"]["AuditEngagement"];
+export type AuditEngagementPage =
+  paths["/api/audit-engagements"]["get"]["responses"][200]["content"]["application/json"];
+export type AuditEngagementDetail =
+  paths["/api/audit-engagements/{id}"]["get"]["responses"][200]["content"]["application/json"];
+export type AuditSelection = components["schemas"]["AuditSelection"];
+export type CreateAuditEngagement =
+  paths["/api/audit-engagements"]["post"]["requestBody"]["content"]["application/json"];
+export type EngagementActor = components["schemas"]["EngagementActor"];
+export type AuditCheckEvidence =
+  paths["/api/audit-engagements/{id}/checks/{check_id}/revisions/{digest}"]["get"]["responses"][200]["content"]["application/json"];
+export type AuditReportEvidence =
+  paths["/api/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}"]["get"]["responses"][200]["content"]["application/json"];
+export type AuditFeedbackEvent = components["schemas"]["AuditFeedbackEvent"];
+export type AuditFeedbackKind = components["schemas"]["AuditFeedbackKind"];
+export type AuditFeedbackPage =
+  paths["/api/audit-engagements/{id}/feedback"]["get"]["responses"][200]["content"]["application/json"];
+export type AuditFeedbackThread =
+  paths["/api/audit-engagements/{id}/feedback/{follow_up_id}"]["get"]["responses"][200]["content"]["application/json"];
+export type WriteAuditFeedback =
+  paths["/api/audit-engagements/{id}/feedback"]["post"]["requestBody"]["content"]["application/json"];
+export type AuditFeedbackAction = components["schemas"]["AuditFeedbackAction"];
+export type RecordedDisposition = components["schemas"]["RecordedDisposition"];
+export type ExternalFinding = components["schemas"]["Finding"];
+export type ExternalFindingPage =
+  paths["/api/external-findings"]["get"]["responses"][200]["content"]["application/json"];
+export type ExternalFindingDetails =
+  paths["/api/external-findings/{id}"]["get"]["responses"][200]["content"]["application/json"];
+export type ExternalReport = components["schemas"]["Report"];
+export type ReportOutcome = components["schemas"]["ReportOutcome"];
+export type ReviewResponse =
+  paths["/api/checks/{id}/review"]["get"]["responses"][200]["content"]["application/json"];
+
+export interface AuditEngagementsProps {
+  access: WorkspaceAccess;
+  search: string;
+  verifyingNavigation?: boolean;
+  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  onAccessChange: (error?: ApiError) => void;
+}
+
+export type ParsedEngagementParams = {
+  engagementId?: string;
+  item?: AuditSelection | "invalid";
+  followUpId?: string;
+};
+
+export type CheckCandidateState = {
+  loading: boolean;
+  error?: string;
+  checks: Check[];
+  digests: Record<string, string>;
+  resolvingId?: string;
+};
+
+export type FindingCandidateState = {
+  loading: boolean;
+  loadingMore: boolean;
+  error?: string;
+  findings: ExternalFinding[];
+  nextAfter: string | null;
+  detailsByFinding: Record<string, ExternalFindingDetails>;
+  loadingFindingId?: string;
+};
+
+/** API failure preserving HTTP status and optional server error code. */
+export class EngagementApiError extends ApiError {
+  constructor(status: number, readonly code?: string) {
+    super(status);
+    this.name = "EngagementApiError";
+  }
+}

@@ -1,0 +1,324 @@
+import {
+  isAuditEngagement,
+  isAuditFeedbackEvent,
+  isAuditSelection,
+  isExternalFinding,
+  isExternalReport,
+  isMember,
+  isNonEmptyString,
+  isRecord,
+  isRole,
+} from "./helpers";
+import {
+  EngagementApiError,
+  type AuditCheckEvidence,
+  type AuditEngagement,
+  type AuditEngagementDetail,
+  type AuditEngagementPage,
+  type AuditFeedbackEvent,
+  type AuditFeedbackPage,
+  type AuditFeedbackThread,
+  type AuditReportEvidence,
+  type CreateAuditEngagement,
+  type EngagementActor,
+  type ExternalFindingDetails,
+  type ExternalFindingPage,
+  type ReviewResponse,
+  type WriteAuditFeedback,
+} from "./types";
+
+async function parseErrorResponse(response: Response): Promise<EngagementApiError> {
+  let code: string | undefined;
+  try {
+    const body: unknown = await response.json();
+    if (isRecord(body) && typeof body.error === "string") {
+      code = body.error;
+    }
+  } catch {
+    // Response may have no JSON body.
+  }
+  return new EngagementApiError(response.status, code);
+}
+
+async function fetchJson(path: string, init: RequestInit): Promise<unknown> {
+  const response = await fetch(path, { ...init, cache: "no-store" });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+  return response.json();
+}
+
+export async function listAuditEngagements(
+  after?: string,
+  signal?: AbortSignal,
+): Promise<AuditEngagementPage> {
+  const path = after
+    ? `/api/audit-engagements?${new URLSearchParams({ after })}`
+    : "/api/audit-engagements";
+  const payload = await fetchJson(path, { method: "GET", signal });
+  if (!isRecord(payload)
+    || !isMember(payload.access)
+    || !Array.isArray(payload.engagements)
+    || !payload.engagements.every(isAuditEngagement)
+    || (payload.nextAfter !== undefined && payload.nextAfter !== null && !isNonEmptyString(payload.nextAfter))) {
+    throw new Error("Invalid audit engagements page");
+  }
+  return {
+    access: payload.access,
+    engagements: payload.engagements,
+    nextAfter: payload.nextAfter ?? null,
+  };
+}
+
+export async function createAuditEngagement(
+  input: CreateAuditEngagement,
+  signal?: AbortSignal,
+): Promise<AuditEngagement> {
+  const payload = await fetchJson("/api/audit-engagements", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+    signal,
+  });
+  if (!isAuditEngagement(payload)) {
+    throw new Error("Invalid created audit engagement");
+  }
+  return payload;
+}
+
+export async function getAuditEngagement(
+  id: string,
+  signal?: AbortSignal,
+): Promise<AuditEngagementDetail> {
+  const payload = await fetchJson(`/api/audit-engagements/${encodeURIComponent(id)}`, {
+    method: "GET",
+    signal,
+  });
+  if (!isRecord(payload)
+    || !isMember(payload.access)
+    || !isAuditEngagement(payload.engagement)
+    || !Array.isArray(payload.selections)
+    || !payload.selections.every(isAuditSelection)) {
+    throw new Error("Invalid audit engagement detail");
+  }
+  return {
+    access: payload.access,
+    engagement: payload.engagement,
+    selections: payload.selections,
+  };
+}
+
+export async function revokeAuditEngagement(
+  id: string,
+  actor: EngagementActor,
+  signal?: AbortSignal,
+): Promise<AuditEngagement> {
+  const payload = await fetchJson(`/api/audit-engagements/${encodeURIComponent(id)}/revoke`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(actor),
+    signal,
+  });
+  if (!isAuditEngagement(payload)) {
+    throw new Error("Invalid revoked audit engagement");
+  }
+  return payload;
+}
+
+export async function readAuditCheckRevision(
+  engagementId: string,
+  checkId: string,
+  digest: string,
+  signal?: AbortSignal,
+): Promise<AuditCheckEvidence> {
+  const path = `/api/audit-engagements/${encodeURIComponent(engagementId)}/checks/${encodeURIComponent(checkId)}/revisions/${encodeURIComponent(digest)}`;
+  const payload = await fetchJson(path, { method: "GET", signal });
+  if (!isRecord(payload)
+    || !isMember(payload.access)
+    || !isNonEmptyString(payload.evidenceRevisionDigest)
+    || !("evidence" in payload)
+    || (payload.captureDigest !== undefined && payload.captureDigest !== null && typeof payload.captureDigest !== "string")) {
+    throw new Error("Invalid pinned check evidence");
+  }
+  return {
+    access: payload.access,
+    evidenceRevisionDigest: payload.evidenceRevisionDigest,
+    captureDigest: payload.captureDigest ?? null,
+    evidence: payload.evidence,
+  };
+}
+
+export async function readAuditExternalReport(
+  engagementId: string,
+  findingId: string,
+  reportId: string,
+  signal?: AbortSignal,
+): Promise<AuditReportEvidence> {
+  const path = `/api/audit-engagements/${encodeURIComponent(engagementId)}/findings/${encodeURIComponent(findingId)}/reports/${encodeURIComponent(reportId)}`;
+  const payload = await fetchJson(path, { method: "GET", signal });
+  if (!isRecord(payload) || !isMember(payload.access) || !isExternalReport(payload.report)) {
+    throw new Error("Invalid pinned external report");
+  }
+  return {
+    access: payload.access,
+    report: payload.report,
+  };
+}
+
+export async function listAuditEngagementFeedback(
+  engagementId: string,
+  before?: string,
+  signal?: AbortSignal,
+): Promise<AuditFeedbackPage> {
+  const base = `/api/audit-engagements/${encodeURIComponent(engagementId)}/feedback`;
+  const path = before ? `${base}?${new URLSearchParams({ before })}` : base;
+  const payload = await fetchJson(path, { method: "GET", signal });
+  if (!isRecord(payload)
+    || !isMember(payload.access)
+    || !Array.isArray(payload.entries)
+    || !payload.entries.every(isAuditFeedbackEvent)
+    || (payload.nextBefore !== undefined && payload.nextBefore !== null && !isNonEmptyString(payload.nextBefore))) {
+    throw new Error("Invalid audit engagement feedback page");
+  }
+  return {
+    access: payload.access,
+    entries: payload.entries,
+    nextBefore: payload.nextBefore ?? null,
+  };
+}
+
+export async function getAuditEngagementFollowUp(
+  engagementId: string,
+  followUpId: string,
+  before?: string,
+  signal?: AbortSignal,
+): Promise<AuditFeedbackThread> {
+  const base = `/api/audit-engagements/${encodeURIComponent(engagementId)}/feedback/${encodeURIComponent(followUpId)}`;
+  const path = before ? `${base}?${new URLSearchParams({ before })}` : base;
+  const payload = await fetchJson(path, { method: "GET", signal });
+  if (!isRecord(payload)
+    || !isMember(payload.access)
+    || !isAuditFeedbackEvent(payload.followUp)
+    || typeof payload.resolved !== "boolean"
+    || !Array.isArray(payload.entries)
+    || !payload.entries.every(isAuditFeedbackEvent)
+    || (payload.nextBefore !== undefined && payload.nextBefore !== null && !isNonEmptyString(payload.nextBefore))) {
+    throw new Error("Invalid audit engagement follow-up thread");
+  }
+  return {
+    access: payload.access,
+    followUp: payload.followUp,
+    resolved: payload.resolved,
+    entries: payload.entries,
+    nextBefore: payload.nextBefore ?? null,
+  };
+}
+
+export async function recordAuditEngagementFeedback(
+  engagementId: string,
+  input: WriteAuditFeedback,
+  signal?: AbortSignal,
+): Promise<AuditFeedbackEvent> {
+  const path = `/api/audit-engagements/${encodeURIComponent(engagementId)}/feedback`;
+  const payload = await fetchJson(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+    signal,
+  });
+  if (!isAuditFeedbackEvent(payload)) {
+    throw new Error("Invalid audit feedback event");
+  }
+  return payload;
+}
+
+export async function exportAuditHandoff(
+  engagementId: string,
+  actor: EngagementActor,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const response = await fetch(`/api/audit-engagements/${encodeURIComponent(engagementId)}/export`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(actor),
+    cache: "no-store",
+    signal,
+  });
+  if (!response.ok) {
+    throw await parseErrorResponse(response);
+  }
+  return response.blob();
+}
+
+/** Operator-only: resolves a workspace check's current `evidenceRevisionDigest`. */
+export async function loadOperatorCheckReview(
+  checkId: string,
+  signal?: AbortSignal,
+): Promise<ReviewResponse> {
+  const payload = await fetchJson(`/api/checks/${encodeURIComponent(checkId)}/review`, {
+    method: "GET",
+    signal,
+  });
+  if (!isRecord(payload)
+    || !isNonEmptyString(payload.workspaceId)
+    || !isNonEmptyString(payload.memberId)
+    || !isRole(payload.role)
+    || !isNonEmptyString(payload.checkId)
+    || !isNonEmptyString(payload.evidenceRevisionDigest)) {
+    throw new Error("Invalid check review response");
+  }
+  return payload as ReviewResponse;
+}
+
+/** Operator-only: lists external findings for engagement selection. */
+export async function listOperatorExternalFindings(
+  after?: string,
+  signal?: AbortSignal,
+): Promise<ExternalFindingPage> {
+  const path = after
+    ? `/api/external-findings?${new URLSearchParams({ after })}`
+    : "/api/external-findings";
+  const payload = await fetchJson(path, { method: "GET", signal });
+  if (!isRecord(payload)
+    || !Array.isArray(payload.findings)
+    || !payload.findings.every(isExternalFinding)
+    || (payload.nextAfter !== undefined && payload.nextAfter !== null && !isNonEmptyString(payload.nextAfter))) {
+    throw new Error("Invalid external findings page");
+  }
+  return {
+    findings: payload.findings,
+    nextAfter: payload.nextAfter ?? null,
+  };
+}
+
+/** Operator-only: loads a finding and its dated reports for engagement selection. */
+export async function getOperatorExternalFinding(
+  findingId: string,
+  beforeRevision?: number,
+  signal?: AbortSignal,
+): Promise<ExternalFindingDetails> {
+  const base = `/api/external-findings/${encodeURIComponent(findingId)}`;
+  const path = beforeRevision !== undefined
+    ? `${base}?${new URLSearchParams({ beforeRevision: String(beforeRevision) })}`
+    : base;
+  const payload = await fetchJson(path, { method: "GET", signal });
+  if (!isExternalFinding(payload)
+    || !isRecord(payload)
+    || !("reports" in payload)
+    || !Array.isArray(payload.reports)
+    || !payload.reports.every(isExternalReport)
+    || ("nextBeforeRevision" in payload
+      && payload.nextBeforeRevision !== undefined
+      && payload.nextBeforeRevision !== null
+      && typeof payload.nextBeforeRevision !== "number")) {
+    throw new Error("Invalid external finding details");
+  }
+  const nextBeforeRevision = "nextBeforeRevision" in payload && typeof payload.nextBeforeRevision === "number"
+    ? payload.nextBeforeRevision
+    : null;
+  return {
+    ...payload,
+    reports: payload.reports,
+    nextBeforeRevision,
+  };
+}
