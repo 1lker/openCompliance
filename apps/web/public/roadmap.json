@@ -38,7 +38,7 @@
           "id": "IAN-19",
           "title": "Authenticated evidence access",
           "description": "Require authenticated access and isolate workspace evidence before accepting real records.",
-          "status": "in_review",
+          "status": "done",
           "pullRequest": 4
         }
       ]

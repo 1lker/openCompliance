@@ -1,4 +1,5 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { promisify } from "node:util";
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
@@ -8,12 +9,18 @@ test.use({ trace: "off", screenshot: "off", video: "off" });
 
 test.skip(!project, "Run scripts/test-evidence-access.sh for the isolated Docker stack.");
 
-function compose(service: string, command: string[], input?: string): string {
+const repoRoot = new URL("../../../", import.meta.url);
+
+function composeArgs(service: string, command: string[]): string[] {
   if (!project || !/^open-compliance-access-test-\d+$/.test(project)) {
     throw new Error("An isolated access test project is required");
   }
-  return execFileSync("docker", ["compose", "-p", project, "exec", "-T", service, ...command], {
-    cwd: new URL("../../../", import.meta.url),
+  return ["compose", "-p", project, "exec", "-T", service, ...command];
+}
+
+function compose(service: string, command: string[], input?: string): string {
+  return execFileSync("docker", composeArgs(service, command), {
+    cwd: repoRoot,
     input,
     encoding: "utf8",
   }).trim();
@@ -49,6 +56,7 @@ test("operators and reviewers see their scope in the browser", async ({ page, br
   const context = await browser.newContext({ baseURL });
   try {
     const reviewPage = await context.newPage();
+    await reviewPage.clock.install();
     await reviewPage.goto("/");
     await reviewPage.getByLabel("Access code").fill(reviewerCode);
     await reviewPage.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -67,6 +75,10 @@ test("operators and reviewers see their scope in the browser", async ({ page, br
     expect(privateCheck.status()).toBe(404);
     expect(await privateCheck.json()).toEqual(await foreignCheck.json());
     expect(foreignCheck.status()).toBe(404);
+    compose("app", ["open-compliance-api", "revoke-access", "alpha", reviewer]);
+    await reviewPage.clock.fastForward(15_000);
+    await expect(reviewPage.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
+    await expect(reviewPage.getByText("Alpha observation detail")).toHaveCount(0);
   } finally {
     await context.close();
   }
@@ -101,6 +113,9 @@ test("codes are single-use and revoke or expiry invalidates reads and exports", 
   const audited = compose("db", ["psql", "-XAt", "-U", "portable", "-v", "ON_ERROR_STOP=1"],
     `SELECT count(*) FROM access_events WHERE workspace_id = 'alpha' AND member_id = '${member}' AND kind = 'evidence_exported' AND check_id = 'shared';`);
   expect(audited).toBe("1");
+  const readEvents = compose("db", ["psql", "-XAt", "-U", "portable", "-v", "ON_ERROR_STOP=1"],
+    `SELECT count(*) FROM access_events WHERE workspace_id = 'alpha' AND member_id = '${member}' AND kind = 'evidence_read';`);
+  expect(readEvents).toBe("1");
 
   compose("db", ["psql", "-X", "-U", "portable", "-v", "ON_ERROR_STOP=1"],
     `UPDATE sessions SET expires_at = now() WHERE workspace_id = 'alpha' AND member_id = '${member}';`);
@@ -114,4 +129,13 @@ test("codes are single-use and revoke or expiry invalidates reads and exports", 
   expect((await request.get("/api/checks")).status()).toBe(401);
   expect((await request.post("/api/checks/shared/export", { headers })).status()).toBe(401);
   expect((await request.post("/api/session", { headers, data: { code: outstanding } })).status()).toBe(401);
+
+  const contender = codeFor(member, "operator");
+  const [raced] = await Promise.all([
+    request.post("/api/session", { headers, data: { code: contender } }),
+    promisify(execFile)("docker", composeArgs("app", ["open-compliance-api", "revoke-access", "alpha", member]), { cwd: repoRoot }),
+  ]);
+  expect([204, 401]).toContain(raced.status());
+  expect((await request.get("/api/session")).status()).toBe(401);
+  expect((await request.post("/api/session", { headers, data: { code: contender } })).status()).toBe(401);
 });

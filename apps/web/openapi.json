@@ -145,6 +145,54 @@
       }
     },
     "/api/session": {
+      "get": {
+        "tags": [
+          "access"
+        ],
+        "operationId": "current_session",
+        "responses": {
+          "200": {
+            "description": "Current workspace membership",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Member"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sessions are unavailable in demo mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Session could not be checked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "access"
@@ -194,6 +242,16 @@
               }
             }
           },
+          "404": {
+            "description": "Sessions are unavailable in demo mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Session could not be created",
             "content": {
@@ -217,6 +275,16 @@
           },
           "403": {
             "description": "Request origin is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Sessions are unavailable in demo mode",
             "content": {
               "application/json": {
                 "schema": {

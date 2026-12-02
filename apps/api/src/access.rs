@@ -63,6 +63,14 @@ impl AccessPolicy {
         })
     }
 
+    fn require_private_mode(&self) -> Result<(), ApiFailure> {
+        if self.public_demo {
+            Err(api_error(StatusCode::NOT_FOUND, "not_found"))
+        } else {
+            Ok(())
+        }
+    }
+
     pub(crate) fn require_origin(&self, headers: &HeaderMap) -> Result<(), ApiFailure> {
         let mut values = headers.get_all(header::ORIGIN).iter();
         if values.next() == Some(&self.origin) && values.next().is_none() {
@@ -203,6 +211,28 @@ pub(crate) async fn event(
 }
 
 #[utoipa::path(
+    get,
+    path = "/api/session",
+    responses(
+        (status = 200, description = "Current workspace membership", body = Member),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 404, description = "Sessions are unavailable in demo mode", body = ApiError),
+        (status = 500, description = "Session could not be checked", body = ApiError)
+    )
+)]
+pub(crate) async fn current_session(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Member>, ApiFailure> {
+    state.access.require_private_mode()?;
+    let mut connection = state.pool.acquire().await.map_err(unavailable)?;
+    member(&mut connection, &state.access, &headers)
+        .await?
+        .map(Json)
+        .ok_or_else(unauthorized)
+}
+
+#[utoipa::path(
     post,
     path = "/api/session",
     request_body = SignIn,
@@ -211,6 +241,7 @@ pub(crate) async fn event(
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Code is invalid, expired, or already used", body = ApiError),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
+        (status = 404, description = "Sessions are unavailable in demo mode", body = ApiError),
         (status = 500, description = "Session could not be created", body = ApiError)
     )
 )]
@@ -219,6 +250,7 @@ pub(crate) async fn sign_in(
     headers: HeaderMap,
     payload: Result<Json<SignIn>, JsonRejection>,
 ) -> Result<(StatusCode, [(header::HeaderName, HeaderValue); 1]), ApiFailure> {
+    state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     let Json(payload) =
         payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
@@ -228,6 +260,19 @@ pub(crate) async fn sign_in(
     let digest = digest_token(&token).expect("Generated token is valid");
 
     let mut transaction = state.pool.begin().await.map_err(unavailable)?;
+    // Issuance and revocation lock the membership before the dependent rows.
+    sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM access_codes c
+         JOIN workspace_members m USING (workspace_id, member_id)
+         WHERE c.digest = $1 AND c.expires_at > statement_timestamp()
+         FOR SHARE OF m",
+    )
+    .bind(code.as_slice())
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(unavailable)?
+    .ok_or_else(unauthorized)?;
+
     let member = sqlx::query_as::<_, (String, String)>(
         "WITH consumed AS (
             DELETE FROM access_codes WHERE digest = $1 AND expires_at > statement_timestamp()
@@ -265,6 +310,7 @@ pub(crate) async fn sign_in(
     responses(
         (status = 204, description = "Session ended"),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
+        (status = 404, description = "Sessions are unavailable in demo mode", body = ApiError),
         (status = 500, description = "Session could not be ended", body = ApiError)
     )
 )]
@@ -272,6 +318,7 @@ pub(crate) async fn sign_out(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<(StatusCode, [(header::HeaderName, HeaderValue); 1]), ApiFailure> {
+    state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
     if let Some(digest) = state.access.session_digest(&headers) {
         let mut transaction = state.pool.begin().await.map_err(unavailable)?;

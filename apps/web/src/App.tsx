@@ -16,8 +16,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { Theme } from "@astryxdesign/core/theme";
 import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useRef, useState, type Ref } from "react";
-import { ApiError, loadChecks, type Check, type CheckStatus, type Evidence } from "./api";
+import { useCallback, useEffect, useRef, useState, type Ref } from "react";
+import { ApiError, loadChecks, loadSession, type Check, type CheckStatus, type Evidence } from "./api";
 import { EvidenceSession, EvidenceSignIn } from "./EvidenceAccess";
 import { AppearanceMenu, useAppearance } from "./appearance";
 import Roadmap from "./Roadmap";
@@ -209,6 +209,12 @@ function CheckDetail({
   );
 }
 
+function accessFailure(error: unknown): WorkspaceState {
+  if (error instanceof ApiError && error.status === 401) return { kind: "sign_in" };
+  if (error instanceof ApiError && error.status === 403) return { kind: "denied" };
+  return { kind: "error" };
+}
+
 function EvidenceWorkspace() {
   const [state, setState] = useState<WorkspaceState>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -216,11 +222,11 @@ function EvidenceWorkspace() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const selectedButtonRef = useRef<HTMLButtonElement>(null);
 
-  function refresh() {
+  const refresh = useCallback(() => {
     setSelectedId(undefined);
     setState({ kind: "loading" });
     setAttempt((value) => value + 1);
-  }
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -230,19 +236,48 @@ function EvidenceWorkspace() {
         if (!controller.signal.aborted) setState({ kind: "ready", evidence });
       },
       (error: unknown) => {
-        if (controller.signal.aborted) return;
-        if (error instanceof ApiError && error.status === 401) {
-          setState({ kind: "sign_in" });
-        } else if (error instanceof ApiError && error.status === 403) {
-          setState({ kind: "denied" });
-        } else {
-          setState({ kind: "error" });
-        }
+        if (!controller.signal.aborted) setState(accessFailure(error));
       },
     );
 
     return () => controller.abort();
   }, [attempt]);
+
+  const activeAccess = state.kind === "ready" ? state.evidence.access : undefined;
+  useEffect(() => {
+    if (!activeAccess) return;
+    const controller = new AbortController();
+    let checking = false;
+
+    async function revalidate() {
+      if (checking) return;
+      checking = true;
+      try {
+        const access = await loadSession(AbortSignal.any([controller.signal, AbortSignal.timeout(5_000)]));
+        if (!controller.signal.aborted && activeAccess
+          && (access.workspaceId !== activeAccess.workspaceId || access.memberId !== activeAccess.memberId
+            || access.role !== activeAccess.role)) refresh();
+      } catch (error) {
+        if (!controller.signal.aborted) setState(accessFailure(error));
+      } finally {
+        checking = false;
+      }
+    }
+
+    const onFocus = () => void revalidate();
+    const onVisible = () => {
+      if (!document.hidden) onFocus();
+    };
+    const interval = window.setInterval(onFocus, 15_000);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      controller.abort();
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [activeAccess, refresh]);
 
   if (state.kind === "loading") {
     return (

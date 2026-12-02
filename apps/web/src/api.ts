@@ -37,3 +37,9 @@ export async function exportCheck(id: string): Promise<Blob> {
   if (!response.ok) throw new ApiError(response.status);
   return response.blob();
 }
+
+export async function loadSession(signal?: AbortSignal): Promise<WorkspaceAccess> {
+  const response = await fetch("/api/session", { signal, cache: "no-store" });
+  if (!response.ok) throw new ApiError(response.status);
+  return await response.json() as WorkspaceAccess;
+}

@@ -38,6 +38,14 @@ SQL
 OPEN_COMPLIANCE_ACCESS_TEST_PROJECT="$project" OPEN_COMPLIANCE_BASE_URL="$origin" \
     pnpm --dir apps/web test tests/evidence-access.spec.ts "$@"
 
+fixture_code=$(docker compose -p "$project" exec -T app open-compliance-api issue-access alpha demo-boundary operator)
+session_headers=$(curl -fsS -o /dev/null -D - -H "Origin: $origin" -H 'Content-Type: application/json' \
+    --data "{\"code\":\"$fixture_code\"}" "$origin/api/session")
+fixture_cookie=$(printf '%s\n' "$session_headers" | awk 'tolower($1) == "set-cookie:" { sub(/;.*/, "", $2); print $2 }')
+case "$fixture_cookie" in oc_loopback_session=?*) ;; *) exit 1 ;; esac
+curl -fsS -H "Cookie: $fixture_cookie" "$origin/api/checks" | jq -e '.access.workspaceId == "alpha"' >/dev/null
+pending_code=$(docker compose -p "$project" exec -T app open-compliance-api issue-access alpha demo-boundary operator)
+
 docker compose -p "$project" -f compose.yaml -f - up --no-deps --no-build -d app <<'YAML'
 services:
   app:
@@ -45,7 +53,10 @@ services:
       DEMO_DATA: "true"
       PUBLIC_DEMO: "true"
 YAML
-curl -fsS --retry 15 --retry-all-errors --retry-delay 1 "$origin/api/checks" | jq -e '
+curl -fsS --retry 15 --retry-all-errors --retry-delay 1 -H "Cookie: $fixture_cookie" "$origin/api/checks" | jq -e '
     .access == null and (.checks | map(.id) | sort) == ["demo-change-104", "demo-change-28", "demo-change-63"]
 ' >/dev/null
-test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" "$origin/api/checks/demo-change-104/export")" = 401
+test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" -H "Cookie: $fixture_cookie" "$origin/api/checks/shared/export")" = 401
+test "$(curl -sS -o /dev/null -w '%{http_code}' -H "Origin: $origin" -H 'Content-Type: application/json' \
+    --data "{\"code\":\"$pending_code\"}" "$origin/api/session")" = 404
+test "$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE -H "Origin: $origin" -H "Cookie: $fixture_cookie" "$origin/api/session")" = 404

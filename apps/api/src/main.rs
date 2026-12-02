@@ -29,7 +29,14 @@ pub(crate) struct AppState {
 
 #[derive(OpenApi)]
 #[openapi(
-    paths(health, list_checks, export_check, access::sign_in, access::sign_out),
+    paths(
+        health,
+        list_checks,
+        export_check,
+        access::current_session,
+        access::sign_in,
+        access::sign_out
+    ),
     components(schemas(Health, ApiError)),
     info(title = "Open Compliance API")
 )]
@@ -189,7 +196,8 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route("/checks/{id}/export", post(export_check))
         .route(
             "/session",
-            post(access::sign_in)
+            get(access::current_session)
+                .post(access::sign_in)
                 .delete(access::sign_out)
                 .layer(DefaultBodyLimit::max(1024)),
         )
@@ -241,7 +249,11 @@ async fn list_checks(
     headers: HeaderMap,
 ) -> Result<Json<Checks>, ApiFailure> {
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    let member = access::member(&mut tx, &state.access, &headers).await?;
+    let member = if state.access.public_demo {
+        None
+    } else {
+        access::member(&mut tx, &state.access, &headers).await?
+    };
     let (workspace, reviewer) = match member.as_ref() {
         Some(member) => (member.workspace_id.as_str(), member.reviewer()),
         None if state.access.public_demo => (access::DEMO_WORKSPACE, None),
@@ -250,6 +262,17 @@ async fn list_checks(
     let checks = checks::read(&mut tx, workspace, reviewer, None)
         .await
         .map_err(access::unavailable)?;
+    if let Some(member) = &member {
+        access::event(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            "evidence_read",
+            None,
+        )
+        .await
+        .map_err(access::unavailable)?;
+    }
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(Checks {
         checks,
@@ -274,6 +297,9 @@ async fn export_check(
     RoutePath(id): RoutePath<String>,
     headers: HeaderMap,
 ) -> Result<([(header::HeaderName, HeaderValue); 1], Json<Check>), ApiFailure> {
+    if state.access.public_demo {
+        return Err(api_error(StatusCode::UNAUTHORIZED, "sign_in_required"));
+    }
     state.access.require_origin(&headers)?;
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     let member = access::member(&mut tx, &state.access, &headers)
