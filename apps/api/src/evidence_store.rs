@@ -96,7 +96,10 @@ impl EvidenceStore {
         if let Some(objects) = self.objects()?
             && fs::read_dir(&objects)?.next().transpose()?.is_some()
         {
-            return verify_archive_against_objects(reader, digest, &objects);
+            verify_archive_against_objects(reader, digest, &objects)?;
+            // An earlier restore may have stopped after publishing the directory.
+            sync_directory(&objects)?;
+            return sync_directory(&self.root);
         }
 
         let work = tempfile::Builder::new()
