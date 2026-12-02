@@ -47,7 +47,7 @@ use tower_http::{services::ServeDir, set_header::SetResponseHeaderLayer};
 use utoipa::{OpenApi, ToSchema};
 
 use access::{AccessPolicy, Role};
-use checks::{Check, Checks};
+use checks::{Check, Checks, Overview};
 use evidence_store::EvidenceStore;
 
 #[derive(Clone)]
@@ -63,6 +63,7 @@ pub(crate) struct AppState {
 #[openapi(
     paths(
         health,
+        workspace_overview,
         list_checks,
         export_check,
         export_bundle,
@@ -515,6 +516,7 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             "/audit-engagements/{id}/feedback/{follow_up_id}",
             get(audit_engagement::feedback::thread),
         )
+        .route("/overview", get(workspace_overview))
         .route("/checks", get(list_checks))
         .route("/authentication", get(oidc_routes::options))
         .route(
@@ -572,6 +574,29 @@ async fn health(State(state): State<AppState>) -> Result<Json<HealthResponse>, A
 
 #[utoipa::path(
     get,
+    path = "/api/overview",
+    operation_id = "getWorkspaceOverview",
+    responses(
+        (status = 200, description = "Totals for all authorized checks and up to five recent check summaries", body = Overview),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 500, description = "Overview could not be read", body = ApiError)
+    )
+)]
+async fn workspace_overview(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Overview>, ApiFailure> {
+    let (mut tx, member) = begin_checks_read(&state, &headers).await?;
+    let mut overview = checks::overview(&mut tx, member.as_ref())
+        .await
+        .map_err(access::unavailable)?;
+    finish_checks_read(tx, member.as_ref()).await?;
+    overview.access = member;
+    Ok(Json(overview))
+}
+
+#[utoipa::path(
+    get,
     path = "/api/checks",
     operation_id = "listChecks",
     responses(
@@ -584,19 +609,38 @@ async fn list_checks(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<Checks>, ApiFailure> {
+    let (mut tx, member) = begin_checks_read(&state, &headers).await?;
+    let checks = checks::read(&mut tx, member.as_ref(), None)
+        .await
+        .map_err(access::unavailable)?;
+    finish_checks_read(tx, member.as_ref()).await?;
+    Ok(Json(Checks {
+        checks,
+        access: member,
+    }))
+}
+
+async fn begin_checks_read(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<(Transaction<'static, Postgres>, Option<access::Member>), ApiFailure> {
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     let member = if state.access.public_demo {
         None
     } else {
-        access::member(&mut tx, &state.access, &headers).await?
+        access::member(&mut tx, &state.access, headers).await?
     };
     if member.is_none() && !state.access.public_demo {
         return Err(api_error(StatusCode::UNAUTHORIZED, "sign_in_required"));
     }
-    let checks = checks::read(&mut tx, member.as_ref(), None)
-        .await
-        .map_err(access::unavailable)?;
-    if let Some(member) = &member {
+    Ok((tx, member))
+}
+
+async fn finish_checks_read(
+    mut tx: Transaction<'_, Postgres>,
+    member: Option<&access::Member>,
+) -> Result<(), ApiFailure> {
+    if let Some(member) = member {
         access::event(
             &mut tx,
             &member.workspace_id,
@@ -607,11 +651,7 @@ async fn list_checks(
         .await
         .map_err(access::unavailable)?;
     }
-    tx.commit().await.map_err(access::unavailable)?;
-    Ok(Json(Checks {
-        checks,
-        access: member,
-    }))
+    tx.commit().await.map_err(access::unavailable)
 }
 
 #[derive(Deserialize, ToSchema)]

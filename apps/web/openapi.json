@@ -2425,6 +2425,44 @@
         }
       }
     },
+    "/api/overview": {
+      "get": {
+        "tags": [],
+        "operationId": "getWorkspaceOverview",
+        "responses": {
+          "200": {
+            "description": "Totals for all authorized checks and up to five recent check summaries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Overview could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/remediations/github": {
       "get": {
         "tags": [
@@ -3470,6 +3508,34 @@
           "insufficient_evidence"
         ]
       },
+      "CheckSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "repository",
+          "checkedAt",
+          "status"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CheckStatus"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "Checks": {
         "type": "object",
         "required": [
@@ -4010,6 +4076,63 @@
           "failed",
           "insufficient_evidence"
         ]
+      },
+      "Overview": {
+        "type": "object",
+        "required": [
+          "total",
+          "passed",
+          "failed",
+          "insufficientEvidence",
+          "repositoryCount",
+          "latestCheckedAt",
+          "recentChecks"
+        ],
+        "properties": {
+          "access": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Member"
+              }
+            ]
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "insufficientEvidence": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "latestCheckedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "passed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "recentChecks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckSummary"
+            }
+          },
+          "repositoryCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "Receipt": {
         "type": "object",
