@@ -67,27 +67,24 @@ function PendingRows({ count, framed = false }: { count: number; framed?: boolea
 
 function OverviewPending() {
   return (
-    <VStack className="workspace-overview" gap={6}>
-      <VStack gap={3}>
+    <VStack className="workspace-overview" gap={5}>
+      <VStack gap={2}>
         <div className="workspace-feedback-section-header">
           <Placeholder width="min(75%, 9.5rem)" height={6} />
-          <Placeholder width="min(60%, 11rem)" height={3} />
+          <Placeholder width="min(60%, 10rem)" height={3} />
         </div>
         <div className="overview-metrics">
           {[0, 1, 2, 3].map((index) => (
             <div key={index} className="overview-metric-card workspace-feedback-card">
               <Placeholder width="min(85%, 6.5rem)" height={3} />
               <Placeholder width="var(--spacing-10)" height={8} />
+              <Placeholder width="min(70%, 5.5rem)" height={3} />
             </div>
           ))}
         </div>
-        <div className="overview-posture-summary workspace-feedback-posture">
-          <Placeholder height={2} radius="rounded" />
-          <Placeholder width="min(90%, 24rem)" height={3} />
-        </div>
       </VStack>
 
-      <VStack gap={3}>
+      <VStack gap={2}>
         <div className="workspace-feedback-section-header">
           <Placeholder width="min(75%, 10.5rem)" height={6} />
           <Placeholder width="min(45%, 7rem)" height={3} />

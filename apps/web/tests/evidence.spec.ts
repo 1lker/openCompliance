@@ -95,6 +95,8 @@ test("shows real check totals and links directly to recent evidence", async ({ p
 
   const recentChecks = page.getByRole("region", { name: "Recent checks", exact: true });
   await expect(recentChecks.getByRole("listitem")).toHaveCount(5);
+  await expect(recentChecks.locator("time").first()).toHaveAttribute("datetime", checkedAt);
+  await expect(recentChecks.locator("time").first()).toHaveText(/14:20 UTC$/);
   const recent = recentChecks.getByRole("link", { name: incompleteLabel, exact: true });
   await expect(recent).toHaveAttribute("href", `${evidencePath}&check=${incompleteCheck.id}`);
   await expectAccessible(page);

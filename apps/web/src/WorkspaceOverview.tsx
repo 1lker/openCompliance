@@ -23,7 +23,7 @@ const results: Record<
   },
 };
 
-const dateFormatter = new Intl.DateTimeFormat("en-GB", {
+const fullDateFormatter = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "short",
   year: "numeric",
@@ -35,18 +35,32 @@ const dateFormatter = new Intl.DateTimeFormat("en-GB", {
   timeZoneName: "short",
 });
 
+const compactDateFormatter = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: "UTC",
+  timeZoneName: "short",
+});
+
 export function evidenceHref(checkId: string) {
   return `/?${new URLSearchParams({ view: "evidence", check: checkId })}`;
 }
 
-export function CheckTimestamp({ value }: { value: string }) {
+export function CheckTimestamp({ value, compact = false }: { value: string; compact?: boolean }) {
   const date = new Date(value);
+  if (compact) {
+    return <time dateTime={value} className="check-timestamp">{compactDateFormatter.format(date)}</time>;
+  }
   const fraction = value.match(/\.(\d+)(?:Z|[+-]\d{2}:\d{2})$/)?.[1];
   const text = fraction
-    ? dateFormatter.formatToParts(date).map((part) =>
+    ? fullDateFormatter.formatToParts(date).map((part) =>
         part.type === "second" ? `${part.value}.${fraction}` : part.value,
       ).join("")
-    : dateFormatter.format(date);
+    : fullDateFormatter.format(date);
 
   return <time dateTime={value} className="check-timestamp">{text}</time>;
 }
@@ -133,13 +147,13 @@ export default function WorkspaceOverview({ checks }: { checks: Check[] }) {
   const recent = checks.slice(0, 5);
 
   return (
-    <VStack gap={6} className="workspace-overview">
-      <VStack as="section" gap={3} aria-labelledby="check-results-heading">
+    <VStack gap={5} className="workspace-overview">
+      <VStack as="section" gap={2} aria-labelledby="check-results-heading">
         <HStack gap={2} justify="between" vAlign="center" wrap="wrap" className="overview-section-header">
           <Heading level={2} id="check-results-heading">Check results</Heading>
           {latestCheckedAt && (
             <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-              Latest observation · <CheckTimestamp value={latestCheckedAt} />
+              Latest observation · <CheckTimestamp value={latestCheckedAt} compact />
             </Text>
           )}
         </HStack>
@@ -170,51 +184,9 @@ export default function WorkspaceOverview({ checks }: { checks: Check[] }) {
             </div>
           ))}
         </dl>
-
-        <div className="overview-posture-summary">
-          <div className="overview-posture-bar" aria-hidden="true">
-            {counts.failed > 0 && (
-              <span
-                className="overview-posture-segment overview-posture-failed"
-                style={{ flexGrow: counts.failed }}
-              />
-            )}
-            {counts.insufficient_evidence > 0 && (
-              <span
-                className="overview-posture-segment overview-posture-insufficient"
-                style={{ flexGrow: counts.insufficient_evidence }}
-              />
-            )}
-            {counts.passed > 0 && (
-              <span
-                className="overview-posture-segment overview-posture-passed"
-                style={{ flexGrow: counts.passed }}
-              />
-            )}
-          </div>
-          <HStack gap={4} justify="between" vAlign="center" wrap="wrap" className="overview-posture-caption">
-            <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-              Observed posture across {repositoryCount} {repositoryCount === 1 ? "repository" : "repositories"}
-            </Text>
-            <HStack gap={3} wrap="wrap" vAlign="center">
-              <span className="overview-legend-item">
-                <span className="overview-legend-dot overview-legend-dot-failed" aria-hidden="true" />
-                <Text type="supporting" color="secondary" hasTabularNumbers>{counts.failed} failed</Text>
-              </span>
-              <span className="overview-legend-item">
-                <span className="overview-legend-dot overview-legend-dot-insufficient" aria-hidden="true" />
-                <Text type="supporting" color="secondary" hasTabularNumbers>{counts.insufficient_evidence} insufficient</Text>
-              </span>
-              <span className="overview-legend-item">
-                <span className="overview-legend-dot overview-legend-dot-passed" aria-hidden="true" />
-                <Text type="supporting" color="secondary" hasTabularNumbers>{counts.passed} passed</Text>
-              </span>
-            </HStack>
-          </HStack>
-        </div>
       </VStack>
 
-      <VStack as="section" gap={3} aria-labelledby="recent-checks-heading">
+      <VStack as="section" gap={2} aria-labelledby="recent-checks-heading">
         <HStack gap={2} justify="between" vAlign="center" wrap="wrap" className="overview-section-header">
           <Heading level={2} id="recent-checks-heading">Recent checks</Heading>
           <HStack gap={3} vAlign="center" wrap="wrap">
@@ -249,7 +221,7 @@ export default function WorkspaceOverview({ checks }: { checks: Check[] }) {
                 </div>
                 <div className="overview-ledger-time">
                   <Text type="supporting" color="secondary" hasTabularNumbers>
-                    <CheckTimestamp value={check.checkedAt} />
+                    <CheckTimestamp value={check.checkedAt} compact />
                   </Text>
                 </div>
                 <div className="overview-ledger-outcome">

@@ -360,7 +360,7 @@ export default function WorkspaceShell({
       sideNav={signedInSideNav}
       topNav={access ? signedInCompactTopNav : publicTopNav}
     >
-      <VStack gap={6} className={pageWidthClass}>
+      <VStack gap={access ? 5 : 6} className={pageWidthClass}>
         <WorkspacePageHeader title={view === "github" ? "GitHub connection" : views[view].label} actions={actions} />
         {!access && <Divider />}
         {children}

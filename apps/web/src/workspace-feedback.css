@@ -23,11 +23,7 @@
 }
 
 .workspace-feedback-card {
-  min-block-size: 5.5rem;
-}
-
-.workspace-feedback-posture {
-  min-block-size: 3.75rem;
+  min-block-size: 5.75rem;
 }
 
 .workspace-feedback-panel {

@@ -8,11 +8,11 @@
 }
 
 .evidence-page {
-  padding: var(--spacing-6) var(--spacing-4) var(--spacing-10);
+  padding: var(--spacing-5) var(--spacing-4) var(--spacing-10);
 }
 
 .evidence-page-editorial {
-  width: min(100%, 66rem);
+  width: min(100%, 72rem);
 }
 
 .evidence-page-wide {

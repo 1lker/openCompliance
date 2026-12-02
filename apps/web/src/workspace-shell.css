@@ -304,7 +304,7 @@
 }
 
 .signed-workspace .workspace-page-header {
-  padding-block-end: var(--spacing-4);
+  padding-block-end: var(--spacing-3);
   border-block-end: 1px solid var(--color-border);
 }
 

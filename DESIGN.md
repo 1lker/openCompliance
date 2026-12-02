@@ -13,15 +13,15 @@ Use neutral surfaces, text, lines and badges for the base interface. Keep semant
 
 ## Loading and refresh
 
-- Use the companion layout when loading each page. Overview reserves its framed posture cards, summary strip, and recent ledger rows. Evidence reserves its framed checks-list rail (header, column strip, and check rows) alongside its inspection detail sheet (header badges, metadata surface, rule, and numbered observations). Roadmap and GitHub preserve their own reading structure. Use Astryx Skeleton, a single accessible status and a busy region with static placeholders.
+- Use the companion layout when loading each page. Overview reserves its framed check-result cards and recent ledger rows. Evidence reserves its framed checks-list rail (header, column strip, and check rows) alongside its inspection detail sheet (header badges, metadata surface, rule, and numbered observations). Roadmap and GitHub preserve their own reading structure. Use Astryx Skeleton, a single accessible status and a busy region with static placeholders.
 - Show a minimal loading header while the initial session is being checked. Ordinary navigation retains the confirmed workspace shell, including Back and Forward behavior. Scope or permission changes clear previously loaded evidence.
 - Keep the last authorized results and their load time visible during a temporary refresh failure. Use the same banner and retry action across views, and show the loading, empty and denied states at their respective points in the request lifecycle.
 
 ## Workspace overview
 
 - Use a standalone sign-in screen for protected workspace entry. Show the active workspace and real navigation in the signed-in shell. Keep the navigation reachable from the mobile layout and preserve visible focus when it opens or closes.
-- Show total, failed, insufficient-evidence and passed counts in framed neutral posture cards with semantic outcome cues and an observed-posture summary bar derived from the same check response used by Evidence.
-- Show the five latest checks in API order inside a framed audit ledger with monospace repository slug, tabular UTC timestamp and outcome. Open an individual check through its Evidence URL.
+- Show total, failed, insufficient-evidence and passed counts in framed neutral result cards with semantic outcome cues derived from the same check response used by Evidence.
+- Show the five latest checks in API order inside a framed audit ledger with monospace repository slug, concise tabular UTC timestamp (preserving the full recorded ISO timestamp in `dateTime`) and outcome. Open an individual check through its Evidence URL.
 - Use the shared loading, empty, permission and failure states for both check views.
 
 ## Evidence workspace
