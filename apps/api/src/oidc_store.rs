@@ -14,6 +14,20 @@ fn state_digest(state: &str) -> [u8; 32] {
     Sha256::digest(state.as_bytes()).into()
 }
 
+async fn initialize_policy(
+    connection: &mut PgConnection,
+    fingerprint: Option<&[u8]>,
+) -> Result<bool, sqlx::Error> {
+    let inserted = sqlx::query(
+        "INSERT INTO oidc_session_policy (id, fingerprint, generation)
+         VALUES (true, $1, 1) ON CONFLICT (id) DO NOTHING",
+    )
+    .bind(fingerprint)
+    .execute(connection)
+    .await?;
+    Ok(inserted.rows_affected() == 1)
+}
+
 /// An implicit preview startup is allowed only before a deployment has
 /// initialized an OIDC provider policy.
 pub(crate) async fn activate_policy(
@@ -21,24 +35,47 @@ pub(crate) async fn activate_policy(
     fingerprint: Option<&[u8]>,
     explicit_preview: bool,
 ) -> Result<Option<i64>, sqlx::Error> {
-    sqlx::query_scalar(
-        "INSERT INTO oidc_session_policy (id, fingerprint, generation)
-         VALUES (true, $1, 1)
-         ON CONFLICT (id) DO UPDATE SET
-            fingerprint = EXCLUDED.fingerprint,
-            generation = CASE
-                WHEN oidc_session_policy.fingerprint IS DISTINCT FROM EXCLUDED.fingerprint
-                THEN oidc_session_policy.generation + 1
-                ELSE oidc_session_policy.generation
-            END
-         WHERE EXCLUDED.fingerprint IS NOT NULL OR $2
-            OR (oidc_session_policy.fingerprint IS NULL AND oidc_session_policy.generation = 1)
-         RETURNING generation",
+    let mut tx = pool.begin().await?;
+    let inserted = initialize_policy(&mut tx, fingerprint).await?;
+    let (previous, mut generation): (Option<Vec<u8>>, i64) = sqlx::query_as(
+        "SELECT fingerprint, generation FROM oidc_session_policy WHERE id FOR UPDATE",
     )
-    .bind(fingerprint)
-    .bind(explicit_preview)
-    .fetch_optional(pool)
-    .await
+    .fetch_one(&mut *tx)
+    .await?;
+    if fingerprint.is_none() && !explicit_preview && (previous.is_some() || generation != 1) {
+        tx.rollback().await?;
+        return Ok(None);
+    }
+
+    if previous.is_some() != fingerprint.is_some() || (inserted && fingerprint.is_some()) {
+        sqlx::query("DELETE FROM sessions WHERE authentication_method = 'preview'")
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("DELETE FROM access_codes")
+            .execute(&mut *tx)
+            .await?;
+    }
+    if previous.as_deref() != fingerprint {
+        generation = sqlx::query_scalar(
+            "UPDATE oidc_session_policy SET fingerprint = $1, generation = generation + 1
+             WHERE id RETURNING generation",
+        )
+        .bind(fingerprint)
+        .fetch_one(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(Some(generation))
+}
+
+/// Call inside the preview credential transaction to exclude a concurrent policy change.
+pub(crate) async fn require_preview_policy(
+    connection: &mut PgConnection,
+) -> Result<bool, sqlx::Error> {
+    initialize_policy(connection, None).await?;
+    sqlx::query_scalar("SELECT fingerprint IS NULL FROM oidc_session_policy WHERE id FOR SHARE")
+        .fetch_one(connection)
+        .await
 }
 
 /// Call inside the session issuance transaction to exclude a concurrent policy change.
@@ -153,6 +190,48 @@ pub(crate) async fn member(
 mod tests {
     use super::*;
 
+    async fn seed_preview_credentials(pool: &PgPool) -> ([u8; 32], [u8; 32]) {
+        let session = crate::access::digest_token(&"ab".repeat(32)).unwrap();
+        let code = crate::access::digest_token(&"cd".repeat(32)).unwrap();
+        sqlx::query(
+            "INSERT INTO workspace_members (workspace_id, member_id, role)
+             VALUES ('default', 'preview-fixture', 'operator') ON CONFLICT DO NOTHING",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO sessions (digest, workspace_id, member_id)
+             VALUES ($1, 'default', 'preview-fixture')",
+        )
+        .bind(session.as_slice())
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO access_codes (digest, workspace_id, member_id)
+             VALUES ($1, 'default', 'preview-fixture')",
+        )
+        .bind(code.as_slice())
+        .execute(pool)
+        .await
+        .unwrap();
+        (session, code)
+    }
+
+    async fn preview_credentials_valid(pool: &PgPool, session: &[u8], code: &[u8]) -> (bool, bool) {
+        sqlx::query_as(
+            "SELECT EXISTS(SELECT 1 FROM sessions WHERE digest = $1 AND authentication_method = 'preview'
+                           AND expires_at > statement_timestamp()),
+                    EXISTS(SELECT 1 FROM access_codes WHERE digest = $2 AND expires_at > statement_timestamp())",
+        )
+        .bind(session)
+        .bind(code)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_OIDC_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
     async fn postgres_policy_generations_and_browser_binding() {
@@ -161,13 +240,28 @@ mod tests {
                 .await
                 .unwrap();
         sqlx::migrate!().run(&pool).await.unwrap();
+        let mut preview = pool.begin().await.unwrap();
+        assert!(require_preview_policy(&mut preview).await.unwrap());
+        preview.commit().await.unwrap();
+        let (session_digest, code_digest) = seed_preview_credentials(&pool).await;
         assert_eq!(activate_policy(&pool, None, false).await.unwrap(), Some(1));
+        assert_eq!(
+            preview_credentials_valid(&pool, &session_digest, &code_digest).await,
+            (true, true)
+        );
         let fingerprint = [1; 32];
         let generation = activate_policy(&pool, Some(&fingerprint), false)
             .await
             .unwrap()
             .unwrap();
         assert_eq!(generation, 2);
+        let mut denied = pool.begin().await.unwrap();
+        assert!(!require_preview_policy(&mut denied).await.unwrap());
+        denied.rollback().await.unwrap();
+        assert_eq!(
+            preview_credentials_valid(&pool, &session_digest, &code_digest).await,
+            (false, false)
+        );
         assert_eq!(
             activate_policy(&pool, Some(&fingerprint), false)
                 .await
@@ -229,8 +323,14 @@ mod tests {
         )
         .await
         .unwrap();
+        // Older installations could still have preview rows while using OIDC.
+        seed_preview_credentials(&pool).await;
         let preview = activate_policy(&pool, None, true).await.unwrap().unwrap();
         assert_eq!(preview, generation + 1);
+        assert_eq!(
+            preview_credentials_valid(&pool, &session_digest, &code_digest).await,
+            (false, false)
+        );
         assert_eq!(activate_policy(&pool, None, false).await.unwrap(), None);
         assert_eq!(
             activate_policy(&pool, None, true).await.unwrap(),
@@ -257,5 +357,26 @@ mod tests {
         assert!(!require_current_policy(&mut tx, generation).await.unwrap());
         assert!(require_current_policy(&mut tx, restored).await.unwrap());
         tx.rollback().await.unwrap();
+
+        // Model a database with legacy preview credentials and no policy row.
+        sqlx::query("DELETE FROM oidc_session_policy")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let (session_digest, code_digest) = seed_preview_credentials(&pool).await;
+        assert_eq!(
+            preview_credentials_valid(&pool, &session_digest, &code_digest).await,
+            (true, true)
+        );
+        assert_eq!(
+            activate_policy(&pool, Some(&fingerprint), false)
+                .await
+                .unwrap(),
+            Some(1)
+        );
+        assert_eq!(
+            preview_credentials_valid(&pool, &session_digest, &code_digest).await,
+            (false, false)
+        );
     }
 }

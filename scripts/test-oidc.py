@@ -41,7 +41,9 @@ def poll(operation, label):
         except OSError:pass
         time.sleep(.5)
     raise LabFailure(label)
-def opener(): return build_opener(ProxyHandler({}),HTTPCookieProcessor(http.cookiejar.CookieJar()))
+def opener(cookies=None):
+    return build_opener(ProxyHandler({}),HTTPCookieProcessor(
+        http.cookiejar.CookieJar() if cookies is None else cookies))
 def request(http,url,payload=None,headers=None):
     fields={} if headers is None else dict(headers)
     if payload is not None: fields.update({'Origin':origin,'Content-Type':'application/json'})
@@ -166,9 +168,12 @@ try:
     still_valid=cli(base_env,'issue-access','default','unused-preview-code','operator')
     docker('exec','-i',pg,'psql','-X','-U','oidclab','-d','oidclab','-v','ON_ERROR_STOP=1',input=b"INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule) VALUES ('default','oidc-fixture','OIDC fixture check','Synthetic evidence','sample/local','2026-01-01T00:00:00Z','passed','Sign-in test');")
     preview=app(base_env)
-    previous=opener()
+    preview_cookies=http.cookiejar.CookieJar()
+    previous=opener(preview_cookies)
     need(request(previous,origin+'/api/session',{'code':legacy})[0]==204,'preview setup requires a valid consumed code')
-    need(request(previous,origin+'/api/checks')[0]==200,'preview setup requires a live old session')
+    preview_cookie=next((f'{entry.name}={entry.value}' for entry in preview_cookies if entry.name=='oc_loopback_session'),None)
+    need(preview_cookie is not None,'preview setup must issue a local session')
+    assert_session(preview_cookie,200,'preview setup requires a live old session')
     stop(preview)
     stage='matching native Keycloak discovery'
     poll(lambda:request(opener(),issuer+'/.well-known/openid-configuration')[0]==200,'Keycloak readiness')
@@ -181,7 +186,7 @@ try:
     stage='starting OIDC application and verifying preview bypass boundaries'
     oidc_app=app(auth_env)
     need(options()=={'oidc':True},'OIDC auth options')
-    need(request(previous,origin+'/api/checks')[0]==401,'old preview session unexpectedly granted access')
+    assert_session(preview_cookie,401,'old preview session unexpectedly granted access')
     need(request(opener(),origin+'/api/session',{'code':still_valid})[0]==404,'preview code unexpectedly accepted under OIDC')
     print('OIDC options, valid preview-code rejection and preexisting session rejection passed',flush=True)
     stage='synthetic OIDC browser flow'
@@ -218,6 +223,21 @@ try:
       need(options()=={'oidc':True},'restored policy must still use OIDC')
       assert_session(cookie,401,'restoring earlier settings revived the old session')
       print(f'Changing and restoring {name} kept the existing OIDC session invalid',flush=True)
+
+    stage='explicit preview transition retires original preview credentials'
+    stop(oidc_app)
+    preview_env={**base_env,'OPEN_COMPLIANCE_AUTH_MODE':'preview'}
+    app(preview_env)
+    need(options()=={'oidc':False},'explicit preview must expose its access-code mode')
+    assert_session(preview_cookie,401,'return to preview revived the original preview session')
+    need(request(opener(),origin+'/api/session',{'code':still_valid})[0]==401,
+         'return to preview revived the original unused code')
+    replacement=cli(preview_env,'issue-access','default','new-preview-session','operator')
+    session=opener()
+    need(request(session,origin+'/api/session',{'code':replacement})[0]==204,
+         'a code issued after the explicit preview transition must sign in')
+    need(request(session,origin+'/api/checks')[0]==200,'the new preview session must grant scoped evidence access')
+    print('Returning explicitly to preview retired old credentials and accepted a newly issued code',flush=True)
 except LabFailure as exc:
   print(f'{stage}: {exc}',flush=True);sys.exit(1)
 except Exception as exc:

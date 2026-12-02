@@ -11,7 +11,7 @@ use sqlx::{PgConnection, PgPool};
 use url::{Host, Url};
 use utoipa::ToSchema;
 
-use crate::{ApiError, ApiFailure, AppState, api_error};
+use crate::{ApiError, ApiFailure, AppState, api_error, oidc_store};
 
 pub(crate) const DEMO_WORKSPACE: &str = "demo";
 
@@ -296,6 +296,12 @@ pub(crate) async fn sign_in(
     let digest = digest_token(&token).expect("Generated token is valid");
 
     let mut transaction = state.pool.begin().await.map_err(unavailable)?;
+    if !oidc_store::require_preview_policy(&mut transaction)
+        .await
+        .map_err(unavailable)?
+    {
+        return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
+    }
     // Issuance and revocation lock the membership before the dependent rows.
     sqlx::query_scalar::<_, bool>(
         "SELECT true FROM access_codes c
@@ -316,7 +322,6 @@ pub(crate) async fn sign_in(
          )
          INSERT INTO sessions (digest, workspace_id, member_id)
          SELECT $2, workspace_id, member_id FROM consumed
-         WHERE NOT EXISTS (SELECT 1 FROM oidc_session_policy WHERE fingerprint IS NOT NULL)
          RETURNING workspace_id, member_id",
     )
     .bind(code.as_slice())
@@ -394,6 +399,9 @@ pub(crate) async fn issue_code(
         random_token().map_err(|_| io::Error::other("could not generate an access code"))?;
     let digest = digest_token(&token).expect("Generated token is valid");
     let mut tx = pool.begin().await?;
+    if !oidc_store::require_preview_policy(&mut tx).await? {
+        return Err(io::Error::other("access codes are available only in preview mode").into());
+    }
     grant(&mut tx, workspace, member, role, check).await?;
     sqlx::query("DELETE FROM access_codes WHERE workspace_id = $1 AND member_id = $2")
         .bind(workspace)
