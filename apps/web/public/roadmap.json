@@ -69,7 +69,7 @@
           "description": "Collect reviews and dismissals from a scoped GitHub App installation. Verify expiry, missing scopes, pagination, retries, and date-window checkpoints.",
           "status": "in_progress",
           "pullRequest": 7,
-          "relatedPullRequests": [10]
+          "relatedPullRequests": [10, 42]
         },
         {
           "id": "IAN-9",
@@ -179,7 +179,8 @@
           "id": "connector-health",
           "title": "Connector setup, health, and credential lifecycle",
           "description": "Select resources and read scopes. Show expiry, permission changes, rate limits, partial sync, and last complete collection.",
-          "status": "planned"
+          "status": "in_progress",
+          "pullRequest": 42
         },
         {
           "id": "connector-setup-guides",

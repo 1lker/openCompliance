@@ -834,3 +834,5 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
     );
     listener_task.abort();
 }
+
+mod verify;

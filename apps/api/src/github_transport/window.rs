@@ -7,8 +7,8 @@ use url::Url;
 use crate::github_source::has_required_facts;
 
 use super::{
-    AppCredentials, GitHubTransport, MAX_PAGES, PAGE_SIZE, Repository, SourceError, WindowCaptures,
-    WindowSource, decode, next_page,
+    AppCredentials, GitHubTransport, InstallationToken, MAX_PAGES, PAGE_SIZE, Repository,
+    SourceError, WindowCaptures, WindowSource, decode, next_page,
 };
 
 const MAX_WINDOW_CAPTURES: usize = 50;
@@ -69,13 +69,42 @@ impl GitHubTransport {
         credentials: &AppCredentials,
         repository: &Repository<'_>,
     ) -> Result<WindowSource, SourceError> {
+        let token = self
+            .scoped_installation_token(credentials, repository)
+            .await?;
+        self.prepare_source(token.token, repository).await
+    }
+
+    pub(crate) async fn verify_repository(
+        &self,
+        credentials: &AppCredentials,
+        repository: &Repository<'_>,
+    ) -> Result<(), SourceError> {
+        let scoped = self
+            .scoped_installation_token(credentials, repository)
+            .await?;
+        if scoped.permissions.len() != 2
+            || ["metadata", "pull_requests"].iter().any(|permission| {
+                scoped.permissions.get(*permission).map(String::as_str) != Some("read")
+            })
+        {
+            return Err(SourceError::ScopeDenied);
+        }
+        self.repository_id(&scoped.token, repository)
+            .await
+            .map(|_| ())
+    }
+
+    async fn scoped_installation_token(
+        &self,
+        credentials: &AppCredentials,
+        repository: &Repository<'_>,
+    ) -> Result<InstallationToken, SourceError> {
         if !repository.valid() {
             return Err(SourceError::Configuration);
         }
-        let token = self
-            .installation_token(credentials, repository.name, true)
-            .await?;
-        self.prepare_source(token, repository).await
+        self.installation_token(credentials, repository.name, true)
+            .await
     }
 
     async fn prepare_source(

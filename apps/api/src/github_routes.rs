@@ -142,6 +142,27 @@ pub(crate) struct ConnectionStatus {
 }
 
 #[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct VerifyConnectionRequest {
+    workspace_id: String,
+    member_id: String,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum Reachability {
+    Reachable,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ConnectionVerification {
+    workspace_id: String,
+    member_id: String,
+    reachability: Reachability,
+}
+
+#[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CaptureRequest {
     workspace_id: String,
@@ -283,6 +304,59 @@ pub(crate) async fn status(
         member_id: member.member_id,
         configured: repository.is_some(),
         repository,
+    }))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/connectors/github/verify",
+    operation_id = "verifyGitHubConnection",
+    request_body = VerifyConnectionRequest,
+    responses(
+        (status = 200, description = "The configured GitHub repository is reachable with the required read scopes", body = ConnectionVerification),
+        (status = 400, description = "Invalid verification request", body = ApiError),
+        (status = 401, description = "A current session is required", body = ApiError),
+        (status = 403, description = "Scope, role, actor binding, or request origin was refused", body = ApiError),
+        (status = 404, description = "No connection in this scope", body = ApiError),
+        (status = 429, description = "GitHub rate limited the verification", body = ApiError),
+        (status = 502, description = "GitHub could not verify the configured repository or read scopes", body = ApiError),
+        (status = 500, description = "The current session could not be checked", body = ApiError)
+    )
+)]
+pub(crate) async fn verify(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    payload: Result<Json<VerifyConnectionRequest>, JsonRejection>,
+) -> Result<Json<ConnectionVerification>, ApiFailure> {
+    state.access.require_private_mode()?;
+    state.access.require_origin(&headers)?;
+    let member = operator(&state, &headers).await?;
+    let Json(payload) =
+        payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
+    if member.member_id != payload.member_id {
+        return Err(denied());
+    }
+    let connection = connection_for(&state, &member, &payload.workspace_id)?;
+    let repository = connection.repository();
+    let outcome = tokio::time::timeout(
+        Duration::from_secs(30),
+        connection
+            .transport
+            .verify_repository(&connection.credentials, &repository),
+    )
+    .await;
+
+    // Recheck the operator before disclosing even a provider error.
+    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    require_same_operator(&mut tx, &state.access, &headers, &member).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    outcome
+        .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
+        .map_err(source_error)?;
+    Ok(Json(ConnectionVerification {
+        workspace_id: member.workspace_id,
+        member_id: member.member_id,
+        reachability: Reachability::Reachable,
     }))
 }
 

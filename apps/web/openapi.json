@@ -2039,6 +2039,106 @@
         }
       }
     },
+    "/api/connectors/github/verify": {
+      "post": {
+        "tags": [
+          "github_routes"
+        ],
+        "operationId": "verifyGitHubConnection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyConnectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The configured GitHub repository is reachable with the required read scopes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionVerification"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid verification request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope, role, actor binding, or request origin was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No connection in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "GitHub rate limited the verification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The current session could not be checked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "GitHub could not verify the configured repository or read scopes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/connectors/github/window": {
       "post": {
         "tags": [
@@ -3913,6 +4013,25 @@
           }
         }
       },
+      "ConnectionVerification": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "reachability"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "reachability": {
+            "$ref": "#/components/schemas/Reachability"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
       "CreateAuditEngagement": {
         "allOf": [
           {
@@ -4486,6 +4605,12 @@
             "format": "int64"
           }
         }
+      },
+      "Reachability": {
+        "type": "string",
+        "enum": [
+          "reachable"
+        ]
       },
       "Receipt": {
         "type": "object",
@@ -5158,6 +5283,22 @@
             "type": "string"
           }
         }
+      },
+      "VerifyConnectionRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "VerifyRequest": {
         "type": "object",

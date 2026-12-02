@@ -372,6 +372,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/github/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["verifyGitHubConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/github/window": {
         parameters: {
             query?: never;
@@ -744,6 +760,11 @@ export interface components {
             repository?: string | null;
             workspaceId: string;
         };
+        ConnectionVerification: {
+            memberId: string;
+            reachability: components["schemas"]["Reachability"];
+            workspaceId: string;
+        };
         CreateAuditEngagement: components["schemas"]["EngagementActor"] & {
             /**
              * Format: date
@@ -889,6 +910,8 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        /** @enum {string} */
+        Reachability: "reachable";
         Receipt: {
             captureDigest?: string | null;
             evidence: unknown;
@@ -1056,6 +1079,10 @@ export interface components {
             /** Format: date-time */
             verifiedAt: string;
             verifiedBy: string;
+        };
+        VerifyConnectionRequest: {
+            memberId: string;
+            workspaceId: string;
         };
         VerifyRequest: {
             memberId: string;
@@ -2704,6 +2731,93 @@ export interface operations {
                 };
             };
             /** @description GitHub scope verification failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    verifyGitHubConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyConnectionRequest"];
+            };
+        };
+        responses: {
+            /** @description The configured GitHub repository is reachable with the required read scopes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionVerification"];
+                };
+            };
+            /** @description Invalid verification request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope, role, actor binding, or request origin was refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No connection in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description GitHub rate limited the verification */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The current session could not be checked */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description GitHub could not verify the configured repository or read scopes */
             502: {
                 headers: {
                     [name: string]: unknown;

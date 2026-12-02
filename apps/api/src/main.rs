@@ -82,6 +82,7 @@ pub(crate) struct AppState {
         oidc_routes::start,
         oidc_routes::callback,
         github_routes::status,
+        github_routes::verify,
         github_routes::capture,
         github_routes::capture_window,
         github_schedule::history,
@@ -435,6 +436,10 @@ fn app(state: AppState, web_dist: &Path) -> Router {
     let api = Router::new()
         .route("/health", get(health))
         .route("/connectors/github", get(github_routes::status))
+        .route(
+            "/connectors/github/verify",
+            post(github_routes::verify).layer(DefaultBodyLimit::max(1024)),
+        )
         .route(
             "/connectors/github/capture",
             post(github_routes::capture).layer(DefaultBodyLimit::max(1024)),
