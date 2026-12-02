@@ -198,7 +198,7 @@ fn invalid(message: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
 }
 
-fn validate_digest(digest: &str) -> io::Result<()> {
+pub(crate) fn validate_digest(digest: &str) -> io::Result<()> {
     if digest.len() != 64
         || !digest
             .bytes()

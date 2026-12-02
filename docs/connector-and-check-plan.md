@@ -27,6 +27,14 @@ The first release proves one end-to-end control. A self-hosted install collects 
 - Support manual evidence and documented attestations alongside automated checks. Visible states include the last run, covered scope, source freshness, and missing evidence. Treat evidence review, automated test output, and formal conclusion as separate fields. [Vanta automated test evidence](https://help.vanta.com/en/articles/11345529-automated-test-evidence) · [Drata custom tests](https://help.drata.com/en/articles/13401776-create-and-publish-custom-tests) · [CISO Assistant evidence revisions](https://github.com/intuitem/ciso-assistant-community/blob/main/product-docs/concepts/evidence.md)
 - Acceptance: pass duplicate-job and partial-failure cases, stale evidence, exception expiry, auditable review revisions, and scoped reviewer export. A model-assisted draft retains source and prompt provenance and requires an operator decision.
 
+### External finding records
+
+An operator creates a finding with a scope, an external tester, and a remediation owner in the workspace. The assigned tester records an original assessment followed by dated retests. The API retains each report with its own ID, author, assessment date, recording time, and external outcome. Reuse the same request ID to retry an identical write.
+
+The report reference is an opaque document key. Keep the original file with its custodian and record the SHA-256 digest of its exact bytes. The application stores the reference and digest with the report summary. Finding detail returns the latest reports first. To read older reports, pass `nextBeforeRevision` from the response as `beforeRevision` on the same finding. Revoking the tester removes active access and preserves the retained report history.
+
+Findings and external report outcomes are separate from automated check results and auditor dispositions. Auditor access to an external report requires an explicit grant in its engagement.
+
 ## Framework packs
 
 Keep first-party checks and the versioned external references separate. Support SOC 2 time windows and evidence samples, ISO 27001 scope and Statement of Applicability, NIST CSF control mappings, and CIS IG1 prioritization before targeting sector workflows. Use OSCAL to exchange scoped catalogs and later assessment results. Ship third-party framework text only with the applicable permission. [AICPA criteria](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022) · [ISO 27001](https://www.iso.org/standard/27001) · [NIST CSF](https://www.nist.gov/cyberframework) · [OSCAL](https://pages.nist.gov/OSCAL/learn/concepts/layer/) · [CIS implementation groups](https://www.cisecurity.org/controls/implementation-groups) · [CIS reuse terms](https://www.cisecurity.org/terms-of-use-for-non-member-cis-products)

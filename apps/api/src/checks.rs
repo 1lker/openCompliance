@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, types::Json};
 use utoipa::ToSchema;
 
-use crate::access::Member;
+use crate::access::{DEMO_WORKSPACE, Member, Role};
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Checks {
@@ -55,10 +55,20 @@ struct Observation {
 
 pub(crate) async fn read(
     connection: &mut PgConnection,
-    workspace: &str,
-    reviewer: Option<&str>,
+    member: Option<&Member>,
     check_id: Option<&str>,
 ) -> Result<Vec<Check>, sqlx::Error> {
+    let (workspace, reviewer) = match member {
+        Some(member) => match member.role {
+            Role::Operator => (member.workspace_id.as_str(), None),
+            Role::Reviewer => (
+                member.workspace_id.as_str(),
+                Some(member.member_id.as_str()),
+            ),
+            Role::Tester => return Ok(Vec::new()),
+        },
+        None => (DEMO_WORKSPACE, None),
+    };
     sqlx::query_as(
         r#"
         SELECT checks.*,

@@ -500,6 +500,9 @@ async fn authorize(
     let member = access::member(&mut tx, &state.access, headers)
         .await?
         .ok_or_else(sign_in_required)?;
+    if member.role == Role::Tester {
+        return Err(not_found());
+    }
     if write {
         let current = if let Some(policy) = &state.access.oidc {
             oidc_store::require_current_policy(&mut tx, policy.generation).await
@@ -511,10 +514,10 @@ async fn authorize(
             return Err(sign_in_required());
         }
     }
-    if let Some(reviewer) = member.reviewer() {
+    if member.role == Role::Reviewer {
         sqlx::query_scalar::<_, i32>(
             "SELECT 1 FROM review_grants WHERE workspace_id = $1 AND check_id = $2 AND member_id = $3 FOR SHARE"
-        ).bind(&member.workspace_id).bind(id).bind(reviewer).fetch_optional(&mut *tx)
+        ).bind(&member.workspace_id).bind(id).bind(&member.member_id).fetch_optional(&mut *tx)
             .await.map_err(database_error)?.ok_or_else(not_found)?;
     }
     let lock = if write {
@@ -538,7 +541,7 @@ async fn evidence_revision(
     member: &Member,
     id: &str,
 ) -> Result<EvidenceRevision, ReviewFailure> {
-    let check = checks::read(tx, &member.workspace_id, member.reviewer(), Some(id))
+    let check = checks::read(tx, Some(member), Some(id))
         .await
         .map_err(database_error)?
         .pop()

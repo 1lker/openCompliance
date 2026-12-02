@@ -228,6 +228,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/external-findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listExternalFindings"];
+        put?: never;
+        post: operations["createExternalFinding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/external-findings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getExternalFinding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/external-findings/{id}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordExternalFindingReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -393,6 +441,12 @@ export interface components {
             repository?: string | null;
             workspaceId: string;
         };
+        CreateFinding: components["schemas"]["FindingRequestBinding"] & {
+            remediationOwnerMemberId: string;
+            scope: string;
+            testerMemberId: string;
+            title: string;
+        };
         CreateFollowUpRequest: components["schemas"]["Binding"] & {
             observationId?: string | null;
             prompt: string;
@@ -409,6 +463,31 @@ export interface components {
             revisionNumber: number;
         };
         ExportRequest: {
+            workspaceId: string;
+        };
+        Finding: {
+            /** Format: date-time */
+            createdAt: string;
+            createdByMemberId: string;
+            id: string;
+            remediationOwnerMemberId: string;
+            scope: string;
+            testerMemberId: string;
+            title: string;
+            workspaceId: string;
+        };
+        FindingDetails: components["schemas"]["Finding"] & {
+            /** Format: int32 */
+            nextBeforeRevision?: number | null;
+            reports: components["schemas"]["Report"][];
+        };
+        FindingPage: {
+            findings: components["schemas"]["Finding"][];
+            nextAfter?: string | null;
+        };
+        FindingRequestBinding: {
+            memberId: string;
+            requestId: string;
             workspaceId: string;
         };
         FollowUpResponse: {
@@ -466,6 +545,16 @@ export interface components {
             disposition: components["schemas"]["RecordedDisposition"];
             rationale: string;
         };
+        RecordReport: components["schemas"]["FindingRequestBinding"] & {
+            /** Format: date */
+            assessedOn: string;
+            /** @description SHA-256 of the exact document bytes, prefixed with sha256:. */
+            documentDigest: string;
+            /** @description Opaque reference to a document retained by the testing organization. */
+            documentReference: string;
+            outcome: components["schemas"]["ReportOutcome"];
+            summary: string;
+        };
         /** @enum {string} */
         RecordedDisposition: "accepted" | "follow_up_requested" | "exception_noted";
         RemediationResponse: {
@@ -486,6 +575,23 @@ export interface components {
         };
         /** @enum {string} */
         ReplayKind: "replay_acknowledged";
+        Report: {
+            /** Format: date */
+            assessedOn: string;
+            documentDigest: string;
+            documentReference: string;
+            findingId: string;
+            id: string;
+            outcome: components["schemas"]["ReportOutcome"];
+            /** Format: date-time */
+            recordedAt: string;
+            recordedByMemberId: string;
+            /** Format: int32 */
+            revisionNumber: number;
+            summary: string;
+        };
+        /** @enum {string} */
+        ReportOutcome: "finding_confirmed" | "resolved" | "still_open" | "inconclusive";
         ResolveFollowUpRequest: components["schemas"]["Binding"] & {
             resolutionNote?: string | null;
         };
@@ -516,7 +622,7 @@ export interface components {
             evidence: components["schemas"]["Check"];
         };
         /** @enum {string} */
-        Role: "operator" | "reviewer";
+        Role: "operator" | "reviewer" | "tester";
         ScheduleRequest: {
             enabled: boolean;
             /** Format: int32 */
@@ -1639,6 +1745,259 @@ export interface operations {
             };
             /** @description GitHub could not start collection */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listExternalFindings: {
+        parameters: {
+            query?: {
+                /** @description Use nextAfter from the preceding page */
+                after?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Finding scopes visible to this member */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindingPage"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description External findings unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createExternalFinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFinding"];
+            };
+        };
+        responses: {
+            /** @description Original finding returned for an identical retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Finding"];
+                };
+            };
+            /** @description Finding assigned to a tester and remediation owner */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Finding"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Finding or members unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID already used for different inputs */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getExternalFinding: {
+        parameters: {
+            query?: {
+                /** @description Use nextBeforeRevision from the preceding page */
+                beforeRevision?: number;
+            };
+            header?: never;
+            path: {
+                /** @description External finding ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Finding and up to 50 dated reports, newest revision first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindingDetails"];
+                };
+            };
+            /** @description Invalid report cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Finding unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordExternalFindingReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description External finding ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordReport"];
+            };
+        };
+        responses: {
+            /** @description Original report returned for an identical retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Report"];
+                };
+            };
+            /** @description Original report or retest appended */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Report"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Finding unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Report sequence, date, or request ID conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -144,6 +144,7 @@ pub(crate) fn unique_cookie<'a>(headers: &'a HeaderMap, cookie_name: &str) -> Op
 pub(crate) enum Role {
     Operator,
     Reviewer,
+    Tester,
 }
 
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
@@ -152,12 +153,6 @@ pub(crate) struct Member {
     pub(crate) workspace_id: String,
     pub(crate) member_id: String,
     pub(crate) role: Role,
-}
-
-impl Member {
-    pub(crate) fn reviewer(&self) -> Option<&str> {
-        (self.role == Role::Reviewer).then_some(self.member_id.as_str())
-    }
 }
 
 #[derive(Deserialize, ToSchema)]
