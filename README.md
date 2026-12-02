@@ -27,7 +27,7 @@ When moving or renaming an existing checkout, reuse its Compose project name wit
 
 ## Evidence access
 
-On the deployment host, an operator can issue a 15-minute, single-use sign-in code. A session lasts up to eight hours. Keep codes in a private operator-to-recipient channel.
+In preview mode, an operator can issue a 15-minute, single-use sign-in code on the deployment host. A session lasts up to eight hours. Switching authentication modes invalidates earlier preview sessions and unused codes. Keep codes in a private operator-to-recipient channel.
 
 ```sh
 docker compose exec -T app open-compliance-api issue-access default owner operator
