@@ -20,6 +20,7 @@ use crate::{
 };
 
 pub(crate) mod feedback;
+pub(crate) mod handoff;
 
 const PAGE_SIZE: usize = 50;
 const MAX_SELECTIONS: usize = 50;
@@ -279,25 +280,49 @@ pub(crate) async fn read(
 ) -> Result<Json<AuditEngagementDetail>, ApiFailure> {
     let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    let selections = selections(&mut tx, &member.workspace_id, &id, None).await?;
+    event(
+        &mut tx,
+        &member,
+        "audit_engagement_read",
+        AuditTarget::Engagement(&id),
+    )
+    .await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(AuditEngagementDetail {
+        access: member,
+        engagement,
+        selections,
+    }))
+}
+
+async fn selections(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    engagement_id: &str,
+    limit: Option<i64>,
+) -> Result<Vec<AuditSelection>, ApiFailure> {
     let checks = sqlx::query_as::<_, (String, String)>(
         "SELECT check_id, evidence_revision_digest FROM audit_engagement_checks
-         WHERE workspace_id = $1 AND engagement_id = $2 ORDER BY check_id, evidence_revision_digest",
+         WHERE workspace_id = $1 AND engagement_id = $2 ORDER BY check_id, evidence_revision_digest LIMIT $3",
     )
-    .bind(&member.workspace_id)
-    .bind(&id)
-    .fetch_all(&mut *tx)
+    .bind(workspace_id)
+    .bind(engagement_id)
+    .bind(limit)
+    .fetch_all(&mut *connection)
     .await
     .map_err(access::unavailable)?;
     let reports = sqlx::query_as::<_, (String, String)>(
         "SELECT finding_id, report_id FROM audit_engagement_reports
-         WHERE workspace_id = $1 AND engagement_id = $2 ORDER BY finding_id, report_id",
+         WHERE workspace_id = $1 AND engagement_id = $2 ORDER BY finding_id, report_id LIMIT $3",
     )
-    .bind(&member.workspace_id)
-    .bind(&id)
-    .fetch_all(&mut *tx)
+    .bind(workspace_id)
+    .bind(engagement_id)
+    .bind(limit)
+    .fetch_all(&mut *connection)
     .await
     .map_err(access::unavailable)?;
-    let selections = checks
+    Ok(checks
         .into_iter()
         .map(
             |(check_id, evidence_revision_digest)| AuditSelection::Check {
@@ -313,20 +338,7 @@ pub(crate) async fn read(
                     report_id,
                 }),
         )
-        .collect();
-    event(
-        &mut tx,
-        &member,
-        "audit_engagement_read",
-        AuditTarget::Engagement(&id),
-    )
-    .await?;
-    tx.commit().await.map_err(access::unavailable)?;
-    Ok(Json(AuditEngagementDetail {
-        access: member,
-        engagement,
-        selections,
-    }))
+        .collect())
 }
 
 #[utoipa::path(
@@ -638,7 +650,7 @@ async fn engagement_in_scope(
 enum AccessMode {
     Read,
     Manage,
-    Feedback,
+    Participate,
 }
 
 async fn actor(
