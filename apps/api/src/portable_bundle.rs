@@ -71,7 +71,7 @@ impl fmt::Display for BundleError {
 
 impl std::error::Error for BundleError {}
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct CollectionWindow {
     pub(crate) from: DateTime<Utc>,
@@ -100,6 +100,7 @@ struct Manifest {
     recorded_outcome: Outcome,
     scope: Scope,
     collected_at: DateTime<Utc>,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
     window: Option<CollectionWindow>,
     source: Provenance,
     files: Files,
@@ -192,6 +193,9 @@ struct Evidence {
     repository: String,
     checked_at: DateTime<Utc>,
     status: Outcome,
+    workspace_id: String,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
+    window: Option<CollectionWindow>,
 }
 
 pub(crate) fn build(
@@ -204,17 +208,20 @@ pub(crate) fn build(
     let mut check = serde_json::to_value(check).map_err(|_| BundleError::InvalidEvidence)?;
     let fields = check.as_object_mut().ok_or(BundleError::InvalidEvidence)?;
     fields.retain(|key, _| matches!(key.as_str(), "id" | "repository" | "checkedAt" | "status"));
+    fields.insert(
+        "workspaceId".to_owned(),
+        Value::String(workspace.to_owned()),
+    );
+    fields.insert(
+        "window".to_owned(),
+        serde_json::to_value(window).map_err(|_| BundleError::InvalidEvidence)?,
+    );
     let evidence = serde_json::from_value(check).map_err(|_| BundleError::InvalidEvidence)?;
 
-    build_bundle(evidence, workspace, capture, window)
+    build_bundle(evidence, capture)
 }
 
-fn build_bundle(
-    evidence: Evidence,
-    workspace: &str,
-    capture: &Value,
-    window: Option<CollectionWindow>,
-) -> Result<Vec<u8>, BundleError> {
+fn build_bundle(evidence: Evidence, capture: &Value) -> Result<Vec<u8>, BundleError> {
     let record = read_capture(capture)?;
     let source = provenance(&record)?;
     let document = capture_document(&record)?;
@@ -228,10 +235,10 @@ fn build_bundle(
         rule_version: record.evaluation.rule_version.clone(),
         recorded_outcome: evidence.status,
         scope: Scope {
-            workspace_id: workspace.to_owned(),
+            workspace_id: evidence.workspace_id.clone(),
         },
         collected_at: evidence.checked_at,
-        window,
+        window: evidence.window.clone(),
         source,
         files: Files {
             capture: FileDigest {
@@ -339,8 +346,18 @@ fn validate(
     evidence: &Evidence,
     capture: Value,
 ) -> Result<Outcome, BundleError> {
+    let snapshot = &record.snapshot;
+    if snapshot.reviews_complete && (record.review_failure.is_some() || snapshot.reviews.is_none())
+        || snapshot.dismissal_history_complete
+            && (record.dismissal_failure.is_some() || snapshot.dismissals.is_none())
+    {
+        return Err(BundleError::InvalidCapture);
+    }
+
     let workspace = &manifest.scope.workspace_id;
     if !crate::valid_id(workspace)
+        || evidence.workspace_id != *workspace
+        || evidence.window != manifest.window
         || manifest.source != provenance(record)?
         || manifest.collected_at != evidence.checked_at
     {
@@ -353,11 +370,9 @@ fn validate(
                 .merged_at
                 .is_none_or(|at| at < window.from || at >= window.until)
             || window.complete
-                && (record.review_failure.is_some()
-                    || record.dismissal_failure.is_some()
-                    || !record.snapshot.reviews_complete
-                    || !record.snapshot.dismissal_history_complete
-                    || !has_required_facts(&record.snapshot)))
+                && (!snapshot.reviews_complete
+                    || !snapshot.dismissal_history_complete
+                    || !has_required_facts(snapshot)))
     {
         return Err(BundleError::InvalidManifest);
     }

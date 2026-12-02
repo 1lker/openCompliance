@@ -42,12 +42,14 @@ fn evidence(record: &Value, status: Outcome) -> Evidence {
         repository: record["repository"].as_str().unwrap().to_owned(),
         checked_at: CHECKED.parse().unwrap(),
         status,
+        workspace_id: "alpha".into(),
+        window: None,
     }
 }
 
 fn valid_bundle() -> Vec<u8> {
     let record = capture();
-    build_bundle(evidence(&record, Outcome::Passed), "alpha", &record, None).unwrap()
+    build_bundle(evidence(&record, Outcome::Passed), &record).unwrap()
 }
 
 fn make_tar(entries: &[(&str, &[u8])]) -> Vec<u8> {
@@ -91,8 +93,7 @@ fn uses_immutable_repository_identity_and_hashes_the_complete_archive_member() {
 
     let mut renamed = capture();
     renamed["repository"] = json!("new-owner/renamed-widget");
-    let renamed =
-        build_bundle(evidence(&renamed, Outcome::Passed), "alpha", &renamed, None).unwrap();
+    let renamed = build_bundle(evidence(&renamed, Outcome::Passed), &renamed).unwrap();
     let renamed_proof = verify(renamed.as_slice()).unwrap();
     assert_eq!(original_proof.check_id, renamed_proof.check_id);
     assert_eq!(renamed_proof.source.repository, "new-owner/renamed-widget");
@@ -115,13 +116,7 @@ fn uses_immutable_repository_identity_and_hashes_the_complete_archive_member() {
 
     let mut replacement = capture();
     replacement["repositoryId"] = json!(32);
-    let replacement = build_bundle(
-        evidence(&replacement, Outcome::Passed),
-        "alpha",
-        &replacement,
-        None,
-    )
-    .unwrap();
+    let replacement = build_bundle(evidence(&replacement, Outcome::Passed), &replacement).unwrap();
     assert_ne!(
         original_proof.check_id,
         verify(replacement.as_slice()).unwrap().check_id
@@ -139,13 +134,9 @@ fn verifies_incomplete_snapshots_without_claiming_a_complete_window() {
         until: CHECKED.parse().unwrap(),
         complete: false,
     };
-    let bundle = build_bundle(
-        evidence(&record, Outcome::InsufficientEvidence),
-        "alpha",
-        &record,
-        Some(incomplete.clone()),
-    )
-    .unwrap();
+    let mut receipt = evidence(&record, Outcome::InsufficientEvidence);
+    receipt.window = Some(incomplete.clone());
+    let bundle = build_bundle(receipt, &record).unwrap();
     let result = verify(bundle.as_slice()).unwrap();
     assert_eq!(result.outcome, Outcome::InsufficientEvidence);
 
@@ -153,14 +144,10 @@ fn verifies_incomplete_snapshots_without_claiming_a_complete_window() {
         complete: true,
         ..incomplete
     };
+    let mut receipt = evidence(&record, Outcome::InsufficientEvidence);
+    receipt.window = Some(wrong_claim);
     assert_eq!(
-        build_bundle(
-            evidence(&record, Outcome::InsufficientEvidence),
-            "alpha",
-            &record,
-            Some(wrong_claim),
-        )
-        .unwrap_err(),
+        build_bundle(receipt, &record).unwrap_err(),
         BundleError::InvalidManifest
     );
 }
@@ -169,7 +156,7 @@ fn verifies_incomplete_snapshots_without_claiming_a_complete_window() {
 fn uses_source_classification_and_derives_links_for_legacy_github_records() {
     let mut record = capture();
     record.as_object_mut().unwrap().remove("repositoryId");
-    let legacy = build_bundle(evidence(&record, Outcome::Passed), "alpha", &record, None).unwrap();
+    let legacy = build_bundle(evidence(&record, Outcome::Passed), &record).unwrap();
     let proof = verify(legacy.as_slice()).unwrap();
     assert_eq!(proof.source.kind, SourceKind::Github);
     assert_eq!(proof.source.repository_id, None);
@@ -186,8 +173,7 @@ fn uses_source_classification_and_derives_links_for_legacy_github_records() {
 
     record["source"] = json!("synthetic_example");
     record["repository"] = json!("example/approval-demo");
-    let synthetic =
-        build_bundle(evidence(&record, Outcome::Passed), "alpha", &record, None).unwrap();
+    let synthetic = build_bundle(evidence(&record, Outcome::Passed), &record).unwrap();
     let proof = verify(synthetic.as_slice()).unwrap();
     assert_eq!(proof.source.kind, SourceKind::SyntheticExample);
     assert_eq!(proof.source.repository_id, None);
@@ -300,22 +286,85 @@ fn rejects_capture_fields_outside_the_typed_record_and_recomputed_outcome_mismat
     let mut extra = capture();
     extra["snapshot"]["reviews"][0]["unknownField"] = json!("foreign-source-data");
     assert_eq!(
-        build_bundle(evidence(&extra, Outcome::Passed), "alpha", &extra, None).unwrap_err(),
+        build_bundle(evidence(&extra, Outcome::Passed), &extra).unwrap_err(),
         BundleError::InvalidCapture
     );
 
     let mut mismatch = capture();
     mismatch["evaluation"]["outcome"] = json!("failed");
     assert_eq!(
-        build_bundle(
-            evidence(&mismatch, Outcome::Failed),
-            "alpha",
-            &mismatch,
-            None
-        )
-        .unwrap_err(),
+        build_bundle(evidence(&mismatch, Outcome::Failed), &mismatch).unwrap_err(),
         BundleError::OutcomeMismatch
     );
+}
+
+#[test]
+fn rejects_source_failures_that_contradict_complete_coverage_without_a_complete_window() {
+    let [original_manifest, _, _] = unpack(valid_bundle().as_slice()).unwrap();
+    for failure in ["reviewFailure", "dismissalFailure"] {
+        let mut record = capture();
+        record[failure] = json!("unavailable");
+        record.sort_all_objects();
+
+        let receipt = evidence(&record, Outcome::Passed);
+        let mut manifest: Manifest = serde_json::from_slice(&original_manifest).unwrap();
+        manifest.check_id = receipt.id.clone();
+        let capture_bytes = serde_json::to_vec(&record).unwrap();
+        let evidence_bytes = serde_json::to_vec(&receipt).unwrap();
+        manifest.files.capture.sha256 = sha256(&capture_bytes);
+        manifest.files.evidence.sha256 = sha256(&evidence_bytes);
+        let encoded = serde_json::to_vec(&manifest).unwrap();
+        let archive = pack([&encoded, &capture_bytes, &evidence_bytes]).unwrap();
+        assert_eq!(
+            verify(archive.as_slice()).unwrap_err(),
+            BundleError::InvalidCapture,
+            "{failure}"
+        );
+        assert_eq!(
+            build_bundle(receipt, &record).unwrap_err(),
+            BundleError::InvalidCapture,
+            "{failure}"
+        );
+
+        let mut receipt = evidence(&record, Outcome::Passed);
+        receipt.window = Some(CollectionWindow {
+            from: "2026-01-02T00:00:00Z".parse().unwrap(),
+            until: CHECKED.parse().unwrap(),
+            complete: false,
+        });
+        assert_eq!(
+            build_bundle(receipt, &record).unwrap_err(),
+            BundleError::InvalidCapture,
+            "{failure}"
+        );
+    }
+}
+
+#[test]
+fn rejects_isolated_manifest_scope_edits_with_intact_artifact_digests() {
+    let record = capture();
+    let mut receipt = evidence(&record, Outcome::Passed);
+    receipt.window = Some(CollectionWindow {
+        from: "2026-01-02T00:00:00Z".parse().unwrap(),
+        until: CHECKED.parse().unwrap(),
+        complete: true,
+    });
+    let bundle = build_bundle(receipt, &record).unwrap();
+    let [manifest, capture, evidence] = unpack(bundle.as_slice()).unwrap();
+    let original: Value = serde_json::from_slice(&manifest).unwrap();
+    let mut changed_workspace = original.clone();
+    changed_workspace["scope"]["workspaceId"] = json!("beta");
+    let mut changed_window = original;
+    changed_window["window"]["from"] = json!("2026-01-01T00:00:00Z");
+
+    for altered in [changed_workspace, changed_window] {
+        let encoded = serde_json::to_vec(&altered).unwrap();
+        let archive = pack([&encoded, &capture, &evidence]).unwrap();
+        assert_eq!(
+            verify(archive.as_slice()).unwrap_err(),
+            BundleError::InvalidManifest
+        );
+    }
 }
 
 #[test]
