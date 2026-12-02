@@ -169,14 +169,13 @@ fn evaluate_history(snapshot: &ApprovalSnapshot) -> Option<Outcome> {
         }
 
         let (approval, other_decision) = match decision {
-            ReviewDecision::Approved if submitted < merge => {
-                let matches_head = review.commit_sha.as_ref()? == head_sha;
+            ReviewDecision::Approved => {
+                let commit_sha = review.commit_sha.as_ref();
+                if submitted < merge && commit_sha.is_none() {
+                    return None;
+                }
+                let matches_head = commit_sha == Some(head_sha);
                 (matches_head, !matches_head)
-            }
-            // A tie with merge cannot prove a new approval. An unresolved or older
-            // commit in a tied decision can make a previous approval uncertain.
-            ReviewDecision::Approved if review.commit_sha.as_ref() != Some(head_sha) => {
-                (false, true)
             }
             ReviewDecision::ChangesRequested => (false, true),
             _ => continue,
@@ -308,7 +307,6 @@ mod tests {
         for reviews in [
             vec![],
             vec![review(3, 1, 10)],
-            vec![review(3, 2, 20)],
             vec![review(3, 2, 25)],
             vec![non_approval],
         ] {
@@ -379,6 +377,18 @@ mod tests {
         let mut no_commit = snapshot(vec![review(3, 2, 10)]);
         no_commit.reviews.as_mut().unwrap()[0].commit_sha = None;
         assert_eq!(evaluate(&no_commit).outcome, Outcome::InsufficientEvidence);
+    }
+
+    #[test]
+    fn a_final_head_approval_tied_with_merge_requires_earlier_proof() {
+        for (reviews, expected) in [
+            (vec![review(3, 2, 20)], Outcome::InsufficientEvidence),
+            (vec![review(3, 2, 10), review(4, 2, 20)], Outcome::Passed),
+            (vec![review(3, 2, 25)], Outcome::Failed),
+            (vec![review(3, 2, 10), review(4, 2, 25)], Outcome::Passed),
+        ] {
+            assert_eq!(evaluate(&snapshot(reviews)).outcome, expected);
+        }
     }
 
     #[test]

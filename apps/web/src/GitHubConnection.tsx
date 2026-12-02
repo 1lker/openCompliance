@@ -22,7 +22,7 @@ type Connection = ConfiguredConnection | { configured: false };
 type AccessFailure = "sign_in" | "denied";
 type State =
   | { kind: "loading" | "error" | AccessFailure }
-  | { kind: "ready"; connection: Connection };
+  | { kind: "ready"; connection: Connection; signal: AbortSignal };
 
 function accessFailure(error: unknown): AccessFailure | undefined {
   if (error instanceof ApiError && error.status === 401) return "sign_in";
@@ -50,11 +50,19 @@ async function loadConnection(signal: AbortSignal): Promise<Connection> {
   return { configured: true, workspaceId: payload.workspaceId, repository: payload.repository };
 }
 
+function sameConnection(previous: Connection | undefined, next: Connection) {
+  if (!previous || previous.configured !== next.configured) return false;
+  return !previous.configured || (next.configured
+    && previous.workspaceId === next.workspaceId && previous.repository === next.repository);
+}
+
 function CapturePullRequest({
   connection,
+  signal,
   onAccessFailure,
 }: {
   connection: ConfiguredConnection;
+  signal: AbortSignal;
   onAccessFailure: (failure: AccessFailure) => void;
 }) {
   const [number, setNumber] = useState("");
@@ -67,7 +75,7 @@ function CapturePullRequest({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting.current || !valid) return;
+    if (signal.aborted || submitting.current || !valid) return;
     submitting.current = true;
     setBusy(true);
     setError("");
@@ -76,13 +84,16 @@ function CapturePullRequest({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ workspaceId: connection.workspaceId, pullRequest }),
+        signal,
       });
+      if (signal.aborted) return;
       if (typeof payload !== "object" || payload === null
         || !("checkId" in payload) || typeof payload.checkId !== "string" || !payload.checkId) {
         throw new Error("Invalid captured check");
       }
       window.location.assign(evidenceHref(payload.checkId));
     } catch (failure) {
+      if (signal.aborted) return;
       const denied = accessFailure(failure);
       if (denied) onAccessFailure(denied);
       else setError("Could not record this pull request. Try again.");
@@ -119,25 +130,60 @@ function CapturePullRequest({
 export default function GitHubConnection() {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const lifetime = useRef<AbortController | null>(null);
 
   function refresh() {
+    lifetime.current?.abort();
     setState({ kind: "loading" });
     setAttempt((value) => value + 1);
   }
 
   useEffect(() => {
     const controller = new AbortController();
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(5_000)]);
+    lifetime.current = controller;
+    let current: Connection | undefined;
+    let capture: AbortController | undefined;
+    let checking = false;
 
-    void loadConnection(signal).then(
-      (connection) => {
-        if (!controller.signal.aborted) setState({ kind: "ready", connection });
-      },
-      (error: unknown) => {
-        if (!controller.signal.aborted) setState({ kind: accessFailure(error) ?? "error" });
-      },
-    );
-    return () => controller.abort();
+    async function revalidate() {
+      if (controller.signal.aborted || checking) return;
+      checking = true;
+      try {
+        const connection = await loadConnection(
+          AbortSignal.any([controller.signal, AbortSignal.timeout(5_000)]),
+        );
+        if (controller.signal.aborted || sameConnection(current, connection)) return;
+        capture?.abort();
+        capture = new AbortController();
+        current = connection;
+        setState({
+          kind: "ready",
+          connection,
+          signal: AbortSignal.any([controller.signal, capture.signal]),
+        });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        controller.abort();
+        setState({ kind: accessFailure(error) ?? "error" });
+      } finally {
+        checking = false;
+      }
+    }
+
+    const onFocus = () => void revalidate();
+    const onVisible = () => {
+      if (!document.hidden) onFocus();
+    };
+    const interval = window.setInterval(onFocus, 15_000);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
+    onFocus();
+    return () => {
+      controller.abort();
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [attempt]);
 
   switch (state.kind) {
@@ -169,7 +215,17 @@ export default function GitHubConnection() {
       );
     case "ready":
       return state.connection.configured
-        ? <CapturePullRequest connection={state.connection} onAccessFailure={(kind) => setState({ kind })} />
+        ? (
+          <CapturePullRequest
+            key={`${state.connection.workspaceId}:${state.connection.repository}`}
+            connection={state.connection}
+            signal={state.signal}
+            onAccessFailure={(kind) => {
+              lifetime.current?.abort();
+              setState({ kind });
+            }}
+          />
+        )
         : (
           <EmptyState
             title="GitHub connection required"

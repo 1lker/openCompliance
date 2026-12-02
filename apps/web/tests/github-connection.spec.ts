@@ -44,3 +44,62 @@ test("clears the capture form when workspace permissions change", async ({ page 
   await expect(page.getByText("example/dispatch")).toHaveCount(0);
   await expect(page.getByLabel("Pull request number")).toHaveCount(0);
 });
+
+test("keeps the capture form on unchanged refresh and cancels it when access is revoked", async ({ page }) => {
+  await page.clock.install();
+  let allowed = true;
+  let releaseCapture!: () => void;
+  let captureSettled!: () => void;
+  const heldCapture = new Promise<void>((resolve) => { releaseCapture = resolve; });
+  const completedCapture = new Promise<void>((resolve) => { captureSettled = resolve; });
+
+  await page.route(connectionPath, (route) => allowed
+    ? route.fulfill({ json: { workspaceId: "example", configured: true, repository: "example/dispatch" } })
+    : route.fulfill({ status: 403 }));
+  await page.route(capturePath, async (route) => {
+    await heldCapture;
+    try {
+      await route.fulfill({ json: { checkId: "stale-capture", outcome: "passed" } });
+    } finally {
+      captureSettled();
+    }
+  });
+
+  try {
+    await page.goto("/?view=github");
+    const number = page.getByLabel("Pull request number");
+    await number.fill("42");
+    await expect(number).toBeFocused();
+
+    const intervalRefresh = page.waitForResponse(connectionPath);
+    await page.clock.fastForward(15_000);
+    expect((await intervalRefresh).status()).toBe(200);
+    await expect(number).toBeFocused();
+    await expect(number).toHaveValue("42");
+
+    const focusRefresh = page.waitForResponse(connectionPath);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    expect((await focusRefresh).status()).toBe(200);
+    await expect(number).toBeFocused();
+    await expect(number).toHaveValue("42");
+
+    const started = page.waitForRequest(capturePath);
+    await number.press("Enter");
+    await started;
+
+    const canceled = page.waitForEvent("requestfailed", (request) => request.url().endsWith("/capture"));
+    allowed = false;
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(page.getByRole("heading", { name: "GitHub access unavailable" })).toBeVisible();
+    await expect(page.getByText("example/dispatch")).toHaveCount(0);
+    await expect(number).toHaveCount(0);
+    await canceled;
+
+    releaseCapture();
+    await completedCapture;
+    await expect(page).toHaveURL(/\?view=github$/);
+    await expect(page.getByRole("heading", { name: "GitHub access unavailable" })).toBeVisible();
+  } finally {
+    releaseCapture();
+  }
+});

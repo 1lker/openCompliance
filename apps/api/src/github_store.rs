@@ -89,7 +89,7 @@ pub(crate) async fn store_capture(
 
     let record = Record {
         format_version: 1,
-        repository: format!("{}/{}", repository.owner, repository.name),
+        repository: format!("{}/{}", repository.owner, repository.name).to_ascii_lowercase(),
         pull_request: number,
         evaluation: github_approval::evaluate(&snapshot),
         snapshot,
@@ -426,6 +426,7 @@ mod tests {
         );
         assert_eq!(record.0["snapshot"]["reviewsComplete"], true);
         assert_eq!(record.0["pullRequest"], 77);
+        assert_eq!(record.0["repository"], "sample/synthetic");
         assert_eq!(record.0["snapshot"]["headSha"], HEAD);
         assert_eq!(record.0["snapshot"]["reviews"][0]["commitSha"], HEAD);
         for label in ["Pull request merged", "Pull request review"] {
@@ -443,10 +444,22 @@ mod tests {
         let stored_digest = Sha256::digest(record.0.to_string().as_bytes());
         assert_eq!(first.check_id, format!("github-approval-{stored_digest:x}"));
 
-        let repeat = store_capture(&mut tx, "capture-a", &repository, number, capture(true))
+        let case_only = Repository {
+            owner: "Sample",
+            name: "SYNTHETIC",
+        };
+        for (retry_repository, reordered) in [(&repository, true), (&case_only, false)] {
+            let repeat = store_capture(
+                &mut tx,
+                "capture-a",
+                retry_repository,
+                number,
+                capture(reordered),
+            )
             .await
             .unwrap();
-        assert_eq!(first.check_id, repeat.check_id);
+            assert_eq!(first.check_id, repeat.check_id);
+        }
         let revisited = serde_json::to_value(
             checks::read(&mut tx, "capture-a", None, Some(&first.check_id))
                 .await

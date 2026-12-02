@@ -236,6 +236,7 @@ impl GitHubTransport {
     ) -> (Collected<T>, Option<SourceError>) {
         let endpoint = self.url(scope);
         let mut records = Vec::new();
+        let mut last_page = None;
         let mut failure = SourceError::PageLimit;
         for page in 1..=MAX_PAGES {
             let request = self
@@ -250,7 +251,7 @@ impl GitHubTransport {
                     break;
                 }
             };
-            let next = next_page(response.headers(), &endpoint, page);
+            let next = next_page(response.headers(), &endpoint, page, &mut last_page);
             let batch: Vec<T> = match decode(response).await {
                 Ok(batch) => batch,
                 Err(error) => {
@@ -342,6 +343,7 @@ fn next_page(
     headers: &header::HeaderMap,
     endpoint: &Url,
     page: usize,
+    last_page: &mut Option<usize>,
 ) -> Result<bool, SourceError> {
     let invalid = SourceError::InvalidResponse;
     let mut next = false;
@@ -380,7 +382,13 @@ fn next_page(
             // return a numeric repository path in Link instead of the owner/name path.
         }
     }
-    if last.is_some_and(|last| last < page || (last > page) != next) {
+    if let Some(last) = last {
+        if last_page.is_some_and(|previous| previous != last) {
+            return Err(invalid);
+        }
+        *last_page = Some(last);
+    }
+    if last_page.is_some_and(|last| last < page || (last > page) != next) {
         return Err(invalid);
     }
     Ok(next)
@@ -425,7 +433,7 @@ mod tests {
         let endpoint =
             Url::parse("https://api.github.com/repos/example/app/pulls/10/reviews").unwrap();
         let mut headers = header::HeaderMap::new();
-        assert_eq!(next_page(&headers, &endpoint, 1), Ok(false));
+        assert_eq!(next_page(&headers, &endpoint, 1, &mut None), Ok(false));
         for link in [
             "<https://elsewhere.example/?page=2>; rel=\"next\"",
             "<https://api.github.com/?page=1>; rel=\"next\"",
@@ -437,10 +445,42 @@ mod tests {
         ] {
             headers.insert(header::LINK, header::HeaderValue::from_static(link));
             assert_eq!(
-                next_page(&headers, &endpoint, 1),
+                next_page(&headers, &endpoint, 1, &mut None),
                 Err(SourceError::InvalidResponse)
             );
         }
+    }
+
+    #[test]
+    fn a_later_response_cannot_shorten_the_advertised_page_chain() {
+        let endpoint =
+            Url::parse("https://api.github.com/repos/example/app/pulls/10/reviews").unwrap();
+        let mut headers = header::HeaderMap::new();
+        let mut last_page = None;
+        headers.insert(header::LINK, header::HeaderValue::from_static(
+            "<https://api.github.com/?page=2>; rel=\"next\", <https://api.github.com/?page=3>; rel=\"last\"",
+        ));
+        assert_eq!(next_page(&headers, &endpoint, 1, &mut last_page), Ok(true));
+        headers.clear();
+        assert_eq!(
+            next_page(&headers, &endpoint, 2, &mut last_page),
+            Err(SourceError::InvalidResponse)
+        );
+        headers.insert(
+            header::LINK,
+            header::HeaderValue::from_static("<https://api.github.com/?page=2>; rel=\"last\""),
+        );
+        assert_eq!(
+            next_page(&headers, &endpoint, 2, &mut last_page),
+            Err(SourceError::InvalidResponse)
+        );
+        headers.insert(
+            header::LINK,
+            header::HeaderValue::from_static("<https://api.github.com/?page=3>; rel=\"next\""),
+        );
+        assert_eq!(next_page(&headers, &endpoint, 2, &mut last_page), Ok(true));
+        headers.clear();
+        assert_eq!(next_page(&headers, &endpoint, 3, &mut last_page), Ok(false));
     }
 
     #[tokio::test]
