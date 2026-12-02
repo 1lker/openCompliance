@@ -14,6 +14,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, type WorkspaceAccess } from "./api";
 import type { components } from "./generated/schema";
+import GitHubWindow from "./GitHubWindow";
 import { CheckResult, CheckTimestamp, evidenceHref } from "./WorkspaceOverview";
 
 const schedulePath = "/api/connectors/github/schedule";
@@ -81,6 +82,7 @@ async function readSummary(signal: AbortSignal, before?: string, update?: Update
   if (!response.ok) throw new ApiError(response.status);
   const payload: unknown = await response.json();
   if (!isRecord(payload) || typeof payload.configured !== "boolean"
+    || typeof payload.requiresScopeRefresh !== "boolean"
     || typeof payload.workspaceId !== "string" || typeof payload.memberId !== "string"
     || (payload.schedule !== null && !isSchedule(payload.schedule))
     || !Array.isArray(payload.runs) || !payload.runs.every(isRun)
@@ -91,6 +93,7 @@ async function readSummary(signal: AbortSignal, before?: string, update?: Update
     workspaceId: payload.workspaceId,
     memberId: payload.memberId,
     configured: payload.configured,
+    requiresScopeRefresh: payload.requiresScopeRefresh,
     schedule: payload.schedule,
     runs: payload.runs,
     nextBefore: payload.nextBefore,
@@ -101,7 +104,7 @@ function sameScope(summary: Summary, workspaceId: string, memberId: string) {
   return summary.workspaceId === workspaceId && summary.memberId === memberId;
 }
 
-function RunRow({ run }: { run: Run }) {
+function RunRow({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
   const explanation = run.reason ? runMessages.get(run.reason) : undefined;
   return (
     <ListItem
@@ -131,6 +134,9 @@ function RunRow({ run }: { run: Run }) {
               {run.checkIds.map((id) => <Link key={id} href={evidenceHref(id)} hasUnderline>Check {id}</Link>)}
             </HStack>
           )}
+          {onBackfill && (
+            <Button label="Backfill a shorter window" size="sm" variant="secondary" onClick={onBackfill} />
+          )}
         </VStack>
       }
     />
@@ -152,11 +158,14 @@ export default function GitHubSchedule({
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [older, setOlder] = useState(false);
+  const [backfill, setBackfill] = useState<Run>();
   const pending = useRef(false);
   const lifetime = useRef<AbortController | null>(null);
   const intervalHours = Number(interval.trim());
   const valid = /^[0-9]+$/.test(interval.trim()) && isInterval(intervalHours);
   const enabled = summary?.schedule?.enabled === true;
+  const canBackfill = summary?.configured === true && !summary.requiresScopeRefresh;
+  const backfillSignal = lifetime.current?.signal;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -194,9 +203,9 @@ export default function GitHubSchedule({
 
     const before = action === "older" ? summary.nextBefore ?? undefined : undefined;
     const update = action === "save"
-      ? { workspaceId, intervalHours, enabled: true }
+      ? { workspaceId, memberId, intervalHours, enabled: true }
       : action === "disable" && summary.schedule
-        ? { workspaceId, intervalHours: summary.schedule.intervalHours, enabled: false }
+        ? { workspaceId, memberId, intervalHours: summary.schedule.intervalHours, enabled: false }
         : undefined;
     pending.current = true;
     setBusy(action);
@@ -210,6 +219,7 @@ export default function GitHubSchedule({
       }
       setSummary(next);
       setOlder(action === "older");
+      setBackfill(undefined);
       if (update) setInterval(String(next.schedule?.intervalHours ?? defaultIntervalHours));
     } catch (failure) {
       if (signal.aborted) return;
@@ -247,10 +257,14 @@ export default function GitHubSchedule({
             <Banner status="warning" title="GitHub connection unavailable"
               description="Configure a GitHub App connection to schedule checks." />
           )}
+          {summary.requiresScopeRefresh && (
+            <Banner status="warning" title="GitHub schedule connection changed"
+              description="Save the schedule again to use the current GitHub App installation." />
+          )}
           {(summary.configured || summary.schedule) && (
             <MetadataList>
               <MetadataListItem label="Schedule"><Badge label={enabled ? "Enabled" : "Disabled"} /></MetadataListItem>
-              {summary.configured && enabled && summary.schedule?.nextRunAt && (
+              {summary.configured && enabled && !summary.requiresScopeRefresh && summary.schedule?.nextRunAt && (
                 <MetadataListItem label="Next run">
                   <CheckTimestamp value={summary.schedule.nextRunAt} />
                 </MetadataListItem>
@@ -279,11 +293,32 @@ export default function GitHubSchedule({
             </form>
           )}
           {error && <Text as="p" role="alert">{error}</Text>}
+          {canBackfill && backfill && backfillSignal && (
+            <VStack gap={3} maxWidth="34rem" hAlign="start">
+              <GitHubWindow
+                key={backfill.id}
+                workspaceId={workspaceId}
+                memberId={memberId}
+                signal={backfillSignal}
+                backfill={{ from: backfill.windowFrom, until: backfill.windowUntil }}
+                onAccessFailure={(failure) => {
+                  if (!(failure instanceof ApiError) || (failure.status !== 401 && failure.status !== 403)) return false;
+                  onAccessChange(failure);
+                  return true;
+                }}
+              />
+              <Button label="Close backfill" variant="ghost" onClick={() => setBackfill(undefined)} />
+            </VStack>
+          )}
           <VStack gap={3} as="section" aria-labelledby="github-runs-heading">
             <Heading level={3} id="github-runs-heading">Run history</Heading>
             {summary.runs.length ? (
               <List density="balanced" hasDividers edge="flush">
-                {summary.runs.map((run) => <RunRow key={run.id} run={run} />)}
+                {summary.runs.map((run) => (
+                  <RunRow key={run.id} run={run}
+                    onBackfill={canBackfill && run.reason === "source_window_limit"
+                      ? () => setBackfill(run) : undefined} />
+                ))}
               </List>
             ) : (
               <Text as="p" color="secondary">Scheduled runs will appear here.</Text>

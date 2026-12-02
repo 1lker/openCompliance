@@ -3,8 +3,9 @@ import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { DateInput } from "@astryxdesign/core/DateInput";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "./api";
 import type { components } from "./generated/schema";
 
@@ -21,11 +22,12 @@ const sourceMessages = new Map([
 
 async function collectWindow(
   workspaceId: string,
+  memberId: string,
   from: string,
   until: string,
   signal: AbortSignal,
 ): Promise<WindowResult> {
-  const request: WindowRequest = { workspaceId, from, until };
+  const request: WindowRequest = { workspaceId, memberId, from, until };
   const response = await fetch("/api/connectors/github/window", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -63,43 +65,80 @@ function collectionError(failure: unknown) {
   return "Could not collect this window. Try again.";
 }
 
+function exactInstant(timestamp: string): bigint | undefined {
+  const milliseconds = Date.parse(timestamp);
+  if (!Number.isFinite(milliseconds)) return undefined;
+  const fraction = /\.(\d{1,9})(?:Z|[+-]\d{2}:\d{2})$/.exec(timestamp)?.[1] ?? "";
+  return BigInt(milliseconds) * 1_000_000n + BigInt(fraction.padEnd(9, "0").slice(3));
+}
+
+function utcCutoff(value: string) {
+  const cutoff = value.trim();
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/.test(cutoff)) return undefined;
+  const date = new Date(cutoff);
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 19) !== cutoff.slice(0, 19)) return undefined;
+  return cutoff;
+}
+
 export default function GitHubWindow({
   workspaceId,
+  memberId,
   signal,
   onAccessFailure,
+  backfill,
 }: {
   workspaceId: string;
+  memberId: string;
   signal: AbortSignal;
   onAccessFailure: (error: unknown) => boolean;
+  backfill?: { from: string; until: string };
 }) {
   const [from, setFrom] = useState<ISODateString>();
   const [until, setUntil] = useState<ISODateString>();
+  const [cutoff, setCutoff] = useState("");
   const [startCheckpoint, setStartCheckpoint] = useState<string>();
   const [result, setResult] = useState<WindowResult>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const submitting = useRef(false);
   const untilField = useRef<HTMLInputElement>(null);
-  const start = startCheckpoint ?? (from ? `${from}T00:00:00Z` : undefined);
-  const end = until ? `${until}T00:00:00Z` : undefined;
-  const valid = start && end && Date.parse(start) < Date.parse(end) && Date.parse(end) <= Date.now();
+  const lifetime = useRef<AbortController | null>(null);
+  const headingId = useId();
+  const focusCutoff = backfill !== undefined;
+  const start = startCheckpoint ?? (backfill ? backfill.from : from ? `${from}T00:00:00Z` : undefined);
+  const end = backfill ? utcCutoff(cutoff) : until ? `${until}T00:00:00Z` : undefined;
+  const startInstant = start && exactInstant(start);
+  const endInstant = end && exactInstant(end);
+  const originalEnd = backfill && exactInstant(backfill.until);
+  const valid = typeof startInstant === "bigint" && typeof endInstant === "bigint"
+    && startInstant < endInstant && endInstant <= BigInt(Date.now()) * 1_000_000n
+    && (!backfill || (typeof originalEnd === "bigint" && endInstant < originalEnd));
   const today = new Date().toISOString().slice(0, 10) as ISODateString;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    lifetime.current = controller;
+    if (focusCutoff) untilField.current?.focus();
+    return () => controller.abort();
+  }, [focusCutoff]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (signal.aborted || submitting.current || !start || !end || !valid) return;
+    const localSignal = lifetime.current?.signal;
+    if (!localSignal || signal.aborted || localSignal.aborted || submitting.current || !start || !end || !valid) return;
+    const requestSignal = AbortSignal.any([signal, localSignal]);
     submitting.current = true;
     setBusy(true);
     setError("");
     setResult(undefined);
     try {
-      const result = await collectWindow(workspaceId, start, end, signal);
-      if (!signal.aborted) setResult(result);
+      const result = await collectWindow(workspaceId, memberId, start, end, requestSignal);
+      if (!requestSignal.aborted) setResult(result);
     } catch (failure) {
-      if (!signal.aborted && !onAccessFailure(failure)) setError(collectionError(failure));
+      if (!requestSignal.aborted && !onAccessFailure(failure)) setError(collectionError(failure));
     } finally {
       submitting.current = false;
-      if (!signal.aborted) setBusy(false);
+      if (!requestSignal.aborted) setBusy(false);
     }
   }
 
@@ -107,28 +146,49 @@ export default function GitHubWindow({
   const conflict = result?.reason === "non_contiguous_window";
   const explanation = result?.reason ? sourceMessages.get(result.reason) : undefined;
   return (
-    <form onSubmit={(event) => void submit(event)} aria-labelledby="github-window-heading">
+    <form onSubmit={(event) => void submit(event)} aria-labelledby={headingId}>
       <VStack gap={4}>
-        <Heading level={2} id="github-window-heading">Date-window collection</Heading>
-        <Text as="p" color="secondary">Calendar dates use midnight UTC.</Text>
-        {startCheckpoint ? (
+        <Heading level={backfill ? 3 : 2} id={headingId}>
+          {backfill ? "Backfill a shorter window" : "Date-window collection"}
+        </Heading>
+        {backfill ? (
+          <>
+            <Text as="p" color="secondary">This backfill uses the current GitHub connection.</Text>
+            <Text as="p" color="secondary">Choose a cutoff before <time dateTime={backfill.until}>{backfill.until}</time>.</Text>
+          </>
+        ) : <Text as="p" color="secondary">Calendar dates use midnight UTC.</Text>}
+        {startCheckpoint || backfill ? (
           <VStack gap={2} hAlign="start">
-            <Text type="label" weight="semibold">From checkpoint (UTC, inclusive)</Text>
-            <time dateTime={startCheckpoint}>{startCheckpoint}</time>
-            <Button label="Choose a start date" variant="ghost" size="sm" isDisabled={busy}
-              onClick={() => setStartCheckpoint(undefined)} />
+            <Text type="label" weight="semibold">
+              {startCheckpoint ? "From checkpoint (UTC, inclusive)" : "From run (UTC, inclusive)"}
+            </Text>
+            <time dateTime={start}>{start}</time>
+            {startCheckpoint && (
+              <Button label={backfill ? "Use run start" : "Choose a start date"}
+                variant="ghost" size="sm" isDisabled={busy} onClick={() => setStartCheckpoint(undefined)} />
+            )}
           </VStack>
         ) : (
           <DateInput label="From date (UTC, inclusive)" presentation="native" value={from}
             max={today} onChange={setFrom} isRequired isDisabled={busy} />
         )}
-        <DateInput label="Until date (UTC, exclusive)" presentation="native" value={until}
-          ref={untilField} max={today} onChange={setUntil} isRequired isDisabled={busy} />
-        {start && end && !valid && (
-          <Text as="p" color="secondary">Choose a later end date through today in UTC.</Text>
+        {backfill ? (
+          <TextInput label="Cutoff (UTC, exclusive)" type="text" ref={untilField}
+            description="Use an RFC 3339 timestamp ending in Z."
+            value={cutoff} onChange={setCutoff} isDisabled={busy} isRequired />
+        ) : (
+          <DateInput label="Until date (UTC, exclusive)" presentation="native" value={until}
+            ref={untilField} max={today} onChange={setUntil} isRequired isDisabled={busy} />
+        )}
+        {start && (backfill ? cutoff.trim() : end) && !valid && (
+          <Text as="p" color="secondary">
+            {backfill ? "Choose a UTC cutoff after the start and before the original window ended."
+              : "Choose a later end date through today in UTC."}
+          </Text>
         )}
         {error && <Text as="p" role="alert">{error}</Text>}
-        <Button type="submit" label="Collect date window" isLoading={busy} isDisabled={!valid} />
+        <Button type="submit" label={backfill ? "Collect backfill window" : "Collect date window"}
+          isLoading={busy} isDisabled={!valid} />
         {result && (
           <VStack gap={2} role="status" hAlign="start">
             <Text as="p" weight="semibold">

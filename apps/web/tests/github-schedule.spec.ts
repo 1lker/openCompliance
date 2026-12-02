@@ -27,6 +27,7 @@ test("manages the schedule and pages one UTC run history page at a time", async 
       expect(before).toBeNull();
       const update = request.postDataJSON();
       expect(update.workspaceId).toBe(scope.workspaceId);
+      expect(update.memberId).toBe(scope.memberId);
       updates.push(update);
       schedule = { enabled: update.enabled, intervalHours: update.intervalHours, nextRunAt: update.enabled ? nextRun : null };
     }
@@ -35,7 +36,9 @@ test("manages the schedule and pages one UTC run history page at a time", async 
       reason: "source_scope_unavailable", checkIds: [],
     }];
     if (before !== null) expect(before).toBe("run-2");
-    return route.fulfill({ json: { ...scope, configured, schedule, runs, nextBefore: before === null ? "run-2" : null } });
+    return route.fulfill({ json: {
+      ...scope, configured, schedule, runs, requiresScopeRefresh: false, nextBefore: before === null ? "run-2" : null,
+    } });
   });
 
   await page.goto("/");
@@ -79,9 +82,9 @@ test("manages the schedule and pages one UTC run history page at a time", async 
   await panel.getByRole("button", { name: "Disable schedule" }).click();
   await expect(panel.getByText("Disabled", { exact: true })).toBeVisible();
   expect(updates).toEqual([
-    { workspaceId: "example", intervalHours: 6, enabled: true },
-    { workspaceId: "example", intervalHours: 12, enabled: true },
-    { workspaceId: "example", intervalHours: 12, enabled: false },
+    { ...scope, intervalHours: 6, enabled: true },
+    { ...scope, intervalHours: 12, enabled: true },
+    { ...scope, intervalHours: 12, enabled: false },
   ]);
 });
 
@@ -99,6 +102,7 @@ test("keeps the schedule unavailable to reviewers and discards results from a sw
     if (switched) active = { workspaceId: "replacement", memberId: "other-operator" };
     return route.fulfill({ json: {
       ...active, configured: true, schedule: null,
+      requiresScopeRefresh: false,
       runs: switched ? [{ ...run, ruleVersion: "uncommitted-workspace-fixture" }] : [],
       nextBefore: null,
     } });
@@ -116,4 +120,97 @@ test("keeps the schedule unavailable to reviewers and discards results from a sw
     .getByText("Scheduled runs will appear here.")).toBeVisible();
   await expect(page.getByText(/uncommitted-workspace-fixture/)).toHaveCount(0);
   expect(scheduleRequests).toBeGreaterThanOrEqual(2);
+});
+
+test("requires saving a stale schedule against the current installation before displaying the next run", async ({ page }) => {
+  const oldNextRun = "2026-11-26T03:30:00Z";
+  let requiresScopeRefresh = true;
+  await page.route("**/api/checks", (route) => route.fulfill({
+    json: { checks: [], access: { ...scope, role: "operator" } },
+  }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: { ...scope, role: "operator" } }));
+  await page.route(path, async (route) => {
+    if (route.request().method() === "POST") {
+      expect(route.request().postDataJSON()).toEqual({ ...scope, intervalHours: 12, enabled: true });
+      requiresScopeRefresh = false;
+    }
+    await route.fulfill({ json: {
+      ...scope, configured: true, requiresScopeRefresh,
+      schedule: { enabled: true, intervalHours: 12, nextRunAt: requiresScopeRefresh ? oldNextRun : nextRun },
+      runs: [{ ...run, complete: false, reason: "source_window_limit" }], nextBefore: null,
+    } });
+  });
+
+  await page.goto("/");
+  const panel = page.getByRole("region", { name: "GitHub schedule" });
+  await expect(panel.getByText("Save the schedule again to use the current GitHub App installation.")).toBeVisible();
+  await expect(panel.getByText("Next run", { exact: true })).toHaveCount(0);
+  await expect(panel.locator(`time[datetime="${oldNextRun}"]`)).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Backfill a shorter window" })).toHaveCount(0);
+  await panel.getByRole("button", { name: "Update schedule" }).click();
+  await expect(panel.locator(`time[datetime="${nextRun}"]`)).toContainText("UTC");
+  await expect(panel.getByText("GitHub schedule connection changed")).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Backfill a shorter window" })).toBeVisible();
+});
+
+test("backfills an over-limit run only after confirmation and preserves the exact cutoff and checkpoint", async ({ page }) => {
+  const from = "2026-11-24T01:13:14.123456Z";
+  const until = "2026-11-24T09:37:12.765433Z";
+  const checkpoint = "2026-11-24T04:04:04.123456Z";
+  const cutoff = "2026-11-24T09:37:12.765432Z";
+  const captures: unknown[] = [];
+  await page.clock.setFixedTime(new Date("2026-12-02T12:00:00Z"));
+  await page.route("**/api/checks", (route) => route.fulfill({
+    json: { checks: [], access: { ...scope, role: "operator" } },
+  }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: { ...scope, role: "operator" } }));
+  await page.route(path, (route) => route.fulfill({ json: {
+    ...scope, configured: true, requiresScopeRefresh: false, schedule: null,
+    runs: [{ ...run, windowFrom: from, windowUntil: until, result: "insufficient_evidence", complete: false,
+      reason: "source_window_limit", checkIds: [] }],
+    nextBefore: null,
+  } }));
+  await page.route("**/api/connectors/github/window", async (route) => {
+    expect(route.request().method()).toBe("POST");
+    captures.push(route.request().postDataJSON());
+    if (captures.length === 1) {
+      await route.fulfill({ status: 409, json: { status: "incomplete", checkpoint,
+        reason: "non_contiguous_window", captured: 0 } });
+    } else {
+      await route.fulfill({ json: { status: "complete", checkpoint: cutoff, captured: 3 } });
+    }
+  });
+
+  await page.goto("/");
+  const panel = page.getByRole("region", { name: "GitHub schedule" });
+  await panel.getByRole("button", { name: "Backfill a shorter window" }).click();
+  const form = panel.getByRole("form", { name: "Backfill a shorter window" });
+  const field = form.getByLabel("Cutoff (UTC, exclusive)");
+  const collect = form.getByRole("button", { name: "Collect backfill window" });
+  await expect(form.getByText("This backfill uses the current GitHub connection.")).toBeVisible();
+  await expect(form.locator(`time[datetime="${from}"]`)).toHaveText(from);
+  await expect(field).toBeFocused();
+  await field.fill(until);
+  await expect(collect).toBeDisabled();
+  await field.fill(cutoff);
+  await expect(collect).toBeEnabled();
+  expect(captures).toEqual([]);
+
+  await collect.click();
+  await expect(form.getByText("Start the next window at the checkpoint.")).toBeVisible();
+  await form.getByRole("button", { name: "Use checkpoint as start" }).click();
+  await expect(field).toBeFocused();
+  await expect(form.getByText("From checkpoint (UTC, inclusive)")).toBeVisible();
+  await collect.click();
+  await expect(form.getByText("Collection complete", { exact: true })).toBeVisible();
+  expect(captures).toEqual([
+    { ...scope, from, until: cutoff },
+    { ...scope, from: checkpoint, until: cutoff },
+  ]);
+
+  const width = await page.evaluate(() => ({
+    available: document.documentElement.clientWidth,
+    content: document.documentElement.scrollWidth,
+  }));
+  expect(width.content).toBeLessThanOrEqual(width.available);
 });

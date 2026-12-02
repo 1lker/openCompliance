@@ -2,7 +2,7 @@ use std::num::NonZeroU64;
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
-use sqlx::{PgPool, Postgres, Row, Transaction, types::Json};
+use sqlx::{FromRow, Postgres, Row, Transaction, types::Json};
 use utoipa::ToSchema;
 
 use crate::{
@@ -62,6 +62,7 @@ pub(crate) struct ScheduleRun {
 #[derive(Debug)]
 pub(crate) struct ScheduleHistory {
     pub(crate) schedule: Option<ScheduleSettings>,
+    pub(crate) installation_id: Option<NonZeroU64>,
     pub(crate) runs: Vec<ScheduleRun>,
     pub(crate) next_before: Option<String>,
 }
@@ -125,7 +126,7 @@ pub(crate) async fn configure(
 }
 
 pub(crate) async fn claim(
-    pool: &PgPool,
+    transaction: &mut Transaction<'_, Postgres>,
     workspace: &str,
     installation: NonZeroU64,
 ) -> Result<Option<Job>, sqlx::Error> {
@@ -141,7 +142,7 @@ pub(crate) async fn claim(
     .bind(workspace)
     .bind(installation.to_string())
     .bind(f64::from(LEASE_SECONDS))
-    .fetch_optional(pool)
+    .fetch_optional(&mut **transaction)
     .await?;
     let Some((repository, from, due_at, fence)) = row else {
         return Ok(None);
@@ -241,13 +242,25 @@ pub(crate) async fn read(
     workspace: &str,
     before: Option<i64>,
 ) -> Result<ScheduleHistory, sqlx::Error> {
-    let schedule = sqlx::query_as(
-        "SELECT enabled, interval_hours, CASE WHEN enabled THEN next_due_at END AS next_run_at
+    let settings = sqlx::query(
+        "SELECT enabled, interval_hours, CASE WHEN enabled THEN next_due_at END AS next_run_at,
+                installation_id::text AS installation_id
          FROM github_check_schedules WHERE workspace_id = $1",
     )
     .bind(workspace)
+    .try_map(|row: sqlx::postgres::PgRow| {
+        let installation_id = row
+            .try_get::<String, _>("installation_id")?
+            .parse()
+            .map_err(|_| sqlx::Error::Protocol("invalid scheduled installation ID".into()))?;
+        Ok((ScheduleSettings::from_row(&row)?, installation_id))
+    })
     .fetch_optional(&mut **transaction)
     .await?;
+    let (schedule, installation_id) = match settings {
+        Some((schedule, installation_id)) => (Some(schedule), Some(installation_id)),
+        None => (None, None),
+    };
     let mut runs = sqlx::query(
         "SELECT run.id::text AS id, run.due_at, run.recorded_at, run.window_from, run.rule_version,
                 to_jsonb(run.outcome) AS result, run.complete, run.reason,
@@ -289,6 +302,7 @@ pub(crate) async fn read(
     };
     Ok(ScheduleHistory {
         schedule,
+        installation_id,
         runs,
         next_before,
     })
@@ -296,7 +310,20 @@ pub(crate) async fn read(
 
 #[cfg(test)]
 mod tests {
+    use sqlx::PgPool;
+
     use super::*;
+
+    async fn claim_committed(
+        pool: &PgPool,
+        workspace: &str,
+        installation: NonZeroU64,
+    ) -> Result<Option<Job>, sqlx::Error> {
+        let mut transaction = pool.begin().await?;
+        let job = claim(&mut transaction, workspace, installation).await?;
+        transaction.commit().await?;
+        Ok(job)
+    }
 
     async fn force_due(pool: &PgPool, workspace: &str) {
         sqlx::query(
@@ -344,11 +371,9 @@ mod tests {
         configure(&mut tx, &workspace, Some(scope), 24, true)
             .await
             .unwrap();
-        let schedule = read(&mut tx, &workspace, None)
-            .await
-            .unwrap()
-            .schedule
-            .unwrap();
+        let history = read(&mut tx, &workspace, None).await.unwrap();
+        assert_eq!(history.installation_id, Some(scope.installation_id));
+        let schedule = history.schedule.unwrap();
         let start: DateTime<Utc> = sqlx::query_scalar(
             "SELECT start_at FROM github_check_schedules WHERE workspace_id = $1",
         )
@@ -362,22 +387,30 @@ mod tests {
         );
         tx.commit().await.unwrap();
         assert!(
-            claim(&pool, &workspace, scope.installation_id)
+            claim_committed(&pool, &workspace, scope.installation_id)
                 .await
                 .unwrap()
                 .is_none()
         );
 
         force_due(&pool, &workspace).await;
+        let mut abandoned = pool.begin().await.unwrap();
         assert!(
-            claim(&pool, &workspace, NonZeroU64::new(1).unwrap())
+            claim(&mut abandoned, &workspace, scope.installation_id)
+                .await
+                .unwrap()
+                .is_some()
+        );
+        abandoned.rollback().await.unwrap();
+        assert!(
+            claim_committed(&pool, &workspace, NonZeroU64::new(1).unwrap())
                 .await
                 .unwrap()
                 .is_none()
         );
         let (first, competing) = tokio::join!(
-            claim(&pool, &workspace, scope.installation_id),
-            claim(&pool, &workspace, scope.installation_id),
+            claim_committed(&pool, &workspace, scope.installation_id),
+            claim_committed(&pool, &workspace, scope.installation_id),
         );
         let initial = match (first.unwrap(), competing.unwrap()) {
             (Some(job), None) | (None, Some(job)) => job,
@@ -395,7 +428,7 @@ mod tests {
             .execute(&pool)
             .await
             .unwrap();
-        let job = claim(&pool, &workspace, scope.installation_id)
+        let job = claim_committed(&pool, &workspace, scope.installation_id)
             .await
             .unwrap()
             .unwrap();
@@ -486,7 +519,7 @@ mod tests {
         tx.commit().await.unwrap();
 
         force_due(&pool, &workspace).await;
-        let invalidated = claim(&pool, &workspace, scope.installation_id)
+        let invalidated = claim_committed(&pool, &workspace, scope.installation_id)
             .await
             .unwrap()
             .unwrap();

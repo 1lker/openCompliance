@@ -28,7 +28,9 @@ The collector verifies the selected repository against the installation’s acce
 
 In the workspace overview, open **Scheduled checks** as an operator. Enable the connected repository and choose an interval of 1–168 hours. The schedule uses UTC and records the rule version, observation time, coverage, result, and evidence links for each completed delivery. An unavailable source appears in the run history as insufficient evidence and leaves the last complete checkpoint in place.
 
-The app resumes persisted work after a restart and records each due run once. Settings changes are audited. Save the schedule again after changing the GitHub App installation or repository so the app can verify the new scope. Run `scripts/test-scheduled-checks.sh` to exercise the scheduling and source-failure flow with a synthetic GitHub source and disposable PostgreSQL in Docker.
+The app resumes persisted work after a restart and records each due run once. Settings changes are audited. Save the schedule again after changing the GitHub App installation or repository so the app can verify the new scope.
+
+If a run exceeds the pull request limit, choose **Backfill a shorter window** from its history entry. Use the recorded UTC start or the current checkpoint and choose an earlier UTC cutoff. A complete backfill advances the checkpoint for the next scheduled run while preserving the original result. Run `scripts/test-scheduled-checks.sh` to exercise scheduling, identity changes, and source failures with a synthetic GitHub source and disposable PostgreSQL in Docker.
 
 ## Google Workspace setup
 

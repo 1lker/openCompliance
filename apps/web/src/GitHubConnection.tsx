@@ -242,6 +242,7 @@ export default function GitHubConnection() {
             <Divider />
             <GitHubWindow
               workspaceId={state.connection.workspaceId}
+              memberId={state.connection.memberId}
               signal={state.signal}
               onAccessFailure={handleAccessFailure}
             />

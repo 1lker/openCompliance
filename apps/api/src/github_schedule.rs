@@ -25,6 +25,7 @@ use crate::{
     },
     github_transport::WindowCaptures,
     github_window_store::{self as windows, WindowStoreError},
+    oidc_store,
 };
 
 const PREPARE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -40,6 +41,7 @@ pub(crate) struct HistoryQuery {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ScheduleRequest {
     workspace_id: String,
+    member_id: String,
     interval_hours: i32,
     enabled: bool,
 }
@@ -50,6 +52,7 @@ pub(crate) struct ScheduleResponse {
     workspace_id: String,
     member_id: String,
     configured: bool,
+    requires_scope_refresh: bool,
     schedule: Option<ScheduleSettings>,
     runs: Vec<ScheduleRun>,
     next_before: Option<String>,
@@ -125,7 +128,7 @@ pub(crate) async fn configure(
         ));
     }
     let member = github_routes::operator(&state, &headers).await?;
-    if member.workspace_id != payload.workspace_id {
+    if member.workspace_id != payload.workspace_id || member.member_id != payload.member_id {
         return Err(github_routes::denied());
     }
 
@@ -179,22 +182,35 @@ async fn read_response(
     let history = schedules::read(tx, &member.workspace_id, before)
         .await
         .map_err(access::unavailable)?;
-    let configured = state
+    let installation = state
         .github
         .as_ref()
-        .is_some_and(|connection| connection.workspace() == member.workspace_id);
+        .filter(|connection| connection.workspace() == member.workspace_id)
+        .map(|connection| connection.installation_id());
+    let configured = installation.is_some();
+    let requires_scope_refresh = history
+        .installation_id
+        .zip(installation)
+        .is_some_and(|(stored, current)| stored != current);
+    let mut schedule = history.schedule;
+    if let Some(schedule) = schedule.as_mut()
+        && (!configured || requires_scope_refresh)
+    {
+        schedule.next_run_at = None;
+    }
     Ok(ScheduleResponse {
         workspace_id: member.workspace_id,
         member_id: member.member_id,
         configured,
-        schedule: history.schedule,
+        requires_scope_refresh,
+        schedule,
         runs: history.runs,
         next_before: history.next_before,
     })
 }
 
 pub(crate) async fn run(state: AppState) {
-    if state.github.is_none() {
+    if state.github.is_none() || state.access.oidc.is_none() {
         return;
     }
 
@@ -212,13 +228,22 @@ pub(crate) async fn run_once(state: &AppState) -> Result<bool, sqlx::Error> {
     let Some(connection) = state.github.as_deref() else {
         return Ok(false);
     };
-    let Some(job) = schedules::claim(
-        &state.pool,
+    let Some(policy) = state.access.oidc.as_ref() else {
+        return Ok(false);
+    };
+    let generation = policy.generation;
+    let mut claim_tx = state.pool.begin().await?;
+    if !oidc_store::require_current_policy(&mut claim_tx, generation).await? {
+        return Ok(false);
+    }
+    let job = schedules::claim(
+        &mut claim_tx,
         connection.workspace(),
         connection.installation_id(),
     )
-    .await?
-    else {
+    .await?;
+    claim_tx.commit().await?;
+    let Some(job) = job else {
         return Ok(false);
     };
 
@@ -237,7 +262,10 @@ pub(crate) async fn run_once(state: &AppState) -> Result<bool, sqlx::Error> {
     };
 
     let mut tx = state.pool.begin().await?;
-    if !schedules::lock_claim(&mut tx, &job).await? {
+    // Hold the current policy lock through the durable window and run writes.
+    if !oidc_store::require_current_policy(&mut tx, generation).await?
+        || !schedules::lock_claim(&mut tx, &job).await?
+    {
         return Ok(false);
     }
     let completion = match captured {

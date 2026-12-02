@@ -159,6 +159,7 @@ pub(crate) struct CaptureResult {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct WindowRequest {
     workspace_id: String,
+    member_id: Option<String>,
     from: DateTime<Utc>,
     until: DateTime<Utc>,
 }
@@ -377,6 +378,13 @@ pub(crate) async fn capture_window(
         ));
     }
     let member = operator(&state, &headers).await?;
+    if payload
+        .member_id
+        .as_deref()
+        .is_some_and(|expected| expected != member.member_id)
+    {
+        return Err(denied());
+    }
     let connection = connection_for(&state, &member, &payload.workspace_id)?;
     let repository = connection.repository();
     let installation_id = connection.installation_id();

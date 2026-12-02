@@ -1202,6 +1202,7 @@
         "type": "object",
         "required": [
           "workspaceId",
+          "memberId",
           "intervalHours",
           "enabled"
         ],
@@ -1212,6 +1213,9 @@
           "intervalHours": {
             "type": "integer",
             "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
           },
           "workspaceId": {
             "type": "string"
@@ -1224,6 +1228,7 @@
           "workspaceId",
           "memberId",
           "configured",
+          "requiresScopeRefresh",
           "runs"
         ],
         "properties": {
@@ -1238,6 +1243,9 @@
               "string",
               "null"
             ]
+          },
+          "requiresScopeRefresh": {
+            "type": "boolean"
           },
           "runs": {
             "type": "array",
@@ -1372,6 +1380,12 @@
           "from": {
             "type": "string",
             "format": "date-time"
+          },
+          "memberId": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "until": {
             "type": "string",

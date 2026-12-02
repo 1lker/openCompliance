@@ -268,12 +268,14 @@ export interface components {
             enabled: boolean;
             /** Format: int32 */
             intervalHours: number;
+            memberId: string;
             workspaceId: string;
         };
         ScheduleResponse: {
             configured: boolean;
             memberId: string;
             nextBefore?: string | null;
+            requiresScopeRefresh: boolean;
             runs: components["schemas"]["ScheduleRun"][];
             schedule?: null | components["schemas"]["ScheduleSettings"];
             workspaceId: string;
@@ -310,6 +312,7 @@ export interface components {
         WindowRequest: {
             /** Format: date-time */
             from: string;
+            memberId?: string | null;
             /** Format: date-time */
             until: string;
             workspaceId: string;

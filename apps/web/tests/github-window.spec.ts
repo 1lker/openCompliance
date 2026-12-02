@@ -22,7 +22,7 @@ test("collects a scoped UTC window and distinguishes source coverage from check 
   let errorStatus: 429 | 502 | undefined;
   await page.route(windowPath, async (route) => {
     expect(route.request().method()).toBe("POST");
-    expect(route.request().postDataJSON()).toEqual({ workspaceId: "example", from, until });
+    expect(route.request().postDataJSON()).toEqual({ workspaceId: "example", memberId: "operator", from, until });
     if (errorStatus) {
       await route.fulfill({ status: errorStatus, json: { error: "source_unavailable" } });
       return;
@@ -82,6 +82,7 @@ test("uses the exact checkpoint reported by a conflict on a fresh page", async (
     requests += 1;
     expect(route.request().postDataJSON()).toEqual({
       workspaceId: "example",
+      memberId: "operator",
       from: requests === 1 ? from : checkpoint,
       until,
     });
