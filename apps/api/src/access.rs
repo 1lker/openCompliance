@@ -138,7 +138,7 @@ pub(crate) fn unique_cookie<'a>(headers: &'a HeaderMap, cookie_name: &str) -> Op
     matches.next().is_none().then_some(token)
 }
 
-#[derive(Clone, Copy, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[derive(Clone, Copy, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "lowercase")]
 #[sqlx(type_name = "workspace_role", rename_all = "lowercase")]
 pub(crate) enum Role {
