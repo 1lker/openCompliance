@@ -1,0 +1,630 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+const scope = { workspaceId: "alpha", memberId: "operator" };
+const reviewerScope = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" as const };
+const operatorAccess = { ...scope, role: "operator" as const };
+const digestA = `sha256:${"a".repeat(64)}`;
+const digestB = `sha256:${"b".repeat(64)}`;
+const docDigest = `sha256:${"c".repeat(64)}`;
+
+const sampleCheck = {
+  id: "check-1",
+  title: "Production change approval",
+  description: "Verify independent approval before production merge.",
+  repository: "alpha/service",
+  checkedAt: "2026-01-12T10:15:30Z",
+  status: "passed",
+  rule: "Every production merge requires an independent approval.",
+  bundleAvailable: true,
+  observations: [
+    {
+      id: "obs-1",
+      label: "Independent review",
+      detail: "Approved by peer reviewer before merge.",
+      recordedAt: "2026-01-12T10:10:00Z",
+      source: "GitHub review #101",
+    },
+  ],
+} as const;
+
+const outsideCheck = {
+  ...sampleCheck,
+  id: "check-outside",
+  title: "Legacy change approval",
+  checkedAt: "2026-01-25T10:15:30Z",
+} as const;
+
+const sampleFinding = {
+  id: "finding-1",
+  workspaceId: "alpha",
+  title: "External API penetration test",
+  scope: "Public REST endpoints and session boundaries.",
+  createdByMemberId: "operator",
+  testerMemberId: "tester",
+  remediationOwnerMemberId: "operator",
+  createdAt: "2026-01-05T09:00:00Z",
+} as const;
+
+const inPeriodReport = {
+  id: "report-1",
+  findingId: "finding-1",
+  revisionNumber: 1,
+  recordedByMemberId: "tester",
+  assessedOn: "2026-01-14",
+  recordedAt: "2026-01-14T16:00:00Z",
+  documentReference: "pentest-jan-2026.pdf",
+  documentDigest: docDigest,
+  summary: "Confirmed session fixation edge case on legacy callback.",
+  outcome: "finding_confirmed",
+} as const;
+
+const outOfPeriodReport = {
+  ...inPeriodReport,
+  id: "report-2",
+  revisionNumber: 2,
+  assessedOn: "2026-01-24",
+  recordedAt: "2026-01-24T12:00:00Z",
+  documentReference: "pentest-retest-jan-2026.pdf",
+  summary: "Verified callback fix on staging.",
+  outcome: "resolved",
+} as const;
+
+async function expectAccessible(page: Page) {
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"])
+    .analyze();
+  const violations = results.violations.map(({ id, nodes }) => ({
+    id,
+    nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })),
+  }));
+  expect(violations).toEqual([]);
+}
+
+async function expectNoHorizontalOverflow(page: Page) {
+  const layout = await page.evaluate(() => ({
+    clientWidth: document.documentElement.clientWidth,
+    scrollWidth: document.documentElement.scrollWidth,
+  }));
+  expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth);
+}
+
+test("operator creates engagement with period checks, stable requestId retry, immediate retirement, pagination, and revocation", async ({ page }) => {
+  const engagements: Array<Record<string, unknown>> = [
+    {
+      id: "eng-older",
+      workspaceId: "alpha",
+      title: "Prior Q4 engagement",
+      reviewerMemberId: "auditor",
+      periodFrom: "2025-10-01",
+      periodUntil: "2025-12-31",
+      createdByMemberId: "operator",
+      createdAt: "2025-12-15T08:00:00Z",
+      revokedAt: null,
+      revokedByMemberId: null,
+    },
+  ];
+  const createdRequests: Array<Record<string, unknown>> = [];
+  let failFirstCreate = true;
+  let failRefreshAfterCreate = true;
+  let listCalls = 0;
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
+  await page.route("**/api/checks", (route) => route.fulfill({
+    json: { checks: [sampleCheck, outsideCheck], access: operatorAccess },
+  }));
+  await page.route("**/api/checks/check-1/review", (route) => route.fulfill({
+    json: {
+      workspaceId: "alpha",
+      memberId: "operator",
+      role: "operator",
+      checkId: "check-1",
+      evidenceRevisionDigest: digestA,
+      disposition: "pending_review",
+      currentDisposition: null,
+      dispositionHistory: [],
+      followUps: [],
+      evidence: sampleCheck,
+    },
+  }));
+  await page.route("**/api/external-findings", (route) => route.fulfill({
+    json: { findings: [sampleFinding], nextAfter: null },
+  }));
+  await page.route("**/api/external-findings/finding-1*", (route) => route.fulfill({
+    json: {
+      ...sampleFinding,
+      reports: [outOfPeriodReport, inPeriodReport],
+      nextBeforeRevision: null,
+    },
+  }));
+
+  await page.route("**/api/audit-engagements", async (route) => {
+    const req = route.request();
+    if (req.method() === "GET") {
+      listCalls += 1;
+      if (failRefreshAfterCreate && engagements.some((e) => e.id === "eng-new")) {
+        failRefreshAfterCreate = false;
+        return route.fulfill({ status: 500, json: { error: "transient_refresh_error" } });
+      }
+      return route.fulfill({
+        json: {
+          access: operatorAccess,
+          engagements: engagements.slice(0, 1),
+          nextAfter: engagements.length > 1 ? "eng-new" : null,
+        },
+      });
+    }
+    if (req.method() === "POST") {
+      const body = req.postDataJSON() as Record<string, unknown>;
+      createdRequests.push(body);
+      if (failFirstCreate) {
+        failFirstCreate = false;
+        return route.fulfill({ status: 500, json: { error: "temporary_unavailable" } });
+      }
+      const created = {
+        id: "eng-new",
+        workspaceId: "alpha",
+        title: body.title,
+        reviewerMemberId: body.reviewerMemberId,
+        periodFrom: body.periodFrom,
+        periodUntil: body.periodUntil,
+        createdByMemberId: "operator",
+        createdAt: "2026-01-16T09:00:00Z",
+        revokedAt: null,
+        revokedByMemberId: null,
+      };
+      engagements.unshift(created);
+      return route.fulfill({ status: 201, json: created });
+    }
+    return route.continue();
+  });
+
+  await page.route("**/api/audit-engagements?after=*", (route) => route.fulfill({
+    json: {
+      access: operatorAccess,
+      engagements: engagements.slice(1),
+      nextAfter: null,
+    },
+  }));
+
+  await page.route("**/api/audit-engagements/eng-*", async (route) => {
+    const url = new URL(route.request().url());
+    const id = url.pathname.split("/").pop()!;
+    const found = engagements.find((e) => e.id === id);
+    if (!found) {
+      return route.fulfill({ status: 404, json: { error: "not_found" } });
+    }
+    return route.fulfill({
+      json: {
+        access: operatorAccess,
+        engagement: found,
+        selections: id === "eng-new"
+          ? [
+              { kind: "check", checkId: "check-1", evidenceRevisionDigest: digestA },
+              { kind: "report", findingId: "finding-1", reportId: "report-1" },
+            ]
+          : [{ kind: "check", checkId: "check-1", evidenceRevisionDigest: digestA }],
+      },
+    });
+  });
+
+  await page.route("**/api/audit-engagements/*/checks/*/revisions/*", (route) => route.fulfill({
+    json: {
+      access: operatorAccess,
+      evidenceRevisionDigest: digestA,
+      captureDigest: null,
+      evidence: sampleCheck,
+    },
+  }));
+  await page.route("**/api/audit-engagements/*/findings/*/reports/*", (route) => route.fulfill({
+    json: { access: operatorAccess, report: inPeriodReport },
+  }));
+  await page.route("**/api/audit-engagements/*/feedback*", (route) => route.fulfill({
+    json: { access: operatorAccess, entries: [], nextBefore: null },
+  }));
+  await page.route("**/api/audit-engagements/eng-new/revoke", (route) => {
+    expect(route.request().postDataJSON()).toEqual(scope);
+    const target = engagements.find((e) => e.id === "eng-new")!;
+    target.revokedAt = "2026-01-17T10:00:00Z";
+    target.revokedByMemberId = "operator";
+    return route.fulfill({ json: target });
+  });
+  await page.route("**/api/audit-engagements/eng-new/export", (route) => {
+    expect(route.request().postDataJSON()).toEqual(scope);
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ formatVersion: 1, engagement: engagements[0] }),
+    });
+  });
+
+  await page.goto("/?view=engagements");
+  await expect(page.getByRole("button", { name: "New engagement" })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+
+  await page.getByRole("button", { name: "New engagement" }).click();
+  await expect(page.getByRole("heading", { name: "Create audit engagement" })).toBeFocused();
+
+  await page.getByLabel("Engagement title").fill("January sample");
+  await page.getByRole("button", { name: "Use auditor" }).click();
+  await expect(page.getByLabel("Reviewer member ID")).toHaveValue("auditor");
+  await page.getByLabel("Period start (UTC, inclusive)").fill("2026-01-10");
+  await page.getByLabel("Period end (UTC, exclusive)").fill("2026-01-20");
+
+  // Checks picker indicates period coverage and resolves exact digest from /api/checks/{id}/review
+  await expect(page.getByText("In period", { exact: true })).toBeVisible();
+  await expect(page.getByText("Outside period", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Select Production change approval" }).click();
+  await expect(page.getByLabel("Selected evidence items").getByText(digestA)).toBeVisible();
+
+  // External reports picker indicates assessedOn coverage
+  await page.getByRole("radio", { name: "External reports" }).click();
+  await page.getByRole("button", { name: "Load reports for External API penetration test" }).click();
+  await expect(page.getByText("pentest-jan-2026.pdf · Finding confirmed")).toBeVisible();
+  await page.getByRole("checkbox", { name: /Revision 1 · 2026-01-14/ }).check();
+
+  // Manual exact-selection input also adds & deduplicates
+  await page.getByRole("radio", { name: "Manual input" }).click();
+  await page.getByLabel("Check ID").fill("check-manual");
+  await page.getByLabel("Evidence revision digest").fill(digestB);
+  await page.getByRole("button", { name: "Add exact selection" }).click();
+  await expect(page.getByText("Pin evidence selections (3 / 50)")).toBeVisible();
+  await page.getByRole("button", { name: "Remove Check check-manual" }).click();
+  await expect(page.getByText("Pin evidence selections (2 / 50)")).toBeVisible();
+
+  // First attempt fails -> retry sends identical requestId
+  await page.getByRole("button", { name: "Create engagement" }).click();
+  await expect(page.getByText("Could not create the audit engagement. Try again.")).toBeVisible();
+  await page.getByRole("button", { name: "Create engagement" }).click();
+
+  expect(createdRequests).toHaveLength(2);
+  expect(createdRequests[0]?.requestId).toBe(createdRequests[1]?.requestId);
+  expect(String(createdRequests[0]?.requestId)).toMatch(/^[a-z0-9_-]{1,64}$/);
+
+  // Create form retires immediately even when the subsequent list GET refresh fails
+  await expect(page.getByRole("heading", { name: "Create audit engagement" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "January sample" })).toBeVisible();
+  await expect(page.getByText("Engagements list could not be refreshed")).toBeVisible();
+
+  await page.getByRole("button", { name: "Retry" }).click();
+  expect(listCalls).toBeGreaterThanOrEqual(2);
+  await page.getByRole("button", { name: "Load more engagements" }).click();
+  await expect(page.getByRole("button", { name: /Prior Q4 engagement/ })).toBeVisible();
+
+  // Export handoff & revoke engagement while retaining operator read-only inspection
+  await page.getByRole("button", { name: "Export handoff" }).click();
+  await page.getByRole("button", { name: "Revoke engagement" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Revoke engagement access?" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Revoke engagement" }).click();
+
+  await expect(page.getByText("Engagement revoked")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Revoke engagement" })).toHaveCount(0);
+  await expectAccessible(page);
+  await expectNoHorizontalOverflow(page);
+});
+
+test("reviewer inspects pinned evidence strictly via engagement routes, handles feedback retries, threads, 409 resolved, and revocation", async ({ page }) => {
+  let forbiddenCalls = 0;
+  let revoked = false;
+  let threadResolved = false;
+  const feedbackPosts: Array<Record<string, unknown>> = [];
+  let failNextDisposition = true;
+  let failFeedbackRefreshOnce = false;
+  let triggerFollowUpResolvedConflict = false;
+
+  const feedbackEntries: Array<Record<string, unknown>> = [
+    {
+      id: "10",
+      kind: "follow_up",
+      selection: { kind: "report", findingId: "finding-1", reportId: "report-1" },
+      followUpId: null,
+      disposition: null,
+      message: "Confirm scope of external test.",
+      authorMemberId: "auditor",
+      authorRole: "reviewer",
+      recordedAt: "2026-01-15T11:00:00Z",
+    },
+  ];
+  const olderFeedbackEntry = {
+    id: "5",
+    kind: "disposition",
+    selection: { kind: "check", checkId: "check-1", evidenceRevisionDigest: digestA },
+    followUpId: null,
+    disposition: "exception_noted",
+    message: "Initial observation note.",
+    authorMemberId: "auditor",
+    authorRole: "reviewer",
+    recordedAt: "2026-01-15T09:00:00Z",
+  };
+  const threadReplies = [
+    {
+      id: "12",
+      kind: "response",
+      selection: { kind: "report", findingId: "finding-1", reportId: "report-1" },
+      followUpId: "10",
+      disposition: null,
+      message: "Scope covered public API endpoints only.",
+      authorMemberId: "operator",
+      authorRole: "operator",
+      recordedAt: "2026-01-15T12:00:00Z",
+    },
+  ];
+  const olderThreadReply = {
+    id: "11",
+    kind: "response",
+    selection: { kind: "report", findingId: "finding-1", reportId: "report-1" },
+    followUpId: "10",
+    disposition: null,
+    message: "Checking test harness logs.",
+    authorMemberId: "operator",
+    authorRole: "operator",
+    recordedAt: "2026-01-15T11:30:00Z",
+  };
+
+  await page.route("**/api/checks/*/review*", (route) => {
+    forbiddenCalls += 1;
+    return route.abort();
+  });
+  await page.route("**/api/external-findings*", (route) => {
+    forbiddenCalls += 1;
+    return route.abort();
+  });
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: reviewerScope }));
+  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+    json: {
+      access: reviewerScope,
+      engagements: revoked
+        ? []
+        : [
+            {
+              id: "eng-1",
+              workspaceId: "alpha",
+              title: "January audit",
+              reviewerMemberId: "auditor",
+              periodFrom: "2026-01-10",
+              periodUntil: "2026-01-20",
+              createdByMemberId: "operator",
+              createdAt: "2026-01-15T08:00:00Z",
+              revokedAt: null,
+              revokedByMemberId: null,
+            },
+          ],
+      nextAfter: null,
+    },
+  }));
+  await page.route("**/api/audit-engagements/eng-1", (route) => {
+    if (revoked) return route.fulfill({ status: 404, json: { error: "not_found" } });
+    return route.fulfill({
+      json: {
+        access: reviewerScope,
+        engagement: {
+          id: "eng-1",
+          workspaceId: "alpha",
+          title: "January audit",
+          reviewerMemberId: "auditor",
+          periodFrom: "2026-01-10",
+          periodUntil: "2026-01-20",
+          createdByMemberId: "operator",
+          createdAt: "2026-01-15T08:00:00Z",
+          revokedAt: null,
+          revokedByMemberId: null,
+        },
+        selections: [
+          { kind: "check", checkId: "check-1", evidenceRevisionDigest: digestA },
+          { kind: "report", findingId: "finding-1", reportId: "report-1" },
+        ],
+      },
+    });
+  });
+  await page.route("**/api/audit-engagements/eng-1/checks/check-1/revisions/*", (route) => {
+    if (revoked) return route.fulfill({ status: 404, json: { error: "not_found" } });
+    return route.fulfill({
+      json: {
+        access: reviewerScope,
+        evidenceRevisionDigest: digestA,
+        captureDigest: null,
+        evidence: sampleCheck,
+      },
+    });
+  });
+  await page.route("**/api/audit-engagements/eng-1/findings/finding-1/reports/report-1", (route) => {
+    if (revoked) return route.fulfill({ status: 404, json: { error: "not_found" } });
+    return route.fulfill({
+      json: { access: reviewerScope, report: inPeriodReport },
+    });
+  });
+  await page.route("**/api/audit-engagements/eng-1/feedback/10*", (route) => {
+    if (revoked) return route.fulfill({ status: 404, json: { error: "not_found" } });
+    const before = new URL(route.request().url()).searchParams.get("before");
+    if (before === "12") {
+      return route.fulfill({
+        json: {
+          access: reviewerScope,
+          followUp: feedbackEntries[0],
+          resolved: threadResolved,
+          entries: [olderThreadReply],
+          nextBefore: null,
+        },
+      });
+    }
+    return route.fulfill({
+      json: {
+        access: reviewerScope,
+        followUp: feedbackEntries[0],
+        resolved: threadResolved,
+        entries: threadReplies,
+        nextBefore: "12",
+      },
+    });
+  });
+  await page.route("**/api/audit-engagements/eng-1/feedback*", async (route) => {
+    const req = route.request();
+    if (revoked) return route.fulfill({ status: 404, json: { error: "not_found" } });
+    if (req.method() === "GET") {
+      const before = new URL(req.url()).searchParams.get("before");
+      if (failFeedbackRefreshOnce) {
+        failFeedbackRefreshOnce = false;
+        return route.fulfill({ status: 500, json: { error: "transient_feedback_error" } });
+      }
+      if (before === "10") {
+        return route.fulfill({
+          json: {
+            access: reviewerScope,
+            entries: [olderFeedbackEntry],
+            nextBefore: null,
+          },
+        });
+      }
+      return route.fulfill({
+        json: {
+          access: reviewerScope,
+          entries: feedbackEntries,
+          nextBefore: "10",
+        },
+      });
+    }
+    if (req.method() === "POST") {
+      const body = req.postDataJSON() as Record<string, unknown>;
+      feedbackPosts.push(body);
+      if (body.action === "disposition" && failNextDisposition) {
+        failNextDisposition = false;
+        return route.fulfill({ status: 500, json: { error: "transient_write_error" } });
+      }
+      if (body.action === "resolution" && triggerFollowUpResolvedConflict) {
+        triggerFollowUpResolvedConflict = false;
+        threadResolved = true;
+        return route.fulfill({ status: 409, json: { error: "follow_up_resolved" } });
+      }
+      const event = {
+        id: String(20 + feedbackPosts.length),
+        kind: body.action,
+        selection: body.selection ?? { kind: "report", findingId: "finding-1", reportId: "report-1" },
+        followUpId: body.followUpId ?? null,
+        disposition: body.disposition ?? null,
+        message: body.rationale ?? body.prompt ?? body.note ?? null,
+        authorMemberId: "auditor",
+        authorRole: "reviewer",
+        recordedAt: "2026-01-15T13:00:00Z",
+      };
+      feedbackEntries.unshift(event);
+      if (body.action === "disposition") {
+        failFeedbackRefreshOnce = true;
+      }
+      return route.fulfill({ status: 201, json: event });
+    }
+    return route.continue();
+  });
+
+  await page.goto("/?view=engagements");
+  await expect(page.getByRole("button", { name: "New engagement" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Production change approval" })).toBeVisible();
+  expect(forbiddenCalls).toBe(0);
+
+  // Switch to pinned external report and verify report metadata
+  await page.getByRole("button", { name: "Finding finding-1 / Report report-1 finding-1/report-1", exact: true }).click();
+  await expect(page.getByRole("heading", { name: /External report · Revision 1/ })).toBeVisible();
+  await expect(page.getByText(docDigest)).toBeVisible();
+  await expect(page).toHaveURL((url) => url.searchParams.get("item") === "report");
+
+  // Disposition retry keeps same requestId, rotates on input change, and retires form immediately before refresh
+  await page.getByLabel("Disposition rationale").fill("First rationale");
+  await page.getByRole("button", { name: "Record disposition" }).click();
+  await expect(page.getByText("Could not record disposition. Try again.")).toBeVisible();
+  await page.getByLabel("Disposition rationale").fill("Verified pinned external report.");
+  await page.getByRole("button", { name: "Record disposition" }).click();
+  expect(feedbackPosts).toHaveLength(2);
+  expect(feedbackPosts[0]?.requestId).not.toBe(feedbackPosts[1]?.requestId);
+
+  // Committed disposition form is immediately retired even though GET /feedback refresh failed
+  await expect(page.getByRole("heading", { name: "Disposition recorded" })).toBeVisible();
+  await expect(page.getByText("Could not load feedback ledger.")).toBeVisible();
+  await page.getByRole("button", { name: "Retry" }).click();
+
+  // Feedback pagination
+  await page.getByRole("button", { name: "Load older feedback" }).click();
+  await expect(page.getByText("Initial observation note.")).toBeVisible();
+
+  // Thread pagination & 409 follow_up_resolved immediate control retirement
+  await page.getByRole("button", { name: "Open thread 10" }).click();
+  await expect(page.getByRole("heading", { name: "Follow-up thread" })).toBeVisible();
+  await page.getByRole("button", { name: "Load older replies" }).click();
+  await expect(page.getByText("Checking test harness logs.")).toBeVisible();
+
+  triggerFollowUpResolvedConflict = true;
+  await page.getByLabel("Resolution note").fill("Closing note");
+  await page.getByRole("button", { name: "Resolve follow-up" }).click();
+  await expect(page.getByText("This follow-up was already resolved.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Resolve follow-up" })).toHaveCount(0);
+  await expect(page.getByText("Resolved", { exact: true }).first()).toBeVisible();
+  await expectAccessible(page);
+  await expectNoHorizontalOverflow(page);
+
+  // Narrow viewport back-to-engagements focus restore
+  if ((page.viewportSize()?.width ?? 1440) < 768) {
+    const backButton = page.getByRole("button", { name: "Back to engagements" });
+    await expect(backButton).toBeVisible();
+    const box = await backButton.boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await backButton.click();
+    await expect(page.getByRole("button", { name: /January audit/ })).toBeFocused();
+  }
+
+  // Revocation while open -> clears stale detail and displays clean unavailable state
+  revoked = true;
+  await page.getByRole("button", { name: /January audit/ }).click();
+  await expect(page.getByRole("heading", { name: "Engagement unavailable" })).toBeVisible();
+  await expect(page.getByText("Production change approval")).toHaveCount(0);
+  expect(forbiddenCalls).toBe(0);
+});
+
+test("clears stale engagement state on access mismatch, handles direct URL 404, and supports dark accent + 320px 200% zoom", async ({ page }) => {
+  await page.route("**/api/session", (route) => route.fulfill({ json: reviewerScope }));
+  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+    json: {
+      access: { workspaceId: "beta", memberId: "other-auditor", role: "reviewer" },
+      engagements: [
+        {
+          id: "eng-foreign",
+          workspaceId: "beta",
+          title: "Foreign engagement",
+          reviewerMemberId: "other-auditor",
+          periodFrom: "2026-01-01",
+          periodUntil: "2026-01-31",
+          createdByMemberId: "operator",
+          createdAt: "2026-01-05T08:00:00Z",
+          revokedAt: null,
+          revokedByMemberId: null,
+        },
+      ],
+      nextAfter: null,
+    },
+  }));
+
+  await page.goto("/?view=engagements");
+  await expect(page.getByText("Foreign engagement")).toHaveCount(0);
+
+  // Check Dark mode + Blue accent + 320px 200% text scaling reflow
+  await page.unroute("**/api/audit-engagements");
+  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+    json: { access: reviewerScope, engagements: [], nextAfter: null },
+  }));
+  await page.route("**/api/audit-engagements/missing-id", (route) => route.fulfill({
+    status: 404,
+    json: { error: "not_found" },
+  }));
+
+  await page.evaluate(() => {
+    window.localStorage.setItem("open-compliance.appearance", JSON.stringify({ mode: "dark", accent: "blue" }));
+  });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/?view=engagements&engagement=missing-id");
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+
+  await expect(page.getByRole("heading", { name: "Engagement unavailable" })).toBeVisible();
+  await expectAccessible(page);
+  await expectNoHorizontalOverflow(page);
+});
