@@ -1,4 +1,3 @@
-import { AppShell } from "@astryxdesign/core/AppShell";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
@@ -10,33 +9,35 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { pixel, proportional, Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { Theme } from "@astryxdesign/core/theme";
-import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useRef, useState, type Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode, type Ref } from "react";
 import { ApiError, loadChecks, loadSession, type Check, type Evidence, type WorkspaceAccess } from "./api";
 import { AppearanceMenu, useAppearance } from "./appearance";
-import { EvidenceSession, EvidenceSignIn } from "./EvidenceAccess";
+import { EvidenceExportAction, useWorkspaceSignOut, WorkspaceSignOut } from "./EvidenceAccess";
 import GitHubConnection from "./GitHubConnection";
 import GitHubSchedule from "./GitHubSchedule";
 import Roadmap from "./Roadmap";
 import WorkspaceOverview, { CheckResult, CheckTimestamp, evidenceHref } from "./WorkspaceOverview";
-
-const views = {
-  overview: { label: "Overview", href: "/" },
-  evidence: { label: "Evidence", href: "/?view=evidence" },
-  roadmap: { label: "Roadmap", href: "/?view=roadmap" },
-} as const;
+import WorkspaceShell, { views } from "./WorkspaceShell";
+import WorkspaceSignIn from "./WorkspaceSignIn";
+import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
 
 type WorkspaceState =
   | { kind: "loading" }
-  | { kind: "ready"; evidence: Evidence }
+  | { kind: "ready"; evidence: Evidence; loadedAt: string; stale?: boolean }
   | { kind: "sign_in" }
   | { kind: "denied" }
   | { kind: "error" };
+
+function parseView(search: string) {
+  const requestedView = new URLSearchParams(search).get("view");
+  return requestedView === "evidence" || requestedView === "roadmap" || requestedView === "github"
+    ? requestedView
+    : "overview";
+}
 
 function focusNarrowDetail(heading: HTMLHeadingElement | null) {
   if (!window.matchMedia("(min-width: 48rem)").matches) heading?.focus();
@@ -54,8 +55,10 @@ function CheckTable({
   onSelect: (check: Check) => void;
 }) {
   return (
-    <VStack as="section" gap={3} aria-labelledby="checks-heading">
-      <Heading level={2} id="checks-heading">Checks</Heading>
+    <VStack as="section" gap={0} aria-labelledby="checks-heading" className="evidence-list-panel">
+      <div className="evidence-list-header">
+        <Heading level={2} id="checks-heading">Checks</Heading>
+      </div>
       <Table
         aria-labelledby="checks-heading"
         data={checks}
@@ -89,6 +92,7 @@ function CheckTable({
                   type="supporting"
                   color={check.id === selectedId ? "primary" : "secondary"}
                   display="block"
+                  className="check-trigger-repo"
                 >
                   {check.repository}
                 </Text>
@@ -98,7 +102,7 @@ function CheckTable({
           {
             key: "status",
             header: "Status",
-            width: pixel(168),
+            width: pixel(184),
             renderCell: (check) => <CheckResult status={check.status} />,
           },
         ]}
@@ -117,14 +121,14 @@ function CheckDetail({
   onBack: () => void;
 }) {
   return (
-    <VStack as="article" id="check-detail" aria-labelledby="selected-check" gap={6}>
+    <VStack as="article" id="check-detail" aria-labelledby="selected-check" gap={6} className="evidence-detail-sheet">
       <VStack as="header" gap={2}>
         <Heading level={2} id="selected-check" tabIndex={-1} ref={headingRef}>
           {check.title}
         </Heading>
         <HStack gap={2} wrap="wrap" vAlign="center">
           <CheckResult status={check.status} />
-          <Code color="secondary">{check.id}</Code>
+          <Code color="secondary" className="evidence-check-id">{check.id}</Code>
         </HStack>
         <Text as="p" color="secondary">{check.description}</Text>
         <Button
@@ -136,10 +140,12 @@ function CheckDetail({
         />
       </VStack>
 
-      <MetadataList label={{ position: "top" }} orientation="horizontal">
-        <MetadataListItem label="Repository"><Code>{check.repository}</Code></MetadataListItem>
-        <MetadataListItem label="Checked"><CheckTimestamp value={check.checkedAt} /></MetadataListItem>
-      </MetadataList>
+      <div className="evidence-metadata-panel">
+        <MetadataList label={{ position: "top" }} orientation="horizontal">
+          <MetadataListItem label="Repository"><Code>{check.repository}</Code></MetadataListItem>
+          <MetadataListItem label="Checked"><CheckTimestamp value={check.checkedAt} /></MetadataListItem>
+        </MetadataList>
+      </div>
 
       <Divider />
 
@@ -183,44 +189,45 @@ function CheckDetail({
 
 function EvidenceWorkspace({
   checks,
-  initialCheck,
+  check,
   openDetail,
-  access,
-  refresh,
+  restoreSelectionFocus,
+  onFocusRestored,
+  onSelect,
 }: {
   checks: Check[];
-  initialCheck: Check;
+  check: Check;
   openDetail: boolean;
-  access?: WorkspaceAccess;
-  refresh: () => void;
+  restoreSelectionFocus: boolean;
+  onFocusRestored: () => void;
+  onSelect: (check: Check) => void;
 }) {
-  const [check, setCheck] = useState(initialCheck);
   const focusOnMount = useRef(openDetail);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const selectedButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
+    if (restoreSelectionFocus) {
+      if (window.matchMedia("(min-width: 48rem)").matches) {
+        selectedButtonRef.current?.focus();
+      } else {
+        headingRef.current?.focus();
+      }
+      onFocusRestored();
+      return;
+    }
     if (focusOnMount.current) focusNarrowDetail(headingRef.current);
-  }, []);
+  }, [onFocusRestored, restoreSelectionFocus]);
 
   return (
     <>
-      {access && (
-        <EvidenceSession
-          access={access}
-          checkId={check.id}
-          bundleAvailable={check.bundleAvailable === true}
-          onEnd={refresh}
-        />
-      )}
       <div className="evidence-layout">
         <CheckTable
           checks={checks}
           selectedId={check.id}
           selectedButtonRef={selectedButtonRef}
           onSelect={(selected) => {
-            setCheck(selected);
-            window.history.replaceState(null, "", evidenceHref(selected.id));
+            onSelect(selected);
             window.requestAnimationFrame(() => focusNarrowDetail(headingRef.current));
           }}
         />
@@ -240,132 +247,276 @@ function accessFailure(error: unknown): WorkspaceState {
   return { kind: "error" };
 }
 
-function CheckWorkspace({ view }: { view: "overview" | "evidence" }) {
+function sameAccess(current: WorkspaceAccess, next: WorkspaceAccess) {
+  return current.workspaceId === next.workspaceId && current.memberId === next.memberId
+    && current.role === next.role;
+}
+
+function monitorSession(
+  onResult: (access: WorkspaceAccess) => void,
+  onFailure: (error: unknown) => void,
+  checkImmediately = false,
+) {
+  const controller = new AbortController();
+  let checking = false;
+
+  async function revalidate() {
+    if (checking || controller.signal.aborted) return;
+    checking = true;
+    try {
+      const access = await loadSession(AbortSignal.any([controller.signal, AbortSignal.timeout(5_000)]));
+      if (!controller.signal.aborted) onResult(access);
+    } catch (error) {
+      if (!controller.signal.aborted) onFailure(error);
+    } finally {
+      checking = false;
+    }
+  }
+
+  const onFocus = () => void revalidate();
+  const onVisible = () => {
+    if (!document.hidden) onFocus();
+  };
+  const interval = window.setInterval(onFocus, 15_000);
+  window.addEventListener("focus", onFocus);
+  document.addEventListener("visibilitychange", onVisible);
+  if (checkImmediately) onFocus();
+  return () => {
+    controller.abort();
+    window.clearInterval(interval);
+    window.removeEventListener("focus", onFocus);
+    document.removeEventListener("visibilitychange", onVisible);
+  };
+}
+
+function WorkspaceApp({
+  appearanceMenu,
+  railAppearanceMenu,
+  collapsedAppearanceMenu,
+}: {
+  appearanceMenu: ReactNode;
+  railAppearanceMenu: ReactNode;
+  collapsedAppearanceMenu: ReactNode;
+}) {
+  const [search, setSearch] = useState(() => window.location.search);
   const [state, setState] = useState<WorkspaceState>({ kind: "loading" });
+  const [access, setAccess] = useState<WorkspaceAccess>();
+  const [sessionResolved, setSessionResolved] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [navRevision, setNavRevision] = useState(0);
+  const [verifiedNavRevision, setVerifiedNavRevision] = useState(0);
+  const [restoreSelectionFocus, setRestoreSelectionFocus] = useState(false);
+  const scopeRevision = useRef(0);
+  const searchRef = useRef(search);
+  searchRef.current = search;
+  const navRevisionRef = useRef(navRevision);
+  navRevisionRef.current = navRevision;
+  const verifiedNavRevisionRef = useRef(verifiedNavRevision);
+  verifiedNavRevisionRef.current = verifiedNavRevision;
+  const params = new URLSearchParams(search);
+  const view = parseView(search);
+  const checkView = view === "overview" || view === "evidence";
+  const checkViewRef = useRef(checkView);
+  checkViewRef.current = checkView;
+  const hasProtectedScope = access !== undefined
+    || (state.kind === "ready" && state.evidence.access != null);
+  const hasProtectedScopeRef = useRef(hasProtectedScope);
+  hasProtectedScopeRef.current = hasProtectedScope;
+  const verifyingNavigation = checkView && state.kind === "ready"
+    && hasProtectedScope && verifiedNavRevision !== navRevision;
+  const clearSelectionFocus = useCallback(() => setRestoreSelectionFocus(false), []);
+
+  const discardScope = useCallback((state: WorkspaceState) => {
+    scopeRevision.current += 1;
+    setAccess(undefined);
+    setSessionResolved(true);
+    setVerifiedNavRevision(navRevisionRef.current);
+    setState(state);
+  }, []);
   const refresh = useCallback(() => {
-    setState({ kind: "loading" });
+    setState((current) => current.kind === "ready" ? current : { kind: "loading" });
     setAttempt((value) => value + 1);
   }, []);
-  const onScheduleAccessChange = useCallback((error?: ApiError) => {
-    if (error) setState(accessFailure(error));
-    else refresh();
-  }, [refresh]);
+  const endSession = useCallback(() => discardScope({ kind: "sign_in" }), [discardScope]);
+  const sessionKey = access
+    ? JSON.stringify([access.workspaceId, access.memberId, access.role])
+    : undefined;
+  const signOutState = useWorkspaceSignOut(endSession, sessionKey);
+
+  const commitSearch = useCallback((nextSearch: string) => {
+    if (nextSearch === searchRef.current) return;
+    searchRef.current = nextSearch;
+    setSearch(nextSearch);
+    if (!hasProtectedScopeRef.current) return;
+    const nextView = parseView(nextSearch);
+    const nextCheckView = nextView === "overview" || nextView === "evidence";
+    if (!nextCheckView || !checkViewRef.current) {
+      setState((current) => current.kind === "ready" ? { kind: "loading" } : current);
+    }
+    setNavRevision((value) => value + 1);
+  }, []);
 
   useEffect(() => {
-    const controller = new AbortController();
+    const onHistory = () => commitSearch(window.location.search);
+    window.addEventListener("popstate", onHistory);
+    return () => window.removeEventListener("popstate", onHistory);
+  }, [commitSearch]);
 
-    void loadChecks(controller.signal).then(
+  function navigate(event: MouseEvent) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.currentTarget instanceof HTMLAnchorElement ? event.currentTarget
+      : event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+    if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
+    const destination = new URL(link.href);
+    if (destination.origin !== window.location.origin || destination.pathname !== "/" || destination.hash) return;
+    const requested = destination.searchParams.get("view");
+    if (requested !== null && requested !== "evidence" && requested !== "roadmap" && requested !== "github") return;
+    event.preventDefault();
+    if (destination.search === window.location.search) return;
+    window.history.pushState(null, "", destination.pathname + destination.search);
+    commitSearch(destination.search);
+  }
+
+  const onFailure = useCallback((error: unknown) => {
+    const failure = accessFailure(error);
+    if (failure.kind === "sign_in" || failure.kind === "denied") {
+      discardScope(failure);
+    } else {
+      setSessionResolved(true);
+      setState((current) => current.kind === "ready" ? { ...current, stale: true } : failure);
+    }
+  }, [discardScope]);
+  const onScheduleAccessChange = useCallback((error?: ApiError) => {
+    if (error) onFailure(error);
+    else {
+      discardScope({ kind: "loading" });
+      setAttempt((value) => value + 1);
+    }
+  }, [discardScope, onFailure]);
+
+  useEffect(() => {
+    if (!checkView) return;
+    const controller = new AbortController();
+    const revision = scopeRevision.current;
+    const startedNav = navRevision;
+    const active = () => !controller.signal.aborted && revision === scopeRevision.current;
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
+    void loadChecks(signal).then(
       (evidence) => {
-        if (!controller.signal.aborted) setState({ kind: "ready", evidence });
+        if (!active()) return;
+        setAccess((current) => current && evidence.access && sameAccess(current, evidence.access) ? current : evidence.access ?? undefined);
+        setSessionResolved(true);
+        setVerifiedNavRevision((current) => Math.max(current, startedNav));
+        setState({ kind: "ready", evidence, loadedAt: new Date().toISOString() });
       },
       (error: unknown) => {
-        if (!controller.signal.aborted) setState(accessFailure(error));
+        if (!active()) return;
+        const failure = accessFailure(error);
+        if (failure.kind === "sign_in" || failure.kind === "denied") {
+          discardScope(failure);
+        } else {
+          setSessionResolved(true);
+          setState((current) => current.kind === "ready" && verifiedNavRevisionRef.current >= startedNav
+            ? { ...current, stale: true }
+            : failure);
+        }
       },
     );
-
     return () => controller.abort();
-  }, [attempt]);
+  }, [checkView, attempt, navRevision, discardScope]);
 
-  const activeAccess = state.kind === "ready" ? state.evidence.access : undefined;
   useEffect(() => {
-    if (!activeAccess) return;
-    const controller = new AbortController();
-    let checking = false;
+    if (checkView && !access) return;
+    const revision = scopeRevision.current;
+    return monitorSession(
+      (next) => {
+        if (revision !== scopeRevision.current) return;
+        setSessionResolved(true);
+        if (access && sameAccess(access, next)) return;
+        scopeRevision.current += 1;
+        setAccess(next);
+        setState({ kind: "loading" });
+        setAttempt((value) => value + 1);
+      },
+      (error) => {
+        if (revision !== scopeRevision.current) return;
+        if (!checkView && !access) {
+          setSessionResolved(true);
+        } else if (error instanceof ApiError && error.status === 404) {
+          discardScope({ kind: "loading" });
+          setAttempt((value) => value + 1);
+        } else {
+          onFailure(error);
+        }
+      },
+      !checkView,
+    );
+  }, [checkView, access, discardScope, onFailure]);
 
-    async function revalidate() {
-      if (checking) return;
-      checking = true;
-      try {
-        const access = await loadSession(AbortSignal.any([controller.signal, AbortSignal.timeout(5_000)]));
-        if (!controller.signal.aborted && activeAccess
-          && (access.workspaceId !== activeAccess.workspaceId || access.memberId !== activeAccess.memberId
-            || access.role !== activeAccess.role)) refresh();
-      } catch (error) {
-        if (!controller.signal.aborted) setState(accessFailure(error));
-      } finally {
-        checking = false;
-      }
+  const requestedId = view === "evidence" ? params.get("check") : null;
+  const checks = state.kind === "ready" ? state.evidence.checks : [];
+  const requested = checks.find((entry) => entry.id === requestedId);
+  const selected = requestedId === null ? checks[0] : requested;
+
+  useEffect(() => {
+    if (restoreSelectionFocus && !verifyingNavigation && state.kind !== "loading" && (view !== "evidence" || !selected)) {
+      setRestoreSelectionFocus(false);
     }
+  }, [restoreSelectionFocus, verifyingNavigation, state.kind, view, selected]);
 
-    const onFocus = () => void revalidate();
-    const onVisible = () => {
-      if (!document.hidden) onFocus();
-    };
-    const interval = window.setInterval(onFocus, 15_000);
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      controller.abort();
-      window.clearInterval(interval);
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [activeAccess, refresh]);
-
-  if (state.kind === "loading") {
-    return (
-      <HStack justify="center" paddingBlock={8}>
-        <Spinner label={view === "evidence" ? "Loading evidence" : "Loading workspace overview"} />
-      </HStack>
-    );
+  if ((!sessionResolved || (checkView && state.kind === "loading")) && !access) {
+    return <WorkspaceEntryPending appearanceMenu={appearanceMenu} />;
   }
-
-  if (state.kind === "sign_in") return <EvidenceSignIn onSuccess={refresh} />;
-
-  if (state.kind === "denied") {
-    return (
-      <Banner
-        status="warning"
-        role="alert"
-        title={<Heading level={2}>Evidence access unavailable</Heading>}
-        description="You do not have permission to view these checks."
-      />
-    );
+  if (checkView && state.kind === "sign_in") {
+    return <WorkspaceSignIn view={view} onSuccess={refresh} appearanceMenu={appearanceMenu} />;
   }
-
-  if (state.kind === "error") {
-    return (
-      <Banner
-        status="error"
-        role="alert"
-        title={<Heading level={2}>Could not load evidence</Heading>}
-        description="The checks could not be retrieved. Try again."
-        endContent={<Button label="Retry" onClick={refresh} />}
-      />
-    );
-  }
-
-  const { checks, access } = state.evidence;
-  const first = checks[0];
-  const session = access && <EvidenceSession access={access} onEnd={refresh} />;
-  const requestedCheckId = new URLSearchParams(window.location.search).get("check");
-  const requested = checks.find((entry) => entry.id === requestedCheckId);
-
-  if (view === "evidence" && requestedCheckId !== null && !requested) {
-    return (
+  let content: ReactNode;
+  if (view === "roadmap") {
+    content = <Roadmap />;
+  } else if (view === "github") {
+    content = (
       <>
-        {session}
-        <EmptyState
-          title="Check unavailable"
-          description="This check could not be found in the current workspace."
-          headingLevel={2}
-          actions={<Link href={views.evidence.href} hasUnderline>Back to checks</Link>}
-        />
+        <Link href={views.evidence.href} hasUnderline>Back to evidence</Link>
+        <GitHubConnection />
       </>
     );
-  }
-
-  if (!first || view === "overview") {
-    return (
+  } else if (state.kind === "loading" || verifyingNavigation) {
+    content = <WorkspacePending view={view} />;
+  } else if (state.kind === "denied") {
+    content = <Banner status="warning" role="alert"
+      title={<Heading level={2}>Evidence access unavailable</Heading>}
+      description="You do not have permission to view these checks." />;
+  } else if (state.kind === "error") {
+    content = <Banner status="error" role="alert"
+      title={<Heading level={2}>Could not load evidence</Heading>}
+      description="The checks could not be retrieved. Try again."
+      endContent={<Button label="Retry" onClick={refresh} />} />;
+  } else if (view === "evidence" && requestedId !== null && !requested) {
+    content = <EmptyState title="Check unavailable" description="This check could not be found in the current workspace."
+      headingLevel={2} actions={<Link href={views.evidence.href} hasUnderline>Back to checks</Link>} />;
+  } else if (view === "evidence" && selected) {
+    content = <EvidenceWorkspace checks={checks} check={selected} openDetail={requested !== undefined}
+      restoreSelectionFocus={restoreSelectionFocus}
+      onFocusRestored={clearSelectionFocus}
+      onSelect={(check) => {
+        const href = evidenceHref(check.id);
+        const nextSearch = new URL(href, window.location.origin).search;
+        if (nextSearch === searchRef.current) {
+          if (hasProtectedScopeRef.current) {
+            setRestoreSelectionFocus(true);
+            setNavRevision((value) => value + 1);
+          }
+          return;
+        }
+        window.history.replaceState(null, "", href);
+        setRestoreSelectionFocus(true);
+        commitSearch(nextSearch);
+      }} />;
+  } else {
+    content = (
       <>
-        {session}
-        {first ? <WorkspaceOverview checks={checks} /> : (
-          <EmptyState
-            title="No checks yet"
-            description="Recorded check results will appear here."
-            headingLevel={2}
-          />
+        {checks.length > 0 ? <WorkspaceOverview checks={checks} /> : (
+          <EmptyState title="No checks yet" description="Recorded check results will appear here." headingLevel={2} />
         )}
         {view === "overview" && access?.role === "operator" && (
           <GitHubSchedule
@@ -379,61 +530,71 @@ function CheckWorkspace({ view }: { view: "overview" | "evidence" }) {
   }
 
   return (
-    <EvidenceWorkspace
-      checks={checks}
-      initialCheck={requested ?? first}
-      openDetail={requested !== undefined}
-      access={access ?? undefined}
-      refresh={refresh}
-    />
+    <div className="workspace-app" onClick={navigate}>
+      <WorkspaceShell
+        view={view}
+        access={access}
+        appearanceMenu={appearanceMenu}
+        railAppearanceMenu={railAppearanceMenu}
+        collapsedAppearanceMenu={collapsedAppearanceMenu}
+        signOutControl={access && (
+          <WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} />
+        )}
+        collapsedSignOutControl={access && (
+          <WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} isCompact />
+        )}
+        onNavigate={navigate}
+        actions={access && view === "evidence" && selected && !verifyingNavigation ? (
+          <EvidenceExportAction
+            key={`${sessionKey}:${selected.id}`}
+            access={access}
+            checkId={selected.id}
+            bundleAvailable={selected.bundleAvailable === true}
+            onEnd={endSession}
+          />
+        ) : undefined}
+      >
+        {signOutState.error && (
+          <Banner status="error" role="alert" title={signOutState.error} />
+        )}
+        {checkView && state.kind === "ready" && state.stale && !verifyingNavigation && (
+          <Banner status="warning" role="status" title="Workspace data could not be refreshed"
+            description={<>Showing results loaded at <CheckTimestamp value={state.loadedAt} />.</>}
+            endContent={<Button label="Retry" onClick={refresh} />} />
+        )}
+        {content}
+      </WorkspaceShell>
+    </div>
   );
 }
 
 export default function App() {
   const { appearance, setAppearance, theme } = useAppearance();
-  const [params] = useState(() => new URLSearchParams(window.location.search));
-  const requestedView = params.get("view");
-  const view = requestedView === "evidence" || requestedView === "roadmap" || requestedView === "github"
-    ? requestedView
-    : "overview";
-
   return (
     <Theme theme={theme} mode={appearance.mode}>
-      <AppShell
-        height="auto"
-        variant="section"
-        mobileNav={false}
-        topNav={
-          <TopNav
-            className="evidence-topbar"
-            heading={<TopNavHeading heading="Open Compliance" />}
-            centerContent={
-              <HStack gap={1} wrap="wrap" justify="center" className="workspace-nav-links">
-                {Object.values(views).map(({ label, href }) => (
-                  <TopNavItem
-                    key={href}
-                    label={label}
-                    href={href}
-                    isSelected={view !== "github" && views[view].href === href}
-                  />
-                ))}
-              </HStack>
-            }
-            endContent={<AppearanceMenu appearance={appearance} onChange={setAppearance} />}
+      <WorkspaceApp
+        appearanceMenu={<AppearanceMenu appearance={appearance} onChange={setAppearance} />}
+        railAppearanceMenu={
+          <AppearanceMenu
+            appearance={appearance}
+            onChange={setAppearance}
+            alignment="start"
+            placement="above"
+            showIcon
+            className="workspace-rail-utility-button"
           />
         }
-      >
-        <VStack gap={6} className="evidence-page">
-          <Heading level={1}>{view === "github" ? "GitHub connection" : views[view].label}</Heading>
-          <Divider />
-          {view === "github" ? (
-            <>
-              <Link href={views.evidence.href} hasUnderline>Back to evidence</Link>
-              <GitHubConnection />
-            </>
-          ) : view === "roadmap" ? <Roadmap /> : <CheckWorkspace view={view} />}
-        </VStack>
-      </AppShell>
+        collapsedAppearanceMenu={
+          <AppearanceMenu
+            appearance={appearance}
+            onChange={setAppearance}
+            alignment="start"
+            placement="end"
+            className="workspace-rail-icon-button"
+            isIconOnly
+          />
+        }
+      />
     </Theme>
   );
 }

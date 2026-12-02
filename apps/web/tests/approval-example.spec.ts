@@ -39,7 +39,20 @@ test("reads the bundled synthetic approval outcomes and exact evidence", async (
   const code = page.getByLabel("Access code");
   await code.fill(operatorCode(`browser-${info.project.name}-${info.repeatEachIndex}-${info.retry}`));
   await code.press("Enter");
-  await expect(page.getByText("Workspace approval-example · Operator", { exact: true })).toBeVisible();
+  const compact = (page.viewportSize()?.width ?? 1440) < 1024;
+  if (compact) {
+    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByText(workspace, { exact: true })).toBeVisible();
+    await expect(drawer.getByText("Operator", { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+  } else {
+    const identityNav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+    await expect(identityNav.getByText(workspace, { exact: true })).toBeVisible();
+    await expect(identityNav.getByText("Operator", { exact: true })).toBeVisible();
+  }
 
   const table = page.getByRole("table", { name: "Checks", exact: true });
   const scenarios = [

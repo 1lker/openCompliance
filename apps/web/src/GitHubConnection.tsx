@@ -4,9 +4,7 @@ import { Code } from "@astryxdesign/core/Code";
 import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -15,6 +13,7 @@ import { ApiError } from "./api";
 import { EvidenceSignIn } from "./EvidenceAccess";
 import GitHubWindow from "./GitHubWindow";
 import { evidenceHref } from "./WorkspaceOverview";
+import { WorkspacePending } from "./WorkspaceFeedback";
 
 const connectorPath = "/api/connectors/github";
 const maxPullRequestNumber = 4_294_967_295;
@@ -195,11 +194,7 @@ export default function GitHubConnection() {
 
   switch (state.kind) {
     case "loading":
-      return (
-        <HStack justify="center" paddingBlock={8}>
-          <Spinner label="Loading GitHub connection" />
-        </HStack>
-      );
+      return <WorkspacePending view="github" />;
     case "sign_in":
       return <EvidenceSignIn onSuccess={refresh} />;
     case "denied":

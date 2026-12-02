@@ -1,0 +1,243 @@
+import { Divider } from "@astryxdesign/core/Divider";
+import { Skeleton, type SkeletonRadius } from "@astryxdesign/core/Skeleton";
+import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
+import { VStack } from "@astryxdesign/core/VStack";
+import type { ReactNode } from "react";
+import "./login.css";
+import "./workspace-feedback.css";
+
+type WorkspaceView = "overview" | "evidence" | "roadmap" | "github";
+
+const labels: Record<WorkspaceView, string> = {
+  overview: "Loading workspace overview",
+  evidence: "Loading evidence",
+  roadmap: "Loading roadmap",
+  github: "Loading GitHub connection",
+};
+
+function PendingContent({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="workspace-feedback">
+      <VisuallyHidden role="status">{label}</VisuallyHidden>
+      <div aria-busy="true">
+        <div aria-hidden="true" className="workspace-feedback-content">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function Placeholder({
+  width = "100%",
+  height = 4,
+  radius = 1,
+}: {
+  width?: string;
+  height?: number;
+  radius?: SkeletonRadius;
+}) {
+  return (
+    <Skeleton
+      className="workspace-feedback-shape"
+      width={width}
+      height={"var(--spacing-" + height + ")"}
+      radius={radius}
+    />
+  );
+}
+
+function PendingRows({ count, framed = false }: { count: number; framed?: boolean }) {
+  return (
+    <VStack gap={0} className={framed ? "workspace-feedback-framed-rows" : undefined}>
+      {Array.from({ length: count }, (_, index) => (
+        <VStack key={index} gap={0}>
+          {index > 0 && <Divider />}
+          <div className="workspace-feedback-row">
+            <VStack gap={1}>
+              <Placeholder width={index % 2 === 0 ? "min(82%, 15rem)" : "min(68%, 12.5rem)"} />
+              <Placeholder width={index % 2 === 0 ? "min(58%, 10rem)" : "min(50%, 8.5rem)"} height={3} />
+            </VStack>
+            <Placeholder width="min(100%, 5.5rem)" height={5} radius="rounded" />
+          </div>
+        </VStack>
+      ))}
+    </VStack>
+  );
+}
+
+function OverviewPending() {
+  return (
+    <VStack className="workspace-overview" gap={5}>
+      <VStack gap={2}>
+        <div className="workspace-feedback-section-header">
+          <Placeholder width="min(75%, 9.5rem)" height={6} />
+          <Placeholder width="min(60%, 10rem)" height={3} />
+        </div>
+        <div className="overview-metrics">
+          {[0, 1, 2, 3].map((index) => (
+            <div key={index} className="overview-metric-card workspace-feedback-card">
+              <Placeholder width="min(85%, 6.5rem)" height={3} />
+              <Placeholder width="var(--spacing-10)" height={8} />
+              <Placeholder width="min(70%, 5.5rem)" height={3} />
+            </div>
+          ))}
+        </div>
+      </VStack>
+
+      <VStack gap={2}>
+        <div className="workspace-feedback-section-header">
+          <Placeholder width="min(75%, 10.5rem)" height={6} />
+          <Placeholder width="min(45%, 7rem)" height={3} />
+        </div>
+        <div className="overview-ledger">
+          <div className="workspace-feedback-column-strip">
+            <Placeholder width="min(70%, 8rem)" height={3} />
+            <Placeholder width="min(100%, 4.5rem)" height={3} />
+          </div>
+          <PendingRows count={5} framed />
+        </div>
+      </VStack>
+    </VStack>
+  );
+}
+
+function EvidencePending() {
+  return (
+    <div className="evidence-layout">
+      <div className="evidence-list-panel workspace-feedback-panel">
+        <div className="workspace-feedback-panel-header">
+          <Placeholder width="min(70%, 6rem)" height={5} />
+        </div>
+        <div className="workspace-feedback-column-strip">
+          <Placeholder width="min(65%, 5rem)" height={3} />
+          <Placeholder width="min(100%, 4rem)" height={3} />
+        </div>
+        <PendingRows count={4} framed />
+      </div>
+
+      <VStack gap={6} className="evidence-detail-sheet workspace-feedback-sheet">
+        <VStack gap={3}>
+          <Placeholder width="min(82%, 17rem)" height={6} />
+          <div className="workspace-feedback-badges">
+            <Placeholder width="6.5rem" height={5} radius="rounded" />
+            <Placeholder width="8rem" height={5} radius={1} />
+          </div>
+          <VStack gap={1}>
+            <Placeholder width="94%" />
+            <Placeholder width="68%" />
+          </VStack>
+        </VStack>
+
+        <div className="evidence-metadata-panel workspace-feedback-metadata">
+          <VStack gap={1}>
+            <Placeholder width="min(80%, 5rem)" height={3} />
+            <Placeholder width="min(90%, 11rem)" />
+          </VStack>
+          <VStack gap={1}>
+            <Placeholder width="min(80%, 4.5rem)" height={3} />
+            <Placeholder width="min(95%, 12rem)" />
+          </VStack>
+        </div>
+
+        <Divider />
+
+        <VStack gap={2}>
+          <Placeholder width="var(--spacing-12)" height={5} />
+          <Placeholder width="92%" />
+        </VStack>
+
+        <VStack gap={3}>
+          <Placeholder width="min(70%, 8.5rem)" height={5} />
+          <VStack gap={0}>
+            {[0, 1].map((index) => (
+              <VStack key={index} gap={0}>
+                {index > 0 && <Divider />}
+                <div className="workspace-feedback-observation">
+                  <Placeholder width="var(--spacing-4)" height={4} radius="rounded" />
+                  <VStack gap={1}>
+                    <Placeholder width={index === 0 ? "min(78%, 13rem)" : "min(66%, 11rem)"} />
+                    <Placeholder width="94%" height={3} />
+                    <Placeholder width="min(65%, 12rem)" height={3} />
+                  </VStack>
+                </div>
+              </VStack>
+            ))}
+          </VStack>
+        </VStack>
+      </VStack>
+    </div>
+  );
+}
+
+function RoadmapPending() {
+  return (
+    <VStack className="roadmap-content" gap={6}>
+      <VStack gap={2}>
+        <Placeholder width="min(85%, 16rem)" />
+        <Placeholder height={2} radius="rounded" />
+      </VStack>
+      <Divider />
+      <VStack gap={2}>
+        <Placeholder width="min(75%, 14rem)" height={6} />
+        <Placeholder width="min(92%, 20rem)" />
+        <PendingRows count={3} />
+      </VStack>
+    </VStack>
+  );
+}
+
+function ConnectionPending() {
+  return (
+    <VStack className="workspace-feedback-connection" gap={6}>
+      <VStack gap={1}>
+        <Placeholder width="var(--spacing-12)" height={3} />
+        <Placeholder width="min(75%, 12rem)" />
+      </VStack>
+      <VStack gap={4}>
+        <Placeholder width="min(80%, 12rem)" height={6} />
+        <Placeholder height={11} radius={2} />
+        <Placeholder width="min(80%, 10rem)" height={11} radius={2} />
+      </VStack>
+      <Divider />
+      <VStack gap={4}>
+        <Placeholder width="min(80%, 12rem)" height={6} />
+        <div className="workspace-feedback-metadata">
+          <Placeholder height={11} radius={2} />
+          <Placeholder height={11} radius={2} />
+        </div>
+      </VStack>
+    </VStack>
+  );
+}
+
+const layout = {
+  overview: OverviewPending,
+  evidence: EvidencePending,
+  roadmap: RoadmapPending,
+  github: ConnectionPending,
+};
+
+export function WorkspacePending({ view }: { view: WorkspaceView }) {
+  const Layout = layout[view];
+  return (
+    <PendingContent label={labels[view]}>
+      <Layout />
+    </PendingContent>
+  );
+}
+
+export function WorkspaceEntryPending({ appearanceMenu }: { appearanceMenu: ReactNode }) {
+  return (
+    <div className="workspace-sign-in">
+      <header className="workspace-sign-in-header">
+        <Text as="span" weight="semibold">Open Compliance</Text>
+        {appearanceMenu}
+      </header>
+      <main className="workspace-sign-in-main workspace-entry-pending-main">
+        <PendingContent label="Loading workspace">
+          <Placeholder width="var(--spacing-12)" height={3} radius="rounded" />
+        </PendingContent>
+      </main>
+    </div>
+  );
+}

@@ -1,4 +1,21 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function expectWorkspaceScope(page: Page, workspaceId: string, role: "Operator" | "Reviewer") {
+  const compact = (page.viewportSize()?.width ?? 1440) < 1024;
+  if (compact) {
+    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByText(workspaceId, { exact: true })).toBeVisible();
+    await expect(drawer.getByText(role, { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+  } else {
+    const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+    await expect(nav.getByText(workspaceId, { exact: true })).toBeVisible();
+    await expect(nav.getByText(role, { exact: true })).toBeVisible();
+  }
+}
 
 const path = "**/api/connectors/github/schedule*";
 const scope = { workspaceId: "example", memberId: "operator" };
@@ -109,13 +126,13 @@ test("keeps the schedule unavailable to reviewers and discards results from a sw
   });
 
   await page.goto("/");
-  await expect(page.getByText("Workspace example · Reviewer")).toBeVisible();
+  await expectWorkspaceScope(page, "example", "Reviewer");
   await expect(page.getByRole("region", { name: "GitHub schedule" })).toHaveCount(0);
   expect(scheduleRequests).toBe(0);
 
   role = "operator";
   await page.reload();
-  await expect(page.getByText("Workspace replacement · Operator")).toBeVisible();
+  await expectWorkspaceScope(page, "replacement", "Operator");
   await expect(page.getByRole("region", { name: "GitHub schedule" })
     .getByText("Scheduled runs will appear here.")).toBeVisible();
   await expect(page.getByText(/uncommitted-workspace-fixture/)).toHaveCount(0);
@@ -316,7 +333,7 @@ test("revalidates the session after stale operator 401 and 403 schedule or backf
   // Schedule POST 403 from stale operator A -> replacement operator B recovers Overview.
   active = { workspaceId: "example", memberId: "operator-b", role: "operator" };
   await panel.getByRole("button", { name: "Enable schedule" }).click();
-  await expect(page.getByText("Workspace example · Operator")).toBeVisible();
+  await expectWorkspaceScope(page, "example", "Operator");
   await expect(page.getByText("Evidence access unavailable")).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Backfill a shorter window" })).toBeVisible();
 
@@ -327,8 +344,8 @@ test("revalidates the session after stale operator 401 and 403 schedule or backf
   active = { workspaceId: "replacement", memberId: "operator-c", role: "operator" };
   nextBackfillStatus = 401;
   await form.getByRole("button", { name: "Collect backfill window" }).click();
-  await expect(page.getByText("Workspace replacement · Operator")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toHaveCount(0);
+  await expectWorkspaceScope(page, "replacement", "Operator");
+  await expect(page.getByRole("heading", { name: "Sign in to Open Compliance" })).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Backfill a shorter window" })).toBeVisible();
 
   // Backfill POST 403 from stale operator C -> replacement operator D recovers Overview.
@@ -338,7 +355,7 @@ test("revalidates the session after stale operator 401 and 403 schedule or backf
   active = { workspaceId: "final-workspace", memberId: "operator-d", role: "operator" };
   nextBackfillStatus = 403;
   await form.getByRole("button", { name: "Collect backfill window" }).click();
-  await expect(page.getByText("Workspace final-workspace · Operator")).toBeVisible();
+  await expectWorkspaceScope(page, "final-workspace", "Operator");
   await expect(page.getByText("Evidence access unavailable")).toHaveCount(0);
   await expect(panel.getByText("Scheduled runs will appear here.")).toBeVisible();
   expect(sessionChecks).toBeGreaterThanOrEqual(3);
@@ -381,7 +398,7 @@ test("shows sign-in or denied without looping when session revalidation confirms
   sessionStatus = 401;
   schedulePostStatus = 401;
   await panel.getByRole("button", { name: "Enable schedule" }).click();
-  await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to Open Compliance" })).toBeVisible();
 
   sessionStatus = 200;
   scheduleGetStatus = 403;
@@ -432,7 +449,7 @@ test("keeps overview mounted and shows panel alerts when schedule or backfill PO
 
   await panel.getByRole("button", { name: "Enable schedule" }).click();
   await expect(panel.getByRole("alert").filter({ hasText: "Could not update the schedule. Try again." })).toBeVisible();
-  await expect(page.getByText("Workspace example · Operator")).toBeVisible();
+  await expectWorkspaceScope(page, "example", "Operator");
   await expect(page.getByRole("heading", { name: "Evidence access unavailable" })).toHaveCount(0);
   expect(checksGets).toBe(initialChecks);
   expect(sessionGets).toBeGreaterThanOrEqual(1);
@@ -447,7 +464,7 @@ test("keeps overview mounted and shows panel alerts when schedule or backfill PO
 
   await expect(form.getByRole("alert")).toHaveText("Could not collect this window. Try again.");
   await expect(field).toBeFocused();
-  await expect(page.getByText("Workspace example · Operator")).toBeVisible();
+  await expectWorkspaceScope(page, "example", "Operator");
   await expect(page.getByRole("heading", { name: "Evidence access unavailable" })).toHaveCount(0);
   expect(checksGets).toBe(initialChecks);
   expect(sessionGets).toBeGreaterThan(sessionBeforeBackfill);

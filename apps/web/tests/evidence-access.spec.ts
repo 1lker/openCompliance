@@ -1,7 +1,7 @@
 import { execFile, execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 const project = process.env.OPEN_COMPLIANCE_ACCESS_TEST_PROJECT;
@@ -34,6 +34,23 @@ function codeFor(member: string, role: "operator" | "reviewer", workspace = "alp
   return issued;
 }
 
+async function expectWorkspaceIdentity(page: Page, workspace: string, role: "Operator" | "Reviewer") {
+  const compact = (page.viewportSize()?.width ?? 1440) < 1024;
+  if (compact) {
+    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByText(workspace, { exact: true })).toBeVisible();
+    await expect(drawer.getByText(role, { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    return;
+  }
+  const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  await expect(nav.getByText(workspace, { exact: true })).toBeVisible();
+  await expect(nav.getByText(role, { exact: true })).toBeVisible();
+}
+
 test("operators and reviewers see their scope in the browser", async ({ page, browser, baseURL }, info) => {
   const operator = `operator-${info.project.name}`;
   const reviewer = `reviewer-${info.project.name}`;
@@ -45,7 +62,7 @@ test("operators and reviewers see their scope in the browser", async ({ page, br
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
   await page.getByLabel("Access code").fill(operatorCode);
   await page.getByLabel("Access code").press("Enter");
-  await expect(page.getByText("Workspace alpha · Operator")).toBeVisible();
+  await expectWorkspaceIdentity(page, "alpha", "Operator");
   await expect(page.getByRole("button", { name: /Alpha internal check/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Beta/ })).toHaveCount(0);
   const [cookie] = await page.context().cookies();
@@ -61,7 +78,7 @@ test("operators and reviewers see their scope in the browser", async ({ page, br
     await reviewPage.goto("/?view=evidence");
     await reviewPage.getByLabel("Access code").fill(reviewerCode);
     await reviewPage.getByRole("button", { name: "Sign in", exact: true }).click();
-    await expect(reviewPage.getByText("Workspace alpha · Reviewer")).toBeVisible();
+    await expectWorkspaceIdentity(reviewPage, "alpha", "Reviewer");
     await expect(reviewPage.getByRole("button", { name: /Alpha shared check/ })).toBeVisible();
     await expect(reviewPage.getByRole("button", { name: /Alpha internal check|Beta/ })).toHaveCount(0);
     await expect(reviewPage.getByText("Alpha observation detail")).toBeVisible();
@@ -77,16 +94,20 @@ test("operators and reviewers see their scope in the browser", async ({ page, br
     expect(privateCheck.status()).toBe(404);
     expect(await privateCheck.json()).toEqual(await foreignCheck.json());
     expect(foreignCheck.status()).toBe(404);
+    const navigation = reviewPage.getByRole("button", { name: "Open navigation", exact: true });
+    if (await navigation.isVisible()) await navigation.click();
     await reviewPage.getByRole("link", { name: "Overview", exact: true }).click();
     await expect(reviewPage.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
     await expect(reviewPage.getByRole("link", { name: /Alpha shared check/ })).toBeVisible();
     compose("app", ["open-compliance-api", "revoke-access", "alpha", reviewer]);
     await reviewPage.clock.fastForward(15_000);
-    await expect(reviewPage.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
+    await expect(reviewPage.getByRole("heading", { name: "Sign in to Open Compliance" })).toBeVisible();
     await expect(reviewPage.getByRole("link", { name: /Alpha shared check/ })).toHaveCount(0);
   } finally {
     await context.close();
   }
+  const operatorNavigation = page.getByRole("button", { name: "Open navigation", exact: true });
+  if (await operatorNavigation.isVisible()) await operatorNavigation.click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
 });
@@ -103,12 +124,12 @@ test("export stays bound to the workspace shown after the shared cookie changes"
 
   expect((await signIn(alphaCode)).status()).toBe(204);
   await page.goto("/?view=evidence");
-  await expect(page.getByText("Workspace alpha · Operator")).toBeVisible();
+  await expectWorkspaceIdentity(page, "alpha", "Operator");
   await page.getByRole("button", { name: /Alpha shared check/ }).click();
   await expect(page.getByText("Alpha observation detail")).toBeVisible();
 
   expect((await signIn(betaCode)).status()).toBe(204);
-  await expect(page.getByText("Workspace alpha · Operator")).toBeVisible();
+  await expectWorkspaceIdentity(page, "alpha", "Operator");
   const [staleExport] = await Promise.all([
     waitForExport(),
     page.getByRole("button", { name: "Download evidence" }).click(),
@@ -124,7 +145,7 @@ test("export stays bound to the workspace shown after the shared cookie changes"
   expect(await mismatch.json()).toEqual({ error: "not_found" });
 
   await page.reload();
-  await expect(page.getByText("Workspace beta · Operator")).toBeVisible();
+  await expectWorkspaceIdentity(page, "beta", "Operator");
   await page.getByRole("button", { name: /Beta shared check/ }).click();
   const [currentExport, download] = await Promise.all([
     waitForExport(),
@@ -192,4 +213,191 @@ test("codes are single-use and revoke or expiry invalidates reads and exports", 
   expect([204, 401]).toContain(raced.status());
   expect((await request.get("/api/session")).status()).toBe(401);
   expect((await request.post("/api/session", { headers, data: { code: contender } })).status()).toBe(401);
+});
+
+test("re-verifies session scope on Overview to Evidence and history navigation after cookie replacement", async ({ page, baseURL }, info) => {
+  const suffix = info.project.name;
+  const alphaOperator = `nav-op-${suffix}`;
+  const alphaReviewer = `nav-rev-${suffix}`;
+  const betaOperator = `nav-beta-${suffix}`;
+  const headers = { Origin: new URL(baseURL!).origin };
+  const signIn = (code: string) => page.request.post("/api/session", { headers, data: { code } });
+
+  const compact = (page.viewportSize()?.width ?? 1440) < 1024;
+  const openNavLink = async (name: string) => {
+    if (compact) {
+      await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+      const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
+      await expect(drawer).toBeVisible();
+      await drawer.getByRole("link", { name, exact: true }).click();
+    } else {
+      await page.getByRole("navigation", { name: "Workspace navigation", exact: true })
+        .getByRole("link", { name, exact: true }).click();
+    }
+  };
+  const startLeakWatch = (targetSearch: string, forbidden: string[]) => page.evaluate(({ expectedSearch, terms }) => {
+    const leaks: string[] = [];
+    const globalState = window as unknown as { __leaks: string[]; __stopLeakWatch?: () => void };
+    globalState.__stopLeakWatch?.();
+    globalState.__leaks = leaks;
+    const observer = new MutationObserver(() => {
+      if (window.location.search !== expectedSearch) return;
+      const text = document.body.textContent ?? "";
+      for (const term of terms) {
+        if (text.includes(term)) leaks.push(term);
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    globalState.__stopLeakWatch = () => observer.disconnect();
+  }, { expectedSearch: targetSearch, terms: forbidden });
+  const readLeaks = () => page.evaluate(() => {
+    const globalState = window as unknown as { __leaks: string[]; __stopLeakWatch?: () => void };
+    globalState.__stopLeakWatch?.();
+    return globalState.__leaks;
+  });
+
+  // 1. Operator A (alpha) loads Overview with both private and shared checks.
+  expect((await signIn(codeFor(alphaOperator, "operator", "alpha"))).status()).toBe(204);
+  await page.goto("/");
+  await expectWorkspaceIdentity(page, "alpha", "Operator");
+  await expect(page.getByRole("link", { name: /Alpha internal check/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Alpha shared check/ })).toBeVisible();
+
+  // 2. Replace the browser cookie with Reviewer B (alpha, shared-only) and navigate Overview -> Evidence.
+  expect((await signIn(codeFor(alphaReviewer, "reviewer", "alpha"))).status()).toBe(204);
+  await startLeakWatch("?view=evidence", ["Alpha internal check"]);
+  await openNavLink("Evidence");
+  await expect(page).toHaveURL("/?view=evidence");
+  await expect(page.getByRole("button", { name: /Alpha shared check/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Alpha internal check/ })).toHaveCount(0);
+  expect(await readLeaks()).toEqual([]);
+  await expectWorkspaceIdentity(page, "alpha", "Reviewer");
+
+  // 3. Replace the browser cookie with Beta Operator and navigate Back (Evidence -> Overview) and Forward.
+  expect((await signIn(codeFor(betaOperator, "operator", "beta"))).status()).toBe(204);
+  await startLeakWatch("", ["Alpha shared check", "Alpha internal check", "Alpha observation detail"]);
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("link", { name: /Beta shared check/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Alpha/ })).toHaveCount(0);
+  expect(await readLeaks()).toEqual([]);
+  await expectWorkspaceIdentity(page, "beta", "Operator");
+
+  await page.goForward();
+  await expect(page).toHaveURL("/?view=evidence");
+  await expect(page.getByRole("button", { name: /Beta shared check/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Alpha/ })).toHaveCount(0);
+
+  // 4. Navigate to Roadmap, revoke Beta Operator, and press Back -> Sign in without flashing Beta evidence.
+  await openNavLink("Roadmap");
+  await expect(page).toHaveURL("/?view=roadmap");
+  await expect(page.getByRole("heading", { name: "Roadmap", exact: true, level: 1 })).toBeVisible();
+  compose("app", ["open-compliance-api", "revoke-access", "beta", betaOperator]);
+  await startLeakWatch("?view=evidence", ["Beta shared check", "Beta observation detail"]);
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Sign in to view evidence", exact: true })).toBeVisible();
+  expect(await readLeaks()).toEqual([]);
+});
+
+test("refreshes authorized checks when re-issued access for the same reviewer narrows review_grants", async ({ page, baseURL }, info) => {
+  const reviewer = `external-reviewer-${info.project.name}`;
+  const headers = { Origin: new URL(baseURL!).origin };
+  const signIn = (code: string) => page.request.post("/api/session", { headers, data: { code } });
+  const compact = (page.viewportSize()?.width ?? 1440) < 1024;
+  const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+
+  const startLeakWatch = (targetSearch: string, forbidden: string[]) => page.evaluate(({ expectedSearch, terms }) => {
+    const leaks: string[] = [];
+    const globalState = window as unknown as { __leaks: string[]; __stopLeakWatch?: () => void };
+    globalState.__stopLeakWatch?.();
+    globalState.__leaks = leaks;
+    const observer = new MutationObserver(() => {
+      if (window.location.search !== expectedSearch) return;
+      const text = document.body.textContent ?? "";
+      for (const term of terms) {
+        if (text.includes(term)) leaks.push(term);
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    globalState.__stopLeakWatch = () => observer.disconnect();
+  }, { expectedSearch: targetSearch, terms: forbidden });
+  const readLeaks = () => page.evaluate(() => {
+    const globalState = window as unknown as { __leaks: string[]; __stopLeakWatch?: () => void };
+    globalState.__stopLeakWatch?.();
+    return globalState.__leaks;
+  });
+
+  // Grant alpha / external-reviewer-<project> both "shared" and "private".
+  const firstGrantCode = compose("app", ["open-compliance-api", "issue-access", "alpha", reviewer, "reviewer", "shared"]);
+  const broadCode = compose("app", ["open-compliance-api", "issue-access", "alpha", reviewer, "reviewer", "private"]);
+  expect(firstGrantCode).toMatch(/^[0-9a-f]{64}$/);
+  expect(broadCode).toMatch(/^[0-9a-f]{64}$/);
+  expect((await signIn(broadCode)).status()).toBe(204);
+
+  await page.goto("/");
+  await expectWorkspaceIdentity(page, "alpha", "Reviewer");
+  const revokedLink = page.getByRole("link", { name: /Alpha internal check/ });
+  await expect(revokedLink).toBeVisible();
+  await expect(page.getByRole("link", { name: /Alpha shared check/ })).toBeVisible();
+  const timeOrigin = await page.evaluate(() => performance.timeOrigin);
+  const originalSidebar = compact ? undefined : await sidebar.elementHandle();
+
+  // Revoke and re-issue access for the EXACT SAME { workspaceId, memberId, role } with only "shared".
+  compose("app", ["open-compliance-api", "revoke-access", "alpha", reviewer]);
+  const narrowCode = compose("app", ["open-compliance-api", "issue-access", "alpha", reviewer, "reviewer", "shared"]);
+  expect((await signIn(narrowCode)).status()).toBe(204);
+  expect(await (await page.request.get("/api/session")).json()).toEqual({
+    workspaceId: "alpha",
+    memberId: reviewer,
+    role: "reviewer",
+  });
+
+  // Navigate directly to the now-revoked check (/?view=evidence&check=private).
+  await startLeakWatch("?view=evidence&check=private", [
+    "Alpha internal check",
+    "Download evidence",
+    "Download verification bundle",
+  ]);
+  await revokedLink.click();
+  await expect(page).toHaveURL("/?view=evidence&check=private");
+  await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
+  await expect(page.getByText("Alpha internal check")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toHaveCount(0);
+  expect(await readLeaks()).toEqual([]);
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);
+  if (originalSidebar) {
+    expect(await sidebar.evaluate((element, original) => element === original, originalSidebar)).toBe(true);
+  }
+
+  // Navigate to /?view=evidence and verify only "shared" is exposed.
+  await startLeakWatch("?view=evidence", ["Alpha internal check"]);
+  await page.getByRole("link", { name: "Back to checks", exact: true }).click();
+  await expect(page).toHaveURL("/?view=evidence");
+  await expect(page.getByRole("button", { name: /Alpha shared check/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Alpha internal check/ })).toHaveCount(0);
+  expect(await readLeaks()).toEqual([]);
+
+  // Navigate Back to /?view=evidence&check=private and Back to / (Overview), then Forward.
+  await startLeakWatch("?view=evidence&check=private", ["Alpha internal check", "Download evidence"]);
+  await page.goBack();
+  await expect(page).toHaveURL("/?view=evidence&check=private");
+  await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
+  expect(await readLeaks()).toEqual([]);
+
+  await startLeakWatch("", ["Alpha internal check"]);
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("link", { name: /Alpha shared check/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Alpha internal check/ })).toHaveCount(0);
+  expect(await readLeaks()).toEqual([]);
+
+  await startLeakWatch("?view=evidence&check=private", ["Alpha internal check", "Download evidence"]);
+  await page.goForward();
+  await expect(page).toHaveURL("/?view=evidence&check=private");
+  await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
+  expect(await readLeaks()).toEqual([]);
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);
+  if (originalSidebar) {
+    expect(await sidebar.evaluate((element, original) => element === original, originalSidebar)).toBe(true);
+  }
 });
