@@ -1,3 +1,7 @@
+.workspace-app {
+  display: contents;
+}
+
 .evidence-page, .evidence-topbar {
   width: min(100%, 80rem);
   margin-inline: auto;
@@ -9,11 +13,6 @@
 
 .workspace-sidebar {
   inline-size: min(15rem, 260px);
-}
-
-.workspace-sidebar-identity {
-  padding: var(--spacing-4) var(--spacing-3);
-  overflow-wrap: anywhere;
 }
 
 .evidence-sign-in {

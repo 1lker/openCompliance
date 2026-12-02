@@ -4,6 +4,19 @@ Open Compliance uses [Astryx](https://astryx.atmeta.com/) with the Neutral theme
 
 Use neutral surfaces, text, lines and badges for the base interface. Keep semantic outcomes independent of the selected accent. Use Astryx error red for failed checks and destructive actions, warning amber for insufficient evidence, and neutral for passed checks. Pair each check outcome with its text label and icon.
 
+## Shared components
+
+- Start with the Astryx component for each control. Keep spacing and geometry on the theme scale, and use the component's role-based radius for controls, menus and dialogs. Add local CSS for layout, wrapping and scoped adjustments to existing tokens.
+- Use Figtree for interface text, a monospace face for identifiers, and tabular figures for comparable counts. Use one icon family, keep active navigation and hover neutral in both modes, and reserve semantic colors for results and actions. Pair icon-only controls with an accessible name and tooltip.
+- Use the same page heading and action alignment across views. Show workspace identity once in the authenticated header. Keep the sidebar mounted across ordinary navigation, and use the Astryx drawer and its keyboard focus handling on compact screens. Touch controls have at least 44 CSS px hit targets.
+- Measure foreground and background contrast in the rendered app. Check room for focus, visible controls and long workspace names at 320 px with 200% text, in addition to the browser and viewport matrix. Wide tables own their horizontal overflow.
+
+## Loading and refresh
+
+- Use the companion layout when loading each page. Overview reserves its summary and recent rows. Evidence reserves its list and detail. Roadmap and GitHub preserve their own reading structure. Use Astryx Skeleton, a single accessible status and a busy region with static placeholders.
+- Show a minimal loading header while the initial session is being checked. Ordinary navigation retains the confirmed workspace shell, including Back and Forward behavior. Scope or permission changes clear previously loaded evidence.
+- Keep the last authorized results and their load time visible during a temporary refresh failure. Use the same banner and retry action across views, and show the loading, empty and denied states at their respective points in the request lifecycle.
+
 ## Workspace overview
 
 - Use a standalone sign-in screen for protected workspace entry. Show the active workspace and real navigation in the signed-in shell. Keep the navigation reachable from the mobile layout and preserve visible focus when it opens or closes.

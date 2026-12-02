@@ -1,0 +1,44 @@
+.signed-workspace .evidence-topbar {
+  inline-size: 100%;
+  margin-inline: 0;
+  flex-wrap: wrap;
+  row-gap: var(--spacing-2);
+}
+
+.signed-workspace .evidence-topbar > *,
+.workspace-top-actions {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.signed-workspace .workspace-sidebar {
+  background-color: var(--color-background-body);
+}
+
+.workspace-sidebar-links {
+  padding-block-start: var(--spacing-3);
+}
+
+.workspace-sidebar-link[aria-current="page"] {
+  background-color: var(--color-background-surface);
+  color: var(--color-text-primary);
+}
+
+.workspace-page-header > *,
+.workspace-page-actions {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse) {
+  .workspace-sidebar-link,
+  .workspace-top-actions button,
+  .workspace-page-actions :is(button, a) {
+    min-block-size: 44px;
+  }
+
+  .workspace-top-actions [data-testid="mobile-nav-toggle"] {
+    min-inline-size: 44px;
+  }
+}

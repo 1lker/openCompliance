@@ -9,12 +9,11 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Spinner } from "@astryxdesign/core/Spinner";
 import { pixel, proportional, Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { Theme } from "@astryxdesign/core/theme";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode, type Ref } from "react";
 import { ApiError, loadChecks, loadSession, type Check, type Evidence, type WorkspaceAccess } from "./api";
 import { AppearanceMenu, useAppearance } from "./appearance";
 import { EvidenceSession } from "./EvidenceAccess";
@@ -23,10 +22,11 @@ import Roadmap from "./Roadmap";
 import WorkspaceOverview, { CheckResult, CheckTimestamp, evidenceHref } from "./WorkspaceOverview";
 import WorkspaceShell, { views } from "./WorkspaceShell";
 import WorkspaceSignIn from "./WorkspaceSignIn";
+import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
 
 type WorkspaceState =
   | { kind: "loading" }
-  | { kind: "ready"; evidence: Evidence }
+  | { kind: "ready"; evidence: Evidence; loadedAt: string; stale?: boolean }
   | { kind: "sign_in" }
   | { kind: "denied" }
   | { kind: "error" };
@@ -176,18 +176,15 @@ function CheckDetail({
 
 function EvidenceWorkspace({
   checks,
-  initialCheck,
+  check,
   openDetail,
-  access,
-  refresh,
+  onSelect,
 }: {
   checks: Check[];
-  initialCheck: Check;
+  check: Check;
   openDetail: boolean;
-  access?: WorkspaceAccess;
-  refresh: () => void;
+  onSelect: (check: Check) => void;
 }) {
-  const [check, setCheck] = useState(initialCheck);
   const focusOnMount = useRef(openDetail);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const selectedButtonRef = useRef<HTMLButtonElement>(null);
@@ -198,15 +195,13 @@ function EvidenceWorkspace({
 
   return (
     <>
-      {access && <EvidenceSession access={access} checkId={check.id} onEnd={refresh} />}
       <div className="evidence-layout">
         <CheckTable
           checks={checks}
           selectedId={check.id}
           selectedButtonRef={selectedButtonRef}
           onSelect={(selected) => {
-            setCheck(selected);
-            window.history.replaceState(null, "", evidenceHref(selected.id));
+            onSelect(selected);
             window.requestAnimationFrame(() => focusNarrowDetail(headingRef.current));
           }}
         />
@@ -268,170 +263,180 @@ function monitorSession(
   };
 }
 
-function CheckWorkspace({
-  view,
-  appearanceMenu,
-}: {
-  view: "overview" | "evidence";
-  appearanceMenu: ReactNode;
-}) {
+function WorkspaceApp({ appearanceMenu }: { appearanceMenu: ReactNode }) {
+  const [search, setSearch] = useState(() => window.location.search);
   const [state, setState] = useState<WorkspaceState>({ kind: "loading" });
+  const [access, setAccess] = useState<WorkspaceAccess>();
+  const [sessionResolved, setSessionResolved] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const scopeRevision = useRef(0);
+  const params = new URLSearchParams(search);
+  const requestedView = params.get("view");
+  const view = requestedView === "evidence" || requestedView === "roadmap" || requestedView === "github"
+    ? requestedView
+    : "overview";
+  const checkView = view === "overview" || view === "evidence";
+
+  const discardScope = useCallback((state: WorkspaceState) => {
+    scopeRevision.current += 1;
+    setAccess(undefined);
+    setSessionResolved(true);
+    setState(state);
+  }, []);
   const refresh = useCallback(() => {
-    setState({ kind: "loading" });
+    setState((current) => current.kind === "ready" ? current : { kind: "loading" });
     setAttempt((value) => value + 1);
   }, []);
+  const endSession = useCallback(() => discardScope({ kind: "sign_in" }), [discardScope]);
 
   useEffect(() => {
+    const onHistory = () => setSearch(window.location.search);
+    window.addEventListener("popstate", onHistory);
+    return () => window.removeEventListener("popstate", onHistory);
+  }, []);
+
+  function navigate(event: MouseEvent) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.currentTarget instanceof HTMLAnchorElement ? event.currentTarget
+      : event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+    if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
+    const destination = new URL(link.href);
+    if (destination.origin !== window.location.origin || destination.pathname !== "/" || destination.hash) return;
+    const requested = destination.searchParams.get("view");
+    if (requested !== null && requested !== "evidence" && requested !== "roadmap" && requested !== "github") return;
+    event.preventDefault();
+    if (destination.search === window.location.search) return;
+    window.history.pushState(null, "", destination.pathname + destination.search);
+    setSearch(destination.search);
+  }
+
+  const onFailure = useCallback((error: unknown) => {
+    const failure = accessFailure(error);
+    if (failure.kind === "sign_in" || failure.kind === "denied") {
+      discardScope(failure);
+    } else {
+      setSessionResolved(true);
+      setState((current) => current.kind === "ready" ? { ...current, stale: true } : failure);
+    }
+  }, [discardScope]);
+
+  useEffect(() => {
+    if (!checkView) return;
     const controller = new AbortController();
-
-    void loadChecks(controller.signal).then(
+    const revision = scopeRevision.current;
+    const active = () => !controller.signal.aborted && revision === scopeRevision.current;
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
+    void loadChecks(signal).then(
       (evidence) => {
-        if (!controller.signal.aborted) setState({ kind: "ready", evidence });
+        if (!active()) return;
+        setAccess((current) => current && evidence.access && sameAccess(current, evidence.access) ? current : evidence.access ?? undefined);
+        setSessionResolved(true);
+        setState({ kind: "ready", evidence, loadedAt: new Date().toISOString() });
       },
-      (error: unknown) => {
-        if (!controller.signal.aborted) setState(accessFailure(error));
-      },
+      (error: unknown) => { if (active()) onFailure(error); },
     );
-
     return () => controller.abort();
-  }, [attempt]);
+  }, [checkView, attempt, onFailure]);
 
-  const activeAccess = state.kind === "ready" ? state.evidence.access : undefined;
   useEffect(() => {
-    if (!activeAccess) return;
+    if (checkView && !access) return;
+    const revision = scopeRevision.current;
     return monitorSession(
-      (next) => { if (!sameAccess(activeAccess, next)) refresh(); },
-      (error) => setState(accessFailure(error)),
+      (next) => {
+        if (revision !== scopeRevision.current) return;
+        setSessionResolved(true);
+        if (access && sameAccess(access, next)) return;
+        scopeRevision.current += 1;
+        setAccess(next);
+        setState({ kind: "loading" });
+        setAttempt((value) => value + 1);
+      },
+      (error) => {
+        if (revision !== scopeRevision.current) return;
+        if (!checkView && !access) {
+          setSessionResolved(true);
+        } else if (error instanceof ApiError && error.status === 404) {
+          discardScope({ kind: "loading" });
+          setAttempt((value) => value + 1);
+        } else {
+          onFailure(error);
+        }
+      },
+      !checkView,
     );
-  }, [activeAccess, refresh]);
+  }, [checkView, access, discardScope, onFailure]);
 
-  if (state.kind === "sign_in") return <WorkspaceSignIn view={view} onSuccess={refresh} appearanceMenu={appearanceMenu} />;
-
-  const frame = (children: ReactNode) => (
-    <WorkspaceShell view={view} access={activeAccess ?? undefined} appearanceMenu={appearanceMenu}>
-      {children}
-    </WorkspaceShell>
-  );
-
-  if (state.kind === "loading") {
-    return frame(
-      <HStack justify="center" paddingBlock={8}>
-        <Spinner label={view === "evidence" ? "Loading evidence" : "Loading workspace overview"} />
-      </HStack>
-    );
+  if ((!sessionResolved || (checkView && state.kind === "loading")) && !access) {
+    return <WorkspaceEntryPending appearanceMenu={appearanceMenu} />;
+  }
+  if (checkView && state.kind === "sign_in") {
+    return <WorkspaceSignIn view={view} onSuccess={refresh} appearanceMenu={appearanceMenu} />;
   }
 
-  if (state.kind === "denied") {
-    return frame(
-      <Banner
-        status="warning"
-        role="alert"
-        title={<Heading level={2}>Evidence access unavailable</Heading>}
-        description="You do not have permission to view these checks."
-      />
-    );
-  }
-
-  if (state.kind === "error") {
-    return frame(
-      <Banner
-        status="error"
-        role="alert"
-        title={<Heading level={2}>Could not load evidence</Heading>}
-        description="The checks could not be retrieved. Try again."
-        endContent={<Button label="Retry" onClick={refresh} />}
-      />
-    );
-  }
-
-  const { checks, access } = state.evidence;
-  const first = checks[0];
-  const session = access && <EvidenceSession access={access} onEnd={refresh} />;
-  const requestedCheckId = new URLSearchParams(window.location.search).get("check");
-  const requested = checks.find((entry) => entry.id === requestedCheckId);
-
-  if (view === "evidence" && requestedCheckId !== null && !requested) {
-    return frame(
+  const requestedId = view === "evidence" ? params.get("check") : null;
+  const checks = state.kind === "ready" ? state.evidence.checks : [];
+  const requested = checks.find((entry) => entry.id === requestedId);
+  const selected = requestedId === null ? checks[0] : requested;
+  let content: ReactNode;
+  if (view === "roadmap") {
+    content = <Roadmap />;
+  } else if (view === "github") {
+    content = (
       <>
-        {session}
-        <EmptyState
-          title="Check unavailable"
-          description="This check could not be found in the current workspace."
-          headingLevel={2}
-          actions={<Link href={views.evidence.href} hasUnderline>Back to checks</Link>}
-        />
+        <Link href={views.evidence.href} hasUnderline>Back to evidence</Link>
+        <GitHubConnection />
       </>
     );
+  } else if (state.kind === "loading") {
+    content = <WorkspacePending view={view} />;
+  } else if (state.kind === "denied") {
+    content = <Banner status="warning" role="alert"
+      title={<Heading level={2}>Evidence access unavailable</Heading>}
+      description="You do not have permission to view these checks." />;
+  } else if (state.kind === "error") {
+    content = <Banner status="error" role="alert"
+      title={<Heading level={2}>Could not load evidence</Heading>}
+      description="The checks could not be retrieved. Try again."
+      endContent={<Button label="Retry" onClick={refresh} />} />;
+  } else if (view === "evidence" && requestedId !== null && !requested) {
+    content = <EmptyState title="Check unavailable" description="This check could not be found in the current workspace."
+      headingLevel={2} actions={<Link href={views.evidence.href} hasUnderline>Back to checks</Link>} />;
+  } else if (view === "evidence" && selected) {
+    content = <EvidenceWorkspace checks={checks} check={selected} openDetail={requested !== undefined}
+      onSelect={(check) => {
+        const href = evidenceHref(check.id);
+        window.history.replaceState(null, "", href);
+        setSearch(window.location.search);
+      }} />;
+  } else if (checks.length > 0) {
+    content = <WorkspaceOverview checks={checks} />;
+  } else {
+    content = <EmptyState title="No checks yet" description="Recorded check results will appear here." headingLevel={2} />;
   }
-
-  if (!first || view === "overview") {
-    return frame(
-      <>
-        {session}
-        {first ? <WorkspaceOverview checks={checks} /> : (
-          <EmptyState
-            title="No checks yet"
-            description="Recorded check results will appear here."
-            headingLevel={2}
-          />
-        )}
-      </>
-    );
-  }
-
-  return frame(
-    <EvidenceWorkspace
-      checks={checks}
-      initialCheck={requested ?? first}
-      openDetail={requested !== undefined}
-      access={access ?? undefined}
-      refresh={refresh}
-    />
-  );
-}
-
-function SupplementalWorkspace({
-  view,
-  appearanceMenu,
-}: {
-  view: "roadmap" | "github";
-  appearanceMenu: ReactNode;
-}) {
-  const [access, setAccess] = useState<WorkspaceAccess>();
-
-  useEffect(() => monitorSession(
-    (next) => setAccess((current) => current && sameAccess(current, next) ? current : next),
-    () => setAccess(undefined),
-    true,
-  ), []);
 
   return (
-    <WorkspaceShell view={view} access={access} appearanceMenu={appearanceMenu}>
-      {view === "roadmap" ? <Roadmap /> : (
-        <>
-          <Link href={views.evidence.href} hasUnderline>Back to evidence</Link>
-          <GitHubConnection />
-        </>
-      )}
-    </WorkspaceShell>
+    <div className="workspace-app" onClick={navigate}>
+      <WorkspaceShell view={view} access={access} appearanceMenu={appearanceMenu} onNavigate={navigate}
+        actions={access && <EvidenceSession
+          key={JSON.stringify([access.workspaceId, access.memberId, access.role])}
+          access={access} checkId={view === "evidence" ? selected?.id : undefined}
+          onEnd={endSession} showConnector={view !== "github"} />}>
+        {checkView && state.kind === "ready" && state.stale && (
+          <Banner status="warning" role="status" title="Workspace data could not be refreshed"
+            description={<>Showing results loaded at <CheckTimestamp value={state.loadedAt} />.</>}
+            endContent={<Button label="Retry" onClick={refresh} />} />
+        )}
+        {content}
+      </WorkspaceShell>
+    </div>
   );
 }
 
 export default function App() {
   const { appearance, setAppearance, theme } = useAppearance();
-  const [params] = useState(() => new URLSearchParams(window.location.search));
-  const requestedView = params.get("view");
-  const view = requestedView === "evidence" || requestedView === "roadmap" || requestedView === "github"
-    ? requestedView
-    : "overview";
-  const appearanceMenu = <AppearanceMenu appearance={appearance} onChange={setAppearance} />;
-
   return (
     <Theme theme={theme} mode={appearance.mode}>
-      {view === "overview" || view === "evidence"
-        ? <CheckWorkspace view={view} appearanceMenu={appearanceMenu} />
-        : <SupplementalWorkspace view={view} appearanceMenu={appearanceMenu} />}
+      <WorkspaceApp appearanceMenu={<AppearanceMenu appearance={appearance} onChange={setAppearance} />} />
     </Theme>
   );
 }

@@ -46,12 +46,13 @@ export async function changeSession(code?: string): Promise<void> {
   if (!response.ok) throw new ApiError(response.status);
 }
 
-export async function exportCheck(id: string, workspaceId: string): Promise<Blob> {
+export async function exportCheck(id: string, workspaceId: string, signal?: AbortSignal): Promise<Blob> {
   const request: ExportRequest = { workspaceId };
   const response = await fetch(`/api/checks/${encodeURIComponent(id)}/export`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
+    signal,
   });
   if (!response.ok) throw new ApiError(response.status);
   return response.blob();

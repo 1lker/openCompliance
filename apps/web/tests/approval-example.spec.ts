@@ -38,7 +38,8 @@ test("reads the bundled synthetic approval outcomes and exact evidence", async (
   const code = page.getByLabel("Access code");
   await code.fill(operatorCode(`browser-${info.project.name}-${info.repeatEachIndex}-${info.retry}`));
   await code.press("Enter");
-  await expect(page.getByText("Workspace approval-example · Operator", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Top navigation", { exact: true })
+    .getByText("Workspace approval-example · Operator", { exact: true })).toBeVisible();
 
   const table = page.getByRole("table", { name: "Checks", exact: true });
   const scenarios = [

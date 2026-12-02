@@ -1,0 +1,43 @@
+.workspace-feedback {
+  position: relative;
+  min-inline-size: 0;
+}
+
+.workspace-feedback-content,
+.workspace-feedback-row > * {
+  min-inline-size: 0;
+}
+
+.workspace-feedback-content .workspace-feedback-shape {
+  animation: none;
+  max-inline-size: 100%;
+}
+
+.workspace-feedback-row {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, min(28%, 6rem));
+  align-items: center;
+  gap: var(--spacing-3);
+  min-block-size: var(--spacing-11);
+  padding-block: var(--spacing-2);
+}
+
+.workspace-feedback-metadata {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-4);
+}
+
+.workspace-feedback-connection {
+  inline-size: min(100%, 26rem);
+}
+
+.workspace-sign-in-main.workspace-entry-pending-main {
+  align-content: center;
+}
+
+.workspace-sign-in-header button {
+  min-block-size: var(--spacing-11);
+  min-inline-size: var(--spacing-11);
+}

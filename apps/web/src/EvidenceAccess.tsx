@@ -126,26 +126,31 @@ export function EvidenceSession({
   access,
   checkId,
   onEnd,
+  showConnector = true,
 }: {
   access: WorkspaceAccess;
   checkId?: string;
   onEnd: () => void;
+  showConnector?: boolean;
 }) {
   const [busy, setBusy] = useState<"export" | "signout">();
   const [error, setError] = useState("");
-  const pending = useRef(false);
+  const pending = useRef<AbortController | undefined>(undefined);
+  useEffect(() => () => pending.current?.abort(), []);
 
   async function run(action: "export" | "signout") {
     if (pending.current) return;
-    pending.current = true;
+    const controller = new AbortController();
+    pending.current = controller;
     setBusy(action);
     setError("");
     try {
       if (action === "signout") {
         await changeSession();
-        onEnd();
+        if (!controller.signal.aborted) onEnd();
       } else if (checkId) {
-        const blob = await exportCheck(checkId, access.workspaceId);
+        const blob = await exportCheck(checkId, access.workspaceId, controller.signal);
+        if (controller.signal.aborted) return;
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = url;
@@ -154,34 +159,32 @@ export function EvidenceSession({
         window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
       }
     } catch (failure) {
+      if (controller.signal.aborted) return;
       if (failure instanceof ApiError && failure.status === 401) {
         onEnd();
       } else {
         setError(action === "signout" ? "Could not sign out. Try again." : "Could not download this evidence.");
       }
     } finally {
-      pending.current = false;
-      setBusy(undefined);
+      pending.current = undefined;
+      if (!controller.signal.aborted) setBusy(undefined);
     }
   }
 
   return (
     <VStack gap={2}>
-      <HStack gap={3} wrap="wrap" justify="between" vAlign="center">
-        <Text>Workspace <bdi>{access.workspaceId}</bdi> · {access.role === "operator" ? "Operator" : "Reviewer"}</Text>
-        <HStack gap={2} wrap="wrap">
-          {access.role === "operator" && (
-            <Button label="GitHub connection" href="/?view=github" variant="ghost" />
-          )}
-          {checkId && (
-            <Button label="Download evidence" variant="secondary"
-              isLoading={busy === "export"} isDisabled={busy !== undefined}
-              onClick={() => void run("export")} />
-          )}
-          <Button label="Sign out" variant="ghost"
-            isLoading={busy === "signout"} isDisabled={busy !== undefined}
-            onClick={() => void run("signout")} />
-        </HStack>
+      <HStack gap={2} wrap="wrap" vAlign="center">
+        {showConnector && access.role === "operator" && (
+          <Button label="GitHub connection" href="/?view=github" variant="ghost" />
+        )}
+        {checkId && (
+          <Button label="Download evidence" variant="secondary"
+            isLoading={busy === "export"} isDisabled={busy !== undefined}
+            onClick={() => void run("export")} />
+        )}
+        <Button label="Sign out" variant="ghost"
+          isLoading={busy === "signout"} isDisabled={busy !== undefined}
+          onClick={() => void run("signout")} />
       </HStack>
       {error && <Text as="p" role="alert">{error}</Text>}
     </VStack>
