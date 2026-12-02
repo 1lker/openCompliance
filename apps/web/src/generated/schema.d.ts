@@ -1256,7 +1256,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Complete handoff exceeds the export limit of 8 MiB or 1000 feedback events */
+            /** @description Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON, or 1,000 feedback events */
             422: {
                 headers: {
                     [name: string]: unknown;

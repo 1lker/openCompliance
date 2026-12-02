@@ -745,3 +745,107 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     .fetch_one(&pool).await.unwrap();
     assert_eq!(report_reads, 1);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn compact_handoff_can_fit_when_postgres_receipt_text_exceeds_the_download_limit() {
+    const DOWNLOAD_LIMIT: usize = 8 * 1024 * 1024;
+    const OBSERVATIONS: i64 = 46_000;
+
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    sign_in(&app, &pool, &workspace, "auditor", Role::Reviewer, None).await;
+    sqlx::query(
+        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, 'large', 'Large sample', 'Synthetic', 'fixture/audit', '2026-01-10', 'passed', 'Fixture')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO observations (workspace_id, id, check_id, label, detail, recorded_at, source)
+         SELECT $1, 'observation-' || lpad(n::text, 6, '0'), 'large', 'Approval',
+                repeat('x', 64), '2026-01-10', 'Synthetic'
+         FROM generate_series(1, $2::bigint) n",
+    )
+    .bind(&workspace)
+    .bind(OBSERVATIONS)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let review = send(&app, "/api/checks/large/review", Some(&operator), None).await;
+    assert_eq!(review.status(), StatusCode::OK);
+    let digest = {
+        let body = to_bytes(review.into_body(), 12 * 1024 * 1024)
+            .await
+            .unwrap();
+        let review: Value = serde_json::from_slice(&body).unwrap();
+        review["evidenceRevisionDigest"].clone()
+    };
+    let (status, engagement) = call(
+        &app,
+        ENGAGEMENTS,
+        &operator,
+        Some(json!({
+            "workspaceId":workspace, "memberId":"operator", "requestId":"large-handoff",
+            "title":"Large sample", "periodFrom":"2026-01-10", "periodUntil":"2026-01-20",
+            "reviewerMemberId":"auditor",
+            "selections":[{"kind":"check","checkId":"large","evidenceRevisionDigest":digest}]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    let receipt_text_bytes: i32 = sqlx::query_scalar(
+        "SELECT octet_length(evidence::text) FROM review_evidence_receipts
+         WHERE workspace_id = $1 AND check_id = 'large'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(receipt_text_bytes as usize > DOWNLOAD_LIMIT);
+
+    let path = format!(
+        "{ENGAGEMENTS}/{}/export",
+        engagement["id"].as_str().unwrap()
+    );
+    let exported = send(
+        &app,
+        &path,
+        Some(&operator),
+        Some(json!({"workspaceId":workspace,"memberId":"operator"})),
+    )
+    .await;
+    assert_eq!(exported.status(), StatusCode::OK);
+    let bytes = to_bytes(exported.into_body(), DOWNLOAD_LIMIT)
+        .await
+        .unwrap();
+    let handoff: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(
+        handoff["checks"][0]["evidence"]["observations"]
+            .as_array()
+            .unwrap()
+            .len(),
+        OBSERVATIONS as usize,
+        "receipt text {receipt_text_bytes} bytes, serialized handoff {} bytes",
+        bytes.len()
+    );
+}

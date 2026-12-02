@@ -18,7 +18,8 @@ use crate::{
     external_findings::Report,
 };
 
-const MAX_BYTES: usize = 8 * 1024 * 1024;
+const MAX_RECEIPT_TEXT_BYTES: i64 = 12 * 1024 * 1024;
+const MAX_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
 const MAX_FEEDBACK_EVENTS: i64 = 1_000;
 
 #[derive(Serialize, ToSchema)]
@@ -49,7 +50,7 @@ struct SelectedCheck {
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
         (status = 404, description = "Engagement unavailable in this scope", body = ApiError),
-        (status = 422, description = "Complete handoff exceeds the export limit of 8 MiB or 1000 feedback events", body = ApiError),
+        (status = 422, description = "Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON, or 1,000 feedback events", body = ApiError),
         (status = 500, description = "Handoff or selected evidence unavailable", body = ApiError)
     )
 )]
@@ -76,8 +77,9 @@ pub(crate) async fn export(
         return Err(too_large());
     }
     selected.sort_unstable();
-    // Reject oversized receipt data before loading any receipt into Rust.
-    let evidence_bytes = sqlx::query_scalar::<_, i64>(
+    // PostgreSQL adds whitespace to JSON text. Bound receipt loading here and
+    // measure the compact download separately during serialization.
+    let receipt_text_bytes = sqlx::query_scalar::<_, i64>(
         "SELECT COALESCE(sum(octet_length(receipt.evidence::text)), 0)
          FROM audit_engagement_checks selection
          JOIN review_evidence_receipts receipt
@@ -89,7 +91,7 @@ pub(crate) async fn export(
     .fetch_one(&mut *tx)
     .await
     .map_err(access::unavailable)?;
-    if evidence_bytes > MAX_BYTES as i64 {
+    if receipt_text_bytes > MAX_RECEIPT_TEXT_BYTES {
         return Err(too_large());
     }
     let feedback =
@@ -171,7 +173,7 @@ struct BoundedBytes(Vec<u8>);
 
 impl Write for BoundedBytes {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        if bytes.len() > MAX_BYTES - self.0.len() {
+        if bytes.len() > MAX_DOWNLOAD_BYTES - self.0.len() {
             return Err(io::ErrorKind::FileTooLarge.into());
         }
         self.0.extend_from_slice(bytes);
@@ -190,11 +192,11 @@ fn too_large() -> ApiFailure {
 #[cfg(test)]
 #[test]
 fn handoff_writer_refuses_bytes_over_the_combined_limit() {
-    let mut bytes = BoundedBytes(vec![0; MAX_BYTES - 1]);
+    let mut bytes = BoundedBytes(vec![0; MAX_DOWNLOAD_BYTES - 1]);
     bytes.write_all(b"a").unwrap();
     assert_eq!(
         bytes.write_all(b"b").unwrap_err().kind(),
         io::ErrorKind::FileTooLarge
     );
-    assert_eq!(bytes.0.len(), MAX_BYTES);
+    assert_eq!(bytes.0.len(), MAX_DOWNLOAD_BYTES);
 }
