@@ -627,7 +627,7 @@
             }
           },
           "404": {
-            "description": "No connection in the workspace",
+            "description": "No connection or matching backfill run in the workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -637,11 +637,11 @@
             }
           },
           "409": {
-            "description": "The next window must start at the returned checkpoint",
+            "description": "Checkpoint conflict or changed backfill scope",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WindowResult"
+                  "$ref": "#/components/schemas/WindowReplyBody"
                 }
               }
             }
@@ -1369,6 +1369,16 @@
           }
         }
       },
+      "WindowReplyBody": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/WindowResult"
+          },
+          {
+            "$ref": "#/components/schemas/ApiError"
+          }
+        ]
+      },
       "WindowRequest": {
         "type": "object",
         "required": [
@@ -1377,6 +1387,12 @@
           "until"
         ],
         "properties": {
+          "backfillRunId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "from": {
             "type": "string",
             "format": "date-time"

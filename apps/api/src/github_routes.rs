@@ -7,7 +7,7 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{Postgres, Transaction};
+use sqlx::{PgPool, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use crate::{
@@ -160,6 +160,7 @@ pub(crate) struct CaptureResult {
 pub(crate) struct WindowRequest {
     workspace_id: String,
     member_id: Option<String>,
+    backfill_run_id: Option<String>,
     from: DateTime<Utc>,
     until: DateTime<Utc>,
 }
@@ -180,7 +181,14 @@ pub(crate) struct WindowResult {
     reason: Option<&'static str>,
 }
 
-type WindowReply = (StatusCode, Json<WindowResult>);
+#[derive(Serialize, ToSchema)]
+#[serde(untagged)]
+pub(crate) enum WindowReplyBody {
+    Result(WindowResult),
+    Error(ApiError),
+}
+
+type WindowReply = (StatusCode, Json<WindowReplyBody>);
 
 pub(crate) fn denied() -> ApiFailure {
     api_error(StatusCode::FORBIDDEN, "permission_denied")
@@ -352,8 +360,8 @@ pub(crate) async fn capture(
         (status = 400, description = "Invalid or future collection window", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Scope, role, or request origin was refused", body = ApiError),
-        (status = 404, description = "No connection in the workspace", body = ApiError),
-        (status = 409, description = "The next window must start at the returned checkpoint", body = WindowResult),
+        (status = 404, description = "No connection or matching backfill run in the workspace", body = ApiError),
+        (status = 409, description = "Checkpoint conflict or changed backfill scope", body = WindowReplyBody),
         (status = 429, description = "GitHub rate limited the request", body = ApiError),
         (status = 502, description = "GitHub could not start collection", body = ApiError)
     )
@@ -367,6 +375,9 @@ pub(crate) async fn capture_window(
     state.access.require_origin(&headers)?;
     let Json(payload) =
         payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
+    if payload.backfill_run_id.is_some() && payload.member_id.is_none() {
+        return Err(api_error(StatusCode::BAD_REQUEST, "invalid_request"));
+    }
     if payload.from >= payload.until
         || payload.until > Utc::now()
         || !payload.from.timestamp_subsec_nanos().is_multiple_of(1_000)
@@ -388,6 +399,21 @@ pub(crate) async fn capture_window(
     let connection = connection_for(&state, &member, &payload.workspace_id)?;
     let repository = connection.repository();
     let installation_id = connection.installation_id();
+    let backfill = if let Some(run_id) = payload.backfill_run_id.as_deref() {
+        let run = backfill_scope(&state.pool, &member.workspace_id, run_id).await?;
+        if installation_id != run.installation_id {
+            return Ok(backfill_scope_changed());
+        }
+        if payload.from < run.window_from || payload.until >= run.due_at {
+            return Err(api_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_collection_window",
+            ));
+        }
+        Some(run)
+    } else {
+        None
+    };
     let prepared = tokio::time::timeout(Duration::from_secs(30), connection.prepare_window())
         .await
         .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
@@ -395,6 +421,9 @@ pub(crate) async fn capture_window(
 
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     require_same_operator(&mut tx, &state.access, &headers, &member).await?;
+    if backfill.is_some_and(|run| prepared.repository_id != run.repository_id) {
+        return Ok(backfill_scope_changed());
+    }
     match github_window_store::preflight(
         &mut tx,
         &member.workspace_id,
@@ -435,16 +464,62 @@ pub(crate) async fn capture_window(
     }
 }
 
+struct BackfillScope {
+    installation_id: NonZeroU64,
+    repository_id: NonZeroU64,
+    window_from: DateTime<Utc>,
+    due_at: DateTime<Utc>,
+}
+
+async fn backfill_scope(
+    pool: &PgPool,
+    workspace: &str,
+    run_id: &str,
+) -> Result<BackfillScope, ApiFailure> {
+    let run_id = run_id
+        .parse::<i64>()
+        .ok()
+        .filter(|id| *id > 0 && run_id.bytes().all(|byte| byte.is_ascii_digit()))
+        .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "invalid_backfill_run"))?;
+    let (installation, repository, window_from, due_at): (String, String, _, _) = sqlx::query_as(
+        "SELECT installation_id::text, repository_id::text, window_from, due_at
+         FROM github_scheduled_check_runs
+         WHERE workspace_id = $1 AND id = $2 AND reason = 'source_window_limit'",
+    )
+    .bind(workspace)
+    .bind(run_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(access::unavailable)?
+    .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
+    let invalid_scope = || api_error(StatusCode::INTERNAL_SERVER_ERROR, "collection_unavailable");
+    Ok(BackfillScope {
+        installation_id: installation.parse().map_err(|_| invalid_scope())?,
+        repository_id: repository.parse().map_err(|_| invalid_scope())?,
+        window_from,
+        due_at,
+    })
+}
+
+fn backfill_scope_changed() -> WindowReply {
+    (
+        StatusCode::CONFLICT,
+        Json(WindowReplyBody::Error(ApiError {
+            error: "backfill_scope_changed",
+        })),
+    )
+}
+
 fn window_error(error: WindowStoreError) -> Result<WindowReply, ApiFailure> {
     match error {
         WindowStoreError::NonContiguous(checkpoint) => Ok((
             StatusCode::CONFLICT,
-            Json(WindowResult {
+            Json(WindowReplyBody::Result(WindowResult {
                 status: WindowStatus::Incomplete,
                 checkpoint: Some(checkpoint),
                 captured: 0,
                 reason: Some("non_contiguous_window"),
-            }),
+            })),
         )),
         _ => Err(api_error(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -470,7 +545,7 @@ async fn finish_window(
     tx.commit().await.map_err(access::unavailable)?;
     Ok((
         StatusCode::OK,
-        Json(WindowResult {
+        Json(WindowReplyBody::Result(WindowResult {
             status: if outcome.complete {
                 WindowStatus::Complete
             } else {
@@ -479,6 +554,6 @@ async fn finish_window(
             checkpoint: outcome.checkpoint,
             captured: outcome.captured,
             reason: outcome.failure.map(|error| source_status(error).1),
-        }),
+        })),
     ))
 }

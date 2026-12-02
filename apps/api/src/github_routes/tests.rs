@@ -639,15 +639,57 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
 
     source_unavailable.store(false, Ordering::Relaxed);
     let backfill_end = "2026-01-02T12:00:00Z";
-    let backfill_request = json!({
-        "workspaceId": scheduled_workspace, "memberId": "owner", "from": until, "until": backfill_end,
-    });
+    sqlx::query(
+        "INSERT INTO github_scheduled_check_runs
+             (workspace_id, id, installation_id, repository_id, due_at, window_from,
+              rule_version, outcome, complete, reason)
+         SELECT $1, id, installation, repository, '2026-01-03T12:00:00Z', $2::text::timestamptz,
+                $3, 'insufficient_evidence', false, 'source_window_limit'
+         FROM (VALUES (9000, 2, 987), (9001, 2, 988), (9002, 3, 987))
+              AS fixture(id, installation, repository)",
+    )
+    .bind(&scheduled_workspace)
+    .bind(until)
+    .bind(crate::github_approval::RULE_VERSION)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let backfill_request = |id: &str| {
+        json!({
+            "workspaceId": scheduled_workspace, "memberId": "owner", "backfillRunId": id,
+            "from": until, "until": backfill_end,
+        })
+    };
+    let lists_before = list_reads.load(Ordering::Relaxed);
+    for other_scope in ["9001", "9002"] {
+        let (status, response) = post_fixture(
+            &scheduled_router,
+            &scheduled_cookie,
+            window_path,
+            backfill_request(other_scope),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(response["error"], "backfill_scope_changed");
+    }
+    assert_eq!(list_reads.load(Ordering::Relaxed), lists_before);
+    assert_eq!(
+        post_fixture(
+            &scheduled_router,
+            &scheduled_cookie,
+            window_path,
+            backfill_request("9999")
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND,
+    );
     assert_eq!(
         post_fixture(
             &scheduled_router,
             &stale_cookie,
             window_path,
-            backfill_request.clone()
+            backfill_request("9000")
         )
         .await
         .0,
@@ -657,21 +699,25 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
         &scheduled_router,
         &scheduled_cookie,
         window_path,
-        backfill_request,
+        backfill_request("9000"),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(backfill["checkpoint"], backfill_end);
     assert!(crate::github_schedule::run_once(&state).await.unwrap());
     let (_, caught_up) = schedule_history(&scheduled_router, &scheduled_cookie, path).await;
-    assert_eq!(caught_up["runs"].as_array().unwrap().len(), 3);
-    let empty = &caught_up["runs"][0];
+    let runs = caught_up["runs"].as_array().unwrap();
+    assert_eq!(runs.len(), 6);
+    let empty = runs
+        .iter()
+        .find(|run| run["dueAt"] == "2026-01-04T00:00:00Z")
+        .unwrap();
     assert_eq!(empty["windowFrom"], backfill_end);
     assert_eq!(empty["result"], "insufficient_evidence");
     assert_eq!(empty["complete"], true);
     assert_eq!(empty["reason"], "no_changes");
     assert_eq!(empty["checkIds"], json!([]));
-    assert_eq!(caught_up["runs"][1], unavailable["runs"][0]);
+    assert!(runs.contains(&unavailable["runs"][0]));
     source_unavailable.store(true, Ordering::Relaxed);
     let (status, paused) =
         post_fixture(&scheduled_router, &scheduled_cookie, path, settings(false)).await;
@@ -704,7 +750,7 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(run_count, 3);
+    assert_eq!(run_count, 6);
     let checkpoint: chrono::DateTime<Utc> = sqlx::query_scalar(
         "SELECT checkpoint FROM github_collection_checkpoints WHERE workspace_id = $1",
     )

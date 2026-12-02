@@ -309,7 +309,9 @@ export interface components {
         StartLogin: {
             workspaceId: string;
         };
+        WindowReplyBody: components["schemas"]["WindowResult"] | components["schemas"]["ApiError"];
         WindowRequest: {
+            backfillRunId?: string | null;
             /** Format: date-time */
             from: string;
             memberId?: string | null;
@@ -866,7 +868,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No connection in the workspace */
+            /** @description No connection or matching backfill run in the workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -875,13 +877,13 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The next window must start at the returned checkpoint */
+            /** @description Checkpoint conflict or changed backfill scope */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WindowResult"];
+                    "application/json": components["schemas"]["WindowReplyBody"];
                 };
             };
             /** @description GitHub rate limited the request */
