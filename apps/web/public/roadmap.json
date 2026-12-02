@@ -45,6 +45,13 @@
           "id": "IAN-19",
           "title": "Authenticated evidence access",
           "description": "Require authenticated access and isolate workspace evidence before accepting real records.",
+          "status": "done",
+          "pullRequest": 4
+        },
+        {
+          "id": "oidc-shared-sign-in",
+          "title": "OpenID Connect sign-in and required MFA",
+          "description": "Use a configurable OIDC provider and Keycloak as the self-hosted reference for shared deployments. Preserve explicit workspace permissions.",
           "status": "planned"
         }
       ]
@@ -158,6 +165,18 @@
           "id": "connector-health",
           "title": "Connector setup, health, and credential lifecycle",
           "description": "Select resources and read scopes. Show expiry, permission changes, rate limits, partial sync, and last complete collection.",
+          "status": "planned"
+        },
+        {
+          "id": "connector-setup-guides",
+          "title": "Self-hosted connector setup guides",
+          "description": "Show how to register your own provider project, select OAuth credentials and read scopes, and configure the exact callback for your installation.",
+          "status": "planned"
+        },
+        {
+          "id": "connector-credential-panel",
+          "title": "Connector credential settings",
+          "description": "Manage client IDs and server-side secret references, validate connections, and track rotation and disconnection.",
           "status": "planned"
         },
         {
@@ -361,6 +380,12 @@
           "id": "branch-release-policy",
           "title": "Branch, review, and release policy",
           "description": "Before publication, define protected main, short-lived branches, required independent review, release tags, and the checks each change needs.",
+          "status": "planned"
+        },
+        {
+          "id": "optional-secret-providers",
+          "title": "Optional deployment secret providers",
+          "description": "Support local secret files or service environment injection, with an optional Doppler profile for installations that use it.",
           "status": "planned"
         }
       ]

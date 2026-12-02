@@ -1,16 +1,20 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{PgPool, types::Json};
+use sqlx::{PgConnection, PgPool, types::Json};
 use utoipa::ToSchema;
+
+use crate::access::Member;
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Checks {
-    checks: Vec<Check>,
+    pub(crate) checks: Vec<Check>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) access: Option<Member>,
 }
 
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
-struct Check {
+pub(crate) struct Check {
     id: String,
     title: String,
     description: String,
@@ -41,8 +45,13 @@ struct Observation {
     source: String,
 }
 
-pub(crate) async fn read(pool: &PgPool) -> Result<Checks, sqlx::Error> {
-    let checks = sqlx::query_as(
+pub(crate) async fn read(
+    connection: &mut PgConnection,
+    workspace: &str,
+    reviewer: Option<&str>,
+    check_id: Option<&str>,
+) -> Result<Vec<Check>, sqlx::Error> {
+    sqlx::query_as(
         r#"
         SELECT checks.*,
                COALESCE(evidence.observations, '[]'::jsonb) AS observations
@@ -58,15 +67,22 @@ pub(crate) async fn read(pool: &PgPool) -> Result<Checks, sqlx::Error> {
                 ) ORDER BY recorded_at, id
             ) AS observations
             FROM observations
-            WHERE check_id = checks.id
+            WHERE workspace_id = checks.workspace_id AND check_id = checks.id
         ) AS evidence
+        WHERE checks.workspace_id = $1
+          AND ($2::text IS NULL OR EXISTS (
+            SELECT 1 FROM review_grants
+            WHERE workspace_id = checks.workspace_id AND check_id = checks.id AND member_id = $2
+          ))
+          AND ($3::text IS NULL OR checks.id = $3)
         ORDER BY checked_at DESC, id
         "#,
     )
-    .fetch_all(pool)
-    .await?;
-
-    Ok(Checks { checks })
+    .bind(workspace)
+    .bind(reviewer)
+    .bind(check_id)
+    .fetch_all(connection)
+    .await
 }
 
 pub(crate) async fn seed_demo(pool: &PgPool) -> Result<(), sqlx::Error> {

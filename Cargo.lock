@@ -946,7 +946,9 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "getrandom 0.4.3",
  "serde",
+ "sha2",
  "sqlx",
  "tempfile",
  "tokio",
@@ -954,6 +956,7 @@ dependencies = [
  "tower-http",
  "tracing",
  "tracing-subscriber",
+ "url",
  "utoipa",
 ]
 

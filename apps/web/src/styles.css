@@ -7,6 +7,10 @@
   padding: var(--spacing-6) var(--spacing-4) var(--spacing-10);
 }
 
+.evidence-sign-in {
+  width: min(100%, 26rem);
+}
+
 .workspace-overview {
   width: min(100%, 64rem);
   overflow-wrap: anywhere;
