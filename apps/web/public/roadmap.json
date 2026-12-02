@@ -120,9 +120,9 @@
           "id": "IAN-13",
           "title": "Security finding retest and auditor review",
           "description": "Take an assigned external finding through a dated tester retest and a scoped auditor disposition, with linked follow-up and separate check results.",
-          "status": "in_progress",
-          "pullRequest": 24,
-          "relatedPullRequests": [22, 27, 28, 29]
+          "status": "done",
+          "pullRequest": 40,
+          "relatedPullRequests": [22, 24, 27, 28, 29]
         },
         {
           "id": "IAN-18",
@@ -335,14 +335,15 @@
           "description": "Set audit scope and milestones. Give independent reviewers limited access to samples, requests, and findings.",
           "status": "in_progress",
           "pullRequest": 28,
-          "relatedPullRequests": [29]
+          "relatedPullRequests": [29, 40]
         },
         {
           "id": "external-security-review",
           "title": "Independent testing and retest tracking",
           "description": "Record external assessment scope, findings, remediation, retest evidence, and the tester’s conclusion.",
           "status": "in_progress",
-          "pullRequest": 27
+          "pullRequest": 27,
+          "relatedPullRequests": [40]
         },
         {
           "id": "audit-export",
@@ -350,7 +351,7 @@
           "description": "Export a scoped evidence index, control mappings, test records, and independent reports with references and revision history.",
           "status": "in_progress",
           "pullRequest": 30,
-          "relatedPullRequests": [34]
+          "relatedPullRequests": [34, 40]
         },
         {
           "id": "IAN-15",
