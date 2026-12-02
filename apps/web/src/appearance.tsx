@@ -12,9 +12,18 @@ import { useEffect, useState } from "react";
 
 const storageKey = "open-compliance.appearance";
 const modeLabels = { light: "Light", dark: "Dark", system: "System" } as const;
-const accentLabels = { monochrome: "Monochrome", blue: "Blue", violet: "Violet" } as const;
+const accents = {
+  monochrome: { label: "Monochrome", palette: neutralPalettes.neutral },
+  blue: { label: "Blue", palette: neutralPalettes.blue },
+  violet: { label: "Violet", palette: neutralPalettes.purple },
+  teal: { label: "Teal", palette: neutralPalettes.teal },
+  cyan: { label: "Cyan", palette: neutralPalettes.cyan },
+  pink: { label: "Pink", palette: neutralPalettes.pink },
+  orange: { label: "Orange", palette: neutralPalettes.orange },
+  amber: { label: "Amber", palette: neutralPalettes.yellow },
+} as const;
 type Mode = keyof typeof modeLabels;
-type Accent = keyof typeof accentLabels;
+type Accent = keyof typeof accents;
 
 type Appearance = { mode: Mode; accent: Accent };
 
@@ -25,7 +34,7 @@ function isMode(value: unknown): value is Mode {
 }
 
 function isAccent(value: unknown): value is Accent {
-  return typeof value === "string" && Object.hasOwn(accentLabels, value);
+  return typeof value === "string" && Object.hasOwn(accents, value);
 }
 
 function readAppearance(): Appearance {
@@ -44,7 +53,7 @@ function readAppearance(): Appearance {
   }
 }
 
-function accentTheme(name: string, palette: typeof neutralPalettes.blue | typeof neutralPalettes.purple) {
+function accentTheme(name: string, palette: (typeof accents)[Accent]["palette"]) {
   const accent: [string, string] = [palette.light["40"], palette.dark["75"]];
 
   return defineTheme({
@@ -59,11 +68,10 @@ function accentTheme(name: string, palette: typeof neutralPalettes.blue | typeof
   });
 }
 
-const themes = {
-  monochrome: neutralTheme,
-  blue: accentTheme("portable-blue", neutralPalettes.blue),
-  violet: accentTheme("portable-violet", neutralPalettes.purple),
-};
+const themes = new Map(Object.entries(accents).map(([value, { palette }]) => [
+  value,
+  value === "monochrome" ? neutralTheme : accentTheme(`open-compliance-${value}`, palette),
+]));
 
 export function useAppearance() {
   const [appearance, setAppearance] = useState(readAppearance);
@@ -79,7 +87,7 @@ export function useAppearance() {
   return {
     appearance,
     setAppearance,
-    theme: themes[appearance.accent],
+    theme: themes.get(appearance.accent) ?? neutralTheme,
   };
 }
 
@@ -114,8 +122,16 @@ export function AppearanceMenu({
             if (isAccent(accent)) onChange({ ...appearance, accent });
           }}
         >
-          {Object.entries(accentLabels).map(([value, label]) => (
-            <DropdownMenuRadioItem key={value} value={value} label={label} />
+          {Object.entries(accents).map(([value, { label, palette }]) => (
+            <DropdownMenuRadioItem
+              key={value}
+              value={value}
+              label={label}
+              icon={
+                <span aria-hidden="true" className="accent-swatch"
+                  style={{ backgroundColor: `light-dark(${palette.light["40"]}, ${palette.dark["75"]})` }} />
+              }
+            />
           ))}
         </DropdownMenuRadioGroup>
       </DropdownMenuGroup>

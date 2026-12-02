@@ -7,6 +7,29 @@
   padding: var(--spacing-6) var(--spacing-4) var(--spacing-10);
 }
 
+.workspace-overview {
+  width: min(100%, 64rem);
+  overflow-wrap: anywhere;
+}
+
+.overview-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-4);
+  margin: 0;
+}
+
+.overview-metrics dd {
+  margin: 0;
+}
+
+.accent-swatch {
+  display: block;
+  inline-size: var(--spacing-3);
+  block-size: var(--spacing-3);
+  border-radius: 50%;
+}
+
 .evidence-layout {
   display: grid;
   gap: var(--spacing-8);
@@ -51,12 +74,20 @@
 }
 
 @media (width < 48rem) {
+  .workspace-nav-links {
+    max-inline-size: calc(100vi - var(--spacing-4));
+  }
+
   .evidence-topbar .astryx-top-nav-item {
     padding-inline: var(--spacing-1-5);
   }
 }
 
 @media (min-width: 48rem) {
+  .overview-metrics {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
   .evidence-page {
     padding-inline: var(--spacing-6);
   }

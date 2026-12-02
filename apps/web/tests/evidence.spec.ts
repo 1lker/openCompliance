@@ -4,6 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Check } from "../src/api";
 
 const checksPath = "**/api/checks";
+const evidencePath = "/?view=evidence";
 const recordedAt = "2026-10-15T14:20:17.123456Z";
 const checkedAt = "2026-10-15T14:20:32.654321Z";
 const approvedCheck = {
@@ -42,7 +43,20 @@ const incompleteCheck = {
     },
   ],
 } as const satisfies Check;
-const sampleChecks = [approvedCheck, incompleteCheck];
+const failedCheck = {
+  ...approvedCheck,
+  id: "check-44",
+  title: "Infrastructure change approval",
+  status: "failed",
+  observations: [{
+    id: "observation-3",
+    label: "Approval recorded after merge",
+    detail: "The reviewer approved the change after it was merged.",
+    recordedAt,
+    source: "GitHub review #44",
+  }],
+} as const satisfies Check;
+const sampleChecks = [approvedCheck, incompleteCheck, failedCheck];
 const approvedLabel = `${approvedCheck.title} ${approvedCheck.repository}`;
 const incompleteLabel = `${incompleteCheck.title} ${incompleteCheck.repository}`;
 
@@ -57,9 +71,51 @@ async function expectAccessible(page: Page) {
   expect(violations).toEqual([]);
 }
 
+test("shows real check totals and links directly to recent evidence", async ({ page }) => {
+  await page.route(checksPath, (route) => route.fulfill({
+    json: {
+      checks: [
+        ...sampleChecks,
+        { ...failedCheck, id: "check-45", title: "Service change approval" },
+        { ...incompleteCheck, id: "check-46", title: "Access policy change approval" },
+        { ...incompleteCheck, id: "check-47", title: "Data retention change approval" },
+      ],
+    },
+  }));
+  await page.goto("/");
+
+  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
+  const metrics = page.getByRole("region", { name: "Check results", exact: true }).getByRole("term");
+  await expect(metrics).toHaveCount(4);
+  const totals = await metrics.evaluateAll((terms) => Object.fromEntries(terms.map((term) => [
+    term.textContent?.trim(), term.nextElementSibling?.textContent?.trim(),
+  ])));
+  expect(totals).toEqual({ "Total checks": "6", Failed: "2", "Insufficient evidence": "3", Passed: "1" });
+
+  const recentChecks = page.getByRole("region", { name: "Recent checks", exact: true });
+  await expect(recentChecks.getByRole("listitem")).toHaveCount(5);
+  const recent = recentChecks.getByRole("link", { name: incompleteLabel, exact: true });
+  await expect(recent).toHaveAttribute("href", `${evidencePath}&check=${incompleteCheck.id}`);
+  await expectAccessible(page);
+  await recent.click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("view") === "evidence"
+    && url.searchParams.get("check") === incompleteCheck.id);
+  const details = page.getByRole("article", { name: incompleteCheck.title, exact: true });
+  await expect(details).toBeVisible();
+  await expect(details).toContainText(incompleteCheck.observations[0].source);
+
+  await page.goto("/?view=evidence&check=missing");
+  await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
+  await expect(page.getByRole("article")).toHaveCount(0);
+  await page.getByRole("link", { name: "Back to checks", exact: true }).click();
+  await expect(page).toHaveURL(/\?view=evidence$/);
+  await expect(page.getByRole("table", { name: "Checks", exact: true })).toBeVisible();
+});
+
 test("shows the selected check and exposes its evidence at this width", async ({ page }) => {
   await page.route(checksPath, (route) => route.fulfill({ json: { checks: sampleChecks } }));
-  await page.goto("/");
+  await page.goto(evidencePath);
 
   await expect(page.getByRole("heading", { name: "Evidence", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: approvedCheck.title, exact: true })).toBeVisible();
@@ -89,7 +145,7 @@ test("shows the selected check and exposes its evidence at this width", async ({
 
 test("opens a different check using the keyboard with visible focus", async ({ page, browserName }) => {
   await page.route(checksPath, (route) => route.fulfill({ json: { checks: sampleChecks } }));
-  await page.goto("/");
+  await page.goto(evidencePath);
 
   const nextCheck = page.getByRole("button", { name: incompleteLabel, exact: true });
   await expect(nextCheck).toBeVisible();
@@ -133,7 +189,7 @@ test("opens a different check using the keyboard with visible focus", async ({ p
 test("changes appearance by keyboard and remembers the result", async ({ page, browserName }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.route(checksPath, (route) => route.fulfill({ json: { checks: sampleChecks } }));
-  await page.goto("/");
+  await page.goto(evidencePath);
 
   const main = page.getByRole("main");
   const appearance = page.getByRole("button", { name: "Appearance", exact: true });
@@ -158,10 +214,13 @@ test("changes appearance by keyboard and remembers the result", async ({ page, b
 
   await expect(main).toHaveCSS("color-scheme", "light");
   await expect(activeTitle).toHaveCSS("color", monochrome);
+  const overviewLink = page.getByRole("link", { name: "Overview", exact: true });
   const evidenceLink = page.getByRole("link", { name: "Evidence", exact: true });
   const roadmapLink = page.getByRole("link", { name: "Roadmap", exact: true });
   const focusNext = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
   await page.keyboard.press(focusNext);
+  await page.keyboard.press(focusNext);
+  await expect(overviewLink).toBeFocused();
   await page.keyboard.press(focusNext);
   await expect(evidenceLink).toBeFocused();
   await page.keyboard.press(focusNext);
@@ -171,14 +230,29 @@ test("changes appearance by keyboard and remembers the result", async ({ page, b
   await page.keyboard.press("Enter");
   await expect(option("Light")).toHaveAttribute("aria-checked", "true");
   await expect(option("Monochrome")).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("menuitemradio")).toHaveText([
+    "Light", "Dark", "System", "Monochrome", "Blue", "Violet", "Teal", "Cyan", "Pink", "Orange", "Amber",
+  ]);
 
   await choose("Dark");
   await expect(main).toHaveCSS("color-scheme", "dark");
   await expect(activeTitle).toHaveCSS("color", monochrome);
+  const failed = main.getByRole("cell", { name: "Failed", exact: true }).locator('[data-variant="error"]');
+  const warning = main.getByRole("cell", { name: "Insufficient evidence", exact: true }).locator('[data-variant="warning"]');
+  const failureColor = await failed.evaluate((badge) => getComputedStyle(badge).backgroundColor);
+  const warningColor = await warning.evaluate((badge) => getComputedStyle(badge).backgroundColor);
+  const [failureRed, failureGreen, failureBlue] = failureColor.match(/\d+/g) ?? [];
+  const [warningRed, warningGreen, warningBlue] = warningColor.match(/\d+/g) ?? [];
+  expect(Number(failureRed)).toBeGreaterThan(Math.max(Number(failureGreen), Number(failureBlue)));
+  expect(Number(warningRed)).toBeGreaterThan(Number(warningGreen));
+  expect(Number(warningGreen)).toBeGreaterThan(Number(warningBlue));
+
   await appearance.press("Enter");
-  await choose("Blue");
+  await choose("Teal");
   await expect(activeTitle).not.toHaveCSS("color", monochrome);
-  const blue = await activeTitle.evaluate((title) => getComputedStyle(title).color);
+  const teal = await activeTitle.evaluate((title) => getComputedStyle(title).color);
+  await expect(failed).toHaveCSS("background-color", failureColor);
+  await expect(warning).toHaveCSS("background-color", warningColor);
   // The accent updates before Astryx's finite button color transitions finish.
   await page.evaluate(async () => {
     const running = document.getAnimations().filter((animation) =>
@@ -190,17 +264,17 @@ test("changes appearance by keyboard and remembers the result", async ({ page, b
 
   await page.reload();
   await expect(main).toHaveCSS("color-scheme", "dark");
-  await expect(activeTitle).toHaveCSS("color", blue);
+  await expect(activeTitle).toHaveCSS("color", teal);
 
   await roadmapLink.click();
   await expect(page).toHaveURL(/\?view=roadmap$/);
   await expect(main).toHaveCSS("color-scheme", "dark");
   await evidenceLink.click();
-  await expect(activeTitle).toHaveCSS("color", blue);
+  await expect(activeTitle).toHaveCSS("color", teal);
 
   await appearance.press("Enter");
   await expect(option("Dark")).toHaveAttribute("aria-checked", "true");
-  await expect(option("Blue")).toHaveAttribute("aria-checked", "true");
+  await expect(option("Teal")).toHaveAttribute("aria-checked", "true");
   await choose("Light");
   await expect(main).toHaveCSS("color-scheme", "light");
 });
@@ -215,7 +289,7 @@ test("shows loading until the request completes, then shows the empty workspace"
     await route.fulfill({ json: { checks: [] } });
   });
   try {
-    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await page.goto(evidencePath, { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("progressbar", { name: "Loading evidence", exact: true })).toBeVisible();
   } finally {
     releaseResponse();
@@ -231,7 +305,7 @@ test("retries the request after a temporary server error", async ({ page }) => {
       ? route.fulfill({ json: { checks: sampleChecks } })
       : route.fulfill({ status: 500, json: { message: "Temporary service error" } }),
   );
-  await page.goto("/");
+  await page.goto(evidencePath);
   await expect(page.getByRole("heading", { name: "Could not load evidence" })).toBeVisible();
   recovered = true;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
@@ -240,7 +314,7 @@ test("retries the request after a temporary server error", async ({ page }) => {
 
 test("renders a permission error without exposing evidence", async ({ page }) => {
   await page.route(checksPath, (route) => route.fulfill({ status: 403, json: { message: "Forbidden" } }));
-  await page.goto("/");
+  await page.goto(evidencePath);
   await expect(page.getByRole("heading", { name: "Evidence access unavailable" })).toBeVisible();
   await expect(page.getByText("You do not have permission to view these checks.")).toBeVisible();
   await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
@@ -257,7 +331,7 @@ test("reads demo evidence from the running server", async ({ page, baseURL }) =>
     if (url.origin !== origin) offOrigin.add(url.origin);
   });
 
-  await page.goto("/");
+  await page.goto(evidencePath);
   const checks = page.getByRole("table", { name: "Checks", exact: true });
   await expect(checks.getByRole("button")).toHaveCount(3);
   const incomplete = checks.getByRole("row").filter({
