@@ -7,7 +7,7 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{Postgres, Transaction};
+use sqlx::{PgPool, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use crate::{
@@ -16,8 +16,10 @@ use crate::{
     api_error,
     github_approval::Outcome,
     github_store,
-    github_transport::{AppCredentials, GitHubTransport, Repository, SourceError},
-    github_window_store::{self, WindowOutcome, WindowStoreError},
+    github_transport::{
+        AppCredentials, GitHubTransport, Repository, SourceError, WindowCaptures, WindowSource,
+    },
+    github_window_store::{self, CollectionWindow, WindowOutcome, WindowStoreError},
     oidc_routes::setting,
 };
 
@@ -33,7 +35,32 @@ pub(crate) struct Connection {
 }
 
 impl Connection {
-    fn repository(&self) -> Repository<'_> {
+    pub(crate) fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    pub(crate) fn installation_id(&self) -> NonZeroU64 {
+        self.credentials.installation_id()
+    }
+
+    pub(crate) async fn prepare_window(&self) -> Result<WindowSource, SourceError> {
+        self.transport
+            .prepare_window(&self.credentials, &self.repository())
+            .await
+    }
+
+    pub(crate) async fn capture_window(
+        &self,
+        source: WindowSource,
+        from: DateTime<Utc>,
+        until: DateTime<Utc>,
+    ) -> Result<WindowCaptures, SourceError> {
+        self.transport
+            .capture_window(source, self.repository(), from, until)
+            .await
+    }
+
+    pub(crate) fn repository(&self) -> Repository<'_> {
         Repository {
             owner: &self.owner,
             name: &self.name,
@@ -132,6 +159,10 @@ pub(crate) struct CaptureResult {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct WindowRequest {
     workspace_id: String,
+    /// Required when backfillRunId is supplied.
+    member_id: Option<String>,
+    /// Decimal history run ID. Requires a non-null memberId.
+    backfill_run_id: Option<String>,
     from: DateTime<Utc>,
     until: DateTime<Utc>,
 }
@@ -152,13 +183,20 @@ pub(crate) struct WindowResult {
     reason: Option<&'static str>,
 }
 
-type WindowReply = (StatusCode, Json<WindowResult>);
+#[derive(Serialize, ToSchema)]
+#[serde(untagged)]
+pub(crate) enum WindowReplyBody {
+    Result(WindowResult),
+    Error(ApiError),
+}
 
-fn denied() -> ApiFailure {
+type WindowReply = (StatusCode, Json<WindowReplyBody>);
+
+pub(crate) fn denied() -> ApiFailure {
     api_error(StatusCode::FORBIDDEN, "permission_denied")
 }
 
-async fn operator(state: &AppState, headers: &HeaderMap) -> Result<Member, ApiFailure> {
+pub(crate) async fn operator(state: &AppState, headers: &HeaderMap) -> Result<Member, ApiFailure> {
     state.access.require_private_mode()?;
     let mut connection = state.pool.acquire().await.map_err(access::unavailable)?;
     let member = access::member(&mut connection, &state.access, headers)
@@ -170,7 +208,7 @@ async fn operator(state: &AppState, headers: &HeaderMap) -> Result<Member, ApiFa
     Ok(member)
 }
 
-fn connection_for<'a>(
+pub(crate) fn connection_for<'a>(
     state: &'a AppState,
     member: &Member,
     workspace_id: &str,
@@ -185,7 +223,7 @@ fn connection_for<'a>(
         .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))
 }
 
-async fn require_same_operator(
+pub(crate) async fn require_same_operator(
     transaction: &mut Transaction<'_, Postgres>,
     policy: &AccessPolicy,
     headers: &HeaderMap,
@@ -203,7 +241,7 @@ async fn require_same_operator(
     Ok(())
 }
 
-fn source_status(error: SourceError) -> (StatusCode, &'static str) {
+pub(crate) fn source_status(error: SourceError) -> (StatusCode, &'static str) {
     match error {
         SourceError::RateLimited => (StatusCode::TOO_MANY_REQUESTS, "source_rate_limited"),
         SourceError::ScopeDenied => (StatusCode::BAD_GATEWAY, "source_scope_unavailable"),
@@ -215,7 +253,7 @@ fn source_status(error: SourceError) -> (StatusCode, &'static str) {
     }
 }
 
-fn source_error(error: SourceError) -> ApiFailure {
+pub(crate) fn source_error(error: SourceError) -> ApiFailure {
     let (status, code) = source_status(error);
     api_error(status, code)
 }
@@ -324,8 +362,8 @@ pub(crate) async fn capture(
         (status = 400, description = "Invalid or future collection window", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Scope, role, or request origin was refused", body = ApiError),
-        (status = 404, description = "No connection in the workspace", body = ApiError),
-        (status = 409, description = "The next window must start at the returned checkpoint", body = WindowResult),
+        (status = 404, description = "No connection or matching backfill run in the workspace", body = ApiError),
+        (status = 409, description = "Checkpoint conflict or changed backfill scope", body = WindowReplyBody),
         (status = 429, description = "GitHub rate limited the request", body = ApiError),
         (status = 502, description = "GitHub could not start collection", body = ApiError)
     )
@@ -339,6 +377,9 @@ pub(crate) async fn capture_window(
     state.access.require_origin(&headers)?;
     let Json(payload) =
         payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
+    if payload.backfill_run_id.is_some() && payload.member_id.is_none() {
+        return Err(api_error(StatusCode::BAD_REQUEST, "invalid_request"));
+    }
     if payload.from >= payload.until
         || payload.until > Utc::now()
         || !payload.from.timestamp_subsec_nanos().is_multiple_of(1_000)
@@ -350,28 +391,54 @@ pub(crate) async fn capture_window(
         ));
     }
     let member = operator(&state, &headers).await?;
+    if payload
+        .member_id
+        .as_deref()
+        .is_some_and(|expected| expected != member.member_id)
+    {
+        return Err(denied());
+    }
     let connection = connection_for(&state, &member, &payload.workspace_id)?;
     let repository = connection.repository();
-    let installation_id = connection.credentials.installation_id();
-    let prepared = tokio::time::timeout(
-        Duration::from_secs(30),
-        connection
-            .transport
-            .prepare_window(&connection.credentials, &repository),
-    )
-    .await
-    .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
-    .map_err(source_error)?;
+    let installation_id = connection.installation_id();
+    let backfill = if let Some(run_id) = payload.backfill_run_id.as_deref() {
+        let run = backfill_scope(&state.pool, &member.workspace_id, run_id).await?;
+        if installation_id != run.installation_id {
+            return Ok(backfill_scope_changed());
+        }
+        if payload.from < run.window_from || payload.until >= run.due_at {
+            return Err(api_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_collection_window",
+            ));
+        }
+        Some(run)
+    } else {
+        None
+    };
+    let prepared = tokio::time::timeout(Duration::from_secs(30), connection.prepare_window())
+        .await
+        .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
+        .map_err(source_error)?;
 
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     require_same_operator(&mut tx, &state.access, &headers, &member).await?;
+    if backfill
+        .as_ref()
+        .is_some_and(|run| prepared.repository_id != run.repository_id)
+    {
+        return Ok(backfill_scope_changed());
+    }
+    let window = CollectionWindow {
+        range: payload.from..payload.until,
+        first_start: backfill.map(|run| run.window_from),
+    };
     match github_window_store::preflight(
         &mut tx,
         &member.workspace_id,
         installation_id,
         prepared.repository_id,
-        payload.from,
-        payload.until,
+        &window,
     )
     .await
     {
@@ -382,12 +449,7 @@ pub(crate) async fn capture_window(
 
     let result = tokio::time::timeout(
         Duration::from_secs(90),
-        connection.transport.capture_window(
-            prepared,
-            connection.repository(),
-            payload.from,
-            payload.until,
-        ),
+        connection.capture_window(prepared, payload.from, payload.until),
     )
     .await
     .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
@@ -400,7 +462,7 @@ pub(crate) async fn capture_window(
         &member.workspace_id,
         installation_id,
         &repository,
-        payload.from..payload.until,
+        window,
         result,
     )
     .await;
@@ -410,16 +472,62 @@ pub(crate) async fn capture_window(
     }
 }
 
+struct BackfillScope {
+    installation_id: NonZeroU64,
+    repository_id: NonZeroU64,
+    window_from: DateTime<Utc>,
+    due_at: DateTime<Utc>,
+}
+
+async fn backfill_scope(
+    pool: &PgPool,
+    workspace: &str,
+    run_id: &str,
+) -> Result<BackfillScope, ApiFailure> {
+    let run_id = run_id
+        .parse::<i64>()
+        .ok()
+        .filter(|id| *id > 0 && run_id.bytes().all(|byte| byte.is_ascii_digit()))
+        .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "invalid_backfill_run"))?;
+    let (installation, repository, window_from, due_at): (String, String, _, _) = sqlx::query_as(
+        "SELECT installation_id::text, repository_id::text, window_from, due_at
+         FROM github_scheduled_check_runs
+         WHERE workspace_id = $1 AND id = $2 AND reason = 'source_window_limit'",
+    )
+    .bind(workspace)
+    .bind(run_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(access::unavailable)?
+    .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
+    let invalid_scope = || api_error(StatusCode::INTERNAL_SERVER_ERROR, "collection_unavailable");
+    Ok(BackfillScope {
+        installation_id: installation.parse().map_err(|_| invalid_scope())?,
+        repository_id: repository.parse().map_err(|_| invalid_scope())?,
+        window_from,
+        due_at,
+    })
+}
+
+fn backfill_scope_changed() -> WindowReply {
+    (
+        StatusCode::CONFLICT,
+        Json(WindowReplyBody::Error(ApiError {
+            error: "backfill_scope_changed",
+        })),
+    )
+}
+
 fn window_error(error: WindowStoreError) -> Result<WindowReply, ApiFailure> {
     match error {
         WindowStoreError::NonContiguous(checkpoint) => Ok((
             StatusCode::CONFLICT,
-            Json(WindowResult {
+            Json(WindowReplyBody::Result(WindowResult {
                 status: WindowStatus::Incomplete,
                 checkpoint: Some(checkpoint),
                 captured: 0,
                 reason: Some("non_contiguous_window"),
-            }),
+            })),
         )),
         _ => Err(api_error(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -445,7 +553,7 @@ async fn finish_window(
     tx.commit().await.map_err(access::unavailable)?;
     Ok((
         StatusCode::OK,
-        Json(WindowResult {
+        Json(WindowReplyBody::Result(WindowResult {
             status: if outcome.complete {
                 WindowStatus::Complete
             } else {
@@ -454,6 +562,6 @@ async fn finish_window(
             checkpoint: outcome.checkpoint,
             captured: outcome.captured,
             reason: outcome.failure.map(|error| source_status(error).1),
-        }),
+        })),
     ))
 }

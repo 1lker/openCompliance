@@ -4,6 +4,8 @@ mod checks;
 mod evidence_store;
 mod github_approval;
 mod github_routes;
+mod github_schedule;
+mod github_schedule_store;
 mod github_source;
 mod github_store;
 mod github_transport;
@@ -66,7 +68,9 @@ pub(crate) struct AppState {
         oidc_routes::callback,
         github_routes::status,
         github_routes::capture,
-        github_routes::capture_window
+        github_routes::capture_window,
+        github_schedule::history,
+        github_schedule::configure
     ),
     components(schemas(Health, ApiError)),
     info(title = "Open Compliance API")
@@ -244,21 +248,25 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let listener = TcpListener::bind(bind).await?;
     tracing::info!(address = %listener.local_addr()?, "Listening");
 
-    axum::serve(
-        listener,
-        app(
-            AppState {
-                pool,
-                evidence_store,
-                access,
-                oidc,
-                github,
-            },
-            Path::new(&web_dist),
-        ),
-    )
-    .with_graceful_shutdown(shutdown())
-    .await?;
+    let state = AppState {
+        pool,
+        evidence_store,
+        access,
+        oidc,
+        github,
+    };
+    let scheduler = state
+        .github
+        .is_some()
+        .then(|| tokio::spawn(github_schedule::run(state.clone())));
+    let result = axum::serve(listener, app(state, Path::new(&web_dist)))
+        .with_graceful_shutdown(shutdown())
+        .await;
+    if let Some(scheduler) = scheduler {
+        scheduler.abort();
+        let _ = scheduler.await;
+    }
+    result?;
     Ok(())
 }
 
@@ -394,6 +402,12 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/connectors/github/window",
             post(github_routes::capture_window).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/connectors/github/schedule",
+            get(github_schedule::history)
+                .post(github_schedule::configure)
+                .layer(DefaultBodyLimit::max(1024)),
         )
         .route("/checks", get(list_checks))
         .route("/authentication", get(oidc_routes::options))

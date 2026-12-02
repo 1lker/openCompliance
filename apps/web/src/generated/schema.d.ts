@@ -100,6 +100,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/github/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["history"];
+        put?: never;
+        post: operations["configure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/github/window": {
         parameters: {
             query?: never;
@@ -248,15 +264,59 @@ export interface components {
         Outcome: "passed" | "failed" | "insufficient_evidence";
         /** @enum {string} */
         Role: "operator" | "reviewer";
+        ScheduleRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            memberId: string;
+            workspaceId: string;
+        };
+        ScheduleResponse: {
+            configured: boolean;
+            memberId: string;
+            nextBefore?: string | null;
+            requiresScopeRefresh: boolean;
+            runs: components["schemas"]["ScheduleRun"][];
+            schedule?: null | components["schemas"]["ScheduleSettings"];
+            workspaceId: string;
+        };
+        ScheduleRun: {
+            checkIds: string[];
+            complete: boolean;
+            /** Format: date-time */
+            dueAt: string;
+            id: string;
+            /** Format: date-time */
+            observedAt: string;
+            reason?: string | null;
+            result: components["schemas"]["Outcome"];
+            ruleVersion: string;
+            /** Format: date-time */
+            windowFrom: string;
+            /** Format: date-time */
+            windowUntil: string;
+        };
+        ScheduleSettings: {
+            enabled: boolean;
+            /** Format: int32 */
+            intervalHours: number;
+            /** Format: date-time */
+            nextRunAt?: string | null;
+        };
         SignIn: {
             code: string;
         };
         StartLogin: {
             workspaceId: string;
         };
+        WindowReplyBody: components["schemas"]["WindowResult"] | components["schemas"]["ApiError"];
         WindowRequest: {
+            /** @description Decimal history run ID. Requires a non-null memberId. */
+            backfillRunId?: string | null;
             /** Format: date-time */
             from: string;
+            /** @description Required when backfillRunId is supplied. */
+            memberId?: string | null;
             /** Format: date-time */
             until: string;
             workspaceId: string;
@@ -606,6 +666,161 @@ export interface operations {
             };
         };
     };
+    history: {
+        parameters: {
+            query?: {
+                /** @description Return runs before this workspace run ID */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace schedule and run history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleResponse"];
+                };
+            };
+            /** @description Invalid history cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in public demo mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Schedule history could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    configure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated workspace schedule and run history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleResponse"];
+                };
+            };
+            /** @description Invalid schedule configuration */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope, role, or request origin was refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Connection unavailable for enabling */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description GitHub rate limited scope verification */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Schedule could not be updated */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description GitHub scope verification failed */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     capture_window: {
         parameters: {
             query?: never;
@@ -655,7 +870,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No connection in the workspace */
+            /** @description No connection or matching backfill run in the workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -664,13 +879,13 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The next window must start at the returned checkpoint */
+            /** @description Checkpoint conflict or changed backfill scope */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WindowResult"];
+                    "application/json": components["schemas"]["WindowReplyBody"];
                 };
             };
             /** @description GitHub rate limited the request */

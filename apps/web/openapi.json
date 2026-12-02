@@ -390,6 +390,185 @@
         }
       }
     },
+    "/api/connectors/github/schedule": {
+      "get": {
+        "tags": [
+          "github_schedule"
+        ],
+        "operationId": "history",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Return runs before this workspace run ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Workspace schedule and run history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid history cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in public demo mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Schedule history could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "github_schedule"
+        ],
+        "operationId": "configure",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Updated workspace schedule and run history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid schedule configuration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope, role, or request origin was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Connection unavailable for enabling",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "GitHub rate limited scope verification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Schedule could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "GitHub scope verification failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/connectors/github/window": {
       "post": {
         "tags": [
@@ -448,7 +627,7 @@
             }
           },
           "404": {
-            "description": "No connection in the workspace",
+            "description": "No connection or matching backfill run in the workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -458,11 +637,11 @@
             }
           },
           "409": {
-            "description": "The next window must start at the returned checkpoint",
+            "description": "Checkpoint conflict or changed backfill scope",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WindowResult"
+                  "$ref": "#/components/schemas/WindowReplyBody"
                 }
               }
             }
@@ -1019,6 +1198,155 @@
           "reviewer"
         ]
       },
+      "ScheduleRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "intervalHours",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "ScheduleResponse": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "configured",
+          "requiresScopeRefresh",
+          "runs"
+        ],
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requiresScopeRefresh": {
+            "type": "boolean"
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleRun"
+            }
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ScheduleSettings"
+              }
+            ]
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "ScheduleRun": {
+        "type": "object",
+        "required": [
+          "id",
+          "dueAt",
+          "observedAt",
+          "windowFrom",
+          "windowUntil",
+          "ruleVersion",
+          "result",
+          "complete",
+          "checkIds"
+        ],
+        "properties": {
+          "checkIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "dueAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "result": {
+            "$ref": "#/components/schemas/Outcome"
+          },
+          "ruleVersion": {
+            "type": "string"
+          },
+          "windowFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "windowUntil": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ScheduleSettings": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "intervalHours"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
       "SignIn": {
         "type": "object",
         "required": [
@@ -1041,6 +1369,16 @@
           }
         }
       },
+      "WindowReplyBody": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/WindowResult"
+          },
+          {
+            "$ref": "#/components/schemas/ApiError"
+          }
+        ]
+      },
       "WindowRequest": {
         "type": "object",
         "required": [
@@ -1049,9 +1387,23 @@
           "until"
         ],
         "properties": {
+          "backfillRunId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Decimal history run ID. Requires a non-null memberId."
+          },
           "from": {
             "type": "string",
             "format": "date-time"
+          },
+          "memberId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required when backfillRunId is supplied."
           },
           "until": {
             "type": "string",

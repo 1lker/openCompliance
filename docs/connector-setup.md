@@ -24,6 +24,14 @@ In **GitHub connection**, collect pull requests merged from the inclusive UTC st
 
 The collector verifies the selected repository against the installation’s accessible repositories, pages through closed pull requests, and confirms the listing after retrieving reviews and dismissal events. Missing required facts, such as the final commit SHA, leave the checkpoint in place and are reported separately from the approval result. New captures retain their immutable repository identity across name changes. If more than 50 pull requests match, use a shorter window. Each source listing is limited to 20 pages of up to 100 records. An older start outside that range can remain unreachable even with an earlier end. [GitHub installation repositories](https://docs.github.com/en/rest/apps/installations#list-repositories-accessible-to-the-app-installation) · [GitHub pull request listing](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests) · [GitHub REST pagination](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api)
 
+### Schedule the change approval check
+
+In the workspace overview, open **Scheduled checks** as an operator. Enable the connected repository and choose an interval of 1–168 hours. The schedule uses UTC and records the rule version, observation time, coverage, result, and evidence links for each completed delivery. An unavailable source appears in the run history as insufficient evidence and leaves the last complete checkpoint in place.
+
+The app resumes persisted work after a restart and records each due run once. Settings changes are audited. Save the schedule again after changing the GitHub App installation or repository so the app can verify the new scope.
+
+If a run exceeds the pull request limit, choose **Backfill a shorter window** from its history entry. Use the recorded UTC start or the current checkpoint and choose an earlier UTC cutoff. A complete backfill advances the checkpoint for the next scheduled run while preserving the original result. Run `scripts/test-scheduled-checks.sh` to exercise scheduling, identity changes, and source failures with a synthetic GitHub source and disposable PostgreSQL in Docker.
+
 ## Google Workspace setup
 
 The Google Workspace connector is planned. Its installation guide will identify the exact API, consent screen, scopes, and callback URL before it accepts a credential.

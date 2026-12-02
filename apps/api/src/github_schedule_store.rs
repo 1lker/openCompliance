@@ -1,0 +1,539 @@
+use std::num::NonZeroU64;
+
+use chrono::{DateTime, Utc};
+use serde::Serialize;
+use sqlx::{FromRow, Postgres, Row, Transaction, types::Json};
+use utoipa::ToSchema;
+
+use crate::{
+    access::DEMO_WORKSPACE,
+    github_approval::{Outcome, RULE_VERSION},
+};
+
+const PAGE_SIZE: usize = 30;
+const LEASE_SECONDS: i32 = 180;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Scope {
+    pub(crate) installation_id: NonZeroU64,
+    pub(crate) repository_id: NonZeroU64,
+}
+
+#[derive(Debug)]
+pub(crate) struct Job {
+    pub(crate) workspace: String,
+    pub(crate) scope: Scope,
+    pub(crate) from: DateTime<Utc>,
+    pub(crate) due_at: DateTime<Utc>,
+    pub(crate) fence: i64,
+}
+
+pub(crate) struct Completion {
+    pub(crate) window_from: DateTime<Utc>,
+    pub(crate) outcome: Outcome,
+    pub(crate) complete: bool,
+    pub(crate) reason: Option<&'static str>,
+    pub(crate) check_ids: Vec<String>,
+}
+
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ScheduleSettings {
+    pub(crate) enabled: bool,
+    pub(crate) interval_hours: i32,
+    pub(crate) next_run_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ScheduleRun {
+    pub(crate) id: String,
+    pub(crate) due_at: DateTime<Utc>,
+    pub(crate) observed_at: DateTime<Utc>,
+    pub(crate) window_from: DateTime<Utc>,
+    pub(crate) window_until: DateTime<Utc>,
+    pub(crate) rule_version: String,
+    pub(crate) result: Outcome,
+    pub(crate) complete: bool,
+    pub(crate) reason: Option<String>,
+    pub(crate) check_ids: Vec<String>,
+}
+
+#[derive(Debug)]
+pub(crate) struct ScheduleHistory {
+    pub(crate) schedule: Option<ScheduleSettings>,
+    pub(crate) installation_id: Option<NonZeroU64>,
+    pub(crate) runs: Vec<ScheduleRun>,
+    pub(crate) next_before: Option<String>,
+}
+
+pub(crate) async fn configure(
+    transaction: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    scope: Option<Scope>,
+    interval_hours: i32,
+    enabled: bool,
+) -> Result<(), sqlx::Error> {
+    if workspace == DEMO_WORKSPACE
+        || !(1..=168).contains(&interval_hours)
+        || (enabled && scope.is_none())
+    {
+        return Err(sqlx::Error::Protocol(
+            "invalid GitHub schedule configuration".into(),
+        ));
+    }
+
+    if let Some(scope) = scope {
+        sqlx::query(
+            "INSERT INTO github_check_schedules
+                (workspace_id, installation_id, repository_id, interval_hours, enabled, start_at, next_due_at)
+             VALUES ($1, $2::text::numeric, $3::text::numeric, $4, $5,
+                     statement_timestamp(), statement_timestamp() + make_interval(hours => $4))
+             ON CONFLICT (workspace_id) DO UPDATE SET
+                start_at = CASE
+                    WHEN github_check_schedules.installation_id = EXCLUDED.installation_id
+                     AND github_check_schedules.repository_id = EXCLUDED.repository_id
+                    THEN github_check_schedules.start_at ELSE EXCLUDED.start_at END,
+                installation_id = EXCLUDED.installation_id,
+                repository_id = EXCLUDED.repository_id,
+                interval_hours = EXCLUDED.interval_hours,
+                enabled = EXCLUDED.enabled,
+                next_due_at = EXCLUDED.next_due_at,
+                lease_expires_at = NULL,
+                claim_fence = github_check_schedules.claim_fence + 1
+             WHERE (github_check_schedules.installation_id, github_check_schedules.repository_id,
+                    github_check_schedules.interval_hours, github_check_schedules.enabled)
+                 IS DISTINCT FROM (EXCLUDED.installation_id, EXCLUDED.repository_id, EXCLUDED.interval_hours, EXCLUDED.enabled)",
+        )
+        .bind(workspace)
+        .bind(scope.installation_id.to_string())
+        .bind(scope.repository_id.to_string())
+        .bind(interval_hours)
+        .bind(enabled)
+        .execute(&mut **transaction)
+        .await?;
+    } else {
+        sqlx::query(
+            "UPDATE github_check_schedules
+             SET enabled = false, lease_expires_at = NULL, claim_fence = claim_fence + 1
+             WHERE workspace_id = $1 AND enabled",
+        )
+        .bind(workspace)
+        .execute(&mut **transaction)
+        .await?;
+    }
+    Ok(())
+}
+
+pub(crate) async fn claim(
+    transaction: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    installation: NonZeroU64,
+) -> Result<Option<Job>, sqlx::Error> {
+    let row: Option<(String, DateTime<Utc>, DateTime<Utc>, i64)> = sqlx::query_as(
+        "UPDATE github_check_schedules
+         SET claim_fence = claim_fence + 1,
+             lease_expires_at = statement_timestamp() + make_interval(secs => $3)
+         WHERE workspace_id = $1 AND installation_id = $2::text::numeric AND enabled
+           AND next_due_at <= statement_timestamp()
+           AND (lease_expires_at IS NULL OR lease_expires_at <= statement_timestamp())
+         RETURNING repository_id::text, start_at, next_due_at, claim_fence",
+    )
+    .bind(workspace)
+    .bind(installation.to_string())
+    .bind(f64::from(LEASE_SECONDS))
+    .fetch_optional(&mut **transaction)
+    .await?;
+    let Some((repository, from, due_at, fence)) = row else {
+        return Ok(None);
+    };
+    let repository_id = repository
+        .parse()
+        .map_err(|_| sqlx::Error::Protocol("invalid scheduled repository ID".into()))?;
+    Ok(Some(Job {
+        workspace: workspace.to_owned(),
+        scope: Scope {
+            installation_id: installation,
+            repository_id,
+        },
+        from,
+        due_at,
+        fence,
+    }))
+}
+
+pub(crate) async fn lock_claim(
+    transaction: &mut Transaction<'_, Postgres>,
+    job: &Job,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM github_check_schedules
+         WHERE workspace_id = $1 AND installation_id = $2::text::numeric AND repository_id = $3::text::numeric
+           AND start_at = $4 AND next_due_at = $5 AND claim_fence = $6 AND enabled
+           AND next_due_at <= statement_timestamp() AND lease_expires_at > statement_timestamp()
+         FOR UPDATE",
+    )
+    .bind(&job.workspace)
+    .bind(job.scope.installation_id.to_string())
+    .bind(job.scope.repository_id.to_string())
+    .bind(job.from)
+    .bind(job.due_at)
+    .bind(job.fence)
+    .fetch_optional(&mut **transaction)
+    .await
+    .map(|current| current.is_some())
+}
+
+pub(crate) async fn finish(
+    transaction: &mut Transaction<'_, Postgres>,
+    job: &Job,
+    completion: Completion,
+) -> Result<(), sqlx::Error> {
+    if !lock_claim(transaction, job).await? {
+        return Err(sqlx::Error::RowNotFound);
+    }
+    let outcome = match completion.outcome {
+        Outcome::Passed => "passed",
+        Outcome::Failed => "failed",
+        Outcome::InsufficientEvidence => "insufficient_evidence",
+    };
+    sqlx::query(
+        "INSERT INTO github_scheduled_check_runs
+            (workspace_id, id, installation_id, repository_id, due_at, window_from, rule_version, outcome, complete, reason)
+         VALUES ($1, $2, $3::text::numeric, $4::text::numeric, $5, $6, $7, $8::text::check_status, $9, $10)",
+    )
+    .bind(&job.workspace)
+    .bind(job.fence)
+    .bind(job.scope.installation_id.to_string())
+    .bind(job.scope.repository_id.to_string())
+    .bind(job.due_at)
+    .bind(completion.window_from)
+    .bind(RULE_VERSION)
+    .bind(outcome)
+    .bind(completion.complete)
+    .bind(completion.reason)
+    .execute(&mut **transaction)
+    .await?;
+
+    sqlx::query(
+        "INSERT INTO github_scheduled_check_run_checks (workspace_id, run_id, check_id)
+         SELECT $1, $2, check_id FROM unnest($3::text[]) AS checks(check_id)
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(&job.workspace)
+    .bind(job.fence)
+    .bind(&completion.check_ids)
+    .execute(&mut **transaction)
+    .await?;
+
+    sqlx::query(
+        "UPDATE github_check_schedules
+         SET next_due_at = next_due_at + make_interval(hours => interval_hours), lease_expires_at = NULL
+         WHERE workspace_id = $1",
+    )
+    .bind(&job.workspace)
+    .execute(&mut **transaction)
+    .await?;
+    Ok(())
+}
+
+pub(crate) async fn read(
+    transaction: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    before: Option<i64>,
+) -> Result<ScheduleHistory, sqlx::Error> {
+    let settings = sqlx::query(
+        "SELECT enabled, interval_hours, CASE WHEN enabled THEN next_due_at END AS next_run_at,
+                installation_id::text AS installation_id
+         FROM github_check_schedules WHERE workspace_id = $1",
+    )
+    .bind(workspace)
+    .try_map(|row: sqlx::postgres::PgRow| {
+        let installation_id = row
+            .try_get::<String, _>("installation_id")?
+            .parse()
+            .map_err(|_| sqlx::Error::Protocol("invalid scheduled installation ID".into()))?;
+        Ok((ScheduleSettings::from_row(&row)?, installation_id))
+    })
+    .fetch_optional(&mut **transaction)
+    .await?;
+    let (schedule, installation_id) = match settings {
+        Some((schedule, installation_id)) => (Some(schedule), Some(installation_id)),
+        None => (None, None),
+    };
+    let mut runs = sqlx::query(
+        "SELECT run.id::text AS id, run.due_at, run.recorded_at, run.window_from, run.rule_version,
+                to_jsonb(run.outcome) AS result, run.complete, run.reason,
+                ARRAY(SELECT link.check_id FROM github_scheduled_check_run_checks link
+                      WHERE link.workspace_id = run.workspace_id AND link.run_id = run.id
+                      ORDER BY link.check_id) AS check_ids
+         FROM github_scheduled_check_runs run
+         WHERE run.workspace_id = $1 AND ($2::bigint IS NULL OR run.id < $2)
+         ORDER BY run.id DESC LIMIT $3",
+    )
+    .bind(workspace)
+    .bind(before)
+    .bind((PAGE_SIZE + 1) as i64)
+    .try_map(|row: sqlx::postgres::PgRow| {
+        let due_at = row.try_get("due_at")?;
+        let Json(result) = row.try_get("result")?;
+        Ok(ScheduleRun {
+            id: row.try_get("id")?,
+            due_at,
+            observed_at: row.try_get("recorded_at")?,
+            window_from: row.try_get("window_from")?,
+            window_until: due_at,
+            rule_version: row.try_get("rule_version")?,
+            result,
+            complete: row.try_get("complete")?,
+            reason: row.try_get("reason")?,
+            check_ids: row.try_get("check_ids")?,
+        })
+    })
+    .fetch_all(&mut **transaction)
+    .await?;
+
+    let has_more = runs.len() > PAGE_SIZE;
+    runs.truncate(PAGE_SIZE);
+    let next_before = if has_more {
+        runs.last().map(|run| run.id.clone())
+    } else {
+        None
+    };
+    Ok(ScheduleHistory {
+        schedule,
+        installation_id,
+        runs,
+        next_before,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use sqlx::PgPool;
+
+    use super::*;
+
+    async fn claim_committed(
+        pool: &PgPool,
+        workspace: &str,
+        installation: NonZeroU64,
+    ) -> Result<Option<Job>, sqlx::Error> {
+        let mut transaction = pool.begin().await?;
+        let job = claim(&mut transaction, workspace, installation).await?;
+        transaction.commit().await?;
+        Ok(job)
+    }
+
+    async fn force_due(pool: &PgPool, workspace: &str) {
+        sqlx::query(
+            "UPDATE github_check_schedules SET start_at = statement_timestamp() - interval '2 hours',
+             next_due_at = statement_timestamp() - interval '1 hour' WHERE workspace_id = $1",
+        )
+        .bind(workspace)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+    async fn postgres_schedule_leases_scope_and_history() {
+        let pool = PgPool::connect(
+            &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+        )
+        .await
+        .unwrap();
+        sqlx::migrate!().run(&pool).await.unwrap();
+        let workspace = crate::access::random_token().unwrap();
+        let other = crate::access::random_token().unwrap();
+        let scope = Scope {
+            installation_id: NonZeroU64::new(u64::MAX).unwrap(),
+            repository_id: NonZeroU64::new(u64::MAX - 1).unwrap(),
+        };
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::query("INSERT INTO workspaces (id) VALUES ($1), ($2)")
+            .bind(&workspace)
+            .bind(&other)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+             VALUES ($1, 'local-check', 'Fixture check', 'Synthetic', 'example/scope', statement_timestamp(), 'passed', 'Fixture'),
+                    ($2, 'foreign-check', 'Fixture check', 'Synthetic', 'example/scope', statement_timestamp(), 'passed', 'Fixture')",
+        )
+        .bind(&workspace)
+        .bind(&other)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        configure(&mut tx, &workspace, Some(scope), 24, true)
+            .await
+            .unwrap();
+        let history = read(&mut tx, &workspace, None).await.unwrap();
+        assert_eq!(history.installation_id, Some(scope.installation_id));
+        let schedule = history.schedule.unwrap();
+        let start: DateTime<Utc> = sqlx::query_scalar(
+            "SELECT start_at FROM github_check_schedules WHERE workspace_id = $1",
+        )
+        .bind(&workspace)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(
+            schedule.next_run_at,
+            Some(start + chrono::Duration::hours(24))
+        );
+        tx.commit().await.unwrap();
+        assert!(
+            claim_committed(&pool, &workspace, scope.installation_id)
+                .await
+                .unwrap()
+                .is_none()
+        );
+
+        force_due(&pool, &workspace).await;
+        let mut abandoned = pool.begin().await.unwrap();
+        assert!(
+            claim(&mut abandoned, &workspace, scope.installation_id)
+                .await
+                .unwrap()
+                .is_some()
+        );
+        abandoned.rollback().await.unwrap();
+        assert!(
+            claim_committed(&pool, &workspace, NonZeroU64::new(1).unwrap())
+                .await
+                .unwrap()
+                .is_none()
+        );
+        let (first, competing) = tokio::join!(
+            claim_committed(&pool, &workspace, scope.installation_id),
+            claim_committed(&pool, &workspace, scope.installation_id),
+        );
+        let initial = match (first.unwrap(), competing.unwrap()) {
+            (Some(job), None) | (None, Some(job)) => job,
+            _ => panic!("expected just one worker to claim the due slot"),
+        };
+        assert_eq!(initial.scope, scope);
+        let mut tx = pool.begin().await.unwrap();
+        configure(&mut tx, &workspace, Some(scope), 24, true)
+            .await
+            .unwrap();
+        assert!(lock_claim(&mut tx, &initial).await.unwrap());
+        tx.commit().await.unwrap();
+        sqlx::query("UPDATE github_check_schedules SET lease_expires_at = statement_timestamp() - interval '1 second' WHERE workspace_id = $1")
+            .bind(&workspace)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let job = claim_committed(&pool, &workspace, scope.installation_id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(job.due_at, initial.due_at);
+        assert!(job.fence > initial.fence);
+
+        let mut tx = pool.begin().await.unwrap();
+        assert!(!lock_claim(&mut tx, &initial).await.unwrap());
+        assert!(lock_claim(&mut tx, &job).await.unwrap());
+        let outside_scope = finish(
+            &mut tx,
+            &job,
+            Completion {
+                window_from: job.from,
+                outcome: Outcome::Passed,
+                complete: true,
+                reason: None,
+                check_ids: vec!["foreign-check".into()],
+            },
+        )
+        .await
+        .unwrap_err();
+        assert!(
+            outside_scope
+                .as_database_error()
+                .unwrap()
+                .is_foreign_key_violation()
+        );
+        tx.rollback().await.unwrap();
+
+        let mut tx = pool.begin().await.unwrap();
+        let invalid = finish(
+            &mut tx,
+            &job,
+            Completion {
+                window_from: job.from,
+                outcome: Outcome::Passed,
+                complete: false,
+                reason: Some("source_unavailable"),
+                check_ids: vec![],
+            },
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(
+            invalid.as_database_error().unwrap().code().as_deref(),
+            Some("23514")
+        );
+        tx.rollback().await.unwrap();
+
+        let mut tx = pool.begin().await.unwrap();
+        finish(
+            &mut tx,
+            &job,
+            Completion {
+                window_from: job.from,
+                outcome: Outcome::InsufficientEvidence,
+                complete: false,
+                reason: Some("source_unavailable"),
+                check_ids: vec!["local-check".into()],
+            },
+        )
+        .await
+        .unwrap();
+        assert!(!lock_claim(&mut tx, &job).await.unwrap());
+        let history = read(&mut tx, &workspace, None).await.unwrap();
+        assert_eq!(history.runs.len(), 1);
+        assert_eq!(history.runs[0].id, job.fence.to_string());
+        assert_eq!(history.runs[0].result, Outcome::InsufficientEvidence);
+        assert_eq!(
+            history.runs[0].reason.as_deref(),
+            Some("source_unavailable")
+        );
+        assert_eq!(history.runs[0].rule_version, RULE_VERSION);
+        assert_eq!(history.runs[0].check_ids, ["local-check"]);
+        assert_eq!(
+            history.schedule.unwrap().next_run_at,
+            Some(job.due_at + chrono::Duration::hours(24))
+        );
+        assert!(
+            read(&mut tx, &workspace, Some(job.fence))
+                .await
+                .unwrap()
+                .runs
+                .is_empty()
+        );
+        assert!(read(&mut tx, &other, None).await.unwrap().runs.is_empty());
+        tx.commit().await.unwrap();
+
+        force_due(&pool, &workspace).await;
+        let invalidated = claim_committed(&pool, &workspace, scope.installation_id)
+            .await
+            .unwrap()
+            .unwrap();
+        let mut tx = pool.begin().await.unwrap();
+        configure(&mut tx, &workspace, None, 1, false)
+            .await
+            .unwrap();
+        assert!(!lock_claim(&mut tx, &invalidated).await.unwrap());
+        let disabled = read(&mut tx, &workspace, None).await.unwrap();
+        assert_eq!(disabled.runs.len(), 1);
+        let schedule = disabled.schedule.unwrap();
+        assert!(!schedule.enabled);
+        assert_eq!(schedule.interval_hours, 24);
+        assert_eq!(schedule.next_run_at, None);
+        tx.rollback().await.unwrap();
+    }
+}
