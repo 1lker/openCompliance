@@ -1,5 +1,5 @@
-import { ApiError } from "./api";
-import type { components } from "./generated/schema";
+import { ApiError } from "../api";
+import type { components } from "../generated/schema";
 
 export type Finding = components["schemas"]["Finding"];
 export type FindingDetails = components["schemas"]["FindingDetails"];
@@ -8,9 +8,9 @@ export type CreateFinding = components["schemas"]["CreateFinding"];
 export type RecordReport = components["schemas"]["RecordReport"];
 export type Report = components["schemas"]["Report"];
 export type ReportOutcome = components["schemas"]["ReportOutcome"];
-
 export type RetestOutcome = Exclude<ReportOutcome, "finding_confirmed">;
 
+/** API error carrying an optional backend conflict/validation reason string. */
 export class ExternalFindingApiError extends ApiError {
   readonly reason?: string;
 
@@ -21,23 +21,9 @@ export class ExternalFindingApiError extends ApiError {
   }
 }
 
-const VALID_ID_PATTERN = /^[a-z0-9_-]{1,64}$/;
-const DOCUMENT_REFERENCE_PATTERN = /^[A-Za-z0-9._-]{1,160}$/;
-const DOCUMENT_DIGEST_PATTERN = /^sha256:[0-9a-f]{64}$/;
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-export function isValidId(value: string): boolean {
-  return VALID_ID_PATTERN.test(value);
-}
-
-export function isValidDocumentReference(value: string): boolean {
-  return DOCUMENT_REFERENCE_PATTERN.test(value);
-}
-
-export function isValidDocumentDigest(value: string): boolean {
-  return DOCUMENT_DIGEST_PATTERN.test(value);
-}
-
+/** Validate an ISO calendar date string (YYYY-MM-DD, years 0001..9999). */
 export function isValidIsoDate(value: string): boolean {
   const match = ISO_DATE_PATTERN.exec(value);
   if (!match) return false;
@@ -54,18 +40,6 @@ export function isValidIsoDate(value: string): boolean {
     && check.getUTCDate() === day;
 }
 
-export function codePointLength(value: string): number {
-  return [...value].length;
-}
-
-export function createRequestId(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return `req-${crypto.randomUUID().toLowerCase()}`;
-  }
-  const randomPart = Math.random().toString(36).slice(2, 12);
-  return `req-${Date.now().toString(36)}-${randomPart}`.replace(/[^a-z0-9_-]/g, "");
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -78,7 +52,7 @@ function isTimestamp(value: unknown): value is string {
   return typeof value === "string" && Number.isFinite(Date.parse(value));
 }
 
-export function isReportOutcome(value: unknown): value is ReportOutcome {
+function isReportOutcome(value: unknown): value is ReportOutcome {
   return value === "finding_confirmed"
     || value === "resolved"
     || value === "still_open"
@@ -146,6 +120,7 @@ async function readErrorReason(response: Response): Promise<string | undefined> 
   return undefined;
 }
 
+/** Fetch a cursor-paginated page of scoped external findings. */
 export async function listExternalFindings(after?: string, signal?: AbortSignal): Promise<FindingPage> {
   const path = after
     ? `/api/external-findings?${new URLSearchParams({ after })}`
@@ -161,6 +136,7 @@ export async function listExternalFindings(after?: string, signal?: AbortSignal)
   return payload;
 }
 
+/** Create and assign a scoped external finding (operator only). */
 export async function createExternalFinding(input: CreateFinding, signal?: AbortSignal): Promise<Finding> {
   const response = await fetch("/api/external-findings", {
     method: "POST",
@@ -179,6 +155,7 @@ export async function createExternalFinding(input: CreateFinding, signal?: Abort
   return payload;
 }
 
+/** Fetch an external finding and its cursor-paginated dated reports (newest revision first). */
 export async function getExternalFinding(
   id: string,
   beforeRevision?: number,
@@ -201,6 +178,7 @@ export async function getExternalFinding(
   return payload;
 }
 
+/** Append an original report or dated retest to an external finding (tester only). */
 export async function recordExternalFindingReport(
   findingId: string,
   input: RecordReport,
