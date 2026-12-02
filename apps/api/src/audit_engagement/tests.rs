@@ -505,6 +505,169 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     assert_eq!(ledger["entries"].as_array().unwrap().len(), 50);
     assert!(ledger["nextBefore"].is_string());
 
+    let export_path = format!("{detail}/export");
+    let reviewer_binding = json!({"workspaceId":workspace,"memberId":"auditor"});
+    let operator_binding = json!({"workspaceId":workspace,"memberId":"operator"});
+    assert_eq!(
+        send(&public_demo, &export_path, None, Some(json!({})))
+            .await
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        send(&app, &export_path, None, Some(json!({})))
+            .await
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    let exported = send(
+        &app,
+        &export_path,
+        Some(&reviewer),
+        Some(reviewer_binding.clone()),
+    )
+    .await;
+    assert_eq!(exported.status(), StatusCode::OK);
+    assert_eq!(exported.headers()[header::CONTENT_TYPE], "application/json");
+    assert_eq!(exported.headers()[header::CACHE_CONTROL], "no-store");
+    assert_eq!(
+        exported.headers()[header::CONTENT_DISPOSITION],
+        "attachment; filename=open-compliance-audit-handoff.json"
+    );
+    let bytes = to_bytes(exported.into_body(), 128 * 1024).await.unwrap();
+    let handoff: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(handoff["formatVersion"], 1);
+    assert_eq!(handoff["engagement"]["id"], id);
+    assert_eq!(handoff["engagement"]["periodFrom"], "2026-01-10");
+    assert_eq!(handoff["engagement"]["periodUntil"], "2026-01-20");
+    let mut check_ids = vec![github["checkId"].as_str().unwrap(), "manual"];
+    check_ids.sort_unstable();
+    assert_eq!(
+        handoff["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|check| check["checkId"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        check_ids
+    );
+    for selection in [&github, &manual] {
+        let (_, mut selected_receipt) =
+            call(&app, &selected_path(selection), &reviewer, None).await;
+        let receipt = selected_receipt.as_object_mut().unwrap();
+        receipt.remove("access");
+        receipt.insert("checkId".into(), selection["checkId"].clone());
+        assert!(
+            handoff["checks"]
+                .as_array()
+                .unwrap()
+                .contains(&selected_receipt)
+        );
+    }
+    assert_eq!(handoff["reports"], json!([reports[0]]));
+    let entries = handoff["feedback"].as_array().unwrap();
+    assert_eq!(entries.len(), 54);
+    assert_eq!(entries[0], question);
+    assert_eq!(entries[1], created.1);
+    assert_eq!(entries[52], conclusion);
+    assert_eq!(entries[53]["kind"], "resolution");
+    assert_eq!(entries[53]["selection"], report_selection(0));
+    assert!(entries.windows(2).all(|pair| {
+        let id = |entry: &Value| entry["id"].as_str().unwrap().parse::<i64>().unwrap();
+        id(&pair[0]) < id(&pair[1])
+    }));
+    let repeated = send(
+        &app,
+        &export_path,
+        Some(&operator),
+        Some(operator_binding.clone()),
+    )
+    .await;
+    assert_eq!(repeated.status(), StatusCode::OK);
+    assert_eq!(
+        to_bytes(repeated.into_body(), 128 * 1024).await.unwrap(),
+        bytes
+    );
+    for (cookie, actor) in [
+        (&outsider, "outsider"),
+        (&legacy, "legacy"),
+        (&tester, "tester"),
+    ] {
+        assert_eq!(
+            call(
+                &app,
+                &export_path,
+                cookie,
+                Some(json!({"workspaceId":workspace,"memberId":actor}))
+            )
+            .await,
+            hidden
+        );
+    }
+    assert_eq!(
+        call(
+            &app,
+            &export_path,
+            &foreign,
+            Some(json!({"workspaceId":other_workspace,"memberId":"operator"}))
+        )
+        .await,
+        hidden
+    );
+    assert_eq!(
+        call(
+            &app,
+            &export_path,
+            &reviewer,
+            Some(operator_binding.clone())
+        )
+        .await,
+        (
+            StatusCode::FORBIDDEN,
+            json!({"error":"session_binding_mismatch"})
+        )
+    );
+    let foreign_origin = Request::post(&export_path)
+        .header(header::ORIGIN, "http://127.0.0.1:4000")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::COOKIE, &reviewer)
+        .body(Body::from(reviewer_binding.to_string()))
+        .unwrap();
+    assert_eq!(
+        app.clone().oneshot(foreign_origin).await.unwrap().status(),
+        StatusCode::FORBIDDEN
+    );
+
+    // Seed additional valid disposition events so the route must refuse
+    // complete history instead of returning its ordinary paginated subset.
+    sqlx::query(
+        "INSERT INTO audit_engagement_feedback (
+            workspace_id, engagement_id, check_id, evidence_revision_digest, kind, disposition, message,
+            author_member_id, author_role, request_id, request_digest)
+         SELECT f.workspace_id, f.engagement_id, f.check_id, f.evidence_revision_digest, f.kind, f.disposition,
+                f.message, f.author_member_id, f.author_role, 'handoff-limit-' || extra, f.request_digest
+         FROM audit_engagement_feedback f CROSS JOIN generate_series(1, 947) extra
+         WHERE f.workspace_id = $1 AND f.engagement_id = $2 AND f.request_id = 'disposition'",
+    )
+    .bind(&workspace)
+    .bind(id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        call(
+            &app,
+            &export_path,
+            &reviewer,
+            Some(reviewer_binding.clone())
+        )
+        .await,
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!({"error":"audit_handoff_too_large"})
+        )
+    );
+
     let revocation = json!({"workspaceId":workspace,"memberId":"operator"});
     let revoke_url = format!("{detail}/revoke");
     let first = call(&app, &revoke_url, &operator, Some(revocation.clone())).await;
@@ -518,6 +681,20 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
         assert_eq!(call(&app, &path, &reviewer, None).await, hidden);
     }
     assert_eq!(call(&app, &thread, &reviewer, None).await, hidden);
+    assert_eq!(
+        call(&app, &export_path, &reviewer, Some(reviewer_binding)).await,
+        hidden
+    );
+    let export_actors: Vec<String> = sqlx::query_scalar(
+        "SELECT member_id FROM access_events WHERE workspace_id = $1 AND audit_engagement_id = $2
+         AND kind = 'audit_handoff_exported' ORDER BY id",
+    )
+    .bind(&workspace)
+    .bind(id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(export_actors, ["auditor", "operator"]);
     assert_eq!(
         call(&app, &feedback, &operator, Some(reply("reply"))).await,
         hidden

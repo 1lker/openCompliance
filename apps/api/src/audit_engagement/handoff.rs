@@ -1,0 +1,200 @@
+use std::io::{self, Write};
+
+use axum::{
+    Json,
+    extract::{Path, State, rejection::JsonRejection},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
+};
+use serde::Serialize;
+use utoipa::ToSchema;
+
+use super::{
+    AccessMode, AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_SELECTIONS,
+    actor, engagement_in_scope, event, feedback, invalid, selected_check, selected_report,
+    selections,
+};
+use crate::{
+    ApiError, ApiFailure, AppState, access, api_error, check_review_store::Receipt,
+    external_findings::Report,
+};
+
+const MAX_BYTES: usize = 8 * 1024 * 1024;
+const MAX_FEEDBACK_EVENTS: i64 = 1_000;
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct Handoff {
+    format_version: u8,
+    engagement: AuditEngagement,
+    checks: Vec<SelectedCheck>,
+    reports: Vec<Report>,
+    feedback: Vec<feedback::AuditFeedbackEvent>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct SelectedCheck {
+    check_id: String,
+    #[serde(flatten)]
+    receipt: Receipt,
+}
+
+#[utoipa::path(
+    post, path = "/api/audit-engagements/{id}/export", operation_id = "exportAuditHandoff",
+    params(("id" = String, Path, description = "Audit engagement ID")),
+    request_body = EngagementActor,
+    responses(
+        (status = 200, description = "Download containing the exact selected evidence, reports and complete engagement feedback", body = Handoff),
+        (status = 400, description = "Invalid actor binding", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin or actor binding refused", body = ApiError),
+        (status = 404, description = "Engagement unavailable in this scope", body = ApiError),
+        (status = 422, description = "Complete handoff exceeds the export limit of 8 MiB or 1000 feedback events", body = ApiError),
+        (status = 500, description = "Handoff or selected evidence unavailable", body = ApiError)
+    )
+)]
+pub(crate) async fn export(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<EngagementActor>, JsonRejection>,
+) -> Result<([(header::HeaderName, HeaderValue); 2], Vec<u8>), ApiFailure> {
+    let (mut tx, member) = actor(&state, &headers, AccessMode::Participate).await?;
+    let Json(binding) = payload.map_err(|_| invalid())?;
+    binding.validate(&member)?;
+    // Feedback writes and engagement revocation take an exclusive lock on
+    // this row. Keep the shared lock through serialization and the audit event.
+    let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    let mut selected = selections(
+        &mut tx,
+        &member.workspace_id,
+        &id,
+        Some(MAX_SELECTIONS as i64 + 1),
+    )
+    .await?;
+    if selected.len() > MAX_SELECTIONS {
+        return Err(too_large());
+    }
+    selected.sort_unstable();
+    // Reject oversized receipt data before loading any receipt into Rust.
+    let evidence_bytes = sqlx::query_scalar::<_, i64>(
+        "SELECT COALESCE(sum(octet_length(receipt.evidence::text)), 0)
+         FROM audit_engagement_checks selection
+         JOIN review_evidence_receipts receipt
+           USING (workspace_id, check_id, evidence_revision_digest)
+         WHERE selection.workspace_id = $1 AND selection.engagement_id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    if evidence_bytes > MAX_BYTES as i64 {
+        return Err(too_large());
+    }
+    let feedback =
+        feedback::handoff_history(&mut tx, &member.workspace_id, &id, MAX_FEEDBACK_EVENTS + 1)
+            .await?;
+    if feedback.len() > MAX_FEEDBACK_EVENTS as usize {
+        return Err(too_large());
+    }
+
+    let mut checks = Vec::new();
+    let mut reports = Vec::new();
+    for selection in selected {
+        match selection {
+            AuditSelection::Check {
+                check_id,
+                evidence_revision_digest,
+            } => {
+                let mut receipt = selected_check(
+                    &mut tx,
+                    &member,
+                    &engagement,
+                    &check_id,
+                    &evidence_revision_digest,
+                )
+                .await?;
+                receipt.evidence.sort_all_objects();
+                checks.push(SelectedCheck { check_id, receipt });
+            }
+            AuditSelection::Report {
+                finding_id,
+                report_id,
+            } => reports.push(
+                selected_report(&mut tx, &member, &engagement, &finding_id, &report_id).await?,
+            ),
+        }
+    }
+    let handoff = Handoff {
+        format_version: 1,
+        engagement,
+        checks,
+        reports,
+        feedback,
+    };
+    let mut bytes = BoundedBytes(Vec::new());
+    serde_json::to_writer(&mut bytes, &handoff).map_err(|error| {
+        if error.io_error_kind() == Some(io::ErrorKind::FileTooLarge) {
+            too_large()
+        } else {
+            api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "audit_handoff_unavailable",
+            )
+        }
+    })?;
+    event(
+        &mut tx,
+        &member,
+        "audit_handoff_exported",
+        AuditTarget::Engagement(&id),
+    )
+    .await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok((
+        [
+            (
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("application/json"),
+            ),
+            (
+                header::CONTENT_DISPOSITION,
+                HeaderValue::from_static("attachment; filename=open-compliance-audit-handoff.json"),
+            ),
+        ],
+        bytes.0,
+    ))
+}
+
+struct BoundedBytes(Vec<u8>);
+
+impl Write for BoundedBytes {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if bytes.len() > MAX_BYTES - self.0.len() {
+            return Err(io::ErrorKind::FileTooLarge.into());
+        }
+        self.0.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn too_large() -> ApiFailure {
+    api_error(StatusCode::UNPROCESSABLE_ENTITY, "audit_handoff_too_large")
+}
+
+#[cfg(test)]
+#[test]
+fn handoff_writer_refuses_bytes_over_the_combined_limit() {
+    let mut bytes = BoundedBytes(vec![0; MAX_BYTES - 1]);
+    bytes.write_all(b"a").unwrap();
+    assert_eq!(
+        bytes.write_all(b"b").unwrap_err().kind(),
+        io::ErrorKind::FileTooLarge
+    );
+    assert_eq!(bytes.0.len(), MAX_BYTES);
+}

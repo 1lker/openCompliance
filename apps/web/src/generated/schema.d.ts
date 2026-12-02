@@ -52,6 +52,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["exportAuditHandoff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}/feedback": {
         parameters: {
             query?: never;
@@ -726,6 +742,14 @@ export interface components {
         };
         /** @enum {string} */
         FollowUpStatus: "open" | "responded" | "resolved" | "superseded";
+        Handoff: {
+            checks: components["schemas"]["SelectedCheck"][];
+            engagement: components["schemas"]["AuditEngagement"];
+            feedback: components["schemas"]["AuditFeedbackEvent"][];
+            /** Format: int32 */
+            formatVersion: number;
+            reports: components["schemas"]["Report"][];
+        };
         /** @enum {string} */
         Health: "ok";
         HealthResponse: {
@@ -890,6 +914,9 @@ export interface components {
             installationId: string;
             /** @description Immutable GitHub repository ID, represented as a decimal string. */
             repositoryId: string;
+        };
+        SelectedCheck: components["schemas"]["Receipt"] & {
+            checkId: string;
         };
         SignIn: {
             code: string;
@@ -1159,6 +1186,87 @@ export interface operations {
             };
             /** @description Check revision unavailable in this scope */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportAuditHandoff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EngagementActor"];
+            };
+        };
+        responses: {
+            /** @description Download containing the exact selected evidence, reports and complete engagement feedback */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Handoff"];
+                };
+            };
+            /** @description Invalid actor binding */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Complete handoff exceeds the export limit of 8 MiB or 1000 feedback events */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Handoff or selected evidence unavailable */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

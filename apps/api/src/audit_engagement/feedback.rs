@@ -248,7 +248,7 @@ pub(crate) async fn record(
     headers: HeaderMap,
     payload: Result<Json<WriteAuditFeedback>, JsonRejection>,
 ) -> Result<(StatusCode, Json<AuditFeedbackEvent>), ApiFailure> {
-    let (mut tx, member) = actor(&state, &headers, AccessMode::Feedback).await?;
+    let (mut tx, member) = actor(&state, &headers, AccessMode::Participate).await?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.binding.validate(&member)?;
     if member.role != input.action.required_role() {
@@ -368,6 +368,26 @@ pub(crate) async fn record(
     .await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok((StatusCode::CREATED, Json(stored)))
+}
+
+pub(super) async fn handoff_history(
+    connection: &mut PgConnection,
+    workspace: &str,
+    engagement: &str,
+    limit: i64,
+) -> Result<Vec<AuditFeedbackEvent>, ApiFailure> {
+    let query = format!(
+        "SELECT {EVENT_FIELDS} FROM audit_engagement_feedback
+         WHERE workspace_id = $1 AND engagement_id = $2
+         ORDER BY audit_engagement_feedback.id LIMIT $3"
+    );
+    sqlx::query_as(&query)
+        .bind(workspace)
+        .bind(engagement)
+        .bind(limit)
+        .fetch_all(connection)
+        .await
+        .map_err(access::unavailable)
 }
 
 async fn page(
