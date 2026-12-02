@@ -9,6 +9,415 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/audit-engagements": {
+      "get": {
+        "tags": [
+          "audit_engagement"
+        ],
+        "operationId": "listAuditEngagements",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Use nextAfter from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Engagements visible to the current member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEngagementPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Audit engagements unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "audit_engagement"
+        ],
+        "operationId": "createAuditEngagement",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAuditEngagement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Existing engagement for an identical retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEngagement"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Scoped auditor engagement created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEngagement"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Reviewer unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Selection outside the period or unavailable, or the request ID conflicts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audit-engagements/{id}": {
+      "get": {
+        "tags": [
+          "audit_engagement"
+        ],
+        "operationId": "getAuditEngagement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Engagement metadata and selected evidence identifiers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEngagementDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audit-engagements/{id}/checks/{check_id}/revisions/{digest}": {
+      "get": {
+        "tags": [
+          "audit_engagement"
+        ],
+        "operationId": "readAuditCheckRevision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "check_id",
+            "in": "path",
+            "description": "Check ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "digest",
+            "in": "path",
+            "description": "Selected evidence revision digest",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Exact check evidence selected for the engagement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditCheckEvidence"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Check revision unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}": {
+      "get": {
+        "tags": [
+          "audit_engagement"
+        ],
+        "operationId": "readAuditExternalReport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "finding_id",
+            "in": "path",
+            "description": "External finding ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "report_id",
+            "in": "path",
+            "description": "Selected report ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Exact external report selected for the engagement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditReportEvidence"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Report unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audit-engagements/{id}/revoke": {
+      "post": {
+        "tags": [
+          "audit_engagement"
+        ],
+        "operationId": "revokeAuditEngagement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EngagementActor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Revocation recorded or already in effect",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEngagement"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/authentication": {
       "get": {
         "tags": [
@@ -2144,6 +2553,188 @@
           }
         }
       },
+      "AuditCheckEvidence": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Receipt"
+          },
+          {
+            "type": "object",
+            "required": [
+              "access"
+            ],
+            "properties": {
+              "access": {
+                "$ref": "#/components/schemas/Member"
+              }
+            }
+          }
+        ]
+      },
+      "AuditEngagement": {
+        "type": "object",
+        "required": [
+          "id",
+          "workspaceId",
+          "title",
+          "reviewerMemberId",
+          "periodFrom",
+          "periodUntil",
+          "createdByMemberId",
+          "createdAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdByMemberId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "periodFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "periodUntil": {
+            "type": "string",
+            "format": "date"
+          },
+          "reviewerMemberId": {
+            "type": "string"
+          },
+          "revokedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "revokedByMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "AuditEngagementDetail": {
+        "type": "object",
+        "required": [
+          "access",
+          "engagement",
+          "selections"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "engagement": {
+            "$ref": "#/components/schemas/AuditEngagement"
+          },
+          "selections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditSelection"
+            }
+          }
+        }
+      },
+      "AuditEngagementPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "engagements"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "engagements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEngagement"
+            }
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "AuditReportEvidence": {
+        "type": "object",
+        "required": [
+          "access",
+          "report"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "report": {
+            "$ref": "#/components/schemas/Report"
+          }
+        }
+      },
+      "AuditSelection": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "checkId",
+              "evidenceRevisionDigest",
+              "kind"
+            ],
+            "properties": {
+              "checkId": {
+                "type": "string"
+              },
+              "evidenceRevisionDigest": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "check"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "findingId",
+              "reportId",
+              "kind"
+            ],
+            "properties": {
+              "findingId": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "report"
+                ]
+              },
+              "reportId": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
       "AuthOptions": {
         "type": "object",
         "required": [
@@ -2372,6 +2963,52 @@
           }
         }
       },
+      "CreateAuditEngagement": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EngagementActor"
+          },
+          {
+            "type": "object",
+            "required": [
+              "requestId",
+              "title",
+              "reviewerMemberId",
+              "periodFrom",
+              "periodUntil",
+              "selections"
+            ],
+            "properties": {
+              "periodFrom": {
+                "type": "string",
+                "format": "date",
+                "description": "First included UTC date."
+              },
+              "periodUntil": {
+                "type": "string",
+                "format": "date",
+                "description": "First excluded UTC date."
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "reviewerMemberId": {
+                "type": "string"
+              },
+              "selections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AuditSelection"
+                },
+                "description": "At most 50 exact check revisions and external reports."
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
       "CreateFinding": {
         "allOf": [
           {
@@ -2460,6 +3097,21 @@
           "revisionNumber": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "EngagementActor": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
           }
         }
       },

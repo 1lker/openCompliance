@@ -5,7 +5,6 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use sqlx::{Postgres, Transaction};
 use utoipa::ToSchema;
 
@@ -15,7 +14,7 @@ use crate::{
     api_error,
     check_review_store::{self as store, Action, CheckReview, Disposition, Receipt},
     checks,
-    github_store::{self, CaptureLocation},
+    github_store::{self, ReviewCapture},
     oidc_store,
 };
 
@@ -127,10 +126,16 @@ pub(crate) enum ReviewMutationResponse {
     Acknowledged(ReplayAcknowledgement),
 }
 
-struct EvidenceRevision {
-    digest: String,
-    evidence: serde_json::Value,
-    capture_digest: Option<String>,
+pub(crate) struct EvidenceRevision {
+    pub(crate) digest: String,
+    pub(crate) evidence: serde_json::Value,
+    pub(crate) capture: Option<ReviewCapture>,
+}
+
+impl EvidenceRevision {
+    pub(crate) fn capture_digest(&self) -> Option<&str> {
+        self.capture.as_ref().map(|capture| capture.digest.as_str())
+    }
 }
 
 type ReviewResult = Result<Json<ReviewResponse>, ReviewFailure>;
@@ -454,7 +459,7 @@ async fn mutate(
         id,
         &revision.digest,
         &revision.evidence,
-        revision.capture_digest.as_deref(),
+        revision.capture_digest(),
     )
     .await
     .map_err(store_error)?;
@@ -535,7 +540,7 @@ async fn authorize(
     Ok((tx, member))
 }
 
-async fn evidence_revision(
+pub(crate) async fn evidence_revision(
     state: &AppState,
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
@@ -546,42 +551,31 @@ async fn evidence_revision(
         .map_err(database_error)?
         .pop()
         .ok_or_else(not_found)?;
-    let capture = sqlx::query_as::<_, CaptureLocation>(
-        "SELECT record, artifact_digest FROM github_change_captures WHERE workspace_id = $1 AND check_id = $2"
-    ).bind(&member.workspace_id).bind(id).fetch_optional(&mut **tx).await.map_err(database_error)?;
-    let capture_digest = match capture {
-        Some(location) => {
-            let mut value = location
-                .read(state.evidence_store.as_ref())
-                .await
-                .map_err(|_| unavailable())?;
-            let (identity, _) =
-                github_store::capture_identity(value.clone()).map_err(|_| unavailable())?;
-            if identity != id
-                || value.get("repository").and_then(serde_json::Value::as_str)
-                    != Some(check.repository())
-            {
-                return Err(unavailable());
-            }
-            value.sort_all_objects();
-            let bytes = serde_json::to_vec(&value).map_err(|_| unavailable())?;
-            Some(format!("sha256:{:x}", Sha256::digest(bytes)))
-        }
-        None if id.starts_with("github-approval-") => return Err(unavailable()),
-        None => None,
-    };
+    let capture = github_store::review_capture(
+        tx,
+        state.evidence_store.as_ref(),
+        &member.workspace_id,
+        id,
+        check.repository(),
+    )
+    .await
+    .map_err(|_| unavailable())?;
     let mut evidence = serde_json::to_value(check).map_err(|_| unavailable())?;
     evidence.sort_all_objects();
-    let digest = store::revision_digest(&member.workspace_id, &evidence, capture_digest.as_deref())
-        .map_err(store_error)?;
+    let digest = store::revision_digest(
+        &member.workspace_id,
+        &evidence,
+        capture.as_ref().map(|capture| capture.digest.as_str()),
+    )
+    .map_err(store_error)?;
     Ok(EvidenceRevision {
         digest,
         evidence,
-        capture_digest,
+        capture,
     })
 }
 
-fn valid_revision(value: &str) -> bool {
+pub(crate) fn valid_revision(value: &str) -> bool {
     value.strip_prefix("sha256:").is_some_and(|hex| {
         hex.len() == 64
             && hex

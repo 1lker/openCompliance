@@ -18,7 +18,8 @@
           "title": "Evidence workspace and design system",
           "description": "Trace a check from its rule and result to source observations. Use Astryx and test the appearance options across screen sizes.",
           "status": "done",
-          "pullRequest": 2
+          "pullRequest": 2,
+          "relatedPullRequests": [21]
         },
         {
           "id": "IAN-21",
@@ -329,7 +330,7 @@
           "id": "audit-program",
           "title": "Audit planning and reviewer workspace",
           "description": "Set audit scope and milestones. Give independent reviewers limited access to samples, requests, and findings.",
-          "status": "planned"
+          "status": "in_progress"
         },
         {
           "id": "external-security-review",
