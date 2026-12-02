@@ -13,7 +13,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role},
     api_error,
-    check_review_store::{self as store, Action, CheckReview, Disposition},
+    check_review_store::{self as store, Action, CheckReview, Disposition, Receipt},
     checks,
     github_store::{self, CaptureLocation},
     oidc_store,
@@ -92,7 +92,22 @@ impl IntoResponse for ReviewFailure {
     }
 }
 
-type ReviewResult = Result<Json<CheckReview>, ReviewFailure>;
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ReviewResponse {
+    #[serde(flatten)]
+    review: CheckReview,
+    #[schema(value_type = checks::Check)]
+    evidence: serde_json::Value,
+}
+
+struct EvidenceRevision {
+    digest: String,
+    evidence: serde_json::Value,
+    capture_digest: Option<String>,
+}
+
+type ReviewResult = Result<Json<ReviewResponse>, ReviewFailure>;
 
 #[utoipa::path(
     get,
@@ -100,7 +115,7 @@ type ReviewResult = Result<Json<CheckReview>, ReviewFailure>;
     operation_id = "getCheckReview",
     params(("id" = String, Path, description = "Workspace check ID")),
     responses(
-        (status = 200, description = "Evidence revision and review history", body = CheckReview),
+        (status = 200, description = "Evidence revision and review history", body = ReviewResponse),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Check unavailable in this scope", body = ApiError),
         (status = 500, description = "Review unavailable", body = ApiError)
@@ -113,7 +128,7 @@ pub(crate) async fn read(
 ) -> ReviewResult {
     let (mut tx, member) = authorize(&state, &headers, &id, false).await?;
     let revision = evidence_revision(&state, &mut tx, &member, &id).await?;
-    let review = store::read(&mut tx, &member, &id, &revision)
+    let review = store::read(&mut tx, &member, &id, &revision.digest)
         .await
         .map_err(store_error)?;
     access::event(
@@ -126,7 +141,48 @@ pub(crate) async fn read(
     .await
     .map_err(database_error)?;
     tx.commit().await.map_err(database_error)?;
-    Ok(Json(review))
+    Ok(Json(ReviewResponse {
+        review,
+        evidence: revision.evidence,
+    }))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/checks/{id}/review/revisions/{digest}",
+    operation_id = "getReviewedEvidenceRevision",
+    params(("id" = String, Path, description = "Workspace check ID"), ("digest" = String, Path, description = "Recorded SHA-256 revision")),
+    responses(
+        (status = 200, description = "Evidence snapshot retained for a recorded review", body = Receipt),
+        (status = 400, description = "Invalid digest", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 404, description = "Check or revision unavailable in this scope", body = ApiError),
+        (status = 500, description = "Review unavailable", body = ApiError)
+    )
+)]
+pub(crate) async fn read_revision(
+    State(state): State<AppState>,
+    Path((id, digest)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Result<Json<Receipt>, ReviewFailure> {
+    if !valid_revision(&digest) {
+        return Err(invalid("invalid_request"));
+    }
+    let (mut tx, member) = authorize(&state, &headers, &id, false).await?;
+    let receipt = store::receipt(&mut tx, &member, &id, &digest)
+        .await
+        .map_err(store_error)?;
+    access::event(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        "review_read",
+        Some(&id),
+    )
+    .await
+    .map_err(database_error)?;
+    tx.commit().await.map_err(database_error)?;
+    Ok(Json(receipt))
 }
 
 #[utoipa::path(
@@ -136,7 +192,7 @@ pub(crate) async fn read(
     params(("id" = String, Path, description = "Workspace check ID")),
     request_body = RecordDispositionRequest,
     responses(
-        (status = 200, description = "Recorded disposition and review history", body = CheckReview),
+        (status = 200, description = "Recorded disposition and review history", body = ReviewResponse),
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Reviewer or session binding required", body = ApiError),
@@ -174,7 +230,7 @@ pub(crate) async fn disposition(
     params(("id" = String, Path, description = "Workspace check ID")),
     request_body = CreateFollowUpRequest,
     responses(
-        (status = 201, description = "Follow-up opened", body = CheckReview),
+        (status = 201, description = "Follow-up opened", body = ReviewResponse),
         (status = 400, description = "Invalid request or observation", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Reviewer or session binding required", body = ApiError),
@@ -188,7 +244,7 @@ pub(crate) async fn request_follow_up(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<CreateFollowUpRequest>, JsonRejection>,
-) -> Result<(StatusCode, Json<CheckReview>), ReviewFailure> {
+) -> Result<(StatusCode, Json<ReviewResponse>), ReviewFailure> {
     let Json(payload) = payload.map_err(|_| invalid("invalid_request"))?;
     let prompt = text(payload.prompt, 2000, "prompt_required")?;
     let observation_id = payload
@@ -217,7 +273,7 @@ pub(crate) async fn request_follow_up(
     params(("id" = String, Path, description = "Workspace check ID"), ("followUpId" = String, Path, description = "Decimal follow-up ID")),
     request_body = FollowUpResponseRequest,
     responses(
-        (status = 200, description = "Response recorded", body = CheckReview),
+        (status = 200, description = "Response recorded", body = ReviewResponse),
         (status = 400, description = "Invalid response", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator or session binding required", body = ApiError),
@@ -266,7 +322,7 @@ pub(crate) async fn respond(
     params(("id" = String, Path, description = "Workspace check ID"), ("followUpId" = String, Path, description = "Decimal follow-up ID")),
     request_body = ResolveFollowUpRequest,
     responses(
-        (status = 200, description = "Follow-up resolved", body = CheckReview),
+        (status = 200, description = "Follow-up resolved", body = ReviewResponse),
         (status = 400, description = "Invalid resolution", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Reviewer or session binding required", body = ApiError),
@@ -326,24 +382,68 @@ async fn mutate(
         };
         return Err(api_error(StatusCode::FORBIDDEN, reason).into());
     }
+    if store::recorded_request(
+        &mut tx,
+        &member,
+        id,
+        &binding.evidence_revision_digest,
+        &binding.request_id,
+        &action,
+    )
+    .await
+    .map_err(store_error)?
+    {
+        let digest = &binding.evidence_revision_digest;
+        let receipt = store::receipt(&mut tx, &member, id, digest)
+            .await
+            .map_err(store_error)?;
+        let review = store::read(&mut tx, &member, id, digest)
+            .await
+            .map_err(store_error)?;
+        tx.commit().await.map_err(database_error)?;
+        return Ok(Json(ReviewResponse {
+            review,
+            evidence: receipt.evidence,
+        }));
+    }
     let revision = evidence_revision(state, &mut tx, &member, id).await?;
-    if revision != binding.evidence_revision_digest {
+    if revision.digest != binding.evidence_revision_digest {
         return Err(ReviewFailure(
             StatusCode::CONFLICT,
             ReviewErrorBody::Stale(RevisionConflict {
                 error: "revision_changed",
-                current_revision_digest: revision,
+                current_revision_digest: revision.digest,
             }),
         ));
     }
-    store::apply(&mut tx, &member, id, &revision, &binding.request_id, action)
-        .await
-        .map_err(store_error)?;
-    let review = store::read(&mut tx, &member, id, &revision)
+    store::save_receipt(
+        &mut tx,
+        &member,
+        id,
+        &revision.digest,
+        &revision.evidence,
+        revision.capture_digest.as_deref(),
+    )
+    .await
+    .map_err(store_error)?;
+    store::apply(
+        &mut tx,
+        &member,
+        id,
+        &revision.digest,
+        &binding.request_id,
+        action,
+    )
+    .await
+    .map_err(store_error)?;
+    let review = store::read(&mut tx, &member, id, &revision.digest)
         .await
         .map_err(store_error)?;
     tx.commit().await.map_err(database_error)?;
-    Ok(Json(review))
+    Ok(Json(ReviewResponse {
+        review,
+        evidence: revision.evidence,
+    }))
 }
 
 async fn authorize(
@@ -397,7 +497,7 @@ async fn evidence_revision(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     id: &str,
-) -> Result<String, ReviewFailure> {
+) -> Result<EvidenceRevision, ReviewFailure> {
     let check = checks::read(tx, &member.workspace_id, member.reviewer(), Some(id))
         .await
         .map_err(database_error)?
@@ -406,29 +506,40 @@ async fn evidence_revision(
     let capture = sqlx::query_as::<_, CaptureLocation>(
         "SELECT record, artifact_digest FROM github_change_captures WHERE workspace_id = $1 AND check_id = $2"
     ).bind(&member.workspace_id).bind(id).fetch_optional(&mut **tx).await.map_err(database_error)?;
-    let mut record = None;
-    if let Some(location) = capture {
-        let mut value = location
-            .read(state.evidence_store.as_ref())
-            .await
-            .map_err(|_| unavailable())?;
-        let (identity, _) =
-            github_store::capture_identity(value.clone()).map_err(|_| unavailable())?;
-        if identity != id
-            || value.get("repository").and_then(serde_json::Value::as_str)
-                != Some(check.repository())
-        {
-            return Err(unavailable());
+    let capture_digest = match capture {
+        Some(location) => {
+            let mut value = location
+                .read(state.evidence_store.as_ref())
+                .await
+                .map_err(|_| unavailable())?;
+            let (identity, _) =
+                github_store::capture_identity(value.clone()).map_err(|_| unavailable())?;
+            if identity != id
+                || value.get("repository").and_then(serde_json::Value::as_str)
+                    != Some(check.repository())
+            {
+                return Err(unavailable());
+            }
+            value.sort_all_objects();
+            let bytes = serde_json::to_vec(&value).map_err(|_| unavailable())?;
+            Some(format!("sha256:{:x}", Sha256::digest(bytes)))
         }
-        value.sort_all_objects();
-        record = Some(value);
-    }
+        None if id.starts_with("github-approval-") => return Err(unavailable()),
+        None => None,
+    };
+    let mut evidence = serde_json::to_value(check).map_err(|_| unavailable())?;
+    evidence.sort_all_objects();
     let mut hash = Sha256::new();
     hash.update(b"oc-check-revision-v1\0");
     hash.update(
-        serde_json::to_vec(&(&member.workspace_id, check, record)).map_err(|_| unavailable())?,
+        serde_json::to_vec(&(&member.workspace_id, &evidence, &capture_digest))
+            .map_err(|_| unavailable())?,
     );
-    Ok(format!("sha256:{:x}", hash.finalize()))
+    Ok(EvidenceRevision {
+        digest: format!("sha256:{:x}", hash.finalize()),
+        evidence,
+        capture_digest,
+    })
 }
 
 fn valid_revision(value: &str) -> bool {

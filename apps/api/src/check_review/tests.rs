@@ -115,7 +115,7 @@ async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revis
         "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
          SELECT input.workspace_id, input.id, 'Change approval', 'Synthetic review fixture',
                 'example/audit-test', '2026-01-01T00:00:00Z', 'passed', 'Approval before merge'
-         FROM (VALUES ($1, 'change-approval'), ($1, 'ungranted'), ($2, 'foreign-only')) AS input(workspace_id, id)",
+         FROM (VALUES ($1, 'change-approval'), ($1, 'ungranted'), ($2, 'foreign-only'), ($1, 'github-approval-' || repeat('a', 64))) AS input(workspace_id, id)",
     )
     .bind(&workspace)
     .bind(&foreign_workspace)
@@ -185,6 +185,18 @@ async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revis
     assert_eq!(initial["role"], "reviewer");
     assert_eq!(initial["disposition"], "pending_review");
     assert!(initial["currentDisposition"].is_null());
+    let missing_capture = format!("/api/checks/github-approval-{}/review", "a".repeat(64));
+    assert_eq!(
+        call(&app, &missing_capture, &operator, None).await,
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            json!({"error":"review_unavailable"})
+        )
+    );
+    assert_eq!(
+        initial["evidence"]["observations"][0]["detail"],
+        "Reviewed final commit"
+    );
     let revision = initial["evidenceRevisionDigest"].as_str().unwrap();
     let (status, evidence_before) = call(&app, "/api/checks", &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{evidence_before}");
@@ -361,6 +373,18 @@ async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revis
         (StatusCode::OK, evidence_before)
     );
 
+    let unresolved = action(
+        &workspace,
+        "auditor",
+        revision,
+        "follow-up-unresolved",
+        json!({"prompt":"Confirm the previous source before rollout."}),
+    );
+    assert_eq!(
+        call(&app, FOLLOW_UPS, &auditor, Some(unresolved)).await.0,
+        StatusCode::CREATED
+    );
+
     sqlx::query(
         "UPDATE observations SET detail = 'Revised evidence for the final commit'
          WHERE workspace_id = $1 AND id = 'approval-observation'",
@@ -369,7 +393,19 @@ async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revis
     .execute(&pool)
     .await
     .unwrap();
-    let (status, conflict) = call(&app, DISPOSITION, &auditor, Some(accept)).await;
+    let receipt_path = format!("{REVIEW}/revisions/{revision}");
+    let (status, receipt) = call(&app, &receipt_path, &auditor, None).await;
+    assert_eq!(status, StatusCode::OK, "{receipt}");
+    assert_eq!(receipt["evidenceRevisionDigest"], revision);
+    assert_eq!(receipt["evidence"], initial["evidence"]);
+
+    let (status, retry) = call(&app, DISPOSITION, &auditor, Some(accept.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{retry}");
+    assert_eq!(retry["evidenceRevisionDigest"], revision);
+    assert_eq!(retry["evidence"], receipt["evidence"]);
+    let mut new_accept = accept;
+    new_accept["requestId"] = json!("new-stale-accept");
+    let (status, conflict) = call(&app, DISPOSITION, &auditor, Some(new_accept)).await;
     assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
     assert_eq!(conflict["error"], "revision_changed");
     let current_revision = conflict["currentRevisionDigest"].as_str().unwrap();
@@ -386,7 +422,15 @@ async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revis
         revised["dispositionHistory"],
         recorded["dispositionHistory"]
     );
-    assert_eq!(revised["followUps"][0], *closed);
+    assert_eq!(
+        revised["evidence"]["observations"][0]["detail"],
+        "Revised evidence for the final commit"
+    );
+    let revised_follow_ups = revised["followUps"].as_array().unwrap();
+    assert!(revised_follow_ups.contains(closed));
+    assert!(revised_follow_ups.iter().any(
+        |entry| entry["status"] == "superseded" && entry["evidenceRevisionDigest"] == revision
+    ));
 
     let audit: Vec<(String, String)> = sqlx::query_as(
         "SELECT kind, member_id FROM access_events
@@ -409,6 +453,7 @@ async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revis
             ("review_follow_up_opened", "auditor"),
             ("review_follow_up_responded", "operator"),
             ("review_follow_up_resolved", "auditor"),
+            ("review_follow_up_opened", "auditor"),
         ]
     );
 }

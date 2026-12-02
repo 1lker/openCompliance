@@ -1,7 +1,8 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
-use sqlx::{FromRow, Postgres, Transaction};
+use sqlx::{FromRow, Postgres, Transaction, types::Json};
 use utoipa::ToSchema;
 
 use crate::access::{self, Member, Role};
@@ -93,6 +94,7 @@ pub(crate) enum FollowUpStatus {
     Open,
     Responded,
     Resolved,
+    Superseded,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -166,6 +168,7 @@ pub(crate) async fn read(
                 fu.requested_at, fu.evidence_revision_digest, fu.resolved_by_member_id,
                 fu.resolved_at, fu.resolution_note, COALESCE(notes.responses, '[]'::jsonb) AS responses,
                 to_jsonb(CASE WHEN fu.resolved_at IS NOT NULL THEN 'resolved'
+                              WHEN fu.evidence_revision_digest <> $3 THEN 'superseded'
                               WHEN notes.responses IS NOT NULL THEN 'responded'
                               ELSE 'open' END) AS status
          FROM review_follow_ups fu
@@ -182,6 +185,7 @@ pub(crate) async fn read(
     )
     .bind(&member.workspace_id)
     .bind(check_id)
+    .bind(digest)
     .fetch_all(&mut **tx)
     .await?;
     Ok(CheckReview {
@@ -197,6 +201,99 @@ pub(crate) async fn read(
     })
 }
 
+#[derive(FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Receipt {
+    pub(crate) evidence_revision_digest: String,
+    #[sqlx(json)]
+    pub(crate) evidence: Value,
+    pub(crate) capture_digest: Option<String>,
+}
+
+pub(crate) async fn save_receipt(
+    tx: &mut Transaction<'_, Postgres>,
+    member: &Member,
+    check_id: &str,
+    digest: &str,
+    evidence: &Value,
+    capture_digest: Option<&str>,
+) -> Result<(), Error> {
+    let inserted = sqlx::query(
+        "INSERT INTO review_evidence_receipts (workspace_id, check_id, evidence_revision_digest, evidence, capture_digest)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (workspace_id, check_id, evidence_revision_digest) DO NOTHING",
+    )
+    .bind(&member.workspace_id)
+    .bind(check_id)
+    .bind(digest)
+    .bind(Json(evidence))
+    .bind(capture_digest)
+    .execute(&mut **tx)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        let existing = receipt(tx, member, check_id, digest).await?;
+        if existing.evidence != *evidence || existing.capture_digest.as_deref() != capture_digest {
+            return Err(
+                sqlx::Error::Protocol("stored review evidence receipt conflicts".into()).into(),
+            );
+        }
+    }
+    Ok(())
+}
+
+pub(crate) async fn receipt(
+    tx: &mut Transaction<'_, Postgres>,
+    member: &Member,
+    check_id: &str,
+    digest: &str,
+) -> Result<Receipt, Error> {
+    sqlx::query_as(
+        "SELECT evidence_revision_digest, evidence, capture_digest
+         FROM review_evidence_receipts
+         WHERE workspace_id = $1 AND check_id = $2 AND evidence_revision_digest = $3",
+    )
+    .bind(&member.workspace_id)
+    .bind(check_id)
+    .bind(digest)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Error::NotFound)
+}
+
+fn action_digest(digest: &str, action: &Action) -> Result<[u8; 32], Error> {
+    let encoded = serde_json::to_vec(&(digest, action))
+        .map_err(|_| sqlx::Error::Protocol("could not encode review action".into()))?;
+    Ok(Sha256::digest(encoded).into())
+}
+
+pub(crate) async fn recorded_request(
+    tx: &mut Transaction<'_, Postgres>,
+    member: &Member,
+    check_id: &str,
+    digest: &str,
+    request_id: &str,
+    action: &Action,
+) -> Result<bool, Error> {
+    let prior = sqlx::query_scalar::<_, Vec<u8>>(
+        "SELECT action_digest FROM review_mutation_requests
+         WHERE workspace_id = $1 AND check_id = $2 AND member_id = $3 AND request_id = $4",
+    )
+    .bind(&member.workspace_id)
+    .bind(check_id)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some(prior) = prior else {
+        return Ok(false);
+    };
+    if prior.as_slice() == action_digest(digest, action)? {
+        Ok(true)
+    } else {
+        Err(Error::Conflict("idempotency_conflict"))
+    }
+}
+
 /// The caller authorizes the actor, pins the evidence digest, and holds the
 /// check row write lock to serialize commands and their audit records.
 pub(crate) async fn apply(
@@ -207,29 +304,13 @@ pub(crate) async fn apply(
     request_id: &str,
     action: Action,
 ) -> Result<(), Error> {
-    let encoded = serde_json::to_vec(&(digest, &action))
-        .map_err(|_| sqlx::Error::Protocol("could not encode review action".into()))?;
-    let action_digest = Sha256::digest(encoded);
-    let workspace = &member.workspace_id;
-    let actor = &member.member_id;
-    let prior = sqlx::query_scalar::<_, Vec<u8>>(
-        "SELECT action_digest FROM review_mutation_requests
-         WHERE workspace_id = $1 AND check_id = $2 AND member_id = $3 AND request_id = $4",
-    )
-    .bind(workspace)
-    .bind(check_id)
-    .bind(actor)
-    .bind(request_id)
-    .fetch_optional(&mut **tx)
-    .await?;
-    if let Some(prior) = prior {
-        return if prior == action_digest.as_slice() {
-            Ok(())
-        } else {
-            Err(Error::Conflict("idempotency_conflict"))
-        };
+    if recorded_request(tx, member, check_id, digest, request_id, &action).await? {
+        return Ok(());
     }
 
+    let action_digest = action_digest(digest, &action)?;
+    let workspace = &member.workspace_id;
+    let actor = &member.member_id;
     let adds_history = !matches!(action, Action::Resolve { .. });
     if adds_history {
         let full = sqlx::query_scalar::<_, bool>(
@@ -347,13 +428,14 @@ pub(crate) async fn apply(
     };
     sqlx::query(
         "INSERT INTO review_mutation_requests
-          (workspace_id, check_id, member_id, request_id, action_digest, adds_history)
-         VALUES ($1, $2, $3, $4, $5, $6)",
+          (workspace_id, check_id, member_id, request_id, evidence_revision_digest, action_digest, adds_history)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
     )
     .bind(workspace)
     .bind(check_id)
     .bind(actor)
     .bind(request_id)
+    .bind(digest)
     .bind(action_digest.as_slice())
     .bind(adds_history)
     .execute(&mut **tx)

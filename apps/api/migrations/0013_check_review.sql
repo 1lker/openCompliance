@@ -1,5 +1,15 @@
 CREATE TYPE review_recorded_disposition AS ENUM ('accepted', 'follow_up_requested', 'exception_noted');
 
+CREATE TABLE review_evidence_receipts (
+    workspace_id text NOT NULL,
+    check_id text NOT NULL,
+    evidence_revision_digest text NOT NULL CHECK (evidence_revision_digest ~ '^sha256:[0-9a-f]{64}$'),
+    evidence jsonb NOT NULL CHECK (jsonb_typeof(evidence) = 'object'),
+    capture_digest text CHECK (capture_digest ~ '^sha256:[0-9a-f]{64}$'),
+    PRIMARY KEY (workspace_id, check_id, evidence_revision_digest),
+    FOREIGN KEY (workspace_id, check_id) REFERENCES checks (workspace_id, id)
+);
+
 CREATE TABLE review_dispositions (
     workspace_id text NOT NULL,
     check_id text NOT NULL,
@@ -7,10 +17,11 @@ CREATE TABLE review_dispositions (
     disposition review_recorded_disposition NOT NULL,
     rationale text NOT NULL CHECK (length(rationale) BETWEEN 1 AND 2000),
     reviewer_member_id text NOT NULL,
-    evidence_revision_digest text NOT NULL CHECK (evidence_revision_digest ~ '^sha256:[0-9a-f]{64}$'),
+    evidence_revision_digest text NOT NULL,
     recorded_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     PRIMARY KEY (workspace_id, check_id, revision_number),
-    FOREIGN KEY (workspace_id, check_id) REFERENCES checks (workspace_id, id)
+    FOREIGN KEY (workspace_id, check_id, evidence_revision_digest)
+        REFERENCES review_evidence_receipts (workspace_id, check_id, evidence_revision_digest)
 );
 
 CREATE TABLE review_follow_ups (
@@ -21,12 +32,13 @@ CREATE TABLE review_follow_ups (
     prompt text NOT NULL CHECK (length(prompt) BETWEEN 1 AND 2000),
     requested_by_member_id text NOT NULL,
     requested_at timestamptz NOT NULL DEFAULT statement_timestamp(),
-    evidence_revision_digest text NOT NULL CHECK (evidence_revision_digest ~ '^sha256:[0-9a-f]{64}$'),
+    evidence_revision_digest text NOT NULL,
     resolved_by_member_id text,
     resolved_at timestamptz,
     resolution_note text CHECK (length(resolution_note) BETWEEN 1 AND 1000),
     PRIMARY KEY (workspace_id, check_id, id),
-    FOREIGN KEY (workspace_id, check_id) REFERENCES checks (workspace_id, id),
+    FOREIGN KEY (workspace_id, check_id, evidence_revision_digest)
+        REFERENCES review_evidence_receipts (workspace_id, check_id, evidence_revision_digest),
     CHECK (
         (resolved_at IS NULL AND resolved_by_member_id IS NULL AND resolution_note IS NULL)
         OR (resolved_at IS NOT NULL AND resolved_by_member_id IS NOT NULL)
@@ -52,10 +64,12 @@ CREATE TABLE review_mutation_requests (
     check_id text NOT NULL,
     member_id text NOT NULL,
     request_id text NOT NULL,
+    evidence_revision_digest text NOT NULL,
     action_digest bytea NOT NULL CHECK (octet_length(action_digest) = 32),
     adds_history boolean NOT NULL,
     PRIMARY KEY (workspace_id, check_id, member_id, request_id),
-    FOREIGN KEY (workspace_id, check_id) REFERENCES checks (workspace_id, id)
+    FOREIGN KEY (workspace_id, check_id, evidence_revision_digest)
+        REFERENCES review_evidence_receipts (workspace_id, check_id, evidence_revision_digest)
 );
 
 ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
