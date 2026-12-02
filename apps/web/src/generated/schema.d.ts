@@ -544,6 +544,7 @@ export interface components {
             reason?: string | null;
             result: components["schemas"]["Outcome"];
             ruleVersion: string;
+            sourceScope?: null | components["schemas"]["ScheduledSourceScope"];
             /** Format: date-time */
             windowFrom: string;
             /** Format: date-time */
@@ -555,6 +556,12 @@ export interface components {
             intervalHours: number;
             /** Format: date-time */
             nextRunAt?: string | null;
+        };
+        ScheduledSourceScope: {
+            /** @description Immutable GitHub App installation ID, represented as a decimal string. */
+            installationId: string;
+            /** @description Immutable GitHub repository ID, represented as a decimal string. */
+            repositoryId: string;
         };
         SignIn: {
             code: string;
