@@ -1,5 +1,10 @@
 mod access;
 mod checks;
+mod github_approval;
+mod github_routes;
+mod github_source;
+mod github_store;
+mod github_transport;
 mod oidc_provider;
 mod oidc_routes;
 mod oidc_store;
@@ -29,6 +34,7 @@ pub(crate) struct AppState {
     pool: PgPool,
     access: AccessPolicy,
     oidc: Option<Arc<oidc_provider::Provider>>,
+    github: Option<Arc<github_routes::Connection>>,
 }
 
 #[derive(OpenApi)]
@@ -42,7 +48,9 @@ pub(crate) struct AppState {
         access::sign_out,
         oidc_routes::options,
         oidc_routes::start,
-        oidc_routes::callback
+        oidc_routes::callback,
+        github_routes::status,
+        github_routes::capture
     ),
     components(schemas(Health, ApiError)),
     info(title = "Open Compliance API")
@@ -138,6 +146,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
             access.oidc = Some(policy);
             Arc::new(provider)
         });
+    let github = github_routes::configure(&access)?.map(Arc::new);
     if seed_demo {
         checks::seed_demo(&pool).await?;
     }
@@ -149,7 +158,15 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     axum::serve(
         listener,
-        app(AppState { pool, access, oidc }, Path::new(&web_dist)),
+        app(
+            AppState {
+                pool,
+                access,
+                oidc,
+                github,
+            },
+            Path::new(&web_dist),
+        ),
     )
     .with_graceful_shutdown(shutdown())
     .await?;
@@ -268,6 +285,11 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
 fn app(state: AppState, web_dist: &Path) -> Router {
     let api = Router::new()
         .route("/health", get(health))
+        .route("/connectors/github", get(github_routes::status))
+        .route(
+            "/connectors/github/capture",
+            post(github_routes::capture).layer(DefaultBodyLimit::max(1024)),
+        )
         .route("/checks", get(list_checks))
         .route("/authentication", get(oidc_routes::options))
         .route(
@@ -475,6 +497,7 @@ mod tests {
                 pool,
                 access,
                 oidc: None,
+                github: None,
             },
             dist.path(),
         );

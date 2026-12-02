@@ -20,6 +20,7 @@ import { useCallback, useEffect, useRef, useState, type Ref } from "react";
 import { ApiError, loadChecks, loadSession, type Check, type Evidence, type WorkspaceAccess } from "./api";
 import { AppearanceMenu, useAppearance } from "./appearance";
 import { EvidenceSession, EvidenceSignIn } from "./EvidenceAccess";
+import GitHubConnection from "./GitHubConnection";
 import Roadmap from "./Roadmap";
 import WorkspaceOverview, { CheckResult, CheckTimestamp, evidenceHref } from "./WorkspaceOverview";
 
@@ -373,7 +374,9 @@ export default function App() {
   const { appearance, setAppearance, theme } = useAppearance();
   const [params] = useState(() => new URLSearchParams(window.location.search));
   const requestedView = params.get("view");
-  const view = requestedView === "evidence" || requestedView === "roadmap" ? requestedView : "overview";
+  const view = requestedView === "evidence" || requestedView === "roadmap" || requestedView === "github"
+    ? requestedView
+    : "overview";
 
   return (
     <Theme theme={theme} mode={appearance.mode}>
@@ -388,7 +391,12 @@ export default function App() {
             centerContent={
               <HStack gap={1} wrap="wrap" justify="center" className="workspace-nav-links">
                 {Object.values(views).map(({ label, href }) => (
-                  <TopNavItem key={href} label={label} href={href} isSelected={views[view].href === href} />
+                  <TopNavItem
+                    key={href}
+                    label={label}
+                    href={href}
+                    isSelected={view !== "github" && views[view].href === href}
+                  />
                 ))}
               </HStack>
             }
@@ -397,9 +405,14 @@ export default function App() {
         }
       >
         <VStack gap={6} className="evidence-page">
-          <Heading level={1}>{views[view].label}</Heading>
+          <Heading level={1}>{view === "github" ? "GitHub connection" : views[view].label}</Heading>
           <Divider />
-          {view === "roadmap" ? <Roadmap /> : <CheckWorkspace view={view} />}
+          {view === "github" ? (
+            <>
+              <Link href={views.evidence.href} hasUnderline>Back to evidence</Link>
+              <GitHubConnection />
+            </>
+          ) : view === "roadmap" ? <Roadmap /> : <CheckWorkspace view={view} />}
         </VStack>
       </AppShell>
     </Theme>

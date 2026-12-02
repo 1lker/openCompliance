@@ -2,6 +2,22 @@
 
 An Open Compliance installation owns its provider registrations, credentials, and data scopes. Start with the connector's supported operations and request access to the fewest resources and read scopes needed by the selected checks.
 
+## GitHub App setup
+
+Configure [shared OIDC sign-in with MFA](../README.md#shared-sign-in-with-oidc) before connecting a real repository. Create a GitHub App for the installation. Grant read-only pull request permission and install it on the selected repository. Configure the app with the workspace, full repository name, numeric App ID, numeric installation ID, and one server-side private key source.
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_GITHUB_WORKSPACE` | The workspace authorized to collect the repository |
+| `OPEN_COMPLIANCE_GITHUB_REPOSITORY` | The selected repository as `owner/name` |
+| `OPEN_COMPLIANCE_GITHUB_APP_ID` | The numeric GitHub App ID |
+| `OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID` | The numeric installation ID for the selected repository |
+| `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY` or `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE` | The server-only private key or a mounted file containing it |
+
+Recreate the application service after changing its connection settings. Sign in as a workspace operator and open the GitHub connection from the evidence workspace. Enter one merged pull request number to collect its review and dismissal records. The installation token is scoped to read-only access for that repository. The app retains normalized evidence and reports incomplete source coverage as Insufficient evidence. [Register a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) · [GitHub App installation tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app)
+
+The check compares the commit reviewed by an independent actor with the final head GitHub reports for the merged pull request. It accounts for later review decisions and dismissals. Approval from an older commit cannot satisfy it. [GitHub pull requests](https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request) · [GitHub review records](https://docs.github.com/en/rest/pulls/reviews#list-reviews-for-a-pull-request)
+
 ## Google Workspace setup
 
 The Google Workspace connector is planned. Its installation guide will identify the exact API, consent screen, scopes, and callback URL before it accepts a credential.
