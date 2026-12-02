@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
 const project = process.env.OPEN_COMPLIANCE_EXAMPLE_TEST_PROJECT;
@@ -79,4 +80,12 @@ test("reads the bundled synthetic approval outcomes and exact evidence", async (
     }));
     expect(pageWidth.rendered).toBeLessThanOrEqual(pageWidth.available);
   }
+
+  const pendingDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download verification bundle" }).click();
+  const download = await pendingDownload;
+  expect(download.suggestedFilename()).toBe("evidence-bundle.tar");
+  const archive = await readFile(await download.path());
+  expect(archive.subarray(0, 13).toString()).toBe("manifest.json");
+  expect(archive.subarray(257, 262).toString()).toBe("ustar");
 });

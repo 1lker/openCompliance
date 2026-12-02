@@ -37,13 +37,8 @@ fn capture() -> Value {
 }
 
 fn evidence(record: &Value, status: Outcome) -> Evidence {
-    let mut normalized = record.clone();
-    normalized.sort_all_objects();
     Evidence {
-        id: format!(
-            "github-approval-{}",
-            sha256(&serde_json::to_vec(&normalized).unwrap())
-        ),
+        id: github_store::capture_identity(record.clone()).unwrap().0,
         repository: record["repository"].as_str().unwrap().to_owned(),
         checked_at: CHECKED.parse().unwrap(),
         status,
@@ -87,6 +82,50 @@ fn writes_a_deterministic_tar_and_replays_the_exact_checked_record() {
     assert_eq!(proof.outcome, Outcome::Passed);
     assert_eq!(proof.rule_version, github_approval::RULE_VERSION);
     assert_eq!(proof.check_id, manifest.check_id);
+}
+
+#[test]
+fn uses_immutable_repository_identity_and_hashes_the_complete_archive_member() {
+    let original = valid_bundle();
+    let original_proof = verify(original.as_slice()).unwrap();
+
+    let mut renamed = capture();
+    renamed["repository"] = json!("new-owner/renamed-widget");
+    let renamed =
+        build_bundle(evidence(&renamed, Outcome::Passed), "alpha", &renamed, None).unwrap();
+    let renamed_proof = verify(renamed.as_slice()).unwrap();
+    assert_eq!(original_proof.check_id, renamed_proof.check_id);
+    assert_eq!(renamed_proof.source.repository, "new-owner/renamed-widget");
+
+    let original_members = unpack(original.as_slice()).unwrap();
+    let renamed_members = unpack(renamed.as_slice()).unwrap();
+    assert_ne!(sha256(&original_members[1]), sha256(&renamed_members[1]));
+    let manifest: Manifest = serde_json::from_slice(&renamed_members[0]).unwrap();
+    assert_eq!(manifest.files.capture.sha256, sha256(&renamed_members[1]));
+    let substituted = pack([
+        &original_members[0],
+        &renamed_members[1],
+        &original_members[2],
+    ])
+    .unwrap();
+    assert_eq!(
+        verify(substituted.as_slice()).unwrap_err(),
+        BundleError::DigestMismatch
+    );
+
+    let mut replacement = capture();
+    replacement["repositoryId"] = json!(32);
+    let replacement = build_bundle(
+        evidence(&replacement, Outcome::Passed),
+        "alpha",
+        &replacement,
+        None,
+    )
+    .unwrap();
+    assert_ne!(
+        original_proof.check_id,
+        verify(replacement.as_slice()).unwrap().check_id
+    );
 }
 
 #[test]
@@ -134,6 +173,12 @@ fn uses_source_classification_and_derives_links_for_legacy_github_records() {
     let proof = verify(legacy.as_slice()).unwrap();
     assert_eq!(proof.source.kind, SourceKind::Github);
     assert_eq!(proof.source.repository_id, None);
+    let members = unpack(legacy.as_slice()).unwrap();
+    assert_eq!(
+        proof.check_id,
+        format!("github-approval-{}", sha256(&members[1]))
+    );
+
     assert_eq!(
         proof.source.url.as_deref(),
         Some("https://github.com/example/widget/pull/7")
@@ -147,6 +192,11 @@ fn uses_source_classification_and_derives_links_for_legacy_github_records() {
     assert_eq!(proof.source.kind, SourceKind::SyntheticExample);
     assert_eq!(proof.source.repository_id, None);
     assert_eq!(proof.source.url, None);
+    let members = unpack(synthetic.as_slice()).unwrap();
+    assert_eq!(
+        proof.check_id,
+        format!("github-approval-{}", sha256(&members[1]))
+    );
 }
 
 #[test]

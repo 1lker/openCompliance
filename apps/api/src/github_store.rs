@@ -142,18 +142,7 @@ async fn store(
     let mut document = serde_json::to_value(&record).map_err(|_| StoreError::Serialization)?;
     document.sort_all_objects();
     let encoded = serde_json::to_string(&document).map_err(|_| StoreError::Serialization)?;
-    // An archived record keeps the display slug from its first collection.
-    // The immutable ID replaces that slug in the identity of new revisions.
-    let digest = if repository_id.is_some() {
-        document
-            .as_object_mut()
-            .ok_or(StoreError::Serialization)?
-            .remove("repository");
-        Sha256::digest(serde_json::to_vec(&document).map_err(|_| StoreError::Serialization)?)
-    } else {
-        Sha256::digest(encoded.as_bytes())
-    };
-    let check_id = format!("github-approval-{digest:x}");
+    let (check_id, identity) = capture_identity(document)?;
     let outcome = record.evaluation.outcome;
     let status = match outcome {
         Outcome::Passed => "passed",
@@ -216,7 +205,7 @@ async fn store(
         )
         .bind(workspace)
         .bind(&check_id)
-        .bind(Json(document))
+        .bind(Json(identity))
         .bind(repository_id.is_some())
         .fetch_one(&mut *write)
         .await?;
@@ -227,6 +216,24 @@ async fn store(
 
     write.commit().await?;
     Ok(StoredCapture { check_id, outcome })
+}
+
+/// Identify the recorded revision, including the original display slug for legacy captures.
+pub(crate) fn capture_identity(
+    mut document: serde_json::Value,
+) -> Result<(String, serde_json::Value), StoreError> {
+    let fields = document.as_object_mut().ok_or(StoreError::Serialization)?;
+    if fields
+        .get("repositoryId")
+        .and_then(serde_json::Value::as_u64)
+        .is_some_and(|id| id > 0)
+    {
+        fields.remove("repository");
+    }
+    document.sort_all_objects();
+    let digest =
+        Sha256::digest(serde_json::to_vec(&document).map_err(|_| StoreError::Serialization)?);
+    Ok((format!("github-approval-{digest:x}"), document))
 }
 
 fn canonicalize(snapshot: &mut ApprovalSnapshot) {

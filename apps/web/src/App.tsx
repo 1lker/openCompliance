@@ -208,7 +208,7 @@ function EvidenceWorkspace({
         <EvidenceSession
           access={access}
           checkId={check.id}
-          bundleAvailable={"bundleAvailable" in check && check.bundleAvailable === true}
+          bundleAvailable={check.bundleAvailable === true}
           onEnd={refresh}
         />
       )}

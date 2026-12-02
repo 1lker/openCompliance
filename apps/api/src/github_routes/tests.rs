@@ -11,7 +11,7 @@ use axum::{
     Router,
     body::{Body, to_bytes},
     http::{Request, header},
-    response::IntoResponse,
+    response::{IntoResponse, Response},
     routing::{get, post},
 };
 use serde_json::{Value, json};
@@ -39,7 +39,15 @@ async fn post_fixture(
     path: &str,
     body: Value,
 ) -> (StatusCode, Value) {
-    let response = router
+    let response = post_fixture_response(router, cookie, path, body).await;
+    (
+        response.status(),
+        serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap(),
+    )
+}
+
+async fn post_fixture_response(router: &Router, cookie: &str, path: &str, body: Value) -> Response {
+    router
         .clone()
         .oneshot(
             Request::post(path)
@@ -50,11 +58,7 @@ async fn post_fixture(
                 .unwrap(),
         )
         .await
-        .unwrap();
-    (
-        response.status(),
-        serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap(),
-    )
+        .unwrap()
 }
 
 #[tokio::test]
@@ -246,6 +250,50 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
     .unwrap();
     assert_eq!(saved, 1);
 
+    let bundle_path = format!("/api/checks/{check}/bundle");
+    let denied = post_fixture(
+        &router,
+        cookie,
+        &bundle_path,
+        json!({"workspaceId": "different-workspace"}),
+    )
+    .await;
+    assert_eq!(
+        denied,
+        (StatusCode::NOT_FOUND, json!({"error": "not_found"}))
+    );
+    let bundle = post_fixture_response(
+        &router,
+        cookie,
+        &bundle_path,
+        json!({"workspaceId": workspace}),
+    )
+    .await;
+    assert_eq!(bundle.status(), StatusCode::OK);
+    assert_eq!(bundle.headers()[header::CONTENT_TYPE], "application/x-tar");
+    assert_eq!(
+        bundle.headers()[header::CONTENT_DISPOSITION],
+        "attachment; filename=evidence-bundle.tar"
+    );
+    let archive = to_bytes(bundle.into_body(), 128 * 1024).await.unwrap();
+    let verified = crate::portable_bundle::verify(archive.as_ref()).unwrap();
+    assert_eq!(
+        serde_json::to_value(verified).unwrap(),
+        json!({
+            "checkId": check,
+            "ruleVersion": crate::github_approval::RULE_VERSION,
+            "recordedOutcome": "passed",
+            "outcome": "passed",
+            "source": {
+                "kind": "github",
+                "repository": "example/app",
+                "repositoryId": 987,
+                "pullRequest": 10,
+                "url": "https://github.com/example/app/pull/10"
+            }
+        })
+    );
+
     let window_path = "/api/connectors/github/window";
     let from = "2026-01-01T00:00:00Z";
     let until = "2026-01-02T00:00:00Z";
@@ -304,6 +352,28 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
         window.1,
         json!({"status":"complete", "checkpoint": until, "captured": 1})
     );
+    let linked = post_fixture_response(
+        &router,
+        cookie,
+        &bundle_path,
+        json!({"workspaceId": workspace}),
+    )
+    .await;
+    assert_eq!(linked.status(), StatusCode::OK);
+    let linked = to_bytes(linked.into_body(), 128 * 1024).await.unwrap();
+    let mut tar = tar::Archive::new(linked.as_ref());
+    let manifest = tar
+        .entries()
+        .unwrap()
+        .map(Result::unwrap)
+        .find(|entry| entry.path_bytes() == b"manifest.json".as_slice())
+        .unwrap();
+    let manifest: Value = serde_json::from_reader(manifest).unwrap();
+    assert_eq!(
+        manifest["window"],
+        json!({"from": from, "until": until, "complete": true})
+    );
+    assert_eq!(manifest["scope"]["workspaceId"], workspace);
     let verified_lists = list_reads.load(Ordering::Relaxed);
     block_events.store(true, Ordering::Relaxed);
     assert_eq!(

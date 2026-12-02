@@ -9,6 +9,7 @@ use crate::{
     checks::Check,
     github_approval::{self, ApprovalSnapshot, Outcome},
     github_source::has_required_facts,
+    github_store,
     github_transport::Repository,
 };
 
@@ -216,7 +217,8 @@ fn build_bundle(
 ) -> Result<Vec<u8>, BundleError> {
     let record = read_capture(capture)?;
     let source = provenance(&record)?;
-    let capture_bytes = encode(&capture_document(&record)?, BundleError::InvalidCapture)?;
+    let document = capture_document(&record)?;
+    let capture_bytes = encode(&document, BundleError::InvalidCapture)?;
     let evidence_bytes = encode(&evidence, BundleError::InvalidEvidence)?;
     let manifest = Manifest {
         format: FORMAT.to_owned(),
@@ -240,7 +242,7 @@ fn build_bundle(
             },
         },
     };
-    validate(&manifest, &record, &evidence, &capture_bytes)?;
+    validate(&manifest, &record, &evidence, document)?;
 
     let manifest_bytes = encode(&manifest, BundleError::InvalidManifest)?;
     pack([&manifest_bytes, &capture_bytes, &evidence_bytes])
@@ -269,7 +271,7 @@ pub(crate) fn verify(reader: impl Read) -> Result<Verification, BundleError> {
         return Err(BundleError::InvalidCapture);
     }
     let evidence = serde_json::from_slice(&evidence).map_err(|_| BundleError::InvalidEvidence)?;
-    let outcome = validate(&manifest, &record, &evidence, &capture)?;
+    let outcome = validate(&manifest, &record, &evidence, capture_json)?;
 
     Ok(Verification {
         check_id: manifest.check_id,
@@ -335,7 +337,7 @@ fn validate(
     manifest: &Manifest,
     record: &CaptureRecord,
     evidence: &Evidence,
-    capture: &[u8],
+    capture: Value,
 ) -> Result<Outcome, BundleError> {
     let workspace = &manifest.scope.workspace_id;
     if !crate::valid_id(workspace)
@@ -359,8 +361,10 @@ fn validate(
     {
         return Err(BundleError::InvalidManifest);
     }
+    let (check_id, _) =
+        github_store::capture_identity(capture).map_err(|_| BundleError::InvalidCapture)?;
     if manifest.check_id != evidence.id
-        || evidence.id != format!("github-approval-{}", sha256(capture))
+        || evidence.id != check_id
         || evidence.repository != record.repository
     {
         return Err(BundleError::CheckMismatch);
