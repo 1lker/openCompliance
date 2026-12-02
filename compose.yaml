@@ -1,0 +1,28 @@
+services:
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgres://portable:portable@db:5432/portable
+      DEMO_DATA: ${DEMO_DATA:-false}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${PORTABLE_COMPLIANCE_PORT:-3000}:3000"
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: portable
+      POSTGRES_USER: portable
+      POSTGRES_PASSWORD: portable
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "portable", "-d", "portable"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    volumes:
+      - db-data:/var/lib/postgresql/data
+
+volumes:
+  db-data:
