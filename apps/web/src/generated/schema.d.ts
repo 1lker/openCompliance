@@ -187,9 +187,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["history"];
+        get: operations["remediationHistory"];
         put?: never;
-        post: operations["assign"];
+        post: operations["assignRemediation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -205,7 +205,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["verify"];
+        post: operations["verifyRemediation"];
         delete?: never;
         options?: never;
         head?: never;
@@ -240,6 +240,7 @@ export interface components {
             failureRunId: string;
             memberId: string;
             ownerMemberId: string;
+            requestId: string;
             workspaceId: string;
         };
         AuthOptions: {
@@ -286,6 +287,18 @@ export interface components {
         HealthResponse: {
             status: components["schemas"]["Health"];
         };
+        HistoryEntry: {
+            actorMemberId: string;
+            kind: components["schemas"]["HistoryKind"];
+            ownerMemberId?: string | null;
+            proofCheckId?: string | null;
+            proofRunId?: string | null;
+            /** Format: date-time */
+            recordedAt: string;
+            taskId: string;
+        };
+        /** @enum {string} */
+        HistoryKind: "assigned" | "verified";
         Member: {
             memberId: string;
             role: components["schemas"]["Role"];
@@ -360,6 +373,7 @@ export interface components {
             assignedAt: string;
             failureCheckId: string;
             failureRunId: string;
+            history: components["schemas"]["HistoryEntry"][];
             id: string;
             /** Format: date-time */
             observedAt: string;
@@ -1096,7 +1110,7 @@ export interface operations {
             };
         };
     };
-    history: {
+    remediationHistory: {
         parameters: {
             query?: {
                 /** @description Return tasks before this workspace task ID */
@@ -1164,7 +1178,7 @@ export interface operations {
             };
         };
     };
-    assign: {
+    assignRemediation: {
         parameters: {
             query?: never;
             header?: never;
@@ -1242,7 +1256,7 @@ export interface operations {
             };
         };
     };
-    verify: {
+    verifyRemediation: {
         parameters: {
             query?: never;
             header?: never;
@@ -1294,7 +1308,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Task or proof is unavailable in this workspace */
+            /** @description Task is unavailable in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1303,7 +1317,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Proof does not verify the original failure */
+            /** @description Proof is unavailable, ineligible, or conflicts with an existing verification */
             409: {
                 headers: {
                     [name: string]: unknown;
