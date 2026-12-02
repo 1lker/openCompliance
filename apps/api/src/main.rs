@@ -3,6 +3,8 @@ mod approval_example;
 mod checks;
 mod evidence_store;
 mod github_approval;
+mod github_remediation;
+mod github_remediation_store;
 mod github_routes;
 mod github_schedule;
 mod github_schedule_store;
@@ -70,7 +72,10 @@ pub(crate) struct AppState {
         github_routes::capture,
         github_routes::capture_window,
         github_schedule::history,
-        github_schedule::configure
+        github_schedule::configure,
+        github_remediation::history,
+        github_remediation::assign,
+        github_remediation::verify
     ),
     components(schemas(Health, ApiError)),
     info(title = "Open Compliance API")
@@ -408,6 +413,16 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             get(github_schedule::history)
                 .post(github_schedule::configure)
                 .layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/remediations/github",
+            get(github_remediation::history)
+                .post(github_remediation::assign)
+                .layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/remediations/github/{id}/verify",
+            post(github_remediation::verify).layer(DefaultBodyLimit::max(1024)),
         )
         .route("/checks", get(list_checks))
         .route("/authentication", get(oidc_routes::options))

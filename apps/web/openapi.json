@@ -783,6 +783,276 @@
         }
       }
     },
+    "/api/remediations/github": {
+      "get": {
+        "tags": [
+          "github_remediation"
+        ],
+        "operationId": "remediationHistory",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Return tasks before this workspace task ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Workspace remediation tasks and eligible owners",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemediationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid history cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in public demo mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Remediation could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "github_remediation"
+        ],
+        "operationId": "assignRemediation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Assigned open remediation task",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid assignment or owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope, role, member, or origin was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Failure is unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Assignment conflicts with the existing remediation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Remediation could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/remediations/github/{id}/verify": {
+      "post": {
+        "tags": [
+          "github_remediation"
+        ],
+        "operationId": "verifyRemediation",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Decimal workspace remediation task ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Remediation verified by a later passing check",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid verification request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope, role, member, or origin was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Task is unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Proof is unavailable, ineligible, or conflicts with an existing verification",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Remediation could not be verified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/session": {
       "get": {
         "tags": [
@@ -955,6 +1225,37 @@
         ],
         "properties": {
           "error": {
+            "type": "string"
+          }
+        }
+      },
+      "AssignRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "failureRunId",
+          "failureCheckId",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "failureCheckId": {
+            "type": "string"
+          },
+          "failureRunId": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
             "type": "string"
           }
         }
@@ -1136,6 +1437,55 @@
           }
         }
       },
+      "HistoryEntry": {
+        "type": "object",
+        "required": [
+          "kind",
+          "taskId",
+          "actorMemberId",
+          "recordedAt"
+        ],
+        "properties": {
+          "actorMemberId": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/HistoryKind"
+          },
+          "ownerMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proofCheckId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proofRunId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "taskId": {
+            "type": "string"
+          }
+        }
+      },
+      "HistoryKind": {
+        "type": "string",
+        "enum": [
+          "assigned",
+          "verified"
+        ]
+      },
       "Member": {
         "type": "object",
         "required": [
@@ -1190,6 +1540,41 @@
           "failed",
           "insufficient_evidence"
         ]
+      },
+      "RemediationResponse": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "owners",
+          "tasks"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owners": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Task"
+            }
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
       },
       "Role": {
         "type": "string",
@@ -1364,6 +1749,121 @@
           "workspaceId"
         ],
         "properties": {
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "Task": {
+        "type": "object",
+        "required": [
+          "id",
+          "failureRunId",
+          "failureCheckId",
+          "observedAt",
+          "openedAt",
+          "assignedAt",
+          "history",
+          "historyTruncated"
+        ],
+        "properties": {
+          "assignedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "failureCheckId": {
+            "type": "string"
+          },
+          "failureRunId": {
+            "type": "string"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryEntry"
+            },
+            "description": "Latest 30 task history entries, newest first. The full history is retained."
+          },
+          "historyTruncated": {
+            "type": "boolean",
+            "description": "Whether this task has additional retained history beyond the entries shown."
+          },
+          "id": {
+            "type": "string"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "openedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ownerMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proof": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VerifiedProof"
+              }
+            ]
+          }
+        }
+      },
+      "VerifiedProof": {
+        "type": "object",
+        "required": [
+          "runId",
+          "checkId",
+          "observedAt",
+          "verifiedAt",
+          "verifiedBy"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "verifiedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "verifiedBy": {
+            "type": "string"
+          }
+        }
+      },
+      "VerifyRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "proofRunId",
+          "proofCheckId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "proofCheckId": {
+            "type": "string"
+          },
+          "proofRunId": {
+            "type": "string"
+          },
           "workspaceId": {
             "type": "string"
           }
