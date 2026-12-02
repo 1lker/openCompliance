@@ -14,9 +14,7 @@ case "$project" in
 esac
 
 export OPEN_COMPLIANCE_PORT="$port"
-export OPEN_COMPLIANCE_ORIGIN="$origin"
-export OPEN_COMPLIANCE_DATABASE_URL=postgres://portable:portable@db:5432/portable
-export COMPOSE_FILE="${COMPOSE_FILE:-compose.yaml}"
+export COMPOSE_FILE=compose.yaml
 export COMPOSE_ENV_FILES=/dev/null
 
 compose() {
@@ -25,15 +23,41 @@ compose() {
 
 existing_containers=$(compose ps -aq)
 existing_volumes=$(docker volume ls -q --filter "label=com.docker.compose.project=$project")
-if [ -n "$existing_containers" ] || [ -n "$existing_volumes" ]; then
+named_volume=$(docker volume ls -q --filter "name=^${project}_db-data$")
+if [ -n "$existing_containers" ] || [ -n "$existing_volumes" ] || [ -n "$named_volume" ]; then
     echo "Choose a fresh audit test project without existing containers or volumes." >&2
     exit 1
 fi
 
+image="${OPEN_COMPLIANCE_AUDIT_TEST_IMAGE:-}"
+if [ -n "$image" ]; then
+    case "$image" in
+        *[!a-zA-Z0-9._:/@-]*) echo "Invalid audit test image reference." >&2; exit 1 ;;
+    esac
+    docker image inspect "$image" >/dev/null
+fi
+
+override=$(mktemp)
+export COMPOSE_FILE="compose.yaml:$override"
 cleanup() {
-    compose down --volumes >/dev/null
+    compose down --volumes >/dev/null && rm "$override"
 }
 trap cleanup EXIT
+
+cat > "$override" <<YAML
+services:
+  app:
+    environment: !override
+      APP_ORIGIN: "$origin"
+      DATABASE_URL: postgres://portable:portable@db:5432/portable
+YAML
+if [ -n "$image" ]; then
+    cat >> "$override" <<YAML
+    image: "$image"
+    build: !reset null
+    pull_policy: never
+YAML
+fi
 
 compose up --build -d
 curl -fsS --retry 20 --retry-all-errors --retry-delay 1 "$origin/api/health" >/dev/null
