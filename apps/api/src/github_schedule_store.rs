@@ -46,8 +46,20 @@ pub(crate) struct ScheduleSettings {
 
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+pub(crate) struct ScheduledSourceScope {
+    /// Immutable GitHub App installation ID, represented as a decimal string.
+    pub(crate) installation_id: String,
+    /// Immutable GitHub repository ID, represented as a decimal string.
+    pub(crate) repository_id: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct ScheduleRun {
     pub(crate) id: String,
+    /// Compare source scope across runs even when the repository display name changes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) source_scope: Option<ScheduledSourceScope>,
     pub(crate) due_at: DateTime<Utc>,
     pub(crate) observed_at: DateTime<Utc>,
     pub(crate) window_from: DateTime<Utc>,
@@ -263,6 +275,7 @@ pub(crate) async fn read(
     };
     let mut runs = sqlx::query(
         "SELECT run.id::text AS id, run.due_at, run.recorded_at, run.window_from, run.rule_version,
+                run.installation_id::text AS installation_id, run.repository_id::text AS repository_id,
                 to_jsonb(run.outcome) AS result, run.complete, run.reason,
                 ARRAY(SELECT link.check_id FROM github_scheduled_check_run_checks link
                       WHERE link.workspace_id = run.workspace_id AND link.run_id = run.id
@@ -279,6 +292,10 @@ pub(crate) async fn read(
         let Json(result) = row.try_get("result")?;
         Ok(ScheduleRun {
             id: row.try_get("id")?,
+            source_scope: Some(ScheduledSourceScope {
+                installation_id: row.try_get("installation_id")?,
+                repository_id: row.try_get("repository_id")?,
+            }),
             due_at,
             observed_at: row.try_get("recorded_at")?,
             window_from: row.try_get("window_from")?,

@@ -1699,6 +1699,17 @@
           "ruleVersion": {
             "type": "string"
           },
+          "sourceScope": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ScheduledSourceScope",
+                "description": "Compare source scope across runs even when the repository display name changes."
+              }
+            ]
+          },
           "windowFrom": {
             "type": "string",
             "format": "date-time"
@@ -1729,6 +1740,23 @@
               "null"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "ScheduledSourceScope": {
+        "type": "object",
+        "required": [
+          "installationId",
+          "repositoryId"
+        ],
+        "properties": {
+          "installationId": {
+            "type": "string",
+            "description": "Immutable GitHub App installation ID, represented as a decimal string."
+          },
+          "repositoryId": {
+            "type": "string",
+            "description": "Immutable GitHub repository ID, represented as a decimal string."
           }
         }
       },

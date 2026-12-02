@@ -687,6 +687,10 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
     assert_eq!(completed["result"], "passed");
     assert_eq!(completed["complete"], true);
     assert_eq!(completed["checkIds"], json!([check]));
+    assert_eq!(
+        completed["sourceScope"],
+        json!({"installationId": "2", "repositoryId": "987"})
+    );
 
     source_unavailable.store(true, Ordering::Relaxed);
     assert!(crate::github_schedule::run_once(&state).await.unwrap());
