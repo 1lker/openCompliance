@@ -1,0 +1,353 @@
+import { AlertDialog } from "@astryxdesign/core/AlertDialog";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Code } from "@astryxdesign/core/Code";
+import { Divider } from "@astryxdesign/core/Divider";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Heading } from "@astryxdesign/core/Heading";
+import { HStack } from "@astryxdesign/core/HStack";
+import { Icon } from "@astryxdesign/core/Icon";
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Spinner } from "@astryxdesign/core/Spinner";
+import { Text } from "@astryxdesign/core/Text";
+import { VStack } from "@astryxdesign/core/VStack";
+import { useEffect, type RefObject } from "react";
+import type { ApiError, WorkspaceAccess } from "../api";
+import { CheckTimestamp } from "../WorkspaceOverview";
+import { EngagementStateBadge } from "./EngagementBadges";
+import { EngagementFeedbackSection } from "./EngagementFeedbackSection";
+import { FollowUpThreadPanel } from "./FollowUpThreadPanel";
+import { focusNarrowHeading, formatSelectionLabel, selectionKey, selectionMatches } from "./helpers";
+import { PinnedEvidencePanel } from "./PinnedEvidencePanel";
+import { ReviewerFeedbackForms } from "./ReviewerFeedbackForms";
+import type { AuditSelection } from "./types";
+import { useEngagementDetail } from "./useEngagementDetail";
+import { useEngagementFeedbackLedger } from "./useEngagementFeedback";
+
+export function EngagementDetailSheet({
+  access,
+  engagementId,
+  requestedItem,
+  requestedFollowUpId,
+  detailRefreshNonce,
+  focusHeadingOnLoad,
+  onHeadingFocused,
+  onSelectItem,
+  onOpenFollowUp,
+  onCloseFollowUp,
+  onRevoked,
+  onBackToList,
+  onEngagementMissing,
+  onAuthFailure,
+  headingRef,
+}: {
+  access: WorkspaceAccess;
+  engagementId: string;
+  requestedItem?: AuditSelection | "invalid";
+  requestedFollowUpId?: string;
+  detailRefreshNonce: number;
+  focusHeadingOnLoad: boolean;
+  onHeadingFocused: () => void;
+  onSelectItem: (selection?: AuditSelection) => void;
+  onOpenFollowUp: (followUpId: string) => void;
+  onCloseFollowUp: () => void;
+  onRevoked: () => void;
+  onBackToList: () => void;
+  onEngagementMissing: () => void;
+  onAuthFailure: (error?: ApiError) => void;
+  headingRef: RefObject<HTMLHeadingElement | null>;
+}) {
+  const {
+    detail,
+    detailLoadedAt,
+    detailLoading,
+    detailError,
+    detailStale,
+    detailMissing,
+    activeSelection,
+    isInvalidItem,
+    checkEvidence,
+    reportEvidence,
+    evidenceLoading,
+    evidenceError,
+    revokeOpen,
+    setRevokeOpen,
+    revokeBusy,
+    revokeError,
+    exportBusy,
+    exportError,
+    refreshDetail,
+    retryEvidence,
+    confirmRevoke,
+    handleExportHandoff,
+  } = useEngagementDetail({
+    access,
+    engagementId,
+    requestedItem,
+    detailRefreshNonce,
+    onRevoked,
+    onEngagementMissing,
+    onAuthFailure,
+  });
+
+  const {
+    entries: feedbackEntries,
+    nextBefore: feedbackNextBefore,
+    loading: feedbackLoading,
+    loadingMore: feedbackLoadingMore,
+    error: feedbackError,
+    refreshNonce: feedbackRefresh,
+    refreshLedger,
+    loadOlderFeedback,
+  } = useEngagementFeedbackLedger({
+    access,
+    engagementId,
+    enabled: Boolean(detail),
+    onEngagementMissing: refreshDetail,
+    onAuthFailure,
+  });
+
+  useEffect(() => {
+    if (!focusHeadingOnLoad || detailLoading || !detail) return;
+    window.requestAnimationFrame(() => focusNarrowHeading(headingRef.current));
+    onHeadingFocused();
+  }, [detail, detailLoading, focusHeadingOnLoad, headingRef, onHeadingFocused]);
+
+  if (detailLoading && !detail) {
+    return (
+      <VStack gap={4} className="engagements-detail-sheet">
+        <Spinner label="Loading engagement details" />
+      </VStack>
+    );
+  }
+
+  if (detailMissing) {
+    return (
+      <VStack gap={4} className="engagements-detail-sheet">
+        <EmptyState
+          title="Engagement unavailable"
+          description="This engagement could not be found or is no longer active in your scope."
+          headingLevel={2}
+          actions={<Button label="Back to engagements" variant="secondary" onClick={onBackToList} />}
+        />
+      </VStack>
+    );
+  }
+
+  if (detailError && !detail) {
+    return (
+      <VStack gap={4} className="engagements-detail-sheet">
+        <Banner
+          status="error"
+          role="alert"
+          title={detailError}
+          endContent={<Button label="Retry" onClick={refreshDetail} />}
+        />
+      </VStack>
+    );
+  }
+
+  if (!detail) return null;
+
+  const { engagement, selections } = detail;
+  const revoked = Boolean(engagement.revokedAt);
+
+  return (
+    <VStack
+      as="article"
+      id="engagement-detail"
+      aria-labelledby="selected-engagement"
+      gap={5}
+      className="engagements-detail-sheet"
+    >
+      <VStack as="header" gap={2}>
+        <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
+          <Heading level={2} id="selected-engagement" tabIndex={-1} ref={headingRef}>
+            {engagement.title}
+          </Heading>
+          <HStack gap={2} wrap="wrap">
+            <Button
+              label="Export handoff"
+              variant="secondary"
+              size="sm"
+              className="engagements-touch-action"
+              isLoading={exportBusy}
+              onClick={() => void handleExportHandoff()}
+            />
+            {access.role === "operator" && !revoked && (
+              <Button
+                label="Revoke engagement"
+                variant="destructive"
+                size="sm"
+                className="engagements-touch-action"
+                onClick={() => setRevokeOpen(true)}
+              />
+            )}
+          </HStack>
+        </HStack>
+
+        <HStack gap={2} wrap="wrap" vAlign="center">
+          <EngagementStateBadge revoked={revoked} />
+          <Code color="secondary" className="engagements-code">
+            <bdi>{engagement.id}</bdi>
+          </Code>
+        </HStack>
+
+        <Button
+          label="Back to engagements"
+          variant="ghost"
+          icon={<Icon icon="chevronLeft" />}
+          className="engagements-back-button"
+          onClick={onBackToList}
+        />
+      </VStack>
+
+      {detailStale && detailLoadedAt && (
+        <Banner
+          status="warning"
+          role="status"
+          title="Engagement details could not be refreshed"
+          description={<>Showing data loaded at <CheckTimestamp value={detailLoadedAt} />.</>}
+          endContent={<Button label="Retry" onClick={refreshDetail} />}
+        />
+      )}
+
+      {revokeError && <Banner status="error" role="alert" title={revokeError} />}
+      {exportError && <Banner status="error" role="alert" title={exportError} />}
+
+      {revoked && access.role === "operator" && (
+        <Banner
+          status="warning"
+          title="Engagement revoked"
+          description="Assigned reviewer access has been revoked. You retain read-only inspection of pinned evidence and feedback history."
+        />
+      )}
+
+      <div className="evidence-metadata-panel">
+        <MetadataList label={{ position: "top" }} orientation="horizontal">
+          <MetadataListItem label="Period (UTC)">
+            <Text hasTabularNumbers>
+              <time dateTime={engagement.periodFrom}>{engagement.periodFrom}</time> (inclusive) to{" "}
+              <time dateTime={engagement.periodUntil}>{engagement.periodUntil}</time> (exclusive)
+            </Text>
+          </MetadataListItem>
+          <MetadataListItem label="Reviewer">
+            <Code className="engagements-code"><bdi>{engagement.reviewerMemberId}</bdi></Code>
+          </MetadataListItem>
+          <MetadataListItem label="Created by">
+            <Code className="engagements-code"><bdi>{engagement.createdByMemberId}</bdi></Code>
+          </MetadataListItem>
+          <MetadataListItem label="Created">
+            <CheckTimestamp value={engagement.createdAt} />
+          </MetadataListItem>
+          {engagement.revokedAt && (
+            <MetadataListItem label="Revoked">
+              <CheckTimestamp value={engagement.revokedAt} />
+            </MetadataListItem>
+          )}
+          {engagement.revokedByMemberId && (
+            <MetadataListItem label="Revoked by">
+              <Code className="engagements-code"><bdi>{engagement.revokedByMemberId}</bdi></Code>
+            </MetadataListItem>
+          )}
+        </MetadataList>
+      </div>
+
+      <Divider />
+
+      <VStack as="section" gap={3} aria-labelledby="selected-evidence-heading">
+        <Heading level={3} id="selected-evidence-heading">
+          Selected evidence ({selections.length})
+        </Heading>
+        <div className="engagements-selection-list">
+          {selections.map((selection) => {
+            const key = selectionKey(selection);
+            const selected = activeSelection ? selectionMatches(activeSelection, selection) : false;
+            const detailText = selection.kind === "check"
+              ? selection.evidenceRevisionDigest
+              : `${selection.findingId}/${selection.reportId}`;
+            return (
+              <Button
+                key={key}
+                aria-current={selected ? "true" : undefined}
+                label={`${formatSelectionLabel(selection)} ${detailText}`}
+                variant={selected ? "secondary" : "ghost"}
+                width="100%"
+                className="engagements-selection-button"
+                onClick={() => onSelectItem(selection)}
+              >
+                <VStack gap={0.5}>
+                  <Text type="label" weight="semibold">{formatSelectionLabel(selection)}</Text>{" "}
+                  <Code color={selected ? "primary" : "secondary"} className="engagements-code">
+                    <bdi>{detailText}</bdi>
+                  </Code>
+                </VStack>
+              </Button>
+            );
+          })}
+        </div>
+
+        <PinnedEvidencePanel
+          selection={activeSelection}
+          checkEvidence={checkEvidence}
+          reportEvidence={reportEvidence}
+          loading={evidenceLoading}
+          error={evidenceError || undefined}
+          onRetry={retryEvidence}
+          onClearInvalid={() => onSelectItem(undefined)}
+          isInvalidItem={isInvalidItem}
+        />
+
+        {access.role === "reviewer" && !revoked && activeSelection && !isInvalidItem && (
+          <ReviewerFeedbackForms
+            access={access}
+            engagementId={engagement.id}
+            selection={activeSelection}
+            onCommitted={refreshLedger}
+            onEngagementMissing={refreshDetail}
+            onAuthFailure={onAuthFailure}
+          />
+        )}
+      </VStack>
+
+      <Divider />
+
+      {requestedFollowUpId && (
+        <FollowUpThreadPanel
+          access={access}
+          engagement={engagement}
+          followUpId={requestedFollowUpId}
+          refreshNonce={feedbackRefresh}
+          onClose={onCloseFollowUp}
+          onInspectSelection={(selection) => onSelectItem(selection)}
+          onFeedbackCommitted={refreshLedger}
+          onEngagementMissing={refreshDetail}
+          onAuthFailure={onAuthFailure}
+        />
+      )}
+
+      <EngagementFeedbackSection
+        entries={feedbackEntries}
+        nextBefore={feedbackNextBefore}
+        loading={feedbackLoading}
+        loadingMore={feedbackLoadingMore}
+        error={feedbackError}
+        onRetry={refreshLedger}
+        onLoadOlder={() => void loadOlderFeedback()}
+        onInspectSelection={(selection) => onSelectItem(selection)}
+        onOpenFollowUp={onOpenFollowUp}
+      />
+
+      <AlertDialog
+        isOpen={revokeOpen}
+        onOpenChange={setRevokeOpen}
+        title="Revoke engagement access?"
+        description={`Assigned reviewer ${engagement.reviewerMemberId} will immediately lose access to this engagement and its pinned evidence. You will retain read-only access to the engagement and feedback history.`}
+        actionLabel="Revoke engagement"
+        actionVariant="destructive"
+        isActionLoading={revokeBusy}
+        onAction={() => void confirmRevoke()}
+      />
+    </VStack>
+  );
+}
