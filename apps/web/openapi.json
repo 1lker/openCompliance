@@ -787,6 +787,86 @@
         }
       }
     },
+    "/api/check-summaries": {
+      "get": {
+        "tags": [],
+        "operationId": "listCheckSummaries",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size from 1 to 100. Defaults to 25.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "afterCheckedAt",
+            "in": "query",
+            "description": "Copy checkedAt verbatim from nextCursor. Requires afterId.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "afterId",
+            "in": "query",
+            "description": "Copy id from nextCursor. Requires afterCheckedAt.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized check summaries ordered by checkedAt descending and ID ascending",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckSummaries"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page size or exclusive cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Check summaries could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/checks": {
       "get": {
         "tags": [],
@@ -814,6 +894,65 @@
           },
           "500": {
             "description": "Checks could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/checks/{id}": {
+      "get": {
+        "tags": [],
+        "operationId": "getCheckDetail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Check identifier within the session workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authorized check with its recorded observations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Check is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Check could not be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -3445,6 +3584,43 @@
           }
         }
       },
+      "CheckCursor": {
+        "type": "object",
+        "required": [
+          "checkedAt",
+          "id"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "CheckDetail": {
+        "type": "object",
+        "required": [
+          "check"
+        ],
+        "properties": {
+          "access": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Member"
+              }
+            ]
+          },
+          "check": {
+            "$ref": "#/components/schemas/Check"
+          }
+        }
+      },
       "CheckReview": {
         "type": "object",
         "required": [
@@ -3507,6 +3683,41 @@
           "failed",
           "insufficient_evidence"
         ]
+      },
+      "CheckSummaries": {
+        "type": "object",
+        "required": [
+          "checks",
+          "nextCursor"
+        ],
+        "properties": {
+          "access": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Member"
+              }
+            ]
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckSummary"
+            }
+          },
+          "nextCursor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CheckCursor"
+              }
+            ]
+          }
+        }
       },
       "CheckSummary": {
         "type": "object",
