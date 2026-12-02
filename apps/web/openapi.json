@@ -62,6 +62,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Authorized check with its recorded observations",
@@ -69,6 +79,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Check"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -392,6 +412,17 @@
             "items": {
               "$ref": "#/components/schemas/Check"
             }
+          }
+        }
+      },
+      "ExportRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId"
+        ],
+        "properties": {
+          "workspaceId": {
+            "type": "string"
           }
         }
       },

@@ -62,6 +62,6 @@ CREATE TABLE access_events (
     occurred_at timestamptz NOT NULL DEFAULT clock_timestamp(),
     workspace_id text NOT NULL REFERENCES workspaces (id),
     member_id text NOT NULL,
-    kind text NOT NULL CHECK (kind IN ('access_issued', 'access_revoked', 'signed_in', 'signed_out', 'evidence_read', 'evidence_exported')),
+    kind text NOT NULL CHECK (kind IN ('access_issued', 'access_revoked', 'signed_in', 'signed_out', 'evidence_exported')),
     check_id text
 );

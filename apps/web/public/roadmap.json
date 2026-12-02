@@ -40,6 +40,12 @@
           "description": "Require authenticated access and isolate workspace evidence before accepting real records.",
           "status": "done",
           "pullRequest": 4
+        },
+        {
+          "id": "oidc-shared-sign-in",
+          "title": "OpenID Connect sign-in and required MFA",
+          "description": "Use a configurable OIDC provider and Keycloak as the self-hosted reference for shared deployments. Preserve explicit workspace permissions.",
+          "status": "planned"
         }
       ]
     },

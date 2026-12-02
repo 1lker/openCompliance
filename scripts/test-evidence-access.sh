@@ -56,7 +56,8 @@ YAML
 curl -fsS --retry 15 --retry-all-errors --retry-delay 1 -H "Cookie: $fixture_cookie" "$origin/api/checks" | jq -e '
     .access == null and (.checks | map(.id) | sort) == ["demo-change-104", "demo-change-28", "demo-change-63"]
 ' >/dev/null
-test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Origin: $origin" -H "Cookie: $fixture_cookie" "$origin/api/checks/shared/export")" = 401
+test "$(curl -sS -o /dev/null -w '%{http_code}' -H "Origin: $origin" -H "Cookie: $fixture_cookie" \
+    -H 'Content-Type: application/json' --data '{"workspaceId":"alpha"}' "$origin/api/checks/shared/export")" = 401
 test "$(curl -sS -o /dev/null -w '%{http_code}' -H "Origin: $origin" -H 'Content-Type: application/json' \
     --data "{\"code\":\"$pending_code\"}" "$origin/api/session")" = 404
 test "$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE -H "Origin: $origin" -H "Cookie: $fixture_cookie" "$origin/api/session")" = 404

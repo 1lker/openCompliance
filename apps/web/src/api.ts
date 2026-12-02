@@ -2,6 +2,8 @@ import type { paths } from "./generated/schema";
 
 type ChecksResponse =
   paths["/api/checks"]["get"]["responses"][200]["content"]["application/json"];
+type ExportRequest =
+  paths["/api/checks/{id}/export"]["post"]["requestBody"]["content"]["application/json"];
 
 export type Evidence = ChecksResponse;
 export type WorkspaceAccess = NonNullable<ChecksResponse["access"]>;
@@ -32,8 +34,13 @@ export async function changeSession(code?: string): Promise<void> {
   if (!response.ok) throw new ApiError(response.status);
 }
 
-export async function exportCheck(id: string): Promise<Blob> {
-  const response = await fetch(`/api/checks/${encodeURIComponent(id)}/export`, { method: "POST" });
+export async function exportCheck(id: string, workspaceId: string): Promise<Blob> {
+  const request: ExportRequest = { workspaceId };
+  const response = await fetch(`/api/checks/${encodeURIComponent(id)}/export`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+  });
   if (!response.ok) throw new ApiError(response.status);
   return response.blob();
 }

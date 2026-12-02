@@ -5,11 +5,11 @@ use std::{env, error::Error, io, path::Path, time::Duration};
 
 use axum::{
     Json, Router,
-    extract::{DefaultBodyLimit, Path as RoutePath, State},
+    extract::{DefaultBodyLimit, Path as RoutePath, State, rejection::JsonRejection},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     routing::{get, post},
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions},
@@ -193,7 +193,10 @@ fn app(state: AppState, web_dist: &Path) -> Router {
     let api = Router::new()
         .route("/health", get(health))
         .route("/checks", get(list_checks))
-        .route("/checks/{id}/export", post(export_check))
+        .route(
+            "/checks/{id}/export",
+            post(export_check).layer(DefaultBodyLimit::max(1024)),
+        )
         .route(
             "/session",
             get(access::current_session)
@@ -280,12 +283,20 @@ async fn list_checks(
     }))
 }
 
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct ExportRequest {
+    workspace_id: String,
+}
+
 #[utoipa::path(
     post,
     path = "/api/checks/{id}/export",
     params(("id" = String, Path, description = "Check identifier within the session workspace")),
+    request_body = ExportRequest,
     responses(
         (status = 200, description = "Authorized check with its recorded observations", body = Check),
+        (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
         (status = 404, description = "Check is unavailable in the session scope", body = ApiError),
@@ -296,6 +307,7 @@ async fn export_check(
     State(state): State<AppState>,
     RoutePath(id): RoutePath<String>,
     headers: HeaderMap,
+    payload: Result<Json<ExportRequest>, JsonRejection>,
 ) -> Result<([(header::HeaderName, HeaderValue); 1], Json<Check>), ApiFailure> {
     if state.access.public_demo {
         return Err(api_error(StatusCode::UNAUTHORIZED, "sign_in_required"));
@@ -305,6 +317,11 @@ async fn export_check(
     let member = access::member(&mut tx, &state.access, &headers)
         .await?
         .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "sign_in_required"))?;
+    let Json(payload) =
+        payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
+    if payload.workspace_id != member.workspace_id {
+        return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
+    }
     let check = checks::read(&mut tx, &member.workspace_id, member.reviewer(), Some(&id))
         .await
         .map_err(access::unavailable)?

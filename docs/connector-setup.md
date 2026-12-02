@@ -21,7 +21,7 @@ Support local deployment with operator-managed secret files or service environme
 
 ## Optional Doppler injection
 
-Doppler can inject server environment variables for a deployment that already uses it. Use a dedicated project such as `open-compliance` and a config scoped to each environment. Keep Doppler CLI credentials on the host and select the project and config explicitly.
+Doppler can inject server environment variables for a deployment that already uses it. Use the dedicated Open Compliance workspace and its `open-compliance` project, with a config in the appropriate `dev`, `stg`, or `prd` environment. Authenticate the CLI to that workspace or use a service token scoped to one of its configs. Project names can repeat across workspaces, so verify the credential's workspace before selecting the project and config. Keep the credential on the host.
 
 The current Compose stack accepts `OPEN_COMPLIANCE_DATABASE_URL` as an optional override for the application. The defaults keep the synthetic demo usable without a secret manager. Connector-specific keys will be documented when each connector ships. After setting the desired server environment in Doppler, an authorized operator can run:
 

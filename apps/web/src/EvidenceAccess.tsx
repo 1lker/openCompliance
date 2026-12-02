@@ -78,7 +78,7 @@ export function EvidenceSession({
         await changeSession();
         onEnd();
       } else if (checkId) {
-        const blob = await exportCheck(checkId);
+        const blob = await exportCheck(checkId, access.workspaceId);
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = url;
