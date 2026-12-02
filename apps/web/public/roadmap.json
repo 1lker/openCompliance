@@ -26,6 +26,13 @@
           "description": "Show the full product plan, verified delivery, and the latest pull request and CI state for tracked work.",
           "status": "done",
           "pullRequest": 3
+        },
+        {
+          "id": "workspace-overview",
+          "title": "Workspace overview and appearance",
+          "description": "Show current check totals and recent evidence on the home page. Keep outcome colors independent of the appearance accent.",
+          "status": "done",
+          "pullRequest": 5
         }
       ]
     },

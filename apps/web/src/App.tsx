@@ -1,5 +1,4 @@
 import { AppShell } from "@astryxdesign/core/AppShell";
-import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
@@ -8,6 +7,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
+import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Spinner } from "@astryxdesign/core/Spinner";
@@ -17,28 +17,17 @@ import { Theme } from "@astryxdesign/core/theme";
 import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, useState, type Ref } from "react";
-import { ApiError, loadChecks, loadSession, type Check, type CheckStatus, type Evidence } from "./api";
-import { EvidenceSession, EvidenceSignIn } from "./EvidenceAccess";
+import { ApiError, loadChecks, loadSession, type Check, type Evidence, type WorkspaceAccess } from "./api";
 import { AppearanceMenu, useAppearance } from "./appearance";
+import { EvidenceSession, EvidenceSignIn } from "./EvidenceAccess";
 import Roadmap from "./Roadmap";
+import WorkspaceOverview, { CheckResult, CheckTimestamp, evidenceHref } from "./WorkspaceOverview";
 
-const results = {
-  passed: { label: "Passed", icon: "check" },
-  failed: { label: "Failed", icon: "close" },
-  insufficient_evidence: { label: "Insufficient evidence", icon: "warning" },
-} as const satisfies Record<CheckStatus, { label: string; icon: string }>;
-
-const dateFormatter = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hourCycle: "h23",
-  timeZone: "UTC",
-  timeZoneName: "short",
-});
+const views = {
+  overview: { label: "Overview", href: "/" },
+  evidence: { label: "Evidence", href: "/?view=evidence" },
+  roadmap: { label: "Roadmap", href: "/?view=roadmap" },
+} as const;
 
 type WorkspaceState =
   | { kind: "loading" }
@@ -47,27 +36,8 @@ type WorkspaceState =
   | { kind: "denied" }
   | { kind: "error" };
 
-function Timestamp({ value }: { value: string }) {
-  const date = new Date(value);
-  const fraction = value.match(/\.(\d+)(?:Z|[+-]\d{2}:\d{2})$/)?.[1];
-  const text = fraction
-    ? dateFormatter.formatToParts(date).map((part) =>
-        part.type === "second" ? `${part.value}.${fraction}` : part.value,
-      ).join("")
-    : dateFormatter.format(date);
-
-  return <time dateTime={value}>{text}</time>;
-}
-
-function Result({ status }: { status: CheckStatus }) {
-  const { label, icon } = results[status];
-  return (
-    <Badge
-      className="result-badge"
-      icon={<Icon icon={icon} />}
-      label={<span className="result-label">{label}</span>}
-    />
-  );
+function focusNarrowDetail(heading: HTMLHeadingElement | null) {
+  if (!window.matchMedia("(min-width: 48rem)").matches) heading?.focus();
 }
 
 function CheckTable({
@@ -79,7 +49,7 @@ function CheckTable({
   checks: Check[];
   selectedId: string;
   selectedButtonRef: Ref<HTMLButtonElement>;
-  onSelect: (id: string) => void;
+  onSelect: (check: Check) => void;
 }) {
   return (
     <VStack as="section" gap={3} aria-labelledby="checks-heading">
@@ -103,7 +73,7 @@ function CheckTable({
                 width="100%"
                 className="check-trigger"
                 ref={check.id === selectedId ? selectedButtonRef : undefined}
-                onClick={() => onSelect(check.id)}
+                onClick={() => onSelect(check)}
               >
                 <Text
                   type="label"
@@ -127,7 +97,7 @@ function CheckTable({
             key: "status",
             header: "Status",
             width: pixel(168),
-            renderCell: (check) => <Result status={check.status} />,
+            renderCell: (check) => <CheckResult status={check.status} />,
           },
         ]}
       />
@@ -151,7 +121,7 @@ function CheckDetail({
           {check.title}
         </Heading>
         <HStack gap={2} wrap="wrap" vAlign="center">
-          <Result status={check.status} />
+          <CheckResult status={check.status} />
           <Code color="secondary">{check.id}</Code>
         </HStack>
         <Text as="p" color="secondary">{check.description}</Text>
@@ -166,7 +136,7 @@ function CheckDetail({
 
       <MetadataList label={{ position: "top" }} orientation="horizontal">
         <MetadataListItem label="Repository"><Code>{check.repository}</Code></MetadataListItem>
-        <MetadataListItem label="Checked"><Timestamp value={check.checkedAt} /></MetadataListItem>
+        <MetadataListItem label="Checked"><CheckTimestamp value={check.checkedAt} /></MetadataListItem>
       </MetadataList>
 
       <Divider />
@@ -190,7 +160,7 @@ function CheckDetail({
                       <span className="observation-detail">{observation.detail}</span>
                     </Text>
                     <Text type="supporting" color="secondary">
-                      <Timestamp value={observation.recordedAt} />
+                      <CheckTimestamp value={observation.recordedAt} />
                     </Text>
                     <Text type="supporting">
                       <Text type="supporting" weight="semibold">Source</Text>{" "}
@@ -209,21 +179,62 @@ function CheckDetail({
   );
 }
 
+function EvidenceWorkspace({
+  checks,
+  initialCheck,
+  openDetail,
+  access,
+  refresh,
+}: {
+  checks: Check[];
+  initialCheck: Check;
+  openDetail: boolean;
+  access?: WorkspaceAccess;
+  refresh: () => void;
+}) {
+  const [check, setCheck] = useState(initialCheck);
+  const focusOnMount = useRef(openDetail);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const selectedButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (focusOnMount.current) focusNarrowDetail(headingRef.current);
+  }, []);
+
+  return (
+    <>
+      {access && <EvidenceSession access={access} checkId={check.id} onEnd={refresh} />}
+      <div className="evidence-layout">
+        <CheckTable
+          checks={checks}
+          selectedId={check.id}
+          selectedButtonRef={selectedButtonRef}
+          onSelect={(selected) => {
+            setCheck(selected);
+            window.history.replaceState(null, "", evidenceHref(selected.id));
+            window.requestAnimationFrame(() => focusNarrowDetail(headingRef.current));
+          }}
+        />
+        <CheckDetail
+          check={check}
+          headingRef={headingRef}
+          onBack={() => selectedButtonRef.current?.focus()}
+        />
+      </div>
+    </>
+  );
+}
+
 function accessFailure(error: unknown): WorkspaceState {
   if (error instanceof ApiError && error.status === 401) return { kind: "sign_in" };
   if (error instanceof ApiError && error.status === 403) return { kind: "denied" };
   return { kind: "error" };
 }
 
-function EvidenceWorkspace() {
+function CheckWorkspace({ view }: { view: "overview" | "evidence" }) {
   const [state, setState] = useState<WorkspaceState>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
-  const [selectedId, setSelectedId] = useState<string>();
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  const selectedButtonRef = useRef<HTMLButtonElement>(null);
-
   const refresh = useCallback(() => {
-    setSelectedId(undefined);
     setState({ kind: "loading" });
     setAttempt((value) => value + 1);
   }, []);
@@ -282,7 +293,7 @@ function EvidenceWorkspace() {
   if (state.kind === "loading") {
     return (
       <HStack justify="center" paddingBlock={8}>
-        <Spinner label="Loading evidence" />
+        <Spinner label={view === "evidence" ? "Loading evidence" : "Loading workspace overview"} />
       </HStack>
     );
   }
@@ -307,52 +318,62 @@ function EvidenceWorkspace() {
         role="alert"
         title={<Heading level={2}>Could not load evidence</Heading>}
         description="The checks could not be retrieved. Try again."
-        endContent={
-          <Button label="Retry" onClick={refresh} />
-        }
+        endContent={<Button label="Retry" onClick={refresh} />}
       />
     );
   }
 
   const { checks, access } = state.evidence;
-  const check = checks.find((entry) => entry.id === selectedId) ?? checks[0];
+  const first = checks[0];
+  const session = access && <EvidenceSession access={access} onEnd={refresh} />;
+  const requestedCheckId = new URLSearchParams(window.location.search).get("check");
+  const requested = checks.find((entry) => entry.id === requestedCheckId);
+
+  if (view === "evidence" && requestedCheckId !== null && !requested) {
+    return (
+      <>
+        {session}
+        <EmptyState
+          title="Check unavailable"
+          description="This check could not be found in the current workspace."
+          headingLevel={2}
+          actions={<Link href={views.evidence.href} hasUnderline>Back to checks</Link>}
+        />
+      </>
+    );
+  }
+
+  if (!first || view === "overview") {
+    return (
+      <>
+        {session}
+        {first ? <WorkspaceOverview checks={checks} /> : (
+          <EmptyState
+            title="No checks yet"
+            description="Recorded check results will appear here."
+            headingLevel={2}
+          />
+        )}
+      </>
+    );
+  }
 
   return (
-    <>
-      {access && <EvidenceSession access={access} checkId={check?.id} onEnd={refresh} />}
-      {check ? (
-        <div className="evidence-layout">
-          <CheckTable
-            checks={checks}
-            selectedId={check.id}
-            selectedButtonRef={selectedButtonRef}
-            onSelect={(id) => {
-              setSelectedId(id);
-              if (!window.matchMedia("(min-width: 48rem)").matches) {
-                window.requestAnimationFrame(() => headingRef.current?.focus());
-              }
-            }}
-          />
-          <CheckDetail
-            check={check}
-            headingRef={headingRef}
-            onBack={() => selectedButtonRef.current?.focus()}
-          />
-        </div>
-      ) : (
-        <EmptyState
-          title="No checks yet"
-          description="Recorded check results will appear here."
-          headingLevel={2}
-        />
-      )}
-    </>
+    <EvidenceWorkspace
+      checks={checks}
+      initialCheck={requested ?? first}
+      openDetail={requested !== undefined}
+      access={access ?? undefined}
+      refresh={refresh}
+    />
   );
 }
 
 export default function App() {
   const { appearance, setAppearance, theme } = useAppearance();
-  const isRoadmap = new URLSearchParams(window.location.search).get("view") === "roadmap";
+  const [params] = useState(() => new URLSearchParams(window.location.search));
+  const requestedView = params.get("view");
+  const view = requestedView === "evidence" || requestedView === "roadmap" ? requestedView : "overview";
 
   return (
     <Theme theme={theme} mode={appearance.mode}>
@@ -365,19 +386,20 @@ export default function App() {
             className="evidence-topbar"
             heading={<TopNavHeading heading="Open Compliance" />}
             centerContent={
-              <>
-                <TopNavItem label="Evidence" href="/" isSelected={!isRoadmap} />
-                <TopNavItem label="Roadmap" href="/?view=roadmap" isSelected={isRoadmap} />
-              </>
+              <HStack gap={1} wrap="wrap" justify="center" className="workspace-nav-links">
+                {Object.values(views).map(({ label, href }) => (
+                  <TopNavItem key={href} label={label} href={href} isSelected={views[view].href === href} />
+                ))}
+              </HStack>
             }
             endContent={<AppearanceMenu appearance={appearance} onChange={setAppearance} />}
           />
         }
       >
         <VStack gap={6} className="evidence-page">
-          <Heading level={1}>{isRoadmap ? "Roadmap" : "Evidence"}</Heading>
+          <Heading level={1}>{views[view].label}</Heading>
           <Divider />
-          {isRoadmap ? <Roadmap /> : <EvidenceWorkspace />}
+          {view === "roadmap" ? <Roadmap /> : <CheckWorkspace view={view} />}
         </VStack>
       </AppShell>
     </Theme>

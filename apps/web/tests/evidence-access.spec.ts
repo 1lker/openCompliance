@@ -39,7 +39,7 @@ test("operators and reviewers see their scope in the browser", async ({ page, br
   const reviewer = `reviewer-${info.project.name}`;
   const operatorCode = codeFor(operator, "operator");
   const reviewerCode = codeFor(reviewer, "reviewer");
-  await page.goto("/");
+  await page.goto("/?view=evidence");
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
   const accessibility = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
@@ -58,7 +58,7 @@ test("operators and reviewers see their scope in the browser", async ({ page, br
   try {
     const reviewPage = await context.newPage();
     await reviewPage.clock.install();
-    await reviewPage.goto("/");
+    await reviewPage.goto("/?view=evidence");
     await reviewPage.getByLabel("Access code").fill(reviewerCode);
     await reviewPage.getByRole("button", { name: "Sign in", exact: true }).click();
     await expect(reviewPage.getByText("Workspace alpha · Reviewer")).toBeVisible();
@@ -77,10 +77,13 @@ test("operators and reviewers see their scope in the browser", async ({ page, br
     expect(privateCheck.status()).toBe(404);
     expect(await privateCheck.json()).toEqual(await foreignCheck.json());
     expect(foreignCheck.status()).toBe(404);
+    await reviewPage.getByRole("link", { name: "Overview", exact: true }).click();
+    await expect(reviewPage.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
+    await expect(reviewPage.getByRole("link", { name: /Alpha shared check/ })).toBeVisible();
     compose("app", ["open-compliance-api", "revoke-access", "alpha", reviewer]);
     await reviewPage.clock.fastForward(15_000);
     await expect(reviewPage.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
-    await expect(reviewPage.getByText("Alpha observation detail")).toHaveCount(0);
+    await expect(reviewPage.getByRole("link", { name: /Alpha shared check/ })).toHaveCount(0);
   } finally {
     await context.close();
   }
@@ -99,7 +102,7 @@ test("export stays bound to the workspace shown after the shared cookie changes"
   );
 
   expect((await signIn(alphaCode)).status()).toBe(204);
-  await page.goto("/");
+  await page.goto("/?view=evidence");
   await expect(page.getByText("Workspace alpha · Operator")).toBeVisible();
   await page.getByRole("button", { name: /Alpha shared check/ }).click();
   await expect(page.getByText("Alpha observation detail")).toBeVisible();
