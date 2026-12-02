@@ -9,13 +9,13 @@ FROM rust:1.95.0-bookworm@sha256:6258907abe69656e41cd992e0b705cdcfabcbbe3db374f9
 WORKDIR /workspace
 COPY Cargo.toml Cargo.lock ./
 COPY apps/api/ apps/api/
-RUN cargo build --locked --release -p portable-compliance-api
+RUN cargo build --locked --release -p open-compliance-api
 
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
-WORKDIR /opt/portable-compliance
-COPY --from=api /workspace/target/release/portable-compliance-api /usr/local/bin/
+WORKDIR /opt/open-compliance
+COPY --from=api /workspace/target/release/open-compliance-api /usr/local/bin/
 COPY --from=web /workspace/apps/web/dist ./web
-ENV APP_BIND=0.0.0.0:3000 WEB_DIST=/opt/portable-compliance/web
+ENV APP_BIND=0.0.0.0:3000 WEB_DIST=/opt/open-compliance/web
 USER 10001:10001
 EXPOSE 3000
-ENTRYPOINT ["portable-compliance-api"]
+ENTRYPOINT ["open-compliance-api"]

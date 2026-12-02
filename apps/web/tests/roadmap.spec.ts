@@ -5,7 +5,7 @@ const planPath = "**/roadmap.json";
 const progressPath = "**/roadmap-live/progress.json";
 const roadmapURL = "/?view=roadmap";
 const linkedTitle = "Verify exported evidence";
-const repository = "1lker/portable-compliance";
+const repository = "1lker/openCompliance";
 const pullRequestURL = `https://github.com/${repository}/pull/42`;
 const secondPullRequestURL = `https://github.com/${repository}/pull/43`;
 const plan = {

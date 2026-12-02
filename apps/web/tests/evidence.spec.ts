@@ -248,7 +248,7 @@ test("renders a permission error without exposing evidence", async ({ page }) =>
 });
 
 test("reads demo evidence from the running server", async ({ page, baseURL }) => {
-  test.skip(process.env.PORTABLE_COMPLIANCE_DEMO !== "1", "Requires a Compose demo instance");
+  test.skip((process.env.OPEN_COMPLIANCE_DEMO ?? process.env.PORTABLE_COMPLIANCE_DEMO) !== "1", "Requires a Compose demo instance");
 
   const origin = new URL("/", baseURL).origin;
   const offOrigin = new Set<string>();

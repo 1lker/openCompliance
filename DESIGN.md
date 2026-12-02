@@ -1,6 +1,6 @@
 # Design language
 
-Portable Compliance uses [Astryx](https://astryx.atmeta.com/) with the Neutral theme. The default is Light and Monochrome. Appearance offers Light, Dark and System modes with Monochrome, Blue and Violet accents. Preferences stay on the current device. The optional accents extend Neutral's accent tokens with colors from its own palette. Figtree and the Neutral icon set ship with the app.
+Open Compliance uses [Astryx](https://astryx.atmeta.com/) with the Neutral theme. The default is Light and Monochrome. Appearance offers Light, Dark and System modes with Monochrome, Blue and Violet accents. Preferences stay on the current device. The optional accents extend Neutral's accent tokens with colors from its own palette. Figtree and the Neutral icon set ship with the app.
 
 ## Evidence workspace
 

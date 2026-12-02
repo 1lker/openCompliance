@@ -320,7 +320,7 @@ export default function App() {
         topNav={
           <TopNav
             className="evidence-topbar"
-            heading={<TopNavHeading heading="Portable Compliance" />}
+            heading={<TopNavHeading heading="Open Compliance" />}
             centerContent={
               <>
                 <TopNavItem label="Evidence" href="/" isSelected={!isRoadmap} />

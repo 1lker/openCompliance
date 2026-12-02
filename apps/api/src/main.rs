@@ -23,7 +23,7 @@ use checks::Checks;
 #[openapi(
     paths(health, list_checks),
     components(schemas(Health, ApiError)),
-    info(title = "Portable Compliance API")
+    info(title = "Open Compliance API")
 )]
 struct Api;
 
@@ -57,7 +57,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         _ => {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "usage: portable-compliance-api [--print-openapi]",
+                "usage: open-compliance-api [--print-openapi]",
             )
             .into());
         }

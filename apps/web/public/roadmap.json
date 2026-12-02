@@ -1,5 +1,5 @@
 {
-  "repository": "1lker/portable-compliance",
+  "repository": "1lker/openCompliance",
   "milestones": [
     {
       "id": "foundation",
@@ -10,21 +10,21 @@
           "id": "IAN-16",
           "title": "Rust and TypeScript foundation",
           "description": "Start the app and PostgreSQL with Docker Compose. Serve the web app and API on one origin.",
-          "status": "in_review",
+          "status": "done",
           "pullRequest": 1
         },
         {
           "id": "IAN-17",
           "title": "Evidence workspace and design system",
           "description": "Trace a check from its rule and result to source observations. Use Astryx and test the appearance options across screen sizes.",
-          "status": "in_review",
+          "status": "done",
           "pullRequest": 2
         },
         {
           "id": "IAN-21",
           "title": "Live roadmap",
-          "description": "Show the full plan, what has shipped, and the latest review and CI state for tracked work.",
-          "status": "in_review",
+          "description": "Show the full product plan, verified delivery, and the latest pull request and CI state for tracked work.",
+          "status": "done",
           "pullRequest": 3
         }
       ]

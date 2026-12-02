@@ -1,4 +1,4 @@
-name: portable-compliance-demo
+name: open-compliance-demo
 services:
   app:
     environment:

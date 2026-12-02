@@ -1,4 +1,4 @@
-# Portable Compliance
+# Open Compliance
 
 A self-hosted workspace for running compliance checks and reviewing their evidence.
 
@@ -11,12 +11,12 @@ docker compose up --build -d
 curl --fail --retry 15 --retry-all-errors --retry-delay 1 http://127.0.0.1:3000/api/health
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The app and API share one port. Compose publishes it on loopback and keeps PostgreSQL on the internal network. Set `PORTABLE_COMPLIANCE_PORT` to use a different host port.
+Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The app and API share one port. Compose publishes it on loopback and keeps PostgreSQL on the internal network. Set `OPEN_COMPLIANCE_PORT` to use a different host port.
 
 The initial workspace is empty. For a demo with fictional records and a dedicated database volume, run:
 
 ```sh
-PORTABLE_COMPLIANCE_PORT=3001 docker compose -f compose.yaml -f compose.demo.yaml up --build -d
+OPEN_COMPLIANCE_PORT=3001 docker compose -f compose.yaml -f compose.demo.yaml up --build -d
 ```
 
 Open [http://127.0.0.1:3001](http://127.0.0.1:3001).
@@ -54,7 +54,7 @@ cargo test --locked --workspace
 pnpm --dir apps/web build
 ```
 
-Start Compose before developing against the API. Vite proxies `/api` to port 3000 by default. Set `PORTABLE_COMPLIANCE_API_URL` when using another local port.
+Start Compose before developing against the API. Vite proxies `/api` to port 3000 by default. Set `OPEN_COMPLIANCE_API_URL` when using another local port.
 
 Run the browser matrix at 360, 768, and 1440 CSS px in Chromium and WebKit.
 
@@ -63,7 +63,7 @@ pnpm --dir apps/web exec playwright install chromium webkit
 pnpm --dir apps/web test
 ```
 
-To include real evidence from the demo stack on port 3001, run `PORTABLE_COMPLIANCE_BASE_URL=http://127.0.0.1:3001 PORTABLE_COMPLIANCE_DEMO=1 pnpm --dir apps/web test`.
+To include real evidence from the demo stack on port 3001, run `OPEN_COMPLIANCE_BASE_URL=http://127.0.0.1:3001 OPEN_COMPLIANCE_DEMO=1 pnpm --dir apps/web test`.
 
 ### CI budget
 
@@ -74,6 +74,6 @@ Standard GitHub-hosted runners are free for public repositories. For private wor
 After changing the Rust API contract, regenerate and commit both artifacts.
 
 ```sh
-cargo run --quiet --locked -p portable-compliance-api -- --print-openapi > apps/web/openapi.json
+cargo run --quiet --locked -p open-compliance-api -- --print-openapi > apps/web/openapi.json
 pnpm --dir apps/web generate:api
 ```
