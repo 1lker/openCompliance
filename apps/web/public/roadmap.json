@@ -122,7 +122,7 @@
           "description": "Take an assigned external finding through a dated tester retest and a scoped auditor disposition, with linked follow-up and separate check results.",
           "status": "done",
           "pullRequest": 40,
-          "relatedPullRequests": [22, 24, 27, 28, 29]
+          "relatedPullRequests": [22, 24, 27, 28, 29, 41]
         },
         {
           "id": "IAN-18",
@@ -376,7 +376,9 @@
           "id": "workspace-admin",
           "title": "Workspace membership and SSO",
           "description": "Manage invitations and reviewer access. Add identity-provider sign-in and lifecycle control when a shared installation needs them.",
-          "status": "planned"
+          "status": "in_progress",
+          "pullRequest": 39,
+          "relatedPullRequests": [6]
         },
         {
           "id": "production-deployment",
