@@ -2,7 +2,7 @@
 set -eu
 
 cd "$(dirname "$0")/.."
-project="${OPEN_COMPLIANCE_AUDIT_TEST_PROJECT:-oc-swarm-audit-qa}"
+project="${OPEN_COMPLIANCE_AUDIT_TEST_PROJECT:-open-compliance-audit-test-$$}"
 port="${OPEN_COMPLIANCE_AUDIT_TEST_PORT:-4531}"
 origin="http://127.0.0.1:$port"
 
@@ -16,18 +16,30 @@ esac
 export OPEN_COMPLIANCE_PORT="$port"
 export OPEN_COMPLIANCE_ORIGIN="$origin"
 export OPEN_COMPLIANCE_DATABASE_URL=postgres://portable:portable@db:5432/portable
+export COMPOSE_FILE="${COMPOSE_FILE:-compose.yaml}"
+export COMPOSE_ENV_FILES=/dev/null
 
-test -z "$(docker compose -p "$project" ps -aq)"
+compose() {
+    docker compose -p "$project" "$@"
+}
+
+existing_containers=$(compose ps -aq)
+existing_volumes=$(docker volume ls -q --filter "label=com.docker.compose.project=$project")
+if [ -n "$existing_containers" ] || [ -n "$existing_volumes" ]; then
+    echo "Choose a fresh audit test project without existing containers or volumes." >&2
+    exit 1
+fi
+
 cleanup() {
-    docker compose -p "$project" down --volumes >/dev/null 2>&1 || true
+    compose down --volumes >/dev/null
 }
 trap cleanup EXIT
 
-docker compose -p "$project" up --build -d
+compose up --build -d
 curl -fsS --retry 20 --retry-all-errors --retry-delay 1 "$origin/api/health" >/dev/null
 
 # Provision isolated workspace roles before seeding findings/assignments FK rows.
-docker compose -p "$project" exec -T app sh -eu <<'SH'
+compose exec -T app sh -eu <<'SH'
 open-compliance-api issue-access alpha alpha-operator operator >/dev/null
 open-compliance-api issue-access alpha alpha-auditor reviewer >/dev/null
 open-compliance-api issue-access alpha alpha-reviewer-unassigned reviewer >/dev/null
@@ -38,7 +50,7 @@ open-compliance-api issue-access beta beta-reviewer reviewer >/dev/null
 open-compliance-api issue-access beta beta-tester tester >/dev/null
 SH
 
-docker compose -p "$project" exec -T db psql -X -U portable -v ON_ERROR_STOP=1 <<'SQL'
+compose exec -T db psql -X -U portable -v ON_ERROR_STOP=1 <<'SQL'
 INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
 VALUES
     ('alpha', 'check-in-window-1', 'Alpha in-window passed check', 'Synthetic check inside observation period', 'sample/alpha-core', '2026-01-12T10:00:00Z', 'passed', 'Independent review required before merge.'),

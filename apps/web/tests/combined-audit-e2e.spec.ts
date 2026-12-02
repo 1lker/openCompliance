@@ -153,6 +153,7 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
       { revisionNumber: 1, outcome: "finding_confirmed", documentDigest: digestR1 },
     ]);
     const [selectedReport, unselectedReport] = finding.reports;
+    if (!selectedReport || !unselectedReport) throw new Error("Expected both saved report revisions");
 
     // 3. Operator navigates to Audit engagements and creates an engagement pinning a check + the new report
     const opNav = await openNavigation(opPage);

@@ -52,7 +52,7 @@ export default function AuditEngagements({
     removeStaleEngagement,
     loadMoreEngagements,
     handleAuthFailure,
-  } = useAuditEngagements({ access, onAccessChange });
+  } = useAuditEngagements({ access, verifyingNavigation, onAccessChange });
 
   useEffect(() => {
     setCreating(false);

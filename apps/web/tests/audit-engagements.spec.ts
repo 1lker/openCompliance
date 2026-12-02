@@ -628,3 +628,53 @@ test("clears stale engagement state on access mismatch, handles direct URL 404, 
   await expectAccessible(page);
   await expectNoHorizontalOverflow(page);
 });
+
+test("withholds cached engagements until the new same-session scope is loaded", async ({ page }) => {
+  const permitted = {
+    id: "eng-permitted",
+    workspaceId: reviewerScope.workspaceId,
+    title: "Permitted engagement",
+    reviewerMemberId: reviewerScope.memberId,
+    periodFrom: "2026-01-01",
+    periodUntil: "2026-01-31",
+    createdByMemberId: "operator",
+    createdAt: "2026-01-05T08:00:00Z",
+    revokedAt: null,
+    revokedByMemberId: null,
+  };
+  const revoked = { ...permitted, id: "eng-revoked", title: "Revoked engagement" };
+  let narrowedScope = false;
+  let release = () => {};
+  const holdRefresh = new Promise<void>((resolve) => { release = resolve; });
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: reviewerScope }));
+  await page.route("**/api/audit-engagements", async (route) => {
+    if (narrowedScope) await holdRefresh;
+    await route.fulfill({
+      json: { access: reviewerScope, engagements: narrowedScope ? [permitted] : [permitted, revoked], nextAfter: null },
+    });
+  });
+  await page.route("**/api/audit-engagements/eng-permitted", (route) => route.fulfill({
+    json: { access: reviewerScope, engagement: permitted, selections: [] },
+  }));
+  await page.route("**/api/audit-engagements/eng-permitted/feedback", (route) => route.fulfill({
+    json: { access: reviewerScope, entries: [], nextBefore: null },
+  }));
+
+  await page.goto("/?view=engagements");
+  await expect(page.getByRole("button", { name: /Revoked engagement/ })).toBeVisible();
+  narrowedScope = true;
+
+  try {
+    const request = page.waitForRequest((candidate) => new URL(candidate.url()).pathname === "/api/audit-engagements");
+    await page.getByRole("button", { name: /Permitted engagement/ }).click();
+    await request;
+    await expect(page.getByText("Loading audit engagements", { exact: true })).toBeAttached();
+    await expect(page.getByText("Revoked engagement", { exact: true })).toHaveCount(0);
+  } finally {
+    release();
+  }
+
+  await expect(page.getByRole("heading", { name: "Permitted engagement", exact: true })).toBeVisible();
+  await expect(page.getByText("Revoked engagement", { exact: true })).toHaveCount(0);
+});

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, loadSession, type WorkspaceAccess } from "../api";
 import {
   buildFindingsSearch,
@@ -122,14 +122,23 @@ export function useExternalFindings({
     resetReportForm();
   }, [accessKey, resetCreateForm, resetReportForm]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!verifyingNavigation) return;
+    if (isTester) {
+      // A renewed tester session can have different assignments under the same identity.
+      scopeEpochRef.current += 1;
+      revalidationRef.current = null;
+      setListState({ kind: "loading" });
+      setLoadingMoreFindings(false);
+      setLoadMoreFindingsError("");
+      setStatusAnnouncement("");
+    }
     setDetailState({ kind: "idle" });
     setLoadingOlderReports(false);
     setLoadOlderReportsError("");
     resetReportForm();
     resetCreateForm(true);
-  }, [verifyingNavigation, resetCreateForm, resetReportForm]);
+  }, [isTester, verifyingNavigation, resetCreateForm, resetReportForm]);
 
   useEffect(() => {
     if (verifyingNavigation) return;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { isAuthError, isNotFoundError, sameAccess } from "./helpers";
 import { listAuditEngagements } from "./transport";
@@ -7,9 +7,11 @@ import type { AuditEngagement } from "./types";
 /** Owns the engagements list lifecycle, cursor pagination, and access-scope clearing. */
 export function useAuditEngagements({
   access,
+  verifyingNavigation,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
+  verifyingNavigation: boolean;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const [engagements, setEngagements] = useState<AuditEngagement[]>([]);
@@ -30,6 +32,7 @@ export function useAuditEngagements({
     setEngagements([]);
     setNextAfter(null);
     setLoadedAt(undefined);
+    setLoadingMore(false);
     setStale(false);
     setErrorMessage("");
   }, []);
@@ -48,7 +51,15 @@ export function useAuditEngagements({
     setUnavailableForRole(access.role === "tester");
   }, [access.memberId, access.role, access.workspaceId, clearListState]);
 
+  useLayoutEffect(() => {
+    if (!verifyingNavigation) return;
+    controllerRef.current?.abort();
+    clearListState();
+    setLoading(true);
+  }, [clearListState, verifyingNavigation]);
+
   useEffect(() => {
+    if (verifyingNavigation) return;
     if (access.role === "tester") {
       setLoading(false);
       setUnavailableForRole(true);
@@ -100,7 +111,7 @@ export function useAuditEngagements({
     );
 
     return () => controller.abort();
-  }, [access, attempt, clearListState, handleAuthFailure]);
+  }, [access, attempt, clearListState, handleAuthFailure, verifyingNavigation]);
 
   const reloadEngagements = useCallback(() => {
     setAttempt((value) => value + 1);

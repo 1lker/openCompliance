@@ -579,6 +579,64 @@ test("handles direct-URL 404 after session revalidation, revocation while open, 
   await expect(page.getByRole("heading", { name: "No assigned findings", exact: true })).toBeVisible();
 });
 
+test("keeps previous tester assignments hidden until the scoped findings list refreshes on navigation", async ({ page }) => {
+  await setupCommonRoutes(page, testerAccess);
+
+  let narrowedAssignments = false;
+  let releaseList!: () => void;
+  const listGate = new Promise<void>((resolve) => { releaseList = resolve; });
+
+  await page.route("**/api/external-findings", async (route) => {
+    if (narrowedAssignments) await listGate;
+    await route.fulfill({
+      json: { findings: narrowedAssignments ? [sampleFinding3] : [sampleFinding1, sampleFinding3], nextAfter: null },
+    });
+  });
+  await page.route(`**/api/external-findings/${sampleFinding1.id}`, (route) =>
+    route.fulfill({ json: { ...sampleFinding1, reports: [reportRev1], nextBeforeRevision: null } }),
+  );
+  await page.route(`**/api/external-findings/${sampleFinding3.id}`, (route) =>
+    route.fulfill({ json: { ...sampleFinding3, reports: [], nextBeforeRevision: null } }),
+  );
+
+  await page.goto("/?view=findings");
+  await expect(page.getByRole("heading", { name: sampleFinding1.title, exact: true })).toBeVisible();
+  const retainedFinding = page.getByRole("button", {
+    name: `${sampleFinding3.title} ${sampleFinding3.id}`,
+    exact: true,
+  });
+  await expect(retainedFinding).toBeVisible();
+
+  const leakWatch = await page.evaluateHandle(({ nextFinding, previousTitle }) => {
+    let leaked = false;
+    const observer = new MutationObserver(() => {
+      if (new URLSearchParams(location.search).get("finding") === nextFinding
+        && document.querySelector("main")?.textContent?.includes(previousTitle)) {
+        leaked = true;
+      }
+    });
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+    return { stop() { observer.disconnect(); return leaked; } };
+  }, { nextFinding: sampleFinding3.id, previousTitle: sampleFinding1.title });
+
+  narrowedAssignments = true;
+  const listRequested = page.waitForRequest("**/api/external-findings");
+  try {
+    await retainedFinding.click();
+    await listRequested;
+    await expect(page.getByRole("status").filter({ hasText: "Loading external findings" })).toHaveCount(1);
+    await expect(page.getByRole("table", { name: "Findings", exact: true })).toHaveCount(0);
+    await expect(page.getByText(sampleFinding1.title, { exact: true })).toHaveCount(0);
+  } finally {
+    releaseList();
+  }
+
+  await expect(page.getByRole("heading", { name: sampleFinding3.title, exact: true })).toBeVisible();
+  await expect(retainedFinding).toBeVisible();
+  await expect(page.getByText(sampleFinding1.title, { exact: true })).toHaveCount(0);
+  expect(await leakWatch.evaluate((watch) => watch.stop())).toBe(false);
+});
+
 test("supports narrow-viewport focus flow, 44px touch targets, dark/accent accessibility, and 320px 200% text scaling reflow", async ({ page }) => {
   await page.addInitScript(() => {
     window.localStorage.setItem(
