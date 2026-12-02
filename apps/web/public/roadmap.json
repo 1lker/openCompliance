@@ -113,21 +113,23 @@
           "title": "Scheduled checks and remediation",
           "description": "Record recurring results, assign remediation, and retest exceptions.",
           "status": "in_progress",
-          "pullRequest": 17
+          "pullRequest": 17,
+          "relatedPullRequests": [19, 20, 23, 26]
         },
         {
           "id": "IAN-13",
-          "title": "Independent review",
-          "description": "Let a tester or auditor inspect evidence, request follow-up, and record a conclusion separately from the check.",
+          "title": "Security finding retest and auditor review",
+          "description": "Take an assigned external finding through a dated tester retest and a scoped auditor disposition, with linked follow-up and separate check results.",
           "status": "in_progress",
           "pullRequest": 24,
-          "relatedPullRequests": [22]
+          "relatedPullRequests": [22, 27, 28, 29]
         },
         {
           "id": "IAN-18",
           "title": "Source-linked AI evidence requests",
-          "description": "Draft a follow-up from the available evidence and record the operator's decision.",
-          "status": "planned"
+          "description": "Draft a source-linked follow-up for a check with insufficient evidence, then record the operator's decision.",
+          "status": "in_progress",
+          "pullRequest": 36
         }
       ]
     },
@@ -347,7 +349,8 @@
           "title": "Audit handoff and report exports",
           "description": "Export a scoped evidence index, control mappings, test records, and independent reports with references and revision history.",
           "status": "in_progress",
-          "pullRequest": 30
+          "pullRequest": 30,
+          "relatedPullRequests": [34]
         },
         {
           "id": "IAN-15",
