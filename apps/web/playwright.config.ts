@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
 const localOrigin = "http://127.0.0.1:4173";
-const externalOrigin = process.env.PORTABLE_COMPLIANCE_BASE_URL;
+const externalOrigin = process.env.OPEN_COMPLIANCE_BASE_URL ?? process.env.PORTABLE_COMPLIANCE_BASE_URL;
 const browsers = ["chromium", "webkit"] as const;
 const viewports = [
   { width: 360, height: 800 },

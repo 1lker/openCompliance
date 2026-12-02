@@ -1,0 +1,9 @@
+services:
+  app:
+    volumes:
+      - type: bind
+        source: ./.local/roadmap
+        target: /opt/open-compliance/web/roadmap-live
+        read_only: true
+        bind:
+          create_host_path: false

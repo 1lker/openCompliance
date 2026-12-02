@@ -5,3 +5,4 @@
 /apps/web/playwright-report/
 .env
 .DS_Store
+/.local/roadmap/

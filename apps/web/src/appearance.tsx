@@ -10,7 +10,7 @@ import { neutralPalettes } from "@astryxdesign/theme-neutral";
 import { neutralTheme } from "@astryxdesign/theme-neutral/built";
 import { useEffect, useState } from "react";
 
-const storageKey = "portable-compliance.appearance";
+const storageKey = "open-compliance.appearance";
 const modeLabels = { light: "Light", dark: "Dark", system: "System" } as const;
 const accentLabels = { monochrome: "Monochrome", blue: "Blue", violet: "Violet" } as const;
 type Mode = keyof typeof modeLabels;
@@ -30,7 +30,11 @@ function isAccent(value: unknown): value is Accent {
 
 function readAppearance(): Appearance {
   try {
-    const saved = JSON.parse(window.localStorage.getItem(storageKey) ?? "null") as Partial<Appearance> | null;
+    const saved = JSON.parse(
+      window.localStorage.getItem(storageKey)
+        ?? window.localStorage.getItem("portable-compliance.appearance")
+        ?? "null",
+    ) as Partial<Appearance> | null;
     return {
       mode: isMode(saved?.mode) ? saved.mode : defaultAppearance.mode,
       accent: isAccent(saved?.accent) ? saved.accent : defaultAppearance.accent,
