@@ -1,6 +1,6 @@
 # Backup, restore, and upgrade
 
-The bundled PostgreSQL database holds checks, normalized evidence, collection history, workspace memberships, reviewer grants, identity links, access events, and migration history. A backup preserves the authentication mode safeguards and excludes browser sessions, unused preview codes, and pending OIDC exchanges. Restored users sign in again.
+The bundled PostgreSQL database holds checks, normalized evidence, collection history, workspace memberships, reviewer grants, identity links, access events, and migration history. It also holds audit engagements, their exact evidence selections, external report records, and feedback. A backup preserves the authentication mode safeguards and excludes browser sessions, unused preview codes, and pending OIDC exchanges. Restored users sign in again.
 
 Keep snapshots in private encrypted storage. They contain evidence and account metadata. Keep deployment configuration and provider credentials in your secret manager. Save any downloaded verification bundles separately if you use them outside the application. For deployments with an external PostgreSQL service, use that service's backup and restore tooling on the database configured in `OPEN_COMPLIANCE_DATABASE_URL`.
 
@@ -35,7 +35,7 @@ OPEN_COMPLIANCE_PORT=3100 docker compose -p open-compliance-recovered -f compose
 curl --fail --retry 15 --retry-all-errors --retry-delay 1 http://127.0.0.1:3100/api/health
 ```
 
-Pass every Compose override to each command. Check their volume names before starting the recovery project. Restore your authentication settings from your secret manager before starting a protected installation. Confirm evidence dates as an operator, then check reviewer grants and identity links against your current access list. Check capture history and rerun a representative [verification bundle offline](../README.md#verify-an-evidence-bundle-offline) before switching traffic. Keep the source database or its pre-upgrade snapshot and the previous release available for rollback.
+Pass every Compose override to each command. Check their volume names before starting the recovery project. Restore your authentication settings from your secret manager before starting a protected installation. Confirm evidence dates as an operator, then check reviewer grants and identity links against your current access list. Open a restored audit engagement as its assigned reviewer and compare its handoff with a download from the same source snapshot. Check capture history and rerun a representative [verification bundle offline](../README.md#verify-an-evidence-bundle-offline) before switching traffic. Keep the source database or its pre-upgrade snapshot and the previous release available for rollback.
 
 For a snapshot with `evidence.tar`, add `-f compose.evidence-store.yaml` to the recovery project commands. Build the target app image using `docker compose build app` with the same project and files. Use a new evidence volume alongside the new database volume. Restore verifies and publishes the evidence volume before loading the database. If the database load rolls back, the retry verifies the files in place and reuses them.
 

@@ -142,6 +142,58 @@ def run(scratch):
     def bundle(project, jar, check, workspace=WORKSPACE):
         return request(project, f"/api/checks/{check}/bundle", data={"workspaceId": workspace}, cookie_jar=jar)
 
+    def audit_handoff_fixture(project, operator, check):
+        owner = {"workspaceId": WORKSPACE, "memberId": "bundle-owner"}
+        actor = {"workspaceId": WORKSPACE, "memberId": "audit-reviewer"}
+        auditor = sign_in(project, issue_access(project, WORKSPACE, actor["memberId"], "reviewer"))
+        tester = sign_in(project, issue_access(project, WORKSPACE, "audit-tester", "tester"))
+
+        def json_request(path, jar, data=None, expected=200):
+            status, response = request(project, path, data=data, cookie_jar=jar)
+            require(status == expected, f"Audit recovery fixture request failed (HTTP {status})")
+            return json.loads(response)
+
+        revision = json_request(f"/api/checks/{check}/review", operator)["evidenceRevisionDigest"]
+        finding = json_request("/api/external-findings", operator, {
+            **owner, "requestId": "recovery-finding", "title": "Synthetic audit finding",
+            "scope": "Backup and restore fixture", "testerMemberId": "audit-tester",
+            "remediationOwnerMemberId": owner["memberId"],
+        }, 201)
+        reports = []
+        for number, outcome in [(1, "finding_confirmed"), (2, "resolved")]:
+            reports.append(json_request(f"/api/external-findings/{finding['id']}/reports", tester, {
+                "workspaceId": WORKSPACE, "memberId": "audit-tester", "requestId": f"recovery-report-{number}",
+                "assessedOn": f"2026-11-2{number}", "outcome": outcome, "summary": "Synthetic report record",
+                "documentReference": f"fixture-{number}.pdf", "documentDigest": f"sha256:{str(number) * 64}",
+            }, 201))
+        selection = {"kind": "report", "findingId": finding["id"], "reportId": reports[0]["id"]}
+        engagement = json_request("/api/audit-engagements", operator, {
+            **owner, "requestId": "recovery-engagement", "title": "Recovery audit",
+            "reviewerMemberId": actor["memberId"], "periodFrom": "2026-01-01", "periodUntil": "2027-01-01",
+            "selections": [{"kind": "check", "checkId": check, "evidenceRevisionDigest": revision}, selection],
+        }, 201)
+        path = f"/api/audit-engagements/{engagement['id']}"
+        follow_up = json_request(f"{path}/feedback", auditor, {
+            **actor, "requestId": "recovery-follow-up", "action": "follow_up",
+            "selection": selection, "prompt": "Confirm the report reference.",
+        }, 201)
+        reply = json_request(f"{path}/feedback", operator, {
+            **owner, "requestId": "recovery-response", "action": "response",
+            "followUpId": follow_up["id"], "note": "Confirmed against the source report.",
+        }, 201)
+        resolution = json_request(f"{path}/feedback", auditor, {
+            **actor, "requestId": "recovery-resolution", "action": "resolution", "followUpId": follow_up["id"],
+        }, 201)
+        status, handoff = request(project, f"{path}/export", data=actor, cookie_jar=auditor)
+        require(status == 200, f"Source handoff export failed (HTTP {status})")
+        contents = json.loads(handoff)
+        require(contents["checks"][0]["evidenceRevisionDigest"] == revision
+                and contents["reports"] == [reports[0]]
+                and contents["feedback"] == [follow_up, reply, resolution],
+                "Source handoff did not contain exactly the chosen evidence and feedback")
+        excluded = f"{path}/findings/{finding['id']}/reports/{reports[1]['id']}"
+        return path, actor, auditor, handoff, excluded
+
     def disk_records(project):
         payload = sql(project, """
 SELECT jsonb_agg(jsonb_build_object('checkId', check_id, 'digest', artifact_digest, 'inline', record IS NOT NULL)
@@ -207,6 +259,8 @@ FROM github_change_captures WHERE workspace_id = 'approval-example';
             numbers[number] = entry["id"]
         originals = {check: object_bytes(source, digest) for check, digest in records.items()}
         issue_access(source, WORKSPACE, "bundle-reviewer", "reviewer", numbers[101])
+        audit_path, audit_actor, source_auditor, source_handoff, excluded_report = audit_handoff_fixture(
+            source, operator, numbers[101])
         compose(source, "stop", "app")
 
         phase = "writing and checking a V2 backup"
@@ -299,6 +353,17 @@ CREATE OR REPLACE FUNCTION public.evidence_recovery_guard(integer) RETURNS boole
             require(object_bytes(target, digest) == originals[check], "Resumed evidence object bytes differ from source")
         operator = sign_in(target, issue_access(target, WORKSPACE, "bundle-owner", "operator"))
         require({entry["id"] for entry in checks(target, operator)} == set(records), "Operator scope changed after restore")
+
+        phase = "verifying restored audit handoff and report scope"
+        require(request(target, audit_path, cookie_jar=source_auditor)[0] == 401,
+                "The backup restored the old audit reviewer session")
+        auditor = sign_in(target, issue_access(target, WORKSPACE, audit_actor["memberId"], "reviewer"))
+        status, handoff = request(target, f"{audit_path}/export", data=audit_actor, cookie_jar=auditor)
+        require(status == 200 and handoff == source_handoff,
+                "Restored audit handoff differs from the source")
+        require(request(target, excluded_report, cookie_jar=auditor)[0] == 404,
+                "Restored auditor can read an unselected report")
+        print("Restored audit handoff matches byte for byte and keeps its report scope", flush=True)
 
         phase = "replaying restored evidence in separate offline containers"
         for number, outcome in FIXTURES.items():
