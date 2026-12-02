@@ -1,0 +1,564 @@
+use std::{fmt, num::NonZeroU64};
+
+use chrono::{DateTime, Utc};
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+use sqlx::{Acquire, Postgres, Transaction, types::Json};
+
+use crate::{
+    access::DEMO_WORKSPACE,
+    github_approval::{self, ApprovalSnapshot, Evaluation, Outcome, ReviewDecision, ReviewState},
+    github_transport::{Capture, Repository, SourceError},
+};
+
+#[derive(Debug)]
+pub(crate) struct StoredCapture {
+    pub(crate) check_id: String,
+    pub(crate) outcome: Outcome,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StoreError {
+    DemoWorkspace,
+    Serialization,
+    ConflictingRecord,
+    Database,
+}
+
+impl fmt::Display for StoreError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::DemoWorkspace => "GitHub captures require a private workspace",
+            Self::Serialization => "GitHub capture could not be encoded",
+            Self::ConflictingRecord => "GitHub capture conflicts with an existing check",
+            Self::Database => "GitHub capture could not be stored",
+        })
+    }
+}
+
+impl std::error::Error for StoreError {}
+
+impl From<sqlx::Error> for StoreError {
+    fn from(_: sqlx::Error) -> Self {
+        Self::Database
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Record {
+    format_version: u8,
+    repository: String,
+    pull_request: NonZeroU64,
+    evaluation: Evaluation,
+    snapshot: ApprovalSnapshot,
+    review_failure: Option<SourceError>,
+    dismissal_failure: Option<SourceError>,
+}
+
+#[derive(Serialize)]
+struct Observation {
+    id: String,
+    label: &'static str,
+    detail: String,
+    recorded_at: DateTime<Utc>,
+    source: &'static str,
+}
+
+/// Save a capture in the workspace already authorized by the caller.
+pub(crate) async fn store_capture(
+    transaction: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    repository: &Repository<'_>,
+    number: NonZeroU64,
+    capture: Capture,
+) -> Result<StoredCapture, StoreError> {
+    if workspace == DEMO_WORKSPACE {
+        return Err(StoreError::DemoWorkspace);
+    }
+
+    let Capture {
+        mut snapshot,
+        review_failure,
+        dismissal_failure,
+    } = capture;
+    snapshot.reviews_complete &= review_failure.is_none() && snapshot.reviews.is_some();
+    snapshot.dismissal_history_complete &=
+        dismissal_failure.is_none() && snapshot.dismissals.is_some();
+    canonicalize(&mut snapshot);
+
+    let record = Record {
+        format_version: 1,
+        repository: format!("{}/{}", repository.owner, repository.name),
+        pull_request: number,
+        evaluation: github_approval::evaluate(&snapshot),
+        snapshot,
+        review_failure,
+        dismissal_failure,
+    };
+    let mut document = serde_json::to_value(&record).map_err(|_| StoreError::Serialization)?;
+    document.sort_all_objects();
+    let encoded = serde_json::to_string(&document).map_err(|_| StoreError::Serialization)?;
+    let digest = Sha256::digest(encoded.as_bytes());
+    let check_id = format!("github-approval-{digest:x}");
+    let outcome = record.evaluation.outcome;
+    let status = match outcome {
+        Outcome::Passed => "passed",
+        Outcome::Failed => "failed",
+        Outcome::InsufficientEvidence => "insufficient_evidence",
+    };
+    let description = format!("Approval evidence for GitHub pull request #{number}.");
+
+    let mut write = transaction.begin().await?;
+    let recorded_at = sqlx::query_scalar::<_, DateTime<Utc>>(
+        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, $2, 'Change approval', $3, $4, statement_timestamp(), $5::text::check_status,
+                 'The latest effective decision by an independent reviewer must approve the final pull request head before merge.')
+         ON CONFLICT (workspace_id, id) DO NOTHING
+         RETURNING checked_at",
+    )
+    .bind(workspace)
+    .bind(&check_id)
+    .bind(description)
+    .bind(&record.repository)
+    .bind(status)
+    .fetch_optional(&mut *write)
+    .await?;
+
+    if let Some(recorded_at) = recorded_at {
+        sqlx::query("INSERT INTO github_change_captures (workspace_id, check_id, record) VALUES ($1, $2, $3::text::jsonb)")
+            .bind(workspace)
+            .bind(&check_id)
+            .bind(&encoded)
+            .execute(&mut *write)
+            .await?;
+
+        sqlx::query(
+            "INSERT INTO observations (workspace_id, id, check_id, label, detail, recorded_at, source)
+             SELECT $1, $2 || ':' || facts.id, $2, facts.label, facts.detail, facts.recorded_at, facts.source
+             FROM jsonb_to_recordset($3::jsonb)
+                  AS facts(id text, label text, detail text, recorded_at timestamptz, source text)",
+        )
+        .bind(workspace)
+        .bind(&check_id)
+        .bind(Json(observations(&record, recorded_at)))
+        .execute(&mut *write)
+        .await?;
+    } else {
+        let same = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (SELECT 1 FROM github_change_captures
+                            WHERE workspace_id = $1 AND check_id = $2 AND record = $3::text::jsonb)",
+        )
+        .bind(workspace)
+        .bind(&check_id)
+        .bind(&encoded)
+        .fetch_one(&mut *write)
+        .await?;
+        if !same {
+            return Err(StoreError::ConflictingRecord);
+        }
+    }
+
+    write.commit().await?;
+    Ok(StoredCapture { check_id, outcome })
+}
+
+fn canonicalize(snapshot: &mut ApprovalSnapshot) {
+    if let Some(reviews) = &mut snapshot.reviews {
+        reviews.sort();
+        reviews.dedup();
+    }
+    if let Some(dismissals) = &mut snapshot.dismissals {
+        dismissals.sort_by_key(|dismissal| {
+            (
+                dismissal.event_id,
+                dismissal.review_id,
+                dismissal.dismissed_at,
+                dismissal.prior_state,
+            )
+        });
+        dismissals.dedup();
+    }
+}
+
+fn observations(record: &Record, recorded_at: DateTime<Utc>) -> Vec<Observation> {
+    let snapshot = &record.snapshot;
+    let coverage = |complete| if complete { "complete" } else { "incomplete" };
+    let mut coverage_detail = format!(
+        "Submitted review coverage is {}. Dismissal history coverage is {}.",
+        coverage(snapshot.reviews_complete),
+        coverage(snapshot.dismissal_history_complete),
+    );
+    if let Some(reason) = record.review_failure {
+        coverage_detail.push_str(&format!(" Review collection reported {reason}."));
+    }
+    if let Some(reason) = record.dismissal_failure {
+        coverage_detail.push_str(&format!(" Dismissal collection reported {reason}."));
+    }
+    let mut facts = vec![Observation {
+        id: "coverage".to_owned(),
+        label: "GitHub source coverage",
+        detail: coverage_detail,
+        recorded_at,
+        source: "GitHub REST collection",
+    }];
+
+    if let Some(merged_at) = snapshot.merged_at {
+        let mut detail = format!(
+            "GitHub records the merge of pull request #{}.",
+            record.pull_request
+        );
+        if let Some(head_sha) = &snapshot.head_sha {
+            detail.push_str(&format!(" Final head commit {}.", head_sha.as_str()));
+        }
+        facts.push(Observation {
+            id: "merge".to_owned(),
+            label: "Pull request merged",
+            detail,
+            recorded_at: merged_at,
+            source: "GitHub REST pull request",
+        });
+    }
+
+    if let Some(reviews) = &snapshot.reviews {
+        for (index, review) in reviews.iter().enumerate() {
+            let (Some(id), Some(reviewer), Some(submitted_at), Some(state)) = (
+                review.id,
+                review.reviewer_id,
+                review.submitted_at,
+                review.state,
+            ) else {
+                continue;
+            };
+            let state = match state {
+                ReviewState::Approved => "approved",
+                ReviewState::ChangesRequested => "changes requested",
+                ReviewState::Commented => "commented",
+                ReviewState::Dismissed => "dismissed",
+            };
+            let mut detail =
+                format!("GitHub records review #{id} by actor #{reviewer} as {state}.");
+            if let Some(commit_sha) = &review.commit_sha {
+                detail.push_str(&format!(" Reviewed commit {}.", commit_sha.as_str()));
+            }
+            facts.push(Observation {
+                id: format!("review-{index}"),
+                label: "Pull request review",
+                detail,
+                recorded_at: submitted_at,
+                source: "GitHub REST pull request reviews",
+            });
+        }
+    }
+
+    if let Some(dismissals) = &snapshot.dismissals {
+        for (index, dismissal) in dismissals.iter().enumerate() {
+            let (Some(event), Some(review), Some(dismissed_at), Some(prior_state)) = (
+                dismissal.event_id,
+                dismissal.review_id,
+                dismissal.dismissed_at,
+                dismissal.prior_state,
+            ) else {
+                continue;
+            };
+            let original = match prior_state {
+                ReviewDecision::Approved => "approved",
+                ReviewDecision::ChangesRequested => "changes requested",
+                ReviewDecision::Commented => "commented",
+            };
+            facts.push(Observation {
+                id: format!("dismissal-{index}"),
+                label: "Pull request review dismissed",
+                detail: format!(
+                    "GitHub event #{event} dismissed review #{review}. Its original state was {original}."
+                ),
+                recorded_at: dismissed_at,
+                source: "GitHub REST pull request issue events",
+            });
+        }
+    }
+
+    facts
+}
+
+#[cfg(test)]
+mod tests {
+    use sqlx::{PgConnection, PgPool};
+
+    use super::*;
+    use crate::{
+        checks,
+        github_approval::{CommitSha, Dismissal, Review},
+    };
+
+    fn id(value: u64) -> NonZeroU64 {
+        NonZeroU64::new(value).unwrap()
+    }
+
+    const HEAD: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+    fn head() -> Option<CommitSha> {
+        Some(CommitSha::try_from(HEAD.to_owned()).unwrap())
+    }
+
+    fn timestamp(seconds: i64) -> DateTime<Utc> {
+        DateTime::from_timestamp(1_764_000_000 + seconds, 0).unwrap()
+    }
+
+    fn approved() -> Review {
+        Review {
+            id: Some(id(3)),
+            reviewer_id: Some(id(2)),
+            submitted_at: Some(timestamp(10)),
+            state: Some(ReviewState::Approved),
+            commit_sha: head(),
+        }
+    }
+
+    fn capture(reordered: bool) -> Capture {
+        let dismissed = Review {
+            id: Some(id(4)),
+            reviewer_id: Some(id(5)),
+            submitted_at: Some(timestamp(11)),
+            state: Some(ReviewState::Dismissed),
+            commit_sha: head(),
+        };
+        let (mut reviews, mut dismissals) = (vec![approved(), dismissed], vec![dismissal()]);
+        if reordered {
+            reviews.push(approved());
+            reviews.reverse();
+            dismissals.push(dismissal());
+        }
+        Capture {
+            snapshot: ApprovalSnapshot {
+                author_id: Some(id(1)),
+                merged_at: Some(timestamp(20)),
+                head_sha: head(),
+                reviews_complete: true,
+                dismissal_history_complete: true,
+                reviews: Some(reviews),
+                dismissals: Some(dismissals),
+            },
+            review_failure: None,
+            dismissal_failure: None,
+        }
+    }
+
+    fn dismissal() -> Dismissal {
+        Dismissal {
+            event_id: Some(id(6)),
+            review_id: Some(id(4)),
+            dismissed_at: Some(timestamp(15)),
+            prior_state: Some(ReviewDecision::Commented),
+        }
+    }
+
+    #[test]
+    fn canonicalization_preserves_conflicting_facts() {
+        let mut snapshot = capture(true).snapshot;
+        let reviews = snapshot.reviews.as_mut().unwrap();
+        let mut contradictory = approved();
+        contradictory.reviewer_id = Some(id(1));
+        reviews.push(contradictory);
+        canonicalize(&mut snapshot);
+        assert_eq!(snapshot.reviews.as_ref().unwrap().len(), 3);
+        assert_eq!(snapshot.dismissals.as_ref().unwrap().len(), 1);
+        assert_eq!(
+            github_approval::evaluate(&snapshot).outcome,
+            Outcome::InsufficientEvidence
+        );
+    }
+
+    async fn check_count(connection: &mut PgConnection, workspace: &str) -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM checks WHERE workspace_id = $1")
+            .bind(workspace)
+            .fetch_one(connection)
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+    async fn postgres_capture_storage_is_idempotent_workspace_scoped_and_atomic() {
+        let pool = PgPool::connect(
+            &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+        )
+        .await
+        .unwrap();
+        sqlx::migrate!().run(&pool).await.unwrap();
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::query("INSERT INTO workspaces (id) VALUES ('capture-a'), ('capture-b')")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+
+        let repository = Repository {
+            owner: "sample",
+            name: "synthetic",
+        };
+        let number = id(77);
+        let first = store_capture(&mut tx, "capture-a", &repository, number, capture(false))
+            .await
+            .unwrap();
+        assert_eq!(first.outcome, Outcome::Passed);
+        assert_eq!(
+            first
+                .check_id
+                .strip_prefix("github-approval-")
+                .unwrap()
+                .len(),
+            64
+        );
+        let original = serde_json::to_value(
+            checks::read(&mut tx, "capture-a", None, Some(&first.check_id))
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(original[0]["status"], "passed");
+        assert_eq!(original[0]["observations"].as_array().unwrap().len(), 5);
+        let mut record: Json<serde_json::Value> = sqlx::query_scalar(
+            "SELECT record FROM github_change_captures WHERE workspace_id = 'capture-a' AND check_id = $1"
+        ).bind(&first.check_id).fetch_one(&mut *tx).await.unwrap();
+        assert_eq!(
+            record.0["evaluation"]["ruleVersion"],
+            github_approval::RULE_VERSION
+        );
+        assert_eq!(record.0["snapshot"]["reviewsComplete"], true);
+        assert_eq!(record.0["pullRequest"], 77);
+        assert_eq!(record.0["snapshot"]["headSha"], HEAD);
+        assert_eq!(record.0["snapshot"]["reviews"][0]["commitSha"], HEAD);
+        for label in ["Pull request merged", "Pull request review"] {
+            assert!(
+                original[0]["observations"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|observation| observation["label"] == label
+                        && observation["detail"].as_str().unwrap().contains(HEAD))
+            );
+        }
+
+        record.0.sort_all_objects();
+        let stored_digest = Sha256::digest(record.0.to_string().as_bytes());
+        assert_eq!(first.check_id, format!("github-approval-{stored_digest:x}"));
+
+        let repeat = store_capture(&mut tx, "capture-a", &repository, number, capture(true))
+            .await
+            .unwrap();
+        assert_eq!(first.check_id, repeat.check_id);
+        let revisited = serde_json::to_value(
+            checks::read(&mut tx, "capture-a", None, Some(&first.check_id))
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(revisited, original);
+        assert!(
+            checks::read(&mut tx, "capture-b", None, Some(&first.check_id))
+                .await
+                .unwrap()
+                .is_empty()
+        );
+
+        let separate = store_capture(&mut tx, "capture-b", &repository, number, capture(false))
+            .await
+            .unwrap();
+        assert_eq!(separate.check_id, first.check_id);
+        assert_eq!(check_count(&mut tx, "capture-b").await, 1);
+
+        let mut partial = capture(false);
+        partial.review_failure = Some(SourceError::RateLimited);
+        partial.dismissal_failure = Some(SourceError::ScopeDenied);
+        let changed = store_capture(&mut tx, "capture-a", &repository, number, partial)
+            .await
+            .unwrap();
+        assert_ne!(changed.check_id, first.check_id);
+        assert_eq!(changed.outcome, Outcome::InsufficientEvidence);
+        let partial_record: Json<serde_json::Value> = sqlx::query_scalar(
+            "SELECT record FROM github_change_captures WHERE workspace_id = 'capture-a' AND check_id = $1"
+        ).bind(&changed.check_id).fetch_one(&mut *tx).await.unwrap();
+        assert_eq!(partial_record.0["snapshot"]["reviewsComplete"], false);
+        assert_eq!(partial_record.0["reviewFailure"], "rate_limited");
+        assert_eq!(partial_record.0["dismissalFailure"], "scope_denied");
+        let partial_check = serde_json::to_value(
+            checks::read(&mut tx, "capture-a", None, Some(&changed.check_id))
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        assert!(
+            partial_check[0]["observations"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(
+                    |observation| observation["label"] == "GitHub source coverage"
+                        && observation["detail"]
+                            .as_str()
+                            .unwrap()
+                            .contains(&SourceError::RateLimited.to_string())
+                        && observation["detail"]
+                            .as_str()
+                            .unwrap()
+                            .contains(&SourceError::ScopeDenied.to_string())
+                )
+        );
+
+        assert_eq!(
+            partial_record.0["evaluation"]["outcome"],
+            "insufficient_evidence"
+        );
+
+        let forbidden =
+            store_capture(&mut tx, DEMO_WORKSPACE, &repository, number, capture(false)).await;
+        assert!(matches!(forbidden, Err(StoreError::DemoWorkspace)));
+        assert_eq!(check_count(&mut tx, DEMO_WORKSPACE).await, 0);
+
+        sqlx::query("DELETE FROM github_change_captures WHERE workspace_id = 'capture-b'")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let collision =
+            store_capture(&mut tx, "capture-b", &repository, number, capture(false)).await;
+        assert!(matches!(collision, Err(StoreError::ConflictingRecord)));
+        assert_eq!(check_count(&mut tx, "capture-b").await, 1);
+
+        let mut bad_time = capture(false);
+        bad_time.snapshot.merged_at = DateTime::from_timestamp(253_402_300_800, 0);
+        let failing_write =
+            store_capture(&mut tx, "capture-a", &repository, number, bad_time).await;
+        assert!(matches!(failing_write, Err(StoreError::Database)));
+        assert_eq!(check_count(&mut tx, "capture-a").await, 2);
+        let captures: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM github_change_captures WHERE workspace_id = 'capture-a'",
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+        assert_eq!(captures, 2);
+
+        tx.rollback().await.unwrap();
+        let mut connection = pool.acquire().await.unwrap();
+        assert_eq!(check_count(&mut connection, "capture-a").await, 0);
+        assert_eq!(check_count(&mut connection, "capture-b").await, 0);
+
+        let create = || async {
+            let mut parallel = pool.begin().await.unwrap();
+            let stored = store_capture(
+                &mut parallel,
+                "default",
+                &repository,
+                id(80),
+                capture(false),
+            )
+            .await
+            .unwrap();
+            parallel.commit().await.unwrap();
+            stored.check_id
+        };
+        let (first, retry) = tokio::join!(create(), create());
+        assert_eq!(first, retry);
+        assert_eq!(check_count(&mut connection, "default").await, 1);
+    }
+}

@@ -164,6 +164,9 @@ export function EvidenceSession({
       <HStack gap={3} wrap="wrap" justify="between" vAlign="center">
         <Text>Workspace <bdi>{access.workspaceId}</bdi> · {access.role === "operator" ? "Operator" : "Reviewer"}</Text>
         <HStack gap={2} wrap="wrap">
+          {access.role === "operator" && (
+            <Button label="GitHub connection" href="/?view=github" variant="ghost" />
+          )}
           {checkId && (
             <Button label="Download evidence" variant="secondary"
               isLoading={busy === "export"} isDisabled={busy !== undefined}
