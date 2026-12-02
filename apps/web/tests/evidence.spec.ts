@@ -52,7 +52,7 @@ async function expectAccessible(page: Page) {
     .analyze();
   const violations = results.violations.map(({ id, nodes }) => ({
     id,
-    targets: nodes.map(({ target }) => target),
+    nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })),
   }));
   expect(violations).toEqual([]);
 }
@@ -171,6 +171,13 @@ test("changes appearance by keyboard and remembers the result", async ({ page, b
   await choose("Blue");
   await expect(activeTitle).not.toHaveCSS("color", monochrome);
   const blue = await activeTitle.evaluate((title) => getComputedStyle(title).color);
+  // The accent updates before Astryx's finite button color transitions finish.
+  await page.evaluate(async () => {
+    const running = document.getAnimations().filter((animation) =>
+      animation.playState === "running" && Number.isFinite(animation.effect?.getComputedTiming().endTime),
+    );
+    await Promise.allSettled(running.map((animation) => animation.finished));
+  });
   await expectAccessible(page);
 
   await page.reload();
