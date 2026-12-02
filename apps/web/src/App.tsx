@@ -16,7 +16,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode, type Ref } from "react";
 import { ApiError, loadChecks, loadSession, type Check, type Evidence, type WorkspaceAccess } from "./api";
 import { AppearanceMenu, useAppearance } from "./appearance";
-import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
+import { EvidenceExportAction, useWorkspaceSignOut, WorkspaceSignOut } from "./EvidenceAccess";
 import GitHubConnection from "./GitHubConnection";
 import Roadmap from "./Roadmap";
 import WorkspaceOverview, { CheckResult, CheckTimestamp, evidenceHref } from "./WorkspaceOverview";
@@ -120,7 +120,7 @@ function CheckDetail({
         </Heading>
         <HStack gap={2} wrap="wrap" vAlign="center">
           <CheckResult status={check.status} />
-          <Code color="secondary">{check.id}</Code>
+          <Code color="secondary" className="evidence-check-id">{check.id}</Code>
         </HStack>
         <Text as="p" color="secondary">{check.description}</Text>
         <Button
@@ -301,6 +301,10 @@ function WorkspaceApp({
     setAttempt((value) => value + 1);
   }, []);
   const endSession = useCallback(() => discardScope({ kind: "sign_in" }), [discardScope]);
+  const sessionKey = access
+    ? JSON.stringify([access.workspaceId, access.memberId, access.role])
+    : undefined;
+  const signOutState = useWorkspaceSignOut(endSession, sessionKey);
 
   useEffect(() => {
     const onHistory = () => setSearch(window.location.search);
@@ -427,10 +431,6 @@ function WorkspaceApp({
     content = <EmptyState title="No checks yet" description="Recorded check results will appear here." headingLevel={2} />;
   }
 
-  const sessionKey = access
-    ? JSON.stringify([access.workspaceId, access.memberId, access.role])
-    : undefined;
-
   return (
     <div className="workspace-app" onClick={navigate}>
       <WorkspaceShell
@@ -439,8 +439,12 @@ function WorkspaceApp({
         appearanceMenu={appearanceMenu}
         railAppearanceMenu={railAppearanceMenu}
         collapsedAppearanceMenu={collapsedAppearanceMenu}
-        signOutControl={access && <WorkspaceSignOut key={sessionKey} onEnd={endSession} />}
-        collapsedSignOutControl={access && <WorkspaceSignOut key={`${sessionKey}:compact`} onEnd={endSession} isCompact />}
+        signOutControl={access && (
+          <WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} />
+        )}
+        collapsedSignOutControl={access && (
+          <WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} isCompact />
+        )}
         onNavigate={navigate}
         actions={access && view === "evidence" && selected ? (
           <EvidenceExportAction
@@ -451,6 +455,9 @@ function WorkspaceApp({
           />
         ) : undefined}
       >
+        {signOutState.error && (
+          <Banner status="error" role="alert" title={signOutState.error} />
+        )}
         {checkView && state.kind === "ready" && state.stale && (
           <Banner status="warning" role="status" title="Workspace data could not be refreshed"
             description={<>Showing results loaded at <CheckTimestamp value={state.loadedAt} />.</>}
@@ -474,6 +481,7 @@ export default function App() {
             onChange={setAppearance}
             alignment="start"
             placement="above"
+            showIcon
             className="workspace-rail-utility-button"
           />
         }

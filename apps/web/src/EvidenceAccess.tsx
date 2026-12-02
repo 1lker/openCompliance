@@ -1,6 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Icon } from "@astryxdesign/core/Icon";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -178,16 +177,18 @@ export function EvidenceExportAction({
   );
 }
 
-export function WorkspaceSignOut({
-  onEnd,
-  isCompact = false,
-}: {
-  onEnd: () => void;
-  isCompact?: boolean;
-}) {
+export function useWorkspaceSignOut(onEnd: () => void, resetKey?: string) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const pending = useRef<AbortController | undefined>(undefined);
+
+  useEffect(() => {
+    pending.current?.abort();
+    pending.current = undefined;
+    setBusy(false);
+    setError("");
+  }, [resetKey]);
+
   useEffect(() => () => pending.current?.abort(), []);
 
   async function signOut() {
@@ -212,22 +213,53 @@ export function WorkspaceSignOut({
     }
   }
 
+  return { busy, error, signOut };
+}
+
+function SignOutGlyph() {
   return (
-    <VStack gap={2} className="workspace-sign-out">
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <polyline points="16 17 21 12 16 7" />
+      <line x1="21" y1="12" x2="9" y2="12" />
+    </svg>
+  );
+}
+
+export function WorkspaceSignOut({
+  busy,
+  onSignOut,
+  isCompact = false,
+}: {
+  busy: boolean;
+  onSignOut: () => void;
+  isCompact?: boolean;
+}) {
+  return (
+    <div className="workspace-sign-out">
       <Button
         label="Sign out"
         variant="ghost"
         size="sm"
         width={isCompact ? undefined : "100%"}
         isIconOnly={isCompact}
-        icon={isCompact ? <Icon icon="externalLink" size="sm" /> : undefined}
+        icon={<SignOutGlyph />}
         tooltip={isCompact ? "Sign out" : undefined}
         className={isCompact ? "workspace-rail-icon-button" : "workspace-rail-utility-button"}
         isLoading={busy}
         isDisabled={busy}
-        onClick={() => void signOut()}
+        onClick={onSignOut}
       />
-      {error && !isCompact && <Text as="p" role="alert" type="supporting" className="workspace-action-error">{error}</Text>}
-    </VStack>
+    </div>
   );
 }

@@ -45,8 +45,12 @@
   align-items: center;
   gap: var(--spacing-3);
   padding: var(--spacing-2) var(--spacing-4);
-  background-color: var(--color-background-body);
+  background-color: transparent;
   border-block-end: 1px solid var(--color-border);
+}
+
+.overview-ledger .workspace-feedback-column-strip {
+  background-color: var(--oc-subtle-bg, var(--color-background-body));
 }
 
 .workspace-feedback-framed-rows {

@@ -5,7 +5,6 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
 } from "@astryxdesign/core/DropdownMenu";
-import { Icon } from "@astryxdesign/core/Icon";
 import { defineTheme } from "@astryxdesign/core/theme";
 import { neutralPalettes } from "@astryxdesign/theme-neutral";
 import { neutralTheme } from "@astryxdesign/theme-neutral/built";
@@ -92,12 +91,32 @@ export function useAppearance() {
   };
 }
 
+function AppearanceGlyph() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
 export function AppearanceMenu({
   appearance,
   onChange,
   alignment = "end",
   placement,
   className,
+  showIcon = false,
   isIconOnly = false,
 }: {
   appearance: Appearance;
@@ -105,6 +124,7 @@ export function AppearanceMenu({
   alignment?: "start" | "center" | "end";
   placement?: "above" | "below" | "start" | "end";
   className?: string;
+  showIcon?: boolean;
   isIconOnly?: boolean;
 }) {
   return (
@@ -115,7 +135,7 @@ export function AppearanceMenu({
         size: "sm",
         className,
         isIconOnly,
-        icon: isIconOnly ? <Icon icon="moreHorizontal" size="sm" /> : undefined,
+        icon: showIcon || isIconOnly ? <AppearanceGlyph /> : undefined,
         tooltip: isIconOnly ? "Appearance" : undefined,
       }}
       alignment={alignment}

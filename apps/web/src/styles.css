@@ -11,12 +11,20 @@
   padding: var(--spacing-6) var(--spacing-4) var(--spacing-10);
 }
 
+.evidence-page-editorial {
+  width: min(100%, 66rem);
+}
+
+.evidence-page-wide {
+  width: min(100%, 76rem);
+}
+
 .evidence-sign-in {
   width: min(100%, 26rem);
 }
 
 .workspace-overview {
-  width: min(100%, 64rem);
+  width: 100%;
   overflow-wrap: anywhere;
 }
 
@@ -42,8 +50,14 @@
 .evidence-detail-sheet {
   box-sizing: border-box;
   border-radius: var(--radius-container);
-  background-color: var(--color-background-card);
-  border: 1px solid var(--color-border-emphasized);
+  background-color: var(--oc-card-bg, var(--color-background-card));
+  border: 1px solid var(--color-border);
+  box-shadow: var(--oc-card-shadow, none);
+}
+
+.evidence-check-id {
+  font-size: var(--font-size-sm);
+  line-height: var(--text-supporting-leading);
 }
 
 .evidence-list-panel {
@@ -62,7 +76,7 @@
 .evidence-metadata-panel {
   padding: var(--spacing-3) var(--spacing-4);
   border-radius: var(--radius-element);
-  background-color: var(--color-background-body);
+  background-color: var(--oc-subtle-bg, var(--color-background-body));
   border: 1px solid var(--color-border);
 }
 
@@ -90,6 +104,8 @@
 
 .back-to-checks {
   align-self: start;
+  min-block-size: var(--spacing-11);
+  min-inline-size: var(--spacing-11);
 }
 
 .observation-detail {
@@ -98,7 +114,7 @@
 }
 
 .roadmap-content {
-  width: min(100%, 64rem);
+  width: 100%;
   overflow-wrap: anywhere;
 }
 

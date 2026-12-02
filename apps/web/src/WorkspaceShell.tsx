@@ -1,10 +1,11 @@
 import { AppShell } from "@astryxdesign/core/AppShell";
 import { Badge } from "@astryxdesign/core/Badge";
+import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Icon, type IconName } from "@astryxdesign/core/Icon";
+import type { IconName } from "@astryxdesign/core/Icon";
 import { MobileNavToggle } from "@astryxdesign/core/MobileNav";
 import {
   SideNav,
@@ -19,7 +20,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import type { WorkspaceAccess } from "./api";
 import "./workspace-shell.css";
 
@@ -56,28 +57,108 @@ function useIsCompactNav() {
 function WorkspacePageHeader({ title, actions }: { title: string; actions?: ReactNode }) {
   return (
     <HStack as="header" gap={3} wrap="wrap" justify="between" vAlign="center" className="workspace-page-header">
-      <Heading level={1}>{title}</Heading>
+      <Heading level={1} className="workspace-page-title">{title}</Heading>
       {actions && <div className="workspace-page-actions">{actions}</div>}
     </HStack>
   );
 }
 
-function WorkspaceBrandMark({ compact = false }: { compact?: boolean }) {
+function WorkspaceBrandMark() {
   return (
-    <span
-      className={compact ? "workspace-brand-mark workspace-brand-mark-compact" : "workspace-brand-mark"}
-      aria-hidden="true"
-    >
-      <Icon icon="checkDouble" size={compact ? "xsm" : "sm"} />
+    <span className="oc-brand-mark" aria-hidden="true">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+        <path
+          d="M3.25 8.5L6.25 11.5L12.75 4.75"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
     </span>
   );
 }
 
-function CollapsedRailExpandButton() {
+function SidebarToggleIcon({ isCollapsed }: { isCollapsed: boolean }) {
+  return (
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none">
+      <rect x="2" y="2.5" width="12" height="11" rx="2.25" stroke="currentColor" strokeWidth="1.4" />
+      <path d="M5.75 2.75V13.25" stroke="currentColor" strokeWidth="1.4" />
+      {isCollapsed ? (
+        <path
+          d="M8.5 6.25L10.25 8L8.5 9.75"
+          stroke="currentColor"
+          strokeWidth="1.35"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      ) : (
+        <path
+          d="M10.25 6.25L8.5 8L10.25 9.75"
+          stroke="currentColor"
+          strokeWidth="1.35"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
+    </svg>
+  );
+}
+
+function RailTopToggle({ onExpandActivate }: { onExpandActivate: () => void }) {
   const { isCollapsed } = useSideNavCollapse();
   const renderMode = useSideNavRenderMode();
   if (!isCollapsed || renderMode === "drawer" || renderMode === "drawer-content") return null;
-  return <SideNavCollapseButton />;
+  return (
+    <div className="rail-collapsed-expand">
+      <Tooltip content="Expand sidebar" placement="end">
+        <SideNavCollapseButton size="sm" className="rail-collapse-btn" onClick={onExpandActivate}>
+          <SidebarToggleIcon isCollapsed />
+        </SideNavCollapseButton>
+      </Tooltip>
+    </div>
+  );
+}
+
+function WorkspaceRailHeader({
+  isCompact,
+  expandFocusPendingRef,
+}: {
+  isCompact: boolean;
+  expandFocusPendingRef: RefObject<boolean>;
+}) {
+  const { isCollapsed } = useSideNavCollapse();
+  const renderMode = useSideNavRenderMode();
+  const collapseButtonRef = useRef<HTMLButtonElement>(null);
+  const showInlineCollapse = !isCompact && !isCollapsed && renderMode !== "drawer" && renderMode !== "drawer-content";
+
+  useEffect(() => {
+    if (!showInlineCollapse || !expandFocusPendingRef.current) return;
+    expandFocusPendingRef.current = false;
+    window.requestAnimationFrame(() => collapseButtonRef.current?.focus());
+  }, [showInlineCollapse, expandFocusPendingRef]);
+
+  return (
+    <SideNavHeading
+      icon={<WorkspaceBrandMark />}
+      heading="Open Compliance"
+      headingHref="/"
+      headerEndContent={
+        showInlineCollapse ? (
+          <Tooltip content="Collapse sidebar" placement="below">
+            <SideNavCollapseButton ref={collapseButtonRef} size="sm" className="rail-collapse-btn">
+              <SidebarToggleIcon isCollapsed={false} />
+            </SideNavCollapseButton>
+          </Tooltip>
+        ) : undefined
+      }
+      className="workspace-rail-heading"
+    />
+  );
+}
+
+function workspaceMonogram(workspaceId: string): string {
+  return (workspaceId.trim().slice(0, 1) || "W").toUpperCase();
 }
 
 function WorkspaceRailDock({
@@ -95,14 +176,27 @@ function WorkspaceRailDock({
   signOutControl: ReactNode;
   collapsedSignOutControl: ReactNode;
 }) {
-  const { isCollapsed } = useSideNavCollapse();
+  const { isCollapsed, toggle } = useSideNavCollapse();
   const renderMode = useSideNavRenderMode();
   const isInDrawer = renderMode === "drawer" || renderMode === "drawer-content";
   const compactRail = isCollapsed && !isInDrawer;
+  const monogram = workspaceMonogram(access.workspaceId);
 
   if (compactRail) {
+    const identityLabel = `Workspace ${access.workspaceId} · ${roleLabel}`;
     return (
       <div className="workspace-rail-dock workspace-rail-dock-collapsed">
+        <Tooltip content={identityLabel} placement="end">
+          <Button
+            variant="ghost"
+            size="sm"
+            label={identityLabel}
+            className="workspace-collapsed-monogram"
+            onClick={toggle}
+          >
+            <span aria-hidden="true">{monogram}</span>
+          </Button>
+        </Tooltip>
         {collapsedAppearanceMenu}
         {collapsedSignOutControl}
       </div>
@@ -115,13 +209,18 @@ function WorkspaceRailDock({
       data-in-drawer={isInDrawer ? "true" : undefined}
     >
       <div className="workspace-identity-card">
-        <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-          <Text as="span" type="supporting" color="secondary" weight="medium">Workspace</Text>
-          <Badge variant="neutral" label={roleLabel} className="workspace-role-badge" />
-        </HStack>
-        <Code size="inherit" className="workspace-identity-id">
-          <bdi>{access.workspaceId}</bdi>
-        </Code>
+        <span className="workspace-monogram" aria-hidden="true">{monogram}</span>
+        <div className="workspace-identity-meta">
+          <Code size="inherit" className="workspace-identity-id">
+            <bdi>{access.workspaceId}</bdi>
+          </Code>
+          <HStack gap={1.5} vAlign="center" wrap="wrap" className="workspace-identity-sub">
+            <Text as="span" type="supporting" color="secondary" className="workspace-identity-caption">
+              Workspace
+            </Text>
+            <Badge variant="neutral" label={roleLabel} className="workspace-role-badge" />
+          </HStack>
+        </div>
       </div>
       <div className="workspace-rail-utilities">
         <div className="workspace-rail-utility">{appearanceMenu}</div>
@@ -155,6 +254,7 @@ export default function WorkspaceShell({
   children: ReactNode;
 }) {
   const isCompact = useIsCompactNav();
+  const expandFocusPendingRef = useRef(false);
   const links = Object.values(views).map(({ label, href }) => ({
     label,
     href,
@@ -169,15 +269,10 @@ export default function WorkspaceShell({
       aria-label="Workspace navigation"
       className="workspace-sidebar"
       collapsible={!isCompact ? { hasButton: false } : false}
-      header={
-        <SideNavHeading
-          icon={<WorkspaceBrandMark />}
-          heading="Open Compliance"
-          headingHref="/"
-          headerEndContent={!isCompact ? <SideNavCollapseButton /> : undefined}
-          className="workspace-rail-heading"
-        />
-      }
+      header={<WorkspaceRailHeader isCompact={isCompact} expandFocusPendingRef={expandFocusPendingRef} />}
+      topContent={!isCompact ? (
+        <RailTopToggle onExpandActivate={() => { expandFocusPendingRef.current = true; }} />
+      ) : undefined}
       footer={
         <WorkspaceRailDock
           access={access}
@@ -188,7 +283,6 @@ export default function WorkspaceShell({
           collapsedSignOutControl={collapsedSignOutControl ?? signOutControl}
         />
       }
-      footerIcons={!isCompact ? <CollapsedRailExpandButton /> : undefined}
     >
       <SideNavSection title="Workspace" className="workspace-sidebar-section">
         {links.map((link) => (
@@ -202,7 +296,10 @@ export default function WorkspaceShell({
         ))}
       </SideNavSection>
       {access.role === "operator" && (
-        <SideNavSection title="Connections" className="workspace-sidebar-section">
+        <SideNavSection
+          title="Connectors"
+          className="workspace-sidebar-section workspace-sidebar-section-secondary"
+        >
           <SideNavItem
             label="GitHub connection"
             href="/?view=github"
@@ -221,7 +318,7 @@ export default function WorkspaceShell({
       className="evidence-topbar workspace-compact-topbar"
       heading={
         <div className="workspace-compact-heading">
-          <WorkspaceBrandMark compact />
+          <WorkspaceBrandMark />
           <Text as="span" type="label" weight="semibold" className="workspace-compact-app">
             Open Compliance
           </Text>
@@ -250,6 +347,10 @@ export default function WorkspaceShell({
     />
   ) : undefined;
 
+  const pageWidthClass = access
+    ? (view === "evidence" ? "evidence-page evidence-page-wide" : "evidence-page evidence-page-editorial")
+    : "evidence-page";
+
   return (
     <AppShell
       className={access ? "signed-workspace" : undefined}
@@ -259,7 +360,7 @@ export default function WorkspaceShell({
       sideNav={signedInSideNav}
       topNav={access ? signedInCompactTopNav : publicTopNav}
     >
-      <VStack gap={6} className="evidence-page">
+      <VStack gap={6} className={pageWidthClass}>
         <WorkspacePageHeader title={view === "github" ? "GitHub connection" : views[view].label} actions={actions} />
         {!access && <Divider />}
         {children}
