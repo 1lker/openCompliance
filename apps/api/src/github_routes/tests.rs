@@ -125,6 +125,34 @@ async fn schedule_history(router: &Router, cookie: &str, path: &str) -> (StatusC
     (status, serde_json::from_slice(&bytes).unwrap())
 }
 
+async fn seed_limit_run(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    id: i64,
+    installation: i64,
+    repository: i64,
+    window: std::ops::Range<&str>,
+) {
+    sqlx::query(
+        "INSERT INTO github_scheduled_check_runs
+             (workspace_id, id, installation_id, repository_id, due_at, window_from,
+              rule_version, outcome, complete, reason)
+         VALUES ($1, $2, $3::bigint::numeric, $4::bigint::numeric,
+                 $5::text::timestamptz, $6::text::timestamptz, $7,
+                 'insufficient_evidence', false, 'source_window_limit')",
+    )
+    .bind(workspace)
+    .bind(id)
+    .bind(installation)
+    .bind(repository)
+    .bind(window.end)
+    .bind(window.start)
+    .bind(crate::github_approval::RULE_VERSION)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 #[tokio::test]
 #[ignore = "requires openssl and OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
 async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous_windows() {
@@ -600,6 +628,46 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
     let configured_events: i64 = sqlx::query_scalar("SELECT count(*) FROM access_events WHERE workspace_id = $1 AND kind = 'github_schedule_configured'")
         .bind(&scheduled_workspace).fetch_one(&pool).await.unwrap();
     assert_eq!(configured_events, 1);
+
+    let first_workspace = access::random_token().unwrap();
+    let first_router = crate::app(
+        AppState {
+            github: Some(connection(first_workspace.clone(), 2)),
+            ..state.clone()
+        },
+        Path::new("unused"),
+    );
+    let first_cookie = oidc_fixture_session(&pool, &state.access, &first_workspace, "owner").await;
+    assert_eq!(post_fixture(&first_router, &first_cookie, path,
+        json!({"workspaceId": first_workspace, "memberId": "owner", "intervalHours": 24, "enabled": true})).await.0, StatusCode::OK);
+    seed_limit_run(&pool, &first_workspace, 8000, 2, 987, from..until).await;
+    let first_cutoff = "2026-01-01T00:02:00Z";
+    let first_request = |start: &str| {
+        json!({"workspaceId": first_workspace, "memberId": "owner",
+        "backfillRunId": "8000", "from": start, "until": first_cutoff})
+    };
+    let before_gap = list_reads.load(Ordering::Relaxed);
+    let (status, gap) = post_fixture(
+        &first_router,
+        &first_cookie,
+        window_path,
+        first_request("2026-01-01T00:01:00Z"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(gap["checkpoint"], from);
+    assert_eq!(gap["reason"], "non_contiguous_window");
+    assert_eq!(list_reads.load(Ordering::Relaxed), before_gap);
+    let (status, backfilled) = post_fixture(
+        &first_router,
+        &first_cookie,
+        window_path,
+        first_request(from),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(backfilled["checkpoint"], first_cutoff);
+
     sqlx::query("UPDATE github_check_schedules SET start_at = $2::text::timestamptz, next_due_at = $3::text::timestamptz WHERE workspace_id = $1")
         .bind(&scheduled_workspace).bind(from).bind(until).execute(&pool).await.unwrap();
 
@@ -639,21 +707,17 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
 
     source_unavailable.store(false, Ordering::Relaxed);
     let backfill_end = "2026-01-02T12:00:00Z";
-    sqlx::query(
-        "INSERT INTO github_scheduled_check_runs
-             (workspace_id, id, installation_id, repository_id, due_at, window_from,
-              rule_version, outcome, complete, reason)
-         SELECT $1, id, installation, repository, '2026-01-03T12:00:00Z', $2::text::timestamptz,
-                $3, 'insufficient_evidence', false, 'source_window_limit'
-         FROM (VALUES (9000, 2, 987), (9001, 2, 988), (9002, 3, 987))
-              AS fixture(id, installation, repository)",
-    )
-    .bind(&scheduled_workspace)
-    .bind(until)
-    .bind(crate::github_approval::RULE_VERSION)
-    .execute(&pool)
-    .await
-    .unwrap();
+    for (id, installation, repository) in [(9000, 2, 987), (9001, 2, 988), (9002, 3, 987)] {
+        seed_limit_run(
+            &pool,
+            &scheduled_workspace,
+            id,
+            installation,
+            repository,
+            until.."2026-01-03T12:00:00Z",
+        )
+        .await;
+    }
     let backfill_request = |id: &str| {
         json!({
             "workspaceId": scheduled_workspace, "memberId": "owner", "backfillRunId": id,

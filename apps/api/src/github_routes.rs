@@ -19,7 +19,7 @@ use crate::{
     github_transport::{
         AppCredentials, GitHubTransport, Repository, SourceError, WindowCaptures, WindowSource,
     },
-    github_window_store::{self, WindowOutcome, WindowStoreError},
+    github_window_store::{self, CollectionWindow, WindowOutcome, WindowStoreError},
     oidc_routes::setting,
 };
 
@@ -159,7 +159,9 @@ pub(crate) struct CaptureResult {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct WindowRequest {
     workspace_id: String,
+    /// Required when backfillRunId is supplied.
     member_id: Option<String>,
+    /// Decimal history run ID. Requires a non-null memberId.
     backfill_run_id: Option<String>,
     from: DateTime<Utc>,
     until: DateTime<Utc>,
@@ -421,16 +423,22 @@ pub(crate) async fn capture_window(
 
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     require_same_operator(&mut tx, &state.access, &headers, &member).await?;
-    if backfill.is_some_and(|run| prepared.repository_id != run.repository_id) {
+    if backfill
+        .as_ref()
+        .is_some_and(|run| prepared.repository_id != run.repository_id)
+    {
         return Ok(backfill_scope_changed());
     }
+    let window = CollectionWindow {
+        range: payload.from..payload.until,
+        first_start: backfill.map(|run| run.window_from),
+    };
     match github_window_store::preflight(
         &mut tx,
         &member.workspace_id,
         installation_id,
         prepared.repository_id,
-        payload.from,
-        payload.until,
+        &window,
     )
     .await
     {
@@ -454,7 +462,7 @@ pub(crate) async fn capture_window(
         &member.workspace_id,
         installation_id,
         &repository,
-        payload.from..payload.until,
+        window,
         result,
     )
     .await;

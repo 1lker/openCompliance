@@ -10,6 +10,20 @@ use crate::{
     github_transport::{Repository, SourceError, WindowCaptures},
 };
 
+pub(crate) struct CollectionWindow {
+    pub(crate) range: Range<DateTime<Utc>>,
+    pub(crate) first_start: Option<DateTime<Utc>>,
+}
+
+impl From<Range<DateTime<Utc>>> for CollectionWindow {
+    fn from(range: Range<DateTime<Utc>>) -> Self {
+        Self {
+            range,
+            first_start: None,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct WindowOutcome {
     pub(crate) complete: bool,
@@ -51,8 +65,7 @@ async fn inspect_window(
     workspace: &str,
     installation_id: &str,
     repository_id: &str,
-    from: DateTime<Utc>,
-    until: DateTime<Utc>,
+    window: &CollectionWindow,
 ) -> Result<(Option<DateTime<Utc>>, Option<WindowOutcome>), WindowStoreError> {
     let (checkpoint, check_ids): (Option<DateTime<Utc>>, Option<Vec<String>>) = sqlx::query_as(
         "SELECT scope.checkpoint, completed.check_ids
@@ -68,8 +81,8 @@ async fn inspect_window(
     .bind(workspace)
     .bind(installation_id)
     .bind(repository_id)
-    .bind(from)
-    .bind(until)
+    .bind(window.range.start)
+    .bind(window.range.end)
     .fetch_optional(&mut **transaction)
     .await?
     .unwrap_or_default();
@@ -85,10 +98,10 @@ async fn inspect_window(
             }),
         ));
     }
-    if let Some(checkpoint) = checkpoint
-        && from != checkpoint
+    if let Some(required_start) = checkpoint.or(window.first_start)
+        && window.range.start != required_start
     {
-        return Err(WindowStoreError::NonContiguous(checkpoint));
+        return Err(WindowStoreError::NonContiguous(required_start));
     }
     Ok((checkpoint, None))
 }
@@ -117,17 +130,15 @@ pub(crate) async fn preflight(
     workspace: &str,
     installation_id: NonZeroU64,
     repository_id: NonZeroU64,
-    from: DateTime<Utc>,
-    until: DateTime<Utc>,
+    window: &CollectionWindow,
 ) -> Result<Option<WindowOutcome>, WindowStoreError> {
-    validate_window(workspace, from, until)?;
+    validate_window(workspace, window.range.start, window.range.end)?;
     let (_, replay) = inspect_window(
         transaction,
         workspace,
         &installation_id.to_string(),
         &repository_id.to_string(),
-        from,
-        until,
+        window,
     )
     .await?;
     Ok(replay)
@@ -139,13 +150,12 @@ pub(crate) async fn record(
     workspace: &str,
     installation_id: NonZeroU64,
     repository: &Repository<'_>,
-    window: Range<DateTime<Utc>>,
+    window: impl Into<CollectionWindow>,
     result: WindowCaptures,
 ) -> Result<WindowOutcome, WindowStoreError> {
-    let Range {
-        start: from,
-        end: until,
-    } = window;
+    let window = window.into();
+    let from = window.range.start;
+    let until = window.range.end;
     validate_window(workspace, from, until)?;
     let installation_id = installation_id.to_string();
     let repository_id = result.repository_id.to_string();
@@ -180,8 +190,7 @@ pub(crate) async fn record(
         workspace,
         &installation_id,
         &repository_id,
-        from,
-        until,
+        &window,
     )
     .await?;
     if let Some(replay) = replay {
@@ -326,13 +335,39 @@ mod tests {
                 "window-a",
                 installation,
                 id(repository_id),
-                day(0),
-                day(2)
+                &(day(0)..day(2)).into(),
             )
             .await
             .unwrap()
             .is_none()
         );
+        let skipped_start = CollectionWindow {
+            range: day(1)..day(2),
+            first_start: Some(day(0)),
+        };
+        let error = preflight(
+            &mut tx,
+            "window-a",
+            installation,
+            id(repository_id),
+            &skipped_start,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error, WindowStoreError::NonContiguous(day(0)));
+        let error = record(
+            &mut tx,
+            None,
+            "window-a",
+            installation,
+            &repo,
+            skipped_start,
+            window(repository_id, None),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error, WindowStoreError::NonContiguous(day(0)));
+
         let scope_count: i64 = sqlx::query_scalar(
             "SELECT count(*) FROM github_collection_checkpoints WHERE workspace_id = 'window-a'",
         )
@@ -381,8 +416,7 @@ mod tests {
                 "window-a",
                 installation,
                 id(repository_id),
-                from,
-                day(3),
+                &(from..day(3)).into(),
             )
             .await
             .unwrap_err();
@@ -440,8 +474,7 @@ mod tests {
             "window-a",
             installation,
             id(repository_id),
-            day(0),
-            day(1),
+            &(day(0)..day(1)).into(),
         )
         .await
         .unwrap()

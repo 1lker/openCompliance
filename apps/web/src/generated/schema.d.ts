@@ -311,9 +311,11 @@ export interface components {
         };
         WindowReplyBody: components["schemas"]["WindowResult"] | components["schemas"]["ApiError"];
         WindowRequest: {
+            /** @description Decimal history run ID. Requires a non-null memberId. */
             backfillRunId?: string | null;
             /** Format: date-time */
             from: string;
+            /** @description Required when backfillRunId is supplied. */
             memberId?: string | null;
             /** Format: date-time */
             until: string;
