@@ -33,10 +33,14 @@ use std::{
 
 use axum::{
     Json, Router,
-    extract::{DefaultBodyLimit, Path as RoutePath, State, rejection::JsonRejection},
+    extract::{
+        DefaultBodyLimit, Path as RoutePath, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
     http::{HeaderMap, HeaderValue, StatusCode, header},
     routing::{get, post},
 };
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{
     PgPool, Postgres, Transaction,
@@ -47,7 +51,7 @@ use tower_http::{services::ServeDir, set_header::SetResponseHeaderLayer};
 use utoipa::{OpenApi, ToSchema};
 
 use access::{AccessPolicy, Role};
-use checks::{Check, Checks, Overview};
+use checks::{Check, CheckCursor, CheckDetail, CheckSummaries, Checks, Overview};
 use evidence_store::EvidenceStore;
 
 #[derive(Clone)]
@@ -65,6 +69,8 @@ pub(crate) struct AppState {
         health,
         workspace_overview,
         list_checks,
+        list_check_summaries,
+        check_detail,
         export_check,
         export_bundle,
         access::current_session,
@@ -518,6 +524,8 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         )
         .route("/overview", get(workspace_overview))
         .route("/checks", get(list_checks))
+        .route("/check-summaries", get(list_check_summaries))
+        .route("/checks/{id}", get(check_detail))
         .route("/authentication", get(oidc_routes::options))
         .route(
             "/oidc/start",
@@ -590,7 +598,7 @@ async fn workspace_overview(
     let mut overview = checks::overview(&mut tx, member.as_ref())
         .await
         .map_err(access::unavailable)?;
-    finish_checks_read(tx, member.as_ref()).await?;
+    finish_checks_read(tx, member.as_ref(), None).await?;
     overview.access = member;
     Ok(Json(overview))
 }
@@ -613,9 +621,92 @@ async fn list_checks(
     let checks = checks::read(&mut tx, member.as_ref(), None)
         .await
         .map_err(access::unavailable)?;
-    finish_checks_read(tx, member.as_ref()).await?;
+    finish_checks_read(tx, member.as_ref(), None).await?;
     Ok(Json(Checks {
         checks,
+        access: member,
+    }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CheckSummaryQuery {
+    limit: Option<u16>,
+    after_checked_at: Option<DateTime<Utc>>,
+    after_id: Option<String>,
+}
+
+#[utoipa::path(
+    get, path = "/api/check-summaries", operation_id = "listCheckSummaries",
+    params(
+        ("limit" = Option<u16>, Query, description = "Page size from 1 to 100. Defaults to 25."),
+        ("afterCheckedAt" = Option<DateTime<Utc>>, Query, description = "Copy checkedAt verbatim from nextCursor. Requires afterId."),
+        ("afterId" = Option<String>, Query, description = "Copy id from nextCursor. Requires afterCheckedAt.")
+    ),
+    responses(
+        (status = 200, description = "Authorized check summaries ordered by checkedAt descending and ID ascending", body = CheckSummaries),
+        (status = 400, description = "Invalid page size or exclusive cursor", body = ApiError),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 500, description = "Check summaries could not be read", body = ApiError)
+    )
+)]
+async fn list_check_summaries(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<CheckSummaryQuery>, QueryRejection>,
+) -> Result<Json<CheckSummaries>, ApiFailure> {
+    let (mut tx, member) = begin_checks_read(&state, &headers).await?;
+    let invalid = || api_error(StatusCode::BAD_REQUEST, "invalid_request");
+    let Query(query) = query.map_err(|_| invalid())?;
+    let limit = query.limit.unwrap_or(25);
+    if !(1..=100).contains(&limit) {
+        return Err(invalid());
+    }
+    let cursor = match (query.after_checked_at, query.after_id) {
+        (None, None) => None,
+        (Some(checked_at), Some(id))
+            if checked_at.timestamp_subsec_nanos().is_multiple_of(1_000) && !id.contains('\0') =>
+        {
+            Some(CheckCursor { checked_at, id })
+        }
+        _ => return Err(invalid()),
+    };
+    let mut summaries = checks::summaries(&mut tx, member.as_ref(), limit, cursor)
+        .await
+        .map_err(access::unavailable)?;
+    finish_checks_read(tx, member.as_ref(), None).await?;
+    summaries.access = member;
+    Ok(Json(summaries))
+}
+
+#[utoipa::path(
+    get, path = "/api/checks/{id}", operation_id = "getCheckDetail",
+    params(("id" = String, Path, description = "Check identifier within the session workspace")),
+    responses(
+        (status = 200, description = "Authorized check with its recorded observations", body = CheckDetail),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 404, description = "Check is unavailable in this scope", body = ApiError),
+        (status = 500, description = "Check could not be read", body = ApiError)
+    )
+)]
+async fn check_detail(
+    State(state): State<AppState>,
+    RoutePath(id): RoutePath<String>,
+    headers: HeaderMap,
+) -> Result<Json<CheckDetail>, ApiFailure> {
+    let (mut tx, member) = begin_checks_read(&state, &headers).await?;
+    let not_found = || api_error(StatusCode::NOT_FOUND, "not_found");
+    if id.contains('\0') {
+        return Err(not_found());
+    }
+    let check = checks::read(&mut tx, member.as_ref(), Some(&id))
+        .await
+        .map_err(access::unavailable)?
+        .pop()
+        .ok_or_else(not_found)?;
+    finish_checks_read(tx, member.as_ref(), Some(&id)).await?;
+    Ok(Json(CheckDetail {
+        check,
         access: member,
     }))
 }
@@ -639,6 +730,7 @@ async fn begin_checks_read(
 async fn finish_checks_read(
     mut tx: Transaction<'_, Postgres>,
     member: Option<&access::Member>,
+    check_id: Option<&str>,
 ) -> Result<(), ApiFailure> {
     if let Some(member) = member {
         access::event(
@@ -646,7 +738,7 @@ async fn finish_checks_read(
             &member.workspace_id,
             &member.member_id,
             "evidence_read",
-            None,
+            check_id,
         )
         .await
         .map_err(access::unavailable)?;

@@ -148,6 +148,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/check-summaries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listCheckSummaries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/checks": {
         parameters: {
             query?: never;
@@ -156,6 +172,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["listChecks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/checks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCheckDetail"];
         put?: never;
         post?: never;
         delete?: never;
@@ -651,6 +683,15 @@ export interface components {
             status: components["schemas"]["CheckStatus"];
             title: string;
         };
+        CheckCursor: {
+            /** Format: date-time */
+            checkedAt: string;
+            id: string;
+        };
+        CheckDetail: {
+            access?: null | components["schemas"]["Member"];
+            check: components["schemas"]["Check"];
+        };
         CheckReview: {
             checkId: string;
             currentDisposition?: null | components["schemas"]["DispositionRevision"];
@@ -664,6 +705,11 @@ export interface components {
         };
         /** @enum {string} */
         CheckStatus: "passed" | "failed" | "insufficient_evidence";
+        CheckSummaries: {
+            access?: null | components["schemas"]["Member"];
+            checks: components["schemas"]["CheckSummary"][];
+            nextCursor: null | components["schemas"]["CheckCursor"];
+        };
         CheckSummary: {
             /** Format: date-time */
             checkedAt: string;
@@ -1633,6 +1679,60 @@ export interface operations {
             };
         };
     };
+    listCheckSummaries: {
+        parameters: {
+            query?: {
+                /** @description Page size from 1 to 100. Defaults to 25. */
+                limit?: number;
+                /** @description Copy checkedAt verbatim from nextCursor. Requires afterId. */
+                afterCheckedAt?: string;
+                /** @description Copy id from nextCursor. Requires afterCheckedAt. */
+                afterId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized check summaries ordered by checkedAt descending and ID ascending */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckSummaries"];
+                };
+            };
+            /** @description Invalid page size or exclusive cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Check summaries could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listChecks: {
         parameters: {
             query?: never;
@@ -1661,6 +1761,56 @@ export interface operations {
                 };
             };
             /** @description Checks could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getCheckDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Check identifier within the session workspace */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized check with its recorded observations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckDetail"];
+                };
+            };
+            /** @description A session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Check is unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Check could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

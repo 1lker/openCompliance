@@ -18,6 +18,13 @@ pub(crate) struct Checks {
     pub(crate) access: Option<Member>,
 }
 
+#[derive(Serialize, ToSchema)]
+pub(crate) struct CheckDetail {
+    pub(crate) check: Check,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) access: Option<Member>,
+}
+
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Check {
@@ -66,7 +73,7 @@ pub(crate) struct Overview {
     pub(crate) access: Option<Member>,
 }
 
-#[derive(Deserialize, Serialize, ToSchema)]
+#[derive(Deserialize, Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct CheckSummary {
     id: String,
@@ -74,6 +81,23 @@ struct CheckSummary {
     repository: String,
     checked_at: DateTime<Utc>,
     status: CheckStatus,
+}
+
+#[derive(Default, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CheckSummaries {
+    checks: Vec<CheckSummary>,
+    #[schema(required = true)]
+    next_cursor: Option<CheckCursor>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) access: Option<Member>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CheckCursor {
+    pub(crate) checked_at: DateTime<Utc>,
+    pub(crate) id: String,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -136,6 +160,51 @@ pub(crate) async fn read(
     .bind(check_id)
     .fetch_all(connection)
     .await
+}
+
+pub(crate) async fn summaries(
+    connection: &mut PgConnection,
+    member: Option<&Member>,
+    limit: u16,
+    cursor: Option<CheckCursor>,
+) -> Result<CheckSummaries, sqlx::Error> {
+    let Some((workspace, reviewer)) = scope(member) else {
+        return Ok(CheckSummaries::default());
+    };
+    let after = if cursor.is_some() {
+        "AND checked_at <= $4 AND (checked_at < $4 OR id > $5)"
+    } else {
+        ""
+    };
+    let sql = format!(
+        "SELECT id, title, repository, checked_at, status FROM checks
+         WHERE {CHECK_SCOPE} {after}
+         ORDER BY checked_at DESC, id LIMIT $3"
+    );
+    let query = sqlx::query_as::<_, CheckSummary>(&sql)
+        .bind(workspace)
+        .bind(reviewer)
+        .bind(i64::from(limit) + 1);
+    let query = if let Some(cursor) = cursor {
+        query.bind(cursor.checked_at).bind(cursor.id)
+    } else {
+        query
+    };
+    let mut checks = query.fetch_all(connection).await?;
+    let next_cursor = if checks.len() > usize::from(limit) {
+        checks.truncate(usize::from(limit));
+        checks.last().map(|check| CheckCursor {
+            checked_at: check.checked_at,
+            id: check.id.clone(),
+        })
+    } else {
+        None
+    };
+    Ok(CheckSummaries {
+        checks,
+        next_cursor,
+        access: None,
+    })
 }
 
 pub(crate) async fn overview(
