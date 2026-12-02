@@ -41,6 +41,38 @@ Compose defaults to an HTTP loopback origin. Set `OPEN_COMPLIANCE_ORIGIN` to the
 
 Run `scripts/test-evidence-access.sh` to verify both roles in Chromium and WebKit against a fresh, isolated Docker database with synthetic records.
 
+## Shared sign-in with OIDC
+
+Use a confidential OpenID Connect client with S256 PKCE. Keycloak is the self-hosted reference. Register the exact browser-facing callback `<OPEN_COMPLIANCE_ORIGIN>/api/oidc/callback` and configure an authentication flow that verifies MFA and emits the required ACR value.
+
+| Setting | Value |
+| --- | --- |
+| `OPEN_COMPLIANCE_ORIGIN` | The app's HTTPS origin on a shared deployment |
+| `OPEN_COMPLIANCE_OIDC_ISSUER` | The exact OIDC issuer advertised by the provider |
+| `OPEN_COMPLIANCE_OIDC_CLIENT_ID` | The provider's confidential client ID |
+| `OPEN_COMPLIANCE_OIDC_CLIENT_SECRET` or `OPEN_COMPLIANCE_OIDC_CLIENT_SECRET_FILE` | The server-only client secret or a mounted file containing it |
+| `OPEN_COMPLIANCE_OIDC_REQUIRED_ACR` | The exact ACR value emitted by the approved MFA flow |
+| `OPEN_COMPLIANCE_OIDC_ALLOW_LOOPBACK_HTTP` | Set to `true` for an isolated local fixture with an HTTP loopback issuer and app |
+
+Start or recreate the app after setting these values. Restart after changing provider metadata or signing keys. A Docker deployment needs an issuer URL reachable from both the browser and the app container. Keep the demonstration stack separate from the identity provider configuration.
+
+An operator grants access to the exact immutable subject from the configured issuer. Use the provider's administrator view to identify the subject. For a default Keycloak realm this is the user's ID.
+
+```sh
+docker compose exec -T app open-compliance-api link-oidc-identity default owner PROVIDER_SUBJECT operator
+docker compose exec -T app open-compliance-api link-oidc-identity default reviewer PROVIDER_SUBJECT reviewer CHECK_ID
+```
+
+OIDC mode accepts only sessions established through the configured issuer and assurance policy. Sign out ends the Open Compliance session. The identity provider controls reauthentication at its own end. Workspace membership and evidence grants remain in Open Compliance. The existing `revoke-access` command removes workspace access and its linked identity, grants, and sessions. [Keycloak OIDC endpoints](https://www.keycloak.org/securing-apps/oidc-layers) · [Keycloak authentication flows](https://www.keycloak.org/docs/latest/server_admin/)
+
+For a disposable local Keycloak and PostgreSQL regression, build both app bundles and run the opt-in browser test:
+
+```sh
+cargo build --locked --workspace
+pnpm --dir apps/web build
+python3 scripts/test-oidc.py
+```
+
 ## Connector credentials
 
 See the [self-hosted connector setup guide](docs/connector-setup.md) for bring-your-own Google credentials and optional Doppler injection.

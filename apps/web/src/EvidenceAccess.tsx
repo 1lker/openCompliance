@@ -1,13 +1,75 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useRef, useState, type FormEvent } from "react";
-import { ApiError, changeSession, exportCheck, type WorkspaceAccess } from "./api";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ApiError, changeSession, exportCheck, loadAuthentication, type WorkspaceAccess } from "./api";
 
 export function EvidenceSignIn({ onSuccess }: { onSuccess: () => void }) {
+  const [method, setMethod] = useState<"loading" | "unavailable" | "oidc" | "code">("loading");
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(5_000)]);
+
+    void loadAuthentication(signal).then(
+      (oidc) => {
+        if (!controller.signal.aborted) setMethod(oidc ? "oidc" : "code");
+      },
+      () => {
+        if (!controller.signal.aborted) setMethod("unavailable");
+      },
+    );
+    return () => controller.abort();
+  }, [attempt]);
+
+  return (
+    <VStack as="section" className="evidence-sign-in" gap={4}>
+      <Heading level={2}>Sign in to view evidence</Heading>
+      {method === "loading" && <Spinner label="Loading sign-in options" />}
+      {method === "unavailable" && (
+        <>
+          <Text as="p" role="alert">Could not load sign-in options.</Text>
+          <Button label="Retry" onClick={() => {
+            setMethod("loading");
+            setAttempt((previous) => previous + 1);
+          }} />
+        </>
+      )}
+      {method === "oidc" && <OidcSignIn />}
+      {method === "code" && <AccessCodeSignIn onSuccess={onSuccess} />}
+    </VStack>
+  );
+}
+
+function OidcSignIn() {
+  const [workspaceId, setWorkspaceId] = useState("");
+
+  return (
+    <form method="post" action="/api/oidc/start">
+      <VStack gap={4}>
+        <TextInput
+          label="Workspace ID"
+          htmlName="workspaceId"
+          type="text"
+          autoCapitalize="none"
+          hasAutoCorrect={false}
+          hasSpellCheck={false}
+          isRequired
+          value={workspaceId}
+          onChange={setWorkspaceId}
+        />
+        <Button type="submit" label="Continue with SSO" isDisabled={!workspaceId.trim()} />
+      </VStack>
+    </form>
+  );
+}
+
+function AccessCodeSignIn({ onSuccess }: { onSuccess: () => void }) {
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -35,9 +97,8 @@ export function EvidenceSignIn({ onSuccess }: { onSuccess: () => void }) {
   }
 
   return (
-    <form className="evidence-sign-in" onSubmit={(event) => void submit(event)}>
+    <form onSubmit={(event) => void submit(event)}>
       <VStack gap={4}>
-        <Heading level={2}>Sign in to view evidence</Heading>
         <Text as="p" color="secondary">Enter the one-time code issued by your workspace operator.</Text>
         <TextInput
           label="Access code"

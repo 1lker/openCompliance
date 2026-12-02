@@ -1,7 +1,10 @@
 mod access;
 mod checks;
+mod oidc_provider;
+mod oidc_routes;
+mod oidc_store;
 
-use std::{env, error::Error, io, path::Path, time::Duration};
+use std::{env, error::Error, io, path::Path, sync::Arc, time::Duration};
 
 use axum::{
     Json, Router,
@@ -25,6 +28,7 @@ use checks::{Check, Checks};
 pub(crate) struct AppState {
     pool: PgPool,
     access: AccessPolicy,
+    oidc: Option<Arc<oidc_provider::Provider>>,
 }
 
 #[derive(OpenApi)]
@@ -35,7 +39,10 @@ pub(crate) struct AppState {
         export_check,
         access::current_session,
         access::sign_in,
-        access::sign_out
+        access::sign_out,
+        oidc_routes::options,
+        oidc_routes::start,
+        oidc_routes::callback
     ),
     components(schemas(Health, ApiError)),
     info(title = "Open Compliance API")
@@ -96,16 +103,41 @@ async fn main() -> Result<(), Box<dyn Error>> {
             AccessCommand::Revoke { workspace, member } => {
                 access::revoke(&pool, workspace, member).await?
             }
+            AccessCommand::Link {
+                workspace,
+                member,
+                subject,
+                role,
+                check,
+            } => {
+                let issuer =
+                    oidc_routes::setting("OPEN_COMPLIANCE_OIDC_ISSUER").ok_or_else(|| {
+                        io::Error::other("configure the OIDC issuer before linking identities")
+                    })?;
+                let mut tx = pool.begin().await?;
+                access::grant(&mut tx, workspace, member, role, check).await?;
+                oidc_store::link(&mut tx, workspace, member, &issuer, subject)
+                    .await
+                    .map_err(|_| io::Error::other("could not link the configured OIDC identity"))?;
+                access::event(&mut tx, workspace, member, "oidc_identity_linked", check).await?;
+                tx.commit().await?;
+            }
         }
         return Ok(());
     }
 
     let seed_demo = env::var("DEMO_DATA").is_ok_and(|value| value == "true");
-    let access = AccessPolicy::new(
+    let mut access = AccessPolicy::new(
         &env::var("APP_ORIGIN").unwrap_or_else(|_| "http://127.0.0.1:3000".into()),
         seed_demo,
         env::var("PUBLIC_DEMO").is_ok_and(|value| value == "true"),
     )?;
+    let oidc = oidc_routes::configure(&access)
+        .await?
+        .map(|(provider, policy)| {
+            access.oidc = Some(policy);
+            Arc::new(provider)
+        });
     if seed_demo {
         checks::seed_demo(&pool).await?;
     }
@@ -117,7 +149,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     axum::serve(
         listener,
-        app(AppState { pool, access }, Path::new(&web_dist)),
+        app(AppState { pool, access, oidc }, Path::new(&web_dist)),
     )
     .with_graceful_shutdown(shutdown())
     .await?;
@@ -135,21 +167,34 @@ enum AccessCommand<'a> {
         workspace: &'a str,
         member: &'a str,
     },
+    Link {
+        workspace: &'a str,
+        member: &'a str,
+        subject: &'a str,
+        role: Role,
+        check: Option<&'a str>,
+    },
+}
+
+fn valid_id(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 64
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
 }
 
 fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>> {
-    let valid_id = |value: &str| {
-        !value.is_empty()
-            && value.len() <= 64
-            && value
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
-    };
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "usage: open-compliance-api [--print-openapi | issue-access <workspace> <member> operator | issue-access <workspace> <member> reviewer <check-id> | revoke-access <workspace> <member>]",
+            "usage: open-compliance-api [--print-openapi | issue-access <workspace> <member> operator | issue-access <workspace> <member> reviewer <check-id> | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> operator | link-oidc-identity <workspace> <member> <subject> reviewer <check-id>]",
         )
+    };
+    let valid_subject = |subject: &str| {
+        !subject.is_empty()
+            && subject.len() <= 255
+            && subject.bytes().all(|byte| byte.is_ascii_graphic())
     };
     match arguments {
         [] => Ok(None),
@@ -185,6 +230,37 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
         {
             Ok(Some(AccessCommand::Revoke { workspace, member }))
         }
+        [verb, workspace, member, subject, role]
+            if verb == "link-oidc-identity"
+                && role == "operator"
+                && valid_id(workspace)
+                && valid_id(member)
+                && valid_subject(subject) =>
+        {
+            Ok(Some(AccessCommand::Link {
+                workspace,
+                member,
+                subject,
+                role: Role::Operator,
+                check: None,
+            }))
+        }
+        [verb, workspace, member, subject, role, check]
+            if verb == "link-oidc-identity"
+                && role == "reviewer"
+                && !check.is_empty()
+                && valid_id(workspace)
+                && valid_id(member)
+                && valid_subject(subject) =>
+        {
+            Ok(Some(AccessCommand::Link {
+                workspace,
+                member,
+                subject,
+                role: Role::Reviewer,
+                check: Some(check),
+            }))
+        }
         _ => Err(invalid()),
     }
 }
@@ -193,6 +269,12 @@ fn app(state: AppState, web_dist: &Path) -> Router {
     let api = Router::new()
         .route("/health", get(health))
         .route("/checks", get(list_checks))
+        .route("/authentication", get(oidc_routes::options))
+        .route(
+            "/oidc/start",
+            post(oidc_routes::start).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route("/oidc/callback", get(oidc_routes::callback))
         .route(
             "/checks/{id}/export",
             post(export_check).layer(DefaultBodyLimit::max(1024)),
@@ -388,7 +470,14 @@ mod tests {
         let dist = tempfile::tempdir().unwrap();
         std::fs::write(dist.path().join("index.html"), "workspace").unwrap();
         let access = AccessPolicy::new("http://127.0.0.1:3000", false, false).unwrap();
-        let app = app(AppState { pool, access }, dist.path());
+        let app = app(
+            AppState {
+                pool,
+                access,
+                oidc: None,
+            },
+            dist.path(),
+        );
 
         for (path, status, content_type, body) in [
             ("/", StatusCode::OK, Some("text/html"), "workspace"),

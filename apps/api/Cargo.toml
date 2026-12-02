@@ -10,6 +10,7 @@ chrono = { version = "0.4", default-features = false, features = ["serde"] }
 getrandom = "0.4"
 sha2 = "0.10"
 url = "2"
+openidconnect = { version = "4.1", features = ["timing-resistant-secret-traits"] }
 serde = { version = "1", features = ["derive"] }
 sqlx = { version = "0.8", default-features = false, features = ["chrono", "json", "macros", "migrate", "postgres", "runtime-tokio", "tls-rustls-ring-webpki"] }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal"] }

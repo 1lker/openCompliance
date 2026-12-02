@@ -9,6 +9,26 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/api/authentication": {
+      "get": {
+        "tags": [
+          "oidc_routes"
+        ],
+        "operationId": "options",
+        "responses": {
+          "200": {
+            "description": "Available sign-in method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthOptions"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/checks": {
       "get": {
         "tags": [],
@@ -164,6 +184,92 @@
         }
       }
     },
+    "/api/oidc/callback": {
+      "get": {
+        "tags": [
+          "oidc_routes"
+        ],
+        "operationId": "callback",
+        "responses": {
+          "303": {
+            "description": "App session created"
+          },
+          "401": {
+            "description": "Identity sign-in was invalid or unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OIDC is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/oidc/start": {
+      "post": {
+        "tags": [
+          "oidc_routes"
+        ],
+        "operationId": "start",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/StartLogin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "303": {
+            "description": "Redirect to the identity provider"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "OIDC is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/session": {
       "get": {
         "tags": [
@@ -263,7 +369,7 @@
             }
           },
           "404": {
-            "description": "Sessions are unavailable in demo mode",
+            "description": "Access-code sign-in is unavailable in this mode",
             "content": {
               "application/json": {
                 "schema": {
@@ -337,6 +443,17 @@
         "properties": {
           "error": {
             "type": "string"
+          }
+        }
+      },
+      "AuthOptions": {
+        "type": "object",
+        "required": [
+          "oidc"
+        ],
+        "properties": {
+          "oidc": {
+            "type": "boolean"
           }
         }
       },
@@ -504,6 +621,17 @@
         ],
         "properties": {
           "code": {
+            "type": "string"
+          }
+        }
+      },
+      "StartLogin": {
+        "type": "object",
+        "required": [
+          "workspaceId"
+        ],
+        "properties": {
+          "workspaceId": {
             "type": "string"
           }
         }

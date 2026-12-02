@@ -1,6 +1,6 @@
 # Authentication for shared deployments
 
-This decision sets the direction for shared sign-in. OIDC integration is a planned delivery item. The private preview uses operator-issued, expiring access codes.
+Optional OIDC sign-in is implemented for shared deployments. The standalone private preview uses operator-issued, expiring access codes.
 
 Use OpenID Connect for shared sign-in and Keycloak as the free, self-hosted reference identity provider. Let an operator configure another compatible issuer. Keep the provider optional in the base Compose preview.
 

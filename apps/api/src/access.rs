@@ -20,6 +20,13 @@ pub(crate) struct AccessPolicy {
     origin: HeaderValue,
     secure: bool,
     pub(crate) public_demo: bool,
+    pub(crate) oidc: Option<OidcSessionPolicy>,
+}
+
+#[derive(Clone)]
+pub(crate) struct OidcSessionPolicy {
+    pub(crate) issuer: String,
+    pub(crate) acr: String,
 }
 
 impl AccessPolicy {
@@ -60,10 +67,19 @@ impl AccessPolicy {
                 .map_err(|_| valid_origin())?,
             secure,
             public_demo,
+            oidc: None,
         })
     }
 
-    fn require_private_mode(&self) -> Result<(), ApiFailure> {
+    pub(crate) fn origin(&self) -> &str {
+        self.origin.to_str().expect("Configured origin uses ASCII")
+    }
+
+    pub(crate) fn secure(&self) -> bool {
+        self.secure
+    }
+
+    pub(crate) fn require_private_mode(&self) -> Result<(), ApiFailure> {
         if self.public_demo {
             Err(api_error(StatusCode::NOT_FOUND, "not_found"))
         } else {
@@ -88,7 +104,11 @@ impl AccessPolicy {
         }
     }
 
-    fn cookie(&self, value: &str, max_age: u32) -> [(header::HeaderName, HeaderValue); 1] {
+    pub(crate) fn cookie(
+        &self,
+        value: &str,
+        max_age: u32,
+    ) -> [(header::HeaderName, HeaderValue); 1] {
         let secure = if self.secure { "; Secure" } else { "" };
         let cookie = format!(
             "{}={value}; Path=/; Max-Age={max_age}; HttpOnly; SameSite=Strict{secure}",
@@ -101,19 +121,20 @@ impl AccessPolicy {
     }
 
     fn session_digest(&self, headers: &HeaderMap) -> Option<[u8; 32]> {
-        let mut matches = headers
-            .get_all(header::COOKIE)
-            .iter()
-            .filter_map(|value| value.to_str().ok())
-            .flat_map(|value| value.split(';'))
-            .filter_map(|part| part.trim().split_once('='))
-            .filter_map(|(name, value)| (name == self.cookie_name()).then_some(value));
-        let token = matches.next()?;
-        if matches.next().is_some() {
-            return None;
-        }
-        digest_token(token)
+        digest_token(unique_cookie(headers, self.cookie_name())?)
     }
+}
+
+pub(crate) fn unique_cookie<'a>(headers: &'a HeaderMap, cookie_name: &str) -> Option<&'a str> {
+    let mut matches = headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(';'))
+        .filter_map(|part| part.trim().split_once('='))
+        .filter_map(|(name, value)| (name == cookie_name).then_some(value));
+    let token = matches.next()?;
+    matches.next().is_none().then_some(token)
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize, sqlx::Type, ToSchema)]
@@ -183,9 +204,15 @@ pub(crate) async fn member(
          FROM sessions s
          JOIN workspace_members m USING (workspace_id, member_id)
          WHERE s.digest = $1 AND s.expires_at > statement_timestamp()
+           AND (
+               ($2::text IS NULL AND s.authentication_method = 'preview')
+               OR (s.authentication_method = 'oidc' AND s.identity_issuer = $2 AND s.identity_acr = $3)
+           )
          FOR SHARE OF m",
     )
     .bind(digest.as_slice())
+    .bind(policy.oidc.as_ref().map(|config| config.issuer.as_str()))
+    .bind(policy.oidc.as_ref().map(|config| config.acr.as_str()))
     .fetch_optional(connection)
     .await
     .map_err(unavailable)
@@ -241,7 +268,7 @@ pub(crate) async fn current_session(
         (status = 400, description = "Invalid request", body = ApiError),
         (status = 401, description = "Code is invalid, expired, or already used", body = ApiError),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
-        (status = 404, description = "Sessions are unavailable in demo mode", body = ApiError),
+        (status = 404, description = "Access-code sign-in is unavailable in this mode", body = ApiError),
         (status = 500, description = "Session could not be created", body = ApiError)
     )
 )]
@@ -251,6 +278,9 @@ pub(crate) async fn sign_in(
     payload: Result<Json<SignIn>, JsonRejection>,
 ) -> Result<(StatusCode, [(header::HeaderName, HeaderValue); 1]), ApiFailure> {
     state.access.require_private_mode()?;
+    if state.access.oidc.is_some() {
+        return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
+    }
     state.access.require_origin(&headers)?;
     let Json(payload) =
         payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
@@ -354,42 +384,7 @@ pub(crate) async fn issue_code(
         random_token().map_err(|_| io::Error::other("could not generate an access code"))?;
     let digest = digest_token(&token).expect("Generated token is valid");
     let mut tx = pool.begin().await?;
-    sqlx::query("INSERT INTO workspaces (id) VALUES ($1) ON CONFLICT DO NOTHING")
-        .bind(workspace)
-        .execute(&mut *tx)
-        .await?;
-    sqlx::query(
-        "INSERT INTO workspace_members (workspace_id, member_id, role) VALUES ($1, $2, $3)
-         ON CONFLICT DO NOTHING",
-    )
-    .bind(workspace)
-    .bind(member)
-    .bind(role)
-    .execute(&mut *tx)
-    .await?;
-    let current = sqlx::query_scalar::<_, Role>(
-        "SELECT role FROM workspace_members WHERE workspace_id = $1 AND member_id = $2 FOR UPDATE",
-    )
-    .bind(workspace)
-    .bind(member)
-    .fetch_optional(&mut *tx)
-    .await?;
-    if current != Some(role) {
-        return Err(
-            io::Error::other("existing membership has a different role; revoke it first").into(),
-        );
-    }
-    if let Some(check_id) = check {
-        sqlx::query(
-            "INSERT INTO review_grants (workspace_id, member_id, check_id)
-             VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
-        )
-        .bind(workspace)
-        .bind(member)
-        .bind(check_id)
-        .execute(&mut *tx)
-        .await?;
-    }
+    grant(&mut tx, workspace, member, role, check).await?;
     sqlx::query("DELETE FROM access_codes WHERE workspace_id = $1 AND member_id = $2")
         .bind(workspace)
         .bind(member)
@@ -404,6 +399,52 @@ pub(crate) async fn issue_code(
     event(&mut tx, workspace, member, "access_issued", check).await?;
     tx.commit().await?;
     Ok(token)
+}
+
+pub(crate) async fn grant(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    role: Role,
+    check: Option<&str>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    sqlx::query("INSERT INTO workspaces (id) VALUES ($1) ON CONFLICT DO NOTHING")
+        .bind(workspace)
+        .execute(&mut *connection)
+        .await?;
+    sqlx::query(
+        "INSERT INTO workspace_members (workspace_id, member_id, role) VALUES ($1, $2, $3)
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(role)
+    .execute(&mut *connection)
+    .await?;
+    let current = sqlx::query_scalar::<_, Role>(
+        "SELECT role FROM workspace_members WHERE workspace_id = $1 AND member_id = $2 FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_optional(&mut *connection)
+    .await?;
+    if current != Some(role) {
+        return Err(
+            io::Error::other("existing membership has a different role; revoke it first").into(),
+        );
+    }
+    if let Some(check_id) = check {
+        sqlx::query(
+            "INSERT INTO review_grants (workspace_id, member_id, check_id)
+             VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+        )
+        .bind(workspace)
+        .bind(member)
+        .bind(check_id)
+        .execute(&mut *connection)
+        .await?;
+    }
+    Ok(())
 }
 
 pub(crate) async fn revoke(
