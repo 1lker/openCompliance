@@ -1,0 +1,32 @@
+import type { Evidence, WorkspaceAccess } from "../api";
+import type { ConfirmedReview404 } from "../AuditorReview";
+
+export type WorkspaceView =
+  | "overview"
+  | "evidence"
+  | "engagements"
+  | "findings"
+  | "roadmap"
+  | "github";
+
+export type ProtectedView = "overview" | "evidence" | "engagements" | "findings";
+
+export type WorkspaceState =
+  | { kind: "loading" }
+  | { kind: "ready"; evidence: Evidence; loadedAt: string; stale?: boolean }
+  | { kind: "session_ready"; loadedAt: string; stale?: boolean }
+  | { kind: "sign_in" }
+  | { kind: "denied" }
+  | { kind: "error" };
+
+export type VerifiedReview404 = ConfirmedReview404 & {
+  workspaceId: string;
+  memberId: string;
+  role: WorkspaceAccess["role"];
+  checkId: string;
+};
+
+export type PendingSessionDenial = {
+  seq: number;
+  apply: () => void;
+};

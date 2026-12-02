@@ -1,7 +1,13 @@
 import { readFile } from "node:fs/promises";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-const access = { workspaceId: "example", memberId: "reviewer", role: "reviewer" };
+import type { Check, WorkspaceAccess } from "../src/api";
+import type { paths } from "../src/generated/schema";
+
+type ReviewResponse =
+  paths["/api/checks/{id}/review"]["get"]["responses"][200]["content"]["application/json"];
+
+const access = { workspaceId: "example", memberId: "reviewer", role: "reviewer" } satisfies WorkspaceAccess;
 const baseCheck = {
   description: "Synthetic evidence fixture.",
   repository: "example/dispatch",
@@ -9,11 +15,12 @@ const baseCheck = {
   status: "passed",
   rule: "Independent approval is required.",
   observations: [],
-};
-const jsonCheck = { ...baseCheck, id: "record-json", title: "JSON-only check" };
-const bundledCheck = { ...baseCheck, id: "raw-capture", title: "Captured approval", bundleAvailable: true };
+} satisfies Omit<Check, "id" | "title">;
+const jsonCheck = { ...baseCheck, id: "record-json", title: "JSON-only check" } satisfies Check;
+const bundledCheck = { ...baseCheck, id: "raw-capture", title: "Captured approval", bundleAvailable: true } satisfies Check;
 const bundlePath = "**/api/checks/raw-capture/bundle";
 const bundleName = "Download verification bundle";
+const reviewDigest = "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
 const archive = Buffer.alloc(1024);
 const bundleResponse = {
   contentType: "application/x-tar",
@@ -21,11 +28,38 @@ const bundleResponse = {
   body: archive,
 };
 
+function mockReviews(page: Page, checksById: Record<string, Check>, isAuthorized = () => true) {
+  return page.route("**/api/checks/*/review", (route) => {
+    if (!isAuthorized()) {
+      return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    }
+    const match = /\/api\/checks\/([^/]+)\/review$/.exec(new URL(route.request().url()).pathname);
+    const target = match?.[1] ? checksById[decodeURIComponent(match[1])] : undefined;
+    if (!target) {
+      return route.fulfill({ status: 404, json: { error: "not_found" } });
+    }
+    const payload: ReviewResponse = {
+      workspaceId: access.workspaceId,
+      memberId: access.memberId,
+      role: access.role,
+      checkId: target.id,
+      evidenceRevisionDigest: reviewDigest,
+      disposition: "pending_review",
+      currentDisposition: null,
+      dispositionHistory: [],
+      followUps: [],
+      evidence: target,
+    };
+    return route.fulfill({ json: payload });
+  });
+}
+
 test("downloads the exact scoped verification bundle and preserves the JSON action", async ({ page }) => {
   await page.route("**/api/checks", (route) => route.fulfill({ json: {
     checks: [jsonCheck, bundledCheck], access,
   } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+  await mockReviews(page, { [jsonCheck.id]: jsonCheck, [bundledCheck.id]: bundledCheck });
   await page.route("**/api/checks/record-json/export", async (route) => {
     expect(route.request().method()).toBe("POST");
     expect(route.request().postDataJSON()).toEqual({ workspaceId: access.workspaceId });
@@ -63,6 +97,7 @@ test("keeps bundle access scoped and sanitizes unavailable responses", async ({ 
     : route.fulfill({ json: { checks: [bundledCheck], access: session === "authenticated" ? access : null } }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+  await mockReviews(page, { [bundledCheck.id]: bundledCheck }, () => session !== "expired");
   await page.route(bundlePath, (route) => route.fulfill({ status, json: { error: "Private diagnostic fixture" } }));
 
   await page.goto("/?view=evidence");
@@ -106,6 +141,7 @@ test("cancels a pending bundle when session revalidation reports expiry", async 
     ? route.fulfill({ json: access })
     : route.fulfill({ status: 401 }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await mockReviews(page, { [bundledCheck.id]: bundledCheck }, () => authorized);
   await page.route(bundlePath, async (route) => {
     await held;
     try {

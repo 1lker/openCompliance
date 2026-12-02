@@ -1,0 +1,93 @@
+import { useEffect, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { ApiError, loadSession, type WorkspaceAccess } from "../api";
+import { accessFailure, sameAccess } from "./selectors";
+import type { WorkspaceState } from "./types";
+
+export function useSessionViewAccess({
+  sessionView,
+  attempt,
+  navRevision,
+  scopeRevision,
+  authClock,
+  latestSession200SeqRef,
+  accessRef,
+  verifiedNavRevisionRef,
+  discardScope,
+  setAccess,
+  setSessionResolved,
+  setVerifiedNavRevision,
+  setState,
+}: {
+  sessionView: boolean;
+  attempt: number;
+  navRevision: number;
+  scopeRevision: RefObject<number>;
+  authClock: RefObject<number>;
+  latestSession200SeqRef: RefObject<number>;
+  accessRef: RefObject<WorkspaceAccess | undefined>;
+  verifiedNavRevisionRef: RefObject<number>;
+  discardScope: (state: WorkspaceState) => void;
+  setAccess: Dispatch<SetStateAction<WorkspaceAccess | undefined>>;
+  setSessionResolved: Dispatch<SetStateAction<boolean>>;
+  setVerifiedNavRevision: Dispatch<SetStateAction<number>>;
+  setState: Dispatch<SetStateAction<WorkspaceState>>;
+}) {
+  useEffect(() => {
+    if (!sessionView) return;
+    const controller = new AbortController();
+    const revision = scopeRevision.current;
+    const startedNav = navRevision;
+    const requestSeq = ++authClock.current;
+    const active = () => !controller.signal.aborted && revision === scopeRevision.current;
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
+
+    void loadSession(signal).then(
+      (next) => {
+        if (!active()) return;
+        latestSession200SeqRef.current = Math.max(latestSession200SeqRef.current, requestSeq);
+        const unchanged = accessRef.current !== undefined && sameAccess(accessRef.current, next);
+        setAccess((current) => current && sameAccess(current, next) ? current : next);
+        setSessionResolved(true);
+        setVerifiedNavRevision((current) => Math.max(current, startedNav));
+        setState((current) =>
+          current.kind === "session_ready" && unchanged
+            ? { kind: "session_ready", loadedAt: current.loadedAt }
+            : { kind: "session_ready", loadedAt: new Date().toISOString() },
+        );
+      },
+      (error: unknown) => {
+        if (!active()) return;
+        if (error instanceof ApiError && error.status === 404) {
+          discardScope({ kind: "denied" });
+          return;
+        }
+        const failure = accessFailure(error);
+        if (failure.kind === "sign_in" || failure.kind === "denied") {
+          discardScope(failure);
+        } else if (requestSeq >= latestSession200SeqRef.current) {
+          setSessionResolved(true);
+          setState((current) =>
+            current.kind === "session_ready" && verifiedNavRevisionRef.current >= startedNav
+              ? { ...current, stale: true }
+              : failure,
+          );
+        }
+      },
+    );
+    return () => controller.abort();
+  }, [
+    sessionView,
+    attempt,
+    navRevision,
+    scopeRevision,
+    authClock,
+    latestSession200SeqRef,
+    accessRef,
+    verifiedNavRevisionRef,
+    discardScope,
+    setAccess,
+    setSessionResolved,
+    setVerifiedNavRevision,
+    setState,
+  ]);
+}
