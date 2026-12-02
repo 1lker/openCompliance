@@ -25,6 +25,22 @@ The demo serves only its synthetic workspace. Sign-in and export are available t
 
 When moving or renaming an existing checkout, reuse its Compose project name with `docker compose -p <existing-project-name>` for every command. Get the name from `docker compose ls` while the stack is running. This keeps the existing PostgreSQL volume attached.
 
+### Run the change approval example
+
+The example runs the same versioned approval check used by the GitHub connector. It uses a dedicated Compose project and database volume, local sign-in, and bundled synthetic snapshots. It starts without a GitHub App or identity provider.
+
+```sh
+docker compose -p open-compliance-approval-example \
+  -f compose.yaml -f compose.approval-example.yaml up --build -d
+docker compose -p open-compliance-approval-example \
+  -f compose.yaml -f compose.approval-example.yaml exec -T app \
+  open-compliance-api issue-access approval-example owner operator
+```
+
+Open [Evidence on port 3002](http://127.0.0.1:3002/?view=evidence) and enter the printed access code. Pull request #101 passes because the independent approval covers the final commit. #102 fails because the approval covers an older commit. #103 has insufficient evidence because the dismissal history is missing. The evidence view and its downloads label these records as synthetic.
+
+Run `scripts/test-approval-example.sh` to verify the example in Chromium and WebKit with a fresh Docker database.
+
 ## Evidence access
 
 On the deployment host, an operator can issue a 15-minute, single-use sign-in code. A session lasts up to eight hours. Keep codes in a private operator-to-recipient channel.

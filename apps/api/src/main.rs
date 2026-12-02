@@ -1,4 +1,5 @@
 mod access;
+mod approval_example;
 mod checks;
 mod github_approval;
 mod github_routes;
@@ -83,6 +84,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
     let command = access_command(&arguments)?;
+    let seed_example =
+        command.is_none() && env::var("APPROVAL_EXAMPLE").is_ok_and(|value| value == "true");
+    if seed_example {
+        approval_example::require_local_settings()?;
+    }
 
     tracing_subscriber::fmt().with_writer(io::stderr).init();
     let options = env::var("DATABASE_URL")?
@@ -140,13 +146,24 @@ async fn main() -> Result<(), Box<dyn Error>> {
         seed_demo,
         env::var("PUBLIC_DEMO").is_ok_and(|value| value == "true"),
     )?;
-    let oidc = oidc_routes::configure(&access)
-        .await?
-        .map(|(provider, policy)| {
-            access.oidc = Some(policy);
-            Arc::new(provider)
-        });
-    let github = github_routes::configure(&access)?.map(Arc::new);
+    let (oidc, github) = if seed_example {
+        if seed_demo || access.secure() {
+            return Err(io::Error::other(
+                "the approval example requires a private loopback HTTP origin",
+            )
+            .into());
+        }
+        approval_example::seed(&pool).await?;
+        (None, None)
+    } else {
+        let oidc = oidc_routes::configure(&access)
+            .await?
+            .map(|(provider, policy)| {
+                access.oidc = Some(policy);
+                Arc::new(provider)
+            });
+        (oidc, github_routes::configure(&access)?.map(Arc::new))
+    };
     if seed_demo {
         checks::seed_demo(&pool).await?;
     }

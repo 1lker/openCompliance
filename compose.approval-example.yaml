@@ -1,0 +1,15 @@
+name: open-compliance-approval-example
+services:
+  app:
+    environment: !override
+      APP_ORIGIN: "http://127.0.0.1:${OPEN_COMPLIANCE_PORT:-3002}"
+      APPROVAL_EXAMPLE: "true"
+      DATABASE_URL: postgres://portable:portable@db:5432/portable
+    ports: !override
+      - "127.0.0.1:${OPEN_COMPLIANCE_PORT:-3002}:3000"
+  db:
+    volumes: !override
+      - approval-example-data:/var/lib/postgresql/data
+
+volumes:
+  approval-example-data:
