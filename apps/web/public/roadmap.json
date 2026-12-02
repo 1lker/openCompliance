@@ -335,7 +335,7 @@
           "id": "external-security-review",
           "title": "Independent testing and retest tracking",
           "description": "Record external assessment scope, findings, remediation, retest evidence, and the tester’s conclusion.",
-          "status": "planned"
+          "status": "in_progress"
         },
         {
           "id": "audit-export",

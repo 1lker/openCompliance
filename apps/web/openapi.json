@@ -1242,6 +1242,297 @@
         }
       }
     },
+    "/api/external-findings": {
+      "get": {
+        "tags": [
+          "external_findings"
+        ],
+        "operationId": "listExternalFindings",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Use nextAfter from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Finding scopes visible to this member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "External findings unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "external_findings"
+        ],
+        "operationId": "createExternalFinding",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFinding"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original finding returned for an identical retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Finding"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Finding assigned to a tester and remediation owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Finding"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin or session binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Finding or members unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID already used for different inputs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/external-findings/{id}": {
+      "get": {
+        "tags": [
+          "external_findings"
+        ],
+        "operationId": "getExternalFinding",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "External finding ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Finding and retained dated reports in recording order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Finding unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/external-findings/{id}/reports": {
+      "post": {
+        "tags": [
+          "external_findings"
+        ],
+        "operationId": "recordExternalFindingReport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "External finding ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordReport"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original report returned for an identical retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Original report or retest appended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin or session binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Finding unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Report sequence, date, or request ID conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [],
@@ -2061,6 +2352,36 @@
           }
         }
       },
+      "CreateFinding": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/FindingRequestBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "title",
+              "scope",
+              "testerMemberId",
+              "remediationOwnerMemberId"
+            ],
+            "properties": {
+              "remediationOwnerMemberId": {
+                "type": "string"
+              },
+              "scope": {
+                "type": "string"
+              },
+              "testerMemberId": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
       "CreateFollowUpRequest": {
         "allOf": [
           {
@@ -2128,6 +2449,106 @@
           "workspaceId"
         ],
         "properties": {
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "Finding": {
+        "type": "object",
+        "required": [
+          "id",
+          "workspaceId",
+          "title",
+          "scope",
+          "createdByMemberId",
+          "testerMemberId",
+          "remediationOwnerMemberId",
+          "createdAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdByMemberId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "remediationOwnerMemberId": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "testerMemberId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "FindingDetails": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Finding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "reports"
+            ],
+            "properties": {
+              "reports": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Report"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "FindingPage": {
+        "type": "object",
+        "required": [
+          "findings"
+        ],
+        "properties": {
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            }
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "FindingRequestBinding": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
           "workspaceId": {
             "type": "string"
           }
@@ -2358,6 +2779,43 @@
           }
         ]
       },
+      "RecordReport": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/FindingRequestBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "assessedOn",
+              "documentReference",
+              "documentDigest",
+              "summary",
+              "outcome"
+            ],
+            "properties": {
+              "assessedOn": {
+                "type": "string",
+                "format": "date"
+              },
+              "documentDigest": {
+                "type": "string",
+                "description": "SHA-256 of the exact document bytes, prefixed with sha256:."
+              },
+              "documentReference": {
+                "type": "string",
+                "description": "Opaque reference to a document retained by the testing organization."
+              },
+              "outcome": {
+                "$ref": "#/components/schemas/ReportOutcome"
+              },
+              "summary": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
       "RecordedDisposition": {
         "type": "string",
         "enum": [
@@ -2437,6 +2895,65 @@
         "type": "string",
         "enum": [
           "replay_acknowledged"
+        ]
+      },
+      "Report": {
+        "type": "object",
+        "required": [
+          "id",
+          "findingId",
+          "revisionNumber",
+          "recordedByMemberId",
+          "assessedOn",
+          "recordedAt",
+          "documentReference",
+          "documentDigest",
+          "summary",
+          "outcome"
+        ],
+        "properties": {
+          "assessedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "documentDigest": {
+            "type": "string"
+          },
+          "documentReference": {
+            "type": "string"
+          },
+          "findingId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/ReportOutcome"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedByMemberId": {
+            "type": "string"
+          },
+          "revisionNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
+      "ReportOutcome": {
+        "type": "string",
+        "enum": [
+          "finding_confirmed",
+          "resolved",
+          "still_open",
+          "inconclusive"
         ]
       },
       "ResolveFollowUpRequest": {
@@ -2580,7 +3097,8 @@
         "type": "string",
         "enum": [
           "operator",
-          "reviewer"
+          "reviewer",
+          "tester"
         ]
       },
       "ScheduleRequest": {

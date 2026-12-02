@@ -4,6 +4,7 @@ mod check_review;
 mod check_review_store;
 mod checks;
 mod evidence_store;
+mod external_findings;
 mod github_approval;
 mod github_remediation;
 mod github_remediation_store;
@@ -83,7 +84,11 @@ pub(crate) struct AppState {
         check_review::disposition,
         check_review::request_follow_up,
         check_review::respond,
-        check_review::resolve
+        check_review::resolve,
+        external_findings::list,
+        external_findings::create,
+        external_findings::read,
+        external_findings::record_report
     ),
     components(schemas(Health, ApiError)),
     info(title = "Open Compliance API")
@@ -327,7 +332,7 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "usage: open-compliance-api [--print-openapi | verify-bundle <path> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> operator | issue-access <workspace> <member> reviewer <check-id> | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> operator | link-oidc-identity <workspace> <member> <subject> reviewer <check-id>]",
+            "usage: open-compliance-api [--print-openapi | verify-bundle <path> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester> | issue-access <workspace> <member> reviewer <check-id> | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester> | link-oidc-identity <workspace> <member> <subject> reviewer <check-id>]",
         )
     };
     let valid_subject = |subject: &str| {
@@ -335,18 +340,20 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
             && subject.len() <= 255
             && subject.bytes().all(|byte| byte.is_ascii_graphic())
     };
+    let standalone_role = |role: &str| match role {
+        "operator" => Ok(Role::Operator),
+        "tester" => Ok(Role::Tester),
+        _ => Err(invalid()),
+    };
     match arguments {
         [] => Ok(None),
         [verb, workspace, member, role]
-            if verb == "issue-access"
-                && role == "operator"
-                && valid_id(workspace)
-                && valid_id(member) =>
+            if verb == "issue-access" && valid_id(workspace) && valid_id(member) =>
         {
             Ok(Some(AccessCommand::Issue {
                 workspace,
                 member,
-                role: Role::Operator,
+                role: standalone_role(role)?,
                 check: None,
             }))
         }
@@ -371,7 +378,6 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
         }
         [verb, workspace, member, subject, role]
             if verb == "link-oidc-identity"
-                && role == "operator"
                 && valid_id(workspace)
                 && valid_id(member)
                 && valid_subject(subject) =>
@@ -380,7 +386,7 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
                 workspace,
                 member,
                 subject,
-                role: Role::Operator,
+                role: standalone_role(role)?,
                 check: None,
             }))
         }
@@ -452,6 +458,17 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/checks/{id}/review/follow-ups/{follow_up_id}/resolve",
             post(check_review::resolve).layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/external-findings",
+            get(external_findings::list)
+                .post(external_findings::create)
+                .layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route("/external-findings/{id}", get(external_findings::read))
+        .route(
+            "/external-findings/{id}/reports",
+            post(external_findings::record_report).layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route("/checks", get(list_checks))
         .route("/authentication", get(oidc_routes::options))
@@ -528,12 +545,10 @@ async fn list_checks(
     } else {
         access::member(&mut tx, &state.access, &headers).await?
     };
-    let (workspace, reviewer) = match member.as_ref() {
-        Some(member) => (member.workspace_id.as_str(), member.reviewer()),
-        None if state.access.public_demo => (access::DEMO_WORKSPACE, None),
-        None => return Err(api_error(StatusCode::UNAUTHORIZED, "sign_in_required")),
-    };
-    let checks = checks::read(&mut tx, workspace, reviewer, None)
+    if member.is_none() && !state.access.public_demo {
+        return Err(api_error(StatusCode::UNAUTHORIZED, "sign_in_required"));
+    }
+    let checks = checks::read(&mut tx, member.as_ref(), None)
         .await
         .map_err(access::unavailable)?;
     if let Some(member) = &member {
@@ -689,7 +704,7 @@ async fn scoped_export(
     if payload.workspace_id != member.workspace_id {
         return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
     }
-    let check = checks::read(&mut tx, &member.workspace_id, member.reviewer(), Some(id))
+    let check = checks::read(&mut tx, Some(&member), Some(id))
         .await
         .map_err(access::unavailable)?
         .pop()
