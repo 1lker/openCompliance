@@ -23,6 +23,8 @@ Open [http://127.0.0.1:3001](http://127.0.0.1:3001).
 
 This loopback-only development preview is for synthetic data. Authentication is required before a release that accepts real evidence. PostgreSQL data persists in the Compose volume across restarts. Use `docker compose down` to stop the stack and keep the volume.
 
+When moving or renaming an existing checkout, reuse its Compose project name with `docker compose -p <existing-project-name>` for every command. Get the name from `docker compose ls` while the stack is running. This keeps the existing PostgreSQL volume attached.
+
 ## Roadmap
 
 Edit `apps/web/public/roadmap.json` to update scope and delivery status. Completion counts use the items marked `done` in that file. The live feed updates PR state, draft labels, and CI summaries. Mark an item done after it ships to the intended release or deployment, including work that passes through intermediate branches in a PR stack.
