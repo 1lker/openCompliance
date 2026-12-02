@@ -20,7 +20,9 @@ use crate::{
     evidence_store::EvidenceStore,
     github_approval::Outcome,
     github_routes::{self, Connection},
-    github_schedule_store::{self as schedules, Completion, Job, Scope},
+    github_schedule_store::{
+        self as schedules, Completion, Job, ScheduleRun, ScheduleSettings, Scope,
+    },
     github_transport::WindowCaptures,
     github_window_store::{self as windows, WindowStoreError},
 };
@@ -40,29 +42,6 @@ pub(crate) struct ScheduleRequest {
     workspace_id: String,
     interval_hours: i32,
     enabled: bool,
-}
-
-#[derive(Serialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct ScheduleSettings {
-    enabled: bool,
-    interval_hours: i32,
-    next_run_at: Option<DateTime<Utc>>,
-}
-
-#[derive(Serialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct ScheduleRun {
-    id: String,
-    due_at: DateTime<Utc>,
-    observed_at: DateTime<Utc>,
-    window_from: DateTime<Utc>,
-    window_until: DateTime<Utc>,
-    rule_version: String,
-    result: Outcome,
-    complete: bool,
-    reason: Option<String>,
-    check_ids: Vec<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -208,27 +187,8 @@ async fn read_response(
         workspace_id: member.workspace_id,
         member_id: member.member_id,
         configured,
-        schedule: history.schedule.map(|schedule| ScheduleSettings {
-            enabled: schedule.enabled,
-            interval_hours: schedule.interval_hours,
-            next_run_at: schedule.next_run_at,
-        }),
-        runs: history
-            .runs
-            .into_iter()
-            .map(|run| ScheduleRun {
-                id: run.id,
-                due_at: run.due_at,
-                observed_at: run.observed_at,
-                window_from: run.window_from,
-                window_until: run.window_until,
-                rule_version: run.rule_version,
-                result: run.result,
-                complete: run.complete,
-                reason: run.reason,
-                check_ids: run.check_ids,
-            })
-            .collect(),
+        schedule: history.schedule,
+        runs: history.runs,
         next_before: history.next_before,
     })
 }

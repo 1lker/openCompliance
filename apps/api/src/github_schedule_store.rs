@@ -38,16 +38,15 @@ pub(crate) struct Completion {
 
 #[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Schedule {
+pub(crate) struct ScheduleSettings {
     pub(crate) enabled: bool,
     pub(crate) interval_hours: i32,
-    pub(crate) start_at: DateTime<Utc>,
     pub(crate) next_run_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Run {
+pub(crate) struct ScheduleRun {
     pub(crate) id: String,
     pub(crate) due_at: DateTime<Utc>,
     pub(crate) observed_at: DateTime<Utc>,
@@ -60,11 +59,10 @@ pub(crate) struct Run {
     pub(crate) check_ids: Vec<String>,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug)]
 pub(crate) struct ScheduleHistory {
-    pub(crate) schedule: Option<Schedule>,
-    pub(crate) runs: Vec<Run>,
+    pub(crate) schedule: Option<ScheduleSettings>,
+    pub(crate) runs: Vec<ScheduleRun>,
     pub(crate) next_before: Option<String>,
 }
 
@@ -244,7 +242,7 @@ pub(crate) async fn read(
     before: Option<i64>,
 ) -> Result<ScheduleHistory, sqlx::Error> {
     let schedule = sqlx::query_as(
-        "SELECT enabled, interval_hours, start_at, CASE WHEN enabled THEN next_due_at END AS next_run_at
+        "SELECT enabled, interval_hours, CASE WHEN enabled THEN next_due_at END AS next_run_at
          FROM github_check_schedules WHERE workspace_id = $1",
     )
     .bind(workspace)
@@ -266,7 +264,7 @@ pub(crate) async fn read(
     .try_map(|row: sqlx::postgres::PgRow| {
         let due_at = row.try_get("due_at")?;
         let Json(result) = row.try_get("result")?;
-        Ok(Run {
+        Ok(ScheduleRun {
             id: row.try_get("id")?,
             due_at,
             observed_at: row.try_get("recorded_at")?,
@@ -351,9 +349,16 @@ mod tests {
             .unwrap()
             .schedule
             .unwrap();
+        let start: DateTime<Utc> = sqlx::query_scalar(
+            "SELECT start_at FROM github_check_schedules WHERE workspace_id = $1",
+        )
+        .bind(&workspace)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
         assert_eq!(
             schedule.next_run_at,
-            Some(schedule.start_at + chrono::Duration::hours(24))
+            Some(start + chrono::Duration::hours(24))
         );
         tx.commit().await.unwrap();
         assert!(
