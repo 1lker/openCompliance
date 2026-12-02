@@ -2594,7 +2594,8 @@
           "observedAt",
           "openedAt",
           "assignedAt",
-          "history"
+          "history",
+          "historyTruncated"
         ],
         "properties": {
           "assignedAt": {
@@ -2611,7 +2612,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/HistoryEntry"
-            }
+            },
+            "description": "Latest 30 task history entries, newest first. The full history is retained."
+          },
+          "historyTruncated": {
+            "type": "boolean",
+            "description": "Whether this task has additional retained history beyond the entries shown."
           },
           "id": {
             "type": "string"

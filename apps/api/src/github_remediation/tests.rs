@@ -273,6 +273,7 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
     assert_eq!(task["observedAt"], "2026-01-02T00:01:00Z");
     assert!(task["proof"].is_null());
     assert_eq!(task["history"].as_array().unwrap().len(), 1);
+    assert_eq!(task["historyTruncated"], false);
 
     let (status, reassigned) = call(&app, HISTORY, bob_cookie, Some(assign("bob", "bob"))).await;
     assert_eq!(status, StatusCode::OK);
@@ -397,6 +398,31 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
         (StatusCode::OK, verified.clone())
     );
 
+    let mut same_owner = assign("alice", "bob");
+    same_owner["requestId"] = json!("verified-same-owner");
+    for _ in 0..2 {
+        assert_eq!(
+            call(&app, HISTORY, cookie, Some(same_owner.clone())).await,
+            (StatusCode::OK, verified.clone())
+        );
+    }
+    same_owner["ownerMemberId"] = json!("alice");
+    assert_eq!(
+        call(&app, HISTORY, cookie, Some(same_owner)).await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error": "remediation_conflict"})
+        )
+    );
+    let receipt_count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM github_remediation_assignment_receipts WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(receipt_count, 3);
+
     let events: Vec<(String, String, Option<String>)> = sqlx::query_as(
         "SELECT kind, member_id, check_id FROM access_events
          WHERE workspace_id = $1 AND kind IN ('github_remediation_assigned', 'github_remediation_verified')
@@ -434,4 +460,35 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
     assert_eq!(page["tasks"][0]["proof"], verified["proof"]);
     assert_eq!(page["tasks"][0]["failureCheckId"], failure);
     assert_eq!(page["tasks"][0]["history"], verified["history"]);
+
+    let task_id: i64 = task["id"].as_str().unwrap().parse().unwrap();
+    for (additional, truncated, oldest_actor) in [(27_i32, false, "alice"), (1, true, "bob")] {
+        sqlx::query(
+            "INSERT INTO github_remediation_history
+                 (workspace_id, task_id, kind, actor_member_id, owner_member_id)
+             SELECT $1, $2, 'assigned', 'fixture-actor', 'fixture-owner'
+             FROM generate_series(1, $3)",
+        )
+        .bind(&workspace)
+        .bind(task_id)
+        .bind(additional)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let (status, page) = call(&app, HISTORY, cookie, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(page["tasks"][0]["historyTruncated"], truncated);
+        let shown = page["tasks"][0]["history"].as_array().unwrap();
+        assert_eq!(shown.len(), 30);
+        assert_eq!(shown.last().unwrap()["actorMemberId"], oldest_actor);
+    }
+    let total: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM github_remediation_history WHERE workspace_id = $1 AND task_id = $2",
+    )
+    .bind(&workspace)
+    .bind(task_id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(total, 31);
 }

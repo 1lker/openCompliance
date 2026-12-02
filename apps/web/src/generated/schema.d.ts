@@ -531,7 +531,10 @@ export interface components {
             assignedAt: string;
             failureCheckId: string;
             failureRunId: string;
+            /** @description Latest 30 task history entries, newest first. The full history is retained. */
             history: components["schemas"]["HistoryEntry"][];
+            /** @description Whether this task has additional retained history beyond the entries shown. */
+            historyTruncated: boolean;
             id: string;
             /** Format: date-time */
             observedAt: string;
