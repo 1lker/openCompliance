@@ -19,7 +19,7 @@
           "description": "Trace a check from its rule and result to source observations. Use Astryx and test the appearance options across screen sizes.",
           "status": "done",
           "pullRequest": 2,
-          "relatedPullRequests": [21]
+          "relatedPullRequests": [21, 32, 33]
         },
         {
           "id": "IAN-21",
@@ -99,7 +99,7 @@
           "description": "Restore PostgreSQL and a private evidence volume, preserve access and history through upgrades, and replay recovered checks offline.",
           "status": "done",
           "pullRequest": 15,
-          "relatedPullRequests": [16]
+          "relatedPullRequests": [16, 34]
         }
       ]
     },
@@ -120,7 +120,8 @@
           "title": "Independent review",
           "description": "Let a tester or auditor inspect evidence, request follow-up, and record a conclusion separately from the check.",
           "status": "in_progress",
-          "pullRequest": 24
+          "pullRequest": 24,
+          "relatedPullRequests": [22]
         },
         {
           "id": "IAN-18",
