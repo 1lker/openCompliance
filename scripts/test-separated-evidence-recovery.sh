@@ -187,12 +187,12 @@ def run(scratch):
         status, handoff = request(project, f"{path}/export", data=actor, cookie_jar=auditor)
         require(status == 200, f"Source handoff export failed (HTTP {status})")
         contents = json.loads(handoff)
-        require(contents["checks"][0]["evidenceRevisionDigest"] == revision
+        selected_checks = [(item["checkId"], item["evidenceRevisionDigest"]) for item in contents["checks"]]
+        require(selected_checks == [(check, revision)]
                 and contents["reports"] == [reports[0]]
                 and contents["feedback"] == [follow_up, reply, resolution],
                 "Source handoff did not contain exactly the chosen evidence and feedback")
-        excluded = f"{path}/findings/{finding['id']}/reports/{reports[1]['id']}"
-        return path, actor, auditor, handoff, excluded
+        return path, actor, auditor, handoff, reports
 
     def disk_records(project):
         payload = sql(project, """
@@ -259,7 +259,7 @@ FROM github_change_captures WHERE workspace_id = 'approval-example';
             numbers[number] = entry["id"]
         originals = {check: object_bytes(source, digest) for check, digest in records.items()}
         issue_access(source, WORKSPACE, "bundle-reviewer", "reviewer", numbers[101])
-        audit_path, audit_actor, source_auditor, source_handoff, excluded_report = audit_handoff_fixture(
+        audit_path, audit_actor, source_auditor, source_handoff, source_reports = audit_handoff_fixture(
             source, operator, numbers[101])
         compose(source, "stop", "app")
 
@@ -361,8 +361,17 @@ CREATE OR REPLACE FUNCTION public.evidence_recovery_guard(integer) RETURNS boole
         status, handoff = request(target, f"{audit_path}/export", data=audit_actor, cookie_jar=auditor)
         require(status == 200 and handoff == source_handoff,
                 "Restored audit handoff differs from the source")
-        require(request(target, excluded_report, cookie_jar=auditor)[0] == 404,
-                "Restored auditor can read an unselected report")
+        finding = source_reports[0]["findingId"]
+        status, body = request(target, f"/api/external-findings/{finding}", cookie_jar=operator)
+        require(status == 200 and {report["id"]: report for report in json.loads(body)["reports"]}
+                == {report["id"]: report for report in source_reports},
+                "Restored finding lost an original report")
+        reports_url = f"{audit_path}/findings/{finding}/reports"
+        status, body = request(target, f"{reports_url}/{source_reports[0]['id']}", cookie_jar=auditor)
+        require(status == 200 and json.loads(body)["report"] == source_reports[0],
+                "Restored auditor cannot read the exact selected report")
+        require(request(target, f"{reports_url}/{source_reports[1]['id']}", cookie_jar=auditor)[0] == 404,
+                "Restored auditor can read the retained unselected report")
         print("Restored audit handoff matches byte for byte and keeps its report scope", flush=True)
 
         phase = "replaying restored evidence in separate offline containers"
