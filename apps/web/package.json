@@ -7,6 +7,10 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build && node scripts/bundle-licenses.mjs",
+    "astryx": "astryx",
+    "astryx:doctor": "astryx doctor",
+    "astryx:doctor:built": "astryx doctor --built dist",
+    "astryx:skills": "astryx init --to skills",
     "generate:api": "openapi-typescript openapi.json -o src/generated/schema.d.ts",
     "test": "playwright test"
   },
@@ -18,6 +22,7 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@astryxdesign/cli": "0.7.17",
     "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.59.1",
     "@types/node": "22.20.7",
