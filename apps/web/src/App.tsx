@@ -16,6 +16,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode, type Ref } from "react";
 import { ApiError, loadChecks, loadSession, type Check, type Evidence, type WorkspaceAccess } from "./api";
 import { AppearanceMenu, useAppearance } from "./appearance";
+import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from "./AuditorReview";
 import { EvidenceExportAction, useWorkspaceSignOut, WorkspaceSignOut } from "./EvidenceAccess";
 import GitHubConnection from "./GitHubConnection";
 import GitHubSchedule from "./GitHubSchedule";
@@ -31,6 +32,13 @@ type WorkspaceState =
   | { kind: "sign_in" }
   | { kind: "denied" }
   | { kind: "error" };
+
+type VerifiedReview404 = ConfirmedReview404 & {
+  workspaceId: string;
+  memberId: string;
+  role: WorkspaceAccess["role"];
+  checkId: string;
+};
 
 function parseView(search: string) {
   const requestedView = new URLSearchParams(search).get("view");
@@ -113,13 +121,24 @@ function CheckTable({
 
 function CheckDetail({
   check,
+  access,
+  confirmedReview404,
   headingRef,
   onBack,
+  onEvidenceSynced,
+  onReviewNotFound,
+  onAccessChange,
 }: {
   check: Check;
+  access?: WorkspaceAccess;
+  confirmedReview404?: ConfirmedReview404;
   headingRef: Ref<HTMLHeadingElement>;
   onBack: () => void;
+  onEvidenceSynced?: (evidence: Check) => void;
+  onReviewNotFound?: (checkId: string, scope: ReviewNotFoundScope) => void;
+  onAccessChange?: (error?: ApiError) => void;
 }) {
+  const canReviewCheck = access !== undefined && (access.role === "operator" || access.role === "reviewer");
   return (
     <VStack as="article" id="check-detail" aria-labelledby="selected-check" gap={6} className="evidence-detail-sheet">
       <VStack as="header" gap={2}>
@@ -183,6 +202,21 @@ function CheckDetail({
           <Text as="p" color="secondary">No observations were recorded for this check.</Text>
         )}
       </VStack>
+
+      {canReviewCheck && onAccessChange && onEvidenceSynced && onReviewNotFound && (
+        <>
+          <Divider />
+          <AuditorReview
+            key={`${access.workspaceId}:${access.memberId}:${access.role}:${check.id}`}
+            checkId={check.id}
+            access={access}
+            confirmed404={confirmedReview404}
+            onEvidenceSynced={onEvidenceSynced}
+            onReviewNotFound={onReviewNotFound}
+            onAccessChange={onAccessChange}
+          />
+        </>
+      )}
     </VStack>
   );
 }
@@ -190,17 +224,27 @@ function CheckDetail({
 function EvidenceWorkspace({
   checks,
   check,
+  access,
+  confirmedReview404,
   openDetail,
   restoreSelectionFocus,
   onFocusRestored,
   onSelect,
+  onEvidenceSynced,
+  onReviewNotFound,
+  onAccessChange,
 }: {
   checks: Check[];
   check: Check;
+  access?: WorkspaceAccess;
+  confirmedReview404?: ConfirmedReview404;
   openDetail: boolean;
   restoreSelectionFocus: boolean;
   onFocusRestored: () => void;
   onSelect: (check: Check) => void;
+  onEvidenceSynced: (evidence: Check) => void;
+  onReviewNotFound: (checkId: string, scope: ReviewNotFoundScope) => void;
+  onAccessChange: (error?: ApiError) => void;
 }) {
   const focusOnMount = useRef(openDetail);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -233,8 +277,13 @@ function EvidenceWorkspace({
         />
         <CheckDetail
           check={check}
+          access={access}
+          confirmedReview404={confirmedReview404}
           headingRef={headingRef}
           onBack={() => selectedButtonRef.current?.focus()}
+          onEvidenceSynced={onEvidenceSynced}
+          onReviewNotFound={onReviewNotFound}
+          onAccessChange={onAccessChange}
         />
       </div>
     </>
@@ -306,6 +355,8 @@ function WorkspaceApp({
   const [navRevision, setNavRevision] = useState(0);
   const [verifiedNavRevision, setVerifiedNavRevision] = useState(0);
   const [restoreSelectionFocus, setRestoreSelectionFocus] = useState(false);
+  const [reviewedByCheckId, setReviewedByCheckId] = useState<Record<string, Check>>({});
+  const [verifiedReview404, setVerifiedReview404] = useState<VerifiedReview404>();
   const scopeRevision = useRef(0);
   const searchRef = useRef(search);
   searchRef.current = search;
@@ -328,6 +379,8 @@ function WorkspaceApp({
 
   const discardScope = useCallback((state: WorkspaceState) => {
     scopeRevision.current += 1;
+    setReviewedByCheckId({});
+    setVerifiedReview404(undefined);
     setAccess(undefined);
     setSessionResolved(true);
     setVerifiedNavRevision(navRevisionRef.current);
@@ -393,6 +446,37 @@ function WorkspaceApp({
       setAttempt((value) => value + 1);
     }
   }, [discardScope, onFailure]);
+  const workspaceId = access?.workspaceId;
+  const memberId = access?.memberId;
+  const role = access?.role;
+  const syncReviewedEvidence = useCallback((evidence: Check) => {
+    setReviewedByCheckId((current) =>
+      current[evidence.id] === evidence ? current : { ...current, [evidence.id]: evidence },
+    );
+  }, []);
+  const handleReviewNotFound = useCallback((targetCheckId: string, scope: ReviewNotFoundScope) => {
+    setReviewedByCheckId((current) => {
+      if (!(targetCheckId in current)) return current;
+      const next = { ...current };
+      delete next[targetCheckId];
+      return next;
+    });
+    const targetNavRevision = navRevisionRef.current + 1;
+    navRevisionRef.current = targetNavRevision;
+    if (workspaceId && memberId && role) {
+      setVerifiedReview404({
+        ...scope,
+        workspaceId,
+        memberId,
+        role,
+        checkId: targetCheckId,
+        navRevision: targetNavRevision,
+      });
+    } else {
+      setVerifiedReview404(undefined);
+    }
+    setNavRevision(targetNavRevision);
+  }, [workspaceId, memberId, role]);
 
   useEffect(() => {
     if (!checkView) return;
@@ -404,6 +488,7 @@ function WorkspaceApp({
     void loadChecks(signal).then(
       (evidence) => {
         if (!active()) return;
+        setReviewedByCheckId({});
         setAccess((current) => current && evidence.access && sameAccess(current, evidence.access) ? current : evidence.access ?? undefined);
         setSessionResolved(true);
         setVerifiedNavRevision((current) => Math.max(current, startedNav));
@@ -434,6 +519,8 @@ function WorkspaceApp({
         setSessionResolved(true);
         if (access && sameAccess(access, next)) return;
         scopeRevision.current += 1;
+        setReviewedByCheckId({});
+        setVerifiedReview404(undefined);
         setAccess(next);
         setState({ kind: "loading" });
         setAttempt((value) => value + 1);
@@ -454,9 +541,23 @@ function WorkspaceApp({
   }, [checkView, access, discardScope, onFailure]);
 
   const requestedId = view === "evidence" ? params.get("check") : null;
-  const checks = state.kind === "ready" ? state.evidence.checks : [];
+  const rawChecks = state.kind === "ready" ? state.evidence.checks : [];
+  const checks = rawChecks.map((entry) => reviewedByCheckId[entry.id] ?? entry);
   const requested = checks.find((entry) => entry.id === requestedId);
   const selected = requestedId === null ? checks[0] : requested;
+  const confirmedReview404: ConfirmedReview404 | undefined =
+    verifiedReview404
+    && access
+    && selected
+    && verifiedReview404.workspaceId === access.workspaceId
+    && verifiedReview404.memberId === access.memberId
+    && verifiedReview404.role === access.role
+    && verifiedReview404.checkId === selected.id
+    && verifiedReview404.navRevision === navRevision
+      ? (verifiedReview404.kind === "review"
+          ? { kind: "review", navRevision: verifiedReview404.navRevision }
+          : { kind: "snapshot", digest: verifiedReview404.digest, navRevision: verifiedReview404.navRevision })
+      : undefined;
 
   useEffect(() => {
     if (restoreSelectionFocus && !verifyingNavigation && state.kind !== "loading" && (view !== "evidence" || !selected)) {
@@ -495,9 +596,17 @@ function WorkspaceApp({
     content = <EmptyState title="Check unavailable" description="This check could not be found in the current workspace."
       headingLevel={2} actions={<Link href={views.evidence.href} hasUnderline>Back to checks</Link>} />;
   } else if (view === "evidence" && selected) {
-    content = <EvidenceWorkspace checks={checks} check={selected} openDetail={requested !== undefined}
+    content = <EvidenceWorkspace
+      checks={checks}
+      check={selected}
+      access={access}
+      confirmedReview404={confirmedReview404}
+      openDetail={requested !== undefined}
       restoreSelectionFocus={restoreSelectionFocus}
       onFocusRestored={clearSelectionFocus}
+      onEvidenceSynced={syncReviewedEvidence}
+      onReviewNotFound={handleReviewNotFound}
+      onAccessChange={onScheduleAccessChange}
       onSelect={(check) => {
         const href = evidenceHref(check.id);
         const nextSearch = new URL(href, window.location.origin).search;
