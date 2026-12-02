@@ -1,4 +1,5 @@
 use std::{
+    os::unix::fs::PermissionsExt,
     path::Path,
     process::Command,
     sync::{
@@ -20,6 +21,7 @@ use tower::ServiceExt;
 use url::Url;
 
 use super::*;
+use crate::evidence_store::EvidenceStore;
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
 
@@ -175,9 +177,13 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
     let code = access::issue_code(&pool, &workspace, "operator", Role::Operator, None)
         .await
         .unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    let evidence_store = EvidenceStore::open(directory.path().to_path_buf()).unwrap();
     let router = crate::app(
         AppState {
             pool: pool.clone(),
+            evidence_store: Some(evidence_store),
             access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
             oidc: None,
             github: Some(Arc::new(Connection {
@@ -241,7 +247,8 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
     .unwrap();
     assert_eq!(audited, 2);
     let saved: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM github_change_captures WHERE workspace_id = $1 AND check_id = $2",
+        "SELECT count(*) FROM github_change_captures WHERE workspace_id = $1 AND check_id = $2
+         AND record IS NULL AND artifact_digest IS NOT NULL",
     )
     .bind(&workspace)
     .bind(check)

@@ -1,0 +1,362 @@
+#!/usr/bin/env sh
+set +x
+set -eu
+umask 077
+cd "$(dirname "$0")/.."
+exec python3 - <<'PY'
+import hashlib
+import http.cookiejar
+import json
+import os
+import re
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.request import HTTPCookieProcessor, ProxyHandler, Request, build_opener
+
+WORKSPACE = "approval-example"
+REPOSITORY = "example/approval-demo"
+EVIDENCE_DIRECTORY = "/var/lib/open-compliance/evidence"
+FORMAT = "open-compliance-postgres-evidence-v2"
+FIXTURES = {101: "passed", 102: "failed", 103: "insufficient_evidence"}
+
+
+class TestFailure(Exception):
+    pass
+
+
+def require(condition, message):
+    if not condition:
+        raise TestFailure(message)
+
+
+def execute(args, data=None, environment=None):
+    result = subprocess.run(args, input=data, env=environment, capture_output=True)
+    require(result.returncode == 0, f"{args[0]} failed during {phase} (exit {result.returncode})")
+    return result.stdout
+
+
+def sha256_file(path):
+    checksum = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(64 * 1024), b""):
+            checksum.update(chunk)
+    return checksum.hexdigest()
+
+
+def run(scratch):
+    global phase
+    prefix = "open-compliance-evidence-recovery-test-" + secrets.token_hex(5)
+    source, target = prefix + "-source", prefix + "-target"
+    with socket.socket() as first, socket.socket() as second:
+        first.bind(("127.0.0.1", 0))
+        second.bind(("127.0.0.1", 0))
+        ports = {source: first.getsockname()[1], target: second.getsockname()[1]}
+    image = os.environ.get("OPEN_COMPLIANCE_SEPARATED_EVIDENCE_TEST_IMAGE")
+    image_override = scratch / "image.yaml"
+    owned = []
+
+    def environment(project):
+        return {**os.environ, "OPEN_COMPLIANCE_PORT": str(ports[project])}
+
+    def options(project):
+        flags = ["--env-file", "/dev/null", "-p", project, "-f", "compose.yaml",
+                 "-f", "compose.approval-example.yaml", "-f", "compose.evidence-store.yaml"]
+        if image_override.exists() and (project == target or image):
+            flags += ["-f", str(image_override)]
+        return flags
+
+    def pin_image(candidate):
+        image_override.write_text(f"services:\n  app:\n    image: {json.dumps(candidate)}\n    build: !reset null\n")
+
+    def compose(project, *args, data=None):
+        return execute(["docker", "compose", *options(project), *args], data, environment(project))
+
+    def sql(project, statement):
+        return compose(project, "exec", "-T", "--user", "postgres", "db", "psql", "-X", "-qAt",
+                       "-U", "portable", "-d", "portable", "-v", "ON_ERROR_STOP=1", "-f", "-",
+                       data=statement.encode()).decode().strip()
+
+    def recovery(operation, project, directory, diagnostic=None):
+        args = ["scripts/workspace-recovery.sh", operation, str(directory), *options(project)]
+        if diagnostic is None:
+            execute(args, environment=environment(project))
+            return
+        result = subprocess.run(args, env=environment(project), capture_output=True)
+        require(result.returncode != 0, f"{operation} unexpectedly succeeded during {phase}")
+        require(re.search(diagnostic, result.stderr.decode(errors="replace"), re.IGNORECASE),
+                f"{operation} did not report the expected evidence archive diagnostic during {phase}")
+
+    def request(project, path, *, data=None, cookie_jar=None):
+        origin = f"http://127.0.0.1:{ports[project]}"
+        jar = cookie_jar if cookie_jar is not None else http.cookiejar.CookieJar()
+        opener = build_opener(ProxyHandler({}), HTTPCookieProcessor(jar))
+        headers = {"Origin": origin}
+        body = None
+        if data is not None:
+            headers["Content-Type"] = "application/json"
+            body = json.dumps(data).encode()
+        try:
+            response = opener.open(Request(origin + path, data=body, headers=headers), timeout=5)
+        except HTTPError as error:
+            response = error
+        with response:
+            return response.status, response.read()
+
+    def wait_for_app(project):
+        for _ in range(80):
+            try:
+                if request(project, "/api/health")[0] == 200:
+                    return
+            except (OSError, URLError):
+                pass
+            time.sleep(0.5)
+        raise TestFailure("The disposable app did not become healthy")
+
+    def issue_access(project, workspace, member, role, *grants):
+        code = compose(project, "exec", "-T", "app", "open-compliance-api", "issue-access",
+                       workspace, member, role, *grants).decode().strip()
+        require(re.fullmatch(r"[0-9a-f]{64}", code), "Expected exactly one disposable access code")
+        return code
+
+    def sign_in(project, code):
+        jar = http.cookiejar.CookieJar()
+        status, _ = request(project, "/api/session", data={"code": code}, cookie_jar=jar)
+        require(status == 204, f"Disposable access code did not sign in (HTTP {status})")
+        return jar
+
+    def checks(project, jar):
+        status, payload = request(project, "/api/checks", cookie_jar=jar)
+        require(status == 200, f"Signed-in evidence read failed (HTTP {status})")
+        return json.loads(payload)["checks"]
+
+    def bundle(project, jar, check, workspace=WORKSPACE):
+        return request(project, f"/api/checks/{check}/bundle", data={"workspaceId": workspace}, cookie_jar=jar)
+
+    def disk_records(project):
+        payload = sql(project, """
+SELECT jsonb_agg(jsonb_build_object('checkId', check_id, 'digest', artifact_digest, 'inline', record IS NOT NULL)
+                 ORDER BY check_id)
+FROM github_change_captures WHERE workspace_id = 'approval-example';
+""")
+        records = json.loads(payload)
+        require(isinstance(records, list) and len(records) == len(FIXTURES), "Expected one artifact per seeded capture")
+        for entry in records:
+            require(entry["inline"] is False and re.fullmatch(r"[0-9a-f]{64}", entry["digest"] or ""),
+                    "Seeded capture did not use the separate evidence store")
+        return {entry["checkId"]: entry["digest"] for entry in records}
+
+    def object_bytes(project, digest):
+        content = compose(project, "exec", "-T", "app", "cat", f"{EVIDENCE_DIRECTORY}/objects/{digest}")
+        require(hashlib.sha256(content).hexdigest() == digest, "Evidence object's bytes do not match its stored digest")
+        return content
+
+    def app_container(project):
+        ids = compose(project, "ps", "-aq", "app").decode().split()
+        require(len(ids) == 1, "Expected one disposable app container")
+        return ids[0]
+
+    def evidence_volume(project):
+        mounts = json.loads(execute(["docker", "inspect", "--format", "{{json .Mounts}}", app_container(project)]))
+        names = [mount.get("Name") for mount in mounts
+                 if mount["Type"] == "volume" and mount["Destination"] == EVIDENCE_DIRECTORY]
+        require(len(names) == 1 and names[0], "Expected a named volume mounted at the private evidence directory")
+        return names[0]
+
+    def require_empty_database(project):
+        require(sql(project, "SELECT to_regclass('public._sqlx_migrations') IS NULL AND "
+                             "to_regclass('public.github_change_captures') IS NULL;") == "t",
+                "An invalid evidence archive left database schema behind")
+
+    try:
+        phase = "creating isolated Compose projects"
+        for project in (source, target):
+            require(not compose(project, "ps", "-aq").strip(), "Fixture project already has containers")
+            require(not execute(["docker", "volume", "ls", "-q", "--filter", f"label=com.docker.compose.project={project}"]).strip(),
+                    "Fixture project already has volumes")
+            owned.append(project)
+        if image:
+            execute(["docker", "image", "inspect", image])
+            pin_image(image)
+            compose(source, "up", "-d", "--no-build", "--pull", "never")
+        else:
+            compose(source, "up", "-d", "--build")
+        wait_for_app(source)
+        source_volume = evidence_volume(source)
+        image_id = execute(["docker", "inspect", "--format", "{{.Image}}", app_container(source)]).decode().strip()
+        pin_image(image_id)
+
+        phase = "seeding and reading separate evidence objects"
+        operator = sign_in(source, issue_access(source, WORKSPACE, "bundle-owner", "operator"))
+        records = disk_records(source)
+        titles = {entry["title"]: entry for entry in checks(source, operator)}
+        numbers = {}
+        for number, outcome in FIXTURES.items():
+            entry = titles.get(f"Synthetic change approval #{number}", {})
+            require(entry.get("status") == outcome and entry.get("id") in records,
+                    f"Source fixture #{number} did not reference a physical object")
+            numbers[number] = entry["id"]
+        originals = {check: object_bytes(source, digest) for check, digest in records.items()}
+        issue_access(source, WORKSPACE, "bundle-reviewer", "reviewer", numbers[101])
+        compose(source, "stop", "app")
+
+        phase = "writing and checking a V2 backup"
+        backup = scratch / "v2"
+        recovery("backup", source, backup)
+        database = backup / "database.dump"
+        archive = backup / "evidence.tar"
+        manifest = backup / "manifest"
+        require(database.is_file() and archive.is_file(), "V2 backup is missing database.dump or evidence.tar")
+        expected = f"{FORMAT} {sha256_file(database)} {sha256_file(archive)}\n".encode()
+        require(manifest.read_bytes() == expected, "V2 manifest did not bind both archive hashes")
+        print("V2 backup bound PostgreSQL and the separate evidence archive", flush=True)
+
+        phase = "creating a clean target database and evidence volume"
+        compose(target, "up", "-d", "--wait", "db")
+        compose(target, "up", "--no-start", "--no-deps", "--no-build", "--pull", "never", "app")
+        target_volume = evidence_volume(target)
+        require(source_volume != target_volume, "Source and target share the same evidence volume")
+        require_empty_database(target)
+
+        phase = "rejecting missing and modified V2 evidence archives"
+        for case, diagnostic in [
+            ("missing", r"The backup is missing evidence\.tar\."),
+            ("modified", r"Backup checksum does not match evidence\.tar\."),
+        ]:
+            bad = scratch / case
+            bad.mkdir()
+            shutil.copyfile(database, bad / "database.dump")
+            shutil.copyfile(manifest, bad / "manifest")
+            if case == "modified":
+                changed = bad / "evidence.tar"
+                shutil.copyfile(archive, changed)
+                with changed.open("ab") as output:
+                    output.write(b"modified evidence archive fixture")
+            recovery("restore", target, bad, diagnostic)
+            require_empty_database(target)
+        absent = scratch / "absent-referenced-object"
+        absent.mkdir()
+        shutil.copyfile(database, absent / "database.dump")
+        truncated = absent / "evidence.tar"
+        omitted = records[numbers[101]]
+        omitted_count = 0
+        require(archive.stat().st_size <= 2 * 1024 * 1024, "Evidence fixture archive exceeds its test limit")
+        with tarfile.open(archive, "r:") as original, tarfile.open(truncated, "w", format=tarfile.USTAR_FORMAT) as edited:
+            for member in original:
+                if member.name.removeprefix("./") == omitted:
+                    omitted_count += 1
+                else:
+                    require(member.isdir() or (member.isreg() and member.size <= 1024 * 1024),
+                            "Unexpected member type or size in evidence fixture archive")
+                    edited.addfile(member, original.extractfile(member) if member.isreg() else None)
+        require(omitted_count == 1, "Expected to omit exactly one referenced evidence object")
+        (absent / "manifest").write_text(f"{FORMAT} {sha256_file(database)} {sha256_file(truncated)}\n")
+        recovery("restore", target, absent, r"Private evidence archive is missing a database-referenced object\.")
+        require_empty_database(target)
+        print("Missing, modified and incomplete evidence archives left PostgreSQL untouched", flush=True)
+
+        phase = "rolling back a failed PostgreSQL restore after staging evidence"
+        sql(source, """
+CREATE FUNCTION public.evidence_recovery_guard(integer) RETURNS boolean LANGUAGE sql IMMUTABLE AS 'SELECT true';
+CREATE TABLE public.evidence_recovery_abort (value integer CHECK (public.evidence_recovery_guard(value)));
+INSERT INTO public.evidence_recovery_abort VALUES (1);
+CREATE OR REPLACE FUNCTION public.evidence_recovery_guard(integer) RETURNS boolean LANGUAGE sql IMMUTABLE AS 'SELECT false';
+""")
+        conflicting = scratch / "constraint-failure"
+        recovery("backup", source, conflicting)
+        recovery("restore", target, conflicting, r"violates check constraint")
+        require_empty_database(target)
+        staged = execute(["docker", "run", "--rm", "--pull", "never", "--network", "none", "--read-only",
+                          "--mount", f"type=volume,source={target_volume},target={EVIDENCE_DIRECTORY},readonly",
+                          "--entrypoint", "cat", image_id, f"{EVIDENCE_DIRECTORY}/objects/{records[numbers[101]]}"])
+        require(staged == originals[numbers[101]], "PostgreSQL rollback did not leave the expected staged evidence")
+
+        phase = "retrying restore with the same staged evidence in the independent target"
+        recovery("restore", target, backup)
+        require(disk_records(target) == records, "Restored capture metadata differs from source")
+        grant = "SELECT check_id FROM review_grants WHERE workspace_id = 'approval-example' AND member_id = 'bundle-reviewer';"
+        require(sql(target, grant) == numbers[101], "Restored review grant did not match the source scope")
+        compose(target, "up", "-d", "--no-deps", "--no-build", "--pull", "never", "app")
+        wait_for_app(target)
+        for check, digest in records.items():
+            require(object_bytes(target, digest) == originals[check], "Resumed evidence object bytes differ from source")
+        operator = sign_in(target, issue_access(target, WORKSPACE, "bundle-owner", "operator"))
+        require({entry["id"] for entry in checks(target, operator)} == set(records), "Operator scope changed after restore")
+
+        phase = "replaying restored evidence in separate offline containers"
+        for number, outcome in FIXTURES.items():
+            check = numbers[number]
+            status, body = bundle(target, operator, check)
+            require(status == 200, f"Operator could not export restored check #{number} (HTTP {status})")
+            local = scratch / f"verified-{number}.tar"
+            local.write_bytes(body)
+            local.chmod(0o644)
+            proof = json.loads(execute(["docker", "run", "--rm", "--pull", "never", "--network", "none", "--read-only",
+                                        "--mount", f"type=bind,source={local},target=/bundle.tar,readonly",
+                                        image_id, "verify-bundle", "/bundle.tar"]))
+            require(proof["checkId"] == check and proof["recordedOutcome"] == proof["outcome"] == outcome
+                    and proof["source"] == {"kind": "synthetic_example", "repository": REPOSITORY,
+                                            "repositoryId": None, "pullRequest": number, "url": None},
+                    f"Restored check #{number} failed offline outcome or provenance comparison")
+        print("COPY rollback left PostgreSQL empty; retry reused staged evidence and all three outcomes replayed offline", flush=True)
+
+        phase = "checking restored reviewer and cross-workspace access"
+        reviewer_code = secrets.token_hex(32)
+        reviewer_digest = hashlib.sha256(reviewer_code.encode()).hexdigest()
+        # Reuse the restored grant instead of creating a fresh grant while issuing this code.
+        sql(target, f"INSERT INTO access_codes (digest, workspace_id, member_id) VALUES "
+                    f"(decode('{reviewer_digest}', 'hex'), 'approval-example', 'bundle-reviewer');")
+        reviewer = sign_in(target, reviewer_code)
+        require([entry["id"] for entry in checks(target, reviewer)] == [numbers[101]],
+                "Restored reviewer did not read exactly the granted evidence")
+        require(bundle(target, reviewer, numbers[101])[0] == 200, "Reviewer could not export the restored grant")
+        other = sign_in(target, issue_access(target, "bundle-other", "bundle-owner", "operator"))
+
+        phase = "checking missing and corrupt objects after access control"
+        private_check = numbers[102]
+        object_path = f"{EVIDENCE_DIRECTORY}/objects/{records[private_check]}"
+        saved = object_path + ".fixture-saved"
+        compose(target, "exec", "-T", "app", "mv", object_path, saved)
+        try:
+            for corruption in (False, True):
+                if corruption:
+                    compose(target, "exec", "-T", "app", "sh", "-ec",
+                            'umask 077; cat "$2" >"$1"; printf "\\n" >>"$1"', "sh", object_path, saved)
+                status, body = bundle(target, operator, private_check)
+                require(status == 500 and json.loads(body) == {"error": "bundle_unavailable"},
+                        f"Operator did not receive a safe failure for {'corrupt' if corruption else 'missing'} evidence")
+                require(bundle(target, reviewer, private_check)[0] == 404,
+                        "An ungranted reviewer could distinguish damaged evidence from a missing check")
+                require(bundle(target, other, private_check, "bundle-other")[0] == 404,
+                        "A different workspace could distinguish damaged evidence from a missing check")
+        finally:
+            compose(target, "exec", "-T", "app", "mv", "-f", saved, object_path)
+        require(bundle(target, operator, private_check)[0] == 200, "Restoring the original object did not restore bundle access")
+        print("Scoped grants survived; missing/corrupt objects failed safely after authorization", flush=True)
+    finally:
+        cleanup_failed = False
+        for project in reversed(owned):
+            result = subprocess.run(["docker", "compose", *options(project), "down", "--volumes"],
+                                    env=environment(project), capture_output=True)
+            if result.returncode:
+                print(f"Could not clean up the owned fixture project {project}", file=sys.stderr)
+                cleanup_failed = True
+        if cleanup_failed and sys.exc_info()[0] is None:
+            raise TestFailure("Owned project cleanup failed")
+
+
+phase = "setting up separate-evidence fixture"
+try:
+    with tempfile.TemporaryDirectory(prefix="open-compliance-evidence-recovery-test.", dir="/tmp") as directory:
+        run(Path(directory))
+except TestFailure as error:
+    print(f"Separate-evidence recovery failed during {phase}. {error}", file=sys.stderr)
+    raise SystemExit(1)
+PY

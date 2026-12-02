@@ -369,7 +369,7 @@ CREATE OR REPLACE FUNCTION public.recovery_guard(integer) RETURNS boolean LANGUA
         require(b"explicit authentication mode is required on a database configured for OIDC" in app_log,
                 "App did not report the restored OIDC policy as the reason for refusing startup")
         require(sql(target, "SELECT string_agg(version::text, ',' ORDER BY version) FROM _sqlx_migrations WHERE success;")
-                == "1,2,3,4,5,6,7,8,9", "Current app did not apply the missing migration to the restored database")
+                == "1,2,3,4,5,6,7,8,9,10", "Current app did not apply the remaining migrations to the restored database")
         require(sql(target, "SELECT generation FROM oidc_session_policy WHERE fingerprint IS NOT NULL;") == "5",
                 "Implicit preview attempt should not replace the restored OIDC policy")
 

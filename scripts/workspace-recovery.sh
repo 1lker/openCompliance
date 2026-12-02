@@ -17,7 +17,7 @@ shift 2
 case "$operation" in backup|restore) ;; *) fail 'Choose backup or restore.' ;; esac
 command -v python3 >/dev/null 2>&1 || fail 'Install Python 3 to check the Compose database settings.'
 
-database_container=$(python3 - "$operation" "$@" <<'PY'
+deployment=$(python3 - "$operation" "$@" <<'PY'
 import json
 import subprocess
 import sys
@@ -46,9 +46,19 @@ def points_to_bundled_database(value, database):
     )
 
 try:
-    services = json.loads(compose("config", "--format", "json"))["services"]
+    model = json.loads(compose("config", "--format", "json"))
+    services = model["services"]
+    app = services["app"]
+    directory = app["environment"].get("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY") or ""
+    volume_name = None
+    if directory:
+        mounts = [mount for mount in app.get("volumes", []) if mount["target"] == directory]
+        if len(mounts) != 1 or mounts[0]["type"] != "volume" or mounts[0].get("read_only"):
+            sys.exit("Recovery requires a writable named volume for the private evidence directory.")
+        volume_name = model["volumes"][mounts[0]["source"]]["name"]
+
     database = services["db"]["environment"]["POSTGRES_DB"]
-    if not points_to_bundled_database(services["app"]["environment"]["DATABASE_URL"], database):
+    if not points_to_bundled_database(app["environment"]["DATABASE_URL"], database):
         sys.exit("Recovery requires the bundled Compose database. Check the configured database URL.")
 
     containers = compose("ps", "-aq", "db").split()
@@ -59,17 +69,92 @@ try:
 
     if operation == "backup":
         for container in compose("ps", "-aq", "app").split():
-            if not points_to_bundled_database(container_env(container).get("DATABASE_URL", ""), database):
+            deployed = container_env(container)
+            if not points_to_bundled_database(deployed.get("DATABASE_URL", ""), database):
                 sys.exit("The deployed app is not using the bundled Compose database.")
-    print(containers[0])
+            if (deployed.get("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY") or "") != directory:
+                sys.exit("The deployed app evidence directory does not match the Compose configuration.")
+            if directory:
+                actual = json.loads(docker("inspect", "--format", "{{json .Mounts}}", container))
+                if not any(m.get("Destination") == directory and m.get("Name") == volume_name for m in actual):
+                    sys.exit("The deployed private evidence volume does not match the Compose configuration.")
+    print(containers[0], "external" if directory else "inline")
 except (KeyError, TypeError, ValueError, subprocess.CalledProcessError):
     sys.exit("Could not verify the configured and deployed Compose database. Check the project and Compose files.")
 PY
 )
+database_container=${deployment%% *}
+storage_mode=${deployment#* }
 
 archive="$directory/database.dump"
+evidence="$directory/evidence.tar"
 manifest="$directory/manifest"
-format=open-compliance-postgres-v1
+format_inline=open-compliance-postgres-v1
+format_split=open-compliance-postgres-evidence-v2
+
+sha256() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        checksum=$(sha256sum <"$1")
+    else
+        checksum=$(shasum -a 256 <"$1")
+    fi
+    printf '%s' "${checksum%% *}"
+}
+
+check_digest() {
+    case "$1" in *[!0-9a-f]*) fail 'Invalid backup checksum.' ;; esac
+    [ "${#1}" -eq 64 ] || fail 'Invalid backup checksum.'
+}
+
+capture_digests() {
+    docker exec -i --user postgres "$database_container" sh -ec '
+        set -o pipefail
+        pg_restore --format=custom --data-only --table=github_change_captures --file=- | awk -F "\t" "$1"
+    ' sh '
+        /^COPY public\.github_change_captures \(/ {
+            column_list = $0
+            sub(/^.*\(/, "", column_list)
+            sub(/\).*$/, "", column_list)
+            count = split(column_list, columns, ", ")
+            for (i = 1; i <= count; i++) if (columns[i] == "artifact_digest") field = i
+            next
+        }
+        $0 == "\\." { field = 0 }
+        field && $field != "\\N" {
+            if (length($field) != 64 || $field ~ /[^0-9a-f]/) exit 1
+            print $field
+        }
+    ' <"$archive"
+}
+
+require_evidence() {
+    printf '%s\n' "$1" | python3 -c '
+import sys
+import tarfile
+
+required = set(sys.stdin.read().split())
+try:
+    with tarfile.open(sys.argv[1], "r|") as archive:
+        for member in archive:
+            if member.isreg():
+                required.discard(member.name)
+except (OSError, tarfile.TarError):
+    sys.exit("Invalid private evidence archive.")
+
+if required:
+    sys.exit("Private evidence archive is missing a database-referenced object.")
+' "$evidence"
+}
+
+empty_query="SELECT NOT (
+    EXISTS (SELECT FROM pg_catalog.pg_namespace
+        WHERE nspname NOT IN ('public', 'information_schema') AND nspname !~ '^pg_') OR
+    EXISTS (SELECT FROM pg_catalog.pg_class WHERE relnamespace = 'public'::regnamespace) OR
+    EXISTS (SELECT FROM pg_catalog.pg_proc WHERE pronamespace = 'public'::regnamespace) OR
+    EXISTS (SELECT FROM pg_catalog.pg_type WHERE typnamespace = 'public'::regnamespace) OR
+    EXISTS (SELECT FROM pg_catalog.pg_extension WHERE extname <> 'plpgsql') OR
+    EXISTS (SELECT FROM pg_catalog.pg_largeobject_metadata)
+)"
 
 case "$operation" in
     backup)
@@ -83,7 +168,7 @@ case "$operation" in
 
         mkdir -p "$(dirname "$directory")"
         mkdir "$directory" || fail 'Choose a backup directory that does not exist.'
-        trap 'rm -f "$manifest" "$archive"; rmdir "$directory"' EXIT
+        trap 'rm -f "$manifest" "$archive" "$evidence"; rmdir "$directory"' EXIT
         trap 'exit 129' HUP
         trap 'exit 130' INT
         trap 'exit 143' TERM
@@ -95,28 +180,59 @@ case "$operation" in
                 --exclude-table-data=public.oidc_login_attempts
         ' >"$archive"
 
-        if command -v sha256sum >/dev/null 2>&1; then
-            checksum=$(sha256sum <"$archive")
+        digest=$(sha256 "$archive")
+        refs=$(capture_digests)
+        if [ "$storage_mode" = external ]; then
+            docker compose "$@" run --rm --no-deps --pull never -T app archive-evidence >"$evidence"
+            require_evidence "$refs"
+            evidence_digest=$(sha256 "$evidence")
+            printf '%s %s %s\n' "$format_split" "$digest" "$evidence_digest" >"$manifest"
         else
-            checksum=$(shasum -a 256 <"$archive")
+            [ -z "$refs" ] || fail 'The database refers to private evidence. Use the evidence-store Compose overlay.'
+            printf '%s %s\n' "$format_inline" "$digest" >"$manifest"
         fi
-        printf '%s %s\n' "$format" "${checksum%% *}" >"$manifest"
         trap - EXIT HUP INT TERM
         printf 'Backup written to %s\n' "$directory"
         ;;
     restore)
         [ -f "$archive" ] && [ -f "$manifest" ] || fail 'The backup is missing database.dump or manifest.'
         size=$(wc -c <"$manifest")
-        [ "$size" -le 128 ] || fail 'Invalid backup manifest.'
+        [ "$size" -le 192 ] || fail 'Invalid backup manifest.'
         IFS= read -r header <"$manifest" || fail 'Invalid backup manifest.'
         [ "$size" -eq "$((${#header} + 1))" ] || fail 'Invalid backup manifest.'
-        [ "${header%% *}" = "$format" ] || fail 'Unsupported backup format.'
-        digest=${header#* }
-        case "$digest" in *[!0-9a-f]*) fail 'Invalid backup checksum.' ;; esac
-        [ "${#digest}" -eq 64 ] || fail 'Invalid backup checksum.'
+        format=${header%% *}
+        digests=${header#* }
+        digest=${digests%% *}
+        case "$format" in
+            "$format_inline") [ "$digests" = "$digest" ] || fail 'Invalid backup manifest.' ;;
+            "$format_split")
+                [ "$digests" != "$digest" ] || fail 'Invalid backup manifest.'
+                evidence_digest=${digests#* }
+                check_digest "$evidence_digest"
+                [ "$storage_mode" = external ] || fail 'Use the evidence-store Compose overlay to restore this backup.'
+                [ -f "$evidence" ] || fail 'The backup is missing evidence.tar.'
+                ;;
+            *) fail 'Unsupported backup format.' ;;
+        esac
+        check_digest "$digest"
 
         active_app=$(docker compose "$@" ps -aq --status running --status restarting --status paused app)
         [ -z "$active_app" ] || fail 'Stop the app service before restoring into the bundled Compose database.'
+
+        [ "$(sha256 "$archive")" = "$digest" ] || fail 'Backup checksum does not match database.dump.'
+        refs=$(capture_digests)
+        if [ "$format" = "$format_split" ]; then
+            [ "$(sha256 "$evidence")" = "$evidence_digest" ] || fail 'Backup checksum does not match evidence.tar.'
+            require_evidence "$refs"
+            empty=$(docker exec --user postgres "$database_container" sh -ec '
+                psql -X -qAt --no-password --host=/var/run/postgresql --username="$POSTGRES_USER" \
+                    --dbname="$POSTGRES_DB" --set=ON_ERROR_STOP=1 --command="$1"
+            ' sh "$empty_query")
+            [ "$empty" = t ] || fail 'Restore requires an empty database. Use a new Compose project and volume.'
+            docker compose "$@" run --rm --no-deps --pull never -T app restore-evidence "$evidence_digest" <"$evidence"
+        else
+            [ -z "$refs" ] || fail 'The backup refers to private evidence but has no evidence.tar.'
+        fi
 
         docker exec -i --user postgres "$database_container" sh -ec '
             umask 077
@@ -141,24 +257,16 @@ case "$operation" in
                 exit 1
             fi
 
+            query=$2
             set -- --no-password --host=/var/run/postgresql --username="$POSTGRES_USER" --dbname="$POSTGRES_DB"
-            empty=$(psql "$@" -X -qAt --set=ON_ERROR_STOP=1 --command="
-                SELECT NOT (
-                    EXISTS (SELECT FROM pg_catalog.pg_namespace
-                        WHERE nspname NOT IN ('\''public'\'', '\''information_schema'\'') AND nspname !~ '\''^pg_'\'') OR
-                    EXISTS (SELECT FROM pg_catalog.pg_class WHERE relnamespace = '\''public'\''::regnamespace) OR
-                    EXISTS (SELECT FROM pg_catalog.pg_proc WHERE pronamespace = '\''public'\''::regnamespace) OR
-                    EXISTS (SELECT FROM pg_catalog.pg_type WHERE typnamespace = '\''public'\''::regnamespace) OR
-                    EXISTS (SELECT FROM pg_catalog.pg_extension WHERE extname <> '\''plpgsql'\'') OR
-                    EXISTS (SELECT FROM pg_catalog.pg_largeobject_metadata)
-                )")
+            empty=$(psql "$@" -X -qAt --set=ON_ERROR_STOP=1 --command="$query")
             if [ "$empty" != t ]; then
                 printf "%s\n" "Restore requires an empty database. Use a new Compose project and volume." >&2
                 exit 1
             fi
 
             pg_restore "$@" --format=custom --single-transaction --no-owner --no-privileges "$scratch/database.dump"
-        ' sh "$digest" <"$archive"
+        ' sh "$digest" "$empty_query" <"$archive"
         printf 'Database restored from %s\n' "$directory"
         ;;
 esac
