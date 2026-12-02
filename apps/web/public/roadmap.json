@@ -89,7 +89,8 @@
           "id": "IAN-10",
           "title": "Offline evidence verification",
           "description": "Export the versioned rule and inputs. Reproduce the result offline and detect missing or modified evidence.",
-          "status": "planned"
+          "status": "done",
+          "pullRequest": 12
         },
         {
           "id": "IAN-11",
