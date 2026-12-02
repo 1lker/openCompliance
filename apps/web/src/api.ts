@@ -46,15 +46,29 @@ export async function changeSession(code?: string): Promise<void> {
   if (!response.ok) throw new ApiError(response.status);
 }
 
-export async function exportCheck(id: string, workspaceId: string): Promise<Blob> {
+async function requestCheckDownload(
+  id: string,
+  workspaceId: string,
+  artifact: "export" | "bundle",
+  signal?: AbortSignal,
+): Promise<Blob> {
   const request: ExportRequest = { workspaceId };
-  const response = await fetch(`/api/checks/${encodeURIComponent(id)}/export`, {
+  const response = await fetch(`/api/checks/${encodeURIComponent(id)}/${artifact}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
+    signal,
   });
   if (!response.ok) throw new ApiError(response.status);
   return response.blob();
+}
+
+export function exportCheck(id: string, workspaceId: string, signal?: AbortSignal): Promise<Blob> {
+  return requestCheckDownload(id, workspaceId, "export", signal);
+}
+
+export function downloadVerificationBundle(id: string, workspaceId: string, signal: AbortSignal): Promise<Blob> {
+  return requestCheckDownload(id, workspaceId, "bundle", signal);
 }
 
 export async function loadSession(signal?: AbortSignal): Promise<WorkspaceAccess> {

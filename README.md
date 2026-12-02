@@ -41,6 +41,23 @@ Open [Evidence on port 3002](http://127.0.0.1:3002/?view=evidence) and enter the
 
 Run `scripts/test-approval-example.sh` to verify the example in Chromium and WebKit with a fresh Docker database.
 
+### Verify an evidence bundle offline
+
+Open a captured check and choose **Download verification bundle**. The tar file contains a versioned manifest, the normalized capture, and the recorded check. The manifest holds SHA-256 digests for both evidence files, capture timestamps, and source scope. When the capture is linked to a date-window run, the manifest includes its earliest recorded window and coverage status.
+
+Build the verifier image on the second installation while package registries are reachable. Run the verification with networking disabled and the bundle mounted read-only.
+
+```sh
+docker build -t open-compliance-verifier .
+docker run --rm --network none --user "$(id -u):$(id -g)" \
+  --mount "type=bind,source=$(pwd)/evidence-bundle.tar,target=/bundle.tar,readonly" \
+  open-compliance-verifier verify-bundle /bundle.tar
+```
+
+The verifier checks the files and reruns the recorded rule version. It reports the recorded and recomputed outcomes, including Insufficient evidence for valid captures with incomplete coverage. Use a trusted delivery channel when exporter identity matters.
+
+Run `scripts/test-portable-evidence.sh` for the synthetic end-to-end verification in Docker.
+
 ## Evidence access
 
 In preview mode, an operator can issue a 15-minute, single-use sign-in code on the deployment host. A session lasts up to eight hours. Switching authentication modes invalidates earlier preview sessions and unused codes. Keep codes in a private operator-to-recipient channel.

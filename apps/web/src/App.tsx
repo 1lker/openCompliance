@@ -204,7 +204,14 @@ function EvidenceWorkspace({
 
   return (
     <>
-      {access && <EvidenceSession access={access} checkId={check.id} onEnd={refresh} />}
+      {access && (
+        <EvidenceSession
+          access={access}
+          checkId={check.id}
+          bundleAvailable={"bundleAvailable" in check && check.bundleAvailable === true}
+          onEnd={refresh}
+        />
+      )}
       <div className="evidence-layout">
         <CheckTable
           checks={checks}

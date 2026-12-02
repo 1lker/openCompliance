@@ -22,6 +22,8 @@ pub(crate) struct Check {
     checked_at: DateTime<Utc>,
     status: CheckStatus,
     rule: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bundle_available: Option<bool>,
     #[schema(value_type = Vec<Observation>)]
     observations: Json<Vec<Observation>>,
 }
@@ -54,6 +56,10 @@ pub(crate) async fn read(
     sqlx::query_as(
         r#"
         SELECT checks.*,
+               CASE WHEN EXISTS (
+                   SELECT 1 FROM github_change_captures
+                   WHERE workspace_id = checks.workspace_id AND check_id = checks.id
+               ) THEN TRUE END AS bundle_available,
                COALESCE(evidence.observations, '[]'::jsonb) AS observations
         FROM checks
         CROSS JOIN LATERAL (
