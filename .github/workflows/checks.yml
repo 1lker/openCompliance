@@ -35,9 +35,19 @@ jobs:
           curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:3000/api/health
           curl --fail --silent --show-error http://127.0.0.1:3000/ | grep -F '<title>Portable Compliance</title>'
           curl --fail --silent --show-error http://127.0.0.1:3000/api/checks | jq -e '.checks == []'
+      - name: Test evidence in Chromium and WebKit
+        run: |
+          pnpm --dir apps/web exec playwright install --with-deps chromium webkit
+          PORTABLE_COMPLIANCE_PORT=3001 docker compose -f compose.yaml -f compose.demo.yaml up --build --detach
+          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:3001/api/health
+          PORTABLE_COMPLIANCE_BASE_URL=http://127.0.0.1:3001 PORTABLE_COMPLIANCE_DEMO=1 pnpm --dir apps/web test
       - name: Show Compose logs
         if: failure()
-        run: docker compose logs
+        run: |
+          docker compose logs
+          docker compose -f compose.yaml -f compose.demo.yaml logs
       - name: Stop Compose
         if: always()
-        run: docker compose down --volumes
+        run: |
+          docker compose down --volumes
+          docker compose -f compose.yaml -f compose.demo.yaml down --volumes
