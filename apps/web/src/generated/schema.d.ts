@@ -452,6 +452,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getWorkspaceOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/remediations/github": {
         parameters: {
             query?: never;
@@ -648,6 +664,14 @@ export interface components {
         };
         /** @enum {string} */
         CheckStatus: "passed" | "failed" | "insufficient_evidence";
+        CheckSummary: {
+            /** Format: date-time */
+            checkedAt: string;
+            id: string;
+            repository: string;
+            status: components["schemas"]["CheckStatus"];
+            title: string;
+        };
         Checks: {
             access?: null | components["schemas"]["Member"];
             checks: components["schemas"]["Check"][];
@@ -782,6 +806,22 @@ export interface components {
         };
         /** @enum {string} */
         Outcome: "passed" | "failed" | "insufficient_evidence";
+        Overview: {
+            access?: null | components["schemas"]["Member"];
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            insufficientEvidence: number;
+            /** Format: date-time */
+            latestCheckedAt: string | null;
+            /** Format: int64 */
+            passed: number;
+            recentChecks: components["schemas"]["CheckSummary"][];
+            /** Format: int64 */
+            repositoryCount: number;
+            /** Format: int64 */
+            total: number;
+        };
         Receipt: {
             captureDigest?: string | null;
             evidence: unknown;
@@ -2948,6 +2988,44 @@ export interface operations {
             };
             /** @description OIDC is unavailable */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getWorkspaceOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Totals for all authorized checks and up to five recent check summaries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Overview"];
+                };
+            };
+            /** @description A session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Overview could not be read */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

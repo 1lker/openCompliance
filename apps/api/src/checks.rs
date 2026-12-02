@@ -5,6 +5,12 @@ use utoipa::ToSchema;
 
 use crate::access::{DEMO_WORKSPACE, Member, Role};
 
+const CHECK_SCOPE: &str = "checks.workspace_id = $1
+    AND ($2::text IS NULL OR EXISTS (
+        SELECT 1 FROM review_grants
+        WHERE workspace_id = checks.workspace_id AND check_id = checks.id AND member_id = $2
+    ))";
+
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Checks {
     pub(crate) checks: Vec<Check>,
@@ -34,13 +40,40 @@ impl Check {
     }
 }
 
-#[derive(Serialize, sqlx::Type, ToSchema)]
+#[derive(Deserialize, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "check_status", rename_all = "snake_case")]
 enum CheckStatus {
     Passed,
     Failed,
     InsufficientEvidence,
+}
+
+#[derive(Default, Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Overview {
+    total: i64,
+    passed: i64,
+    failed: i64,
+    insufficient_evidence: i64,
+    repository_count: i64,
+    #[schema(required = true)]
+    latest_checked_at: Option<DateTime<Utc>>,
+    #[sqlx(json)]
+    recent_checks: Vec<CheckSummary>,
+    #[sqlx(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) access: Option<Member>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct CheckSummary {
+    id: String,
+    title: String,
+    repository: String,
+    checked_at: DateTime<Utc>,
+    status: CheckStatus,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -53,23 +86,26 @@ struct Observation {
     source: String,
 }
 
+fn scope(member: Option<&Member>) -> Option<(&str, Option<&str>)> {
+    match member {
+        Some(member) => match member.role {
+            Role::Operator => Some((&member.workspace_id, None)),
+            Role::Reviewer => Some((&member.workspace_id, Some(&member.member_id))),
+            Role::Tester => None,
+        },
+        None => Some((DEMO_WORKSPACE, None)),
+    }
+}
+
 pub(crate) async fn read(
     connection: &mut PgConnection,
     member: Option<&Member>,
     check_id: Option<&str>,
 ) -> Result<Vec<Check>, sqlx::Error> {
-    let (workspace, reviewer) = match member {
-        Some(member) => match member.role {
-            Role::Operator => (member.workspace_id.as_str(), None),
-            Role::Reviewer => (
-                member.workspace_id.as_str(),
-                Some(member.member_id.as_str()),
-            ),
-            Role::Tester => return Ok(Vec::new()),
-        },
-        None => (DEMO_WORKSPACE, None),
+    let Some((workspace, reviewer)) = scope(member) else {
+        return Ok(Vec::new());
     };
-    sqlx::query_as(
+    sqlx::query_as(&format!(
         r#"
         SELECT checks.*,
                CASE WHEN EXISTS (
@@ -91,19 +127,47 @@ pub(crate) async fn read(
             FROM observations
             WHERE workspace_id = checks.workspace_id AND check_id = checks.id
         ) AS evidence
-        WHERE checks.workspace_id = $1
-          AND ($2::text IS NULL OR EXISTS (
-            SELECT 1 FROM review_grants
-            WHERE workspace_id = checks.workspace_id AND check_id = checks.id AND member_id = $2
-          ))
-          AND ($3::text IS NULL OR checks.id = $3)
+        WHERE {CHECK_SCOPE} AND ($3::text IS NULL OR checks.id = $3)
         ORDER BY checked_at DESC, id
         "#,
-    )
+    ))
     .bind(workspace)
     .bind(reviewer)
     .bind(check_id)
     .fetch_all(connection)
+    .await
+}
+
+pub(crate) async fn overview(
+    connection: &mut PgConnection,
+    member: Option<&Member>,
+) -> Result<Overview, sqlx::Error> {
+    let Some((workspace, reviewer)) = scope(member) else {
+        return Ok(Overview::default());
+    };
+    sqlx::query_as(&format!(
+        r#"
+        WITH authorized AS NOT MATERIALIZED (
+            SELECT id, title, repository, checked_at, status FROM checks WHERE {CHECK_SCOPE}
+        ), recent AS (
+            SELECT * FROM authorized ORDER BY checked_at DESC, id LIMIT 5
+        )
+        SELECT count(*) AS total,
+               count(*) FILTER (WHERE status = 'passed') AS passed,
+               count(*) FILTER (WHERE status = 'failed') AS failed,
+               count(*) FILTER (WHERE status = 'insufficient_evidence') AS insufficient_evidence,
+               count(DISTINCT repository COLLATE "C") AS repository_count,
+               max(checked_at) AS latest_checked_at,
+               (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+                   'id', id, 'title', title, 'repository', repository,
+                   'checkedAt', checked_at, 'status', status
+               ) ORDER BY checked_at DESC, id), '[]'::jsonb) FROM recent) AS recent_checks
+        FROM authorized
+        "#,
+    ))
+    .bind(workspace)
+    .bind(reviewer)
+    .fetch_one(connection)
     .await
 }
 
@@ -114,3 +178,6 @@ pub(crate) async fn seed_demo(pool: &PgPool) -> Result<(), sqlx::Error> {
         .await?;
     transaction.commit().await
 }
+
+#[cfg(test)]
+mod tests;
