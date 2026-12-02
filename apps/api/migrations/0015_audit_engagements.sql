@@ -51,6 +51,9 @@ CREATE TABLE audit_engagement_reports (
         REFERENCES external_finding_reports (workspace_id, finding_id, id)
 );
 
+CREATE INDEX review_mutation_requests_revision
+    ON review_mutation_requests (workspace_id, check_id, evidence_revision_digest);
+
 ALTER TABLE access_events ADD COLUMN audit_engagement_id text;
 ALTER TABLE access_events ADD COLUMN audit_item_id text;
 ALTER TABLE access_events ADD FOREIGN KEY (workspace_id, audit_engagement_id) REFERENCES audit_engagements (workspace_id, id);

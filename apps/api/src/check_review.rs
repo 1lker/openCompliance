@@ -201,6 +201,17 @@ pub(crate) async fn read_revision(
         return Err(invalid("invalid_request"));
     }
     let (mut tx, member) = authorize(&state, &headers, &id, false).await?;
+    sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM review_mutation_requests
+         WHERE workspace_id = $1 AND check_id = $2 AND evidence_revision_digest = $3 LIMIT 1",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .bind(&digest)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(database_error)?
+    .ok_or_else(not_found)?;
     let receipt = store::receipt(&mut tx, &member, &id, &digest)
         .await
         .map_err(store_error)?;

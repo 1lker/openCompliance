@@ -175,6 +175,18 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
         "evidenceRevisionDigest":earlier["evidenceRevisionDigest"], "disposition":"accepted", "rationale":"Fixture review"
     }))).await;
     assert_eq!(status, StatusCode::OK);
+    let legacy_revision = |selection: &Value| {
+        format!(
+            "/api/checks/manual/review/revisions/{}",
+            selection["evidenceRevisionDigest"].as_str().unwrap()
+        )
+    };
+    assert_eq!(
+        call(&app, &legacy_revision(&earlier), &legacy, None)
+            .await
+            .0,
+        StatusCode::OK
+    );
     sqlx::query(
         "UPDATE checks SET checked_at = '2026-01-10T00:00:00Z', title = 'Pinned evidence'
          WHERE workspace_id = $1 AND id = 'manual'",
@@ -279,6 +291,10 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     assert_eq!(status, StatusCode::OK);
     assert_eq!(visible["access"]["memberId"], "auditor");
     assert_eq!(visible["selections"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        call(&app, &legacy_revision(&manual), &legacy, None).await,
+        hidden
+    );
     for cookie in [&outsider, &foreign, &legacy] {
         assert_eq!(call(&app, &detail, cookie, None).await, hidden);
     }
