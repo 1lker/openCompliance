@@ -3885,6 +3885,175 @@
         }
       }
     },
+    "/api/program/risks": {
+      "get": {
+        "tags": [
+          "control_register::program_risks"
+        ],
+        "operationId": "listProgramRisks",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 retained risks in the active operator workspace, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramRiskPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Program risks unavailable for this role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Program risks could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "control_register::program_risks"
+        ],
+        "operationId": "createProgramRisk",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateProgramRisk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The original risk for an identical request by this operator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramRiskResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Risk recorded with the supplied assessment and treatment plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgramRiskResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid risk fields, assessment, treatment or identifiers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Program risks, scope entry or owner unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID already used for different risk contents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The risk could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/program/scope": {
       "get": {
         "tags": [
@@ -5992,6 +6161,81 @@
           }
         ]
       },
+      "CreateProgramRisk": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "title",
+          "riskStatement",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "impact": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              }
+            ]
+          },
+          "likelihood": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              }
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "riskStatement": {
+            "type": "string",
+            "description": "Up to 2,000 characters after trimming."
+          },
+          "scopeEntryIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Up to 30 program scope entry IDs.",
+            "maxItems": 30
+          },
+          "title": {
+            "type": "string",
+            "description": "Up to 160 characters after trimming."
+          },
+          "treatment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskTreatment"
+              }
+            ]
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateScopeEntry": {
         "type": "object",
         "required": [
@@ -6782,6 +7026,122 @@
           }
         }
       },
+      "ProgramRisk": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "riskStatement",
+          "ownerMemberId",
+          "ownerActive",
+          "scopeEntries",
+          "likelihood",
+          "impact",
+          "treatment",
+          "createdAt",
+          "createdByMemberId"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdByMemberId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "impact": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              }
+            ]
+          },
+          "likelihood": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              }
+            ]
+          },
+          "ownerActive": {
+            "type": "boolean"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "riskStatement": {
+            "type": "string"
+          },
+          "scopeEntries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskScopeEntry"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "treatment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RiskTreatment"
+              }
+            ]
+          }
+        }
+      },
+      "ProgramRiskPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "risks",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "risks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProgramRisk"
+            }
+          }
+        }
+      },
+      "ProgramRiskResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "risk"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "risk": {
+            "$ref": "#/components/schemas/ProgramRisk"
+          }
+        }
+      },
       "Reachability": {
         "type": "string",
         "enum": [
@@ -7230,6 +7590,59 @@
             }
           }
         }
+      },
+      "RiskLevel": {
+        "type": "string",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ]
+      },
+      "RiskScopeEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ScopeKind"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "RiskTreatment": {
+        "type": "object",
+        "required": [
+          "strategy",
+          "rationale"
+        ],
+        "properties": {
+          "rationale": {
+            "type": "string",
+            "description": "Explanation of the planned treatment, up to 2,000 characters after trimming."
+          },
+          "strategy": {
+            "$ref": "#/components/schemas/RiskTreatmentStrategy"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RiskTreatmentStrategy": {
+        "type": "string",
+        "enum": [
+          "mitigate",
+          "accept",
+          "avoid",
+          "transfer"
+        ]
       },
       "Role": {
         "type": "string",

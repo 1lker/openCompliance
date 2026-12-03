@@ -10,3 +10,6 @@
 - **Organizational entity** — a legal entity or business unit whose operations can be covered by the program.
 - **Environment** — an operating context, such as production or staging, that can be included in program scope.
 - **Scope assignment** — a reference from a control revision to a named system, organizational entity, or environment it covers.
+- **Risk** — a potential event or condition that could harm an objective within the program scope.
+- **Risk assessment** — a recorded judgment about how likely a risk is and what impact it could have.
+- **Risk treatment** — the planned response to an assessed risk, such as mitigating, accepting, avoiding, or transferring it.

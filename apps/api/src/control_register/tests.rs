@@ -929,3 +929,5 @@ mod activity;
 mod framework_references;
 
 mod program_scope;
+
+mod program_risks;

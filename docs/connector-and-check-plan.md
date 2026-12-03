@@ -58,6 +58,12 @@ Operators can record a named system, organizational entity, or environment in th
 
 A scope assignment pins a specific entry to the current control revision alongside its written scope. Editing the control preserves its earlier assignments. Assign entries explicitly to the new revision to declare what it covers. Each assignment retains the linking operator and recording time and describes coverage for the control definition.
 
+## Program risks
+
+Record a risk statement and its responsible workspace operator when the risk is identified. Include named program scope entries and qualitative likelihood or impact as available. A treatment plan records the chosen strategy and its rationale. Selecting acceptance in a plan records the proposed treatment. An independent approval or check result remains its own record.
+
+The risk retains the original recorder, owner ID, time, and associated scope. Owner availability follows current operator membership in that workspace. Reuse the same request ID as the original recorder to retry an unchanged risk.
+
 ## Framework packs
 
 Operators can record a citation on the current definition revision of a control. Choose SOC 2, ISO 27001, NIST CSF, or CIS Controls and enter the edition and reference code as identifiers. Use ASCII letters or digits with single `.`, `_`, or `-` separators between groups. Edition identifiers accept 1–32 characters and are stored in lowercase. Reference codes accept 1–64 characters and are stored in uppercase. Each mapping keeps the submitting operator and recorded time. Earlier revisions retain their mappings, and reattaching the same canonical citation to the same revision returns the original record. A citation records the operator’s mapping only. Framework text and assessment outcomes are outside this record.
