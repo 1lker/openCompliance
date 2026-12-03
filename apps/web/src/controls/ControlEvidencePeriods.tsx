@@ -4,12 +4,13 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
-import { pixel, proportional, Table } from "@astryxdesign/core/Table";
+import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
+import { useNarrowViewport } from "../policies/useNarrowViewport";
 import type { OcIconName } from "../ui/icons";
 import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
@@ -53,6 +54,32 @@ function PeriodRequest({ period }: { period: EvidencePeriod }) {
   );
 }
 
+function PeriodDates({ period }: { period: EvidencePeriod }) {
+  return <Text type="body"><DateText value={period.start} /> – <DateText value={period.end} /></Text>;
+}
+
+type PeriodRow = EvidencePeriod & { id: string };
+
+const WIDE_COLUMNS: TableColumn<PeriodRow>[] = [
+  { key: "period", header: "Period", width: proportional(1, { minWidth: 150 }), renderCell: (period) => <PeriodDates period={period} /> },
+  { key: "coverage", header: "Evidence", width: pixel(190), renderCell: (period) => <Coverage period={period} /> },
+  { key: "request", header: "Requested from", width: proportional(1, { minWidth: 180 }), renderCell: (period) => <PeriodRequest period={period} /> },
+];
+
+/** Below 40rem each period is one stacked cell: dates, coverage, then the request. */
+const STACKED_COLUMNS: TableColumn<PeriodRow>[] = [
+  {
+    key: "period", header: "Period", width: proportional(1),
+    renderCell: (period) => (
+      <VStack gap={1}>
+        <PeriodDates period={period} />
+        <Coverage period={period} />
+        <PeriodRequest period={period} />
+      </VStack>
+    ),
+  },
+];
+
 /** Each calendar period of the control's evidence schedule, newest first, with its coverage and request. */
 export default function ControlEvidencePeriods({
   access,
@@ -64,6 +91,7 @@ export default function ControlEvidencePeriods({
   onAccessError: (failure: unknown) => boolean;
 }) {
   const { state, paging, loadOlder, retry } = useControlEvidencePeriods(access, control.id, onAccessError);
+  const narrow = useNarrowViewport();
   return (
     <VStack as="section" id="control-evidence-periods" aria-labelledby="control-evidence-periods-heading" gap={3}>
       <Heading level={3} id="control-evidence-periods-heading">Evidence periods</Heading>
@@ -84,37 +112,14 @@ export default function ControlEvidencePeriods({
         </Text>
       )}
       {state.kind === "ready" && state.periods.length > 0 && (
-        <div className="control-evidence-periods-scroll">
-          <Table
-            aria-labelledby="control-evidence-periods-heading"
-            data={state.periods.map((period) => ({ ...period, id: period.start }))}
-            idKey="id"
-            density="compact"
-            emptyState={false}
-            columns={[
-              {
-                key: "period",
-                header: "Period",
-                width: proportional(1, { minWidth: 150 }),
-                renderCell: (period) => (
-                  <Text type="body"><DateText value={period.start} /> – <DateText value={period.end} /></Text>
-                ),
-              },
-              {
-                key: "coverage",
-                header: "Evidence",
-                width: pixel(190),
-                renderCell: (period) => <Coverage period={period} />,
-              },
-              {
-                key: "request",
-                header: "Requested from",
-                width: proportional(1, { minWidth: 180 }),
-                renderCell: (period) => <PeriodRequest period={period} />,
-              },
-            ]}
-          />
-        </div>
+        <Table
+          aria-labelledby="control-evidence-periods-heading"
+          data={state.periods.map((period) => ({ ...period, id: period.start }))}
+          idKey="id"
+          density="compact"
+          emptyState={false}
+          columns={narrow ? STACKED_COLUMNS : WIDE_COLUMNS}
+        />
       )}
       {state.kind === "ready" && state.nextBefore !== null && (
         <VStack hAlign="start" gap={1}>
