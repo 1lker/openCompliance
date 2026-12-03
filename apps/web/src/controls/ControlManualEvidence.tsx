@@ -9,8 +9,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
-import { DateText } from "../ui/DateText";
-import { CheckTimestamp } from "../WorkspaceOverview";
+import { DigestValue } from "../evidence-documents/DigestValue";
+import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
+import { CalendarDate, CheckTimestamp } from "../WorkspaceOverview";
 import ManualEvidenceForm from "./ManualEvidenceForm";
 import type { Control } from "./transport";
 import { useControlManualEvidence } from "./useControlManualEvidence";
@@ -79,19 +80,23 @@ export default function ControlManualEvidence({
             <ListItem key={item.id} label={item.title} description={(
               <VStack gap={1}>
                 <Text type="supporting">Control revision {item.controlRevision}</Text>
+                <ReferenceOnly />
                 <Text type="supporting">
-                  Evidence date <DateText value={item.evidenceOn} />
+                  Evidence date <CalendarDate value={item.evidenceOn} />
                   {item.coversFrom && item.coversTo && (
-                    <> · covers <DateText value={item.coversFrom} /> – <DateText value={item.coversTo} /></>
+                    <> · covers <CalendarDate value={item.coversFrom} /> – <CalendarDate value={item.coversTo} /></>
                   )}
-                  {item.validUntil && <> · valid until <DateText value={item.validUntil} /></>}
+                  {item.validUntil && <> · valid until <CalendarDate value={item.validUntil} /></>}
                 </Text>
                 <Text type="supporting">
                   Document reference <Code style={{ overflowWrap: "anywhere" }}>{item.documentReference}</Code>
                 </Text>
-                <Code style={{ overflowWrap: "anywhere" }}>{item.documentDigest}</Code>
+                <HStack gap={2} vAlign="center" wrap="wrap">
+                  <Text type="supporting">SHA-256</Text>
+                  <DigestValue digest={item.documentDigest} />
+                </HStack>
                 <Text type="supporting">
-                  Submitted by <Code>{item.submittedByMemberId}</Code> on <CheckTimestamp value={item.recordedAt} />
+                  Submitted by <bdi>{item.submittedByMemberId}</bdi> on <CheckTimestamp value={item.recordedAt} compact />
                 </Text>
               </VStack>
             )} />

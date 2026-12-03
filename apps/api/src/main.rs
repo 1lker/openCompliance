@@ -2,12 +2,14 @@ mod access;
 mod approval_example;
 mod assignment_members;
 mod audit_engagement;
+mod check_drafts;
 mod check_review;
 mod check_review_store;
 mod checks;
 mod connector_contract;
 mod control_register;
 mod deployment_check;
+mod evidence_documents;
 mod evidence_store;
 mod external_findings;
 mod framework_packs;
@@ -23,11 +25,13 @@ mod github_transport;
 mod github_window_store;
 mod google_routes;
 mod members;
+mod my_work;
 mod oidc_provider;
 mod oidc_routes;
 mod oidc_store;
 mod page_cursor;
 mod portable_bundle;
+mod setup_check;
 mod workspace_activity;
 
 use std::{
@@ -66,6 +70,8 @@ use evidence_store::EvidenceStore;
 
 static MIGRATIONS: Migrator = sqlx::migrate!();
 
+const DEFAULT_BIND: &str = "127.0.0.1:3000";
+
 #[derive(Clone)]
 pub(crate) struct AppState {
     pool: PgPool,
@@ -86,6 +92,8 @@ pub(crate) struct AppState {
         export_check,
         export_bundle,
         access::current_session,
+        approval_example::switch::roster_list,
+        approval_example::switch::switch,
         assignment_members::list,
         members::routes::list,
         members::routes::add,
@@ -208,15 +216,26 @@ pub(crate) struct AppState {
         audit_engagement::feedback::thread,
         audit_engagement::feedback::record,
         audit_engagement::handoff::export,
+        evidence_documents::list,
+        evidence_documents::upload,
+        evidence_documents::detail,
+        evidence_documents::upload_version,
+        evidence_documents::download,
         framework_packs::packs::list,
         framework_packs::packs::preview,
         framework_packs::packs::import,
         framework_packs::packs::set_activation,
         framework_packs::gaps::requirements,
         framework_packs::gaps::map,
-        framework_packs::gaps::for_control
+        framework_packs::gaps::for_control,
+        check_drafts::read,
+        check_drafts::generate,
+        check_drafts::decide,
+        my_work::list,
+        my_work::list_group,
+        setup_check::read
     ),
-    components(schemas(Health, ApiError)),
+    components(schemas(Health, ApiError, my_work::WorkState)),
     info(title = "Open Compliance API")
 )]
 struct Api;
@@ -246,6 +265,20 @@ async fn main() -> Result<(), Box<dyn Error>> {
         let report = deployment_check::inspect().await;
         println!("{}", serde_json::to_string(&report)?);
         if !report.ready() {
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    if arguments == ["check-deployment", "--live"] {
+        let output = deployment_check::inspect_live().await;
+        println!("{}", serde_json::to_string(&output)?);
+        if !output.ready() {
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    if arguments == ["healthcheck"] {
+        if !deployment_check::container_health::healthy().await {
             std::process::exit(1);
         }
         return Ok(());
@@ -317,8 +350,18 @@ async fn main() -> Result<(), Box<dyn Error>> {
     } else {
         None
     };
+    let due_soon = if command.is_none() {
+        my_work::configure()?
+    } else {
+        None
+    };
     let evidence_store = if command.is_none() {
         configured_evidence_store()?
+    } else {
+        None
+    };
+    let document_limits = if command.is_none() {
+        Some(evidence_documents::settings::configure()?)
     } else {
         None
     };
@@ -380,8 +423,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     if let Some(store) = &evidence_store {
         let digests = sqlx::query_scalar::<_, String>(
-            "SELECT DISTINCT artifact_digest FROM github_change_captures
-             WHERE artifact_digest IS NOT NULL",
+            "SELECT artifact_digest FROM github_change_captures WHERE artifact_digest IS NOT NULL
+             UNION SELECT content_digest FROM evidence_document_versions",
         )
         .fetch_all(&pool)
         .await?;
@@ -389,7 +432,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
             io::Error::other("The private evidence directory is missing required artifacts")
         })?;
     } else if sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS (SELECT 1 FROM github_change_captures WHERE artifact_digest IS NOT NULL)",
+        "SELECT EXISTS (SELECT 1 FROM github_change_captures WHERE artifact_digest IS NOT NULL)
+             OR EXISTS (SELECT 1 FROM evidence_document_versions)",
     )
     .fetch_one(&pool)
     .await?
@@ -426,7 +470,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     connector_contract::google::record_stored_runs(&pool).await?;
 
-    let bind = env::var("APP_BIND").unwrap_or_else(|_| "127.0.0.1:3000".into());
+    let bind = env::var("APP_BIND").unwrap_or_else(|_| DEFAULT_BIND.into());
     let web_dist = env::var("WEB_DIST").unwrap_or_else(|_| "apps/web/dist".into());
     let listener = TcpListener::bind(bind).await?;
     tracing::info!(address = %listener.local_addr()?, "Listening");
@@ -438,6 +482,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
         oidc,
         github,
     };
+    if seed_example {
+        approval_example::content::seed(&state).await?;
+    }
     let scheduler = state
         .github
         .is_some()
@@ -451,6 +498,19 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     if let Some(scope) = prowler {
         router = router.layer(Extension(scope));
+    }
+    match check_drafts::provider::Provider::from_env() {
+        Ok(Some(provider)) => router = router.layer(Extension(provider)),
+        Ok(None) => {}
+        Err(_) => tracing::warn!(
+            "Follow-up request drafting is off because the model provider configuration is incomplete or unsafe"
+        ),
+    }
+    if let Some(limits) = document_limits {
+        router = router.layer(Extension(limits));
+    }
+    if let Some(window) = due_soon {
+        router = router.layer(Extension(window));
     }
     let result = axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
@@ -566,7 +626,7 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "usage: open-compliance-api [--print-openapi | check-deployment | verify-recovery | verify-bundle <path> | verify-google-directory <file> <sha256:digest> | verify-connector-check <file> <sha256:digest> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
+            "usage: open-compliance-api [--print-openapi | check-deployment [--live] | healthcheck | verify-recovery | verify-bundle <path> | verify-google-directory <file> <sha256:digest> | verify-connector-check <file> <sha256:digest> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
         )
     };
     let valid_subject = members::types::valid_subject;
@@ -1055,6 +1115,20 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             post(members::routes::deactivate).layer(DefaultBodyLimit::max(1024)),
         )
         .route("/workspace/activity", get(workspace_activity::list))
+        .route("/workspace/setup-check", get(setup_check::read))
+        .route(
+            "/documents",
+            get(evidence_documents::list).post(evidence_documents::upload),
+        )
+        .route("/documents/{id}", get(evidence_documents::detail))
+        .route(
+            "/documents/{id}/versions",
+            post(evidence_documents::upload_version),
+        )
+        .route(
+            "/documents/{id}/versions/{version}/download",
+            get(evidence_documents::download),
+        )
         .route(
             "/controls",
             get(control_register::list)
@@ -1114,6 +1188,19 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             "/framework-packs/controls/{id}/requirements",
             get(framework_packs::gaps::for_control),
         )
+        .route(
+            "/checks/{id}/drafts",
+            get(check_drafts::read)
+                .post(check_drafts::generate)
+                .layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/checks/{id}/drafts/{draft_id}/decisions",
+            post(check_drafts::decide).layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route("/my-work", get(my_work::list))
+        .route("/my-work/{group}", get(my_work::list_group))
+        .merge(approval_example::switch::routes(&state.access))
         .fallback(api_not_found)
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,

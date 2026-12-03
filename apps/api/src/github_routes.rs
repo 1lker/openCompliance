@@ -68,6 +68,28 @@ impl Connection {
             name: &self.name,
         }
     }
+
+    /// The pieces that prove the installation can read the configured repository.
+    pub(crate) fn verification_parts(&self) -> (&GitHubTransport, &AppCredentials, Repository<'_>) {
+        (&self.transport, &self.credentials, self.repository())
+    }
+}
+
+#[cfg(test)]
+impl Connection {
+    pub(crate) fn fixture(
+        workspace: String,
+        credentials: AppCredentials,
+        transport: GitHubTransport,
+    ) -> Self {
+        Self {
+            workspace,
+            owner: "example".into(),
+            name: "app".into(),
+            credentials,
+            transport,
+        }
+    }
 }
 
 pub(crate) fn configure(

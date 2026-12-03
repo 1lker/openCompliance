@@ -6,6 +6,9 @@ import type { ManualEvidence } from "../src/controls/manualEvidenceTransport";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 
+/** Hashes show middle-truncated: the first and last eight hex characters. */
+const shortDigest = (digest: string) => `${digest.slice(7, 15)}…${digest.slice(-8)}`;
+
 const requester = { workspaceId: "custody-fixture", memberId: "requesting-operator", role: "operator" } satisfies WorkspaceAccess;
 const assignee = { ...requester, memberId: "assigned-operator" } satisfies WorkspaceAccess;
 const control: Control = {
@@ -156,7 +159,7 @@ test("submits a past request with an exact historical custody record and recogni
   await section.getByRole("button", { name: "Load older existing evidence", exact: true }).click();
   await section.getByRole("button", { name: `Choose evidence ${originalEvidence.id}`, exact: true }).press("Enter");
   await expect(section.getByRole("heading", { name: "Confirm existing evidence" })).toBeFocused();
-  await expect(section).toContainText(originalEvidence.documentDigest);
+  await expect(section).toContainText(shortDigest(originalEvidence.documentDigest));
   await expect(section).toContainText(originalEvidence.documentReference);
   const confirm = section.getByRole("button", { name: "Confirm evidence submission", exact: true });
   await confirm.press("Enter");
@@ -167,7 +170,7 @@ test("submits a past request with an exact historical custody record and recogni
   const row = panel.getByRole("listitem").filter({ hasText: open.prompt });
   await expect(row).toContainText(`Submitted by ${assignee.memberId}`);
   await expect(row).toContainText(`Recorded by ${requester.memberId}`);
-  await expect(row).toContainText(originalEvidence.documentDigest);
+  await expect(row).toContainText(shortDigest(originalEvidence.documentDigest));
   await expect(row.getByRole("link")).toHaveCount(0);
   expect(pages).toEqual([null, currentEvidence.id]);
   expect(writes[1]).toEqual(writes[0]);
@@ -197,7 +200,7 @@ test("records new custody against the request's historical revision through only
   const form = await chooseNewSubmission(panel);
   await form.getByRole("button", { name: "Submit new evidence", exact: true }).press("Enter");
   await expect(panel.getByText("Evidence submitted.", { exact: true })).toBeVisible();
-  await expect(panel).toContainText(exact.documentDigest);
+  await expect(panel).toContainText(shortDigest(exact.documentDigest));
   await expect(panel).toContainText("Control revision 1");
   expect(writes).toHaveLength(1);
   expect(writes[0]).toEqual({ workspaceId: assignee.workspaceId, memberId: assignee.memberId, requestId: writes[0]?.requestId, submission: exact });
@@ -356,7 +359,7 @@ test("loads the exact custody record before accepting and retries the same revie
       : route.fulfill({ status: 200, json: { access: requester, request: accepted } });
   });
   const panel = await openRequests(page, changed);
-  await expect(panel).toContainText(originalEvidence.documentDigest);
+  await expect(panel).toContainText(shortDigest(originalEvidence.documentDigest));
   expect(details).toBe(0);
   await panel.getByRole("button", { name: "Review submission", exact: true }).press("Enter");
   await expect(panel.getByRole("alert")).toContainText("Could not load the submitted custody record.");
@@ -365,7 +368,7 @@ test("loads the exact custody record before accepting and retries the same revie
   const form = panel.getByRole("region", { name: "Review submitted evidence", exact: true });
   await expect(form.getByRole("heading", { name: "Review submitted evidence" })).toBeFocused();
   await expect(form).toContainText(originalEvidence.documentReference);
-  await expect(form).toContainText(originalEvidence.documentDigest);
+  await expect(form).toContainText(shortDigest(originalEvidence.documentDigest));
   await form.getByRole("button", { name: "Accept evidence", exact: true }).press("Enter");
   await form.getByLabel("Review reason").fill(`  ${acceptedReason}  `);
   const accept = form.getByRole("button", { name: "Record acceptance", exact: true });
@@ -375,7 +378,7 @@ test("loads the exact custody record before accepting and retries the same revie
   const saved = panel.getByRole("region", { name: "Internal review", exact: true });
   await expect(saved).toContainText("Accepted");
   await expect(saved).toContainText(`Reviewed by ${requester.memberId}`);
-  await expect(panel).toContainText(originalEvidence.documentDigest);
+  await expect(panel).toContainText(shortDigest(originalEvidence.documentDigest));
   await expect(panel.getByText("Evidence acceptance recorded.", { exact: true })).toBeVisible();
   await expect(panel.getByRole("heading", { name: "Evidence requests", exact: true })).toBeFocused();
   expect(writes).toHaveLength(2);
@@ -447,7 +450,7 @@ test("requests a historical follow-up and visits and submits its exact linked de
   expect(childWrite?.submission.kind).toBe("record");
   await linked.getByRole("button", { name: "Open parent request", exact: true }).press("Enter");
   await expect(linked).toContainText(open.prompt);
-  await expect(linked).toContainText(originalEvidence.documentDigest);
+  await expect(linked).toContainText(shortDigest(originalEvidence.documentDigest));
   await expect(linked.getByRole("region", { name: "Internal review", exact: true })).toContainText(followUpReason);
   await linked.getByRole("button", { name: "Back to evidence requests", exact: true }).press("Enter");
   await expect(openChild).toBeFocused();

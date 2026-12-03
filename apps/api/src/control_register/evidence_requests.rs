@@ -13,7 +13,7 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    ControlActivity, ControlQuery, PAGE_SIZE, invalid,
+    ControlActivity, ControlQuery, PAGE_SIZE, date_overdue, invalid,
     manual_evidence::{
         EVIDENCE_FIELDS, ManualEvidence, NewManualEvidence, insert_metadata, validate_metadata,
     },
@@ -30,20 +30,23 @@ use crate::{
 pub(crate) mod readiness;
 pub(crate) mod review;
 
-const PINNED_REQUEST_FIELDS: &str = "request.id::text AS id,request.control_id::text AS control_id,
+pub(crate) const PINNED_REQUEST_FIELDS: &str = "request.id::text AS id,request.control_id::text AS control_id,
     request.control_revision,request.prompt,request.assignee_member_id,request.due_on,
     request.requested_at,request.requested_by_member_id,
     CASE WHEN request.control_revision=1 THEN control.title ELSE revision.definition->>'title' END AS control_title,
     EXISTS (SELECT 1 FROM workspace_members member WHERE member.workspace_id=request.workspace_id
             AND member.member_id=request.assignee_member_id AND member.role='operator') AS assignee_active";
-const PINNED_REQUEST_JOINS: &str = "JOIN program_controls control ON (control.workspace_id,control.id)=(request.workspace_id,request.control_id)
+/// SQL predicate on a `request` row: no evidence has been submitted for it yet.
+pub(crate) const REQUEST_UNSUBMITTED: &str = "NOT EXISTS (SELECT 1 FROM control_evidence_request_submissions submission
+    WHERE (submission.workspace_id,submission.control_id,submission.evidence_request_id)=(request.workspace_id,request.control_id,request.id))";
+pub(crate) const PINNED_REQUEST_JOINS: &str = "JOIN program_controls control ON (control.workspace_id,control.id)=(request.workspace_id,request.control_id)
     LEFT JOIN program_control_revisions revision
       ON (revision.workspace_id,revision.control_id,revision.revision)=(request.workspace_id,request.control_id,request.later_control_revision)";
 
 fn request_select() -> String {
     format!("SELECT {PINNED_REQUEST_FIELDS},
     CASE WHEN submission.evidence_request_id IS NULL THEN 'open' ELSE 'submitted' END::control_evidence_request_status AS status,
-    submission.evidence_request_id IS NULL AND request.due_on < (statement_timestamp() AT TIME ZONE 'UTC')::date AS overdue,
+    submission.evidence_request_id IS NULL AND {} AS overdue,
     CASE WHEN submission.evidence_request_id IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
         'submittedAt',submission.submitted_at,'submittedByMemberId',submission.submitted_by_member_id,
         'evidence',jsonb_build_object('id',evidence.id::text,'controlRevision',evidence.control_revision,
@@ -74,7 +77,7 @@ fn request_select() -> String {
       ON (review.workspace_id,review.control_id,review.evidence_request_id)=(request.workspace_id,request.control_id,request.id)
     LEFT JOIN control_evidence_request_reviews parent
       ON (parent.workspace_id,parent.control_id,parent.follow_up_request_id)=(request.workspace_id,request.control_id,request.id)
-    WHERE request.workspace_id=$1 AND request.control_id=$2")
+    WHERE request.workspace_id=$1 AND request.control_id=$2", date_overdue("request.due_on"))
 }
 
 #[derive(Deserialize, ToSchema)]

@@ -36,7 +36,8 @@ export function useAuditorReview({
   checkId: string;
   access: WorkspaceAccess;
   confirmed404?: ConfirmedReview404;
-  onEvidenceSynced: (evidence: Check) => void;
+  /** Receives the evidence now on screen and its revision. */
+  onEvidenceSynced: (evidence: Check, evidenceRevisionDigest: string) => void;
   onReviewNotFound: (checkId: string, scope: ReviewNotFoundScope) => void;
   onAccessChange: (error?: ApiError) => void;
   onResetDrafts?: () => void;
@@ -126,7 +127,7 @@ export function useAuditorReview({
   clearAllSnapshotsRef.current = clearAllSnapshots;
 
   const applyLiveReview = useCallback((review: ReviewResponse) => {
-    onEvidenceSynced(review.evidence);
+    onEvidenceSynced(review.evidence, review.evidenceRevisionDigest);
     setState({ kind: "ready", review, loadedAt: new Date().toISOString() });
   }, [onEvidenceSynced]);
 

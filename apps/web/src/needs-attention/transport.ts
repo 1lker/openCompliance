@@ -104,6 +104,11 @@ export function attentionTotal(groups: AttentionGroups): number {
   return attentionGroupKeys.reduce((sum, key) => sum + groups[key].total, 0);
 }
 
+/** URL of one exception on the evidence revision of its failing check. */
+export function exceptionHref(checkId: string, evidenceRevisionDigest: string, exceptionId: string): string {
+  return `/?${new URLSearchParams({ view: "evidence", check: checkId, revision: evidenceRevisionDigest, exception: exceptionId })}`;
+}
+
 /** URL of the exact record a row refers to, or of its register when no record route exists. */
 export function attentionRowHref(row: AttentionRow): string {
   switch (row.recordKind) {
@@ -111,7 +116,7 @@ export function attentionRowHref(row: AttentionRow): string {
       return scopedControlHref(row.id, row.revision ?? 1);
     case "exception":
       return row.checkId && row.evidenceRevisionDigest
-        ? `/?${new URLSearchParams({ view: "evidence", check: row.checkId, revision: row.evidenceRevisionDigest, exception: row.id })}`
+        ? exceptionHref(row.checkId, row.evidenceRevisionDigest, row.id)
         : views.evidence.href;
     case "remediation":
     case "follow_up":

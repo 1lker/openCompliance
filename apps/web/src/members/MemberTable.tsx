@@ -54,6 +54,12 @@ function MemberIdentity({ member, isSelf, showId, isNarrow }: {
             {member.role && <> · <LastSignIn member={member} /></>}
           </Text>
         )}
+        {member.exampleRoster && (
+          <HStack as="span" gap={1} vAlign="center" data-example-roster={member.memberId}>
+            <Icon icon="info" size="xsm" color="secondary" />
+            <Text type="supporting">Part of the example, can't be changed</Text>
+          </HStack>
+        )}
       </VStack>
     </HStack>
   );
@@ -93,6 +99,7 @@ function LastSignIn({ member }: { member: MemberRow }) {
 
 function SignIn({ member, method }: { member: MemberRow; method: SignInMethod }) {
   if (member.role === null) return <Text type="supporting">Not available</Text>;
+  if (member.exampleRoster) return <Text>Switch role</Text>;
   if (method === "oidc") {
     return <Text>{member.identityLinked ? "Identity provider, linked" : "Identity provider, not linked"}</Text>;
   }
@@ -127,7 +134,7 @@ export default function MemberTable({ members, method, selfId, isNarrow, onActio
     key: "actions",
     header: "Actions",
     width: pixel(72),
-    renderCell: (member) => member.role && (
+    renderCell: (member) => member.role && !member.exampleRoster && (
       <MoreMenu
         data-member-actions={member.memberId}
         label={memberActionsLabel(member, sharedNames)}

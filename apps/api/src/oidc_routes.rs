@@ -41,7 +41,7 @@ pub(crate) fn setting(key: &str) -> Option<String> {
     env::var(key).ok().filter(|value| !value.is_empty())
 }
 
-struct ProviderSettings {
+pub(crate) struct ProviderSettings {
     issuer: String,
     client_id: String,
     assurance: String,
@@ -51,7 +51,11 @@ struct ProviderSettings {
 }
 
 impl ProviderSettings {
-    fn config(&self) -> Config<'_> {
+    pub(crate) fn issuer(&self) -> &str {
+        &self.issuer
+    }
+
+    pub(crate) fn config(&self) -> Config<'_> {
         Config {
             issuer: &self.issuer,
             client_id: &self.client_id,
@@ -157,6 +161,16 @@ pub(crate) fn check_configuration(policy: &access::AccessPolicy) -> io::Result<A
             settings.config().validate().map_err(io::Error::other)?;
             Ok(AuthenticationMode::Oidc)
         }
+    }
+}
+
+/// Provider settings for a live deployment check, when shared OIDC sign-in is configured.
+pub(crate) fn live_provider_settings(
+    policy: &access::AccessPolicy,
+) -> io::Result<Option<ProviderSettings>> {
+    match configuration(policy)? {
+        AuthenticationSettings::Preview { .. } => Ok(None),
+        AuthenticationSettings::Oidc(settings) => Ok(Some(settings)),
     }
 }
 

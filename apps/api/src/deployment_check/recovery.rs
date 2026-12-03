@@ -85,8 +85,9 @@ async fn read_snapshot() -> (Database, Option<(bool, Vec<String>)>) {
             "SELECT EXISTS (SELECT FROM sessions)
                  OR EXISTS (SELECT FROM access_codes)
                  OR EXISTS (SELECT FROM oidc_login_attempts),
-                 ARRAY(SELECT DISTINCT artifact_digest FROM github_change_captures
-                       WHERE artifact_digest IS NOT NULL)",
+                 ARRAY(SELECT artifact_digest FROM github_change_captures
+                       WHERE artifact_digest IS NOT NULL
+                       UNION SELECT content_digest FROM evidence_document_versions)",
         )
         .fetch_one(&mut *tx)
         .await?;

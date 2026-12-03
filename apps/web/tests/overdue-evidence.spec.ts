@@ -97,7 +97,7 @@ test("opens an exact overdue request by keyboard and submits evidence to its pin
   await page.goto("/");
   const overdue = panel(page);
   await expect(overdue.getByRole("button", { name: "Assigned to me", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(overdue).toContainText(`1 overdue · As of ${asOf} (UTC)`);
+  await expect(overdue).toContainText("1 overdue · As of 10 Dec 2026 (UTC)");
   const link = overdue.getByRole("link", { name: old.prompt, exact: true });
   await expect(link).toHaveAttribute("href", focusPath);
   await link.press("Enter");
@@ -180,7 +180,7 @@ test("refreshes the full first page after the UTC day changes during paging", as
   const overdue = panel(page);
   await expect(overdue.getByRole("link", { name: old.prompt, exact: true })).toBeVisible();
   await overdue.getByRole("button", { name: "Load more overdue requests" }).press("Enter");
-  await expect(overdue).toContainText(`1 overdue · As of ${day} (UTC)`);
+  await expect(overdue).toContainText("1 overdue · As of 11 Dec 2026 (UTC)");
   await expect(overdue.getByRole("link")).toHaveText([old.prompt]);
   await expect(overdue.getByRole("heading", { name: "Overdue evidence requests" })).toBeFocused();
 });

@@ -38,3 +38,13 @@
     padding-inline: var(--spacing-6);
   }
 }
+
+.example-role-chooser {
+  min-inline-size: 0;
+}
+
+.example-role-list {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-inner);
+  overflow: hidden;
+}
