@@ -8266,6 +8266,104 @@
           }
         }
       }
+    },
+    "/api/workspace/readiness/exceptions": {
+      "get": {
+        "tags": [
+          "check_review::exceptions::readiness"
+        ],
+        "operationId": "listExceptionReadiness",
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "description": "Open (default) for pending and approved, closed for expired and rejected",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ExceptionReadinessScope"
+            }
+          },
+          {
+            "name": "afterExpiresAt",
+            "in": "query",
+            "description": "UTC expiry from nextAfter",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "afterExceptionId",
+            "in": "query",
+            "description": "Exception ID from nextAfter",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "afterCheckId",
+            "in": "query",
+            "description": "Check ID from nextAfter",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 exceptions ordered by ascending UTC expiry, exception ID, and check ID, with unpaged operational state counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExceptionReadinessPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scope or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Exception readiness unavailable for this role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Exception readiness could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -10607,6 +10705,162 @@
           "rejected"
         ]
       },
+      "ExceptionReadinessCounts": {
+        "type": "object",
+        "required": [
+          "pending",
+          "approved",
+          "rejected",
+          "expired"
+        ],
+        "properties": {
+          "approved": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "expired": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rejected": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ExceptionReadinessCursor": {
+        "type": "object",
+        "required": [
+          "expiresAt",
+          "exceptionId",
+          "checkId"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "exceptionId": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ExceptionReadinessPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "scope",
+          "asOf",
+          "counts",
+          "exceptions",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ExceptionReadinessCounts",
+            "description": "Operational state totals across both scopes and all pages at asOf."
+          },
+          "exceptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExceptionReadinessRow"
+            }
+          },
+          "nextAfter": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ExceptionReadinessCursor"
+              }
+            ]
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ExceptionReadinessScope"
+          }
+        }
+      },
+      "ExceptionReadinessRow": {
+        "type": "object",
+        "required": [
+          "exceptionId",
+          "checkId",
+          "checkTitle",
+          "evidenceRevisionDigest",
+          "pinnedCheckResult",
+          "ownerMemberId",
+          "ownerActive",
+          "expiresAt",
+          "state",
+          "recordedDecision",
+          "hasVerifiedRetest"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "checkTitle": {
+            "type": "string"
+          },
+          "evidenceRevisionDigest": {
+            "type": "string"
+          },
+          "exceptionId": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "hasVerifiedRetest": {
+            "type": "boolean"
+          },
+          "ownerActive": {
+            "type": "boolean"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "pinnedCheckResult": {
+            "$ref": "#/components/schemas/PinnedExceptionCheckResult"
+          },
+          "recordedDecision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ExceptionDecisionKind"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/ExceptionState"
+          }
+        }
+      },
+      "ExceptionReadinessScope": {
+        "type": "string",
+        "enum": [
+          "open",
+          "closed"
+        ]
+      },
       "ExceptionResponse": {
         "type": "object",
         "required": [
@@ -11681,6 +11935,12 @@
           }
         },
         "additionalProperties": false
+      },
+      "PinnedExceptionCheckResult": {
+        "type": "string",
+        "enum": [
+          "failed"
+        ]
       },
       "PolicyAcknowledgementAssignment": {
         "type": "object",

@@ -235,6 +235,19 @@ async fn verified_retest_pins_archived_failure_and_passing_proof_without_grantin
     assert_eq!(summary["verifiedByMemberId"], "operator");
     assert_eq!(summary["linkedByMemberId"], "operator");
     assert_eq!(linked["eligible"], false);
+    let (status, readiness) =
+        call(&app, "/api/workspace/readiness/exceptions", &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{readiness}");
+    let listed = readiness["exceptions"].as_array().unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0]["exceptionId"], exception_id);
+    assert_eq!(listed[0]["checkId"], failed);
+    assert_eq!(listed[0]["evidenceRevisionDigest"], failed_digest);
+    assert_eq!(listed[0]["checkTitle"], original["evidence"]["title"]);
+    assert_eq!(listed[0]["hasVerifiedRetest"], true);
+    assert_eq!(listed[0]["pinnedCheckResult"], "failed");
+    assert_eq!(listed[0]["state"], "approved");
+    assert!(!readiness.to_string().contains(&passed));
     assert_eq!(
         linked["exception"]["decision"],
         approved["exception"]["decision"]
