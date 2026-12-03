@@ -853,3 +853,4 @@ mod bundle_window;
 mod harness;
 mod verify;
 mod window_clock;
+mod window_member_binding;
