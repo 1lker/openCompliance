@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
@@ -14,22 +13,17 @@ import { useEffect } from "react";
 import { type ApiError, type WorkspaceAccess } from "../api";
 import type { ScopedControlsSnapshot } from "../overview-workflow/workflowState";
 import { scopeKinds } from "../program-scope/transport";
+import { Identifier } from "../ui/Identifier";
+import { INACTIVE_PERSON_LABEL, Person } from "../ui/Person";
 import { FreshnessText } from "../ui/status/FreshnessText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import {
   scopedControlHref,
   type FreshnessCounts,
-  type RecordedEvidenceStatus,
   type ScopeCheckOutcomes,
   type ScopeEvidenceControl,
 } from "./transport";
 import { useScopedControlEvidence } from "./useScopedControlEvidence";
-
-const statusLabels: Record<RecordedEvidenceStatus, string> = {
-  current: "Current revision evidence",
-  earlier_only: "Earlier-revision evidence only",
-  none: "Missing evidence",
-};
 
 /** "Evidenced 3 of 6 · Due soon 1 · Stale 2 · Never provided 1", counts with their denominator. */
 export function freshnessCountsLabel({ current, dueSoon, stale, neverProvided, evidenced, checkNotPassing }: FreshnessCounts) {
@@ -44,7 +38,7 @@ function checkOutcomesLabel({ passed, failed, insufficientEvidence }: ScopeCheck
 }
 
 function evidenceDetail(control: ScopeEvidenceControl): string {
-  if (control.evidenceStatus === "current") {
+  if (control.hasCurrentManualEvidence || control.hasCurrentCheckEvidence) {
     if (control.hasCurrentManualEvidence && control.hasCurrentCheckEvidence) {
       return `Manual custody and linked check evidence on revision ${control.revision}`;
     }
@@ -115,6 +109,7 @@ export default function ScopedControlEvidence({
         phase: "ready",
         scopeName: shown.scopeEntry.name,
         currentEvidence: shown.counts.currentEvidence,
+        staleEvidence: shown.counts.staleEvidence,
         earlierEvidenceOnly: shown.counts.earlierEvidenceOnly,
         noEvidence: shown.counts.noEvidence,
         earlierScopeOnly: shown.counts.earlierScopeOnly,
@@ -266,8 +261,7 @@ export default function ScopedControlEvidence({
                   <MetadataList label={{ position: "top" }} columns="multi">
                     <MetadataListItem label="Selected scope">
                       <Text as="span">
-                        {shown.scopeEntry.name} · {scopeKinds[shown.scopeEntry.kind]} · Scope{" "}
-                        <Code>{shown.scopeEntry.id}</Code>
+                        {shown.scopeEntry.name} · {scopeKinds[shown.scopeEntry.kind]}
                       </Text>
                     </MetadataListItem>
                     {shown.counts.freshness && (
@@ -277,11 +271,6 @@ export default function ScopedControlEvidence({
                         </Text>
                       </MetadataListItem>
                     )}
-                    <MetadataListItem label="Current revision evidence">
-                      <Text as="span" hasTabularNumbers>
-                        {shown.counts.currentEvidence}
-                      </Text>
-                    </MetadataListItem>
                     {shown.counts.currentCheckOutcomes && (
                       <MetadataListItem label="Pinned check outcomes">
                         <Text as="span" hasTabularNumbers>
@@ -339,9 +328,6 @@ export default function ScopedControlEvidence({
                                   Not counted as evidenced while a pinned check failed or lacks evidence
                                 </Text>
                               )}
-                              <Text type="supporting" weight="semibold">
-                                {statusLabels[control.evidenceStatus]}
-                              </Text>
                               <Text type="supporting" color="secondary">
                                 {evidenceDetail(control)}
                               </Text>
@@ -350,11 +336,17 @@ export default function ScopedControlEvidence({
                                   Pinned checks: {checkOutcomesLabel(control.currentCheckOutcomes)}
                                 </Text>
                               )}
-                              <Text type="supporting" color="secondary">
-                                Control <Code>{control.id}</Code> · Revision {control.revision} · Owner{" "}
-                                <Code>{control.ownerMemberId}</Code>
-                                {control.ownerActive ? "" : " (inactive)"}
-                              </Text>
+                              {control.owner ? (
+                                <Person person={control.owner} secondary={`Owner · Revision ${control.revision}`} />
+                              ) : (
+                                <HStack gap={1} vAlign="center" wrap="wrap">
+                                  <Text type="supporting" color="secondary">Owner</Text>
+                                  <Identifier value={control.ownerMemberId} label="member ID" />
+                                  <Text type="supporting" color="secondary">
+                                    {control.ownerActive ? "" : `${INACTIVE_PERSON_LABEL} · `}Revision {control.revision}
+                                  </Text>
+                                </HStack>
+                              )}
                             </VStack>
                           }
                         />

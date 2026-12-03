@@ -42,6 +42,8 @@ export type ScopedControlsSnapshot =
       phase: "ready";
       scopeName: string;
       currentEvidence: number;
+      /** Controls whose evidence on the current revision is stale; absent from older releases. */
+      staleEvidence?: number;
       earlierEvidenceOnly: number;
       noEvidence: number;
       earlierScopeOnly: number;
@@ -644,6 +646,7 @@ function deriveControlsStage({
 
   const totalScoped =
     scopedControls.currentEvidence +
+    (scopedControls.staleEvidence ?? 0) +
     scopedControls.earlierEvidenceOnly +
     scopedControls.noEvidence;
 
