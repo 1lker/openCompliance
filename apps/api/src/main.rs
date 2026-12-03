@@ -80,6 +80,13 @@ pub(crate) struct AppState {
         assignment_members::list,
         workspace_activity::list,
         control_register::list,
+        control_register::policies::list,
+        control_register::policies::create,
+        control_register::policies::detail,
+        control_register::policies::history,
+        control_register::policies::revise,
+        control_register::policies::transitions::review,
+        control_register::policies::transitions::publish,
         control_register::applicability_statements::list,
         control_register::applicability_statements::create,
         control_register::applicability_statements::detail,
@@ -695,6 +702,32 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             "/controls/{id}/evidence-requests/{evidence_request_id}/review",
             post(control_register::evidence_requests::review::record)
                 .layer(DefaultBodyLimit::max(32 * 1024)),
+        )
+        .route(
+            "/program/policies",
+            get(control_register::policies::list)
+                .post(control_register::policies::create)
+                .layer(DefaultBodyLimit::max(256 * 1024)),
+        )
+        .route(
+            "/program/policies/{id}",
+            get(control_register::policies::detail),
+        )
+        .route(
+            "/program/policies/{id}/revisions",
+            get(control_register::policies::history)
+                .post(control_register::policies::revise)
+                .layer(DefaultBodyLimit::max(256 * 1024)),
+        )
+        .route(
+            "/program/policies/{id}/revisions/{revision}/review",
+            post(control_register::policies::transitions::review)
+                .layer(DefaultBodyLimit::max(32 * 1024)),
+        )
+        .route(
+            "/program/policies/{id}/revisions/{revision}/publish",
+            post(control_register::policies::transitions::publish)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route("/workspace/members", get(assignment_members::list))
         .route("/workspace/activity", get(workspace_activity::list))

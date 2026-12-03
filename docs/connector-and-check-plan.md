@@ -100,6 +100,12 @@ Operators can download the entire statement as a versioned JSON attachment. The 
 
 When creating an audit engagement, an operator can attach one saved Statement of Applicability as a selection. The assigned reviewer can read its exact pinned entries while the reviewer grant and session are active. The statement retains its own recorded date independently of the engagement observation period. The handoff includes the full statement when selected and retains the existing 8 MiB download limit. Statement reads record the engagement ID, statement ID, actor, and time so operators can tell which configuration record was accessed. Each successful export records the acting operator, time, and statement ID in workspace activity.
 
+## Policy library
+
+Operators can write plain-text policy drafts, review the current revision, and explicitly publish that exact approved revision. Each draft, review, and publication retains its actor and time. A review returned for changes preserves its reason with its original revision. A new draft starts a separate review cycle while the last published revision remains available.
+
+Policy text, revisions, and workflow decisions stay private to workspace operators. Staff acknowledgment of a published policy is a separate workflow.
+
 ## Framework packs
 
 Operators can record a citation on the current definition revision of a control. Choose SOC 2, ISO 27001, NIST CSF, or CIS Controls and enter the edition and reference code as identifiers. Use ASCII letters or digits with single `.`, `_`, or `-` separators between groups. Edition identifiers accept 1–32 characters and are stored in lowercase. Reference codes accept 1–64 characters and are stored in uppercase. Each mapping keeps the submitting operator and recorded time. Earlier revisions retain their mappings, and reattaching the same canonical citation to the same revision returns the original record. A citation records the operator’s mapping only. Framework text and assessment outcomes are outside this record.
