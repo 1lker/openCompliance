@@ -122,6 +122,43 @@ test("an operator records an owned UTC proposal with a stable canonical retry", 
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
+test("lets the server check proposal expiry when the operator clock is ahead", async ({ page }) => {
+  const serverNow = new Date("2037-12-03T13:15:00Z");
+  await page.clock.setFixedTime(new Date("2037-12-07T13:15:00Z"));
+  await mockWorkspace(page, () => operator);
+  const writes: string[] = [];
+  const headers = { date: serverNow.toUTCString() };
+  await page.route(readPath, (request) => {
+    if (request.request().method() === "GET") {
+      return request.fulfill({ headers, json: envelope(operator, null) });
+    }
+    const { expiresAt } = request.request().postDataJSON() as { expiresAt: string };
+    writes.push(expiresAt);
+    if (Date.parse(expiresAt) <= serverNow.getTime()) {
+      return request.fulfill({ status: 400, json: { error: "invalid_expiry" } });
+    }
+    return request.fulfill({ status: 201, headers, json: envelope(operator, { ...proposal, proposedAt: serverNow.toISOString() }) });
+  });
+
+  await page.goto(route);
+  const form = await enterProposal(page);
+  const expiry = form.getByLabel("Expires at (UTC)");
+  const submit = form.getByRole("button", { name: "Submit exception proposal" });
+  await expiry.fill("");
+  await submit.click();
+  await expect(form.getByRole("alert").filter({ hasText: "Enter a valid UTC date and time." })).toBeVisible();
+  expect(writes).toHaveLength(0);
+  await expiry.fill("2037-12-02T13:15");
+  await submit.click();
+  await expect.poll(() => writes).toEqual(["2037-12-02T13:15:00.000Z"]);
+  await expect(form.getByRole("alert").filter({ hasText: "Enter a future UTC expiry." })).toBeVisible();
+  await expiry.fill("2037-12-04T13:15");
+  await submit.click();
+  await expect(governance(page).getByText("Pending decision", { exact: true })).toBeVisible();
+  await expect(governance(page).getByRole("status").filter({ hasText: "Exception proposal recorded." })).toBeVisible();
+  expect(writes).toEqual(["2037-12-02T13:15:00.000Z", "2037-12-04T13:15:00.000Z"]);
+});
+
 test("a reviewer decides independently while Failed and the legacy disposition remain visible", async ({ page }) => {
   await mockWorkspace(page, () => reviewer, () => digest, true);
   await page.route(readPath, (request) => request.fulfill({ json: envelope(reviewer, proposal) }));

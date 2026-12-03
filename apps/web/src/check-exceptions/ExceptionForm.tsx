@@ -43,7 +43,7 @@ export default function ExceptionForm({ access, proposal, busy, error, onOwnerAc
     }
     if (!members.has(ownerMemberId)) { setValidation("Choose an active operator as the exception owner."); return; }
     const expiresAt = parseUtcExpiry(expiry);
-    if (!expiresAt || Date.parse(expiresAt) <= Date.now()) { setValidation("Enter a future UTC expiry."); return; }
+    if (!expiresAt) { setValidation("Enter a valid UTC date and time."); return; }
     setValidation("");
     save({ kind: "proposal", proposal: { ownerMemberId, reason: rationale, expiresAt } });
   }
