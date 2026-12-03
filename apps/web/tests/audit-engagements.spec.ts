@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mockPeriodPreview } from "./periodPreviewMock";
 import { scanAccessibility } from "./support/accessibility";
+import { routeChecks } from "./support/checkRoutes";
 
 const scope = { workspaceId: "alpha", memberId: "operator" };
 const reviewerScope = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" as const };
@@ -127,7 +128,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
       },
     });
   });
-  await page.route("**/api/checks", (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: [sampleCheck, outsideCheck], access: operatorAccess },
   }));
   await page.route("**/api/checks/check-1/review", (route) => route.fulfill({

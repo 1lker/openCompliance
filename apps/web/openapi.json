@@ -1569,6 +1569,15 @@
             }
           },
           {
+            "name": "search",
+            "in": "query",
+            "description": "Text the check title or repository contains, ignoring case and surrounding whitespace",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "afterCheckedAt",
             "in": "query",
             "description": "Copy checkedAt verbatim from nextCursor. Requires afterId.",
@@ -1590,7 +1599,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Authorized check summaries ordered by checkedAt descending and ID ascending",
+            "description": "Authorized check summaries ordered by checkedAt descending and ID ascending. Only the first page of an unfiltered list is recorded as an Evidence viewed activity event",
             "content": {
               "application/json": {
                 "schema": {
@@ -1621,44 +1630,6 @@
           },
           "500": {
             "description": "Check summaries could not be read",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/checks": {
-      "get": {
-        "tags": [],
-        "operationId": "listChecks",
-        "responses": {
-          "200": {
-            "description": "Checks with their recorded observations",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Checks"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "A session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Checks could not be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -16155,30 +16126,6 @@
           },
           "title": {
             "type": "string"
-          }
-        }
-      },
-      "Checks": {
-        "type": "object",
-        "required": [
-          "checks"
-        ],
-        "properties": {
-          "access": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/Member"
-              }
-            ]
-          },
-          "checks": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Check"
-            }
           }
         }
       },

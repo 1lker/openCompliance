@@ -117,7 +117,7 @@ case "$image" in sha256:*) ;; *) exit 1 ;; esac
 
 operator_cookie="$scratch/operator.cookies"
 sign_in "$operator_cookie" "$workspace" bundle-operator operator
-request --fail --cookie "$operator_cookie" "$origin/api/checks" >"$scratch/checks.json"
+request --fail --cookie "$operator_cookie" "$origin/api/check-summaries" >"$scratch/checks.json"
 jq -e --arg workspace "$workspace" '.access.workspaceId == $workspace and (.checks | length == 3)' \
     "$scratch/checks.json" >/dev/null
 

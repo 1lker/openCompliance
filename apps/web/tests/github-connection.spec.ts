@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { scanAccessibility } from "./support/accessibility";
+import { routeChecks } from "./support/checkRoutes";
 
 const connectionPath = "**/api/connectors/github";
 const capturePath = `${connectionPath}/capture`;
@@ -36,7 +37,7 @@ test("records one scoped pull request and opens its exact evidence", async ({ pa
     expect(route.request().postDataJSON()).toEqual({ workspaceId: "example", pullRequest: 42 });
     await route.fulfill({ json: { checkId: "github-approval-example", outcome: "passed" } });
   });
-  await page.route("**/api/checks", (route) => route.fulfill({ json: { checks: [], access: null } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { checks: [], access: null } }));
 
   await page.goto("/?view=github");
   const number = page.getByLabel("Pull request number");

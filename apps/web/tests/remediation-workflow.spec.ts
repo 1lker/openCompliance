@@ -9,6 +9,7 @@ import type {
   ScheduleRun,
 } from "../src/remediation";
 import { scanAccessibility } from "./support/accessibility";
+import { routeChecks } from "./support/checkRoutes";
 
 function toOverview(checks: readonly Check[], access: WorkspaceAccess): Overview {
   let latestCheckedAt: string | null = null;
@@ -326,7 +327,7 @@ test("reuses stable requestId across retries, rotates on target/success, separat
   await page.route("**/api/overview", (route) => route.fulfill({
     json: toOverview(allChecks, { ...scope, role: "operator" }),
   }));
-  await page.route("**/api/checks", (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: allChecks, access: { ...scope, role: "operator" } },
   }));
   await page.route("**/api/session", (route) => route.fulfill({
@@ -631,7 +632,7 @@ test("renders truncated history notice, retains history after owner removal, and
   await page.route("**/api/overview", (route) => route.fulfill({
     json: toOverview(allChecks, { ...scope, role: "operator" }),
   }));
-  await page.route("**/api/checks", (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: allChecks, access: { ...scope, role: "operator" } },
   }));
   await page.route("**/api/session", (route) => route.fulfill({
@@ -735,7 +736,7 @@ test("uses recorded checks outside the five recent checks and excludes unknown o
   };
   const access = { ...scope, role: "operator" } as const;
   let evidenceReads = 0;
-  await page.route("**/api/checks", (route) => {
+  await routeChecks(page, (route) => {
     evidenceReads += 1;
     return route.abort();
   });
@@ -775,7 +776,7 @@ test("keeps remediation read-only for reviewers without calling operator-only AP
   await page.route("**/api/overview", (route) => route.fulfill({
     json: toOverview([failedCheck], reviewerAccess),
   }));
-  await page.route("**/api/checks", (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: [failedCheck], access: reviewerAccess },
   }));
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewerAccess }));
@@ -832,7 +833,7 @@ test("handles 404 unavailable, 500 retry, 409 invalid proof conflict, empty proo
   await page.route("**/api/overview", (route) => route.fulfill({
     json: toOverview([failedCheck, laterPassedCheck], activeAccess),
   }));
-  await page.route("**/api/checks", (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: [failedCheck, laterPassedCheck], access: activeAccess },
   }));
   await page.route("**/api/session", (route) => {
@@ -944,7 +945,7 @@ test("fetches fresh scheduled runs on both reopening proof selection and clickin
   await page.route("**/api/overview", (route) => route.fulfill({
     json: toOverview([failedCheck, laterPassedCheck], { ...scope, role: "operator" }),
   }));
-  await page.route("**/api/checks", (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: [failedCheck, laterPassedCheck], access: { ...scope, role: "operator" } },
   }));
   await page.route("**/api/session", (route) => route.fulfill({
@@ -1093,7 +1094,7 @@ test("distinguishes 5-page capped incomplete remediation and scheduled-run looku
   await page.route("**/api/overview", (route) => route.fulfill({
     json: toOverview([failedCheck, laterPassedCheck], { ...scope, role: "operator" }),
   }));
-  await page.route("**/api/checks", (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: [failedCheck, laterPassedCheck], access: { ...scope, role: "operator" } },
   }));
   await page.route("**/api/session", (route) => route.fulfill({
@@ -1296,7 +1297,7 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
   await page.route("**/api/overview", (route) => route.fulfill({
     json: toOverview([failedCheck, laterPassedCheck], { ...scope, role: "operator" }),
   }));
-  await page.route("**/api/checks", (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: [failedCheck, laterPassedCheck], access: { ...scope, role: "operator" } },
   }));
   await page.route("**/api/session", (route) => route.fulfill({
@@ -1548,7 +1549,7 @@ test("cancels in-flight pagination and lookup requests cleanly on replacement wi
   await page.route("**/api/overview", (route) => route.fulfill({
     json: toOverview([failedCheck, laterPassedCheck], { ...scope, role: "operator" }),
   }));
-  await page.route("**/api/checks", (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: [failedCheck, laterPassedCheck], access: { ...scope, role: "operator" } },
   }));
   await page.route("**/api/session", (route) => route.fulfill({
@@ -1767,7 +1768,7 @@ test("ignores outdated 401 session revalidations after a replacement request suc
   await page.route("**/api/overview", (route) => route.fulfill({
     json: toOverview([failedCheck, laterPassedCheck], { ...scope, role: "operator" }),
   }));
-  await page.route("**/api/checks", (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: [failedCheck, laterPassedCheck], access: { ...scope, role: "operator" } },
   }));
 
@@ -1956,7 +1957,7 @@ test("distinguishes cached empty scheduled-run snapshots from confirmed-empty re
   await page.route("**/api/overview", (route) => route.fulfill({
     json: toOverview([failedCheck, laterPassedCheck], { ...scope, role: "operator" }),
   }));
-  await page.route("**/api/checks", (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: [failedCheck, laterPassedCheck], access: { ...scope, role: "operator" } },
   }));
   await page.route("**/api/session", (route) => route.fulfill({

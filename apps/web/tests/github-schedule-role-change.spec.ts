@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import type { Overview, WorkspaceAccess } from "../src/api";
+import { routeChecks } from "./support/checkRoutes";
 
 const scope = { workspaceId: "northwind", memberId: "priya-shah" };
 const observed = "2026-11-25T01:03:04Z";
@@ -32,7 +33,7 @@ test("drops the schedule and its run history when the session role changes while
   await page.route("**/api/overview", (route) => route.fulfill({
     json: emptyOverview({ ...scope, role }),
   }));
-  await page.route("**/api/checks", (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: [], access: { ...scope, role } },
   }));
   await page.route("**/api/session", (route) => route.fulfill({ json: { ...scope, role } }));

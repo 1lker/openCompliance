@@ -1,4 +1,4 @@
-import { ApiError, type Check, type WorkspaceAccess } from "../api";
+import { ApiError, type CheckCursor, type CheckSummary, type WorkspaceAccess } from "../api";
 import type { Statement } from "../applicability-statements/transport";
 import type { components, paths } from "../generated/schema";
 import type { WindowSample, WindowSampleInput } from "./githubWindowTransport";
@@ -77,8 +77,12 @@ export type ParsedEngagementParams = {
 
 export type CheckCandidateState = {
   loading: boolean;
+  loadingMore: boolean;
   error?: string;
-  checks: Check[];
+  /** Trimmed text the listed checks were searched with; empty lists every check. */
+  search: string;
+  checks: CheckSummary[];
+  nextCursor: CheckCursor | null;
   digests: Record<string, string>;
   resolvingId?: string;
 };
