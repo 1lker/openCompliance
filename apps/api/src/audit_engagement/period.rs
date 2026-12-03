@@ -12,8 +12,8 @@ use sqlx::{PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
-    AccessMode, AuditSelection, MAX_SELECTIONS, actor, check_digest, invalid, manual_evidence,
-    pin_check, prowler,
+    AccessMode, AuditSelection, MAX_SELECTIONS, actor, check_digest, document_versions, invalid,
+    manual_evidence, pin_check, prowler,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
@@ -132,6 +132,12 @@ pub(crate) enum PeriodRecord {
         #[serde(rename = "prowlerEvidenceId")]
         prowler_evidence_id: String,
     },
+    DocumentVersion {
+        #[serde(rename = "controlId")]
+        control_id: String,
+        #[serde(rename = "pinId")]
+        pin_id: String,
+    },
 }
 
 impl From<&AuditSelection> for PeriodRecord {
@@ -160,6 +166,15 @@ impl From<&manual_evidence::ManualEvidenceSelection> for PeriodRecord {
         Self::ManualEvidence {
             control_id: selection.control_id.clone(),
             manual_evidence_id: selection.manual_evidence_id.clone(),
+        }
+    }
+}
+
+impl From<&document_versions::DocumentVersionSelection> for PeriodRecord {
+    fn from(selection: &document_versions::DocumentVersionSelection) -> Self {
+        Self::DocumentVersion {
+            control_id: selection.control_id.clone(),
+            pin_id: selection.pin_id.clone(),
         }
     }
 }
@@ -289,6 +304,9 @@ fn valid_record(record: &PeriodRecord) -> bool {
                 && positive_id(control_id).is_ok()
                 && positive_id(prowler_evidence_id).is_ok()
         }
+        PeriodRecord::DocumentVersion { control_id, pin_id } => {
+            positive_id(control_id).is_ok() && positive_id(pin_id).is_ok()
+        }
     }
 }
 
@@ -342,6 +360,9 @@ async fn governing(
                 prowler_evidence_id,
             )
             .await?
+        }
+        PeriodRecord::DocumentVersion { control_id, pin_id } => {
+            document_versions::governing(tx, &member.workspace_id, control_id, pin_id).await?
         }
     })
 }

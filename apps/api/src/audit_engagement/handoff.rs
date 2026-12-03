@@ -5,18 +5,20 @@ use axum::{
     extract::{Path, State, rejection::JsonRejection},
     http::{HeaderMap, HeaderValue, StatusCode, header},
 };
+use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Serialize;
 use utoipa::ToSchema;
 
 use super::{
     AccessMode, AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_SELECTIONS,
-    actor, applicability_statement, engagement_in_scope, event, feedback, github_window_sample,
-    invalid, manual_evidence, prowler, selected_check, selected_report, selections,
+    actor, applicability_statement, document_versions, engagement_in_scope, event, feedback,
+    github_window_sample, invalid, manual_evidence, prowler, selected_check, selected_report,
+    selections,
 };
 use crate::{
     ApiError, ApiFailure, AppState, access, api_error, check_review_store::Receipt,
     control_register::applicability_statements::export::ApplicabilityStatementExport,
-    external_findings::Report,
+    evidence_documents, external_findings::Report,
 };
 
 const MAX_RECEIPT_TEXT_BYTES: i64 = 12 * 1024 * 1024;
@@ -43,6 +45,19 @@ struct Handoff {
     statement_receipt_links: Vec<applicability_statement::StatementReceiptLink>,
     #[serde(skip_serializing_if = "Option::is_none")]
     github_window_sample: Option<github_window_sample::GitHubWindowSample>,
+    /// Selected document versions. Verify each offline: SHA-256 of the decoded content equals its digest.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    document_versions: Vec<HandoffDocumentVersion>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct HandoffDocumentVersion {
+    #[serde(flatten)]
+    selection: document_versions::SelectedDocumentVersion,
+    /// The exact bytes, base64-encoded. Absent once access to the version was withdrawn.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    content_base64: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -90,11 +105,13 @@ pub(crate) async fn export(
     let prowler_evidence = prowler::selected(&mut tx, &engagement).await?;
     let statement_id = applicability_statement::selection_id(&mut tx, &engagement).await?;
     let github_window_sample = github_window_sample::read(&mut tx, &engagement).await?;
+    let document_selections = document_versions::selections(&mut tx, &engagement).await?;
     if selected.len()
         + manual_selections.len()
         + prowler_evidence.len()
         + usize::from(statement_id.is_some())
         + usize::from(github_window_sample.is_some())
+        + document_selections.len()
         > MAX_SELECTIONS
     {
         return Err(too_large());
@@ -173,6 +190,29 @@ pub(crate) async fn export(
     } else {
         Vec::new()
     };
+    let mut document_versions = Vec::with_capacity(document_selections.len());
+    for selection in document_selections {
+        let content_base64 = if selection.withdrawn() {
+            None
+        } else {
+            let store = evidence_documents::storage(&state)?;
+            let bytes = store.read(selection.stored_digest()).await.map_err(|_| {
+                tracing::error!("Selected evidence document bytes are missing or changed");
+                api_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "audit_handoff_unavailable",
+                )
+            })?;
+            if bytes.len() > MAX_DOWNLOAD_BYTES {
+                return Err(too_large());
+            }
+            Some(STANDARD.encode(bytes))
+        };
+        document_versions.push(HandoffDocumentVersion {
+            selection,
+            content_base64,
+        });
+    }
     let handoff = Handoff {
         format_version: 1,
         engagement,
@@ -184,6 +224,7 @@ pub(crate) async fn export(
         applicability_statement,
         statement_receipt_links,
         github_window_sample,
+        document_versions,
     };
     let mut bytes = BoundedBytes(Vec::new());
     serde_json::to_writer(&mut bytes, &handoff).map_err(|error| {
