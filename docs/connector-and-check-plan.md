@@ -117,6 +117,10 @@ Operators can download the entire statement as a versioned JSON attachment. The 
 
 When creating an audit engagement, an operator can attach one saved Statement of Applicability as a selection. The assigned reviewer can read its exact pinned entries while the reviewer grant and session are active. The statement retains its own recorded date independently of the engagement observation period. The handoff includes the full statement when selected and retains the existing 8 MiB download limit. Statement reads record the engagement ID, statement ID, actor, and time so operators can tell which configuration record was accessed. Each successful export records the acting operator, time, and statement ID in workspace activity.
 
+New statements freeze the framework citations and receipt links of each selected control revision. The handoff includes a frozen link only when the engagement also selects the same check ID and receipt digest. Statements created before snapshot capture retain their historical export shape.
+
+An operator can also select a retained Prowler finding by control ID, control revision, and attachment ID. Its observation date must fall within the engagement period in UTC. The selection counts toward the shared 50-item limit. The assigned reviewer receives the saved scanner projection, including the source digest and reported coverage. Later source edits leave that handoff stable. The original report stays with its custodian for offline verification.
+
 ## Policy library
 
 Operators can write plain-text policy drafts, review the current revision, and explicitly publish that exact approved revision. Each draft, review, and publication retains its actor and time. A review returned for changes preserves its reason with its original revision. A new draft starts a separate review cycle while the last published revision remains available.

@@ -147,7 +147,7 @@
           "description": "Start with SOC 2 Security and ISO/IEC 27001:2022 readiness. Freeze versioned framework citations in selected statements and audit handoffs.",
           "status": "in_progress",
           "pullRequest": 62,
-          "relatedPullRequests": [63, 106]
+          "relatedPullRequests": [63, 106, 110]
         },
         {
           "id": "program-scope",
@@ -187,7 +187,7 @@
           "description": "Overview shows overdue evidence requests, source coverage, scoped control evidence gaps, and time-limited check exceptions with links to their pinned evidence.",
           "status": "in_progress",
           "pullRequest": 84,
-          "relatedPullRequests": [85, 86, 88]
+          "relatedPullRequests": [85, 86, 88, 101]
         }
       ]
     },
@@ -395,7 +395,7 @@
           "description": "Export a scoped evidence index, control mappings, test records, and independent reports with references and revision history.",
           "status": "in_progress",
           "pullRequest": 30,
-          "relatedPullRequests": [34, 40, 57, 58, 75]
+          "relatedPullRequests": [34, 40, 57, 58, 75, 79, 106, 110, 112]
         },
         {
           "id": "IAN-15",
