@@ -36,7 +36,7 @@ function record(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-function decodeStatement(value: unknown): Statement {
+export function decodeStatement(value: unknown): Statement {
   const { id, title, createdAt, createdByMemberId, entryCount } = record(value);
   if (!isProgramRecordId(id) || !validText(title, 160) || !isValidMemberId(createdByMemberId)
     || typeof createdAt !== "string" || !Number.isFinite(Date.parse(createdAt))
@@ -130,9 +130,13 @@ export async function listStatementControls(
 ) {
   const query = before === null ? "" : `?${new URLSearchParams({ before })}`;
   const { payload, status } = await requestControlResponse(`${statementsPath}/${encodeURIComponent(selected.id)}${query}`, access, { signal });
-  const actual = decodeStatement(payload.statement);
-  const { entries, nextBefore } = payload;
-  if (status !== 200 || !sameStatement(actual, selected)
+  if (status !== 200) throw new ControlScopeError();
+  return decodeStatementControlPage(payload, selected, before, acceptedBefore);
+}
+
+export function decodeStatementControlPage(payload: unknown, selected: Statement, before: string | null, acceptedBefore: number) {
+  const { statement, entries, nextBefore } = record(payload);
+  if (!sameStatement(decodeStatement(statement), selected)
     || !Array.isArray(entries) || entries.length > 30) {
     throw new ControlScopeError();
   }

@@ -1,4 +1,7 @@
+import type { WorkspaceAccess } from "../api";
+import { decodeStatement, decodeStatementControlPage, type Statement } from "../applicability-statements/transport";
 import { isManualEvidence } from "../controls/manualEvidenceTransport";
+import { ControlScopeError } from "../controls/transport";
 import {
   isAuditEngagement,
   isAuditFeedbackEvent,
@@ -9,6 +12,7 @@ import {
   isNonEmptyString,
   isRecord,
   isRole,
+  sameAccess,
 } from "./helpers";
 import {
   EngagementApiError,
@@ -122,7 +126,29 @@ export async function getAuditEngagement(
     engagement: payload.engagement,
     selections: payload.selections,
     manualEvidenceSelections: payload.manualEvidenceSelections,
+    ...(payload.applicabilityStatement == null ? {} : { applicabilityStatement: decodeStatement(payload.applicabilityStatement) }),
   };
+}
+
+export async function readAuditStatement(
+  access: WorkspaceAccess, engagementId: string, statement: Statement, before: string | null, acceptedBefore: number, signal: AbortSignal,
+) {
+  const query = before === null ? "" : `?${new URLSearchParams({ before })}`;
+  const response = await fetch(`/api/audit-engagements/${encodeURIComponent(engagementId)}/applicability-statement${query}`, {
+    cache: "no-store", credentials: "same-origin", mode: "same-origin", redirect: "error", signal,
+  });
+  if (!response.ok) throw await parseErrorResponse(response);
+  const text = await response.text();
+  let payload: unknown;
+  try {
+    payload = JSON.parse(text);
+  } catch {
+    throw new ControlScopeError();
+  }
+  if (response.status !== 200 || !isRecord(payload) || !isMember(payload.access) || !sameAccess(payload.access, access)) {
+    throw new ControlScopeError();
+  }
+  return decodeStatementControlPage(payload, statement, before, acceptedBefore);
 }
 
 export async function readAuditManualEvidence(

@@ -6,6 +6,7 @@ import { controlEventLabels } from "./controlEventLabels";
 type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["content"]["application/json"];
 export type ActivityEvent = components["schemas"]["ActivityEvent"] & { applicabilityStatementId: string | null };
 export const statementExported = "applicability_statement_exported";
+export const auditStatementRead = "audit_applicability_statement_read";
 
 export class ActivityScopeError extends Error {}
 
@@ -47,9 +48,15 @@ function decodeEvent(value: unknown): ActivityEvent {
   if (control.controlId !== null && otherTargets.some((target) => target !== null)) {
     throw new Error("Invalid activity control target");
   }
-  if (kind === statementExported
-    ? !isPositiveId(applicabilityStatementId) || otherTargets.some((target) => target !== null)
-    : applicabilityStatementId != null) throw new Error("Invalid activity statement target");
+  if (kind === statementExported || kind === auditStatementRead) {
+    const engagementValid = kind === auditStatementRead
+      ? auditEngagementId !== null && !auditEngagementId.startsWith("sha256:")
+      : auditEngagementId === null;
+    if (!isPositiveId(applicabilityStatementId) || !engagementValid || checkId !== null
+      || externalFindingId !== null || auditItemId !== null) throw new Error("Invalid activity statement target");
+  } else if (applicabilityStatementId != null) {
+    throw new Error("Invalid activity statement target");
+  }
   return {
     id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, ...control,
     applicabilityStatementId: typeof applicabilityStatementId === "string" ? applicabilityStatementId : null,

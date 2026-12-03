@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
 import { isAuthError, isNotFoundError, sameAccess, selectionKey, selectionMatches } from "./helpers";
 import {
   exportAuditHandoff,
@@ -106,6 +107,12 @@ export function useEngagementDetail({
       },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
+        if (failure instanceof ControlScopeError) {
+          hasDetailRef.current = false;
+          setDetail(undefined);
+          onAuthFailureRef.current();
+          return;
+        }
         if (isAuthError(failure)) {
           onAuthFailureRef.current(failure);
           return;

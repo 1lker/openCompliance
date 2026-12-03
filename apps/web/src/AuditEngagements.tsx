@@ -182,7 +182,7 @@ export default function AuditEngagements({
           title={access.role === "operator" ? "No audit engagements yet" : "No audit engagements assigned"}
           description={
             access.role === "operator"
-              ? "Create a scoped engagement to share selected checks and external reports with a reviewer."
+              ? "Create a scoped engagement to share selected records with a reviewer."
               : "Audit engagements assigned to you will appear here."
           }
           headingLevel={2}

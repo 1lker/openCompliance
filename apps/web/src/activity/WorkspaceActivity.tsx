@@ -10,7 +10,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { controlEventLabels } from "./controlEventLabels";
-import { statementExported, type ActivityEvent } from "./transport";
+import { auditStatementRead, statementExported, type ActivityEvent } from "./transport";
 import { useWorkspaceActivity } from "./useWorkspaceActivity";
 
 const labels = new Map([
@@ -18,6 +18,7 @@ const labels = new Map([
   ["access_issued", "Access granted"],
   ["access_revoked", "Access revoked"],
   [statementExported, "Statement exported"],
+  [auditStatementRead, "Pinned statement viewed"],
   ["audit_check_read", "Pinned check viewed"],
   ["audit_engagement_created", "Audit engagement created"],
   ["audit_engagement_read", "Audit engagement viewed"],

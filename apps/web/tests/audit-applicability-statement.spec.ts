@@ -1,0 +1,254 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { CreateAuditEngagement } from "../src/audit-engagements/types";
+import type { components } from "../src/generated/schema";
+
+const operator = { workspaceId: "audit-scope", memberId: "operator", role: "operator" } satisfies WorkspaceAccess;
+const reviewer = { ...operator, memberId: "reviewer", role: "reviewer" } satisfies WorkspaceAccess;
+const engagement = {
+  id: "audit-statement-1", workspaceId: operator.workspaceId, title: "Review the saved program statement",
+  reviewerMemberId: reviewer.memberId, createdByMemberId: operator.memberId,
+  periodFrom: "2026-10-01", periodUntil: "2026-11-01", createdAt: "2026-12-01T12:30:00Z",
+} satisfies components["schemas"]["AuditEngagement"];
+const statement = {
+  id: "16", title: "Saved program statement", createdAt: "2026-12-02T11:12:13.123456Z",
+  createdByMemberId: operator.memberId, entryCount: 31,
+} satisfies components["schemas"]["StatementHeader"];
+const entry = {
+  controlId: "31", controlRevision: 1, controlTitle: "Historical release review", controlScope: "Old private scope.",
+  applicability: "excluded", controlApplicabilityRationale: "Original control reason.",
+  rationale: "Operator statement reason.", implementationStatus: "not_implemented",
+} satisfies components["schemas"]["StatementEntry"];
+const older = { ...entry, controlId: "1", controlTitle: "Oldest exact control" };
+const currentEntries = Array.from({ length: 30 }, (_, index) => ({ ...entry, controlId: String(31 - index) }));
+const auditPath = "**/api/audit-engagements";
+const detailPath = "**/api/audit-engagements/audit-statement-1";
+const pinnedPath = /\/api\/audit-engagements\/audit-statement-1\/applicability-statement(?:\?|$)/;
+const cataloguePath = /\/api\/program\/applicability-statements(?:\/|\?|$)/;
+
+async function mockWorkspace(page: Page, access: WorkspaceAccess) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+  await page.route("**/api/checks", (route) => route.fulfill({ json: { access, checks: [] } }));
+  await page.route("**/api/external-findings", (route) => route.fulfill({ json: { access, findings: [], nextAfter: null } }));
+  await page.route("**/api/workspace/members?*", (route) =>
+    route.fulfill({ json: { access, memberIds: [reviewer.memberId], nextAfter: null } }));
+}
+
+test("pins a single saved statement explicitly and retries the exact statement-only creation", async ({ page }) => {
+  await mockWorkspace(page, operator);
+  const writes: CreateAuditEngagement[] = [];
+  const cursors: Array<string | null> = [];
+  let created = false;
+  await page.route(auditPath, (route) => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: { access: operator, engagements: created ? [engagement] : [], nextAfter: null } });
+    }
+    writes.push(route.request().postDataJSON());
+    if (writes.length === 1) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    created = true;
+    return route.fulfill({ status: 201, json: engagement });
+  });
+  await page.route(detailPath, (route) =>
+    route.fulfill({ json: { access: operator, engagement, selections: [], applicabilityStatement: statement } }));
+  await page.route(cataloguePath, (route) => {
+    const cursor = new URL(route.request().url()).searchParams.get("before");
+    cursors.push(cursor);
+    return route.fulfill({ json: {
+      access: operator, statements: cursor ? [statement] : [{ ...statement, id: "17", entryCount: 2 }],
+      nextBefore: cursor ? null : "17",
+    } });
+  });
+  let pinnedReads = 0;
+  await page.route(pinnedPath, (route) => {
+    pinnedReads += 1;
+    return route.fulfill({ json: { access: operator, statement, entries: currentEntries, nextBefore: "2" } });
+  });
+
+  await page.goto("/?view=engagements");
+  await page.getByRole("button", { name: "New engagement" }).click();
+  const form = page.getByRole("region", { name: "Create audit engagement" });
+  await form.getByLabel("Engagement title").fill(engagement.title);
+  await form.getByRole("combobox", { name: "Reviewer member ID" }).click();
+  await page.getByRole("option", { name: reviewer.memberId, exact: true }).click();
+  await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
+  await form.getByLabel("Period end (UTC, exclusive)").fill(engagement.periodUntil);
+  const submit = form.getByRole("button", { name: "Create engagement", exact: true });
+  await expect(submit).toBeDisabled();
+  expect(cursors).toEqual([]);
+  const picker = form.getByRole("region", { name: "Applicability statement", exact: true });
+  await picker.getByRole("button", { name: "Choose statement" }).click();
+  await picker.getByRole("button", { name: "Load older statements" }).click();
+  await picker.getByRole("button", { name: "Review Saved program statement (statement 16)", exact: true }).click();
+  const confirm = picker.getByRole("region", { name: "Confirm applicability statement" });
+  await expect(confirm).toContainText("Statement 16 · 31 controls");
+  await expect(submit).toBeDisabled();
+  expect(writes).toHaveLength(0);
+  await confirm.getByRole("button", { name: "Pin statement", exact: true }).click();
+  await expect(picker.getByRole("button", { name: "Remove statement" })).toBeFocused();
+  await expect(form.getByRole("heading", { name: "Pin evidence selections (1 / 50)" })).toBeVisible();
+  await submit.click();
+  await expect(form.getByRole("alert").filter({ hasText: "Could not create the audit engagement" })).toBeVisible();
+  await submit.click();
+  const pinned = page.getByRole("region", { name: "Pinned applicability statement" });
+  await expect(pinned).toContainText(statement.title);
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toEqual(writes[0]);
+  expect(writes[0]).toEqual({
+    workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.stringMatching(/^eng-/),
+    title: engagement.title, reviewerMemberId: reviewer.memberId, periodFrom: engagement.periodFrom, periodUntil: engagement.periodUntil,
+    selections: [], applicabilityStatementId: statement.id,
+  });
+  expect(cursors.filter((cursor) => cursor !== null)).toEqual(["17"]);
+  expect(pinnedReads).toBe(0);
+  await expect(page.getByRole("heading", { name: /^Selected evidence/ })).toHaveCount(0);
+});
+
+test("assigned reviewer reads only the pinned statement and loses it on a later revocation", async ({ page }) => {
+  await mockWorkspace(page, reviewer);
+  let catalogueReads = 0;
+  let revoked = false;
+  let feedbackReads = 0;
+  const cursors: Array<string | null> = [];
+  await page.route(cataloguePath, (route) => { catalogueReads += 1; return route.fulfill({ status: 404 }); });
+  await page.route(auditPath, (route) =>
+    route.fulfill({ json: { access: reviewer, engagements: revoked ? [] : [engagement], nextAfter: null } }));
+  await page.route(detailPath, (route) => revoked
+    ? route.fulfill({ status: 404, json: { error: "not_found" } })
+    : route.fulfill({ json: { access: reviewer, engagement, selections: [], applicabilityStatement: statement } }));
+  await page.route("**/api/audit-engagements/audit-statement-1/feedback*", (route) => {
+    feedbackReads += 1;
+    return route.fulfill({ json: { access: reviewer, entries: [], nextBefore: null } });
+  });
+  await page.route(pinnedPath, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    cursors.push(before);
+    if (revoked) return route.fulfill({ status: 404, json: { error: "not_found" } });
+    return route.fulfill({ json: {
+      access: reviewer, statement, entries: before ? [older] : currentEntries, nextBefore: before ? null : "2",
+    } });
+  });
+
+  await page.goto("/?view=engagements&engagement=audit-statement-1&applicabilityStatementId=999");
+  const pinned = page.getByRole("region", { name: "Pinned applicability statement" });
+  await expect(pinned).toBeVisible();
+  expect(cursors).toEqual([]);
+  await pinned.getByRole("button", { name: "View pinned statement" }).click();
+  const details = pinned.getByRole("region", { name: "Pinned statement details" });
+  await expect(details).toContainText("Showing 30 of 31 controls");
+  await expect(details).toContainText("Original control reason.");
+  await expect(details).toContainText("Operator statement reason.");
+  await expect(details).toContainText("Not implemented");
+  await expect(pinned.getByRole("button", { name: "Export statement" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Open follow-up" })).toHaveCount(0);
+  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await details.getByRole("button", { name: "Load older statement controls" }).click();
+  await expect(details).toContainText("Oldest exact control");
+  await pinned.getByRole("button", { name: "Hide pinned statement" }).click();
+  await pinned.getByRole("button", { name: "View pinned statement" }).click();
+  await expect(details).toContainText("Showing 30 of 31 controls");
+  revoked = true;
+  await details.getByRole("button", { name: "Load older statement controls" }).click();
+  await expect(page.getByRole("heading", { name: "Engagement unavailable" })).toBeVisible();
+  await expect(details).toHaveCount(0);
+  await expect(page.getByText(entry.controlScope, { exact: true })).toHaveCount(0);
+  expect(cursors.filter((cursor) => cursor !== null)).toEqual(["2", "2"]);
+  expect(catalogueReads).toBe(0);
+  expect(feedbackReads).toBe(0);
+});
+
+test("rechecks a missing statement once and waits for an explicit retry", async ({ page }) => {
+  await mockWorkspace(page, reviewer);
+  const single = { ...statement, entryCount: 1 };
+  let reads = 0;
+  await page.route(auditPath, (route) =>
+    route.fulfill({ json: { access: reviewer, engagements: [engagement], nextAfter: null } }));
+  await page.route(detailPath, (route) =>
+    route.fulfill({ json: { access: reviewer, engagement, selections: [], applicabilityStatement: single } }));
+  await page.route(pinnedPath, (route) => {
+    reads += 1;
+    return reads === 1 ? route.fulfill({ status: 404, json: { error: "not_found" } })
+      : route.fulfill({ json: { access: reviewer, statement: single, entries: [entry], nextBefore: null } });
+  });
+  await page.goto("/?view=engagements&engagement=audit-statement-1");
+  const pinned = page.getByRole("region", { name: "Pinned applicability statement" });
+  const view = pinned.getByRole("button", { name: "View pinned statement" });
+  await expect(view).toBeVisible();
+  const refresh = page.waitForResponse(detailPath);
+  await view.click();
+  await refresh;
+  await expect(pinned.getByRole("alert").filter({ hasText: "Pinned statement unavailable" })).toBeVisible();
+  await expect(pinned.getByRole("list", { name: "Statement controls" })).toHaveCount(0);
+  expect(reads).toBe(1);
+  await pinned.getByRole("button", { name: "Retry pinned statement" }).click();
+  await expect(pinned.getByRole("list", { name: "Statement controls" })).toContainText(entry.controlTitle);
+  expect(reads).toBe(2);
+});
+
+test("rechecks engagement access on a second missing response after the first recheck failed", async ({ page }) => {
+  await mockWorkspace(page, reviewer);
+  const single = { ...statement, entryCount: 1 };
+  let statementReads = 0;
+  let engagementReads = 0;
+  let revoked = false;
+  await page.route(auditPath, (route) =>
+    route.fulfill({ json: { access: reviewer, engagements: [engagement], nextAfter: null } }));
+  await page.route(detailPath, (route) => {
+    engagementReads += 1;
+    if (revoked) return route.fulfill({ status: 404, json: { error: "not_found" } });
+    if (statementReads > 0) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    return route.fulfill({ json: {
+      access: reviewer, engagement, selections: [], applicabilityStatement: single,
+      manualEvidenceSelections: [{ controlId: "31", manualEvidenceId: "9" }],
+    } });
+  });
+  await page.route(pinnedPath, (route) => {
+    statementReads += 1;
+    return route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+
+  await page.goto("/?view=engagements&engagement=audit-statement-1");
+  const pinned = page.getByRole("region", { name: "Pinned applicability statement" });
+  const sibling = page.getByRole("region", { name: "Pinned manual evidence" });
+  await expect(sibling).toBeVisible();
+  const initialEngagementReads = engagementReads;
+  const refresh = page.waitForResponse(detailPath);
+  await pinned.getByRole("button", { name: "View pinned statement" }).click();
+  expect((await refresh).status()).toBe(503);
+  await expect(pinned.getByRole("alert").filter({ hasText: "Pinned statement unavailable" })).toBeVisible();
+  expect(statementReads).toBe(1);
+  await expect(sibling).toBeVisible();
+  revoked = true;
+  await pinned.getByRole("button", { name: "Retry pinned statement" }).click();
+  await expect(page.getByRole("heading", { name: "Engagement unavailable" })).toBeVisible();
+  await expect(pinned).toHaveCount(0);
+  await expect(sibling).toHaveCount(0);
+  expect(statementReads).toBe(2);
+  expect(engagementReads).toBe(initialEngagementReads + 2);
+});
+
+test("shows pinned-statement read activity with both identifiers and preserves older activity", async ({ page }) => {
+  await mockWorkspace(page, operator);
+  const legacy = {
+    id: "40", kind: "signed_in", memberId: operator.memberId, recordedAt: statement.createdAt,
+    checkId: null, auditEngagementId: null, auditItemId: null, externalFindingId: null,
+  };
+  await page.route("**/api/workspace/activity", (route) => route.fulfill({ json: {
+    access: operator, nextBefore: null, events: [
+      { ...legacy, id: "42", kind: "audit_applicability_statement_read", auditEngagementId: engagement.id, applicabilityStatementId: statement.id },
+      { ...legacy, id: "41", kind: "applicability_statement_exported", applicabilityStatementId: statement.id },
+      legacy,
+    ],
+  } }));
+  await page.goto("/?view=activity");
+  const list = page.getByRole("list", { name: "Activity events" });
+  const viewed = list.getByRole("listitem").filter({ hasText: "Pinned statement viewed" });
+  await expect(viewed).toContainText(`Audit engagement: ${engagement.id}`);
+  await expect(viewed).toContainText("Statement: 16");
+  const exported = list.getByRole("listitem").filter({ hasText: "Statement exported" });
+  await expect(exported).toContainText("Statement: 16");
+  await expect(exported).not.toContainText("Audit engagement:");
+  await expect(list.getByRole("listitem").filter({ hasText: "Signed in" })).not.toContainText("Statement:");
+});

@@ -1,11 +1,13 @@
 import { ApiError, type Check, type WorkspaceAccess } from "../api";
+import type { Statement } from "../applicability-statements/transport";
 import type { components, paths } from "../generated/schema";
 
 export type AuditEngagement = components["schemas"]["AuditEngagement"];
 export type AuditEngagementPage =
   paths["/api/audit-engagements"]["get"]["responses"][200]["content"]["application/json"];
 export type AuditEngagementDetail =
-  paths["/api/audit-engagements/{id}"]["get"]["responses"][200]["content"]["application/json"];
+  paths["/api/audit-engagements/{id}"]["get"]["responses"][200]["content"]["application/json"]
+  & { applicabilityStatement?: Statement };
 export type AuditSelection = components["schemas"]["AuditSelection"];
 export type ManualEvidenceSelection = components["schemas"]["ManualEvidenceSelection"];
 export type AuditManualEvidence = components["schemas"]["AuditManualEvidence"];
@@ -14,7 +16,8 @@ export type SelectedManualEvidence = {
   evidence: components["schemas"]["ManualEvidence"];
 };
 export type CreateAuditEngagement =
-  paths["/api/audit-engagements"]["post"]["requestBody"]["content"]["application/json"];
+  paths["/api/audit-engagements"]["post"]["requestBody"]["content"]["application/json"]
+  & { applicabilityStatementId?: string };
 export type EngagementActor = components["schemas"]["EngagementActor"];
 export type AuditCheckEvidence =
   paths["/api/audit-engagements/{id}/checks/{check_id}/revisions/{digest}"]["get"]["responses"][200]["content"]["application/json"];
