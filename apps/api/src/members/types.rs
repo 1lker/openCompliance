@@ -135,18 +135,17 @@ pub(crate) struct MemberChange {
     pub(crate) access_code: Option<OneTimeCode>,
 }
 
-/// Every write names the session it expects and carries a request ID, as other workspace
-/// writes do.
+/// Every write names the session it expects and carries a request ID.
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct Binding {
+pub(crate) struct OperatorRequest {
     pub(crate) workspace_id: String,
     pub(crate) member_id: String,
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
     pub(crate) request_id: String,
 }
 
-impl Binding {
+impl OperatorRequest {
     /// Confirms the session and returns the request ID.
     pub(crate) fn check(self, actor: &Member) -> Result<String, ApiFailure> {
         if self.workspace_id != actor.workspace_id {
@@ -197,7 +196,7 @@ pub(crate) struct NewMember {
 
 impl AddMember {
     pub(crate) fn validate(self, actor: &Member) -> Result<ValidAdd, ApiFailure> {
-        let request_id = Binding {
+        let request_id = OperatorRequest {
             workspace_id: self.workspace_id,
             member_id: self.member_id,
             request_id: self.request_id,

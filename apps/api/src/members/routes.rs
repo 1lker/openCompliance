@@ -13,8 +13,8 @@ use super::{
     replay::{self, Request},
     store,
     types::{
-        AddMember, Binding, ChangeRole, MemberChange, MemberDirectory, MemberError, OneTimeCode,
-        SignInMethod, SignInSetup, ValidAdd,
+        AddMember, ChangeRole, MemberChange, MemberDirectory, MemberError, OneTimeCode,
+        OperatorRequest, SignInMethod, SignInSetup, ValidAdd,
     },
 };
 use crate::{
@@ -172,7 +172,7 @@ pub(crate) async fn add(
 #[utoipa::path(
     post, path = "/api/members/{memberId}/access-code", operation_id = "reissueMemberAccessCode",
     params(("memberId" = String, Path, description = "Member in the operator workspace")),
-    request_body = Binding,
+    request_body = OperatorRequest,
     responses(
         (status = 200, description = "Earlier code replaced; the new one-time code is included once. Repeating a request ID with the same request replaces a code that is still unused with another new one, and returns no code once it was used.", body = MemberChange),
         (status = 400, description = "Invalid request", body = ApiError),
@@ -187,7 +187,7 @@ pub(crate) async fn reissue_code(
     State(state): State<AppState>,
     Path(member_id): Path<String>,
     headers: HeaderMap,
-    payload: Result<Json<Binding>, JsonRejection>,
+    payload: Result<Json<OperatorRequest>, JsonRejection>,
 ) -> Result<Json<MemberChange>, ApiFailure> {
     let (mut tx, actor) = access::member_manager(&state, &headers, true).await?;
     let request_id = body(payload)?.check(&actor)?;
@@ -240,7 +240,7 @@ pub(crate) async fn change_role(
         request_id,
         role,
     } = body(payload)?;
-    let request_id = Binding {
+    let request_id = OperatorRequest {
         workspace_id,
         member_id: actor_id,
         request_id,
@@ -261,7 +261,7 @@ pub(crate) async fn change_role(
 #[utoipa::path(
     post, path = "/api/members/{memberId}/deactivate", operation_id = "deactivateMember",
     params(("memberId" = String, Path, description = "Member in the operator workspace")),
-    request_body = Binding,
+    request_body = OperatorRequest,
     responses(
         (status = 200, description = "Sessions, codes, identities and grants ended; earlier records stay attributed. Repeating a request ID with the same request returns the member.", body = MemberChange),
         (status = 400, description = "Invalid request", body = ApiError),
@@ -276,7 +276,7 @@ pub(crate) async fn deactivate(
     State(state): State<AppState>,
     Path(member_id): Path<String>,
     headers: HeaderMap,
-    payload: Result<Json<Binding>, JsonRejection>,
+    payload: Result<Json<OperatorRequest>, JsonRejection>,
 ) -> Result<Json<MemberChange>, ApiFailure> {
     let (mut tx, actor) = access::member_manager(&state, &headers, true).await?;
     let request_id = body(payload)?.check(&actor)?;
