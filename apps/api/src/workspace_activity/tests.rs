@@ -321,3 +321,89 @@ async fn reads_only_recorded_workspace_activity_through_an_operator_session() {
     access::revoke(&pool, &workspace, "owner").await.unwrap();
     assert_eq!(get(&app, ACTIVITY, Some(&owner)).await, unauthenticated);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn activity_names_people_from_the_same_workspace_only() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
+    let _ = sign_in(&pool, &app, &other_workspace, "shared", Role::Tester, None).await;
+    let _ = sign_in(
+        &pool,
+        &app,
+        &other_workspace,
+        "elsewhere",
+        Role::Tester,
+        None,
+    )
+    .await;
+    let _ = access::issue_code(&pool, &workspace, "shared", Role::Tester, None)
+        .await
+        .unwrap();
+    let _ = access::issue_code(&pool, &workspace, "former", Role::Tester, None)
+        .await
+        .unwrap();
+    access::revoke(&pool, &workspace, "former").await.unwrap();
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
+         VALUES ($1, 'owner', 'Priya Shah'), ($1, 'shared', 'Lena Fischer'), ($1, 'former', 'Marco Alvarez'),
+                ($2, 'shared', 'Someone Else'), ($2, 'elsewhere', 'Not In This Workspace')
+         ON CONFLICT (workspace_id, member_id) DO UPDATE SET display_name = EXCLUDED.display_name",
+    )
+    .bind(&workspace)
+    .bind(&other_workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query("DELETE FROM access_events WHERE workspace_id = $1;")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, actor_member_id, role)
+         VALUES ($1, 'shared', 'member_added', 'owner', 'tester'),
+                ($1, 'former', 'signed_out', NULL, NULL),
+                ($1, 'elsewhere', 'signed_out', NULL, NULL)",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, page) = get(&app, ACTIVITY, Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let people: Vec<Value> = page["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|event| json!([event["memberId"], event["member"], event["actor"]]))
+        .collect();
+    assert_eq!(
+        people,
+        vec![
+            json!(["elsewhere", {"id":"elsewhere","displayName":"","active":false}, null]),
+            json!(["former", {"id":"former","displayName":"Marco Alvarez","active":false}, null]),
+            json!([
+                "shared",
+                {"id":"shared","displayName":"Lena Fischer","active":true},
+                {"id":"owner","displayName":"Priya Shah","active":true}
+            ]),
+        ]
+    );
+}

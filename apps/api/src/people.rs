@@ -1,0 +1,47 @@
+//! People as API responses name them: the member ID with the display name from the member's
+//! profile in the same workspace, and whether they still belong to it. A member is looked up only
+//! inside the workspace of the record that names them, never across workspaces.
+
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+/// A person a record names (owner, reviewer, recorder, actor, ...). `displayName` is empty when
+/// the member never set one.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PersonRef {
+    pub(crate) id: String,
+    pub(crate) display_name: String,
+    pub(crate) active: bool,
+}
+
+/// SQL literal: the member `$member` of workspace `$workspace` (both SQL expressions given as
+/// string literals) as a person object, or NULL when `$member` is NULL. `active` is whether the
+/// member still belongs to the workspace, in any role. Qualify a column `$member` with its table:
+/// the lookups have `member_id` columns of their own.
+macro_rules! person_sql {
+    ($workspace:literal, $member:literal) => {
+        concat!(
+            "CASE WHEN ", $member, " IS NULL THEN NULL ELSE jsonb_build_object(
+                'id', ", $member, ",
+                'displayName', COALESCE((SELECT profile.display_name FROM workspace_member_profiles profile
+                                         WHERE (profile.workspace_id, profile.member_id) = (", $workspace, ", ", $member, ")), ''),
+                'active', EXISTS (SELECT 1 FROM workspace_members belongs
+                                  WHERE (belongs.workspace_id, belongs.member_id) = (", $workspace, ", ", $member, "))
+             ) END"
+        )
+    };
+}
+pub(crate) use person_sql;
+
+/// [`person_sql`] for SQL expressions known only at run time.
+pub(crate) fn person_json(workspace: &str, member: &str) -> String {
+    format!(
+        person_sql!("{workspace}", "{member}"),
+        workspace = workspace,
+        member = member
+    )
+}
+
+#[cfg(test)]
+mod tests;

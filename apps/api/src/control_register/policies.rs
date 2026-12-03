@@ -15,7 +15,9 @@ use super::{ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id, 
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
-    api_error, valid_id,
+    api_error,
+    people::{PersonRef, person_sql},
+    valid_id,
 };
 
 pub(crate) mod acknowledgements;
@@ -23,20 +25,24 @@ pub(crate) mod comparison;
 pub(crate) mod governance;
 pub(crate) mod transitions;
 
-const REVISION_SELECT: &str = "SELECT draft.policy_id::text AS policy_id,draft.revision,draft.title,draft.content,
-    draft.created_at,draft.created_by_member_id,lifecycle.state,
+const REVISION_SELECT: &str = concat!("SELECT draft.policy_id::text AS policy_id,draft.revision,draft.title,draft.content,
+    draft.created_at,draft.created_by_member_id,lifecycle.state,",
+    person_sql!("draft.workspace_id", "draft.created_by_member_id"), " AS created_by,
     CASE WHEN draft.change_class IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
         'class',draft.change_class,'reason',draft.change_reason
     ) END AS change,
     CASE WHEN submission.revision IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
-        'submittedAt',submission.submitted_at,'submittedByMemberId',submission.submitted_by_member_id
+        'submittedAt',submission.submitted_at,'submittedByMemberId',submission.submitted_by_member_id,
+        'submittedBy',", person_sql!("draft.workspace_id", "submission.submitted_by_member_id"), "
     ) END AS submission,
     CASE WHEN review.revision IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
         'decision',review.decision,'reason',review.reason,'reviewedAt',review.reviewed_at,'reviewedByMemberId',review.reviewed_by_member_id,
+        'reviewedBy',", person_sql!("draft.workspace_id", "review.reviewed_by_member_id"), ",
         'singleOperator',review.single_operator
     ) END AS review,
     CASE WHEN publication.revision IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
         'publishedAt',publication.published_at,'publishedByMemberId',publication.published_by_member_id,
+        'publishedBy',", person_sql!("draft.workspace_id", "publication.published_by_member_id"), ",
         'effectiveFrom',publication.effective_from,'nextReviewOn',publication.next_review_on,
         'supersedesRevision',publication.supersedes_revision,'approvalRecorded',publication.approval_recorded
     ) END AS publication
@@ -45,11 +51,14 @@ const REVISION_SELECT: &str = "SELECT draft.policy_id::text AS policy_id,draft.r
     LEFT JOIN program_policy_submissions submission USING (workspace_id,policy_id,revision)
     LEFT JOIN program_policy_reviews review USING (workspace_id,policy_id,revision)
     LEFT JOIN program_policy_publications publication USING (workspace_id,policy_id,revision)
-    WHERE draft.workspace_id=$1 AND draft.policy_id=$2";
-const SUMMARY_SELECT: &str = "SELECT policy.id::text AS id,head.title,head.revision AS current_revision,
+    WHERE draft.workspace_id=$1 AND draft.policy_id=$2");
+const SUMMARY_SELECT: &str = concat!("SELECT policy.id::text AS id,head.title,head.revision AS current_revision,
     head_state.state AS current_state,
     publication.revision AS latest_published_revision,publication.published_at AS last_published_at,
-    policy.created_at,policy.created_by_member_id,policy.owner_member_id,policy.review_interval_months,
+    policy.created_at,policy.created_by_member_id,policy.owner_member_id,",
+    person_sql!("policy.workspace_id", "policy.owner_member_id"), " AS owner,",
+    person_sql!("policy.workspace_id", "policy.created_by_member_id"), " AS created_by,
+    policy.review_interval_months,
     schedule.in_force_revision,schedule.effective_from,schedule.next_review_on,
     COALESCE(schedule.review_due,false) AS review_due,policy.retired_at
     FROM program_policies policy
@@ -65,7 +74,7 @@ const SUMMARY_SELECT: &str = "SELECT policy.id::text AS id,head.title,head.revis
     ) publication ON TRUE
     LEFT JOIN program_policy_review_schedule schedule
       ON (schedule.workspace_id,schedule.policy_id)=(policy.workspace_id,policy.id)
-    WHERE policy.workspace_id=$1";
+    WHERE policy.workspace_id=$1");
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -147,6 +156,8 @@ struct PolicyReview {
     reason: String,
     reviewed_at: DateTime<Utc>,
     reviewed_by_member_id: String,
+    /// The approver by display name.
+    reviewed_by: PersonRef,
     /// True when the author approved their own revision without an independent approver.
     single_operator: bool,
 }
@@ -156,6 +167,7 @@ struct PolicyReview {
 struct PolicySubmission {
     submitted_at: DateTime<Utc>,
     submitted_by_member_id: String,
+    submitted_by: PersonRef,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -163,6 +175,7 @@ struct PolicySubmission {
 struct PolicyPublication {
     published_at: DateTime<Utc>,
     published_by_member_id: String,
+    published_by: PersonRef,
     effective_from: NaiveDate,
     #[schema(required = true)]
     next_review_on: Option<NaiveDate>,
@@ -181,6 +194,9 @@ struct PolicyRevision {
     content: String,
     created_at: DateTime<Utc>,
     created_by_member_id: String,
+    /// The author by display name.
+    #[sqlx(json)]
+    created_by: PersonRef,
     state: PolicyLifecycleState,
     #[sqlx(json)]
     #[schema(required = true)]
@@ -210,6 +226,11 @@ struct PolicySummary {
     created_at: DateTime<Utc>,
     created_by_member_id: String,
     owner_member_id: String,
+    /// The owner by display name.
+    #[sqlx(json)]
+    owner: PersonRef,
+    #[sqlx(json)]
+    created_by: PersonRef,
     #[schema(required = true)]
     review_interval_months: Option<i32>,
     #[schema(required = true)]

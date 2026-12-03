@@ -9,6 +9,7 @@ use sqlx::{FromRow, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{PINNED_REQUEST_FIELDS, PINNED_REQUEST_JOINS, REQUEST_UNSUBMITTED};
+use crate::control_register::evidence_schedule::periods::{PersonRef, person};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
@@ -56,6 +57,8 @@ struct OverdueEvidenceRequest {
     assignee_member_id: String,
     #[serde(alias = "assignee_active")]
     assignee_active: bool,
+    /// The assignee; `active` is whether they are still an active operator.
+    assignee: PersonRef,
     #[serde(alias = "due_on")]
     due_on: NaiveDate,
     #[serde(alias = "requested_at")]
@@ -148,8 +151,9 @@ pub(crate) async fn list(
          )
          SELECT input.as_of,(SELECT count(*) FROM matching) AS total_overdue,
             COALESCE((SELECT jsonb_agg(projection ORDER BY projection.due_on,projection.id::bigint,projection.control_id::bigint)
-                FROM (SELECT {PINNED_REQUEST_FIELDS} FROM page request {PINNED_REQUEST_JOINS}) projection), '[]'::jsonb) AS requests
+                FROM (SELECT {PINNED_REQUEST_FIELDS},{assignee} AS assignee FROM page request {PINNED_REQUEST_JOINS}) projection), '[]'::jsonb) AS requests
          FROM input",
+        assignee = person("request.assignee_member_id"),
     )).bind(&member.workspace_id).bind(&member.member_id)
       .bind(cursor.map(|(due,_,_)|due)).bind(cursor.map(|(_,id,_)|id)).bind(cursor.map(|(_,_,control)|control))
       .bind((PAGE_SIZE+1) as i64).fetch_one(&mut *tx).await.map_err(access::unavailable)?;

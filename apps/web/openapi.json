@@ -13896,7 +13896,7 @@
           {
             "name": "prefix",
             "in": "query",
-            "description": "Literal member ID prefix, up to 64 characters",
+            "description": "Literal prefix of the member ID or, ignoring case, of the display name; up to 64 characters",
             "required": false,
             "schema": {
               "type": "string"
@@ -13914,7 +13914,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 member IDs from the active operator workspace, in ascending order",
+            "description": "Up to 30 members of the active operator workspace with their display names and role, in ascending member ID order",
             "content": {
               "application/json": {
                 "schema": {
@@ -14411,9 +14411,23 @@
           "auditEngagementId",
           "auditItemId",
           "controlId",
-          "controlRevision"
+          "controlRevision",
+          "member",
+          "actor",
+          "previousMember"
         ],
         "properties": {
+          "actor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The operator who made a membership change, by display name."
+              }
+            ]
+          },
           "actorMemberId": {
             "type": [
               "string",
@@ -14483,6 +14497,10 @@
           "kind": {
             "type": "string"
           },
+          "member": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The recorded member by display name."
+          },
           "memberId": {
             "type": "string",
             "description": "Recorded member. For access issuance and revocation this is the affected member."
@@ -14499,6 +14517,17 @@
               "null"
             ],
             "format": "int32"
+          },
+          "previousMember": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The member whose session an example role switch ended, by display name."
+              }
+            ]
           },
           "previousMemberId": {
             "type": [
@@ -14995,6 +15024,26 @@
           }
         }
       },
+      "AssignmentMember": {
+        "type": "object",
+        "description": "A member offered in the picker, by display name (empty when the member has not set one).",
+        "required": [
+          "memberId",
+          "displayName",
+          "role"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        }
+      },
       "AttachEvidence": {
         "type": "object",
         "required": [
@@ -15237,6 +15286,7 @@
           "label",
           "ownerMemberId",
           "ownerActive",
+          "owner",
           "since",
           "checkId",
           "evidenceRevisionDigest",
@@ -15262,6 +15312,17 @@
           },
           "label": {
             "type": "string"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The owner by display name; null when the record has no owner."
+              }
+            ]
           },
           "ownerActive": {
             "type": "boolean",
@@ -15343,12 +15404,18 @@
           "periodUntil",
           "periodState",
           "createdByMemberId",
-          "createdAt"
+          "createdAt",
+          "reviewer",
+          "createdBy",
+          "revokedBy"
         ],
         "properties": {
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "createdByMemberId": {
             "type": "string"
@@ -15368,6 +15435,10 @@
             "type": "string",
             "format": "date"
           },
+          "reviewer": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The reviewer by display name."
+          },
           "reviewerMemberId": {
             "type": "string"
           },
@@ -15377,6 +15448,16 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "revokedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
           },
           "revokedByMemberId": {
             "type": [
@@ -16576,6 +16657,7 @@
               "revision",
               "revisedByMemberId",
               "revisedAt",
+              "revisedBy",
               "ownerActive",
               "owner"
             ],
@@ -16600,6 +16682,10 @@
               "revisedAt": {
                 "type": "string",
                 "format": "date-time"
+              },
+              "revisedBy": {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The member who recorded this revision."
               },
               "revisedByMemberId": {
                 "type": "string"
@@ -17556,6 +17642,8 @@
           "ownerMemberId",
           "createdByMemberId",
           "createdAt",
+          "owner",
+          "createdBy",
           "versionCount",
           "currentVersion"
         ],
@@ -17567,6 +17655,9 @@
             "type": "string",
             "format": "date-time"
           },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
           "createdByMemberId": {
             "type": "string"
           },
@@ -17575,6 +17666,10 @@
           },
           "id": {
             "type": "string"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The owner by display name."
           },
           "ownerMemberId": {
             "type": "string"
@@ -17834,7 +17929,8 @@
           "contentType",
           "fileName",
           "uploadedByMemberId",
-          "uploadedAt"
+          "uploadedAt",
+          "uploadedBy"
         ],
         "properties": {
           "contentType": {
@@ -17854,6 +17950,9 @@
           "uploadedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "uploadedBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "uploadedByMemberId": {
             "type": "string"
@@ -18908,12 +19007,18 @@
           "createdByMemberId",
           "testerMemberId",
           "remediationOwnerMemberId",
-          "createdAt"
+          "createdAt",
+          "createdBy",
+          "tester",
+          "remediationOwner"
         ],
         "properties": {
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "createdByMemberId": {
             "type": "string"
@@ -18921,11 +19026,19 @@
           "id": {
             "type": "string"
           },
+          "remediationOwner": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The remediation owner by display name."
+          },
           "remediationOwnerMemberId": {
             "type": "string"
           },
           "scope": {
             "type": "string"
+          },
+          "tester": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The tester by display name."
           },
           "testerMemberId": {
             "type": "string"
@@ -20741,6 +20854,7 @@
         "required": [
           "access",
           "memberIds",
+          "members",
           "nextAfter"
         ],
         "properties": {
@@ -20752,6 +20866,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssignmentMember"
+            },
+            "description": "The same members in the same order, with their display names."
           },
           "nextAfter": {
             "type": [
@@ -21193,11 +21314,16 @@
           "prompt",
           "assigneeMemberId",
           "assigneeActive",
+          "assignee",
           "dueOn",
           "requestedAt",
           "requestedByMemberId"
         ],
         "properties": {
+          "assignee": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The assignee; `active` is whether they are still an active operator."
+          },
           "assigneeActive": {
             "type": "boolean"
           },
@@ -21739,6 +21865,7 @@
       },
       "PersonRef": {
         "type": "object",
+        "description": "A person a record names (owner, reviewer, recorder, actor, ...). `displayName` is empty when\nthe member never set one.",
         "required": [
           "id",
           "displayName",
@@ -21831,6 +21958,7 @@
           "title",
           "publishedAt",
           "recipientMemberId",
+          "recipient",
           "assignedAt",
           "active",
           "acknowledgedAt"
@@ -21859,6 +21987,10 @@
           "publishedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "recipient": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The recipient by display name."
           },
           "recipientMemberId": {
             "type": "string"
@@ -22066,6 +22198,7 @@
         "required": [
           "publishedAt",
           "publishedByMemberId",
+          "publishedBy",
           "effectiveFrom",
           "nextReviewOn",
           "supersedesRevision",
@@ -22091,6 +22224,9 @@
             "type": "string",
             "format": "date-time"
           },
+          "publishedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
           "publishedByMemberId": {
             "type": "string"
           },
@@ -22110,6 +22246,7 @@
           "reason",
           "reviewedAt",
           "reviewedByMemberId",
+          "reviewedBy",
           "singleOperator"
         ],
         "properties": {
@@ -22122,6 +22259,10 @@
           "reviewedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "reviewedBy": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The approver by display name."
           },
           "reviewedByMemberId": {
             "type": "string"
@@ -22148,6 +22289,7 @@
           "content",
           "createdAt",
           "createdByMemberId",
+          "createdBy",
           "state",
           "change",
           "submission",
@@ -22171,6 +22313,10 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The author by display name."
           },
           "createdByMemberId": {
             "type": "string"
@@ -22264,12 +22410,16 @@
         "type": "object",
         "required": [
           "submittedAt",
-          "submittedByMemberId"
+          "submittedByMemberId",
+          "submittedBy"
         ],
         "properties": {
           "submittedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "submittedBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "submittedByMemberId": {
             "type": "string"
@@ -22288,6 +22438,8 @@
           "createdAt",
           "createdByMemberId",
           "ownerMemberId",
+          "owner",
+          "createdBy",
           "reviewIntervalMonths",
           "inForceRevision",
           "effectiveFrom",
@@ -22299,6 +22451,9 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "createdByMemberId": {
             "type": "string"
@@ -22347,6 +22502,10 @@
               "null"
             ],
             "format": "date"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The owner by display name."
           },
           "ownerMemberId": {
             "type": "string"
@@ -22546,12 +22705,18 @@
           "createdByMemberId",
           "revision",
           "revisedAt",
-          "revisedByMemberId"
+          "revisedByMemberId",
+          "owner",
+          "createdBy",
+          "revisedBy"
         ],
         "properties": {
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "createdByMemberId": {
             "type": "string"
@@ -22579,6 +22744,10 @@
               }
             ]
           },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The owner by display name."
+          },
           "ownerActive": {
             "type": "boolean"
           },
@@ -22588,6 +22757,9 @@
           "revisedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "revisedBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "revisedByMemberId": {
             "type": "string"
@@ -24686,7 +24858,8 @@
           "name",
           "description",
           "revisedAt",
-          "revisedByMemberId"
+          "revisedByMemberId",
+          "revisedBy"
         ],
         "properties": {
           "description": {
@@ -24698,6 +24871,9 @@
           "revisedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "revisedBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "revisedByMemberId": {
             "type": "string"
@@ -24880,16 +25056,21 @@
           "inScopeFrom",
           "enteredAt",
           "enteredByMemberId",
+          "enteredBy",
           "entryReason",
           "retiredOn",
           "retiredAt",
           "retiredByMemberId",
+          "retiredBy",
           "retirementReason"
         ],
         "properties": {
           "enteredAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "enteredBy": {
+            "$ref": "#/components/schemas/PersonRef"
           },
           "enteredByMemberId": {
             "type": "string"
@@ -24913,6 +25094,16 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "retiredBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
           },
           "retiredByMemberId": {
             "type": [
@@ -24946,6 +25137,8 @@
               "revision",
               "revisedAt",
               "revisedByMemberId",
+              "createdBy",
+              "revisedBy",
               "status",
               "latestPeriodId",
               "inScopeFrom",
@@ -24954,6 +25147,10 @@
               "linkedRisks"
             ],
             "properties": {
+              "createdBy": {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The member who recorded the entry, by display name."
+              },
               "inScopeFrom": {
                 "type": "string",
                 "format": "date",
@@ -24983,6 +25180,9 @@
               "revisedAt": {
                 "type": "string",
                 "format": "date-time"
+              },
+              "revisedBy": {
+                "$ref": "#/components/schemas/PersonRef"
               },
               "revisedByMemberId": {
                 "type": "string"
@@ -25407,12 +25607,17 @@
           "title",
           "createdAt",
           "createdByMemberId",
+          "createdBy",
           "entryCount"
         ],
         "properties": {
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "createdBy": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The author by display name."
           },
           "createdByMemberId": {
             "type": "string"

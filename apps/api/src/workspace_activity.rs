@@ -12,6 +12,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role},
     api_error, check_review,
+    people::{PersonRef, person_json},
 };
 
 const PAGE_SIZE: usize = 30;
@@ -62,6 +63,17 @@ struct ActivityEvent {
     /// Member whose session an example role switch ended.
     #[serde(skip_serializing_if = "Option::is_none")]
     previous_member_id: Option<String>,
+    /// The recorded member by display name.
+    #[sqlx(json)]
+    member: PersonRef,
+    /// The operator who made a membership change, by display name.
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    actor: Option<PersonRef>,
+    /// The member whose session an example role switch ended, by display name.
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    previous_member: Option<PersonRef>,
 }
 
 impl ActivityEvent {
@@ -116,6 +128,7 @@ pub(crate) async fn list(
     let cursor = if before.is_some() { "AND id < $3" } else { "" };
     let statement = format!(
         "SELECT id::text AS id, occurred_at AS recorded_at, kind, member_id, check_id,
+                {member}, {actor}, {previous_member},
                 external_finding_id, audit_engagement_id, audit_item_id,
                 control_id::text AS control_id, control_revision,
                 applicability_statement_id::text AS applicability_statement_id,
@@ -123,7 +136,16 @@ pub(crate) async fn list(
                 actor_member_id, previous_role, role, previous_member_id,
                 document_id::text AS document_id, document_version
          FROM access_events WHERE workspace_id=$1 {cursor}
-         ORDER BY access_events.id DESC LIMIT $2"
+         ORDER BY access_events.id DESC LIMIT $2",
+        member = format_args!("{} AS member", person_json("$1", "access_events.member_id")),
+        actor = format_args!(
+            "{} AS actor",
+            person_json("$1", "access_events.actor_member_id")
+        ),
+        previous_member = format_args!(
+            "{} AS previous_member",
+            person_json("$1", "access_events.previous_member_id")
+        ),
     );
     let query = sqlx::query_as::<_, ActivityEvent>(&statement)
         .bind(&member.workspace_id)

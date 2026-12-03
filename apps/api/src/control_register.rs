@@ -14,7 +14,9 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role},
-    api_error, valid_id,
+    api_error,
+    people::{PersonRef, person_sql},
+    valid_id,
 };
 
 pub(crate) const PAGE_SIZE: usize = 30;
@@ -24,7 +26,7 @@ pub(crate) const TITLE_MAX: usize = 160;
 pub(crate) const TEXT_MAX: usize = 2000;
 /// Largest JSON body a control write accepts.
 pub(crate) const BODY_LIMIT: usize = 32 * 1024;
-const CONTROL_FIELDS: &str = "SELECT c.id::text AS id, c.created_by_member_id, c.created_at,
+const CONTROL_FIELDS: &str = concat!("SELECT c.id::text AS id, c.created_by_member_id, c.created_at,
            snapshot.definition, snapshot.revision, snapshot.revised_by_member_id, snapshot.revised_at,
            EXISTS (
                SELECT 1 FROM workspace_members owner
@@ -44,7 +46,8 @@ const CONTROL_FIELDS: &str = "SELECT c.id::text AS id, c.created_by_member_id, c
                      AND owner.member_id = snapshot.definition->>'ownerMemberId'
                      AND owner.role = 'operator'
                )
-           ) AS owner";
+           ) AS owner, ",
+    person_sql!("c.workspace_id", "snapshot.revised_by_member_id"), " AS revised_by");
 
 pub(crate) const ORIGINAL_DEFINITION: &str = "jsonb_build_object(
     'title', c.title, 'objective', c.objective, 'scope', c.scope, 'ownerMemberId', c.owner_member_id,
@@ -211,6 +214,9 @@ struct Control {
     revision: i32,
     revised_by_member_id: String,
     revised_at: DateTime<Utc>,
+    /// The member who recorded this revision.
+    #[sqlx(json)]
+    revised_by: PersonRef,
     owner_active: bool,
     /// The owner by display name.
     #[sqlx(json)]

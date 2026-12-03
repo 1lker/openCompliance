@@ -32,6 +32,7 @@ mod oidc_provider;
 mod oidc_routes;
 mod oidc_store;
 mod page_cursor;
+mod people;
 mod portable_bundle;
 mod setup_check;
 mod test_catalog;

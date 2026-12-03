@@ -25,6 +25,7 @@ use crate::{
     external_findings::Report,
     github_store::{self, ReviewCapture},
     page_cursor::{AfterQuery, after_cursor},
+    people::{PersonRef, person_sql},
     valid_id,
 };
 
@@ -126,7 +127,25 @@ pub(crate) struct AuditEngagement {
     created_at: DateTime<Utc>,
     revoked_by_member_id: Option<String>,
     revoked_at: Option<DateTime<Utc>>,
+    /// The reviewer by display name.
+    #[sqlx(json)]
+    reviewer: PersonRef,
+    #[sqlx(json)]
+    created_by: PersonRef,
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    revoked_by: Option<PersonRef>,
 }
+
+/// The engagement's people by display name, selected next to the columns of `audit_engagements e`.
+const PEOPLE_SQL: &str = concat!(
+    person_sql!("e.workspace_id", "e.reviewer_member_id"),
+    " AS reviewer, ",
+    person_sql!("e.workspace_id", "e.created_by_member_id"),
+    " AS created_by, ",
+    person_sql!("e.workspace_id", "e.revoked_by_member_id"),
+    " AS revoked_by"
+);
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -185,7 +204,7 @@ pub(crate) async fn list(
     let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
     let after = after_cursor(cursor)?;
     let query = format!(
-        "SELECT e.*, {PERIOD_STATE_SQL} FROM audit_engagements e WHERE {SCOPE}
+        "SELECT e.*, {PERIOD_STATE_SQL}, {PEOPLE_SQL} FROM audit_engagements e WHERE {SCOPE}
          AND ($4::text IS NULL OR e.id > $4) ORDER BY e.id LIMIT $5 FOR SHARE OF e"
     );
     let mut engagements = sqlx::query_as::<_, AuditEngagement>(&query)
@@ -244,11 +263,11 @@ pub(crate) async fn create(
     let bytes = serde_json::to_vec(&input).map_err(|_| invalid())?;
     let digest: [u8; 32] = Sha256::digest(bytes).into();
     let engagement = sqlx::query_as::<_, AuditEngagement>(&format!(
-        "INSERT INTO audit_engagements
+        "INSERT INTO audit_engagements AS e
              (workspace_id, title, period_from, period_until, reviewer_member_id, created_by_member_id, request_id, request_digest)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING
-         RETURNING *, {PERIOD_STATE_SQL}"
+         RETURNING *, {PERIOD_STATE_SQL}, {PEOPLE_SQL}"
     ))
     .bind(&member.workspace_id)
     .bind(&input.title)
@@ -488,8 +507,8 @@ pub(crate) async fn revoke(
     let mut engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     if engagement.revoked_at.is_none() {
         engagement = sqlx::query_as(&format!(
-            "UPDATE audit_engagements SET revoked_at = statement_timestamp(), revoked_by_member_id = $3
-             WHERE workspace_id = $1 AND id = $2 RETURNING *, {PERIOD_STATE_SQL}"
+            "UPDATE audit_engagements AS e SET revoked_at = statement_timestamp(), revoked_by_member_id = $3
+             WHERE workspace_id = $1 AND id = $2 RETURNING *, {PERIOD_STATE_SQL}, {PEOPLE_SQL}"
         ))
         .bind(&member.workspace_id)
         .bind(&id)
@@ -776,7 +795,7 @@ async fn engagement_in_scope(
 ) -> Result<AuditEngagement, ApiFailure> {
     let lock = if write { "UPDATE" } else { "SHARE" };
     let query = format!(
-        "SELECT e.*, {PERIOD_STATE_SQL} FROM audit_engagements e WHERE {SCOPE} AND e.id = $4 FOR {lock} OF e"
+        "SELECT e.*, {PERIOD_STATE_SQL}, {PEOPLE_SQL} FROM audit_engagements e WHERE {SCOPE} AND e.id = $4 FOR {lock} OF e"
     );
     sqlx::query_as(&query)
         .bind(&member.workspace_id)

@@ -56,13 +56,7 @@ fn current_definition() -> String {
     )
 }
 
-#[derive(Deserialize, Serialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct PersonRef {
-    id: String,
-    display_name: String,
-    active: bool,
-}
+pub(crate) use crate::people::PersonRef;
 
 #[derive(Clone, Copy, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]

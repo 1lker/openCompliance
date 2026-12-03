@@ -17,7 +17,9 @@ use super::{
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
-    api_error, valid_id,
+    api_error,
+    people::{PersonRef, person_sql},
+    valid_id,
 };
 
 pub(crate) mod export;
@@ -25,9 +27,10 @@ pub(crate) mod export;
 const MAX_ENTRIES: usize = 250;
 pub(crate) const MAX_STATEMENT_RECEIPT_LINKS: i64 = 1000;
 const MAX_CITATIONS_PER_ENTRY: i64 = 30;
-const HEADER_FIELDS: &str = "statement.id::text AS id, statement.title, statement.created_at, statement.created_by_member_id,
+const HEADER_FIELDS: &str = concat!("statement.id::text AS id, statement.title, statement.created_at, statement.created_by_member_id, ",
+    person_sql!("statement.workspace_id", "statement.created_by_member_id"), " AS created_by,
     (SELECT count(*)::integer FROM applicability_statement_entries entry
-     WHERE (entry.workspace_id,entry.statement_id)=(statement.workspace_id,statement.id)) AS entry_count";
+     WHERE (entry.workspace_id,entry.statement_id)=(statement.workspace_id,statement.id)) AS entry_count");
 const ENTRY_INPUT: &str = "jsonb_to_recordset($3::jsonb) AS authored(
     control_id bigint, control_revision integer, rationale text, implementation_status statement_implementation_status)";
 
@@ -105,6 +108,9 @@ pub(crate) struct StatementHeader {
     title: String,
     created_at: DateTime<Utc>,
     created_by_member_id: String,
+    /// The author by display name.
+    #[sqlx(json)]
+    created_by: PersonRef,
     entry_count: i32,
 }
 

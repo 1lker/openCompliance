@@ -2133,6 +2133,7 @@ export interface components {
             recordedByMemberId: string;
         };
         ActivityEvent: {
+            actor: null | components["schemas"]["PersonRef"];
             /** @description Operator who made a membership change from the app. */
             actorMemberId?: string | null;
             applicabilityStatementId?: string | null;
@@ -2148,11 +2149,14 @@ export interface components {
             externalFindingId: string | null;
             id: string;
             kind: string;
+            /** @description The recorded member by display name. */
+            member: components["schemas"]["PersonRef"];
             /** @description Recorded member. For access issuance and revocation this is the affected member. */
             memberId: string;
             policyId?: string | null;
             /** Format: int32 */
             policyRevision?: number | null;
+            previousMember: null | components["schemas"]["PersonRef"];
             /** @description Member whose session an example role switch ended. */
             previousMemberId?: string | null;
             previousRole?: null | components["schemas"]["Role"];
@@ -2286,6 +2290,12 @@ export interface components {
             revisionDigest: string;
             title: string;
         };
+        /** @description A member offered in the picker, by display name (empty when the member has not set one). */
+        AssignmentMember: {
+            displayName: string;
+            memberId: string;
+            role: components["schemas"]["Role"];
+        };
         AttachEvidence: {
             checkId: string;
             evidenceRevisionDigest: string;
@@ -2362,6 +2372,7 @@ export interface components {
             /** @description Program record ID: control, risk, remediation, exception, policy or follow-up. */
             id: string;
             label: string;
+            owner: null | components["schemas"]["PersonRef"];
             /** @description Whether the owner is a current operator of this workspace. */
             ownerActive: boolean;
             /** @description Owner recorded on the record; null when the record has no owner. */
@@ -2383,6 +2394,7 @@ export interface components {
         AuditEngagement: {
             /** Format: date-time */
             createdAt: string;
+            createdBy: components["schemas"]["PersonRef"];
             createdByMemberId: string;
             id: string;
             /** Format: date */
@@ -2391,9 +2403,12 @@ export interface components {
             periodState: components["schemas"]["PeriodState"];
             /** Format: date */
             periodUntil: string;
+            /** @description The reviewer by display name. */
+            reviewer: components["schemas"]["PersonRef"];
             reviewerMemberId: string;
             /** Format: date-time */
             revokedAt?: string | null;
+            revokedBy: null | components["schemas"]["PersonRef"];
             revokedByMemberId?: string | null;
             title: string;
             workspaceId: string;
@@ -2690,6 +2705,8 @@ export interface components {
             ownerActive: boolean;
             /** Format: date-time */
             revisedAt: string;
+            /** @description The member who recorded this revision. */
+            revisedBy: components["schemas"]["PersonRef"];
             revisedByMemberId: string;
             /** Format: int32 */
             revision: number;
@@ -2953,9 +2970,12 @@ export interface components {
             classification: components["schemas"]["Classification"];
             /** Format: date-time */
             createdAt: string;
+            createdBy: components["schemas"]["PersonRef"];
             createdByMemberId: string;
             currentVersion: components["schemas"]["DocumentVersion"];
             id: string;
+            /** @description The owner by display name. */
+            owner: components["schemas"]["PersonRef"];
             ownerMemberId: string;
             title: string;
             /** Format: int32 */
@@ -3043,6 +3063,7 @@ export interface components {
             sizeBytes: number;
             /** Format: date-time */
             uploadedAt: string;
+            uploadedBy: components["schemas"]["PersonRef"];
             uploadedByMemberId: string;
             /** Format: int32 */
             version: number;
@@ -3347,10 +3368,15 @@ export interface components {
         Finding: {
             /** Format: date-time */
             createdAt: string;
+            createdBy: components["schemas"]["PersonRef"];
             createdByMemberId: string;
             id: string;
+            /** @description The remediation owner by display name. */
+            remediationOwner: components["schemas"]["PersonRef"];
             remediationOwnerMemberId: string;
             scope: string;
+            /** @description The tester by display name. */
+            tester: components["schemas"]["PersonRef"];
             testerMemberId: string;
             title: string;
             workspaceId: string;
@@ -3830,6 +3856,8 @@ export interface components {
         MemberPage: {
             access: components["schemas"]["Member"];
             memberIds: string[];
+            /** @description The same members in the same order, with their display names. */
+            members: components["schemas"]["AssignmentMember"][];
             nextAfter: string | null;
         };
         MemberRow: {
@@ -3962,6 +3990,8 @@ export interface components {
             id: string;
         };
         OverdueEvidenceRequest: {
+            /** @description The assignee; `active` is whether they are still an active operator. */
+            assignee: components["schemas"]["PersonRef"];
             assigneeActive: boolean;
             assigneeMemberId: string;
             controlId: string;
@@ -4120,6 +4150,10 @@ export interface components {
         PeriodState: "not_started" | "in_progress" | "ended";
         /** @enum {string} */
         PeriodStatus: "in_period" | "outside_period" | "unavailable";
+        /**
+         * @description A person a record names (owner, reviewer, recorder, actor, ...). `displayName` is empty when
+         *     the member never set one.
+         */
         PersonRef: {
             active: boolean;
             displayName: string;
@@ -4156,6 +4190,8 @@ export interface components {
             policyId: string;
             /** Format: date-time */
             publishedAt: string;
+            /** @description The recipient by display name. */
+            recipient: components["schemas"]["PersonRef"];
             recipientMemberId: string;
             /** Format: int32 */
             revision: number;
@@ -4213,6 +4249,7 @@ export interface components {
             nextReviewOn: string | null;
             /** Format: date-time */
             publishedAt: string;
+            publishedBy: components["schemas"]["PersonRef"];
             publishedByMemberId: string;
             /** Format: int32 */
             supersedesRevision: number | null;
@@ -4222,6 +4259,8 @@ export interface components {
             reason: string;
             /** Format: date-time */
             reviewedAt: string;
+            /** @description The approver by display name. */
+            reviewedBy: components["schemas"]["PersonRef"];
             reviewedByMemberId: string;
             /** @description True when the author approved their own revision without an independent approver. */
             singleOperator: boolean;
@@ -4233,6 +4272,8 @@ export interface components {
             content: string;
             /** Format: date-time */
             createdAt: string;
+            /** @description The author by display name. */
+            createdBy: components["schemas"]["PersonRef"];
             createdByMemberId: string;
             policyId: string;
             publication: null | components["schemas"]["PolicyPublication"];
@@ -4255,11 +4296,13 @@ export interface components {
         PolicySubmission: {
             /** Format: date-time */
             submittedAt: string;
+            submittedBy: components["schemas"]["PersonRef"];
             submittedByMemberId: string;
         };
         PolicySummary: {
             /** Format: date-time */
             createdAt: string;
+            createdBy: components["schemas"]["PersonRef"];
             createdByMemberId: string;
             /** Format: int32 */
             currentRevision: number;
@@ -4275,6 +4318,8 @@ export interface components {
             latestPublishedRevision: number | null;
             /** Format: date */
             nextReviewOn: string | null;
+            /** @description The owner by display name. */
+            owner: components["schemas"]["PersonRef"];
             ownerMemberId: string;
             /** Format: date-time */
             retiredAt: string | null;
@@ -4330,14 +4375,18 @@ export interface components {
         ProgramRisk: {
             /** Format: date-time */
             createdAt: string;
+            createdBy: components["schemas"]["PersonRef"];
             createdByMemberId: string;
             id: string;
             impact: null | components["schemas"]["RiskLevel"];
             likelihood: null | components["schemas"]["RiskLevel"];
+            /** @description The owner by display name. */
+            owner: components["schemas"]["PersonRef"];
             ownerActive: boolean;
             ownerMemberId: string;
             /** Format: date-time */
             revisedAt: string;
+            revisedBy: components["schemas"]["PersonRef"];
             revisedByMemberId: string;
             /** Format: int32 */
             revision: number;
@@ -4907,6 +4956,7 @@ export interface components {
             name: string;
             /** Format: date-time */
             revisedAt: string;
+            revisedBy: components["schemas"]["PersonRef"];
             revisedByMemberId: string;
             /** Format: int32 */
             revision: number;
@@ -4981,6 +5031,7 @@ export interface components {
         ScopePeriod: {
             /** Format: date-time */
             enteredAt: string;
+            enteredBy: components["schemas"]["PersonRef"];
             enteredByMemberId: string;
             entryReason: string | null;
             id: string;
@@ -4988,12 +5039,15 @@ export interface components {
             inScopeFrom: string;
             /** Format: date-time */
             retiredAt: string | null;
+            retiredBy: null | components["schemas"]["PersonRef"];
             retiredByMemberId: string | null;
             /** Format: date */
             retiredOn: string | null;
             retirementReason: string | null;
         };
         ScopeRegisterEntry: components["schemas"]["ScopeEntry"] & {
+            /** @description The member who recorded the entry, by display name. */
+            createdBy: components["schemas"]["PersonRef"];
             /**
              * Format: date
              * @description First UTC day of the latest in-scope period.
@@ -5017,6 +5071,7 @@ export interface components {
             retiredOn: string | null;
             /** Format: date-time */
             revisedAt: string;
+            revisedBy: components["schemas"]["PersonRef"];
             revisedByMemberId: string;
             /** Format: int32 */
             revision: number;
@@ -5139,6 +5194,8 @@ export interface components {
         StatementHeader: {
             /** Format: date-time */
             createdAt: string;
+            /** @description The author by display name. */
+            createdBy: components["schemas"]["PersonRef"];
             createdByMemberId: string;
             /** Format: int32 */
             entryCount: number;
@@ -16711,7 +16768,7 @@ export interface operations {
                 memberId: string;
                 /** @description Role to include in the assignment picker */
                 role: components["schemas"]["Role"];
-                /** @description Literal member ID prefix, up to 64 characters */
+                /** @description Literal prefix of the member ID or, ignoring case, of the display name; up to 64 characters */
                 prefix?: string;
                 /** @description Copy nextAfter from the preceding page using the same role and prefix */
                 after?: string;
@@ -16722,7 +16779,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 member IDs from the active operator workspace, in ascending order */
+            /** @description Up to 30 members of the active operator workspace with their display names and role, in ascending member ID order */
             200: {
                 headers: {
                     [name: string]: unknown;

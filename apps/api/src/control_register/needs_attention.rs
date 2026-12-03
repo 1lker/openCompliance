@@ -11,6 +11,7 @@ use super::{
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
+    people::{PersonRef, person_json},
 };
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -43,6 +44,9 @@ struct AttentionRow {
     owner_member_id: Option<String>,
     /// Whether the owner is a current operator of this workspace.
     owner_active: bool,
+    /// The owner by display name; null when the record has no owner.
+    #[schema(required = true)]
+    owner: Option<PersonRef>,
     /// UTC date or timestamp that makes the record need attention, when one applies.
     #[schema(required = true)]
     since: Option<String>,
@@ -132,10 +136,12 @@ pub(crate) const EXPIRED_EXCEPTIONS: &str =
       )";
 
 fn group(source: &str, order: &str) -> String {
+    let owner = person_json("$1", "(ranked.item->>'ownerMemberId')");
     format!(
         "(SELECT jsonb_build_object(
             'total',count(*),'partial',count(*)>$2,
-            'rows',COALESCE(jsonb_agg(item ORDER BY {order}) FILTER (WHERE item_rank<=$2),'[]'::jsonb)
+            'rows',COALESCE(jsonb_agg(item || jsonb_build_object('owner',{owner}) ORDER BY {order})
+                            FILTER (WHERE item_rank<=$2),'[]'::jsonb)
          ) FROM (SELECT *,row_number() OVER (ORDER BY {order}) AS item_rank FROM {source}) ranked)"
     )
 }

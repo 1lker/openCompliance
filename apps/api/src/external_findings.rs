@@ -17,6 +17,7 @@ use crate::{
     api_error,
     evidence_store::validate_digest,
     page_cursor::{AfterQuery, after_cursor},
+    people::{PersonRef, person_sql},
     valid_id,
 };
 
@@ -95,7 +96,30 @@ pub(crate) struct Finding {
     tester_member_id: String,
     remediation_owner_member_id: String,
     created_at: DateTime<Utc>,
+    #[sqlx(json)]
+    created_by: PersonRef,
+    /// The tester by display name.
+    #[sqlx(json)]
+    tester: PersonRef,
+    /// The remediation owner by display name.
+    #[sqlx(json)]
+    remediation_owner: PersonRef,
 }
+
+/// The finding's people by display name, selected next to the columns of `external_findings f`.
+macro_rules! finding_people {
+    () => {
+        concat!(
+            person_sql!("f.workspace_id", "f.created_by_member_id"),
+            " AS created_by, ",
+            person_sql!("f.workspace_id", "f.tester_member_id"),
+            " AS tester, ",
+            person_sql!("f.workspace_id", "f.remediation_owner_member_id"),
+            " AS remediation_owner"
+        )
+    };
+}
+const FINDING_PEOPLE: &str = finding_people!();
 
 impl Finding {
     fn matches(&self, input: &CreateFinding) -> bool {
@@ -171,7 +195,7 @@ pub(crate) async fn list(
     let (mut tx, member) = authorize(&state, &headers, None).await?;
     let after = after_cursor(page)?;
     let query = format!(
-        "SELECT f.* FROM external_findings f WHERE {FINDING_SCOPE}
+        "SELECT f.*, {FINDING_PEOPLE} FROM external_findings f WHERE {FINDING_SCOPE}
          AND ($4::text IS NULL OR f.id > $4) ORDER BY f.id LIMIT $5"
     );
     let mut findings = sqlx::query_as::<_, Finding>(&query)
@@ -223,10 +247,12 @@ pub(crate) async fn create(
     if !valid_id(&input.tester_member_id) || !valid_id(&input.remediation_owner_member_id) {
         return Err(invalid_request());
     }
-    let finding = sqlx::query_as::<_, Finding>(
-        "SELECT * FROM external_findings
-         WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3",
-    )
+    let finding = sqlx::query_as::<_, Finding>(concat!(
+        "SELECT f.*, ",
+        finding_people!(),
+        " FROM external_findings f
+         WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3"
+    ))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(&input.binding.request_id)
@@ -243,10 +269,13 @@ pub(crate) async fn create(
         access::require_workspace_role(&mut tx, &member.workspace_id, id, role).await?;
     }
     let finding = sqlx::query_as::<_, Finding>(
-        "INSERT INTO external_findings
+        concat!(
+            "INSERT INTO external_findings AS f
             (workspace_id, created_by_member_id, request_id, title, scope, tester_member_id, remediation_owner_member_id)
          VALUES ($1, $2, $3, $4, $5, $6, $7)
-         ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING RETURNING *",
+         ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING RETURNING *, ",
+            finding_people!()
+        ),
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
@@ -259,10 +288,12 @@ pub(crate) async fn create(
     .await
     .map_err(access::unavailable)?;
     let Some(finding) = finding else {
-        let committed = sqlx::query_as::<_, Finding>(
-            "SELECT * FROM external_findings
-             WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3",
-        )
+        let committed = sqlx::query_as::<_, Finding>(concat!(
+            "SELECT f.*, ",
+            finding_people!(),
+            " FROM external_findings f
+             WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3"
+        ))
         .bind(&member.workspace_id)
         .bind(&member.member_id)
         .bind(&input.binding.request_id)
@@ -469,8 +500,9 @@ async fn scoped_finding(
     lock: bool,
 ) -> Result<Finding, ApiFailure> {
     let lock = if lock { "FOR UPDATE OF f" } else { "" };
-    let query =
-        format!("SELECT f.* FROM external_findings f WHERE {FINDING_SCOPE} AND f.id = $4 {lock}");
+    let query = format!(
+        "SELECT f.*, {FINDING_PEOPLE} FROM external_findings f WHERE {FINDING_SCOPE} AND f.id = $4 {lock}"
+    );
     sqlx::query_as(&query)
         .bind(&member.workspace_id)
         .bind(member.role == Role::Operator)
