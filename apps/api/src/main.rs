@@ -1242,7 +1242,7 @@ async fn export_bundle(
              SELECT window_from, window_until, failure IS NULL AS window_complete
              FROM github_collection_runs
              WHERE workspace_id = capture.workspace_id AND capture.check_id = ANY(check_ids)
-             ORDER BY id LIMIT 1
+             ORDER BY id DESC LIMIT 1
          ) linked ON TRUE
          WHERE capture.workspace_id = $1 AND capture.check_id = $2",
     )
