@@ -14,6 +14,8 @@ import ControlRegister from "./controls/ControlRegister";
 import FocusedControl, { parseControlsRoute } from "./controls/FocusedControl";
 import FocusedEvidenceRequest from "./controls/FocusedEvidenceRequest";
 import EvidenceWorkspace from "./evidence/EvidenceWorkspace";
+import FocusedCheckException from "./evidence/FocusedCheckException";
+import { parseExceptionTarget } from "./evidence/exceptionRoute";
 import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
 import ExceptionReadiness from "./exception-readiness/ExceptionReadiness";
 import ExternalFindings from "./ExternalFindings";
@@ -48,6 +50,7 @@ function WorkspaceApp({
   const {
     search,
     view,
+    focusedException,
     shellView,
     checkView,
     protectedView,
@@ -219,6 +222,11 @@ function WorkspaceApp({
     ) : (
       <PolicyLibrary key={sessionKey} access={access} onAccessChange={onAccessChange} />
     );
+  } else if (focusedException && access?.role === "operator") {
+    content = verifyingNavigation ? <WorkspacePending view="evidence" /> : (
+      <FocusedCheckException key={`${sessionKey}:${search}`} access={access} target={parseExceptionTarget(search)}
+        onAccessChange={onAccessChange} />
+    );
   } else if (view === "evidence" && requestedId !== null && !requested) {
     content = (
       <EmptyState
@@ -289,7 +297,7 @@ function WorkspaceApp({
           <WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} isCompact />
         )}
         onNavigate={navigate}
-        actions={access && view === "evidence" && selected && !hideProtectedContent && access.role !== "tester" ? (
+        actions={access && view === "evidence" && !focusedException && selected && !hideProtectedContent && access.role !== "tester" ? (
           <EvidenceExportAction
             key={`${sessionKey}:${selected.id}`}
             access={access}

@@ -12,7 +12,7 @@ import { useId, useLayoutEffect, useMemo, useRef } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import ExceptionForm from "./ExceptionForm";
-import type { CheckException, VerifiedRetest } from "./transport";
+import type { CheckException, ExceptionResponse, VerifiedRetest } from "./transport";
 import { useCheckException } from "./useCheckException";
 import VerifiedRetestPicker from "./VerifiedRetestPicker";
 import "./check-exceptions.css";
@@ -73,21 +73,23 @@ function RetestSummary({ retest }: { retest: VerifiedRetest }) {
 }
 
 export default function ExceptionGovernance({
-  access, checkId, digest, historical = false, revalidateSession, onCheckUnavailable, reloadEvidence,
+  access, checkId, digest, historical = false, expectedExceptionId, initial, revalidateSession, onCheckUnavailable, reloadEvidence,
 }: {
   access: WorkspaceAccess;
   checkId: string;
   digest: string;
   historical?: boolean;
+  expectedExceptionId?: string;
+  initial?: ExceptionResponse;
   revalidateSession: (error?: ApiError, signal?: AbortSignal) => Promise<boolean>;
   onCheckUnavailable: () => void;
   reloadEvidence: () => void;
 }) {
   const { workspaceId, memberId, role } = access;
   const scope = useMemo(() => ({
-    access: { workspaceId, memberId, role }, checkId, digest,
-  }), [workspaceId, memberId, role, checkId, digest]);
-  const vm = useCheckException(scope, revalidateSession, onCheckUnavailable, historical);
+    access: { workspaceId, memberId, role }, checkId, digest, expectedExceptionId,
+  }), [workspaceId, memberId, role, checkId, digest, expectedExceptionId]);
+  const vm = useCheckException(scope, revalidateSession, onCheckUnavailable, historical, initial);
   const proposal = vm.data?.exception;
   const canEdit = vm.canPropose || vm.canDecide || vm.canLinkRetest;
   const showingForm = vm.formOpen && canEdit;
