@@ -8,6 +8,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
+import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -82,31 +83,33 @@ function Shell({ task, subtitle, busy, error, missing, onClose, onSubmit, childr
 }) {
   const close = (open: boolean) => { if (!open && !busy) onClose(); };
   return (
-    <Drawer isOpen onOpenChange={close} label={titles[task]} className="vendors-overlay" purpose="form" width={520}
+    <Drawer isOpen onOpenChange={close} label={titles[task]} purpose="form" width={520}
       experimental={{ isFullWidthOnMobile: true }}>
-      <Layout
-        header={<DrawerHeader title={titles[task]} subtitle={subtitle} onOpenChange={close} />}
-        content={(
-          <LayoutContent>
-            <form id="vendor-form" noValidate onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>
-              <FormLayout defaultOptionality="required">
-                {error && <Banner status="error" role="alert" title={error} />}
-                {children}
-              </FormLayout>
-            </form>
-          </LayoutContent>
-        )}
-        footer={(
-          <LayoutFooter hasDivider>
-            <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
-              {missing && <Text type="supporting" color="secondary">{missing}</Text>}
-              <Button label="Cancel" variant="secondary" onClick={onClose} isDisabled={busy} />
-              <Button label={submitLabels[task]} variant="primary" onClick={onSubmit} isLoading={busy}
-                isDisabled={missing !== null} />
-            </HStack>
-          </LayoutFooter>
-        )}
-      />
+      <SizeProvider value="lg">
+        <Layout
+          header={<DrawerHeader title={titles[task]} subtitle={subtitle} onOpenChange={close} />}
+          content={(
+            <LayoutContent>
+              <form id="vendor-form" noValidate onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>
+                <FormLayout defaultOptionality="required">
+                  {error && <Banner status="error" role="alert" title={error} />}
+                  {children}
+                </FormLayout>
+              </form>
+            </LayoutContent>
+          )}
+          footer={(
+            <LayoutFooter hasDivider>
+              <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
+                {missing && <Text type="supporting" color="secondary">{missing}</Text>}
+                <Button label="Cancel" variant="secondary" onClick={onClose} isDisabled={busy} />
+                <Button label={submitLabels[task]} variant="primary" onClick={onSubmit} isLoading={busy}
+                  isDisabled={missing !== null} />
+              </HStack>
+            </LayoutFooter>
+          )}
+        />
+      </SizeProvider>
     </Drawer>
   );
 }
@@ -397,10 +400,10 @@ export function ReviewDrawer({ access, vendor, rule, today, onClose, onSaved, on
             onChange={(value) => setRiskId(value ?? "")} isDisabled={write.busy} />
         )}
       </Shell>
-      <DocumentPinDrawer isOpen={picker !== null} busy={false} error="" evidenceDate={false} className="vendors-overlay"
+      <DocumentPinDrawer isOpen={picker !== null} busy={false} error="" evidenceDate={false}
         label={picker === "questionnaire" ? "Choose questionnaire" : "Choose report"}
         subtitle="The review points at this exact version and never copies it." submitLabel="Use this version"
-        onClose={() => setPicker(null)} onPin={choose} />
+        size="lg" onClose={() => setPicker(null)} onPin={choose} />
     </>
   );
 }
@@ -427,7 +430,7 @@ export function OffboardDrawer({ access, vendor, today, onClose, onSaved, onAcce
           value={confirmation} onChange={setConfirmation} rows={3} maxLength={2000} isDisabled={write.busy} />
       </Shell>
       {confirming && (
-        <AlertDialog isOpen className="vendors-overlay" onOpenChange={(open) => { if (!open && !write.busy) setConfirming(false); }}
+        <AlertDialog isOpen onOpenChange={(open) => { if (!open && !write.busy) setConfirming(false); }}
           title={`Offboard ${vendor.name}?`}
           description="The vendor ends and can no longer change. Its reviews and history stay."
           actionLabel="Offboard vendor" isActionLoading={write.busy}

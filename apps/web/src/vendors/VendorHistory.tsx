@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { HStack } from "@astryxdesign/core/HStack";
+import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -137,36 +138,39 @@ function Revision({ revision, previous, rows }: { revision: Vendor; previous: Ve
   const changed = previous ? rows.filter((row) => row.read(revision) !== row.read(previous)) : [];
   const unchanged = rows.filter((row) => !changed.includes(row) && row.read(revision) !== null);
   return (
-    <VStack as="li" gap={2} className="vendors-revision">
-      <Text weight="semibold">Revision {revision.revision} · {changeLabels[revision.change]}</Text>
-      <HStack gap={2} wrap="wrap" vAlign="center">
-        <Person person={person(revision.revisedByMemberId, revision.revisedByName)} />
-        <Text type="supporting" color="secondary"><DateText value={revision.revisedAt} withTime /></Text>
-      </HStack>
-      {previous && changed.length > 0 && (
-        <MetadataList>
-          {changed.map((row) => (
-            <MetadataListItem key={row.key} label={row.label}>
-              <VStack gap={1}>
-                <HStack gap={2} wrap="wrap" vAlign="center">
-                  <Text type="supporting" color="secondary">Was</Text>
-                  {row.read(previous) === null ? <Absent /> : row.show(previous)}
-                </HStack>
-                <HStack gap={2} wrap="wrap" vAlign="center">
-                  <Text type="supporting" color="secondary">Now</Text>
-                  {row.read(revision) === null ? <Absent /> : row.show(revision)}
-                </HStack>
-              </VStack>
-            </MetadataListItem>
-          ))}
-        </MetadataList>
-      )}
-      {unchanged.length > 0 && (
-        <Collapsible defaultIsOpen={false} trigger={<Text as="span">Show full revision</Text>}>
-          <Facts vendor={revision} rows={unchanged} />
-        </Collapsible>
-      )}
-    </VStack>
+    <ListItem
+      label={<Text weight="semibold">Revision {revision.revision} · {changeLabels[revision.change]}</Text>}
+      description={(
+        <VStack gap={2}>
+          <HStack gap={2} wrap="wrap" vAlign="center">
+            <Person person={person(revision.revisedByMemberId, revision.revisedByName)} />
+            <Text type="supporting" color="secondary"><DateText value={revision.revisedAt} withTime /></Text>
+          </HStack>
+          {previous && changed.length > 0 && (
+            <MetadataList>
+              {changed.map((row) => (
+                <MetadataListItem key={row.key} label={row.label}>
+                  <VStack gap={1}>
+                    <HStack gap={2} wrap="wrap" vAlign="center">
+                      <Text type="supporting" color="secondary">Was</Text>
+                      {row.read(previous) === null ? <Absent /> : row.show(previous)}
+                    </HStack>
+                    <HStack gap={2} wrap="wrap" vAlign="center">
+                      <Text type="supporting" color="secondary">Now</Text>
+                      {row.read(revision) === null ? <Absent /> : row.show(revision)}
+                    </HStack>
+                  </VStack>
+                </MetadataListItem>
+              ))}
+            </MetadataList>
+          )}
+          {unchanged.length > 0 && (
+            <Collapsible defaultIsOpen={false} trigger={<Text as="span">Show full revision</Text>}>
+              <Facts vendor={revision} rows={unchanged} />
+            </Collapsible>
+          )}
+        </VStack>
+      )} />
   );
 }
 
@@ -186,12 +190,12 @@ export function History({ vendorId, revisions, nextBefore, tiering, onAccessChan
   ].sort((a, b) => b.revision - a.revision), [revisions, older.revisions]);
   return (
     <VStack gap={3}>
-      <VStack as="ol" gap={3} className="vendors-history">
+      <List aria-label="Revisions" hasDividers>
         {all.map((revision) => (
           <Revision key={revision.revision} revision={revision} rows={rows}
             previous={all.find(({ revision: number }) => number === revision.revision - 1)} />
         ))}
-      </VStack>
+      </List>
       {older.failed && <Text role="alert" color="secondary">Earlier revisions could not be loaded.</Text>}
       {older.hasMore && (
         <HStack><Button label="Show earlier revisions" variant="secondary" isLoading={older.loading} onClick={older.load} /></HStack>

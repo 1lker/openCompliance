@@ -1,12 +1,15 @@
 import { Banner } from "@astryxdesign/core/Banner";
+import { Card } from "@astryxdesign/core/Card";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
+import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
@@ -44,7 +47,6 @@ import {
 } from "./VendorDrawers";
 import { CertificateText, person, ReviewDue, VendorOwner, VendorStatusText } from "./VendorFacts";
 import { History } from "./VendorHistory";
-import "./vendors.css";
 
 function todayUtc() {
   return new Date().toISOString().slice(0, 10);
@@ -94,22 +96,22 @@ export default function VendorRegister({ access, search, onNavigateSearch, onAcc
 
   if (route.vendorId) {
     return (
-      <>
+      <SizeProvider value="lg">
         <VendorRecord route={route} state={vm.detail} operator={operator} onTask={setTask} onRetry={vm.reload}
           onBack={() => navigate({ vendorId: null })} onTab={(tab) => navigate({ tab }, true)}
           onAccessChange={onAccessChange} />
         {drawer}
-      </>
+      </SizeProvider>
     );
   }
   return (
-    <>
+    <SizeProvider value="lg">
       <VendorList route={route} state={vm.page} operator={operator} onRetry={vm.reload}
         loadingMore={vm.loadingMore} onMore={vm.more}
         onOpen={(vendorId) => navigate({ vendorId, tab: "reviews" })}
         onAdd={() => setTask("add")} onRoute={(next) => navigate(next, true)} />
       {drawer}
-    </>
+    </SizeProvider>
   );
 }
 
@@ -157,7 +159,7 @@ function VendorList({ route, state, operator, loadingMore, onRetry, onMore, onOp
     { key: "certificate", header: "Certificate", width: proportional(1, { minWidth: 160 }), renderCell: (vendor) => <CertificateText vendor={vendor} /> },
   ];
   return (
-    <VStack gap={4} className="vendors-page">
+    <VStack gap={4}>
       <PageHeader title="Vendors"
         description="The vendors the organisation depends on, how critical each one is, and when each review is due."
         primaryAction={operator ? <Button id="add-vendor" label="Add vendor" variant="primary" onClick={onAdd} /> : undefined} />
@@ -166,7 +168,7 @@ function VendorList({ route, state, operator, loadingMore, onRetry, onMore, onOp
         <Tab value="all" label="All vendors" />
         <Tab value="subprocessors" label="Subprocessors" />
       </TabList>
-      <HStack gap={3} vAlign="end" wrap="wrap" className="vendors-filters">
+      <HStack gap={3} vAlign="end" wrap="wrap">
         <TextInput label="Search vendors" isLabelHidden placeholder="Search by name" type="search"
           value={route.search} onChange={(value) => onRoute({ search: value })} width="min(100%, 20rem)" />
         <Text type="supporting" color="secondary" role="status">
@@ -235,7 +237,7 @@ function VendorRecord({ route, state, operator, onTask, onRetry, onBack, onTab, 
   onTab: (tab: VendorTab) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const heading = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const detail = state.data;
   const vendorId = detail?.vendor.id;
   useEffect(() => { if (vendorId) heading.current?.focus(); }, [vendorId]);
@@ -248,7 +250,7 @@ function VendorRecord({ route, state, operator, onTask, onRetry, onBack, onTab, 
   );
   if (state.status === "missing" || state.status === "denied") {
     return (
-      <VStack gap={4} className="vendors-page">
+      <VStack gap={4}>
         {crumbs}
         <EmptyState headingLevel={1} title={state.status === "denied" ? "This vendor is not shared with you" : "Vendor not found"}
           description={state.status === "denied" ? "Reviewers see the vendors selected in their audit engagement." : "It may belong to another workspace."}
@@ -258,7 +260,7 @@ function VendorRecord({ route, state, operator, onTask, onRetry, onBack, onTab, 
   }
   if (!detail) {
     return (
-      <VStack gap={4} className="vendors-page" aria-busy="true" aria-label="Loading vendor">
+      <VStack gap={4} aria-busy="true" aria-label="Loading vendor">
         {crumbs}
         {state.status === "failed" ? (
           <Banner status="error" role="alert" title="The vendor could not be loaded."
@@ -283,18 +285,16 @@ function VendorRecord({ route, state, operator, onTask, onRetry, onBack, onTab, 
     { label: "Offboard", variant: "destructive" as const, onClick: () => onTask("offboard") },
   ] : [];
   return (
-    <VStack gap={4} className="vendors-page">
+    <VStack gap={4}>
       {crumbs}
-      <VStack ref={heading} tabIndex={-1} className="vendors-record-heading">
-        <PageHeader title={vendor.name} description={vendor.service}
-          primaryAction={primary ? <Button label={primaryLabels[primary] ?? ""} variant="primary" onClick={() => onTask(primary)} /> : undefined}
-          secondaryActions={menu.length > 0 ? <MoreMenu label={`More actions for ${vendor.name}`} size="lg" alignment="end" items={menu} /> : undefined} />
-      </VStack>
+      <PageHeader title={vendor.name} description={vendor.service} headingRef={heading}
+        primaryAction={primary ? <Button label={primaryLabels[primary] ?? ""} variant="primary" onClick={() => onTask(primary)} /> : undefined}
+        secondaryActions={menu.length > 0 ? <MoreMenu label={`More actions for ${vendor.name}`} size="lg" alignment="end" items={menu} /> : undefined} />
       {state.status === "failed" && (
         <Banner status="error" role="alert" title="The vendor could not be refreshed." description="Showing the last loaded record."
           endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />} />
       )}
-      <div className="vendors-strip">
+      <Card padding={4}>
         <MetadataList orientation="horizontal" columns="multi">
           <MetadataListItem label="Status"><VendorStatusText status={vendor.status} /></MetadataListItem>
           <MetadataListItem label="Owner"><VendorOwner vendor={vendor} /></MetadataListItem>
@@ -302,7 +302,7 @@ function VendorRecord({ route, state, operator, onTask, onRetry, onBack, onTab, 
           <MetadataListItem label="Next review"><ReviewDue vendor={vendor} /></MetadataListItem>
           <MetadataListItem label="Certificate"><CertificateText vendor={vendor} /></MetadataListItem>
         </MetadataList>
-      </div>
+      </Card>
       <TabList value={route.tab} onChange={(value) => onTab(value as VendorTab)} hasDivider aria-label="Vendor sections">
         <Tab value="reviews" label="Reviews" endContent={<Text type="supporting">{detail.reviews.length}</Text>} />
         <Tab value="details" label="Details" />
@@ -328,9 +328,9 @@ function Reviews({ detail, operator, onRecord }: { detail: VendorDetail; operato
     );
   }
   return (
-    <VStack as="ol" gap={3} className="vendors-reviews">
+    <List aria-label="Reviews" hasDividers>
       {detail.reviews.map((review) => <ReviewItem key={review.id} review={review} />)}
-    </VStack>
+    </List>
   );
 }
 
@@ -340,30 +340,35 @@ function ReviewItem({ review }: { review: VendorReview }) {
     review.questionnaire && `Questionnaire: ${review.questionnaire.title}, version ${review.questionnaire.version}`,
   ].filter((line): line is string => Boolean(line));
   return (
-    <VStack as="li" gap={2} className="vendors-review">
-      <HStack gap={2} wrap="wrap" vAlign="center">
-        <Heading level={3}>Review of <DateText value={review.reviewedOn} /></Heading>
-        <Text type="supporting" color="secondary">{decisionLabels[review.decision]}</Text>
-      </HStack>
-      <Person person={person(review.reviewerMemberId, review.reviewerName)} secondary="Reviewer" />
-      {examined.map((line) => <Text key={line}>{line}</Text>)}
-      {review.certificate && (
-        <Text>Certificate: {review.certificate.name}, expires <DateText value={review.certificate.expiresOn} /></Text>
+    <ListItem
+      label={(
+        <HStack gap={2} wrap="wrap" vAlign="center">
+          <Heading level={3}>Review of <DateText value={review.reviewedOn} /></Heading>
+          <Text type="supporting" color="secondary">{decisionLabels[review.decision]}</Text>
+        </HStack>
       )}
-      {examined.length === 0 && !review.certificate && <Text color="secondary">Nothing examined was recorded.</Text>}
-      {review.decisionNotes && <Text>{review.decisionNotes}</Text>}
-      {review.findings.length > 0 && (
-        <VStack gap={1}>
-          <Heading level={4}>Findings</Heading>
-          {review.findings.map((finding) => (
-            <Text key={finding.id}>
-              {finding.title}
-              {finding.riskTitle && <Text type="supporting" color="secondary"> · Risk: {finding.riskTitle}</Text>}
-            </Text>
-          ))}
+      description={(
+        <VStack gap={2}>
+          <Person person={person(review.reviewerMemberId, review.reviewerName)} secondary="Reviewer" />
+          {examined.map((line) => <Text key={line}>{line}</Text>)}
+          {review.certificate && (
+            <Text>Certificate: {review.certificate.name}, expires <DateText value={review.certificate.expiresOn} /></Text>
+          )}
+          {examined.length === 0 && !review.certificate && <Text color="secondary">Nothing examined was recorded.</Text>}
+          {review.decisionNotes && <Text>{review.decisionNotes}</Text>}
+          {review.findings.length > 0 && (
+            <VStack gap={1}>
+              <Heading level={4}>Findings</Heading>
+              {review.findings.map((finding) => (
+                <Text key={finding.id}>
+                  {finding.title}
+                  {finding.riskTitle && <Text type="supporting" color="secondary"> · Risk: {finding.riskTitle}</Text>}
+                </Text>
+              ))}
+            </VStack>
+          )}
         </VStack>
-      )}
-    </VStack>
+      )} />
   );
 }
 
