@@ -612,6 +612,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/google-workspace/runs/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["exportGoogleDirectoryRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/google-workspace/start": {
         parameters: {
             query?: never;
@@ -2062,6 +2078,22 @@ export interface components {
             outcome: components["schemas"]["GoogleDirectoryOutcome"];
             ruleVersion: string;
         };
+        GoogleDirectoryExportReceiptV1: {
+            check: components["schemas"]["GoogleDirectoryRecordedCheckV1"];
+            coverage: components["schemas"]["GoogleDirectoryRecordedCoverageV1"];
+            customerId: string;
+            observations: components["schemas"]["GoogleDirectoryObservation"][];
+            selectedUserIds: string[];
+            sourceError: null | components["schemas"]["GoogleDirectorySourceError"];
+        };
+        GoogleDirectoryExportV1: {
+            format: string;
+            receipt: components["schemas"]["GoogleDirectoryExportReceiptV1"];
+            /** Format: date-time */
+            recordedAt: string;
+            runId: string;
+            workspaceId: string;
+        };
         GoogleDirectoryObservation: {
             archived: boolean;
             customerId: string;
@@ -2073,6 +2105,12 @@ export interface components {
         };
         /** @enum {string} */
         GoogleDirectoryOutcome: "passed" | "failed" | "insufficient_evidence";
+        GoogleDirectoryRecordedCheckV1: {
+            outcome: components["schemas"]["GoogleDirectoryOutcome"];
+            ruleVersion: string;
+        };
+        /** @enum {string} */
+        GoogleDirectoryRecordedCoverageV1: "complete" | "incomplete";
         /** @enum {string} */
         GoogleDirectorySourceError: "configuration" | "authentication" | "scope_denied" | "rate_limited" | "unavailable" | "invalid_response";
         GoogleLatestRun: {
@@ -5674,6 +5712,66 @@ export interface operations {
             };
             /** @description Operator access required */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    exportGoogleDirectoryRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Stored Google Directory run ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Portable normalized receipt with X-Content-SHA256 integrity pin */
+            200: {
+                headers: {
+                    /** @description SHA-256 of the complete download, prefixed by sha256: */
+                    "X-Content-SHA256"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleDirectoryExportV1"];
+                };
+            };
+            /** @description Invalid run ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Run outside operator scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Stored receipt cannot be exported */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

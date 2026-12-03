@@ -1,6 +1,7 @@
 //! Read-only Google Directory observations for an explicitly selected super-admin roster.
 
 pub mod oauth;
+pub mod portable;
 
 use std::{collections::BTreeSet, fmt, time::Duration};
 
@@ -20,7 +21,7 @@ const MAX_BODY: usize = 4096;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const COLLECTION_TIMEOUT: Duration = Duration::from_secs(30);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = GoogleDirectorySourceError)]
 pub enum SourceError {
@@ -107,7 +108,7 @@ pub struct AccountObservation {
     pub enforced: bool,
 }
 
-#[derive(utoipa::ToSchema, Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(utoipa::ToSchema, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = GoogleDirectoryOutcome)]
 pub enum Outcome {

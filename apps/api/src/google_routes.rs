@@ -102,6 +102,24 @@ async fn lock_policy(state: &AppState, tx: &mut sqlx::PgConnection) -> Result<()
     Ok(())
 }
 
+async fn lock_session(
+    state: &AppState,
+    headers: &HeaderMap,
+    tx: &mut sqlx::PgConnection,
+) -> Result<(), ApiFailure> {
+    lock_policy(state, tx).await?;
+    let session = state.access.session_digest(headers).ok_or_else(hidden)?;
+    sqlx::query_scalar::<_, i32>(
+        "SELECT 1 FROM sessions WHERE digest=$1 AND expires_at>statement_timestamp() FOR SHARE",
+    )
+    .bind(session.as_slice())
+    .fetch_optional(tx)
+    .await
+    .map_err(access::unavailable)?
+    .ok_or_else(hidden)?;
+    Ok(())
+}
+
 fn hidden() -> ApiFailure {
     api_error(StatusCode::NOT_FOUND, "not_found")
 }
@@ -322,16 +340,7 @@ async fn record(
     if current.workspace_id != member.workspace_id || current.member_id != member.member_id {
         return Err(hidden());
     }
-    lock_policy(state, &mut tx).await?;
-    let session = state.access.session_digest(headers).ok_or_else(hidden)?;
-    sqlx::query_scalar::<_, i32>(
-        "SELECT 1 FROM sessions WHERE digest=$1 AND expires_at>statement_timestamp() FOR SHARE",
-    )
-    .bind(session.as_slice())
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(access::unavailable)?
-    .ok_or_else(hidden)?;
+    lock_session(state, headers, &mut tx).await?;
     let id: i64 = sqlx::query_scalar("INSERT INTO google_directory_runs (workspace_id,member_id,receipt) VALUES ($1,$2,$3) RETURNING id")
         .bind(&current.workspace_id)
         .bind(&current.member_id)
@@ -359,3 +368,78 @@ pub(crate) async fn latest(
 
 #[cfg(test)]
 mod tests;
+
+#[utoipa::path(post,path="/api/connectors/google-workspace/runs/{id}/export",operation_id="exportGoogleDirectoryRun",
+params(("id"=String,Path,description="Stored Google Directory run ID")),
+responses((status=200,description="Portable normalized receipt with X-Content-SHA256 integrity pin",body=open_compliance_api::google_workspace::portable::Bundle,content_type="application/json",headers(("X-Content-SHA256"=String,description="SHA-256 of the complete download, prefixed by sha256:"))),
+(status=400,description="Invalid run ID"),(status=401,description="Sign-in required"),(status=403,description="Origin refused"),(status=404,description="Run outside operator scope"),(status=422,description="Stored receipt cannot be exported")))]
+pub(crate) async fn export(
+    State(state): State<AppState>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+    headers: HeaderMap,
+) -> Result<Response, ApiFailure> {
+    use open_compliance_api::google_workspace::portable::{self, Bundle};
+    state.access.require_origin(&headers)?;
+    let (mut tx, member) = access::workspace_operator(&state, &headers).await?;
+    lock_session(&state, &headers, &mut tx).await?;
+    let number = id
+        .parse::<i64>()
+        .ok()
+        .filter(|n| *n > 0 && n.to_string() == id)
+        .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "invalid_run_id"))?;
+    let refused = || {
+        api_error(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "google_export_unavailable",
+        )
+    };
+    let (recorded_at, receipt): (chrono::DateTime<chrono::Utc>, Option<Value>) = sqlx::query_as(
+        "SELECT recorded_at, CASE WHEN octet_length(receipt::text)<=$3 THEN receipt END
+         FROM google_directory_runs WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(&member.workspace_id)
+    .bind(number)
+    .bind(portable::MAX_BYTES as i32)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?
+    .ok_or_else(hidden)?;
+    let bundle = Bundle {
+        format: portable::FORMAT.into(),
+        workspace_id: member.workspace_id.clone(),
+        run_id: id,
+        recorded_at,
+        receipt: serde_json::from_value(receipt.ok_or_else(refused)?).map_err(|_| refused())?,
+    };
+    bundle.replay().map_err(|_| refused())?;
+    let bytes = serde_json::to_vec(&bundle).map_err(|_| refused())?;
+    if bytes.len() > portable::MAX_BYTES {
+        return Err(refused());
+    }
+    access::event(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        "evidence_exported",
+        None,
+    )
+    .await
+    .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    let hash = portable::digest(&bytes);
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/json"),
+            (
+                header::CONTENT_DISPOSITION,
+                "attachment; filename=\"google-directory-run.json\"",
+            ),
+            (
+                header::HeaderName::from_static("x-content-sha256"),
+                hash.as_str(),
+            ),
+        ],
+        bytes,
+    )
+        .into_response())
+}

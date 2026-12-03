@@ -219,7 +219,7 @@
         {
           "id": "identity-connectors",
           "title": "Identity directory integrations",
-          "description": "Start with read-only Google Workspace 2-Step Verification for selected active super-admins. Verify live collection in a consenting test tenant before extending checks to group access and offboarding.",
+          "description": "Collect read-only Google Workspace 2-Step Verification evidence for selected active super-admins. Export a stored run and replay it offline. Live test-tenant acceptance, group access and offboarding remain open.",
           "status": "in_progress",
           "pullRequest": 93
         },
