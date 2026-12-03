@@ -12,7 +12,7 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { NeedsAttentionSnapshot } from "../overview-workflow/workflowState";
-import { CheckTimestamp } from "../WorkspaceOverview";
+import { CalendarDate, CheckTimestamp } from "../WorkspaceOverview";
 import {
   attentionGroupKeys,
   attentionRowHref,
@@ -52,23 +52,10 @@ const recordKindLabels: Record<AttentionRow["recordKind"], string> = {
 };
 
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-const dateFormatter = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-});
 const pendingRows = 3;
 
 function Since({ value }: { value: string }) {
-  if (datePattern.test(value)) {
-    return (
-      <time dateTime={value} className="check-timestamp">
-        {dateFormatter.format(new Date(`${value}T00:00:00Z`))}
-      </time>
-    );
-  }
-  return <CheckTimestamp value={value} compact />;
+  return datePattern.test(value) ? <CalendarDate value={value} /> : <CheckTimestamp value={value} compact />;
 }
 
 function Owner({ row }: { row: AttentionRow }) {

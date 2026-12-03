@@ -49,6 +49,22 @@ const compactDateFormatter = new Intl.DateTimeFormat("en-GB", {
   timeZoneName: "short",
 });
 
+const calendarDateFormatter = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+/** A calendar date recorded without a time, shown as `3 Dec 2026` with the recorded value in `dateTime`. */
+export function CalendarDate({ value }: { value: string }) {
+  return (
+    <time dateTime={value} className="check-timestamp">
+      {calendarDateFormatter.format(new Date(`${value}T00:00:00Z`))}
+    </time>
+  );
+}
+
 export function CheckTimestamp({ value, compact = false }: { value: string; compact?: boolean }) {
   const date = new Date(value);
   if (compact) {

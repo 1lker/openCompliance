@@ -1,13 +1,13 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import MemberName from "../identifiers/MemberName";
 
 export function ScopeRecordTime({ member, timestamp, label }: { member: string; timestamp: string; label: string }) {
-  return <Text type="supporting">{label} <Code>{member}</Code> on <CheckTimestamp value={timestamp} /></Text>;
+  return <Text type="supporting">{label} <MemberName memberId={member} /> on <CheckTimestamp value={timestamp} compact /></Text>;
 }
 
 export function ScopePageActions({
