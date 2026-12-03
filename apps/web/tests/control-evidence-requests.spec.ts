@@ -58,7 +58,9 @@ async function openRequests(page: Page, selected: Control = control) {
 }
 
 async function fillRequest(page: Page, panel: Locator) {
-  await panel.getByRole("button", { name: "Request evidence", exact: true }).press("Enter");
+  const request = panel.getByRole("button", { name: "Request evidence", exact: true });
+  await expect(request).toBeEnabled();
+  await request.press("Enter");
   const form = panel.getByRole("region", { name: "Request evidence", exact: true });
   await expect(form.getByRole("heading", { name: "Request evidence" })).toBeFocused();
   await form.getByRole("combobox", { name: /^Assignee\b/ }).click();
