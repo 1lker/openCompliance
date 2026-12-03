@@ -118,6 +118,9 @@ pub(crate) struct AppState {
         github_remediation::assign,
         github_remediation::verify,
         check_review::read,
+        check_review::exceptions::read,
+        check_review::exceptions::propose,
+        check_review::exceptions::decide,
         check_review::read_revision,
         check_review::disposition,
         check_review::request_follow_up,
@@ -297,6 +300,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let mut access = runtime_access.expect("server access policy was validated before startup");
     let (oidc, github) = if seed_example {
         approval_example::seed(&pool, evidence_store.as_ref()).await?;
+        access.approval_example = true;
         (None, None)
     } else {
         let oidc = oidc_routes::configure(&access, &pool)
@@ -494,6 +498,16 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             post(github_remediation::verify).layer(DefaultBodyLimit::max(1024)),
         )
         .route("/checks/{id}/review", get(check_review::read))
+        .route(
+            "/checks/{id}/exceptions",
+            get(check_review::exceptions::read)
+                .post(check_review::exceptions::propose)
+                .layer(DefaultBodyLimit::max(32 * 1024)),
+        )
+        .route(
+            "/checks/{id}/exceptions/{exception_id}/decision",
+            post(check_review::exceptions::decide).layer(DefaultBodyLimit::max(32 * 1024)),
+        )
         .route(
             "/checks/{id}/review/revisions/{digest}",
             get(check_review::read_revision),

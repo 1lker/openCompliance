@@ -20,6 +20,7 @@ pub(crate) struct AccessPolicy {
     origin: HeaderValue,
     secure: bool,
     pub(crate) public_demo: bool,
+    pub(crate) approval_example: bool,
     pub(crate) oidc: Option<OidcSessionPolicy>,
 }
 
@@ -68,6 +69,7 @@ impl AccessPolicy {
                 .map_err(|_| valid_origin())?,
             secure,
             public_demo,
+            approval_example: false,
             oidc: None,
         })
     }

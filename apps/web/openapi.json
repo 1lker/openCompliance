@@ -1257,6 +1257,305 @@
         }
       }
     },
+    "/api/checks/{id}/exceptions": {
+      "get": {
+        "tags": [
+          "check_review::exceptions"
+        ],
+        "operationId": "getCheckRevisionException",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Workspace check ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "evidenceRevisionDigest",
+            "in": "query",
+            "description": "Exact evidence revision digest",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Eligibility and the saved exception for the selected revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExceptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid evidence revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Check or revision unavailable in scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Exception unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "check_review::exceptions"
+        ],
+        "operationId": "proposeCheckException",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Workspace check ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposeException"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original proposal for an exact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExceptionResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Proposal pinned to a failed GitHub check revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExceptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid proposal or expiry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, actor or operator role refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Check or owner unavailable in scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision, ineligible check or conflicting proposal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Exception could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/checks/{id}/exceptions/{exception_id}/decision": {
+      "post": {
+        "tags": [
+          "check_review::exceptions"
+        ],
+        "operationId": "decideCheckException",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Workspace check ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exception_id",
+            "in": "path",
+            "description": "Exception ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideException"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Recorded independent decision for the exact proposal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExceptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid decision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, actor or independent reviewer role refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Check or exception unavailable in scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale, expired, already decided or conflicting request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Decision could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/checks/{id}/export": {
       "post": {
         "tags": [],
@@ -1867,7 +2166,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Evidence snapshot retained for a recorded review",
+            "description": "Evidence snapshot retained for a recorded review or exception",
             "content": {
               "application/json": {
                 "schema": {
@@ -6588,6 +6887,54 @@
           }
         }
       },
+      "CheckException": {
+        "type": "object",
+        "required": [
+          "id",
+          "ownerMemberId",
+          "proposedByMemberId",
+          "proposedAt",
+          "reason",
+          "expiresAt",
+          "state",
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ExceptionDecision"
+              }
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "proposedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "proposedByMemberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ExceptionState"
+          }
+        }
+      },
       "CheckReview": {
         "type": "object",
         "required": [
@@ -7262,6 +7609,38 @@
         },
         "additionalProperties": false
       },
+      "DecideException": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "evidenceRevisionDigest",
+          "decision",
+          "reason"
+        ],
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/ExceptionDecisionKind"
+          },
+          "evidenceRevisionDigest": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "DispositionRevision": {
         "type": "object",
         "required": [
@@ -7400,6 +7779,81 @@
             "$ref": "#/components/schemas/EvidenceLink"
           }
         }
+      },
+      "ExceptionDecision": {
+        "type": "object",
+        "required": [
+          "decision",
+          "reason",
+          "decidedByMemberId",
+          "decidedAt"
+        ],
+        "properties": {
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedByMemberId": {
+            "type": "string"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/ExceptionDecisionKind"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "ExceptionDecisionKind": {
+        "type": "string",
+        "enum": [
+          "approved",
+          "rejected"
+        ]
+      },
+      "ExceptionResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "checkId",
+          "evidenceRevisionDigest",
+          "eligible",
+          "exception"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "eligible": {
+            "type": "boolean",
+            "description": "Whether this is the current eligible failed GitHub check revision."
+          },
+          "evidenceRevisionDigest": {
+            "type": "string"
+          },
+          "exception": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CheckException"
+              }
+            ]
+          }
+        }
+      },
+      "ExceptionState": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "approved",
+          "rejected",
+          "expired"
+        ]
       },
       "ExportRequest": {
         "type": "object",
@@ -8232,6 +8686,43 @@
             }
           }
         }
+      },
+      "ProposeException": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "evidenceRevisionDigest",
+          "ownerMemberId",
+          "reason",
+          "expiresAt"
+        ],
+        "properties": {
+          "evidenceRevisionDigest": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "Reachability": {
         "type": "string",

@@ -138,6 +138,8 @@ impl EvidenceRevision {
     }
 }
 
+pub(crate) mod exceptions;
+
 type ReviewResult = Result<Json<ReviewResponse>, ReviewFailure>;
 type MutationResult = Result<(StatusCode, Json<ReviewMutationResponse>), ReviewFailure>;
 
@@ -185,7 +187,7 @@ pub(crate) async fn read(
     operation_id = "getReviewedEvidenceRevision",
     params(("id" = String, Path, description = "Workspace check ID"), ("digest" = String, Path, description = "Recorded SHA-256 revision")),
     responses(
-        (status = 200, description = "Evidence snapshot retained for a recorded review", body = Receipt),
+        (status = 200, description = "Evidence snapshot retained for a recorded review or exception", body = Receipt),
         (status = 400, description = "Invalid digest", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Check or revision unavailable in this scope", body = ApiError),
@@ -202,8 +204,11 @@ pub(crate) async fn read_revision(
     }
     let (mut tx, member) = authorize(&state, &headers, &id, false).await?;
     sqlx::query_scalar::<_, bool>(
-        "SELECT true FROM review_mutation_requests
-         WHERE workspace_id = $1 AND check_id = $2 AND evidence_revision_digest = $3 LIMIT 1",
+        "SELECT true WHERE EXISTS (
+             SELECT 1 FROM review_mutation_requests WHERE workspace_id=$1 AND check_id=$2 AND evidence_revision_digest=$3
+         ) OR EXISTS (
+             SELECT 1 FROM check_exception_proposals WHERE workspace_id=$1 AND check_id=$2 AND evidence_revision_digest=$3
+         )",
     )
     .bind(&member.workspace_id)
     .bind(&id)

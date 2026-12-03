@@ -7,7 +7,7 @@ use crate::{
     evidence_store::EvidenceStore, github_approval::ApprovalSnapshot, github_store, oidc_store,
 };
 
-const WORKSPACE: &str = "approval-example";
+pub(crate) const WORKSPACE: &str = "approval-example";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]

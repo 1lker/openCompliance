@@ -1,0 +1,507 @@
+use axum::{
+    Json,
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
+    http::{HeaderMap, StatusCode},
+};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::{FromRow, PgConnection};
+use utoipa::ToSchema;
+
+use super::{
+    EvidenceRevision, ReviewErrorBody, ReviewFailure, authorize, database_error, evidence_revision,
+    invalid, not_found, store as reviews, store_error, text, valid_revision,
+};
+use crate::{
+    AppState,
+    access::{self, Member, Role},
+    api_error,
+    control_register::positive_id,
+    valid_id,
+};
+
+#[derive(Clone, Copy, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "check_exception_decision", rename_all = "snake_case")]
+enum ExceptionDecisionKind {
+    Approved,
+    Rejected,
+}
+
+#[derive(Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "check_exception_state", rename_all = "snake_case")]
+enum ExceptionState {
+    Pending,
+    Approved,
+    Rejected,
+    Expired,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct ExceptionDecision {
+    decision: ExceptionDecisionKind,
+    reason: String,
+    decided_by_member_id: String,
+    decided_at: DateTime<Utc>,
+}
+
+#[derive(FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct CheckException {
+    id: String,
+    #[serde(skip)]
+    evidence_revision_digest: String,
+    owner_member_id: String,
+    proposed_by_member_id: String,
+    proposed_at: DateTime<Utc>,
+    reason: String,
+    expires_at: DateTime<Utc>,
+    state: ExceptionState,
+    #[sqlx(json)]
+    #[schema(required = true)]
+    decision: Option<ExceptionDecision>,
+}
+
+const EXCEPTION_SELECT: &str = "SELECT p.id::text AS id, p.evidence_revision_digest, p.owner_member_id,
+       p.proposed_by_member_id,p.proposed_at,p.reason,p.expires_at,
+       CASE WHEN d.decision='rejected' THEN 'rejected'
+            WHEN p.expires_at <= statement_timestamp() THEN 'expired'
+            WHEN d.decision='approved' THEN 'approved' ELSE 'pending' END::check_exception_state AS state,
+       CASE WHEN d.decision IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
+            'decision',d.decision,'reason',d.reason,'decidedByMemberId',d.decided_by_member_id,'decidedAt',d.decided_at
+       ) END AS decision
+     FROM check_exception_proposals p
+     LEFT JOIN check_exception_decisions d ON (d.workspace_id,d.check_id,d.exception_id)=(p.workspace_id,p.check_id,p.id)
+     WHERE p.workspace_id=$1 AND p.check_id=$2";
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct ExceptionQuery {
+    evidence_revision_digest: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct ProposeException {
+    workspace_id: String,
+    member_id: String,
+    request_id: String,
+    evidence_revision_digest: String,
+    owner_member_id: String,
+    reason: String,
+    expires_at: DateTime<Utc>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct DecideException {
+    workspace_id: String,
+    member_id: String,
+    request_id: String,
+    evidence_revision_digest: String,
+    decision: ExceptionDecisionKind,
+    reason: String,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ExceptionResponse {
+    access: Member,
+    check_id: String,
+    evidence_revision_digest: String,
+    /// Whether this is the current eligible failed GitHub check revision.
+    eligible: bool,
+    #[schema(required = true)]
+    exception: Option<CheckException>,
+}
+
+#[utoipa::path(
+    get, path = "/api/checks/{id}/exceptions", operation_id = "getCheckRevisionException",
+    params(("id" = String, Path, description = "Workspace check ID"),
+           ("evidenceRevisionDigest" = String, Query, description = "Exact evidence revision digest")),
+    responses(
+        (status = 200, description = "Eligibility and the saved exception for the selected revision", body = ExceptionResponse),
+        (status = 400, description = "Invalid evidence revision", body = ReviewErrorBody),
+        (status = 401, description = "Sign-in required", body = ReviewErrorBody),
+        (status = 404, description = "Check or revision unavailable in scope", body = ReviewErrorBody),
+        (status = 500, description = "Exception unavailable", body = ReviewErrorBody)
+    )
+)]
+pub(crate) async fn read(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    query: Result<Query<ExceptionQuery>, QueryRejection>,
+) -> Result<Json<ExceptionResponse>, ReviewFailure> {
+    let (mut tx, member) = authorize(&state, &headers, &id, false).await?;
+    let Query(query) = query.map_err(|_| invalid("invalid_request"))?;
+    let digest = query.evidence_revision_digest;
+    if !valid_revision(&digest) {
+        return Err(invalid("invalid_request"));
+    }
+    let exception = by_revision(&mut tx, &member, &id, &digest).await?;
+    let current = if exception.is_some() {
+        reviews::receipt(&mut tx, &member, &id, &digest)
+            .await
+            .map_err(store_error)?;
+        current_eligible(&state, &mut tx, &member, &id, &digest).await
+    } else {
+        let revision = evidence_revision(&state, &mut tx, &member, &id).await?;
+        if revision.digest != digest {
+            return Err(not_found());
+        }
+        eligible(&state, &member, &revision)
+    };
+    tx.commit().await.map_err(database_error)?;
+    Ok(Json(response(member, id, digest, current, exception)))
+}
+
+#[utoipa::path(
+    post, path = "/api/checks/{id}/exceptions", operation_id = "proposeCheckException",
+    params(("id" = String, Path, description = "Workspace check ID")), request_body = ProposeException,
+    responses(
+        (status = 200, description = "Original proposal for an exact request", body = ExceptionResponse),
+        (status = 201, description = "Proposal pinned to a failed GitHub check revision", body = ExceptionResponse),
+        (status = 400, description = "Invalid proposal or expiry", body = ReviewErrorBody),
+        (status = 401, description = "Sign-in required", body = ReviewErrorBody),
+        (status = 403, description = "Origin, actor or operator role refused", body = ReviewErrorBody),
+        (status = 404, description = "Check or owner unavailable in scope", body = ReviewErrorBody),
+        (status = 409, description = "Stale revision, ineligible check or conflicting proposal", body = ReviewErrorBody),
+        (status = 500, description = "Exception could not be recorded", body = ReviewErrorBody)
+    )
+)]
+pub(crate) async fn propose(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<ProposeException>, JsonRejection>,
+) -> Result<(StatusCode, Json<ExceptionResponse>), ReviewFailure> {
+    let (mut tx, member) = authorize(&state, &headers, &id, true).await?;
+    let Json(input) = payload.map_err(|_| invalid("invalid_request"))?;
+    validate(
+        &member,
+        Role::Operator,
+        &input.workspace_id,
+        &input.member_id,
+        &input.request_id,
+        &input.evidence_revision_digest,
+    )?;
+    if !valid_id(&input.owner_member_id) {
+        return Err(invalid("invalid_request"));
+    }
+    let digest = input.evidence_revision_digest;
+    let reason = text(input.reason, 2000, "invalid_reason")?;
+    let expires_at = DateTime::<Utc>::from_timestamp_micros(input.expires_at.timestamp_micros())
+        .ok_or_else(|| invalid("invalid_expiry"))?;
+    let previous = sqlx::query_as::<_, CheckException>(&format!(
+        "{EXCEPTION_SELECT} AND p.proposed_by_member_id=$3 AND p.request_id=$4"
+    ))
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .bind(&member.member_id)
+    .bind(&input.request_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(database_error)?;
+    if let Some(saved) = previous {
+        if saved.evidence_revision_digest != digest
+            || saved.owner_member_id != input.owner_member_id
+            || saved.reason != reason
+            || saved.expires_at != expires_at
+        {
+            return Err(conflict("request_id_reused"));
+        }
+        reviews::receipt(&mut tx, &member, &id, &digest)
+            .await
+            .map_err(store_error)?;
+        let current = current_eligible(&state, &mut tx, &member, &id, &digest).await;
+        tx.commit().await.map_err(database_error)?;
+        return Ok((
+            StatusCode::OK,
+            Json(response(member, id, digest, current, Some(saved))),
+        ));
+    }
+    let revision = require_current(&state, &mut tx, &member, &id, &digest).await?;
+    if by_revision(&mut tx, &member, &id, &digest).await?.is_some() {
+        return Err(conflict("exception_already_exists"));
+    }
+    access::require_workspace_role(
+        &mut tx,
+        &member.workspace_id,
+        &input.owner_member_id,
+        Role::Operator,
+    )
+    .await?;
+    reviews::save_receipt(
+        &mut tx,
+        &member,
+        &id,
+        &digest,
+        &revision.evidence,
+        revision.capture_digest(),
+    )
+    .await
+    .map_err(store_error)?;
+    let inserted = sqlx::query_scalar::<_,i64>(
+        "INSERT INTO check_exception_proposals (workspace_id,check_id,evidence_revision_digest,owner_member_id,
+             reason,expires_at,proposed_by_member_id,request_id)
+         SELECT $1,$2,$3,$4,$5,$6,$7,$8 WHERE $6::timestamptz>statement_timestamp() RETURNING id"
+    ).bind(&member.workspace_id).bind(&id).bind(&digest).bind(&input.owner_member_id)
+      .bind(&reason).bind(expires_at).bind(&member.member_id).bind(&input.request_id)
+      .fetch_optional(&mut *tx).await.map_err(database_error)?;
+    if inserted.is_none() {
+        return Err(invalid("invalid_expiry"));
+    }
+    access::event(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        "check_exception_proposed",
+        Some(&id),
+    )
+    .await
+    .map_err(database_error)?;
+    let saved = by_revision(&mut tx, &member, &id, &digest)
+        .await?
+        .ok_or_else(not_found)?;
+    tx.commit().await.map_err(database_error)?;
+    Ok((
+        StatusCode::CREATED,
+        Json(response(member, id, digest, true, Some(saved))),
+    ))
+}
+
+#[utoipa::path(
+    post, path = "/api/checks/{id}/exceptions/{exception_id}/decision", operation_id = "decideCheckException",
+    params(("id" = String, Path, description = "Workspace check ID"), ("exception_id" = String, Path, description = "Exception ID")),
+    request_body = DecideException,
+    responses(
+        (status = 200, description = "Recorded independent decision for the exact proposal", body = ExceptionResponse),
+        (status = 400, description = "Invalid decision", body = ReviewErrorBody),
+        (status = 401, description = "Sign-in required", body = ReviewErrorBody),
+        (status = 403, description = "Origin, actor or independent reviewer role refused", body = ReviewErrorBody),
+        (status = 404, description = "Check or exception unavailable in scope", body = ReviewErrorBody),
+        (status = 409, description = "Stale, expired, already decided or conflicting request", body = ReviewErrorBody),
+        (status = 500, description = "Decision could not be recorded", body = ReviewErrorBody)
+    )
+)]
+pub(crate) async fn decide(
+    State(state): State<AppState>,
+    Path((id, exception_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    payload: Result<Json<DecideException>, JsonRejection>,
+) -> Result<Json<ExceptionResponse>, ReviewFailure> {
+    let (mut tx, member) = authorize(&state, &headers, &id, true).await?;
+    let Json(input) = payload.map_err(|_| invalid("invalid_request"))?;
+    validate(
+        &member,
+        Role::Reviewer,
+        &input.workspace_id,
+        &input.member_id,
+        &input.request_id,
+        &input.evidence_revision_digest,
+    )?;
+    let number = positive_id(&exception_id)?;
+    let target = sqlx::query_as::<_, CheckException>(&format!("{EXCEPTION_SELECT} AND p.id=$3"))
+        .bind(&member.workspace_id)
+        .bind(&id)
+        .bind(number)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(database_error)?
+        .ok_or_else(not_found)?;
+    if member.member_id == target.owner_member_id
+        || member.member_id == target.proposed_by_member_id
+    {
+        return Err(api_error(StatusCode::FORBIDDEN, "independent_reviewer_required").into());
+    }
+    let digest = input.evidence_revision_digest;
+    let reason = text(input.reason, 2000, "invalid_reason")?;
+    let previous = sqlx::query_as::<_, CheckException>(&format!(
+        "{EXCEPTION_SELECT} AND d.decided_by_member_id=$3 AND d.request_id=$4"
+    ))
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .bind(&member.member_id)
+    .bind(&input.request_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(database_error)?;
+    if let Some(saved) = previous {
+        let matches = saved.id == exception_id
+            && saved.evidence_revision_digest == digest
+            && saved.decision.as_ref().is_some_and(|decision| {
+                decision.decision == input.decision && decision.reason == reason
+            });
+        if !matches {
+            return Err(conflict("request_id_reused"));
+        }
+        reviews::receipt(&mut tx, &member, &id, &digest)
+            .await
+            .map_err(store_error)?;
+        let current = current_eligible(&state, &mut tx, &member, &id, &digest).await;
+        tx.commit().await.map_err(database_error)?;
+        return Ok(Json(response(member, id, digest, current, Some(saved))));
+    }
+    if target.evidence_revision_digest != digest {
+        return Err(conflict("revision_changed"));
+    }
+    if target.decision.is_some() {
+        return Err(conflict("exception_already_decided"));
+    }
+    if matches!(target.state, ExceptionState::Expired) {
+        return Err(conflict("exception_expired"));
+    }
+    require_current(&state, &mut tx, &member, &id, &digest).await?;
+    reviews::receipt(&mut tx, &member, &id, &digest)
+        .await
+        .map_err(store_error)?;
+    if input.decision == ExceptionDecisionKind::Approved {
+        access::require_workspace_role(
+            &mut tx,
+            &member.workspace_id,
+            &target.owner_member_id,
+            Role::Operator,
+        )
+        .await?;
+    }
+    let result=sqlx::query(
+        "INSERT INTO check_exception_decisions (workspace_id,check_id,exception_id,decision,reason,decided_by_member_id,request_id)
+         SELECT $1,$2,$3,$4,$5,$6,$7 FROM check_exception_proposals
+         WHERE workspace_id=$1 AND check_id=$2 AND id=$3 AND expires_at>statement_timestamp()"
+    ).bind(&member.workspace_id).bind(&id).bind(number).bind(input.decision).bind(reason)
+      .bind(&member.member_id).bind(&input.request_id).execute(&mut *tx).await.map_err(database_error)?;
+    if result.rows_affected() == 0 {
+        return Err(conflict("exception_expired"));
+    }
+    let kind = match input.decision {
+        ExceptionDecisionKind::Approved => "check_exception_approved",
+        ExceptionDecisionKind::Rejected => "check_exception_rejected",
+    };
+    access::event(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        kind,
+        Some(&id),
+    )
+    .await
+    .map_err(database_error)?;
+    let saved = by_revision(&mut tx, &member, &id, &digest)
+        .await?
+        .ok_or_else(not_found)?;
+    tx.commit().await.map_err(database_error)?;
+    Ok(Json(response(member, id, digest, true, Some(saved))))
+}
+
+fn validate(
+    member: &Member,
+    role: Role,
+    workspace: &str,
+    actor: &str,
+    request_id: &str,
+    digest: &str,
+) -> Result<(), ReviewFailure> {
+    if member.workspace_id != workspace {
+        return Err(not_found());
+    }
+    if member.member_id != actor {
+        return Err(api_error(StatusCode::FORBIDDEN, "session_changed").into());
+    }
+    if member.role != role {
+        let error = if role == Role::Reviewer {
+            "reviewer_role_required"
+        } else {
+            "operator_role_required"
+        };
+        return Err(api_error(StatusCode::FORBIDDEN, error).into());
+    }
+    if !valid_id(request_id) || !valid_revision(digest) {
+        return Err(invalid("invalid_request"));
+    }
+    Ok(())
+}
+
+fn eligible(state: &AppState, member: &Member, revision: &EvidenceRevision) -> bool {
+    revision.capture.as_ref().is_some_and(|capture| {
+        capture.failed_change_approval
+            && (!capture.synthetic_example
+                || (state.access.approval_example
+                    && member.workspace_id == crate::approval_example::WORKSPACE))
+    }) && revision
+        .evidence
+        .get("status")
+        .and_then(serde_json::Value::as_str)
+        == Some("failed")
+}
+
+async fn current_eligible(
+    state: &AppState,
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    member: &Member,
+    id: &str,
+    digest: &str,
+) -> bool {
+    evidence_revision(state, tx, member, id)
+        .await
+        .is_ok_and(|revision| revision.digest == digest && eligible(state, member, &revision))
+}
+
+async fn require_current(
+    state: &AppState,
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    member: &Member,
+    id: &str,
+    digest: &str,
+) -> Result<EvidenceRevision, ReviewFailure> {
+    let revision = evidence_revision(state, tx, member, id).await?;
+    if revision.digest != digest {
+        return Err(conflict("revision_changed"));
+    }
+    if !eligible(state, member, &revision) {
+        return Err(conflict("exception_not_eligible"));
+    }
+    Ok(revision)
+}
+
+async fn by_revision(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: &str,
+    digest: &str,
+) -> Result<Option<CheckException>, ReviewFailure> {
+    sqlx::query_as(&format!(
+        "{EXCEPTION_SELECT} AND p.evidence_revision_digest=$3"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(digest)
+    .fetch_optional(connection)
+    .await
+    .map_err(database_error)
+}
+
+fn response(
+    access: Member,
+    check_id: String,
+    evidence_revision_digest: String,
+    eligible: bool,
+    exception: Option<CheckException>,
+) -> ExceptionResponse {
+    ExceptionResponse {
+        access,
+        check_id,
+        evidence_revision_digest,
+        eligible,
+        exception,
+    }
+}
+
+fn conflict(code: &'static str) -> ReviewFailure {
+    api_error(StatusCode::CONFLICT, code).into()
+}

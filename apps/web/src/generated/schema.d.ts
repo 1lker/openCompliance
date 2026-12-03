@@ -244,6 +244,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/checks/{id}/exceptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCheckRevisionException"];
+        put?: never;
+        post: operations["proposeCheckException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/checks/{id}/exceptions/{exception_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["decideCheckException"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/checks/{id}/export": {
         parameters: {
             query?: never;
@@ -1049,6 +1081,18 @@ export interface components {
             access?: null | components["schemas"]["Member"];
             check: components["schemas"]["Check"];
         };
+        CheckException: {
+            decision: null | components["schemas"]["ExceptionDecision"];
+            /** Format: date-time */
+            expiresAt: string;
+            id: string;
+            ownerMemberId: string;
+            /** Format: date-time */
+            proposedAt: string;
+            proposedByMemberId: string;
+            reason: string;
+            state: components["schemas"]["ExceptionState"];
+        };
         CheckReview: {
             checkId: string;
             currentDisposition?: null | components["schemas"]["DispositionRevision"];
@@ -1208,6 +1252,14 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        DecideException: {
+            decision: components["schemas"]["ExceptionDecisionKind"];
+            evidenceRevisionDigest: string;
+            memberId: string;
+            reason: string;
+            requestId: string;
+            workspaceId: string;
+        };
         DispositionRevision: {
             disposition: components["schemas"]["RecordedDisposition"];
             evidenceRevisionDigest: string;
@@ -1247,6 +1299,25 @@ export interface components {
             access: components["schemas"]["Member"];
             link: components["schemas"]["EvidenceLink"];
         };
+        ExceptionDecision: {
+            /** Format: date-time */
+            decidedAt: string;
+            decidedByMemberId: string;
+            decision: components["schemas"]["ExceptionDecisionKind"];
+            reason: string;
+        };
+        /** @enum {string} */
+        ExceptionDecisionKind: "approved" | "rejected";
+        ExceptionResponse: {
+            access: components["schemas"]["Member"];
+            checkId: string;
+            /** @description Whether this is the current eligible failed GitHub check revision. */
+            eligible: boolean;
+            evidenceRevisionDigest: string;
+            exception: null | components["schemas"]["CheckException"];
+        };
+        /** @enum {string} */
+        ExceptionState: "pending" | "approved" | "rejected" | "expired";
         ExportRequest: {
             workspaceId: string;
         };
@@ -1450,6 +1521,16 @@ export interface components {
             access: components["schemas"]["Member"];
             nextBefore: string | null;
             revisions: components["schemas"]["ProgramRisk"][];
+        };
+        ProposeException: {
+            evidenceRevisionDigest: string;
+            /** Format: date-time */
+            expiresAt: string;
+            memberId: string;
+            ownerMemberId: string;
+            reason: string;
+            requestId: string;
+            workspaceId: string;
         };
         /** @enum {string} */
         Reachability: "reachable";
@@ -2788,6 +2869,241 @@ export interface operations {
             };
         };
     };
+    getCheckRevisionException: {
+        parameters: {
+            query: {
+                /** @description Exact evidence revision digest */
+                evidenceRevisionDigest: string;
+            };
+            header?: never;
+            path: {
+                /** @description Workspace check ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Eligibility and the saved exception for the selected revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExceptionResponse"];
+                };
+            };
+            /** @description Invalid evidence revision */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Check or revision unavailable in scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Exception unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+        };
+    };
+    proposeCheckException: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace check ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposeException"];
+            };
+        };
+        responses: {
+            /** @description Original proposal for an exact request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExceptionResponse"];
+                };
+            };
+            /** @description Proposal pinned to a failed GitHub check revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExceptionResponse"];
+                };
+            };
+            /** @description Invalid proposal or expiry */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Origin, actor or operator role refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Check or owner unavailable in scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Stale revision, ineligible check or conflicting proposal */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Exception could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+        };
+    };
+    decideCheckException: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace check ID */
+                id: string;
+                /** @description Exception ID */
+                exception_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideException"];
+            };
+        };
+        responses: {
+            /** @description Recorded independent decision for the exact proposal */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExceptionResponse"];
+                };
+            };
+            /** @description Invalid decision */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Origin, actor or independent reviewer role refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Check or exception unavailable in scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Stale, expired, already decided or conflicting request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Decision could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+        };
+    };
     export_check: {
         parameters: {
             query?: never;
@@ -3261,7 +3577,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Evidence snapshot retained for a recorded review */
+            /** @description Evidence snapshot retained for a recorded review or exception */
             200: {
                 headers: {
                     [name: string]: unknown;
