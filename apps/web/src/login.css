@@ -38,3 +38,11 @@
     padding-inline: var(--spacing-6);
   }
 }
+
+.example-role-chooser {
+  min-inline-size: 0;
+}
+
+.example-role-option {
+  min-block-size: var(--spacing-11);
+}

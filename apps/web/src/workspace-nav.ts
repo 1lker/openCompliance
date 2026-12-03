@@ -4,6 +4,13 @@ import type { WorkspaceAccess } from "./api";
 import { ApplicabilityIcon, FrameworksIcon, MembersIcon, PoliciesIcon } from "./nav-icons";
 import { isRoleRestricted } from "./workspace-session/selectors";
 
+export const roleLabels: Record<WorkspaceAccess["role"], string> = {
+  operator: "Operator",
+  reviewer: "Reviewer",
+  tester: "Tester",
+  participant: "Participant",
+};
+
 export const views = {
   overview: { label: "Overview", href: "/" },
   evidence: { label: "Evidence", href: "/?view=evidence" },

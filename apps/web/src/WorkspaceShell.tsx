@@ -24,6 +24,7 @@ import type { WorkspaceAccess } from "./api";
 import {
   publicViewKeys,
   resolveWorkflowNavGroups,
+  roleLabels,
   views,
   workflowNavGroups,
   type View,
@@ -32,12 +33,6 @@ import "./workspace-shell.css";
 
 export { resolveWorkflowNavGroups, views, workflowNavGroups };
 
-const roleLabels: Record<WorkspaceAccess["role"], string> = {
-  operator: "Operator",
-  reviewer: "Reviewer",
-  tester: "Tester",
-  participant: "Participant",
-};
 
 const wideViews = new Set<View>(["evidence", "engagements", "findings"]);
 const compactNavQuery = "(width < 1024px)";
@@ -188,6 +183,9 @@ function WorkspaceRailDock({
   collapsedAppearanceMenu,
   signOutControl,
   collapsedSignOutControl,
+  roleSwitchMenu,
+  collapsedRoleSwitchMenu,
+  isExampleWorkspace,
 }: {
   access: WorkspaceAccess;
   roleLabel: string;
@@ -195,6 +193,9 @@ function WorkspaceRailDock({
   collapsedAppearanceMenu: ReactNode;
   signOutControl: ReactNode;
   collapsedSignOutControl: ReactNode;
+  roleSwitchMenu?: ReactNode;
+  collapsedRoleSwitchMenu?: ReactNode;
+  isExampleWorkspace: boolean;
 }) {
   const { isCollapsed, toggle } = useSideNavCollapse();
   const renderMode = useSideNavRenderMode();
@@ -203,7 +204,7 @@ function WorkspaceRailDock({
   const monogram = workspaceMonogram(access.workspaceId);
 
   if (compactRail) {
-    const identityLabel = `Workspace ${access.workspaceId} · ${roleLabel}`;
+    const identityLabel = `${isExampleWorkspace ? "Example workspace" : "Workspace"} ${access.workspaceId} · ${roleLabel}`;
     return (
       <VStack gap={1.5} hAlign="center" className="workspace-rail-dock workspace-rail-dock-collapsed">
         <Tooltip content={identityLabel} placement="end">
@@ -217,6 +218,7 @@ function WorkspaceRailDock({
             <span aria-hidden="true">{monogram}</span>
           </Button>
         </Tooltip>
+        {collapsedRoleSwitchMenu}
         {collapsedAppearanceMenu}
         {collapsedSignOutControl}
       </VStack>
@@ -238,9 +240,13 @@ function WorkspaceRailDock({
             <bdi>{access.workspaceId}</bdi>
           </Code>
           <Badge variant="neutral" label={roleLabel} className="workspace-role-badge" />
+          {isExampleWorkspace && (
+            <Badge variant="neutral" label="Example workspace" className="workspace-example-badge" />
+          )}
         </HStack>
       </HStack>
       <VStack gap={0.5} className="workspace-rail-utilities">
+        {roleSwitchMenu && <HStack className="workspace-rail-utility">{roleSwitchMenu}</HStack>}
         <HStack className="workspace-rail-utility">{appearanceMenu}</HStack>
         {signOutControl}
       </VStack>
@@ -256,6 +262,9 @@ export default function WorkspaceShell({
   collapsedAppearanceMenu,
   signOutControl,
   collapsedSignOutControl,
+  roleSwitchMenu,
+  collapsedRoleSwitchMenu,
+  isExampleWorkspace = false,
   actions,
   onNavigate,
   children,
@@ -267,6 +276,9 @@ export default function WorkspaceShell({
   collapsedAppearanceMenu?: ReactNode;
   signOutControl?: ReactNode;
   collapsedSignOutControl?: ReactNode;
+  roleSwitchMenu?: ReactNode;
+  collapsedRoleSwitchMenu?: ReactNode;
+  isExampleWorkspace?: boolean;
   actions?: ReactNode;
   onNavigate?: (event: MouseEvent) => void;
   children: ReactNode;
@@ -323,6 +335,9 @@ export default function WorkspaceShell({
             collapsedAppearanceMenu={collapsedAppearanceMenu ?? appearanceMenu}
             signOutControl={signOutControl}
             collapsedSignOutControl={collapsedSignOutControl ?? signOutControl}
+            roleSwitchMenu={roleSwitchMenu}
+            collapsedRoleSwitchMenu={collapsedRoleSwitchMenu}
+            isExampleWorkspace={isExampleWorkspace}
           />
         }
       >
