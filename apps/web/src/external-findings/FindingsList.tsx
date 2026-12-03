@@ -1,15 +1,16 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { pixel, proportional, Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { Ref } from "react";
+import MemberReference from "../people/MemberReference";
 import type { Finding } from "./transport";
 
 export interface FindingsListProps {
   findings: Finding[];
   selectedId: string | null;
+  currentMemberId: string;
   nextAfter: string | null;
   loadingMore: boolean;
   loadMoreError: string;
@@ -23,6 +24,7 @@ export interface FindingsListProps {
 export function FindingsList({
   findings,
   selectedId,
+  currentMemberId,
   nextAfter,
   loadingMore,
   loadMoreError,
@@ -70,15 +72,6 @@ export function FindingsList({
                       display="block"
                     >
                       {finding.title}
-                    </Text>{" "}
-                    <Text
-                      type="supporting"
-                      color={isSelected ? "primary" : "secondary"}
-                      display="block"
-                    >
-                      <Code size="inherit" color="inherit" className="finding-trigger-meta">
-                        <bdi>{finding.id}</bdi>
-                      </Code>
                     </Text>
                   </Button>
                 );
@@ -89,9 +82,7 @@ export function FindingsList({
               header: "Assigned tester",
               width: pixel(140),
               renderCell: (finding) => (
-                <Code color="secondary" className="finding-code-value">
-                  <bdi>{finding.testerMemberId}</bdi>
-                </Code>
+                <MemberReference memberId={finding.testerMemberId} currentMemberId={currentMemberId} />
               ),
             },
           ]}

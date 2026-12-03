@@ -1,4 +1,3 @@
-import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
@@ -13,6 +12,7 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { Ref } from "react";
+import MemberReference from "../people/MemberReference";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { ReportOutcomeBadge } from "./FindingsFeedback";
 import { RecordReportForm, type RecordReportFormProps } from "./RecordReportForm";
@@ -21,6 +21,7 @@ import type { DetailState } from "./helpers";
 export interface FindingDetailSheetProps {
   detailState: DetailState;
   isTester: boolean;
+  currentMemberId: string;
   detailHeadingRef: Ref<HTMLHeadingElement>;
   loadingOlderReports: boolean;
   loadOlderReportsError: string;
@@ -35,6 +36,7 @@ export interface FindingDetailSheetProps {
 export function FindingDetailSheet({
   detailState,
   isTester,
+  currentMemberId,
   detailHeadingRef,
   loadingOlderReports,
   loadOlderReportsError,
@@ -101,11 +103,11 @@ export function FindingDetailSheet({
           {details.reports[0] ? (
             <ReportOutcomeBadge outcome={details.reports[0].outcome} />
           ) : (
-            <Badge variant="neutral" label="Awaiting original report" />
+            <HStack as="span" gap={1} vAlign="center">
+              <Icon icon="clock" size="sm" />
+              <Text type="label">Awaiting original report</Text>
+            </HStack>
           )}
-          <Code color="secondary" className="finding-id-code">
-            <bdi>{details.id}</bdi>
-          </Code>
         </HStack>
         <Button
           label="Back to findings"
@@ -119,13 +121,13 @@ export function FindingDetailSheet({
       <div className="findings-metadata-panel">
         <MetadataList label={{ position: "top" }} orientation="horizontal">
           <MetadataListItem label="Assigned tester">
-            <Code className="finding-code-value"><bdi>{details.testerMemberId}</bdi></Code>
+            <MemberReference memberId={details.testerMemberId} currentMemberId={currentMemberId} />
           </MetadataListItem>
           <MetadataListItem label="Remediation owner">
-            <Code className="finding-code-value"><bdi>{details.remediationOwnerMemberId}</bdi></Code>
+            <MemberReference memberId={details.remediationOwnerMemberId} currentMemberId={currentMemberId} />
           </MetadataListItem>
           <MetadataListItem label="Assigned by">
-            <Code className="finding-code-value"><bdi>{details.createdByMemberId}</bdi></Code>
+            <MemberReference memberId={details.createdByMemberId} currentMemberId={currentMemberId} />
           </MetadataListItem>
           <MetadataListItem label="Created">
             <CheckTimestamp value={details.createdAt} />
@@ -192,9 +194,7 @@ export function FindingDetailSheet({
                     </Text>
                     <Text as="span" type="supporting" color="secondary">
                       Recorder{" "}
-                      <Code size="inherit" color="secondary" className="finding-code-value">
-                        <bdi>{report.recordedByMemberId}</bdi>
-                      </Code>
+                      <MemberReference memberId={report.recordedByMemberId} currentMemberId={currentMemberId} />
                     </Text>
                     <Text as="span" type="supporting" color="secondary">
                       Document reference{" "}
