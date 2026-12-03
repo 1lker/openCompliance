@@ -1068,3 +1068,5 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
     let (_, retained) = call(&app, &item_path, &operator, None).await;
     assert_eq!(retained["evidence"], in_period["evidence"]);
 }
+
+mod applicability_statement;

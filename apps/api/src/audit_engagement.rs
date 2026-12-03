@@ -14,11 +14,13 @@ use crate::{
     access::{self, Member, Role},
     api_error, check_review,
     check_review_store::{self as reviews, Receipt},
+    control_register::{applicability_statements::StatementHeader, positive_id},
     external_findings::Report,
     github_store::{self, ReviewCapture},
     oidc_store, valid_id,
 };
 
+pub(crate) mod applicability_statement;
 pub(crate) mod feedback;
 pub(crate) mod handoff;
 pub(crate) mod manual_evidence;
@@ -83,6 +85,9 @@ pub(crate) struct CreateAuditEngagement {
     /// Manual metadata selections share the 50-item limit with selections.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     manual_evidence_selections: Vec<manual_evidence::ManualEvidenceSelection>,
+    /// Optional saved statement, counted as one selection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    applicability_statement_id: Option<String>,
 }
 
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
@@ -121,6 +126,8 @@ pub(crate) struct AuditEngagementDetail {
     selections: Vec<AuditSelection>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     manual_evidence_selections: Vec<manual_evidence::ManualEvidenceSelection>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    applicability_statement: Option<StatementHeader>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -188,8 +195,10 @@ pub(crate) async fn list(
         (status = 400, description = "Invalid input", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
-        (status = 404, description = "Reviewer unavailable in this workspace", body = ApiError),
-        (status = 409, description = "Selection outside the period or unavailable, or the request ID conflicts", body = ApiError)
+        (status = 404, description = "Reviewer or selected statement unavailable in this workspace", body = ApiError),
+        (status = 409, description = "Selection outside the period or unavailable, or the request ID conflicts", body = ApiError),
+        (status = 422, description = "The selected statement exceeds 250 entries", body = ApiError),
+        (status = 500, description = "Engagement or selected statement could not be recorded", body = ApiError)
     )
 )]
 pub(crate) async fn create(
@@ -201,6 +210,11 @@ pub(crate) async fn create(
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.actor.validate(&member)?;
     validate(&mut input)?;
+    let statement_id = input
+        .applicability_statement_id
+        .as_deref()
+        .map(positive_id)
+        .transpose()?;
     let bytes = serde_json::to_vec(&input).map_err(|_| invalid())?;
     let digest: [u8; 32] = Sha256::digest(bytes).into();
     let engagement = sqlx::query_as::<_, AuditEngagement>(
@@ -252,6 +266,9 @@ pub(crate) async fn create(
     for selection in &input.manual_evidence_selections {
         manual_evidence::attach(&mut tx, &engagement, selection).await?;
     }
+    if let Some(statement_id) = statement_id {
+        applicability_statement::attach(&mut tx, &member, &engagement, statement_id).await?;
+    }
     sqlx::query(
         "INSERT INTO audit_engagement_reviewers (workspace_id, engagement_id, member_id)
          VALUES ($1, $2, $3)",
@@ -279,7 +296,9 @@ pub(crate) async fn create(
     responses(
         (status = 200, description = "Engagement metadata and selected evidence identifiers", body = AuditEngagementDetail),
         (status = 401, description = "Sign-in required", body = ApiError),
-        (status = 404, description = "Engagement unavailable in this scope", body = ApiError)
+        (status = 404, description = "Engagement unavailable in this scope", body = ApiError),
+        (status = 422, description = "The selected statement exceeds 250 entries", body = ApiError),
+        (status = 500, description = "Engagement or selected statement could not be read", body = ApiError)
     )
 )]
 pub(crate) async fn read(
@@ -291,6 +310,8 @@ pub(crate) async fn read(
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let selections = selections(&mut tx, &member.workspace_id, &id, None).await?;
     let manual_evidence_selections = manual_evidence::selections(&mut tx, &engagement).await?;
+    let applicability_statement =
+        applicability_statement::header(&mut tx, &member, &engagement).await?;
     event(
         &mut tx,
         &member,
@@ -304,6 +325,7 @@ pub(crate) async fn read(
         engagement,
         selections,
         manual_evidence_selections,
+        applicability_statement,
     }))
 }
 
@@ -704,6 +726,7 @@ enum AuditTarget<'a> {
     Report(&'a str, &'a str, &'a str),
     Feedback(&'a str, &'a str),
     ManualEvidence(&'a str, &'a str),
+    ApplicabilityStatement(&'a str, i64),
 }
 
 async fn event(
@@ -712,17 +735,23 @@ async fn event(
     kind: &str,
     target: AuditTarget<'_>,
 ) -> Result<(), ApiFailure> {
-    let (engagement, check, finding, item) = match target {
-        AuditTarget::List => (None, None, None, None),
-        AuditTarget::Engagement(id) => (Some(id), None, None, None),
-        AuditTarget::Check(id, check, digest) => (Some(id), Some(check), None, Some(digest)),
-        AuditTarget::Report(id, finding, report) => (Some(id), None, Some(finding), Some(report)),
-        AuditTarget::Feedback(id, feedback) => (Some(id), None, None, Some(feedback)),
-        AuditTarget::ManualEvidence(id, evidence) => (Some(id), None, None, Some(evidence)),
+    let (engagement, check, finding, item, statement) = match target {
+        AuditTarget::List => (None, None, None, None, None),
+        AuditTarget::Engagement(id) => (Some(id), None, None, None, None),
+        AuditTarget::Check(id, check, digest) => (Some(id), Some(check), None, Some(digest), None),
+        AuditTarget::Report(id, finding, report) => {
+            (Some(id), None, Some(finding), Some(report), None)
+        }
+        AuditTarget::Feedback(id, feedback) => (Some(id), None, None, Some(feedback), None),
+        AuditTarget::ManualEvidence(id, evidence) => (Some(id), None, None, Some(evidence), None),
+        AuditTarget::ApplicabilityStatement(id, statement) => {
+            (Some(id), None, None, None, Some(statement))
+        }
     };
     sqlx::query(
-        "INSERT INTO access_events (workspace_id, member_id, kind, audit_engagement_id, check_id, external_finding_id, audit_item_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        "INSERT INTO access_events (workspace_id, member_id, kind, audit_engagement_id, check_id,
+             external_finding_id, audit_item_id, applicability_statement_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
@@ -731,6 +760,7 @@ async fn event(
     .bind(check)
     .bind(finding)
     .bind(item)
+    .bind(statement)
     .execute(connection)
     .await
     .map_err(access::unavailable)?;
@@ -756,7 +786,9 @@ impl AuditSelection {
 
 fn validate(input: &mut CreateAuditEngagement) -> Result<(), ApiFailure> {
     input.title = input.title.trim().to_owned();
-    let total = input.selections.len() + input.manual_evidence_selections.len();
+    let total = input.selections.len()
+        + input.manual_evidence_selections.len()
+        + usize::from(input.applicability_statement_id.is_some());
     if input.title.is_empty()
         || input.title.chars().count() > 160
         || input.title.chars().any(char::is_control)

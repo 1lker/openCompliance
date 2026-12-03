@@ -4,11 +4,14 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, header},
 };
 use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use super::{MAX_ENTRIES, StatementEntry, StatementHeader, read_entries, read_header};
 use crate::{
-    ApiError, ApiFailure, AppState, access, api_error,
+    ApiError, ApiFailure, AppState,
+    access::{self, Member},
+    api_error,
     control_register::{invalid, not_found, operator, positive_id},
 };
 
@@ -23,7 +26,7 @@ pub(crate) struct ExportStatementRequest {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-struct ApplicabilityStatementExport {
+pub(crate) struct ApplicabilityStatementExport {
     #[schema(minimum = 1, maximum = 1)]
     format_version: u8,
     statement: StatementHeader,
@@ -60,27 +63,8 @@ pub(crate) async fn download(
     if binding.member_id != member.member_id {
         return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
     }
-    let statement = read_header(&mut tx, &member, id).await?;
-    let entry_count = statement.entry_count as usize;
-    if entry_count == 0 {
-        return Err(unavailable());
-    }
-    if entry_count > MAX_ENTRIES {
-        return Err(too_large());
-    }
-    let entries = read_entries(&mut tx, &member, id, None, (MAX_ENTRIES + 1) as i64).await?;
-    if entries.len() > MAX_ENTRIES {
-        return Err(too_large());
-    }
-    if entries.len() != entry_count {
-        return Err(unavailable());
-    }
-    let bytes = serde_json::to_vec(&ApplicabilityStatementExport {
-        format_version: 1,
-        statement,
-        entries,
-    })
-    .map_err(|_| unavailable())?;
+    let snapshot = read_snapshot(&mut tx, &member, id).await?;
+    let bytes = serde_json::to_vec(&snapshot).map_err(|_| unavailable())?;
     if bytes.len() > MAX_DOWNLOAD_BYTES {
         return Err(too_large());
     }
@@ -109,6 +93,38 @@ pub(crate) async fn download(
         ],
         bytes,
     ))
+}
+
+pub(crate) async fn read_snapshot(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<ApplicabilityStatementExport, ApiFailure> {
+    let statement = read_header(connection, member, id).await?;
+    let entry_count = require_complete_header(&statement)?;
+    let entries = read_entries(connection, member, id, None, (MAX_ENTRIES + 1) as i64).await?;
+    if entries.len() > MAX_ENTRIES {
+        return Err(too_large());
+    }
+    if entries.len() != entry_count {
+        return Err(unavailable());
+    }
+    Ok(ApplicabilityStatementExport {
+        format_version: 1,
+        statement,
+        entries,
+    })
+}
+
+pub(crate) fn require_complete_header(statement: &StatementHeader) -> Result<usize, ApiFailure> {
+    let entry_count = statement.entry_count as usize;
+    if entry_count == 0 {
+        return Err(unavailable());
+    }
+    if entry_count > MAX_ENTRIES {
+        return Err(too_large());
+    }
+    Ok(entry_count)
 }
 
 fn too_large() -> ApiFailure {
