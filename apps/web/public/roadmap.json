@@ -235,7 +235,8 @@
           "title": "Test catalog and run history",
           "description": "Show test type, rule version, linked controls, evaluated scope, result, source coverage, and the evidence behind each run.",
           "status": "in_progress",
-          "pullRequest": 51
+          "pullRequest": 51,
+          "relatedPullRequests": [53]
         },
         {
           "id": "custom-checks",
