@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import { ApiError } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { bounded } from "../program-scope/useScopeRecords";
 

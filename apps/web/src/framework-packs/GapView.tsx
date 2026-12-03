@@ -145,8 +145,10 @@ export default function GapView({ access, pack, requirement, onNavigateSearch, o
             <OriginLabel pack={view.pack} />
           </HStack>
         </VStack>
-        <Button ref={mapButton} label="Map control" isDisabled={!mappable}
-          disabledMessage="Select a requirement that is not a section first." onClick={() => setMapOpen(true)} />
+        <HStack gap={2} vAlign="center" wrap="wrap">
+          {!mappable && <Text type="supporting">Select a requirement to map a control.</Text>}
+          <Button ref={mapButton} label="Map control" isDisabled={!mappable} onClick={() => setMapOpen(true)} />
+        </HStack>
       </HStack>
       {gaps.status === "error" && (
         <Banner status="error" role="alert" title="Could not refresh requirements."

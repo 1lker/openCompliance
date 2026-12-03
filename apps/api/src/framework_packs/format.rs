@@ -120,7 +120,11 @@ pub(crate) fn parse_csv(header: CsvHeader, text: &str) -> Result<ValidPack, Vec<
             continue;
         }
         let Some(fields) = split_csv_line(raw) else {
-            problems.push(PackProblem::new(ProblemCode::MalformedRow, Some(line), None));
+            problems.push(PackProblem::new(
+                ProblemCode::MalformedRow,
+                Some(line),
+                None,
+            ));
             continue;
         };
         if lines.is_empty() && requirements.is_empty() && is_header(&fields) {
@@ -132,7 +136,11 @@ pub(crate) fn parse_csv(header: CsvHeader, text: &str) -> Result<ValidPack, Vec<
             Err(_) => match <[String; 2]>::try_from(fields) {
                 Ok([identifier, title]) => [identifier, title, String::new()],
                 Err(_) => {
-                    problems.push(PackProblem::new(ProblemCode::MalformedRow, Some(line), None));
+                    problems.push(PackProblem::new(
+                        ProblemCode::MalformedRow,
+                        Some(line),
+                        None,
+                    ));
                     continue;
                 }
             },
@@ -174,7 +182,10 @@ fn is_header(fields: &[String]) -> bool {
     fields
         .iter()
         .map(|field| field.trim().to_ascii_lowercase())
-        .eq(CSV_HEADER.iter().take(fields.len()).map(|name| (*name).to_owned()))
+        .eq(CSV_HEADER
+            .iter()
+            .take(fields.len())
+            .map(|name| (*name).to_owned()))
 }
 
 /// Splits one RFC 4180 line. Quoted fields may contain commas and doubled quotes,
@@ -383,9 +394,9 @@ fn slug(value: &str, maximum: usize) -> bool {
 
 fn identifier_shape(value: &str) -> bool {
     value.len() <= IDENTIFIER_MAX
-        && value.split(['.', '_', '-']).all(|part| {
-            !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_alphanumeric())
-        })
+        && value
+            .split(['.', '_', '-'])
+            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_alphanumeric()))
 }
 
 #[cfg(test)]
@@ -457,7 +468,10 @@ mod tests {
     #[test]
     fn duplicate_missing_parent_and_cycle_name_the_identifier() {
         assert_eq!(
-            codes(validate(pack(&[("A", "One", None), ("A", "Two", None)]), None)),
+            codes(validate(
+                pack(&[("A", "One", None), ("A", "Two", None)]),
+                None
+            )),
             [(ProblemCode::DuplicateIdentifier, Some("A".into()))]
         );
         assert_eq!(
@@ -507,8 +521,11 @@ mod tests {
             problems,
             [PackProblem::new(ProblemCode::MalformedRow, Some(4), None)]
         );
-        let problems = parse_csv(header(), "identifier,title,parent\nR1,Root,\n\nR4,Orphan,R9\n")
-            .unwrap_err();
+        let problems = parse_csv(
+            header(),
+            "identifier,title,parent\nR1,Root,\n\nR4,Orphan,R9\n",
+        )
+        .unwrap_err();
         assert_eq!(
             problems,
             [PackProblem::new(

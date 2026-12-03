@@ -243,7 +243,10 @@ pub(crate) async fn requirements(
     if let Some(section) = &section {
         requirements.retain(|requirement| section.contains(requirement.identifier.as_str()));
     }
-    if let Some(wanted) = query.state.filter(|state| *state != RequirementState::Section) {
+    if let Some(wanted) = query
+        .state
+        .filter(|state| *state != RequirementState::Section)
+    {
         let keep: HashSet<String> = requirements
             .iter()
             .filter(|requirement| requirement.state == wanted)

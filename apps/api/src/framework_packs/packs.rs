@@ -26,7 +26,8 @@ use crate::{
     control_register::{ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id},
 };
 
-const SUMMARY: &str = "SELECT p.id, p.origin, p.framework, p.edition, p.name, p.source_note, p.licence_note,
+const SUMMARY: &str =
+    "SELECT p.id, p.origin, p.framework, p.edition, p.name, p.source_note, p.licence_note,
            p.recorded_by_member_id, p.recorded_at,
            (SELECT count(*) FROM framework_pack_requirements r
             WHERE (r.workspace_id, r.pack_id) = (p.workspace_id, p.id)) AS requirement_count,
@@ -113,7 +114,9 @@ impl From<SummaryRow> for PackSummary {
             source_note: row.source_note,
             licence_note: row.licence_note,
             requirement_count: row.requirement_count,
-            active: activation.as_ref().is_some_and(|activation| activation.active),
+            active: activation
+                .as_ref()
+                .is_some_and(|activation| activation.active),
             activation,
             recorded: Some(Recorded {
                 recorded_by_member_id: row.recorded_by_member_id,

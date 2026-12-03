@@ -868,6 +868,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/framework-packs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listFrameworkPacks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/framework-packs/controls/{id}/requirements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listControlFrameworkRequirements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/framework-packs/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["importFrameworkPack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/framework-packs/imports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewFrameworkPackImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/framework-packs/{origin}/{framework}/{edition}/activation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setFrameworkPackActivation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/framework-packs/{origin}/{framework}/{edition}/mappings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["mapControlToFrameworkRequirement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/framework-packs/{origin}/{framework}/{edition}/requirements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listFrameworkPackRequirements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -1406,6 +1518,12 @@ export interface components {
             revisionDigest: string;
             workspaceId: string;
         };
+        Activation: {
+            active: boolean;
+            /** Format: date-time */
+            recordedAt: string;
+            recordedByMemberId: string;
+        };
         ActivityEvent: {
             /** @description Operator who made a membership change from the app. */
             actorMemberId?: string | null;
@@ -1839,6 +1957,25 @@ export interface components {
             controls: components["schemas"]["Control"][];
             nextBefore: string | null;
         };
+        ControlRequirement: {
+            /** Format: int32 */
+            controlRevision: number;
+            edition: string;
+            framework: string;
+            /** Format: date-time */
+            mappedAt: string;
+            mappedByMemberId: string;
+            origin: components["schemas"]["Origin"];
+            packActive: boolean;
+            packName: string;
+            requirementIdentifier: string;
+            requirementTitle: string;
+        };
+        ControlRequirementPage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            requirements: components["schemas"]["ControlRequirement"][];
+        };
         ControlResponse: {
             access: components["schemas"]["Member"];
             control: components["schemas"]["Control"];
@@ -2180,6 +2317,15 @@ export interface components {
         };
         /** @enum {string} */
         FreshnessAtImport: "recent" | "stale";
+        GapView: {
+            access: components["schemas"]["Member"];
+            /** @description Counts over the whole pack, independent of the filters. */
+            counts: components["schemas"]["StateCounts"];
+            pack: components["schemas"]["PackSummary"];
+            /** @description Requirements in pack order after filters; sections are kept for context. */
+            requirements: components["schemas"]["Requirement"][];
+            unmappedCitations: components["schemas"]["UnmappedCitation"][];
+        };
         GitHubCollectionWindow: {
             collectionRunId: string;
             installationId: string;
@@ -2320,6 +2466,36 @@ export interface components {
         HistoryKind: "assigned" | "verified";
         /** @enum {string} */
         ImplementationStatus: "not_implemented" | "in_progress" | "implemented";
+        ImportPack: components["schemas"]["WriteBinding"] & components["schemas"]["ImportSource"];
+        ImportPreview: {
+            access: components["schemas"]["Member"];
+            edition: string | null;
+            framework: string | null;
+            name: string | null;
+            /** @description Problems in file order; an empty list means the pack can be imported. */
+            problems: components["schemas"]["PackProblem"][];
+            requirements: components["schemas"]["PreviewRequirement"][];
+            /** @description True when this workspace already holds the identical custom pack. */
+            unchanged: boolean;
+        };
+        ImportSource: {
+            content: string;
+            /** @enum {string} */
+            format: "json";
+        } | {
+            content: string;
+            edition: string;
+            /** @enum {string} */
+            format: "csv";
+            framework: string;
+            licenceNote: string;
+            name: string;
+            sourceNote: string;
+        };
+        InvalidPack: {
+            error: string;
+            problems: components["schemas"]["PackProblem"][];
+        };
         LinkTreatmentControl: {
             controlId: string;
             /**
@@ -2386,6 +2562,38 @@ export interface components {
             kind: "manual_evidence";
             manualEvidenceId: string;
         };
+        MapControl: components["schemas"]["WriteBinding"] & {
+            controlId: string;
+            requirementIdentifier: string;
+        };
+        MappedControl: {
+            applicability: string;
+            controlId: string;
+            /**
+             * Format: int32
+             * @description Control revision that was current when the mapping was recorded.
+             */
+            controlRevision: number;
+            /** Format: date-time */
+            mappedAt: string;
+            mappedByMemberId: string;
+            ownerMemberId: string;
+            title: string;
+        };
+        Mapping: {
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            id: string;
+            /** Format: date-time */
+            mappedAt: string;
+            mappedByMemberId: string;
+            requirementIdentifier: string;
+        };
+        MappingResponse: {
+            access: components["schemas"]["Member"];
+            mapping: components["schemas"]["Mapping"];
+        };
         Member: {
             memberId: string;
             role: components["schemas"]["Role"];
@@ -2450,6 +2658,8 @@ export interface components {
             workspaceId: string;
         };
         /** @enum {string} */
+        Origin: "shipped" | "custom";
+        /** @enum {string} */
         Outcome: "passed" | "failed" | "insufficient_evidence";
         OverdueCursor: {
             controlId: string;
@@ -2502,6 +2712,38 @@ export interface components {
             repositoryCount: number;
             /** Format: int64 */
             total: number;
+        };
+        PackList: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            /** @description Shipped packs first (on the first page only), then custom packs, newest first. */
+            packs: components["schemas"]["PackSummary"][];
+        };
+        /**
+         * @description One validation problem. `line` is the 1-based CSV line when the pack came from CSV,
+         *     otherwise the 1-based requirement position.
+         */
+        PackProblem: {
+            code: components["schemas"]["ProblemCode"];
+            identifier: string | null;
+            line: number | null;
+        };
+        PackResponse: {
+            access: components["schemas"]["Member"];
+            pack: components["schemas"]["PackSummary"];
+        };
+        PackSummary: {
+            activation: null | components["schemas"]["Activation"];
+            active: boolean;
+            edition: string;
+            framework: string;
+            licenceNote: string;
+            name: string;
+            origin: components["schemas"]["Origin"];
+            recorded: null | components["schemas"]["Recorded"];
+            /** Format: int64 */
+            requirementCount: number;
+            sourceNote: string;
         };
         PinGitHubWindowSample: {
             collectionRunId: string;
@@ -2600,6 +2842,13 @@ export interface components {
             latestPublishedRevision: number | null;
             title: string;
         };
+        PreviewRequirement: {
+            identifier: string;
+            parent: string | null;
+            title: string;
+        };
+        /** @enum {string} */
+        ProblemCode: "malformed_file" | "unsupported_format_version" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row";
         ProgramRisk: {
             /** Format: date-time */
             createdAt: string;
@@ -2723,6 +2972,11 @@ export interface components {
             outcome: components["schemas"]["ReportOutcome"];
             summary: string;
         };
+        Recorded: {
+            /** Format: date-time */
+            recordedAt: string;
+            recordedByMemberId: string;
+        };
         RecordedCollectionCoverage: {
             /**
              * Format: date-time
@@ -2797,6 +3051,16 @@ export interface components {
         ReportedCoverage: "complete" | "partial" | "unknown";
         /** @enum {string} */
         ReportedVerdict: "pass" | "fail";
+        Requirement: {
+            controls: components["schemas"]["MappedControl"][];
+            description: string | null;
+            identifier: string;
+            parent: string | null;
+            state: components["schemas"]["RequirementState"];
+            title: string;
+        };
+        /** @enum {string} */
+        RequirementState: "no_control" | "mapped" | "section";
         ResolveFollowUpRequest: components["schemas"]["Binding"] & {
             resolutionNote?: string | null;
         };
@@ -3046,6 +3310,9 @@ export interface components {
             controlId: string;
             evidence: components["schemas"]["ProwlerEvidence"];
         };
+        SetActivation: components["schemas"]["WriteBinding"] & {
+            active: boolean;
+        };
         SignIn: {
             code: string;
         };
@@ -3055,6 +3322,10 @@ export interface components {
         SourceCoverage: "complete";
         StartLogin: {
             workspaceId: string;
+        };
+        StateCounts: {
+            mapped: number;
+            noControl: number;
         };
         StatementDetail: {
             access: components["schemas"]["Member"];
@@ -3164,6 +3435,15 @@ export interface components {
             access: components["schemas"]["Member"];
             link: components["schemas"]["TreatmentControlLink"];
         };
+        /** @description A free-text citation on a control that is not yet mapped to this pack. */
+        UnmappedCitation: {
+            controlId: string;
+            controlTitle: string;
+            edition: string;
+            referenceCode: string;
+            /** @description The pack requirement whose identifier matches the citation, if any. */
+            requirementIdentifier: string | null;
+        };
         VerifiedProof: {
             checkId: string;
             /** Format: date-time */
@@ -3221,6 +3501,12 @@ export interface components {
         WriteAuditFeedback: components["schemas"]["EngagementActor"] & components["schemas"]["AuditFeedbackAction"] & {
             /** @description Reuse this ID when retrying this exact submission. */
             requestId: string;
+        };
+        /** @description Request binding shared by every pack write. */
+        WriteBinding: {
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
         };
     };
     responses: never;
@@ -7761,6 +8047,548 @@ export interface operations {
             };
             /** @description Report sequence, date, or request ID conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listFrameworkPacks: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Shipped and custom framework packs with their activation state in this workspace */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackList"];
+                };
+            };
+            /** @description Invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Framework packs unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Framework packs could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listControlFrameworkRequirements: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 pack requirements mapped to the control, newest mapping first, including packs now inactive */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlRequirementPage"];
+                };
+            };
+            /** @description Invalid control ID or page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Mappings could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    importFrameworkPack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportPack"];
+            };
+        };
+        responses: {
+            /** @description The identical custom pack is already recorded; nothing changed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackResponse"];
+                };
+            };
+            /** @description Custom pack recorded and activated */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackResponse"];
+                };
+            };
+            /** @description Invalid request envelope */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Framework packs unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused, or this framework edition already holds different requirements */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The pack failed validation; nothing was imported */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidPack"];
+                };
+            };
+            /** @description The pack could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    previewFrameworkPackImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportPack"];
+            };
+        };
+        responses: {
+            /** @description Validation result; nothing is stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportPreview"];
+                };
+            };
+            /** @description Invalid request envelope */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Framework packs unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The preview could not be prepared */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    setFrameworkPackActivation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description shipped or custom */
+                origin: components["schemas"]["Origin"];
+                /** @description Pack framework identifier */
+                framework: string;
+                /** @description Pack edition */
+                edition: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetActivation"];
+            };
+        };
+        responses: {
+            /** @description Activation state after the request; mappings are kept when a pack is deactivated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackResponse"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Pack unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID already used for a different change */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The activation could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    mapControlToFrameworkRequirement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description shipped or custom */
+                origin: components["schemas"]["Origin"];
+                /** @description Pack framework identifier */
+                framework: string;
+                /** @description Pack edition */
+                edition: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MapControl"];
+            };
+        };
+        responses: {
+            /** @description The control was already mapped to this requirement */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MappingResponse"];
+                };
+            };
+            /** @description Mapping recorded against the control's current revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MappingResponse"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Pack, requirement or control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Pack inactive, requirement is a section, or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The mapping could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listFrameworkPackRequirements: {
+        parameters: {
+            query?: {
+                /** @description Only requirements in this state */
+                state?: components["schemas"]["RequirementState"];
+                /** @description Only this requirement and its descendants */
+                section?: string;
+            };
+            header?: never;
+            path: {
+                /** @description shipped or custom */
+                origin: components["schemas"]["Origin"];
+                /** @description Pack framework identifier */
+                framework: string;
+                /** @description Pack edition */
+                edition: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Requirement tree with mapped controls and a No control state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GapView"];
+                };
+            };
+            /** @description Invalid filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Pack unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The pack is not active in this workspace */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Requirements could not be read */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

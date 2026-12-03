@@ -86,22 +86,34 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
     let routes: Vec<(String, Option<Value>)> = vec![
         (PACKS.into(), None),
         (format!("{ISO}/requirements"), None),
-        (format!("/api/framework-packs/controls/{control}/requirements"), None),
-        (format!("{ISO}/activation"), Some(activation(&workspace, "denied", true))),
+        (
+            format!("/api/framework-packs/controls/{control}/requirements"),
+            None,
+        ),
+        (
+            format!("{ISO}/activation"),
+            Some(activation(&workspace, "denied", true)),
+        ),
         (
             format!("{ISO}/mappings"),
-            Some(json!({"workspaceId":workspace,"memberId":"operator","requestId":"denied",
-                "requirementIdentifier":"A.5.15","controlId":control})),
+            Some(
+                json!({"workspaceId":workspace,"memberId":"operator","requestId":"denied",
+                "requirementIdentifier":"A.5.15","controlId":control}),
+            ),
         ),
         (
             format!("{PACKS}/imports"),
-            Some(json!({"workspaceId":workspace,"memberId":"operator","requestId":"denied",
-                "format":"json","content":"{}"})),
+            Some(
+                json!({"workspaceId":workspace,"memberId":"operator","requestId":"denied",
+                "format":"json","content":"{}"}),
+            ),
         ),
         (
             format!("{PACKS}/imports/preview"),
-            Some(json!({"workspaceId":workspace,"memberId":"operator","requestId":"denied",
-                "format":"json","content":"{}"})),
+            Some(
+                json!({"workspaceId":workspace,"memberId":"operator","requestId":"denied",
+                "format":"json","content":"{}"}),
+            ),
         ),
     ];
     for (path, body) in &routes {
@@ -188,10 +200,7 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
             Some(activation(&workspace, "activate-iso", false))
         )
         .await,
-        (
-            StatusCode::CONFLICT,
-            json!({"error":"request_id_reused"})
-        )
+        (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
     );
     let (status, view) = call(&app, &format!("{ISO}/requirements"), Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK);
@@ -243,17 +252,19 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
             Some(reused.clone())
         )
         .await,
-        (
-            StatusCode::CONFLICT,
-            json!({"error":"request_id_reused"})
-        )
+        (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
     );
     reused["requestId"] = json!("map-section");
     reused["requirementIdentifier"] = json!("A.5");
     assert_eq!(
-        call(&app, &format!("{ISO}/mappings"), Some(&operator), Some(reused))
-            .await
-            .0,
+        call(
+            &app,
+            &format!("{ISO}/mappings"),
+            Some(&operator),
+            Some(reused)
+        )
+        .await
+        .0,
         StatusCode::CONFLICT
     );
     let (_, view) = call(
@@ -266,7 +277,10 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
     let mapped_requirement = requirement(&view, "A.5.15");
     assert_eq!(mapped_requirement["state"], "mapped");
     assert_eq!(mapped_requirement["controls"][0]["controlId"], control);
-    assert_eq!(mapped_requirement["controls"][0]["ownerMemberId"], "operator");
+    assert_eq!(
+        mapped_requirement["controls"][0]["ownerMemberId"],
+        "operator"
+    );
     assert_eq!(view["counts"], json!({"noControl":99,"mapped":1}));
     assert_eq!(view["unmappedCitations"], json!([]));
     assert!(
@@ -304,7 +318,10 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
         None,
     )
     .await;
-    assert_eq!(for_control["requirements"][0]["requirementIdentifier"], "A.5.15");
+    assert_eq!(
+        for_control["requirements"][0]["requirementIdentifier"],
+        "A.5.15"
+    );
     assert_eq!(for_control["requirements"][0]["packActive"], false);
     call(
         &app,
@@ -317,12 +334,17 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
     assert_eq!(requirement(&view, "A.5.15")["state"], "mapped");
 
     // Free-text citations are unchanged by packs and mappings.
-    assert_eq!(call(&app, &citations, Some(&operator), None).await.1, before);
+    assert_eq!(
+        call(&app, &citations, Some(&operator), None).await.1,
+        before
+    );
 
     // A 30-requirement custom CSV imports once; the same file again changes nothing.
     let mut csv = String::from("identifier,title,parent\nOPS,Operations,\n");
     for index in 1..30 {
-        csv.push_str(&format!("OPS-{index},Operational requirement {index},OPS\n"));
+        csv.push_str(&format!(
+            "OPS-{index},Operational requirement {index},OPS\n"
+        ));
     }
     let import = |request: &str, content: &str| {
         json!({"workspaceId":workspace,"memberId":"operator","requestId":request,"format":"csv",
@@ -360,8 +382,13 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(again["pack"]["recorded"], imported["pack"]["recorded"]);
     let custom = "/api/framework-packs/custom/internal-ops/2026";
-    let (status, custom_view) =
-        call(&app, &format!("{custom}/requirements"), Some(&operator), None).await;
+    let (status, custom_view) = call(
+        &app,
+        &format!("{custom}/requirements"),
+        Some(&operator),
+        None,
+    )
+    .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(custom_view["pack"]["origin"], "custom");
     assert_eq!(custom_view["counts"], json!({"noControl":29,"mapped":0}));
@@ -386,10 +413,7 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
             Some(import("import-3", &changed))
         )
         .await,
-        (
-            StatusCode::CONFLICT,
-            json!({"error":"pack_edition_exists"})
-        )
+        (StatusCode::CONFLICT, json!({"error":"pack_edition_exists"}))
     );
     let mut broken = import("import-4", "R1,Root\nR2,\"unterminated,R1\nR3,Child,R1\n");
     broken["framework"] = json!("broken");
@@ -405,8 +429,13 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
         preview["problems"],
         json!([{"code":"malformed_row","line":2,"identifier":null}])
     );
-    let (status, refused) =
-        call(&app, &format!("{PACKS}/imports"), Some(&operator), Some(broken)).await;
+    let (status, refused) = call(
+        &app,
+        &format!("{PACKS}/imports"),
+        Some(&operator),
+        Some(broken),
+    )
+    .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(refused["problems"][0]["line"], 2);
     assert_eq!(
@@ -430,7 +459,13 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
             .all(|pack| pack["active"] == false && pack["origin"] == "shipped")
     );
     assert_eq!(
-        call(&app, &format!("{custom}/requirements"), Some(&foreign), None).await,
+        call(
+            &app,
+            &format!("{custom}/requirements"),
+            Some(&foreign),
+            None
+        )
+        .await,
         hidden
     );
 }
