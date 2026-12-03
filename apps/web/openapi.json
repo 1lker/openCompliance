@@ -23951,6 +23951,7 @@
         "type": "object",
         "required": [
           "framework",
+          "frameworkName",
           "edition",
           "identifier",
           "title"
@@ -23961,6 +23962,10 @@
           },
           "framework": {
             "type": "string"
+          },
+          "frameworkName": {
+            "type": "string",
+            "description": "The shipped framework's display name, such as ISO/IEC 27001."
           },
           "identifier": {
             "type": "string"
@@ -24053,9 +24058,11 @@
         "type": "object",
         "required": [
           "checkId",
+          "title",
           "ruleVersion",
           "versionKnown",
           "targetName",
+          "pullRequest",
           "result",
           "checkedAt",
           "coverage",
@@ -24078,6 +24085,15 @@
               "$ref": "#/components/schemas/ConnectorCoverageReason"
             }
           },
+          "pullRequest": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The pull request a GitHub run captured.",
+            "minimum": 0
+          },
           "result": {
             "$ref": "#/components/schemas/CheckStatus"
           },
@@ -24086,6 +24102,10 @@
           },
           "targetName": {
             "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "The recorded check's title."
           },
           "versionKnown": {
             "type": "boolean"
@@ -24105,11 +24125,16 @@
           "checkedAt",
           "coverage",
           "coverageReasons",
+          "runReason",
           "lastCompleteRunAt"
         ],
         "properties": {
           "checkId": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The record behind the result: for a scheduled run, the pull request that\ndecided it. Empty when the run found nothing to check."
           },
           "checkedAt": {
             "type": "string",
@@ -24137,6 +24162,13 @@
           },
           "ruleVersion": {
             "type": "string"
+          },
+          "runReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the latest scheduled run did not read its whole window or found nothing\nto check, as the GitHub schedule records it."
           },
           "targetId": {
             "type": "string"

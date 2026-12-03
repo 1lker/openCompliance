@@ -4766,6 +4766,8 @@ export interface components {
         TestRequirement: {
             edition: string;
             framework: string;
+            /** @description The shipped framework's display name, such as ISO/IEC 27001. */
+            frameworkName: string;
             identifier: string;
             title: string;
         };
@@ -4797,14 +4799,25 @@ export interface components {
             checkedAt: string;
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /**
+             * Format: int64
+             * @description The pull request a GitHub run captured.
+             */
+            pullRequest: number | null;
             result: components["schemas"]["CheckStatus"];
             ruleVersion: string;
             targetName: string;
+            /** @description The recorded check's title. */
+            title: string;
             versionKnown: boolean;
         };
         /** @description The latest result of a rule for one resource scope. */
         TestScopeState: {
-            checkId: string;
+            /**
+             * @description The record behind the result: for a scheduled run, the pull request that
+             *     decided it. Empty when the run found nothing to check.
+             */
+            checkId: string | null;
             /** Format: date-time */
             checkedAt: string;
             coverage: components["schemas"]["ConnectorCoverage"];
@@ -4816,6 +4829,11 @@ export interface components {
             lastCompleteRunAt: string | null;
             result: components["schemas"]["CheckStatus"];
             ruleVersion: string;
+            /**
+             * @description Why the latest scheduled run did not read its whole window or found nothing
+             *     to check, as the GitHub schedule records it.
+             */
+            runReason: string | null;
             targetId: string;
             targetName: string;
             /** @description False when the result names a version this release does not describe. */
