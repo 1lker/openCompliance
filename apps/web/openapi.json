@@ -8239,6 +8239,157 @@
         }
       }
     },
+    "/api/notifications": {
+      "get": {
+        "tags": [
+          "notifications::routes"
+        ],
+        "operationId": "listNotificationDeliveries",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Use nextAfter from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the server sends and the workspace's delivery log, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notifications"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The delivery log could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notifications/test": {
+      "post": {
+        "tags": [
+          "notifications::routes"
+        ],
+        "operationId": "sendTestNotification",
+        "responses": {
+          "202": {
+            "description": "A test message is queued to the signed-in operator on every configured channel; the log lists it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notifications"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or request origin was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Neither email nor a webhook is configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The test message could not be queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/oidc/callback": {
       "get": {
         "tags": [
@@ -16397,6 +16548,83 @@
         },
         "additionalProperties": false
       },
+      "Delivery": {
+        "type": "object",
+        "required": [
+          "id",
+          "event",
+          "channel",
+          "recipientMemberId",
+          "recipientName",
+          "status",
+          "attempts",
+          "failure",
+          "createdAt",
+          "nextAttemptAt",
+          "finishedAt"
+        ],
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "channel": {
+            "type": "string",
+            "description": "`email` or `webhook`."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "event": {
+            "type": "string",
+            "description": "`work_digest`, `collection_incomplete` or `test`."
+          },
+          "failure": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last attempt did not deliver, or why the message was suppressed."
+          },
+          "finishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "nextAttemptAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the next attempt is due, while the message is pending."
+          },
+          "recipientMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recipientName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The recipient's display name, when they have one."
+          },
+          "status": {
+            "type": "string",
+            "description": "`pending`, `sent`, `failed` or `suppressed`."
+          }
+        }
+      },
       "DispositionRevision": {
         "type": "object",
         "required": [
@@ -19332,6 +19560,92 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "NotificationSettings": {
+        "type": "object",
+        "description": "What the server is set up to send. Secrets, addresses and the webhook URL are never returned.",
+        "required": [
+          "email",
+          "webhook",
+          "dueSoonDays",
+          "digestHourUtc",
+          "maxAttempts",
+          "retrySeconds"
+        ],
+        "properties": {
+          "digestHourUtc": {
+            "type": "integer",
+            "format": "int32",
+            "description": "UTC hour from which each member's daily digest is prepared.",
+            "minimum": 0
+          },
+          "dueSoonDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Days ahead counted as due soon in the digest; null lists only overdue work.",
+            "minimum": 0
+          },
+          "email": {
+            "type": "boolean"
+          },
+          "maxAttempts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Attempts per message before it is recorded as failed.",
+            "minimum": 0
+          },
+          "retrySeconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds before the first retry; each later retry waits that long times the attempt.",
+            "minimum": 0
+          },
+          "webhook": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Notifications": {
+        "type": "object",
+        "required": [
+          "access",
+          "settings",
+          "deliveries",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "deliveries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Delivery"
+            },
+            "description": "Up to 30 deliveries, newest first."
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `after` for older deliveries; null on the last page."
+          },
+          "settings": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NotificationSettings",
+                "description": "Null when neither email nor a webhook is configured on the server."
+              }
+            ]
           }
         }
       },
