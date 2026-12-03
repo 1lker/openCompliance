@@ -26,7 +26,7 @@ function record(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-function isId(value: unknown): value is string {
+export function isProgramRecordId(value: unknown): value is string {
   return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n;
 }
 
@@ -38,28 +38,35 @@ function validText(value: string, max: number) {
   return value.length > 0 && !value.includes("\0") && [...value].length <= max;
 }
 
-function trimScopeText(value: string) {
+export function trimProgramText(value: string) {
   return value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
 }
 
 export function normalizeScopeDefinition(kind: unknown, name: string, description: string): ScopeDefinition | undefined {
-  const title = trimScopeText(name);
-  const detail = trimScopeText(description);
+  const title = trimProgramText(name);
+  const detail = trimProgramText(description);
   if (isKind(kind) && validText(title, 120) && validText(detail, 1000)) return { kind, name: title, description: detail };
 }
 
+export function decodeScopeEntrySummary(value: unknown): Pick<ScopeEntry, "id" | "kind" | "name"> {
+  const { id, kind, name } = record(value);
+  if (!isProgramRecordId(id) || !isKind(kind) || typeof name !== "string" || name !== trimProgramText(name) || !validText(name, 120)) {
+    throw new ControlScopeError();
+  }
+  return { id, kind, name };
+}
+
 function decodeEntry(value: unknown): ScopeEntry {
-  const { id, kind, name, description, createdAt, createdByMemberId } = record(value);
-  if (!isId(id) || !isKind(kind) || typeof name !== "string" || typeof description !== "string"
-    || name !== trimScopeText(name) || description !== trimScopeText(description)
-    || !validText(name, 120) || !validText(description, 1000)
+  const summary = decodeScopeEntrySummary(value);
+  const { description, createdAt, createdByMemberId } = record(value);
+  if (typeof description !== "string" || description !== trimProgramText(description) || !validText(description, 1000)
     || !isTimestamp(createdAt) || !isValidMemberId(createdByMemberId)) throw new ControlScopeError();
-  return { id, kind, name, description, createdAt, createdByMemberId };
+  return { ...summary, description, createdAt, createdByMemberId };
 }
 
 function decodeAssignment(value: unknown): ScopeAssignment {
   const { id, controlRevision, scopeEntry, linkedAt, linkedByMemberId } = record(value);
-  if (!isId(id) || typeof controlRevision !== "number" || !Number.isInteger(controlRevision)
+  if (!isProgramRecordId(id) || typeof controlRevision !== "number" || !Number.isInteger(controlRevision)
     || controlRevision < 1 || controlRevision > 2147483647 || !isTimestamp(linkedAt) || !isValidMemberId(linkedByMemberId)) {
     throw new ControlScopeError();
   }
@@ -70,7 +77,7 @@ function controlPath(controlId: string) {
   return `/api/controls/${encodeURIComponent(controlId)}/scope-links`;
 }
 
-async function list<T extends { id: string }>(
+export async function listProgramRecords<T extends { id: string }>(
   path: string, collection: string, decode: (value: unknown) => T, access: WorkspaceAccess, before: string | null, signal: AbortSignal,
 ): Promise<ScopePage<T>> {
   const query = before === null ? "" : `?${new URLSearchParams({ before })}`;
@@ -85,16 +92,16 @@ async function list<T extends { id: string }>(
     if (bound !== null && id >= bound) throw new ControlScopeError();
     bound = id;
   }
-  if (nextBefore !== null && (!isId(nextBefore) || nextBefore !== items.at(-1)?.id)) throw new ControlScopeError();
+  if (nextBefore !== null && (!isProgramRecordId(nextBefore) || nextBefore !== items.at(-1)?.id)) throw new ControlScopeError();
   return { items, nextBefore };
 }
 
 export function listScopeEntries(access: WorkspaceAccess, before: string | null, signal: AbortSignal) {
-  return list(entriesPath, "entries", decodeEntry, access, before, signal);
+  return listProgramRecords(entriesPath, "entries", decodeEntry, access, before, signal);
 }
 
 export function listScopeAssignments(access: WorkspaceAccess, controlId: string, before: string | null, signal: AbortSignal) {
-  return list(controlPath(controlId), "links", decodeAssignment, access, before, signal);
+  return listProgramRecords(controlPath(controlId), "links", decodeAssignment, access, before, signal);
 }
 
 async function post(path: string, access: WorkspaceAccess, body: Create | Attach, signal: AbortSignal) {
