@@ -6793,6 +6793,146 @@
         }
       }
     },
+    "/api/my-work": {
+      "get": {
+        "tags": [
+          "my_work"
+        ],
+        "operationId": "listMyWork",
+        "responses": {
+          "200": {
+            "description": "The signed-in member's own open work grouped as overdue, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyWork"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The queue takes no parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "My work is unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "My work could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/my-work/{group}": {
+      "get": {
+        "tags": [
+          "my_work"
+        ],
+        "operationId": "listMyWorkGroup",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group to read",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkState"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Use nextCursor from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 of the signed-in member's own items in one group, continuing after the cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyWorkPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown group or invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "My work is unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "My work could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/oidc/callback": {
       "get": {
         "tags": [
@@ -14637,6 +14777,56 @@
           }
         }
       },
+      "MyWork": {
+        "type": "object",
+        "required": [
+          "access",
+          "asOf",
+          "dueSoonDays",
+          "groups"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dueSoonDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Days ahead of today that count as due soon; null when the deployment sets no window.",
+            "minimum": 0
+          },
+          "groups": {
+            "$ref": "#/components/schemas/WorkGroups"
+          }
+        }
+      },
+      "MyWorkPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "asOf",
+          "group"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "group": {
+            "$ref": "#/components/schemas/WorkGroup"
+          }
+        }
+      },
       "NeedsAttention": {
         "type": "object",
         "required": [
@@ -18010,6 +18200,188 @@
         "enum": [
           "complete",
           "incomplete"
+        ]
+      },
+      "WorkAction": {
+        "type": "string",
+        "description": "What the member does to complete one kind of work. The web renders it as the row's button.",
+        "enum": [
+          "review_control",
+          "upload_evidence",
+          "open_check",
+          "decide_exception",
+          "acknowledge_policy",
+          "record_report",
+          "review_audit"
+        ]
+      },
+      "WorkGroup": {
+        "type": "object",
+        "required": [
+          "total",
+          "items",
+          "nextCursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkItem"
+            },
+            "description": "One page of items in the group's order, at most 30."
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass to `/api/my-work/{group}` for the next page; null on the last page."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Every item in the group at asOf."
+          }
+        }
+      },
+      "WorkGroups": {
+        "type": "object",
+        "required": [
+          "overdue",
+          "dueSoon",
+          "upcoming",
+          "waiting",
+          "noDate"
+        ],
+        "properties": {
+          "dueSoon": {
+            "$ref": "#/components/schemas/WorkGroup",
+            "description": "Dated work due within the configured window, soonest first. Empty when no window is configured."
+          },
+          "noDate": {
+            "$ref": "#/components/schemas/WorkGroup",
+            "description": "Work with no date."
+          },
+          "overdue": {
+            "$ref": "#/components/schemas/WorkGroup",
+            "description": "Dated work whose date is before today in UTC, oldest first."
+          },
+          "upcoming": {
+            "$ref": "#/components/schemas/WorkGroup",
+            "description": "Other dated work, soonest first."
+          },
+          "waiting": {
+            "$ref": "#/components/schemas/WorkGroup",
+            "description": "Work waiting on the member that has no deadline, longest waiting first."
+          }
+        }
+      },
+      "WorkItem": {
+        "type": "object",
+        "required": [
+          "kind",
+          "primaryAction",
+          "id",
+          "parentId",
+          "revision",
+          "checkId",
+          "evidenceRevisionDigest",
+          "title",
+          "detail",
+          "dueOn",
+          "waitingSince"
+        ],
+        "properties": {
+          "checkId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What is being asked, when the record carries it."
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "UTC date the work is due; null when the work has no deadline."
+          },
+          "evidenceRevisionDigest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "Record ID, unique within its kind."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/WorkKind"
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Control that holds an evidence request."
+          },
+          "primaryAction": {
+            "$ref": "#/components/schemas/WorkAction",
+            "description": "The action that completes the work, for the row's button."
+          },
+          "revision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Control revision the link opens."
+          },
+          "title": {
+            "type": "string",
+            "description": "Human name of the record the work belongs to."
+          },
+          "waitingSince": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "UTC date the member was asked, for work that waits on them without a deadline; null otherwise."
+          }
+        }
+      },
+      "WorkKind": {
+        "type": "string",
+        "description": "The kinds of work a member can be asked to do. Each kind has one module under `sources`.",
+        "enum": [
+          "control_review",
+          "evidence_request",
+          "remediation_task",
+          "exception_decision",
+          "expired_exception",
+          "policy_acknowledgement",
+          "finding",
+          "engagement"
+        ]
+      },
+      "WorkState": {
+        "type": "string",
+        "description": "The groups of the queue, in the order the web lists them.",
+        "enum": [
+          "overdue",
+          "due_soon",
+          "upcoming",
+          "waiting",
+          "no_date"
         ]
       },
       "WriteAuditFeedback": {

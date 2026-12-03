@@ -39,7 +39,7 @@ export function useMyWork({
   const [status, setStatus] = useState<MyWorkStatus>("loading");
   const [more, setMore] = useState<MoreStatus>({});
   const [focusRow, setFocusRow] = useState<string>();
-  const latest = useRef<MyWork>();
+  const latest = useRef<MyWork | undefined>(undefined);
   const pending = useRef<AbortController | null>(null);
   const pages = useRef(new Set<AbortController>());
 

@@ -403,6 +403,13 @@ export default function WorkspaceShell({
       : "evidence-page evidence-page-editorial"
     : "evidence-page";
 
+  const title =
+    view === "github"
+      ? "GitHub connection"
+      : view === "applicability-statements"
+        ? "Statement of Applicability"
+        : views[view].label;
+
   return (
     <AppShell
       className={access ? "signed-workspace" : undefined}
@@ -418,18 +425,9 @@ export default function WorkspaceShell({
     >
       <VStack gap={access ? 5 : 6} className={pageWidthClass}>
         {description ? (
-          <PageHeader title={views[view].label} description={description} secondaryActions={actions} />
+          <PageHeader title={title} description={description} secondaryActions={actions} />
         ) : (
-          <WorkspacePageHeader
-            title={
-              view === "github"
-                ? "GitHub connection"
-                : view === "applicability-statements"
-                  ? "Statement of Applicability"
-                  : views[view].label
-            }
-            actions={actions}
-          />
+          <WorkspacePageHeader title={title} actions={actions} />
         )}
         {!access && <Divider />}
         {children}
