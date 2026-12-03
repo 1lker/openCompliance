@@ -70,12 +70,13 @@ export function useAuditorReview({
     };
   }, []);
 
-  const revalidateSession = useCallback(async (fallbackError?: ApiError): Promise<boolean> => {
+  const revalidateSession = useCallback(async (fallbackError?: ApiError, callerSignal?: AbortSignal): Promise<boolean> => {
     const lifetime = lifetimeRef.current;
-    if (!lifetime || lifetime.signal.aborted) return true;
+    if (!lifetime || lifetime.signal.aborted || callerSignal?.aborted) return true;
+    const scope = callerSignal ? AbortSignal.any([lifetime.signal, callerSignal]) : lifetime.signal;
     try {
-      const next = await loadSession(AbortSignal.any([lifetime.signal, AbortSignal.timeout(5_000)]));
-      if (lifetime.signal.aborted) return true;
+      const next = await loadSession(AbortSignal.any([scope, AbortSignal.timeout(5_000)]));
+      if (scope.aborted) return true;
       if (!sameSession(expectedAccess, next)) {
         onAccessChange();
         return true;
@@ -86,7 +87,7 @@ export function useAuditorReview({
       }
       return false;
     } catch (sessionError) {
-      if (lifetime.signal.aborted) return true;
+      if (scope.aborted) return true;
       if (sessionError instanceof ApiError && (sessionError.status === 401 || sessionError.status === 403)) {
         onAccessChange(sessionError);
         return true;
@@ -444,6 +445,7 @@ export function useAuditorReview({
     inspectedDigest,
     reloadGeneration,
     reloadReview,
+    revalidateSession,
     toggleSnapshot,
     closeSnapshot,
     retrySnapshot,

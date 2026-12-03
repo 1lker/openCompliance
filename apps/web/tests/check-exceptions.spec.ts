@@ -1,0 +1,378 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import type { Check, WorkspaceAccess } from "../src/api";
+import type { ReviewResponse } from "../src/auditor-review/types";
+import type { CheckException } from "../src/check-exceptions/transport";
+
+const operator = { workspaceId: "exceptions-fixture", memberId: "operator-primary", role: "operator" } satisfies WorkspaceAccess;
+const reviewer = { ...operator, memberId: "external-auditor", role: "reviewer" } satisfies WorkspaceAccess;
+const check: Check = {
+  id: "check-42", title: "Production change approval", repository: "fixture/production", status: "failed",
+  description: "Recorded approval verification for a pull request.", rule: "Independent approval must precede the merge.",
+  checkedAt: "2026-12-03T13:11:12Z", observations: [],
+};
+const digest = `sha256:${"a".repeat(64)}`;
+const nextDigest = `sha256:${"b".repeat(64)}`;
+const proposal: CheckException = {
+  id: "12", ownerMemberId: "exception-owner", reason: "Keep the tested mitigation in place.",
+  proposedByMemberId: operator.memberId, proposedAt: "2026-12-03T13:12:13Z",
+  expiresAt: "2037-12-04T13:15:00Z", state: "pending", decision: null,
+};
+const approval = { decision: "approved", reason: "Temporary mitigation reviewed.",
+  decidedByMemberId: reviewer.memberId, decidedAt: "2026-12-03T13:15:00Z" } as const;
+const route = "/?view=evidence&check=check-42";
+const readPath = /\/api\/checks\/check-42\/exceptions(?:\?|$)/;
+const decisionPath = "**/api/checks/check-42/exceptions/12/decision";
+
+function envelope(access: WorkspaceAccess, exception: CheckException | null, revision = digest, eligible = true) {
+  return { access, checkId: check.id, evidenceRevisionDigest: revision, eligible, exception };
+}
+
+async function mockWorkspace(page: Page, active: () => WorkspaceAccess, revision = () => digest, legacy = false) {
+  await page.route("**/api/session", (request) => request.fulfill({ json: active() }));
+  await page.route("**/api/checks", (request) => request.fulfill({ json: { access: active(), checks: [check] } }));
+  await page.route("**/api/checks/check-42/review", (request) => {
+    const access = active();
+    const currentDisposition = legacy ? {
+      id: "7", revisionNumber: 1, disposition: "exception_noted" as const, evidenceRevisionDigest: revision(),
+      rationale: "Legacy observation recorded independently.", recordedAt: check.checkedAt, reviewerMemberId: reviewer.memberId,
+    } : null;
+    const response: ReviewResponse = {
+      ...access, checkId: check.id, evidenceRevisionDigest: revision(), evidence: check,
+      disposition: legacy ? "exception_noted" : "pending_review", currentDisposition,
+      dispositionHistory: currentDisposition ? [currentDisposition] : [], followUps: [],
+    };
+    return request.fulfill({ json: response });
+  });
+  await page.route("**/api/remediations/github*", (request) => request.fulfill({ status: 404 }));
+  await page.route("**/api/connectors/github/schedule*", (request) => request.fulfill({ status: 404 }));
+  await page.route("**/api/workspace/members?*", (request) => {
+    const params = new URL(request.request().url()).searchParams;
+    expect(params.get("role")).toBe("operator");
+    expect(params.get("workspaceId")).toBe(active().workspaceId);
+    expect(params.get("memberId")).toBe(active().memberId);
+    return request.fulfill({ json: { access: active(), memberIds: [proposal.ownerMemberId], nextAfter: null } });
+  });
+}
+
+function governance(page: Page) {
+  return page.getByRole("region", { name: "Exception governance", exact: true });
+}
+
+function currentResult(page: Page) {
+  return page.getByRole("article", { name: check.title, exact: true }).locator(":scope > header").getByText("Failed", { exact: true });
+}
+
+async function enterProposal(page: Page) {
+  await governance(page).getByRole("button", { name: "Propose exception", exact: true }).press("Enter");
+  const form = governance(page).getByRole("region", { name: "Propose exception", exact: true });
+  await expect(form.getByRole("heading", { name: "Propose exception" })).toBeFocused();
+  await form.getByRole("combobox", { name: /^Exception owner/ }).click();
+  await page.getByRole("option", { name: proposal.ownerMemberId, exact: true }).click();
+  await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill(` ${proposal.reason} `);
+  await form.getByLabel("Expires at (UTC)").fill("2037-12-04T13:15");
+  return form;
+}
+
+async function enterDecision(page: Page) {
+  await governance(page).getByRole("button", { name: "Record exception decision", exact: true }).click();
+  const form = governance(page).getByRole("region", { name: "Record exception decision", exact: true });
+  await form.getByRole("radio", { name: "Approve", exact: true }).check();
+  await form.getByRole("textbox", { name: /^Decision rationale/ }).fill(approval.reason);
+  return form;
+}
+
+test("an operator records an owned UTC proposal with a stable canonical retry", async ({ page }) => {
+  await mockWorkspace(page, () => operator);
+  const writes: unknown[] = [];
+  await page.route(readPath, (request) => {
+    if (request.request().method() === "GET") {
+      expect(new URL(request.request().url()).searchParams.get("evidenceRevisionDigest")).toBe(digest);
+      return request.fulfill({ json: envelope(operator, null) });
+    }
+    writes.push(request.request().postDataJSON());
+    return writes.length === 1 ? request.fulfill({ status: 503, json: { error: "unavailable" } })
+      : request.fulfill({ status: 200, json: envelope(operator, proposal) });
+  });
+
+  await page.goto(route);
+  const form = await enterProposal(page);
+  const submit = form.getByRole("button", { name: "Submit exception proposal" });
+  await submit.click();
+  await expect(form.getByRole("alert").filter({ hasText: "Could not save the exception update." })).toBeVisible();
+  await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill(proposal.reason);
+  await submit.click();
+  const section = governance(page);
+  await expect(section.getByRole("status").filter({ hasText: "Exception proposal recorded." })).toBeVisible();
+  await expect(section.getByText("Pending decision", { exact: true })).toBeVisible();
+  await expect(section).toContainText(proposal.ownerMemberId);
+  await expect(section).toContainText(proposal.proposedByMemberId);
+  await expect(section.locator(`time[datetime="${proposal.expiresAt}"]`)).toBeVisible();
+  await expect(section.getByRole("button", { name: "Record exception decision", exact: true })).toHaveCount(0);
+  await expect(currentResult(page)).toBeVisible();
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toEqual(writes[0]);
+  expect(writes[0]).toEqual({
+    workspaceId: operator.workspaceId, memberId: operator.memberId, evidenceRevisionDigest: digest,
+    requestId: expect.stringMatching(/^[a-z0-9_-]+$/), ownerMemberId: proposal.ownerMemberId,
+    reason: proposal.reason, expiresAt: "2037-12-04T13:15:00.000Z",
+  });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
+});
+
+test("a reviewer decides independently while Failed and the legacy disposition remain visible", async ({ page }) => {
+  await mockWorkspace(page, () => reviewer, () => digest, true);
+  await page.route(readPath, (request) => request.fulfill({ json: envelope(reviewer, proposal) }));
+  await page.route("**/api/checks/check-42/review/revisions/*", (request) =>
+    request.fulfill({ json: { evidenceRevisionDigest: digest, evidence: check } }));
+  const writes: unknown[] = [];
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(decisionPath, async (request) => {
+    writes.push(request.request().postDataJSON());
+    await held;
+    return request.fulfill({ status: 200, json: envelope(reviewer, { ...proposal, state: "approved", decision: approval }) });
+  });
+  await page.goto(route);
+  const form = await enterDecision(page);
+  await expect(governance(page).getByRole("button", { name: "Propose exception" })).toHaveCount(0);
+  const started = page.waitForRequest(decisionPath);
+  await form.getByRole("button", { name: "Save exception decision" }).click();
+  await started;
+  try {
+    await page.getByRole("button", { name: "Disposition history (1 revision)" }).click();
+    await page.getByRole("button", { name: "Inspect snapshot", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Hide snapshot", exact: true })).toBeVisible();
+  } finally {
+    release();
+  }
+  const section = governance(page);
+  await expect(section.getByRole("status").filter({ hasText: "Exception decision recorded." })).toBeVisible();
+  await expect(section).toContainText(approval.reason);
+  await expect(section).toContainText(reviewer.memberId);
+  await expect(section).toContainText(proposal.ownerMemberId);
+  await expect(section.getByRole("button", { name: "Record exception decision" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Independent review" })).toContainText("Exception noted");
+  await expect(currentResult(page)).toBeVisible();
+  expect(writes).toEqual([{
+    workspaceId: reviewer.workspaceId, memberId: reviewer.memberId, requestId: expect.stringMatching(/^[a-z0-9_-]+$/),
+    evidenceRevisionDigest: digest, decision: "approved", reason: approval.reason,
+  }]);
+});
+
+test("reads the server state at UTC expiry and still allows explicit retry", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-03T13:16:00Z") });
+  await mockWorkspace(page, () => reviewer);
+  let reads = 0;
+  const expiring = { ...proposal, expiresAt: "2026-12-03T13:17:00Z", state: "approved", decision: approval } as const;
+  await page.route(readPath, (request) => {
+    reads += 1;
+    if (reads === 2) return request.fulfill({ status: 503, json: { error: "unavailable" } });
+    const headers: Record<string, string> = reads === 1 ? { date: "Thu, 03 Dec 2026 13:16:00 GMT" } : {};
+    return request.fulfill({ headers, json: envelope(reviewer, reads === 1 ? expiring : { ...expiring, state: "expired" }) });
+  });
+  await page.goto(route);
+  const section = governance(page);
+  await expect(section.getByText("Approved", { exact: true }).first()).toBeVisible();
+  await page.clock.fastForward(61_000);
+  await expect(section.getByRole("alert").filter({ hasText: "Could not load exception governance" })).toBeVisible();
+  expect(reads).toBe(2);
+  await section.getByRole("button", { name: "Retry exception" }).click();
+  await expect(section.getByText("Expired", { exact: true })).toBeVisible();
+  await expect(section).toContainText(approval.reason);
+  await expect(section.getByText("Approved", { exact: true })).toBeVisible();
+  await expect(currentResult(page)).toBeVisible();
+  expect(reads).toBe(3);
+});
+
+test("keeps the backend decision available after an early expiry read and checks again", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-03T13:16:00Z") });
+  await mockWorkspace(page, () => reviewer);
+  let reads = 0;
+  const expiring = { ...proposal, expiresAt: "2026-12-03T13:17:00Z" };
+  await page.route(readPath, (request) => {
+    reads += 1;
+    const headers = { date: reads === 1 ? "Thu, 03 Dec 2026 13:16:00 GMT" : "unknown" };
+    return request.fulfill({ headers, json: envelope(reviewer, reads <= 2 ? expiring : { ...expiring, state: "expired" }) });
+  });
+  await page.goto(route);
+  const section = governance(page);
+  await expect(section.getByRole("button", { name: "Record exception decision" })).toBeVisible();
+  await page.clock.fastForward(61_000);
+  await expect.poll(() => reads).toBe(2);
+  await expect(section.getByRole("button", { name: "Record exception decision" })).toBeVisible();
+  await page.clock.fastForward(5_000);
+  await expect(section.getByText("Expired", { exact: true })).toBeVisible();
+  await expect(section.getByRole("button", { name: "Record exception decision" })).toHaveCount(0);
+  expect(reads).toBe(3);
+});
+
+test("requires a deliberate live evidence reload after a stale proposal", async ({ page }) => {
+  let currentDigest = digest;
+  await mockWorkspace(page, () => operator, () => currentDigest);
+  const readRevisions: Array<string | null> = [];
+  let writes = 0;
+  await page.route(readPath, (request) => {
+    if (request.request().method() === "POST") {
+      writes += 1;
+      currentDigest = nextDigest;
+      return request.fulfill({ status: 409, json: { error: "revision_changed" } });
+    }
+    readRevisions.push(new URL(request.request().url()).searchParams.get("evidenceRevisionDigest"));
+    return request.fulfill({ json: envelope(operator, null, currentDigest) });
+  });
+  await page.goto(route);
+  const form = await enterProposal(page);
+  await form.getByRole("button", { name: "Submit exception proposal" }).click();
+  const section = governance(page);
+  await expect(section.getByRole("alert").filter({ hasText: "The evidence revision changed." })).toBeVisible();
+  await expect(section.getByRole("button", { name: "Propose exception" })).toHaveCount(0);
+  expect(readRevisions.every((value) => value === digest)).toBe(true);
+  await section.getByRole("button", { name: "Reload latest revision" }).click();
+  await section.getByRole("button", { name: "Propose exception" }).click();
+  await expect(form.getByRole("textbox", { name: /^Proposal rationale/ })).toHaveValue("");
+  await expect(form.getByLabel("Expires at (UTC)")).toHaveValue("");
+  expect(readRevisions.at(-1)).toBe(nextDigest);
+  expect(writes).toBe(1);
+  await expect(currentResult(page)).toBeVisible();
+});
+
+test("ignores a held session probe from an old exception digest after loading the new review", async ({ page }) => {
+  let revision = digest;
+  await mockWorkspace(page, () => reviewer, () => revision);
+  let holdProbe = false;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let confirmStarted!: () => void;
+  const started = new Promise<void>((resolve) => { confirmStarted = resolve; });
+  let finish!: () => void;
+  const settled = new Promise<void>((resolve) => { finish = resolve; });
+  await page.route("**/api/session", async (request) => {
+    if (!holdProbe) return request.fulfill({ json: reviewer });
+    holdProbe = false;
+    confirmStarted();
+    try {
+      await held;
+      await request.fulfill({ json: reviewer });
+    } catch {
+      // The old exception section no longer owns the probe.
+    } finally {
+      finish();
+    }
+  });
+  await page.route(readPath, (request) => {
+    if (new URL(request.request().url()).searchParams.get("evidenceRevisionDigest") === digest) {
+      holdProbe = true;
+      return request.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    }
+    return request.fulfill({ json: envelope(reviewer, null, nextDigest) });
+  });
+  await page.route("**/api/checks/check-42/review/disposition", (request) => {
+    revision = nextDigest;
+    return request.fulfill({ status: 409, json: { error: "revision_changed", currentRevisionDigest: nextDigest } });
+  });
+
+  await page.goto(route);
+  const section = governance(page);
+  try {
+    await started;
+    await expect(section.getByRole("alert").filter({ hasText: "Exception access unavailable" })).toBeVisible();
+    const review = page.getByRole("region", { name: "Independent review" });
+    await review.getByRole("button", { name: "Record disposition" }).click();
+    await review.getByRole("textbox", { name: /^Disposition rationale/ }).fill("Review the current approval evidence.");
+    await review.getByRole("button", { name: "Save disposition" }).click();
+    await review.getByRole("button", { name: "Reload latest revision" }).click();
+    await expect(section.getByText("No exception proposal recorded.", { exact: true })).toBeVisible();
+  } finally {
+    release();
+    await settled;
+  }
+  await expect(section.getByText("No exception proposal recorded.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toHaveCount(0);
+  await expect(currentResult(page)).toBeVisible();
+});
+
+test("ignores a held decision after the active actor switches and clears a refused scope", async ({ page }) => {
+  let active: WorkspaceAccess = reviewer;
+  await mockWorkspace(page, () => active);
+  let deny = false;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let finish!: () => void;
+  const settled = new Promise<void>((resolve) => { finish = resolve; });
+  await page.route(readPath, (request) => {
+    if (deny) return request.fulfill({ status: 403, json: { error: "independent_reviewer_required" } });
+    return request.fulfill({ json: envelope(active, active === reviewer ? proposal : null) });
+  });
+  await page.route(decisionPath, async (request) => {
+    try {
+      await held;
+      await request.fulfill({ status: 200, json: envelope(reviewer, { ...proposal, state: "approved", decision: approval }) });
+    } catch {
+      // The former actor's request was cancelled.
+    } finally {
+      finish();
+    }
+  });
+  await page.goto(route);
+  const form = await enterDecision(page);
+  const started = page.waitForRequest(decisionPath);
+  await form.getByRole("button", { name: "Save exception decision" }).click();
+  await started;
+  const section = governance(page);
+  try {
+    active = { ...operator, workspaceId: "replacement-workspace" };
+    deny = true;
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(section.getByRole("alert").filter({ hasText: "Exception access unavailable" })).toBeVisible();
+  } finally {
+    release();
+    await settled;
+  }
+  await expect(section).not.toContainText(approval.reason);
+  await expect(section.getByText("Exception decision recorded.", { exact: true })).toHaveCount(0);
+  deny = false;
+  await section.getByRole("button", { name: "Retry exception" }).click();
+  await expect(section.getByRole("button", { name: "Propose exception" })).toBeVisible();
+  await expect(currentResult(page)).toBeVisible();
+});
+
+test("rechecks the workspace when the explicit check grant is revoked before a decision", async ({ page }) => {
+  await mockWorkspace(page, () => reviewer);
+  let revoked = false;
+  await page.route("**/api/checks", (request) =>
+    request.fulfill({ json: { access: reviewer, checks: revoked ? [] : [check] } }));
+  await page.route(readPath, (request) => request.fulfill({ json: envelope(reviewer, proposal) }));
+  await page.route(decisionPath, (request) => {
+    revoked = true;
+    return request.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+  await page.goto(route);
+  const form = await enterDecision(page);
+  await form.getByRole("button", { name: "Save exception decision" }).click();
+  await expect(page.getByRole("heading", { name: "Check unavailable" })).toBeVisible();
+  await expect(governance(page)).toHaveCount(0);
+  await expect(page.getByText(proposal.reason, { exact: true })).toHaveCount(0);
+});
+
+test("shows check exception activity alongside the original recorded review events", async ({ page }) => {
+  await mockWorkspace(page, () => operator);
+  const fields = {
+    memberId: operator.memberId, recordedAt: proposal.proposedAt,
+    checkId: check.id, externalFindingId: null, auditEngagementId: null, auditItemId: null,
+  };
+  await page.route("**/api/workspace/activity", (request) => request.fulfill({ json: { access: operator, nextBefore: null, events: [
+    { ...fields, id: "13", kind: "check_exception_approved", memberId: reviewer.memberId },
+    { ...fields, id: "12", kind: "check_exception_proposed" },
+    { ...fields, id: "11", kind: "review_disposition_recorded", memberId: reviewer.memberId },
+  ] } }));
+  await page.goto("/?view=activity");
+  const list = page.getByRole("list", { name: "Activity events" });
+  const approved = list.getByRole("listitem").filter({ hasText: "Check exception approved" });
+  await expect(approved).toContainText("Check: check-42");
+  await expect(approved).toContainText(`Member: ${reviewer.memberId}`);
+  await expect(list).toContainText("Check exception proposed");
+  await expect(list).toContainText("Review disposition recorded");
+});

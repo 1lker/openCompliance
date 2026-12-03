@@ -1,0 +1,138 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ApiError } from "../api";
+import { createReviewRequestId } from "../auditor-review/transport";
+import {
+  ExceptionApiError, ExceptionScopeError, loadCheckException, saveCheckException,
+  type ExceptionDraft, type ExceptionScope,
+} from "./transport";
+
+const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
+const expiryRecheckInterval = 5_000;
+
+export function useCheckException(
+  scope: ExceptionScope,
+  revalidateSession: (error?: ApiError, signal?: AbortSignal) => Promise<boolean>,
+  onCheckUnavailable: () => void,
+) {
+  const [data, setData] = useState<Awaited<ReturnType<typeof loadCheckException>>>();
+  const [status, setStatus] = useState<"loading" | "ready" | "error" | "unavailable">("loading");
+  const [formOpen, setFormOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [conflict, setConflict] = useState<"revision" | "proposal">();
+  const lifetime = useRef<AbortController | null>(null);
+  const pending = useRef(false);
+  const requests = useRef(new Map<string, string>());
+  const accessActions = useRef({ revalidateSession, onCheckUnavailable });
+  accessActions.current = { revalidateSession, onCheckUnavailable };
+
+  const rejectScope = useCallback(async (failure: unknown, signal: AbortSignal) => {
+    if (!(failure instanceof ExceptionScopeError)
+      && !(failure instanceof ApiError && [401, 403, 404].includes(failure.status))) return false;
+    if (signal.aborted) return true;
+    setData(undefined);
+    setFormOpen(false);
+    setConfirmation("");
+    setStatus("unavailable");
+    if (failure instanceof ApiError && failure.status === 404) accessActions.current.onCheckUnavailable();
+    else if (failure instanceof ApiError || failure.recheckSession) {
+      await accessActions.current.revalidateSession(failure instanceof ApiError ? failure : undefined, signal);
+    }
+    return true;
+  }, []);
+
+  const reload = useCallback(async () => {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted || pending.current) return;
+    pending.current = true;
+    setStatus("loading");
+    try {
+      const result = await loadCheckException(scope, bounded(signal));
+      if (signal.aborted) return;
+      setData(result);
+      setStatus("ready");
+      setConflict(undefined);
+      setError("");
+    } catch (failure) {
+      if (!signal.aborted && !(await rejectScope(failure, signal))) setStatus("error");
+    } finally {
+      if (!signal.aborted) pending.current = false;
+    }
+  }, [scope, rejectScope]);
+
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    lifetime.current = controller;
+    pending.current = false;
+    void reload();
+    return () => controller.abort();
+  }, [reload]);
+
+  const proposal = data?.exception;
+  const clockOffset = data?.serverClockOffset ?? 0;
+  useEffect(() => {
+    if (!proposal || (proposal.state !== "pending" && proposal.state !== "approved")
+      || status !== "ready" || saving || conflict) return;
+    const untilExpiry = Date.parse(proposal.expiresAt) - (Date.now() + clockOffset);
+    const delay = untilExpiry > 0 ? Math.min(untilExpiry, 2147483647) : expiryRecheckInterval;
+    const timer = window.setTimeout(() => { void reload(); }, delay);
+    return () => window.clearTimeout(timer);
+  }, [proposal, clockOffset, status, saving, conflict, reload]);
+
+  const canPropose = status === "ready" && data?.eligible && !proposal && scope.access.role === "operator" && !conflict;
+  const canDecide = status === "ready" && data?.eligible && proposal?.state === "pending"
+    && scope.access.role === "reviewer" && scope.access.memberId !== proposal.ownerMemberId
+    && scope.access.memberId !== proposal.proposedByMemberId && !conflict;
+
+  async function save(input: ExceptionDraft) {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted || pending.current || !formOpen
+      || (input.kind === "proposal" ? !canPropose : !canDecide || proposal?.id !== input.exceptionId)) return;
+    pending.current = true;
+    setSaving(true);
+    setError("");
+    const key = JSON.stringify(input);
+    const requestId = requests.current.get(key) ?? createReviewRequestId();
+    requests.current.set(key, requestId);
+    try {
+      const result = await saveCheckException(scope, input, requestId, bounded(signal));
+      if (signal.aborted) return;
+      requests.current.delete(key);
+      setData(result);
+      setFormOpen(false);
+      setConfirmation(input.kind === "proposal" ? "Exception proposal recorded." : "Exception decision recorded.");
+      if (!result.eligible) setConflict("revision");
+    } catch (failure) {
+      if (signal.aborted || await rejectScope(failure, signal)) return;
+      if (failure instanceof ExceptionApiError && failure.status === 409) {
+        if (failure.code === "request_id_reused") {
+          requests.current.delete(key);
+          setError("This request conflicts with a previous submission. Try again.");
+        } else {
+          setFormOpen(false);
+          setConflict(failure.code === "revision_changed" || failure.code === "exception_not_eligible" ? "revision" : "proposal");
+        }
+      } else if (failure instanceof ExceptionApiError && failure.code === "invalid_expiry") {
+        setError("Enter a future UTC expiry.");
+      } else {
+        setError("Could not save the exception update. Try again.");
+      }
+    } finally {
+      if (!signal.aborted) {
+        pending.current = false;
+        setSaving(false);
+      }
+    }
+  }
+
+  return {
+    data, status, formOpen, saving, error, confirmation, conflict, canPropose, canDecide, reload, save,
+    openForm: () => { setError(""); setConfirmation(""); setFormOpen(true); },
+    closeForm: () => { if (!pending.current) setFormOpen(false); },
+    ownerAccessError: (failure?: ApiError) => {
+      const signal = lifetime.current?.signal;
+      if (signal) void rejectScope(failure ?? new ExceptionScopeError(true), signal);
+    },
+  };
+}
