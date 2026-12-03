@@ -7,6 +7,12 @@ use crate::{
     evidence_store::EvidenceStore, github_approval::ApprovalSnapshot, github_store, oidc_store,
 };
 
+pub(crate) mod content;
+pub(crate) mod roster;
+pub(crate) mod switch;
+#[cfg(test)]
+mod tests;
+
 pub(crate) const WORKSPACE: &str = "approval-example";
 
 #[derive(Deserialize)]
@@ -34,7 +40,7 @@ pub(crate) fn require_local_settings() -> io::Result<()> {
     });
     if configured_provider {
         return Err(io::Error::other(
-            "the approval example requires provider settings to be unset",
+            "the approval example and its role switch require OIDC and other provider settings to be unset",
         ));
     }
     Ok(())
@@ -68,6 +74,7 @@ pub(crate) async fn seed(
         )
         .await?;
     }
+    roster::ensure(&mut transaction).await?;
     transaction.commit().await?;
     Ok(())
 }

@@ -116,6 +116,23 @@ export default function AuditEngagements({
     );
   }
 
+  const emptyState = (
+    <EmptyState
+      title={access.role === "operator" ? "No audit engagements yet" : "No audit engagements assigned"}
+      description={
+        access.role === "operator"
+          ? "Create a scoped engagement to share selected records with a reviewer."
+          : "An operator in this workspace shares an audit engagement with you. It appears here with its audit period and the records it covers."
+      }
+      headingLevel={2}
+      actions={
+        access.role === "operator" ? (
+          <Button label="Create engagement" variant="primary" onClick={() => setCreating(true)} />
+        ) : undefined
+      }
+    />
+  );
+
   let detailPane: ReactNode;
   if (creating && access.role === "operator") {
     detailPane = (
@@ -184,27 +201,13 @@ export default function AuditEngagements({
   } else {
     detailPane = (
       <VStack gap={4} className="engagements-detail-sheet">
-        <EmptyState
-          title={access.role === "operator" ? "No audit engagements yet" : "No audit engagements assigned"}
-          description={
-            access.role === "operator"
-              ? "Create a scoped engagement to share selected records with a reviewer."
-              : "Audit engagements assigned to you will appear here."
-          }
-          headingLevel={2}
-          actions={
-            access.role === "operator" ? (
-              <Button
-                label="Create engagement"
-                variant="primary"
-                onClick={() => setCreating(true)}
-              />
-            ) : undefined
-          }
-        />
+        {emptyState}
       </VStack>
     );
   }
+
+  // A reviewer with nothing assigned has no list to show: one empty state says what happens next.
+  const onlyEmptyState = !creating && !activeEngagementId && access.role !== "operator";
 
   return (
     <VStack gap={4} className="engagements-workspace">
@@ -227,29 +230,31 @@ export default function AuditEngagements({
         />
       )}
 
-      <div className="evidence-layout">
-        <EngagementList
-          access={access}
-          engagements={engagements}
-          activeEngagementId={activeEngagementId}
-          creating={creating}
-          nextAfter={nextAfter}
-          loadingMore={loadingMore}
-          newButtonRef={newButtonRef}
-          selectedRowButtonRef={selectedRowButtonRef}
-          onStartCreate={() => setCreating(true)}
-          onSelectEngagement={(engagement) => {
-            setCreating(false);
-            setFocusDetailOnLoad(true);
-            onNavigateSearch(buildEngagementsSearch({ engagementId: engagement.id }), {
-              replace: true,
-            });
-          }}
-          onLoadMore={() => void loadMoreEngagements()}
-        />
+      {onlyEmptyState ? emptyState : (
+        <div className="evidence-layout">
+          <EngagementList
+            access={access}
+            engagements={engagements}
+            activeEngagementId={activeEngagementId}
+            creating={creating}
+            nextAfter={nextAfter}
+            loadingMore={loadingMore}
+            newButtonRef={newButtonRef}
+            selectedRowButtonRef={selectedRowButtonRef}
+            onStartCreate={() => setCreating(true)}
+            onSelectEngagement={(engagement) => {
+              setCreating(false);
+              setFocusDetailOnLoad(true);
+              onNavigateSearch(buildEngagementsSearch({ engagementId: engagement.id }), {
+                replace: true,
+              });
+            }}
+            onLoadMore={() => void loadMoreEngagements()}
+          />
 
-        {detailPane}
-      </div>
+          {detailPane}
+        </div>
+      )}
     </VStack>
   );
 }

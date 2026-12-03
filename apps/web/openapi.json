@@ -5465,6 +5465,99 @@
         }
       }
     },
+    "/api/example/roster": {
+      "get": {
+        "tags": [
+          "approval_example::switch"
+        ],
+        "operationId": "getExampleRoster",
+        "responses": {
+          "200": {
+            "description": "Synthetic members of the example workspace, one per role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExampleRoster"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Only the approval example offers a role switch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/example/session": {
+      "post": {
+        "tags": [
+          "approval_example::switch"
+        ],
+        "operationId": "switchExampleRole",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwitchRole"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The previous session ended and a session for the chosen roster member was issued"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The member is not in the example roster or the switch is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The session could not be switched",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/external-findings": {
       "get": {
         "tags": [
@@ -6768,7 +6861,7 @@
             }
           },
           "409": {
-            "description": "The workspace signs in with OIDC, or the request ID was used for a different request",
+            "description": "The workspace signs in with OIDC, the member belongs to the example roster, or the request ID was used for a different request",
             "content": {
               "application/json": {
                 "schema": {
@@ -6869,7 +6962,7 @@
             }
           },
           "409": {
-            "description": "The workspace would have no operator, or the request ID was used for a different request",
+            "description": "The workspace would have no operator, the member belongs to the example roster, or the request ID was used for a different request",
             "content": {
               "application/json": {
                 "schema": {
@@ -6970,7 +7063,7 @@
             }
           },
           "409": {
-            "description": "Role unchanged, the workspace would have no operator, or the request ID was used for a different request",
+            "description": "Role unchanged, the workspace would have no operator, the member belongs to the example roster, or the request ID was used for a different request",
             "content": {
               "application/json": {
                 "schema": {
@@ -11810,6 +11903,13 @@
             ],
             "format": "int32"
           },
+          "previousMemberId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Member whose session an example role switch ended."
+          },
           "previousRole": {
             "oneOf": [
               {
@@ -14550,6 +14650,24 @@
           }
         }
       },
+      "ExampleRoster": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "members"
+        ],
+        "properties": {
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RosterMember"
+            }
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
       "ExceptionDecision": {
         "type": "object",
         "required": [
@@ -16362,7 +16480,8 @@
           "deactivatedAt",
           "identityLinked",
           "codeExpiresAt",
-          "lastSignedInAt"
+          "lastSignedInAt",
+          "exampleRoster"
         ],
         "properties": {
           "codeExpiresAt": {
@@ -16391,6 +16510,10 @@
               "string",
               "null"
             ]
+          },
+          "exampleRoster": {
+            "type": "boolean",
+            "description": "A member of the example roster: role, sign-in code and membership cannot be changed."
           },
           "identityLinked": {
             "type": "boolean"
@@ -19338,6 +19461,27 @@
           "participant"
         ]
       },
+      "RosterMember": {
+        "type": "object",
+        "description": "A synthetic member that the example role switch may enter.",
+        "required": [
+          "memberId",
+          "displayName",
+          "role"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "description": "The name people see for this member; the member ID stays internal."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        }
+      },
       "ScheduleRequest": {
         "type": "object",
         "required": [
@@ -20502,6 +20646,18 @@
             "type": "string"
           },
           "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SwitchRole": {
+        "type": "object",
+        "required": [
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
             "type": "string"
           }
         },
