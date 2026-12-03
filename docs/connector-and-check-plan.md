@@ -97,6 +97,8 @@ A scope assignment pins a specific entry to the current control revision alongsi
 
 The operator readiness view uses the exact saved scope entry ID. It groups current applicable control revisions into three groups based on recorded evidence. A control can have evidence on its current revision, evidence only on earlier revisions assigned to the same scope, or no qualifying evidence. It separately counts applicable controls whose scope assignment exists only on earlier revisions. Recorded custody and linked check evidence contribute presence regardless of check outcome or review state.
 
+The scope totals separately count passed, failed, and insufficient-evidence outcomes once per link to the exact current revisions of applicable controls, including controls beyond the visible page. The Overview requires a passing pinned result and holds audit selection when any scoped pinned check failed or has insufficient evidence.
+
 ## Program risks
 
 Record a risk statement and its responsible workspace operator when the risk is identified. Include named program scope entries and qualitative likelihood or impact as available. A treatment plan records the chosen strategy and its rationale. Selecting acceptance in a plan records the proposed treatment. An independent approval or check result remains its own record.

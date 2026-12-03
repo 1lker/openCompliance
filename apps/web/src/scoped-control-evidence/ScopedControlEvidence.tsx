@@ -18,6 +18,7 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import {
   scopedControlHref,
   type RecordedEvidenceStatus,
+  type ScopeCheckOutcomes,
   type ScopeEvidenceControl,
 } from "./transport";
 import { useScopedControlEvidence } from "./useScopedControlEvidence";
@@ -27,6 +28,10 @@ const statusLabels: Record<RecordedEvidenceStatus, string> = {
   earlier_only: "Earlier-revision evidence only",
   none: "Missing evidence",
 };
+
+function checkOutcomesLabel({ passed, failed, insufficientEvidence }: ScopeCheckOutcomes) {
+  return `${passed} passed · ${failed} failed · ${insufficientEvidence} insufficient evidence`;
+}
 
 function evidenceDetail(control: ScopeEvidenceControl): string {
   if (control.evidenceStatus === "current") {
@@ -82,7 +87,7 @@ export default function ScopedControlEvidence({
       onSnapshot({ phase: "unavailable" });
       return;
     }
-    if ((scopeStatus === "error" && !scopePage) || (readinessStatus === "error" && !shown)) {
+    if ((scopeStatus === "error" && !scopePage) || readinessStatus === "error") {
       onSnapshot({ phase: "error" });
       return;
     }
@@ -90,9 +95,12 @@ export default function ScopedControlEvidence({
       onSnapshot({ phase: "ready_empty_scopes" });
       return;
     }
-    if (shown) {
+    if (shown && readinessStatus === "ready") {
       const firstGap = shown.controls.find((c) => c.evidenceStatus !== "current");
       const firstLinked = shown.controls.find((c) => c.evidenceStatus === "current") ?? shown.controls[0];
+      const firstCheckGap = shown.controls.find(({ currentCheckOutcomes }) =>
+        currentCheckOutcomes && (currentCheckOutcomes.failed > 0 || currentCheckOutcomes.insufficientEvidence > 0),
+      );
       onSnapshot({
         phase: "ready",
         scopeName: shown.scopeEntry.name,
@@ -100,6 +108,8 @@ export default function ScopedControlEvidence({
         earlierEvidenceOnly: shown.counts.earlierEvidenceOnly,
         noEvidence: shown.counts.noEvidence,
         earlierScopeOnly: shown.counts.earlierScopeOnly,
+        currentCheckOutcomes: shown.counts.currentCheckOutcomes,
+        firstCheckGapHref: firstCheckGap ? scopedControlHref(firstCheckGap.id, firstCheckGap.revision) : undefined,
         firstGapHref: firstGap ? scopedControlHref(firstGap.id, firstGap.revision) : undefined,
         firstLinkedHref: firstLinked ? scopedControlHref(firstLinked.id, firstLinked.revision) : undefined,
       });
@@ -254,6 +264,13 @@ export default function ScopedControlEvidence({
                         {shown.counts.currentEvidence}
                       </Text>
                     </MetadataListItem>
+                    {shown.counts.currentCheckOutcomes && (
+                      <MetadataListItem label="Pinned check outcomes">
+                        <Text as="span" hasTabularNumbers>
+                          {checkOutcomesLabel(shown.counts.currentCheckOutcomes)}
+                        </Text>
+                      </MetadataListItem>
+                    )}
                     <MetadataListItem label="Earlier-revision evidence only">
                       <Text as="span" hasTabularNumbers>
                         {shown.counts.earlierEvidenceOnly}
@@ -301,6 +318,11 @@ export default function ScopedControlEvidence({
                               <Text type="supporting" color="secondary">
                                 {evidenceDetail(control)}
                               </Text>
+                              {control.hasCurrentCheckEvidence && control.currentCheckOutcomes && (
+                                <Text type="supporting" color="secondary">
+                                  Pinned checks: {checkOutcomesLabel(control.currentCheckOutcomes)}
+                                </Text>
+                              )}
                               <Text type="supporting" color="secondary">
                                 Control <Code>{control.id}</Code> · Revision {control.revision} · Owner{" "}
                                 <Code>{control.ownerMemberId}</Code>

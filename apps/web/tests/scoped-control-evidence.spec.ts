@@ -3,11 +3,13 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import type {
+  ControlEvidenceReadiness,
+  ScopeEvidenceControl,
+  ScopeEvidenceCounts,
+} from "../src/scoped-control-evidence/transport";
 
 type ScopeEntry = components["schemas"]["ScopeEntry"];
-type ControlEvidenceReadiness = components["schemas"]["ControlEvidenceReadiness"];
-type ScopeEvidenceControl = components["schemas"]["ScopeEvidenceControl"];
-type ScopeEvidenceCounts = components["schemas"]["ScopeEvidenceCounts"];
 type EvidenceRequest = components["schemas"]["EvidenceRequest"];
 
 const actor = { workspaceId: "scope-readiness-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;

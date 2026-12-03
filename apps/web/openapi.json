@@ -8600,7 +8600,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Recorded evidence presence for up to 30 current applicable controls in the selected scope, newest ID first, with unpaged counts",
+            "description": "Recorded evidence presence and pinned check outcomes for up to 30 current applicable controls in the selected scope, newest ID first, with unpaged counts",
             "content": {
               "application/json": {
                 "schema": {
@@ -14707,6 +14707,28 @@
           }
         }
       },
+      "ScopeCheckOutcomes": {
+        "type": "object",
+        "required": [
+          "passed",
+          "failed",
+          "insufficientEvidence"
+        ],
+        "properties": {
+          "failed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "insufficientEvidence": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "passed": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "ScopeEntry": {
         "type": "object",
         "required": [
@@ -14789,9 +14811,14 @@
           "ownerActive",
           "evidenceStatus",
           "hasCurrentManualEvidence",
-          "hasCurrentCheckEvidence"
+          "hasCurrentCheckEvidence",
+          "currentCheckOutcomes"
         ],
         "properties": {
+          "currentCheckOutcomes": {
+            "$ref": "#/components/schemas/ScopeCheckOutcomes",
+            "description": "Recorded outcomes of check receipts pinned to this exact control revision."
+          },
           "evidenceStatus": {
             "$ref": "#/components/schemas/RecordedEvidenceStatus"
           },
@@ -14825,9 +14852,14 @@
           "currentEvidence",
           "earlierEvidenceOnly",
           "noEvidence",
-          "earlierScopeOnly"
+          "earlierScopeOnly",
+          "currentCheckOutcomes"
         ],
         "properties": {
+          "currentCheckOutcomes": {
+            "$ref": "#/components/schemas/ScopeCheckOutcomes",
+            "description": "Outcomes of all check receipts pinned to current applicable control revisions in this scope, including controls outside the page."
+          },
           "currentEvidence": {
             "type": "integer",
             "format": "int64",

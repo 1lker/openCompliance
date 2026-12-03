@@ -7,6 +7,16 @@ import {
 } from "../src/overview-workflow/workflowState";
 import { resolveWorkflowNavGroups } from "../src/workspace-nav";
 
+const coveredControls = {
+  phase: "ready",
+  scopeName: "Core settlement",
+  currentEvidence: 3,
+  earlierEvidenceOnly: 0,
+  noEvidence: 0,
+  earlierScopeOnly: 0,
+  firstLinkedHref: "/?view=controls&control=701&revision=2",
+} as const;
+
 function baseWorkflowInput(overrides: Partial<WorkflowDerivationInput> = {}): WorkflowDerivationInput {
   return {
     isDemoWorkspace: false,
@@ -47,13 +57,8 @@ function baseWorkflowInput(overrides: Partial<WorkflowDerivationInput> = {}): Wo
       totalOverdue: 0,
     },
     scopedControls: {
-      phase: "ready",
-      scopeName: "Core settlement",
-      currentEvidence: 3,
-      earlierEvidenceOnly: 0,
-      noEvidence: 0,
-      earlierScopeOnly: 0,
-      firstLinkedHref: "/?view=controls&control=701&revision=2",
+      ...coveredControls,
+      currentCheckOutcomes: { passed: 3, failed: 0, insufficientEvidence: 0 },
     },
     exceptions: {
       phase: "ready",
@@ -159,6 +164,22 @@ test.describe("Workflow navigation and path derivations", () => {
     expect(gaps[1]?.actionHref).toBe("/?view=evidence&check=chk-fail-9");
     expect(gaps[2]?.actionHref).toBe("/?view=controls&control=88&request=99");
     expect(gaps[3]?.statusLabel).toBe("Review gaps first");
+  });
+
+  test("requires affirmative scoped check outcomes independently of workspace check totals", () => {
+    for (const [currentCheckOutcomes, controlStatus, auditStatus] of [
+      [{ passed: 2, failed: 1, insufficientEvidence: 1 }, "Linked checks failed", "Review gaps first"],
+      [{ passed: 2, failed: 0, insufficientEvidence: 1 }, "Insufficient linked evidence", "Review gaps first"],
+      [{ passed: 0, failed: 0, insufficientEvidence: 0 }, "No linked checks", "Review gaps first"],
+      [undefined, "Check outcomes unavailable", "Readiness unavailable"],
+    ] as const) {
+      const stages = deriveOperatorWorkflowStages(baseWorkflowInput({
+        scopedControls: { ...coveredControls, currentCheckOutcomes },
+      }));
+      expect(stages[1]?.statusLabel).toBe("Passed");
+      expect(stages[2]?.statusLabel).toBe(controlStatus);
+      expect(stages[3]?.statusLabel).toBe(auditStatus);
+    }
   });
 
   test("never shows Ready to scope or Coverage current while upstream coverage, checks, or controls are loading", () => {
@@ -438,7 +459,7 @@ test("groups signed-in navigation by workflow and restores mobile drawer focus o
 test("holds Ready to scope and Coverage current while loading, unavailable, or missing current/complete coverage, and avoids overclaiming metric copy", async ({
   page,
 }) => {
-  let mode: "loading" | "error" | "unknown_future" | "healthy" = "loading";
+  let mode: "loading" | "error" | "unknown_future" | "healthy" | "mixed_off_page" = "loading";
   let releasePending!: () => void;
   const pendingGate = new Promise<void>((resolve) => {
     releasePending = resolve;
@@ -480,29 +501,40 @@ test("holds Ready to scope and Coverage current while loading, unavailable, or m
       },
     });
   });
-  await page.route("**/api/workspace/readiness/control-evidence*", (route) =>
-    route.fulfill({
+  await page.route("**/api/workspace/readiness/control-evidence*", (route) => {
+    const mixed = mode === "mixed_off_page";
+    const older = new URL(route.request().url()).searchParams.has("before");
+    return route.fulfill({
       json: {
         access: operatorAccess,
         scopeEntry: { id: "501", kind: "system", name: "Settlement core" },
         asOf: "2026-12-03T09:00:00Z",
-        counts: { currentEvidence: 1, earlierEvidenceOnly: 0, noEvidence: 0, earlierScopeOnly: 0 },
+        counts: {
+          currentEvidence: mixed ? 2 : 1,
+          earlierEvidenceOnly: 0,
+          noEvidence: 0,
+          earlierScopeOnly: 0,
+          currentCheckOutcomes: { passed: 1, failed: mixed ? 1 : 0, insufficientEvidence: mixed ? 1 : 0 },
+        },
         controls: [
           {
-            id: "701",
-            title: "Independent approval control",
+            id: older ? "700" : "701",
+            title: older ? "Release rollback control" : "Independent approval control",
             revision: 2,
             ownerMemberId: operatorAccess.memberId,
             ownerActive: true,
             evidenceStatus: "current",
             hasCurrentManualEvidence: false,
             hasCurrentCheckEvidence: true,
+            currentCheckOutcomes: older
+              ? { passed: 0, failed: 1, insufficientEvidence: 1 }
+              : { passed: 1, failed: 0, insufficientEvidence: 0 },
           },
         ],
-        nextBefore: null,
+        nextBefore: mixed && !older ? "701" : null,
       },
-    }),
-  );
+    });
+  });
   await page.route("**/api/workspace/readiness/exceptions*", (route) =>
     route.fulfill({
       json: {
@@ -642,6 +674,21 @@ test("holds Ready to scope and Coverage current while loading, unavailable, or m
   }
   await expect(workflow.getByText("Ready to scope", { exact: true })).toBeVisible();
   await expectNoOverflowAndAccessible(page);
+
+  // A failure outside the visible control page still blocks audit selection.
+  mode = "mixed_off_page";
+  await page.reload();
+  await expect(workflow.getByText("Passed", { exact: true })).toBeVisible();
+  await expect(workflow.getByText("Linked checks failed", { exact: true })).toBeVisible();
+  await expect(workflow.getByText("Review gaps first", { exact: true })).toBeVisible();
+  await expect(workflow.getByText("Ready to scope", { exact: true })).toHaveCount(0);
+  const scopedEvidence = page.getByRole("region", { name: "Control evidence by program scope" });
+  await expect(scopedEvidence.getByText("1 passed · 1 failed · 1 insufficient evidence")).toBeVisible();
+  await expect(scopedEvidence.getByText("Release rollback control")).toHaveCount(0);
+  await scopedEvidence.getByRole("button", { name: "Load more scoped controls" }).click();
+  await expect(scopedEvidence.getByText("Release rollback control")).toBeVisible();
+  await expect(scopedEvidence.getByText("Pinned checks: 0 passed · 1 failed · 1 insufficient evidence")).toBeVisible();
+  await expect(workflow.getByText("Linked checks failed", { exact: true })).toBeVisible();
 });
 
 test("surfaces clear next actions across missing/failing relationships and drills down to exact check evidence", async ({
