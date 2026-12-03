@@ -80,24 +80,17 @@ async fn scoped_retained_prowler_selections_are_exact_bounded_and_durable() {
     let mut wrong_revision = candidates[0].clone();
     wrong_revision["controlRevision"] = json!(2);
     for selection in [&foreign_records[0], &wrong_revision] {
-        assert_eq!(
+        assert_refused(
             call(
                 &app,
                 ENGAGEMENTS,
                 &op,
-                Some(draft("denied", std::slice::from_ref(selection)))
+                Some(draft("denied", std::slice::from_ref(selection))),
             )
             .await,
-            hidden
         );
     }
-    assert_eq!(
-        call(&app, ENGAGEMENTS, &op, Some(draft("outside", &outside))).await,
-        (
-            StatusCode::CONFLICT,
-            json!({"error":"selection_unavailable"})
-        )
-    );
+    assert_refused(call(&app, ENGAGEMENTS, &op, Some(draft("outside", &outside))).await);
     let duplicate = [candidates[0].clone(), candidates[0].clone()];
     assert_eq!(
         call(&app, ENGAGEMENTS, &op, Some(draft("duplicate", &duplicate)))

@@ -9,6 +9,8 @@ use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
+use period::{CreateFailure, Governing, GoverningDateKind, PeriodRecord};
+
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role},
@@ -25,6 +27,7 @@ pub(crate) mod feedback;
 pub(crate) mod github_window_sample;
 pub(crate) mod handoff;
 pub(crate) mod manual_evidence;
+pub(crate) mod period;
 mod prowler;
 
 const PAGE_SIZE: usize = 50;
@@ -207,7 +210,7 @@ pub(crate) async fn list(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
         (status = 404, description = "Reviewer or selected evidence unavailable in this workspace", body = ApiError),
-        (status = 409, description = "Selection outside the period or unavailable, or the request ID conflicts", body = ApiError),
+        (status = 409, description = "Selected records outside the period or unavailable (listed in refused), or the request ID conflicts", body = period::SelectionRefusal),
         (status = 422, description = "The selected statement exceeds 250 entries", body = ApiError),
         (status = 500, description = "Engagement or selected statement could not be recorded", body = ApiError)
     )
@@ -216,7 +219,7 @@ pub(crate) async fn create(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<CreateAuditEngagement>, JsonRejection>,
-) -> Result<(StatusCode, Json<AuditEngagement>), ApiFailure> {
+) -> Result<(StatusCode, Json<AuditEngagement>), CreateFailure> {
     let (mut tx, member) = actor(&state, &headers, AccessMode::Manage).await?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.actor.validate(&member)?;
@@ -271,6 +274,32 @@ pub(crate) async fn create(
     .await
     .map_err(access::unavailable)?
     .ok_or_else(not_found)?;
+    let records = input
+        .selections
+        .iter()
+        .map(PeriodRecord::from)
+        .chain(
+            input
+                .manual_evidence_selections
+                .iter()
+                .map(PeriodRecord::from),
+        )
+        .chain(
+            input
+                .prowler_evidence_selections
+                .iter()
+                .map(PeriodRecord::from),
+        )
+        .collect();
+    period::refusals(
+        &state,
+        &mut tx,
+        &member,
+        records,
+        engagement.period_from,
+        engagement.period_until,
+    )
+    .await?;
     for selection in &input.selections {
         attach(&state, &mut tx, &member, &engagement, selection).await?;
     }
@@ -580,10 +609,11 @@ async fn attach(
 ) -> Result<(), ApiFailure> {
     let inserted = match selection {
         AuditSelection::Check { check_id, evidence_revision_digest } => {
-            let effective_on = pin_check(state, tx, actor, check_id, evidence_revision_digest).await?;
-            if effective_on < engagement.period_from || effective_on >= engagement.period_until {
+            let governing = pin_check(state, tx, actor, check_id, evidence_revision_digest).await?;
+            if !governing.inside(engagement.period_from, engagement.period_until) {
                 return Err(selection_unavailable());
             }
+            let effective_on = governing.date;
             sqlx::query(
                 "INSERT INTO audit_engagement_checks (workspace_id, engagement_id, check_id, evidence_revision_digest, effective_on)
                  VALUES ($1, $2, $3, $4, $5)",
@@ -623,7 +653,7 @@ async fn pin_check(
     member: &Member,
     check_id: &str,
     digest: &str,
-) -> Result<NaiveDate, ApiFailure> {
+) -> Result<Governing, ApiFailure> {
     sqlx::query_scalar::<_, bool>(
         "SELECT true FROM checks WHERE workspace_id = $1 AND id = $2 FOR SHARE",
     )
@@ -681,18 +711,35 @@ async fn pin_check(
     }
 }
 
+/// Governing date of a check: the pull request merge date of its GitHub capture, otherwise the date it was checked.
 fn effective_date(
     evidence: &serde_json::Value,
     capture: Option<&ReviewCapture>,
-) -> Option<NaiveDate> {
+) -> Option<Governing> {
     match capture {
-        Some(capture) => capture.merged_on,
+        Some(capture) => capture.merged_on.map(|date| Governing {
+            date,
+            kind: GoverningDateKind::PullRequestMergedOn,
+        }),
         None => evidence
             .get("checkedAt")
             .and_then(serde_json::Value::as_str)
             .and_then(|time| DateTime::parse_from_rfc3339(time).ok())
-            .map(|time| time.with_timezone(&Utc).date_naive()),
+            .map(|time| Governing::checked_at(time.with_timezone(&Utc))),
     }
+}
+
+/// Current evidence revision digest of a check the member can read, if any.
+async fn check_digest(
+    state: &AppState,
+    tx: &mut Transaction<'_, Postgres>,
+    member: &Member,
+    check_id: &str,
+) -> Option<String> {
+    check_review::evidence_revision(state, tx, member, check_id)
+        .await
+        .ok()
+        .map(|revision| revision.digest)
 }
 
 async fn engagement_in_scope(
