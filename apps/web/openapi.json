@@ -9510,7 +9510,7 @@
                 "type": "string"
               },
               "selection": {
-                "$ref": "#/components/schemas/AuditSelection"
+                "$ref": "#/components/schemas/FeedbackSelection"
               }
             }
           },
@@ -9612,7 +9612,7 @@
             "format": "date-time"
           },
           "selection": {
-            "$ref": "#/components/schemas/AuditSelection"
+            "$ref": "#/components/schemas/FeedbackSelection"
           }
         }
       },
@@ -11465,6 +11465,16 @@
         },
         "additionalProperties": false
       },
+      "FeedbackSelection": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/AuditSelection"
+          },
+          {
+            "$ref": "#/components/schemas/ManualFeedbackTarget"
+          }
+        ]
+      },
       "Finding": {
         "type": "object",
         "required": [
@@ -12550,6 +12560,41 @@
           }
         },
         "additionalProperties": false
+      },
+      "ManualFeedbackTarget": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "controlId",
+              "manualEvidenceId",
+              "controlRevision",
+              "documentDigest",
+              "kind"
+            ],
+            "properties": {
+              "controlId": {
+                "type": "string"
+              },
+              "controlRevision": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "documentDigest": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "manual_evidence"
+                ]
+              },
+              "manualEvidenceId": {
+                "type": "string"
+              }
+            }
+          }
+        ]
       },
       "Member": {
         "type": "object",

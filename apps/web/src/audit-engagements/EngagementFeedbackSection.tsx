@@ -11,7 +11,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { DispositionBadge, FeedbackKindBadge } from "./EngagementBadges";
 import { formatSelectionLabel, roleLabel } from "./helpers";
-import type { AuditFeedbackEvent, AuditSelection } from "./types";
+import type { AuditFeedbackEvent, FeedbackSelection } from "./types";
 
 export function EngagementFeedbackSection({
   entries,
@@ -31,7 +31,7 @@ export function EngagementFeedbackSection({
   error: string;
   onRetry: () => void;
   onLoadOlder: () => void;
-  onInspectSelection: (selection: AuditSelection) => void;
+  onInspectSelection: (selection: FeedbackSelection) => void;
   onOpenFollowUp: (followUpId: string) => void;
 }) {
   return (

@@ -1045,16 +1045,129 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
         1
     );
 
-    let feedback = json!({
-        "workspaceId":workspace,"memberId":"auditor","requestId":"manual-feedback",
-        "action":"follow_up","selection":{"kind":"manual_evidence","controlId":control,
-                                          "manualEvidenceId":selected["manualEvidenceId"]},
-        "prompt":"Request a receipt.",
-    });
+    let feedback_path = format!("{base}/feedback");
+    let target = json!({"kind":"manual_evidence","controlId":control,"manualEvidenceId":selected["manualEvidenceId"],
+        "controlRevision":1,"documentDigest":in_period["evidence"]["documentDigest"]});
+    let ask = json!({"workspaceId":workspace,"memberId":"auditor","requestId":"manual-feedback",
+        "action":"follow_up","selection":target,"prompt":"Request a receipt."});
+    for (field, value) in [
+        ("manualEvidenceId", unselected["evidence"]["id"].clone()),
+        ("controlId", json!(foreign_id)),
+        ("controlRevision", json!(2)),
+        (
+            "documentDigest",
+            json!(format!("sha256:{}", "b".repeat(64))),
+        ),
+    ] {
+        let mut wrong = ask.clone();
+        wrong["selection"][field] = value;
+        assert_eq!(
+            call(&app, &feedback_path, &auditor, Some(wrong)).await,
+            hidden
+        );
+    }
+    let mut malformed = ask.clone();
+    malformed["selection"]
+        .as_object_mut()
+        .unwrap()
+        .remove("controlRevision");
     assert_eq!(
-        call(&app, &format!("{base}/feedback"), &auditor, Some(feedback)).await,
-        (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"}))
+        call(&app, &feedback_path, &auditor, Some(malformed))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
     );
+    for (cookie, ws, member) in [
+        (&operator, &workspace, "operator"),
+        (&outsider, &workspace, "outsider"),
+        (&foreign, &other_workspace, "operator"),
+    ] {
+        let mut wrong = ask.clone();
+        wrong["workspaceId"] = json!(ws);
+        wrong["memberId"] = json!(member);
+        assert_eq!(
+            call(&app, &feedback_path, cookie, Some(wrong)).await,
+            hidden
+        );
+    }
+    let mut disposition = ask.clone();
+    disposition["action"] = json!("disposition");
+    disposition["disposition"] = json!("accepted");
+    disposition["rationale"] = json!("Retained");
+    assert_eq!(
+        call(&app, &feedback_path, &auditor, Some(disposition))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+    let (status, opened) = call(&app, &feedback_path, &auditor, Some(ask.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{opened}");
+    assert_eq!(opened["selection"], target);
+    assert_eq!(
+        call(&app, &feedback_path, &auditor, Some(ask.clone())).await,
+        (StatusCode::OK, opened.clone())
+    );
+    let response = json!({"workspaceId":workspace,"memberId":"operator","requestId":"reply","action":"response",
+        "followUpId":opened["id"],"note":"Receipt filed."});
+    let mut wrong_actor = response.clone();
+    wrong_actor["memberId"] = json!("auditor");
+    assert_eq!(
+        call(&app, &feedback_path, &auditor, Some(wrong_actor)).await,
+        hidden
+    );
+    let (status, replied) = call(&app, &feedback_path, &operator, Some(response.clone())).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let resolution = json!({"workspaceId":workspace,"memberId":"auditor","requestId":"resolve","action":"resolution",
+        "followUpId":opened["id"],"note":"Confirmed."});
+    let (status, resolved) = call(&app, &feedback_path, &auditor, Some(resolution)).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(replied["selection"], target);
+    assert_eq!(resolved["selection"], target);
+    let thread_path = format!("{feedback_path}/{}", opened["id"].as_str().unwrap());
+    let (status, thread) = call(&app, &thread_path, &auditor, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(thread["resolved"], true);
+    assert_eq!(thread["entries"], json!([resolved, replied]));
+    assert_eq!(call(&app, &thread_path, &outsider, None).await, hidden);
+    let mut late = response;
+    late["requestId"] = json!("late");
+    assert_eq!(
+        call(&app, &feedback_path, &operator, Some(late)).await,
+        (StatusCode::CONFLICT, json!({"error":"follow_up_resolved"}))
+    );
+    let read_handoff = async || {
+        let result = send(&app, &export, Some(&auditor), Some(binding.clone())).await;
+        assert_eq!(result.status(), StatusCode::OK);
+        to_bytes(result.into_body(), 128 * 1024).await.unwrap()
+    };
+    let bytes = read_handoff().await;
+    assert_eq!(
+        serde_json::from_slice::<Value>(&bytes).unwrap()["feedback"],
+        json!([opened, replied, resolved])
+    );
+    assert_eq!(read_handoff().await, bytes);
+    // Manual feedback shares the existing 1,000-event handoff cap and 50-row ledger page.
+    sqlx::query("INSERT INTO audit_engagement_feedback
+        (workspace_id, engagement_id, control_id, manual_evidence_id, manual_control_revision, manual_document_digest,
+         kind, message, author_member_id, author_role, request_id, request_digest)
+        SELECT workspace_id, engagement_id, control_id, manual_evidence_id, manual_control_revision, manual_document_digest,
+               kind, message, author_member_id, author_role, 'manual-limit-' || n, request_digest
+        FROM audit_engagement_feedback CROSS JOIN generate_series(1,998) n
+        WHERE workspace_id=$1 AND engagement_id=$2 AND id=$3")
+        .bind(&workspace).bind(engagement["id"].as_str().unwrap()).bind(opened["id"].as_str().unwrap().parse::<i64>().unwrap())
+        .execute(&pool).await.unwrap();
+    let (status, page) = call(&app, &feedback_path, &auditor, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["entries"].as_array().unwrap().len(), 50);
+    assert!(page["nextBefore"].is_string());
+    assert_eq!(
+        call(&app, &export, &auditor, Some(binding.clone())).await,
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!({"error":"audit_handoff_too_large"})
+        )
+    );
+
     let (status, _) = call(
         &app,
         &format!("{base}/revoke"),
@@ -1063,6 +1176,11 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        call(&app, &feedback_path, &auditor, Some(ask)).await,
+        hidden
+    );
+    assert_eq!(call(&app, &thread_path, &auditor, None).await, hidden);
     assert_eq!(call(&app, &item_path, &auditor, None).await, hidden);
     assert_eq!(call(&app, &export, &auditor, Some(binding)).await, hidden);
     let (_, retained) = call(&app, &item_path, &operator, None).await;
