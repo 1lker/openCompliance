@@ -74,7 +74,9 @@ Operators can record a Statement of Applicability by explicitly selecting one cu
 
 Statements hold 1–250 controls, and list and detail pages return up to 30 records. Reuse the same request ID as the original operator to retry an unchanged statement. The order of selections does not affect retries.
 
-Operators can download the entire statement as a versioned JSON attachment. The export includes every selected control in detail-view order and returns identical bytes for the same saved statement. State and provenance remain those recorded in the statement. The download is limited to 250 entries and 8 MiB. Each successful export records the acting operator, time, and statement ID in workspace activity.
+Operators can download the entire statement as a versioned JSON attachment. The export includes every selected control in detail-view order and returns identical bytes for the same saved statement. State and provenance remain those recorded in the statement. The download is limited to 250 entries and 8 MiB.
+
+When creating an audit engagement, an operator can attach one saved Statement of Applicability as a selection. The assigned reviewer can read its exact pinned entries while the reviewer grant and session are active. The statement retains its own recorded date independently of the engagement observation period. The handoff includes the full statement when selected and retains the existing 8 MiB download limit. Statement reads record the engagement ID, statement ID, actor, and time so operators can tell which configuration record was accessed. Each successful export records the acting operator, time, and statement ID in workspace activity.
 
 ## Framework packs
 

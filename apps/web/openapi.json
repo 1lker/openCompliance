@@ -126,7 +126,7 @@
             }
           },
           "404": {
-            "description": "Reviewer unavailable in this workspace",
+            "description": "Reviewer or selected statement unavailable in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -137,6 +137,26 @@
           },
           "409": {
             "description": "Selection outside the period or unavailable, or the request ID conflicts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The selected statement exceeds 250 entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Engagement or selected statement could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -188,6 +208,116 @@
           },
           "404": {
             "description": "Engagement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The selected statement exceeds 250 entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Engagement or selected statement could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audit-engagements/{id}/applicability-statement": {
+      "get": {
+        "tags": [
+          "audit_engagement::applicability_statement"
+        ],
+        "operationId": "getAuditApplicabilityStatement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding entry page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The selected statement and up to 30 pinned controls",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement or selected statement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The selected statement exceeds 250 entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The selected statement could not be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -5969,6 +6099,16 @@
           "access": {
             "$ref": "#/components/schemas/Member"
           },
+          "applicabilityStatement": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StatementHeader"
+              }
+            ]
+          },
           "engagement": {
             "$ref": "#/components/schemas/AuditEngagement"
           },
@@ -6884,6 +7024,13 @@
               "selections"
             ],
             "properties": {
+              "applicabilityStatementId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Optional saved statement, counted as one selection."
+              },
               "manualEvidenceSelections": {
                 "type": "array",
                 "items": {
@@ -7547,6 +7694,16 @@
           "feedback"
         ],
         "properties": {
+          "applicabilityStatement": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ApplicabilityStatementExport"
+              }
+            ]
+          },
           "checks": {
             "type": "array",
             "items": {

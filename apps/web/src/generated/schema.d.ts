@@ -36,6 +36,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/{id}/applicability-statement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAuditApplicabilityStatement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}/checks/{check_id}/revisions/{digest}": {
         parameters: {
             query?: never;
@@ -919,6 +935,7 @@ export interface components {
         };
         AuditEngagementDetail: {
             access: components["schemas"]["Member"];
+            applicabilityStatement?: null | components["schemas"]["StatementHeader"];
             engagement: components["schemas"]["AuditEngagement"];
             manualEvidenceSelections?: components["schemas"]["ManualEvidenceSelection"][];
             selections: components["schemas"]["AuditSelection"][];
@@ -1133,6 +1150,8 @@ export interface components {
             workspaceId: string;
         };
         CreateAuditEngagement: components["schemas"]["EngagementActor"] & {
+            /** @description Optional saved statement, counted as one selection. */
+            applicabilityStatementId?: string | null;
             /** @description Manual metadata selections share the 50-item limit with selections. */
             manualEvidenceSelections?: components["schemas"]["ManualEvidenceSelection"][];
             /**
@@ -1297,6 +1316,7 @@ export interface components {
             reference: components["schemas"]["FrameworkReference"];
         };
         Handoff: {
+            applicabilityStatement?: null | components["schemas"]["ApplicabilityStatementExport"];
             checks: components["schemas"]["SelectedCheck"][];
             engagement: components["schemas"]["AuditEngagement"];
             feedback: components["schemas"]["AuditFeedbackEvent"][];
@@ -1898,7 +1918,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Reviewer unavailable in this workspace */
+            /** @description Reviewer or selected statement unavailable in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1909,6 +1929,24 @@ export interface operations {
             };
             /** @description Selection outside the period or unavailable, or the request ID conflicts */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The selected statement exceeds 250 entries */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement or selected statement could not be recorded */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1950,6 +1988,95 @@ export interface operations {
             };
             /** @description Engagement unavailable in this scope */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The selected statement exceeds 250 entries */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement or selected statement could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getAuditApplicabilityStatement: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding entry page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The selected statement and up to 30 pinned controls */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementDetail"];
+                };
+            };
+            /** @description Invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement or selected statement unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The selected statement exceeds 250 entries */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The selected statement could not be read */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -98,7 +98,7 @@ impl TryFrom<ApplicabilityEntryInput> for AuthoredEntry {
 
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-struct StatementHeader {
+pub(crate) struct StatementHeader {
     id: String,
     title: String,
     created_at: DateTime<Utc>,
@@ -216,20 +216,31 @@ pub(crate) async fn detail(
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let statement = read_header(&mut tx, &member, id).await?;
-    let mut entries = read_entries(&mut tx, &member, id, before, (PAGE_SIZE + 1) as i64).await?;
+    let detail = read_page(&mut tx, member, id, statement, before).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(detail))
+}
+
+pub(crate) async fn read_page(
+    connection: &mut PgConnection,
+    member: Member,
+    id: i64,
+    statement: StatementHeader,
+    before: Option<i64>,
+) -> Result<StatementDetail, ApiFailure> {
+    let mut entries = read_entries(connection, &member, id, before, (PAGE_SIZE + 1) as i64).await?;
     let next_before = if entries.len() > PAGE_SIZE {
         entries.truncate(PAGE_SIZE);
         entries.last().map(|entry| entry.control_id.clone())
     } else {
         None
     };
-    tx.commit().await.map_err(access::unavailable)?;
-    Ok(Json(StatementDetail {
+    Ok(StatementDetail {
         access: member,
         statement,
         entries,
         next_before,
-    }))
+    })
 }
 
 #[utoipa::path(
@@ -368,7 +379,7 @@ pub(crate) async fn create(
     ))
 }
 
-async fn read_header(
+pub(crate) async fn read_header(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,

@@ -10,11 +10,12 @@ use utoipa::ToSchema;
 
 use super::{
     AccessMode, AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_SELECTIONS,
-    actor, engagement_in_scope, event, feedback, invalid, manual_evidence, selected_check,
-    selected_report, selections,
+    actor, applicability_statement, engagement_in_scope, event, feedback, invalid, manual_evidence,
+    selected_check, selected_report, selections,
 };
 use crate::{
     ApiError, ApiFailure, AppState, access, api_error, check_review_store::Receipt,
+    control_register::applicability_statements::export::ApplicabilityStatementExport,
     external_findings::Report,
 };
 
@@ -32,6 +33,8 @@ struct Handoff {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     manual_evidence: Vec<manual_evidence::SelectedManualEvidence>,
     feedback: Vec<feedback::AuditFeedbackEvent>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    applicability_statement: Option<ApplicabilityStatementExport>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -76,7 +79,10 @@ pub(crate) async fn export(
     )
     .await?;
     let manual_selections = manual_evidence::selections(&mut tx, &engagement).await?;
-    if selected.len() + manual_selections.len() > MAX_SELECTIONS {
+    let statement_id = applicability_statement::selection_id(&mut tx, &engagement).await?;
+    if selected.len() + manual_selections.len() + usize::from(statement_id.is_some())
+        > MAX_SELECTIONS
+    {
         return Err(too_large());
     }
     selected.sort_unstable();
@@ -139,6 +145,15 @@ pub(crate) async fn export(
             evidence,
         });
     }
+    let applicability_statement = applicability_statement::snapshot(&mut tx, &member, statement_id)
+        .await
+        .map_err(|error| {
+            if error.0 == StatusCode::UNPROCESSABLE_ENTITY {
+                too_large()
+            } else {
+                error
+            }
+        })?;
     let handoff = Handoff {
         format_version: 1,
         engagement,
@@ -146,6 +161,7 @@ pub(crate) async fn export(
         reports,
         manual_evidence,
         feedback,
+        applicability_statement,
     };
     let mut bytes = BoundedBytes(Vec::new());
     serde_json::to_writer(&mut bytes, &handoff).map_err(|error| {

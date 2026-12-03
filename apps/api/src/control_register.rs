@@ -134,7 +134,7 @@ pub(crate) struct ControlResponse {
 
 #[derive(Deserialize)]
 pub(crate) struct ControlQuery {
-    before: Option<String>,
+    pub(crate) before: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -394,7 +394,7 @@ fn text(value: &str, maximum: usize) -> Result<String, ApiFailure> {
     Ok(value.to_owned())
 }
 
-fn positive_id(value: &str) -> Result<i64, ApiFailure> {
+pub(crate) fn positive_id(value: &str) -> Result<i64, ApiFailure> {
     value
         .parse()
         .ok()
