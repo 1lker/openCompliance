@@ -146,7 +146,7 @@ test("operator reads both tests, opens a run's receipt and follows the link to t
   const receipt = page.getByRole("link", { name: "Pull request #181" });
   await expect(receipt).toHaveAttribute("href", "/?view=evidence&check=github-approval-31c0");
   await page.getByRole("button", { name: "Mappings", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Independent change approval" }))
+  await expect(page.getByRole("region", { name: "Controls that pin this test" }).getByRole("link", { name: "Independent change approval" }))
     .toHaveAttribute("href", "/?view=controls&control=12");
   const intended = page.getByRole("region", { name: "Controls that name this test" });
   await expect(intended.getByRole("link", { name: "Independent approval of production changes" }))
