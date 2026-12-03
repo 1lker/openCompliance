@@ -27,6 +27,7 @@ mod github_window_store;
 mod google_routes;
 mod members;
 mod my_work;
+mod notifications;
 mod oidc_provider;
 mod oidc_routes;
 mod oidc_store;
@@ -53,7 +54,7 @@ use axum::{
         rejection::{JsonRejection, QueryRejection},
     },
     http::{HeaderMap, HeaderValue, StatusCode, header},
-    routing::{get, post},
+    routing::{delete, get, post},
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -223,6 +224,11 @@ pub(crate) struct AppState {
         evidence_documents::detail,
         evidence_documents::upload_version,
         evidence_documents::download,
+        evidence_documents::holders::delete_version,
+        control_register::document_pins::list,
+        control_register::document_pins::pin,
+        audit_engagement::document_versions::download,
+        audit_engagement::document_versions::withdraw,
         framework_packs::packs::list,
         framework_packs::packs::preview,
         framework_packs::packs::import,
@@ -241,6 +247,8 @@ pub(crate) struct AppState {
         control_register::starter_controls::import::import,
         control_register::starter_controls::updates::read,
         control_register::starter_controls::updates::apply_update,
+        notifications::routes::list,
+        notifications::routes::send_test,
         test_catalog::routes::list,
         test_catalog::routes::read
     ),
@@ -509,7 +517,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let evidence_schedule =
         tokio::spawn(control_register::evidence_schedule::job::run(state.clone()));
     let google = google_routes::Config::load(&state.access, state.oidc.is_some())?;
+    let notifier_config = notifications::config::configure(state.access.origin())?;
+    let notifier = notifier_config
+        .clone()
+        .map(|config| tokio::spawn(notifications::worker::run(state.pool.clone(), config)));
     let mut router = app(state, Path::new(&web_dist));
+    if let Some(config) = notifier_config {
+        router = router.layer(Extension(config));
+    }
     if let Some(config) = google {
         router = router.layer(Extension(config));
     }
@@ -541,6 +556,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     evidence_schedule.abort();
     let _ = evidence_schedule.await;
+    if let Some(notifier) = notifier {
+        notifier.abort();
+        let _ = notifier.await;
+    }
     result?;
     Ok(())
 }
@@ -1150,6 +1169,24 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             get(evidence_documents::download),
         )
         .route(
+            "/documents/{id}/versions/{version}",
+            delete(evidence_documents::holders::delete_version),
+        )
+        .route(
+            "/controls/{id}/document-pins",
+            get(control_register::document_pins::list)
+                .post(control_register::document_pins::pin)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/audit-engagements/{id}/documents/{document_id}/versions/{version}/download",
+            get(audit_engagement::document_versions::download),
+        )
+        .route(
+            "/audit-engagements/{id}/documents/{document_id}/versions/{version}/withdraw",
+            post(audit_engagement::document_versions::withdraw).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
             "/controls",
             get(control_register::list)
                 .post(control_register::create)
@@ -1222,6 +1259,11 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         )
         .route("/my-work", get(my_work::list))
         .route("/my-work/{group}", get(my_work::list_group))
+        .route("/notifications", get(notifications::routes::list))
+        .route(
+            "/notifications/test",
+            post(notifications::routes::send_test).layer(DefaultBodyLimit::max(1024)),
+        )
         .merge(approval_example::switch::routes(&state.access))
         .route(
             "/starter-controls",

@@ -117,6 +117,12 @@ pub(crate) struct Source {
 #[derive(Clone, Copy)]
 pub(crate) struct DueSoonWindow(u16);
 
+impl DueSoonWindow {
+    pub(crate) const fn days(self) -> u16 {
+        self.0
+    }
+}
+
 pub(crate) fn configure() -> io::Result<Option<DueSoonWindow>> {
     setting(DUE_SOON_SETTING)
         .map(|value| {
@@ -199,7 +205,7 @@ impl WorkGroup {
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-struct WorkGroups {
+pub(crate) struct WorkGroups {
     /// Dated work whose date is before today in UTC, oldest first.
     overdue: WorkGroup,
     /// Dated work due within the configured window, soonest first. Empty when no window is configured.
@@ -408,7 +414,7 @@ async fn read_queue(
     member: &Member,
     due_soon_days: Option<u16>,
     page: Option<(WorkState, Option<&Cursor>)>,
-) -> Result<Snapshot, ApiFailure> {
+) -> Result<Snapshot, sqlx::Error> {
     let cursor = page.and_then(|(_, cursor)| cursor);
     sqlx::query_as::<_, Snapshot>(&queue_sql(member.role))
         .bind(&member.workspace_id)
@@ -421,7 +427,49 @@ async fn read_queue(
         .bind(cursor.map(|cursor| cursor.id.as_str()))
         .fetch_one(connection)
         .await
-        .map_err(access::unavailable)
+}
+
+/// One overdue or due soon item of a member's reminder: the record's title and due date. It
+/// carries nothing else from the queue, so a reminder cannot leak what is being asked.
+pub(crate) struct DueItem {
+    pub(crate) title: String,
+    pub(crate) due_on: NaiveDate,
+    pub(crate) overdue: bool,
+}
+
+/// The first page of a member's overdue and due soon work, and how many items did not fit.
+pub(crate) struct DueWork {
+    pub(crate) items: Vec<DueItem>,
+    pub(crate) more: i64,
+}
+
+impl DueWork {
+    pub(crate) fn from_groups(groups: WorkGroups) -> Self {
+        let groups = groups.paged();
+        let mut more = 0;
+        let mut items = Vec::new();
+        for (group, overdue) in [(groups.overdue, true), (groups.due_soon, false)] {
+            more += group.total - group.items.len() as i64;
+            items.extend(group.items.into_iter().filter_map(|item| {
+                Some(DueItem {
+                    title: item.title,
+                    due_on: item.due_on?,
+                    overdue,
+                })
+            }));
+        }
+        Self { items, more }
+    }
+}
+
+/// The member's overdue and due soon work, by the same rule as My work.
+pub(crate) async fn due_work(
+    connection: &mut PgConnection,
+    member: &Member,
+    due_soon_days: Option<u16>,
+) -> Result<DueWork, sqlx::Error> {
+    let snapshot = read_queue(connection, member, due_soon_days, None).await?;
+    Ok(DueWork::from_groups(snapshot.groups.0))
 }
 
 #[utoipa::path(
@@ -443,7 +491,9 @@ pub(crate) async fn list(
     let (mut tx, member) = access::signed_in_member(&state, &headers).await?;
     query.map_err(|_| invalid())?;
     let due_soon_days = window.map(|Extension(DueSoonWindow(days))| days);
-    let snapshot = read_queue(&mut tx, &member, due_soon_days, None).await?;
+    let snapshot = read_queue(&mut tx, &member, due_soon_days, None)
+        .await
+        .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(MyWork {
         access: member,
@@ -489,7 +539,8 @@ pub(crate) async fn list_group(
         due_soon_days,
         Some((group, cursor.as_ref())),
     )
-    .await?;
+    .await
+    .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(MyWorkPage {
         access: member,
@@ -499,4 +550,4 @@ pub(crate) async fn list_group(
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

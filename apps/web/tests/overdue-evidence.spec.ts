@@ -29,6 +29,7 @@ const exactControl = `**/api/controls/${old.controlId}/revisions`;
 const exactRequest = `**/api/controls/${old.controlId}/evidence-requests/${old.id}`;
 const focusPath = `/?view=controls&control=${old.controlId}&request=${old.id}`;
 const asOf = "2026-12-10";
+const shortDigest = (digest: string) => `${digest.slice(7, 15)}…${digest.slice(-8)}`;
 
 function cursor(row: Row) {
   return { dueOn: row.dueOn, id: row.id, controlId: row.controlId };
@@ -65,6 +66,11 @@ function deferred() {
 }
 
 test("opens an exact overdue request by keyboard and submits evidence to its pinned revision", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (text: string) => { (window as unknown as { copied: string }).copied = text; } },
+    });
+  });
   await mockWorkspace(page);
   let complete = false;
   let genericReads = 0;
@@ -116,7 +122,10 @@ test("opens an exact overdue request by keyboard and submits evidence to its pin
   await form.getByRole("button", { name: "Submit new evidence" }).press("Enter");
   await expect(entry.getByText("Evidence submitted.", { exact: true })).toBeVisible();
   await expect(entry).toContainText("Control revision 1");
-  await expect(entry).toContainText(digest);
+  await expect(entry).toContainText(shortDigest(digest));
+  await expect(entry).not.toContainText(digest);
+  await entry.getByRole("button", { name: "Copy SHA-256 hash", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { copied?: string }).copied)).toBe(digest);
   expect(body).toEqual({ workspaceId: actor.workspaceId, memberId: actor.memberId, requestId: body?.requestId,
     submission: { kind: "record", title: "Custody receipt", documentReference: "rotation-2026", documentDigest: digest, evidenceOn: "2026-12-10" } });
   expect(found).toEqual(["latest control", "exact request"]);

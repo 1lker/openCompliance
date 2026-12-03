@@ -1,4 +1,4 @@
-import { ApiError, type WorkspaceAccess } from "../api";
+import { ApiError, isConnectorHealth, type WorkspaceAccess } from "../api";
 import type {
   GoogleConsentStartContract,
   GoogleDirectoryEvaluation,
@@ -7,6 +7,7 @@ import type {
   GoogleDirectoryOutcome,
   GoogleDirectorySourceError,
   GoogleLatestRunContract,
+  GoogleRecordedRunContract,
   NarrowedGoogleLatestRun,
   NarrowedGoogleReceipt,
   NarrowedGoogleRecordedRun,
@@ -66,6 +67,24 @@ export class GoogleExportIntegrityError extends Error {
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+
+/**
+ * The keys a contract object carries. Listing every key of the generated type is checked at compile
+ * time, so a field added to the API cannot be left out of a decoder unnoticed.
+ */
+function contractKeys<Contract>() {
+  return <const Keys extends readonly (keyof Contract)[]>(
+    keys: Exclude<keyof Contract, Keys[number]> extends never ? Keys : never,
+  ): Keys => keys;
+}
+
+function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
+  const present = Object.keys(value);
+  return present.length === keys.length && keys.every((key) => key in value);
+}
+
+const GOOGLE_LATEST_RUN_KEYS = contractKeys<GoogleLatestRunContract>()(["latest", "health"]);
+const GOOGLE_RECORDED_RUN_KEYS = contractKeys<GoogleRecordedRunContract>()(["id", "recordedAt", "receipt", "checkId"]);
 
 export function isValidRunId(value: unknown): value is string {
   if (typeof value !== "string" || !POSITIVE_RUN_ID_PATTERN.test(value)) return false;
@@ -209,30 +228,36 @@ export function decodeGoogleReceipt(value: unknown): NarrowedGoogleReceipt {
 }
 
 export function decodeGoogleRecordedRun(value: unknown): NarrowedGoogleRecordedRun {
-  if (!isPlainRecord(value) || Object.keys(value).length !== 3) {
+  if (!isPlainRecord(value) || !hasExactKeys(value, GOOGLE_RECORDED_RUN_KEYS)) {
     throw new GooglePayloadError("Invalid Google Directory recorded run");
   }
-  const { id, recordedAt, receipt } = value;
-  if (!isValidRunId(id) || !isValidTimestamp(recordedAt)) {
+  const { id, recordedAt, receipt, checkId } = value;
+  if (
+    !isValidRunId(id)
+    || !isValidTimestamp(recordedAt)
+    || (checkId !== null && (typeof checkId !== "string" || checkId.length === 0))
+  ) {
     throw new GooglePayloadError("Invalid Google Directory run metadata");
   }
   return {
     id,
     recordedAt,
     receipt: decodeGoogleReceipt(receipt),
+    checkId,
   };
 }
 
 export function decodeGoogleLatestRun(value: unknown): NarrowedGoogleLatestRun {
-  if (!isPlainRecord(value) || Object.keys(value).length !== 1 || !("latest" in value)) {
+  if (!isPlainRecord(value) || !hasExactKeys(value, GOOGLE_LATEST_RUN_KEYS)) {
     throw new GooglePayloadError("Invalid Google Workspace latest-run response");
   }
-  const contractValue = value as GoogleLatestRunContract;
-  if (contractValue.latest === null) {
-    return { latest: null };
+  const { latest, health } = value;
+  if (!isConnectorHealth(health)) {
+    throw new GooglePayloadError("Invalid Google Workspace connection health");
   }
   return {
-    latest: decodeGoogleRecordedRun(contractValue.latest),
+    latest: latest === null ? null : decodeGoogleRecordedRun(latest),
+    health,
   };
 }
 

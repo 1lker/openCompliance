@@ -8,6 +8,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { DateText } from "../ui/DateText";
 import ControlDefinitionForm from "./ControlDefinitionForm";
 import ControlDetailSection, { type ControlDetailPanel, useStaleControlPins } from "./ControlDetailSection";
 import { applicabilityLabel, ControlOwner } from "./ControlFields";
@@ -156,7 +157,7 @@ export default function ControlRegister({
                 key: "nextReview",
                 header: "Next review",
                 width: pixel(132),
-                renderCell: (control) => <time dateTime={control.nextReviewOn}>{control.nextReviewOn}</time>,
+                renderCell: (control) => <DateText value={control.nextReviewOn} />,
               },
             ]}
           />

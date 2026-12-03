@@ -709,6 +709,219 @@
         }
       }
     },
+    "/api/audit-engagements/{id}/documents/{document_id}/versions/{version}/download": {
+      "get": {
+        "tags": [
+          "audit_engagement::document_versions"
+        ],
+        "operationId": "downloadAuditDocumentVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "Selected document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "Selected version number",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The selected version's bytes, matching the frozen digest, as an attachment",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid document ID or version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access to this version was withdrawn, or it is another version of a selected document; the attempt is recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement or document unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Stored bytes are missing or no longer match the frozen digest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private document storage is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audit-engagements/{id}/documents/{document_id}/versions/{version}/withdraw": {
+      "post": {
+        "tags": [
+          "audit_engagement::document_versions"
+        ],
+        "operationId": "withdrawAuditDocumentVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "Selected document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "Selected version number",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EngagementActor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Reviewer access to the version withdrawn, or already withdrawn; the digest stays in the record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WithdrawnDocumentVersion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement or selected version unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/audit-engagements/{id}/export": {
       "post": {
         "tags": [
@@ -788,7 +1001,7 @@
             }
           },
           "422": {
-            "description": "Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON, or 1,000 feedback events",
+            "description": "Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents, or 1,000 feedback events",
             "content": {
               "application/json": {
                 "schema": {
@@ -4142,6 +4355,195 @@
         }
       }
     },
+    "/api/controls/{id}/document-pins": {
+      "get": {
+        "tags": [
+          "control_register::document_pins"
+        ],
+        "operationId": "listControlDocumentPins",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 pinned document versions, newest pin first, each with whether a newer version exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentPinPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID or page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Pins could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "control_register::document_pins"
+        ],
+        "operationId": "pinControlDocumentVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PinDocumentVersion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original pin for the exact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentPinResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Exact document version pinned to the current control revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentPinResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID, version or evidence date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control or document version unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Expected control revision is stale or the request ID conflicts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Pin could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/controls/{id}/evidence-links": {
       "get": {
         "tags": [
@@ -4320,213 +4722,6 @@
           },
           "500": {
             "description": "The evidence revision or its link could not be stored",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/controls/{id}/evidence-periods": {
-      "get": {
-        "tags": [
-          "control_register::evidence_schedule::periods"
-        ],
-        "operationId": "listControlEvidencePeriods",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Control ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "from",
-            "in": "query",
-            "description": "First day of the range (UTC date); periods start no earlier than the period in which the schedule took effect",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "to",
-            "in": "query",
-            "description": "Last day of the range (UTC date); defaults to today and never reaches past today",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "before",
-            "in": "query",
-            "description": "Use nextBefore from the preceding page",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Calendar periods of the evidence schedule within the range, newest first, each cut by the interval in force when it began and with whether evidence exists for it",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EvidencePeriodPage"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid control ID, date range or cursor",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Sign-in required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Control unavailable in this scope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Evidence periods could not be read",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "control_register::evidence_schedule::periods"
-        ],
-        "operationId": "requestControlPeriodEvidence",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Control ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RequestPeriodEvidence"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Original period request for the exact request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PeriodRequestResponse"
-                }
-              }
-            }
-          },
-          "201": {
-            "description": "Evidence requested for the period from the schedule's assignee or the control owner",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PeriodRequestResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid input, a day that does not start a period of the interval, or a future period",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Sign-in required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Origin or session binding refused",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Control unavailable in this scope",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Revision changed, no periodic schedule, the period overlaps a requested period, or the request ID conflicts",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Period request could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -4985,7 +5180,7 @@
             }
           },
           "400": {
-            "description": "Invalid request or custody metadata, or an evidence date outside the period the request asks for (evidence_date_outside_period)",
+            "description": "Invalid request or custody metadata",
             "content": {
               "application/json": {
                 "schema": {
@@ -5363,7 +5558,7 @@
             }
           },
           "400": {
-            "description": "Invalid control ID, date or document metadata, or an evidence date outside the covered period (evidence_date_outside_period)",
+            "description": "Invalid control ID, date or document metadata",
             "content": {
               "application/json": {
                 "schema": {
@@ -6570,6 +6765,96 @@
           },
           "503": {
             "description": "Private document storage is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/{id}/versions/{version}": {
+      "delete": {
+        "tags": [
+          "evidence_documents::holders"
+        ],
+        "operationId": "deleteEvidenceDocumentVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "Version number",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Invalid document ID or version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; a role refusal is recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document version not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The version is kept: `document_version_held` lists the controls that pin it and the engagements that selected it; `document_version_retained` means stored versions are kept until a retention rule removes them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionKept"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Holders could not be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -8435,6 +8720,166 @@
           },
           "500": {
             "description": "My work could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notifications": {
+      "get": {
+        "tags": [
+          "notifications::routes"
+        ],
+        "operationId": "listNotificationDeliveries",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Use nextAfter from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Only deliveries in this state: pending, sent, failed or suppressed",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the server sends, how each channel is doing and the workspace's delivery log, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notifications"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor or status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The delivery log could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notifications/test": {
+      "post": {
+        "tags": [
+          "notifications::routes"
+        ],
+        "operationId": "sendTestNotification",
+        "responses": {
+          "202": {
+            "description": "A test message is queued to the signed-in operator on every configured channel; the log lists it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notifications"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or request origin was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Neither email nor a webhook is configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The test message could not be queued",
             "content": {
               "application/json": {
                 "schema": {
@@ -13381,7 +13826,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Evidence freshness, recorded evidence and pinned check outcomes for up to 30 current applicable controls in the selected scope, newest ID first, with unpaged counts; stale evidence never counts as current",
+            "description": "Recorded evidence presence and pinned check outcomes for up to 30 current applicable controls in the selected scope, newest ID first, with unpaged counts",
             "content": {
               "application/json": {
                 "schema": {
@@ -14591,7 +15036,7 @@
           },
           "scopeEvidenceGaps": {
             "$ref": "#/components/schemas/AttentionGroup",
-            "description": "Applicable controls whose current revision is linked to a scope entry and has no fresh evidence (stale or never provided); one row per control."
+            "description": "Applicable controls whose current revision is linked to a scope entry and has no evidence; one row per control."
           }
         }
       },
@@ -14789,6 +15234,12 @@
                 "$ref": "#/components/schemas/StatementHeader"
               }
             ]
+          },
+          "documentVersions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectedDocumentVersion"
+            }
           },
           "engagement": {
             "$ref": "#/components/schemas/AuditEngagement"
@@ -15225,6 +15676,49 @@
           }
         },
         "additionalProperties": false
+      },
+      "ChannelHealth": {
+        "type": "object",
+        "description": "How a channel is doing, judged from the newest message attempted on it in the whole log.",
+        "required": [
+          "channel",
+          "health",
+          "lastStatus",
+          "lastFailure",
+          "lastAttemptAt"
+        ],
+        "properties": {
+          "channel": {
+            "type": "string",
+            "description": "`email` or `webhook`."
+          },
+          "health": {
+            "type": "string",
+            "description": "`not_set_up` when the server has no settings for it, `needs_attention` when the newest\nattempt did not deliver, otherwise `connected`."
+          },
+          "lastAttemptAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the newest attempted message was sent or last failed."
+          },
+          "lastFailure": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the newest attempt did not deliver."
+          },
+          "lastStatus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`sent`, `failed` or `pending` (retrying) for the newest attempted message."
+          }
+        }
       },
       "Check": {
         "type": "object",
@@ -15928,8 +16422,7 @@
               "revision",
               "revisedByMemberId",
               "revisedAt",
-              "ownerActive",
-              "owner"
+              "ownerActive"
             ],
             "properties": {
               "createdAt": {
@@ -15941,10 +16434,6 @@
               },
               "id": {
                 "type": "string"
-              },
-              "owner": {
-                "$ref": "#/components/schemas/PersonRef",
-                "description": "The owner by display name."
               },
               "ownerActive": {
                 "type": "boolean"
@@ -15965,49 +16454,42 @@
         ]
       },
       "ControlDefinition": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/EvidenceSchedule"
+        "type": "object",
+        "required": [
+          "title",
+          "objective",
+          "scope",
+          "ownerMemberId",
+          "applicability",
+          "nextReviewOn"
+        ],
+        "properties": {
+          "applicability": {
+            "$ref": "#/components/schemas/Applicability"
           },
-          {
-            "type": "object",
-            "required": [
-              "title",
-              "objective",
-              "scope",
-              "ownerMemberId",
-              "applicability",
-              "nextReviewOn"
-            ],
-            "properties": {
-              "applicability": {
-                "$ref": "#/components/schemas/Applicability"
-              },
-              "applicabilityRationale": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "nextReviewOn": {
-                "type": "string",
-                "format": "date"
-              },
-              "objective": {
-                "type": "string"
-              },
-              "ownerMemberId": {
-                "type": "string"
-              },
-              "scope": {
-                "type": "string"
-              },
-              "title": {
-                "type": "string"
-              }
-            }
+          "applicabilityRationale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nextReviewOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "objective": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
           }
-        ]
+        }
       },
       "ControlEvidenceReadiness": {
         "type": "object",
@@ -16122,6 +16604,7 @@
           "edition",
           "packName",
           "packActive",
+          "legacyFramework",
           "requirementIdentifier",
           "requirementTitle",
           "controlRevision",
@@ -16138,6 +16621,17 @@
           },
           "framework": {
             "type": "string"
+          },
+          "legacyFramework": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Framework",
+                "description": "The framework the pack's requirements are also recorded under as free-text citations, if any."
+              }
+            ]
           },
           "mappedAt": {
             "type": "string",
@@ -16360,6 +16854,13 @@
                   "null"
                 ],
                 "description": "Optional saved statement, counted as one selection."
+              },
+              "documentVersionSelections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DocumentVersionSelection"
+                },
+                "description": "Document versions pinned to controls, frozen with their digest and included in the shared 50-item limit."
               },
               "githubWindowSample": {
                 "oneOf": [
@@ -16766,6 +17267,83 @@
         },
         "additionalProperties": false
       },
+      "Delivery": {
+        "type": "object",
+        "required": [
+          "id",
+          "event",
+          "channel",
+          "recipientMemberId",
+          "recipientName",
+          "status",
+          "attempts",
+          "failure",
+          "createdAt",
+          "nextAttemptAt",
+          "finishedAt"
+        ],
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "channel": {
+            "type": "string",
+            "description": "`email` or `webhook`."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "event": {
+            "type": "string",
+            "description": "`work_digest`, `collection_incomplete` or `test`."
+          },
+          "failure": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last attempt did not deliver, or why the message was suppressed."
+          },
+          "finishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "nextAttemptAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the next attempt is due, while the message is pending."
+          },
+          "recipientMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recipientName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The recipient's display name, when they have one."
+          },
+          "status": {
+            "type": "string",
+            "description": "`pending`, `sent`, `failed` or `suppressed`."
+          }
+        }
+      },
       "DispositionRevision": {
         "type": "object",
         "required": [
@@ -16933,6 +17511,135 @@
           }
         }
       },
+      "DocumentPin": {
+        "type": "object",
+        "description": "One exact document version pinned to a control. It stays this version after newer ones exist.",
+        "required": [
+          "id",
+          "controlId",
+          "controlRevision",
+          "documentId",
+          "documentTitle",
+          "version",
+          "digest",
+          "fileName",
+          "contentType",
+          "sizeBytes",
+          "uploadedAt",
+          "evidenceOn",
+          "pinnedByMemberId",
+          "pinnedAt",
+          "latestVersion",
+          "newerVersionExists"
+        ],
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "digest": {
+            "type": "string",
+            "description": "SHA-256 of the pinned bytes, prefixed with sha256:."
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "documentTitle": {
+            "type": "string"
+          },
+          "evidenceOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The date the evidence is about."
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "latestVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "newerVersionExists": {
+            "type": "boolean",
+            "description": "Whether the document has a version newer than the pinned one. Operators may pin it."
+          },
+          "pinnedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pinnedByMemberId": {
+            "type": "string"
+          },
+          "pinnedByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the server stored this version."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "DocumentPinPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "pins",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentPin"
+            }
+          }
+        }
+      },
+      "DocumentPinResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "pin"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "pin": {
+            "$ref": "#/components/schemas/DocumentPin"
+          }
+        }
+      },
       "DocumentUpload": {
         "type": "object",
         "required": [
@@ -16990,6 +17697,23 @@
             "format": "int32"
           }
         }
+      },
+      "DocumentVersionSelection": {
+        "type": "object",
+        "description": "A document version pinned to a control, chosen for the engagement by its pin.",
+        "required": [
+          "controlId",
+          "pinId"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "pinId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "DraftAction": {
         "type": "string",
@@ -17167,53 +17891,6 @@
           "not_adopted"
         ]
       },
-      "EvidenceCadence": {
-        "type": "string",
-        "enum": [
-          "continuous_automated",
-          "periodic_manual",
-          "event_driven",
-          "one_time_design"
-        ]
-      },
-      "EvidenceDates": {
-        "type": "object",
-        "description": "The period an evidence record covers and how long it stays valid. Without a period the\nrecord covers its evidence date only; with one, the evidence date falls within it.",
-        "properties": {
-          "coversFrom": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date"
-          },
-          "coversTo": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date"
-          },
-          "validUntil": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date",
-            "description": "Last day the record counts as current evidence."
-          }
-        }
-      },
-      "EvidenceInterval": {
-        "type": "string",
-        "description": "Calendar-aligned collection intervals: months, quarters, half years and years.",
-        "enum": [
-          "monthly",
-          "quarterly",
-          "half_yearly",
-          "yearly"
-        ]
-      },
       "EvidenceLink": {
         "type": "object",
         "required": [
@@ -17301,108 +17978,6 @@
           }
         }
       },
-      "EvidencePeriod": {
-        "type": "object",
-        "required": [
-          "start",
-          "end",
-          "state",
-          "evidenceCount",
-          "request"
-        ],
-        "properties": {
-          "end": {
-            "type": "string",
-            "format": "date",
-            "description": "Last day of the period."
-          },
-          "evidenceCount": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Evidence records (manual records and linked check results) of any control revision that\ncover the period and were valid on its last day, or today while it is under way."
-          },
-          "request": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/PeriodRequest"
-              }
-            ]
-          },
-          "start": {
-            "type": "string",
-            "format": "date"
-          },
-          "state": {
-            "$ref": "#/components/schemas/EvidencePeriodState"
-          }
-        }
-      },
-      "EvidencePeriodPage": {
-        "type": "object",
-        "required": [
-          "access",
-          "asOf",
-          "evidenceCadence",
-          "evidenceInterval",
-          "periods",
-          "nextBefore"
-        ],
-        "properties": {
-          "access": {
-            "$ref": "#/components/schemas/Member"
-          },
-          "asOf": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "evidenceCadence": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/EvidenceCadence"
-              }
-            ]
-          },
-          "evidenceInterval": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/EvidenceInterval"
-              }
-            ]
-          },
-          "nextBefore": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date",
-            "description": "Pass as `before` to read older periods."
-          },
-          "periods": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/EvidencePeriod"
-            },
-            "description": "Up to 30 periods of the schedule within the range, newest first. Each period keeps the\ninterval that was in force when it began."
-          }
-        }
-      },
-      "EvidencePeriodState": {
-        "type": "string",
-        "enum": [
-          "covered",
-          "gap",
-          "open"
-        ]
-      },
       "EvidenceRequest": {
         "type": "object",
         "required": [
@@ -17413,20 +17988,14 @@
           "prompt",
           "assigneeMemberId",
           "assigneeActive",
-          "assignee",
           "dueOn",
           "requestedAt",
           "requestedByMemberId",
-          "requestedBy",
           "status",
           "overdue",
           "submission"
         ],
         "properties": {
-          "assignee": {
-            "$ref": "#/components/schemas/PersonRef",
-            "description": "The assignee by display name."
-          },
           "assigneeActive": {
             "type": "boolean"
           },
@@ -17463,27 +18032,12 @@
           "overdue": {
             "type": "boolean"
           },
-          "period": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/RequestPeriod",
-                "description": "The calendar period this request asks evidence for, when it was made for a schedule period."
-              }
-            ]
-          },
           "prompt": {
             "type": "string"
           },
           "requestedAt": {
             "type": "string",
             "format": "date-time"
-          },
-          "requestedBy": {
-            "$ref": "#/components/schemas/PersonRef",
-            "description": "The requester by display name."
           },
           "requestedByMemberId": {
             "type": "string"
@@ -17576,7 +18130,6 @@
           "manualEvidenceId",
           "reviewedAt",
           "reviewedByMemberId",
-          "reviewedBy",
           "followUpRequestId"
         ],
         "properties": {
@@ -17599,10 +18152,6 @@
             "type": "string",
             "format": "date-time"
           },
-          "reviewedBy": {
-            "$ref": "#/components/schemas/PersonRef",
-            "description": "The reviewer by display name."
-          },
           "reviewedByMemberId": {
             "type": "string"
           }
@@ -17620,7 +18169,6 @@
         "required": [
           "submittedAt",
           "submittedByMemberId",
-          "submittedBy",
           "evidence"
         ],
         "properties": {
@@ -17631,54 +18179,8 @@
             "type": "string",
             "format": "date-time"
           },
-          "submittedBy": {
-            "$ref": "#/components/schemas/PersonRef",
-            "description": "The submitter by display name."
-          },
           "submittedByMemberId": {
             "type": "string"
-          }
-        }
-      },
-      "EvidenceSchedule": {
-        "type": "object",
-        "description": "The evidence schedule fields of a control definition. All are absent on controls that\ndeclare no schedule; such controls keep counting any evidence on their current revision.",
-        "properties": {
-          "evidenceAssigneeMemberId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Operator asked for each period's evidence; the control owner when absent."
-          },
-          "evidenceCadence": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/EvidenceCadence"
-              }
-            ]
-          },
-          "evidenceGraceDays": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "Days after a period starts during which the previous period's evidence still keeps the\ncontrol due soon rather than stale. Absent means no grace window."
-          },
-          "evidenceInterval": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/EvidenceInterval",
-                "description": "Required for periodic manual evidence, absent otherwise."
-              }
-            ]
           }
         }
       },
@@ -18285,80 +18787,11 @@
           }
         }
       },
-      "Freshness": {
-        "type": "object",
-        "required": [
-          "state",
-          "date"
-        ],
-        "properties": {
-          "date": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date",
-            "description": "Due date while due soon; otherwise the date of the latest evidence. Null when never provided."
-          },
-          "state": {
-            "$ref": "#/components/schemas/FreshnessState"
-          }
-        }
-      },
       "FreshnessAtImport": {
         "type": "string",
         "enum": [
           "recent",
           "stale"
-        ]
-      },
-      "FreshnessCounts": {
-        "type": "object",
-        "required": [
-          "current",
-          "dueSoon",
-          "stale",
-          "neverProvided",
-          "evidenced",
-          "checkNotPassing"
-        ],
-        "properties": {
-          "checkNotPassing": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Fresh controls held back from evidenced by a failed or incomplete pinned check."
-          },
-          "current": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "dueSoon": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "evidenced": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Controls counted as evidenced: fresh, with no failed or incomplete pinned check."
-          },
-          "neverProvided": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "stale": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      },
-      "FreshnessState": {
-        "type": "string",
-        "description": "How recent a control's evidence is, computed on the server against its clock.",
-        "enum": [
-          "current",
-          "due_soon",
-          "stale",
-          "never_provided"
         ]
       },
       "GapView": {
@@ -18914,6 +19347,13 @@
               "$ref": "#/components/schemas/SelectedCheck"
             }
           },
+          "documentVersions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HandoffDocumentVersion"
+            },
+            "description": "Selected document versions. Verify each offline: SHA-256 of the decoded content equals its digest."
+          },
           "engagement": {
             "$ref": "#/components/schemas/AuditEngagement"
           },
@@ -18965,6 +19405,25 @@
             "maxItems": 1000
           }
         }
+      },
+      "HandoffDocumentVersion": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SelectedDocumentVersion"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "contentBase64": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The exact bytes, base64-encoded. Absent once access to the version was withdrawn."
+              }
+            }
+          }
+        ]
       },
       "Health": {
         "type": "string",
@@ -19030,6 +19489,14 @@
         "enum": [
           "assigned",
           "verified"
+        ]
+      },
+      "HolderKind": {
+        "type": "string",
+        "description": "What keeps a document version: a control pin or an audit engagement selection.",
+        "enum": [
+          "control",
+          "audit_engagement"
         ]
       },
       "ImplementationStatus": {
@@ -19457,54 +19924,46 @@
         }
       },
       "ManualEvidence": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/EvidenceDates"
+        "type": "object",
+        "required": [
+          "id",
+          "controlRevision",
+          "title",
+          "documentReference",
+          "documentDigest",
+          "evidenceOn",
+          "recordedAt",
+          "submittedByMemberId"
+        ],
+        "properties": {
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
           },
-          {
-            "type": "object",
-            "required": [
-              "id",
-              "controlRevision",
-              "title",
-              "documentReference",
-              "documentDigest",
-              "evidenceOn",
-              "recordedAt",
-              "submittedByMemberId"
-            ],
-            "properties": {
-              "controlRevision": {
-                "type": "integer",
-                "format": "int32"
-              },
-              "documentDigest": {
-                "type": "string"
-              },
-              "documentReference": {
-                "type": "string"
-              },
-              "evidenceOn": {
-                "type": "string",
-                "format": "date"
-              },
-              "id": {
-                "type": "string"
-              },
-              "recordedAt": {
-                "type": "string",
-                "format": "date-time",
-                "description": "When the server recorded the evidence."
-              },
-              "submittedByMemberId": {
-                "type": "string"
-              },
-              "title": {
-                "type": "string"
-              }
-            }
+          "documentDigest": {
+            "type": "string"
+          },
+          "documentReference": {
+            "type": "string"
+          },
+          "evidenceOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "submittedByMemberId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
           }
-        ]
+        }
       },
       "ManualEvidencePage": {
         "type": "object",
@@ -20000,6 +20459,100 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "NotificationSettings": {
+        "type": "object",
+        "description": "What the server is set up to send. Secrets, addresses and the webhook URL are never returned.",
+        "required": [
+          "email",
+          "webhook",
+          "dueSoonDays",
+          "digestHourUtc",
+          "maxAttempts",
+          "retrySeconds"
+        ],
+        "properties": {
+          "digestHourUtc": {
+            "type": "integer",
+            "format": "int32",
+            "description": "UTC hour from which each member's daily digest is prepared.",
+            "minimum": 0
+          },
+          "dueSoonDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Days ahead counted as due soon in the digest; null lists only overdue work.",
+            "minimum": 0
+          },
+          "email": {
+            "type": "boolean"
+          },
+          "maxAttempts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Attempts per message before it is recorded as failed.",
+            "minimum": 0
+          },
+          "retrySeconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds before the first retry; each later retry waits that long times the attempt.",
+            "minimum": 0
+          },
+          "webhook": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Notifications": {
+        "type": "object",
+        "required": [
+          "access",
+          "settings",
+          "channels",
+          "deliveries",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelHealth"
+            },
+            "description": "Email, then webhook."
+          },
+          "deliveries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Delivery"
+            },
+            "description": "Up to 30 deliveries, newest first."
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `after` for older deliveries; null on the last page."
+          },
+          "settings": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NotificationSettings",
+                "description": "Null when neither email nor a webhook is configured on the server."
+              }
+            ]
           }
         }
       },
@@ -20620,65 +21173,31 @@
                 "type": "string"
               }
             }
+          },
+          {
+            "type": "object",
+            "required": [
+              "controlId",
+              "pinId",
+              "kind"
+            ],
+            "properties": {
+              "controlId": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "document_version"
+                ]
+              },
+              "pinId": {
+                "type": "string"
+              }
+            }
           }
         ],
         "description": "A record named for the period check. Check digests may be omitted to use the current revision."
-      },
-      "PeriodRequest": {
-        "type": "object",
-        "required": [
-          "id",
-          "submitted",
-          "overdue",
-          "assignee",
-          "reassignedFrom",
-          "dueOn"
-        ],
-        "properties": {
-          "assignee": {
-            "$ref": "#/components/schemas/PersonRef"
-          },
-          "dueOn": {
-            "type": "string",
-            "format": "date"
-          },
-          "id": {
-            "type": "string"
-          },
-          "overdue": {
-            "type": "boolean",
-            "description": "Not submitted and past its due date, by the same rule as every other overdue list."
-          },
-          "reassignedFrom": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/PersonRef",
-                "description": "The named assignee who was no longer an active operator when the request was made."
-              }
-            ]
-          },
-          "submitted": {
-            "type": "boolean"
-          }
-        }
-      },
-      "PeriodRequestResponse": {
-        "type": "object",
-        "required": [
-          "access",
-          "request"
-        ],
-        "properties": {
-          "access": {
-            "$ref": "#/components/schemas/Member"
-          },
-          "request": {
-            "$ref": "#/components/schemas/RequestedPeriod"
-          }
-        }
       },
       "PeriodState": {
         "type": "string",
@@ -20697,24 +21216,45 @@
           "unavailable"
         ]
       },
-      "PersonRef": {
+      "PinDocumentVersion": {
         "type": "object",
         "required": [
-          "id",
-          "displayName",
-          "active"
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "expectedRevision",
+          "documentId",
+          "version",
+          "evidenceOn"
         ],
         "properties": {
-          "active": {
-            "type": "boolean"
-          },
-          "displayName": {
+          "documentId": {
             "type": "string"
           },
-          "id": {
+          "evidenceOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The date or period end the document is evidence for."
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "workspaceId": {
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "PinGitHubWindowSample": {
         "type": "object",
@@ -21885,55 +22425,48 @@
         ]
       },
       "RecordManualEvidence": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/EvidenceDates"
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "expectedRevision",
+          "title",
+          "documentReference",
+          "documentDigest",
+          "evidenceOn"
+        ],
+        "properties": {
+          "documentDigest": {
+            "type": "string",
+            "description": "Submitter-provided SHA-256 of the exact document bytes, prefixed with sha256:."
           },
-          {
-            "type": "object",
-            "required": [
-              "workspaceId",
-              "memberId",
-              "requestId",
-              "expectedRevision",
-              "title",
-              "documentReference",
-              "documentDigest",
-              "evidenceOn"
-            ],
-            "properties": {
-              "documentDigest": {
-                "type": "string",
-                "description": "Submitter-provided SHA-256 of the exact document bytes, prefixed with sha256:."
-              },
-              "documentReference": {
-                "type": "string",
-                "description": "Opaque reference assigned by the document custodian."
-              },
-              "evidenceOn": {
-                "type": "string",
-                "format": "date",
-                "description": "Day the evidenced activity happened, or the as-of date when no period is given."
-              },
-              "expectedRevision": {
-                "type": "integer",
-                "format": "int32"
-              },
-              "memberId": {
-                "type": "string"
-              },
-              "requestId": {
-                "type": "string"
-              },
-              "title": {
-                "type": "string"
-              },
-              "workspaceId": {
-                "type": "string"
-              }
-            }
+          "documentReference": {
+            "type": "string",
+            "description": "Opaque reference assigned by the document custodian."
+          },
+          "evidenceOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
           }
-        ]
+        },
+        "additionalProperties": false
       },
       "RecordPeriod": {
         "type": "object",
@@ -22190,7 +22723,6 @@
         "type": "string",
         "enum": [
           "current",
-          "stale",
           "earlier_only",
           "none"
         ]
@@ -22381,110 +22913,6 @@
           "pass",
           "fail"
         ]
-      },
-      "RequestPeriod": {
-        "type": "object",
-        "description": "The period an evidence request asks for, as shown on the request.",
-        "required": [
-          "start",
-          "end",
-          "reassignedFromMemberId"
-        ],
-        "properties": {
-          "end": {
-            "type": "string",
-            "format": "date",
-            "description": "Last day of the period."
-          },
-          "reassignedFromMemberId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The named assignee who was no longer an active operator, so the control owner was asked."
-          },
-          "start": {
-            "type": "string",
-            "format": "date"
-          }
-        }
-      },
-      "RequestPeriodEvidence": {
-        "type": "object",
-        "required": [
-          "workspaceId",
-          "memberId",
-          "requestId",
-          "expectedRevision",
-          "periodStart"
-        ],
-        "properties": {
-          "expectedRevision": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "memberId": {
-            "type": "string"
-          },
-          "periodStart": {
-            "type": "string",
-            "format": "date",
-            "description": "First day of a period of the control's evidence schedule, not after today."
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "workspaceId": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "RequestedPeriod": {
-        "type": "object",
-        "required": [
-          "id",
-          "controlRevision",
-          "periodStart",
-          "periodEnd",
-          "assignee",
-          "reassignedFrom",
-          "dueOn"
-        ],
-        "properties": {
-          "assignee": {
-            "$ref": "#/components/schemas/PersonRef"
-          },
-          "controlRevision": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "dueOn": {
-            "type": "string",
-            "format": "date"
-          },
-          "id": {
-            "type": "string"
-          },
-          "periodEnd": {
-            "type": "string",
-            "format": "date"
-          },
-          "periodStart": {
-            "type": "string",
-            "format": "date"
-          },
-          "reassignedFrom": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/PersonRef"
-              }
-            ]
-          }
-        }
       },
       "Requirement": {
         "type": "object",
@@ -23661,13 +24089,10 @@
           "revision",
           "ownerMemberId",
           "ownerActive",
-          "owner",
           "evidenceStatus",
           "hasCurrentManualEvidence",
           "hasCurrentCheckEvidence",
-          "currentCheckOutcomes",
-          "freshness",
-          "evidenced"
+          "currentCheckOutcomes"
         ],
         "properties": {
           "currentCheckOutcomes": {
@@ -23677,14 +24102,6 @@
           "evidenceStatus": {
             "$ref": "#/components/schemas/RecordedEvidenceStatus"
           },
-          "evidenced": {
-            "type": "boolean",
-            "description": "Fresh (current or due soon) and no pinned check on the current revision failed or lacked evidence."
-          },
-          "freshness": {
-            "$ref": "#/components/schemas/Freshness",
-            "description": "How recent the evidence on the current revision is under the control's schedule."
-          },
           "hasCurrentCheckEvidence": {
             "type": "boolean"
           },
@@ -23693,10 +24110,6 @@
           },
           "id": {
             "type": "string"
-          },
-          "owner": {
-            "$ref": "#/components/schemas/PersonRef",
-            "description": "The owner by display name."
           },
           "ownerActive": {
             "type": "boolean"
@@ -23717,12 +24130,10 @@
         "type": "object",
         "required": [
           "currentEvidence",
-          "staleEvidence",
           "earlierEvidenceOnly",
           "noEvidence",
           "earlierScopeOnly",
-          "currentCheckOutcomes",
-          "freshness"
+          "currentCheckOutcomes"
         ],
         "properties": {
           "currentCheckOutcomes": {
@@ -23732,7 +24143,7 @@
           "currentEvidence": {
             "type": "integer",
             "format": "int64",
-            "description": "Current applicable controls with fresh (current or due soon) evidence on their current revision."
+            "description": "Current applicable controls with evidence pinned to their current revision."
           },
           "earlierEvidenceOnly": {
             "type": "integer",
@@ -23744,19 +24155,10 @@
             "format": "int64",
             "description": "Applicable current definitions linked to this scope only on earlier revisions, outside the current page and its counts."
           },
-          "freshness": {
-            "$ref": "#/components/schemas/FreshnessCounts",
-            "description": "Freshness of the controls counted in currentEvidence, earlierEvidenceOnly and noEvidence."
-          },
           "noEvidence": {
             "type": "integer",
             "format": "int64",
             "description": "Current applicable controls linked to this scope with no qualifying evidence on any revision."
-          },
-          "staleEvidence": {
-            "type": "integer",
-            "format": "int64",
-            "description": "Current applicable controls whose evidence on the current revision is stale."
           }
         }
       },
@@ -23945,6 +24347,88 @@
             }
           }
         ]
+      },
+      "SelectedDocumentVersion": {
+        "type": "object",
+        "description": "The exact version and digest frozen when the engagement was created.",
+        "required": [
+          "controlId",
+          "pinId",
+          "documentId",
+          "documentTitle",
+          "version",
+          "digest",
+          "fileName",
+          "contentType",
+          "sizeBytes",
+          "uploadedAt",
+          "evidenceOn",
+          "withdrawnByMemberId",
+          "withdrawnByName",
+          "withdrawnAt"
+        ],
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string",
+            "description": "SHA-256 frozen at selection, prefixed with sha256:. It stays after access is withdrawn."
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "documentTitle": {
+            "type": "string"
+          },
+          "evidenceOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The date the evidence is about; the period check uses it."
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "pinId": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the server stored this version."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "withdrawnAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Set once an operator withdraws the reviewer's access to this version."
+          },
+          "withdrawnByMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "withdrawnByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       },
       "SelectedManualEvidence": {
         "type": "object",
@@ -25197,6 +25681,45 @@
           }
         }
       },
+      "VersionHolder": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/HolderKind"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "VersionKept": {
+        "type": "object",
+        "description": "Body of the 409 that refuses to delete a version.",
+        "required": [
+          "error",
+          "holders"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "holders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VersionHolder"
+            },
+            "description": "Controls that pin the version and engagements that selected it, up to 30."
+          }
+        }
+      },
       "WindowReplyBody": {
         "oneOf": [
           {
@@ -25277,6 +25800,21 @@
           "complete",
           "incomplete"
         ]
+      },
+      "WithdrawnDocumentVersion": {
+        "type": "object",
+        "required": [
+          "access",
+          "selection"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/SelectedDocumentVersion"
+          }
+        }
       },
       "WorkAction": {
         "type": "string",

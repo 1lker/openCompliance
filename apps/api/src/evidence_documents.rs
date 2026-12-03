@@ -22,6 +22,7 @@ use crate::{
 };
 
 mod file_type;
+pub(crate) mod holders;
 pub(crate) mod settings;
 
 use settings::DocumentLimits;
@@ -484,14 +485,14 @@ pub(crate) async fn download(
     )
     .await?;
     tx.commit().await.map_err(access::unavailable)?;
-    Ok(attachment(&stored, bytes))
+    Ok(attachment(&stored.content_type, &stored.file_name, bytes))
 }
 
 /// Response headers that keep a stored document from rendering or running in the browser.
-fn attachment(version: &DocumentVersion, bytes: Vec<u8>) -> Response {
-    let content_type = HeaderValue::from_str(&version.content_type)
+pub(crate) fn attachment(content_type: &str, file_name: &str, bytes: Vec<u8>) -> Response {
+    let content_type = HeaderValue::from_str(content_type)
         .unwrap_or(HeaderValue::from_static("application/octet-stream"));
-    let disposition = HeaderValue::from_str(&content_disposition(&version.file_name))
+    let disposition = HeaderValue::from_str(&content_disposition(file_name))
         .unwrap_or(HeaderValue::from_static("attachment"));
     (
         [
@@ -561,6 +562,25 @@ async fn workspace_document(
     .ok_or_else(not_found)
 }
 
+/// Whether the version exists in the member's workspace.
+pub(crate) async fn version_exists(
+    connection: &mut PgConnection,
+    member: &Member,
+    document: i64,
+    version: i32,
+) -> Result<bool, ApiFailure> {
+    sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT 1 FROM evidence_document_versions
+         WHERE (workspace_id, document_id, version) = ($1, $2, $3))",
+    )
+    .bind(&member.workspace_id)
+    .bind(document)
+    .bind(version)
+    .fetch_one(connection)
+    .await
+    .map_err(access::unavailable)
+}
+
 /// The upload limits the router carries, resolved only after the caller is authorized. A router
 /// built without them serves the documented defaults, so a refusal never depends on them.
 fn configured(limits: Option<Extension<DocumentLimits>>) -> DocumentLimits {
@@ -615,7 +635,7 @@ async fn documents_operator(
 }
 
 /// Records the refused attempt and returns the refusal.
-async fn deny(
+pub(crate) async fn deny(
     mut tx: Transaction<'static, Postgres>,
     member: &Member,
     document: Option<i64>,
@@ -632,20 +652,52 @@ async fn deny(
     }
 }
 
-async fn record(
+pub(crate) async fn record(
     connection: &mut PgConnection,
     member: &Member,
     kind: &str,
     document: Option<i64>,
     version: Option<i32>,
 ) -> Result<(), ApiFailure> {
+    insert_event(connection, member, kind, None, document, version).await
+}
+
+/// Records a version read through an audit engagement, naming the engagement it was read for.
+pub(crate) async fn record_engagement_download(
+    connection: &mut PgConnection,
+    member: &Member,
+    engagement_id: &str,
+    document: i64,
+    version: i32,
+) -> Result<(), ApiFailure> {
+    insert_event(
+        connection,
+        member,
+        "document_downloaded",
+        Some(engagement_id),
+        Some(document),
+        Some(version),
+    )
+    .await
+}
+
+async fn insert_event(
+    connection: &mut PgConnection,
+    member: &Member,
+    kind: &str,
+    engagement_id: Option<&str>,
+    document: Option<i64>,
+    version: Option<i32>,
+) -> Result<(), ApiFailure> {
     sqlx::query(
-        "INSERT INTO access_events (workspace_id, member_id, kind, document_id, document_version)
-         VALUES ($1,$2,$3,$4,$5)",
+        "INSERT INTO access_events
+             (workspace_id, member_id, kind, audit_engagement_id, document_id, document_version)
+         VALUES ($1,$2,$3,$4,$5,$6)",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(kind)
+    .bind(engagement_id)
     .bind(document)
     .bind(version)
     .execute(connection)
@@ -672,7 +724,7 @@ fn bind_request(
     Ok(())
 }
 
-fn storage(state: &AppState) -> Result<&EvidenceStore, ApiFailure> {
+pub(crate) fn storage(state: &AppState) -> Result<&EvidenceStore, ApiFailure> {
     state.evidence_store.as_ref().ok_or_else(|| {
         api_error(
             StatusCode::SERVICE_UNAVAILABLE,

@@ -112,6 +112,7 @@ fn evidence_on(workspace: &str, control: &str, revision: &str) -> String {
 }
 
 pub(crate) mod applicability_statements;
+pub(crate) mod document_pins;
 pub(crate) mod evidence_links;
 pub(crate) mod evidence_requests;
 pub(crate) mod evidence_schedule;

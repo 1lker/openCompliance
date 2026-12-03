@@ -11,7 +11,7 @@ import { useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { DigestValue } from "../evidence-documents/DigestValue";
 import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
-import { CalendarDate, CheckTimestamp } from "../WorkspaceOverview";
+import { DateText } from "../ui/DateText";
 import ManualEvidenceForm from "./ManualEvidenceForm";
 import type { Control } from "./transport";
 import { useControlManualEvidence } from "./useControlManualEvidence";
@@ -82,11 +82,11 @@ export default function ControlManualEvidence({
                 <Text type="supporting">Control revision {item.controlRevision}</Text>
                 <ReferenceOnly />
                 <Text type="supporting">
-                  Evidence date <CalendarDate value={item.evidenceOn} />
+                  Evidence date <DateText value={item.evidenceOn} />
                   {item.coversFrom && item.coversTo && (
-                    <> · covers <CalendarDate value={item.coversFrom} /> – <CalendarDate value={item.coversTo} /></>
+                    <> · covers <DateText value={item.coversFrom} /> – <DateText value={item.coversTo} /></>
                   )}
-                  {item.validUntil && <> · valid until <CalendarDate value={item.validUntil} /></>}
+                  {item.validUntil && <> · valid until <DateText value={item.validUntil} /></>}
                 </Text>
                 <Text type="supporting">
                   Document reference <Code style={{ overflowWrap: "anywhere" }}>{item.documentReference}</Code>
@@ -96,7 +96,7 @@ export default function ControlManualEvidence({
                   <DigestValue digest={item.documentDigest} />
                 </HStack>
                 <Text type="supporting">
-                  Submitted by <bdi>{item.submittedByMemberId}</bdi> on <CheckTimestamp value={item.recordedAt} compact />
+                  Submitted by <bdi>{item.submittedByMemberId}</bdi> on <DateText value={item.recordedAt} withTime />
                 </Text>
               </VStack>
             )} />

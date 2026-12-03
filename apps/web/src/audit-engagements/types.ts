@@ -16,6 +16,8 @@ export type SelectedManualEvidence = {
   selection: ManualEvidenceSelection;
   evidence: components["schemas"]["ManualEvidence"];
 };
+export type DocumentVersionSelection = components["schemas"]["DocumentVersionSelection"];
+export type SelectedDocumentVersion = components["schemas"]["SelectedDocumentVersion"];
 export type ProwlerEvidenceSelection = components["schemas"]["ProwlerEvidenceSelection"];
 export type SelectedProwlerEvidence = components["schemas"]["SelectedProwlerEvidence"];
 export type PinnedProwlerCandidate = {

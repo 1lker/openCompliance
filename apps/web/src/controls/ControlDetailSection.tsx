@@ -6,6 +6,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { type Dispatch, type ReactNode, type RefObject, type SetStateAction, useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ControlScopeAssignments from "../program-scope/ControlScopeAssignments";
+import ControlDocumentPins from "./ControlDocumentPins";
 import ControlEvidence from "./ControlEvidence";
 import ControlEvidencePeriods from "./ControlEvidencePeriods";
 import ControlEvidenceRequests from "./ControlEvidenceRequests";
@@ -187,6 +188,9 @@ export default function ControlDetailSection({
           onReloadControl={onReloadControl}
           onStaleControl={() => stalePins.markManual(pin)}
         />
+      )}
+      {showManualEvidence && (
+        <ControlDocumentPins key={`documents:${pin}`} access={access} control={control} onAccessError={onAccessError} />
       )}
       {showProwlerEvidence && (
         <ControlProwlerEvidence

@@ -113,16 +113,11 @@ fn object_count(root: &FilePath) -> usize {
 
 #[test]
 fn downloads_are_attachments_that_cannot_render_or_run() {
-    let version = DocumentVersion {
-        version: 1,
-        digest: digest(b"<script>alert(1)</script>"),
-        size_bytes: 25,
-        content_type: "text/plain".into(),
-        file_name: "notes\"; filename=evil.html".into(),
-        uploaded_by_member_id: "operator".into(),
-        uploaded_at: Utc::now(),
-    };
-    let response = attachment(&version, b"<script>alert(1)</script>".to_vec());
+    let response = attachment(
+        "text/plain",
+        "notes\"; filename=evil.html",
+        b"<script>alert(1)</script>".to_vec(),
+    );
     let headers = response.headers();
     let disposition = headers[header::CONTENT_DISPOSITION].to_str().unwrap();
     assert!(disposition.starts_with("attachment; filename=\"notes__ filename_evil.html\";"));
