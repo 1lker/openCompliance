@@ -13,6 +13,7 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import ControlDefinitionForm from "./ControlDefinitionForm";
 import ControlEvidence from "./ControlEvidence";
 import { applicabilityLabel, ControlFields, ControlOwner } from "./ControlFields";
+import ControlFrameworkReferences from "./ControlFrameworkReferences";
 import ControlHistory from "./ControlHistory";
 import ControlManualEvidence from "./ControlManualEvidence";
 import type { Control } from "./transport";
@@ -32,7 +33,9 @@ export default function ControlRegister({
   const [showHistory, setShowHistory] = useState(false);
   const [showEvidence, setShowEvidence] = useState(false);
   const [showManualEvidence, setShowManualEvidence] = useState(false);
+  const [showFrameworkReferences, setShowFrameworkReferences] = useState(false);
   const [staleManualPins, setStaleManualPins] = useState<Set<string>>(() => new Set());
+  const [staleFrameworkPins, setStaleFrameworkPins] = useState<Set<string>>(() => new Set());
   const [announcement, setAnnouncement] = useState("");
   const newControl = useRef<HTMLButtonElement>(null);
   const editControl = useRef<HTMLButtonElement>(null);
@@ -48,6 +51,7 @@ export default function ControlRegister({
       setShowHistory(false);
       setShowEvidence(false);
       setShowManualEvidence(false);
+      setShowFrameworkReferences(false);
     }
     setSelectedId(control.id);
     if (control.id === selectedId && detailHeading.current) {
@@ -221,6 +225,13 @@ export default function ControlRegister({
                 aria-controls={showManualEvidence ? "control-manual-evidence" : undefined}
                 onClick={() => setShowManualEvidence((visible) => !visible)}
               />
+              <Button
+                label={showFrameworkReferences ? "Hide framework references" : "View framework references"}
+                variant="ghost"
+                aria-expanded={showFrameworkReferences}
+                aria-controls={showFrameworkReferences ? "control-framework-references" : undefined}
+                onClick={() => setShowFrameworkReferences((visible) => !visible)}
+              />
             </HStack>
             {showHistory && (
               <ControlHistory
@@ -248,6 +259,17 @@ export default function ControlRegister({
                 onAccessError={handleHistoryError}
                 onReloadControl={reloadSelectedControl}
                 onStaleControl={() => setStaleManualPins((pins) => new Set([...pins, selectedPin]))}
+              />
+            )}
+            {showFrameworkReferences && selectedPin && (
+              <ControlFrameworkReferences
+                key={`framework:${selectedPin}`}
+                access={access}
+                control={selected}
+                needsReload={staleFrameworkPins.has(selectedPin)}
+                onAccessError={handleHistoryError}
+                onReloadControl={reloadSelectedControl}
+                onStaleControl={() => setStaleFrameworkPins((pins) => new Set([...pins, selectedPin]))}
               />
             )}
           </VStack>
