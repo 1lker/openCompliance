@@ -87,6 +87,11 @@ pub(crate) struct AppState {
         control_register::policies::revise,
         control_register::policies::transitions::review,
         control_register::policies::transitions::publish,
+        control_register::policies::acknowledgements::list_for_policy,
+        control_register::policies::acknowledgements::assign,
+        control_register::policies::acknowledgements::list_mine,
+        control_register::policies::acknowledgements::detail,
+        control_register::policies::acknowledgements::acknowledge,
         control_register::applicability_statements::list,
         control_register::applicability_statements::create,
         control_register::applicability_statements::detail,
@@ -402,7 +407,7 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "usage: open-compliance-api [--print-openapi | verify-bundle <path> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
+            "usage: open-compliance-api [--print-openapi | verify-bundle <path> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
         )
     };
     let valid_subject = |subject: &str| {
@@ -414,6 +419,7 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
         "operator" => Ok(Role::Operator),
         "reviewer" => Ok(Role::Reviewer),
         "tester" => Ok(Role::Tester),
+        "participant" => Ok(Role::Participant),
         _ => Err(invalid()),
     };
     match arguments {
@@ -727,6 +733,25 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/program/policies/{id}/revisions/{revision}/publish",
             post(control_register::policies::transitions::publish)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/program/policies/{id}/revisions/{revision}/acknowledgements",
+            get(control_register::policies::acknowledgements::list_for_policy)
+                .post(control_register::policies::acknowledgements::assign)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/policy-acknowledgements",
+            get(control_register::policies::acknowledgements::list_mine),
+        )
+        .route(
+            "/policy-acknowledgements/{id}",
+            get(control_register::policies::acknowledgements::detail),
+        )
+        .route(
+            "/policy-acknowledgements/{id}/acknowledge",
+            post(control_register::policies::acknowledgements::acknowledge)
                 .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route("/workspace/members", get(assignment_members::list))

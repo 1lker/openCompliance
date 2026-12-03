@@ -58,11 +58,13 @@ const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> = {
   operator: ["overview", "evidence", "engagements", "findings", "controls", "program-scope", "risk-register", "applicability-statements", "policies", "activity", "roadmap"],
   reviewer: ["overview", "evidence", "engagements", "roadmap"],
   tester: ["findings", "roadmap"],
+  participant: [],
 };
 const roleLabels: Record<WorkspaceAccess["role"], string> = {
   operator: "Operator",
   reviewer: "Reviewer",
   tester: "Tester",
+  participant: "Participant",
 };
 const wideViews = new Set<View>(["evidence", "engagements", "findings"]);
 

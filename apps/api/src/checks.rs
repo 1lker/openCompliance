@@ -115,7 +115,7 @@ fn scope(member: Option<&Member>) -> Option<(&str, Option<&str>)> {
         Some(member) => match member.role {
             Role::Operator => Some((&member.workspace_id, None)),
             Role::Reviewer => Some((&member.workspace_id, Some(&member.member_id))),
-            Role::Tester => None,
+            Role::Tester | Role::Participant => None,
         },
         None => Some((DEMO_WORKSPACE, None)),
     }
