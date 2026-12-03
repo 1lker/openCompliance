@@ -33,6 +33,13 @@ const ORIGINAL_DEFINITION: &str = "jsonb_build_object(
     'nextReviewOn', c.next_review_on
 )";
 
+const LATEST_CONTROL_REVISION: &str = "LEFT JOIN LATERAL (
+             SELECT definition, revision, revised_by_member_id, revised_at
+             FROM program_control_revisions r
+             WHERE (r.workspace_id,r.control_id) = (c.workspace_id,c.id)
+             ORDER BY r.revision DESC LIMIT 1
+         ) latest ON TRUE";
+
 pub(crate) mod applicability_statements;
 pub(crate) mod evidence_links;
 pub(crate) mod evidence_requests;
@@ -41,6 +48,7 @@ pub(crate) mod manual_evidence;
 pub(crate) mod policies;
 pub(crate) mod program_risks;
 pub(crate) mod program_scope;
+pub(crate) mod readiness;
 pub(crate) mod revisions;
 pub(crate) mod scope_links;
 
@@ -174,12 +182,7 @@ pub(crate) async fn list(
              WHERE workspace_id = $1 AND ($2::bigint IS NULL OR id < $2)
              ORDER BY id DESC LIMIT $3
          ) c
-         LEFT JOIN LATERAL (
-             SELECT definition, revision, revised_by_member_id, revised_at
-             FROM program_control_revisions r
-             WHERE (r.workspace_id,r.control_id) = (c.workspace_id,c.id)
-             ORDER BY r.revision DESC LIMIT 1
-         ) latest ON TRUE
+         {LATEST_CONTROL_REVISION}
          CROSS JOIN LATERAL (
              SELECT COALESCE(latest.definition, {ORIGINAL_DEFINITION}) AS definition,
                     COALESCE(latest.revision, 1) AS revision,

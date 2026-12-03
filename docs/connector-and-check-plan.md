@@ -84,6 +84,8 @@ Operators can record a named system, organizational entity, or environment in th
 
 A scope assignment pins a specific entry to the current control revision alongside its written scope. Editing the control preserves its earlier assignments. Assign entries explicitly to the new revision to declare what it covers. Each assignment retains the linking operator and recording time and describes coverage for the control definition.
 
+The operator readiness view uses the exact saved scope entry ID. It groups current applicable control revisions into three groups based on recorded evidence. A control can have evidence on its current revision, evidence only on earlier revisions assigned to the same scope, or no qualifying evidence. It separately counts applicable controls whose scope assignment exists only on earlier revisions. Recorded custody and linked check evidence contribute presence regardless of check outcome or review state.
+
 ## Program risks
 
 Record a risk statement and its responsible workspace operator when the risk is identified. Include named program scope entries and qualitative likelihood or impact as available. A treatment plan records the chosen strategy and its rationale. Selecting acceptance in a plan records the proposed treatment. An independent approval or check result remains its own record.

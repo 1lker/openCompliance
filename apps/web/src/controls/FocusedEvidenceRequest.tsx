@@ -5,23 +5,14 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useLayoutEffect, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { isProgramRecordId } from "../program-scope/transport";
 import { bounded } from "../program-scope/useScopeRecords";
 import ControlEvidenceRequests from "./ControlEvidenceRequests";
+import type { FocusedEvidenceRequestTarget } from "./FocusedControl";
 import { ControlScopeError, listControlRevisions, type Control } from "./transport";
-
-export function parseFocusedEvidenceRequest(search: string) {
-  const params = new URLSearchParams(search);
-  const controls = params.getAll("control");
-  const requests = params.getAll("request");
-  if (!controls.length && !requests.length) return undefined;
-  if (controls.length !== 1 || requests.length !== 1 || !isProgramRecordId(controls[0]) || !isProgramRecordId(requests[0])) return null;
-  return { controlId: controls[0], requestId: requests[0] };
-}
 
 export default function FocusedEvidenceRequest({ access, focus, onAccessChange }: {
   access: WorkspaceAccess;
-  focus: NonNullable<ReturnType<typeof parseFocusedEvidenceRequest>> | null;
+  focus: FocusedEvidenceRequestTarget | null;
   onAccessChange: (failure?: ApiError) => void;
 }) {
   const [control, setControl] = useState<Control>();

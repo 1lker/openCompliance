@@ -8089,6 +8089,86 @@
         }
       }
     },
+    "/api/workspace/readiness/control-evidence": {
+      "get": {
+        "tags": [
+          "control_register::readiness"
+        ],
+        "operationId": "listScopedControlEvidenceReadiness",
+        "parameters": [
+          {
+            "name": "scopeEntryId",
+            "in": "query",
+            "description": "Exact saved program scope entry ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recorded evidence presence for up to 30 current applicable controls in the selected scope, newest ID first, with unpaged counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlEvidenceReadiness"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scope entry ID or page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scope entry unavailable in this workspace or role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Recorded evidence presence could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspace/readiness/evidence-requests": {
       "get": {
         "tags": [
@@ -9627,6 +9707,44 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "ControlEvidenceReadiness": {
+        "type": "object",
+        "required": [
+          "access",
+          "scopeEntry",
+          "asOf",
+          "counts",
+          "controls",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScopeEvidenceControl"
+            }
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ScopeEvidenceCounts"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scopeEntry": {
+            "$ref": "#/components/schemas/ReadinessScopeEntry"
           }
         }
       },
@@ -12156,6 +12274,25 @@
           "reachable"
         ]
       },
+      "ReadinessScopeEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ScopeKind"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "Receipt": {
         "type": "object",
         "required": [
@@ -12405,6 +12542,14 @@
           "accepted",
           "follow_up_requested",
           "exception_noted"
+        ]
+      },
+      "RecordedEvidenceStatus": {
+        "type": "string",
+        "enum": [
+          "current",
+          "earlier_only",
+          "none"
         ]
       },
       "RecordedScopeStatus": {
@@ -13333,6 +13478,77 @@
           },
           "entry": {
             "$ref": "#/components/schemas/ScopeEntry"
+          }
+        }
+      },
+      "ScopeEvidenceControl": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "revision",
+          "ownerMemberId",
+          "ownerActive",
+          "evidenceStatus",
+          "hasCurrentManualEvidence",
+          "hasCurrentCheckEvidence"
+        ],
+        "properties": {
+          "evidenceStatus": {
+            "$ref": "#/components/schemas/RecordedEvidenceStatus"
+          },
+          "hasCurrentCheckEvidence": {
+            "type": "boolean"
+          },
+          "hasCurrentManualEvidence": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "ownerActive": {
+            "type": "boolean"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ScopeEvidenceCounts": {
+        "type": "object",
+        "required": [
+          "currentEvidence",
+          "earlierEvidenceOnly",
+          "noEvidence",
+          "earlierScopeOnly"
+        ],
+        "properties": {
+          "currentEvidence": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Current applicable controls with evidence pinned to their current revision."
+          },
+          "earlierEvidenceOnly": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Current applicable controls linked to this scope, with evidence only on earlier revisions linked to this same scope."
+          },
+          "earlierScopeOnly": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Applicable current definitions linked to this scope only on earlier revisions, outside the current page and its counts."
+          },
+          "noEvidence": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Current applicable controls linked to this scope with no qualifying evidence on any revision."
           }
         }
       },

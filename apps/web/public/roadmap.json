@@ -176,10 +176,10 @@
         {
           "id": "readiness-dashboard",
           "title": "Readiness and coverage dashboard",
-          "description": "Overview shows overdue evidence requests and recorded GitHub coverage. Add assessed scope, evidence gaps, and exceptions with links to records.",
+          "description": "Overview shows overdue evidence requests, recorded GitHub coverage, and control evidence gaps by exact program scope. Add exceptions with links to their records.",
           "status": "in_progress",
           "pullRequest": 84,
-          "relatedPullRequests": [85]
+          "relatedPullRequests": [85, 86]
         }
       ]
     },

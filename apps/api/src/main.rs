@@ -121,6 +121,7 @@ pub(crate) struct AppState {
         control_register::manual_evidence::record,
         control_register::evidence_requests::list,
         control_register::evidence_requests::readiness::list,
+        control_register::readiness::list,
         control_register::evidence_requests::create,
         control_register::evidence_requests::submit,
         control_register::evidence_requests::detail,
@@ -798,6 +799,10 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/workspace/readiness/evidence-requests",
             get(control_register::evidence_requests::readiness::list),
+        )
+        .route(
+            "/workspace/readiness/control-evidence",
+            get(control_register::readiness::list),
         )
         .route("/workspace/members", get(assignment_members::list))
         .route("/workspace/activity", get(workspace_activity::list))

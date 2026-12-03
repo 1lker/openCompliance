@@ -1,0 +1,220 @@
+use axum::{
+    Json,
+    extract::{Query, State, rejection::QueryRejection},
+    http::HeaderMap,
+};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::{FromRow, types::Json as DbJson};
+use utoipa::ToSchema;
+
+use super::{
+    LATEST_CONTROL_REVISION, PAGE_SIZE, invalid, not_found, operator, positive_id,
+    program_scope::ScopeKind,
+};
+use crate::{
+    ApiError, ApiFailure, AppState,
+    access::{self, Member},
+};
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct ReadinessQuery {
+    scope_entry_id: String,
+    before: Option<String>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+struct ReadinessScopeEntry {
+    id: String,
+    kind: ScopeKind,
+    name: String,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum RecordedEvidenceStatus {
+    Current,
+    EarlierOnly,
+    None,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct ScopeEvidenceControl {
+    id: String,
+    title: String,
+    revision: i32,
+    owner_member_id: String,
+    owner_active: bool,
+    evidence_status: RecordedEvidenceStatus,
+    has_current_manual_evidence: bool,
+    has_current_check_evidence: bool,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct ScopeEvidenceCounts {
+    /// Current applicable controls with evidence pinned to their current revision.
+    current_evidence: i64,
+    /// Current applicable controls linked to this scope, with evidence only on earlier revisions linked to this same scope.
+    earlier_evidence_only: i64,
+    /// Current applicable controls linked to this scope with no qualifying evidence on any revision.
+    no_evidence: i64,
+    /// Applicable current definitions linked to this scope only on earlier revisions, outside the current page and its counts.
+    earlier_scope_only: i64,
+}
+
+#[derive(FromRow)]
+struct Snapshot {
+    as_of: DateTime<Utc>,
+    scope_entry: DbJson<ReadinessScopeEntry>,
+    counts: DbJson<ScopeEvidenceCounts>,
+    controls: DbJson<Vec<ScopeEvidenceControl>>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ControlEvidenceReadiness {
+    access: Member,
+    scope_entry: ReadinessScopeEntry,
+    as_of: DateTime<Utc>,
+    counts: ScopeEvidenceCounts,
+    controls: Vec<ScopeEvidenceControl>,
+    #[schema(required = true)]
+    next_before: Option<String>,
+}
+
+#[utoipa::path(
+    get, path = "/api/workspace/readiness/control-evidence", operation_id = "listScopedControlEvidenceReadiness",
+    params(
+        ("scopeEntryId" = String, Query, description = "Exact saved program scope entry ID"),
+        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page")
+    ),
+    responses(
+        (status = 200, description = "Recorded evidence presence for up to 30 current applicable controls in the selected scope, newest ID first, with unpaged counts", body = ControlEvidenceReadiness),
+        (status = 400, description = "Invalid scope entry ID or page cursor", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 404, description = "Scope entry unavailable in this workspace or role", body = ApiError),
+        (status = 500, description = "Recorded evidence presence could not be read", body = ApiError)
+    )
+)]
+pub(crate) async fn list(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<ReadinessQuery>, QueryRejection>,
+) -> Result<Json<ControlEvidenceReadiness>, ApiFailure> {
+    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    let scope_entry_id = positive_id(&query.scope_entry_id)?;
+    let before = query.before.as_deref().map(positive_id).transpose()?;
+    let snapshot = sqlx::query_as::<_, Snapshot>(&format!(
+        "WITH scope AS (
+            SELECT workspace_id,id,kind,name FROM program_scope_entries WHERE workspace_id=$1 AND id=$2
+         ), scoped_links AS NOT MATERIALIZED (
+            SELECT link.workspace_id,link.control_id,link.control_revision
+            FROM control_scope_links link
+            JOIN scope ON (scope.workspace_id,scope.id)=(link.workspace_id,link.scope_entry_id)
+            WHERE link.control_revision=1 OR EXISTS (
+                SELECT 1 FROM program_control_revisions revision
+                WHERE (revision.workspace_id,revision.control_id,revision.revision)=
+                      (link.workspace_id,link.control_id,link.control_revision)
+            )
+         ), scope_history AS (
+            SELECT workspace_id,control_id,max(control_revision) AS last_linked_revision
+            FROM scoped_links GROUP BY workspace_id,control_id
+         ), applicable AS (
+            SELECT c.workspace_id,c.id,COALESCE(latest.revision,1) AS revision,
+                   COALESCE(latest.revision,1)=history.last_linked_revision AS linked_current,
+                   CASE WHEN latest.revision IS NULL THEN c.title ELSE latest.definition->>'title' END AS title,
+                   CASE WHEN latest.revision IS NULL THEN c.owner_member_id ELSE latest.definition->>'ownerMemberId' END AS owner_member_id
+            FROM scope_history history
+            JOIN program_controls c ON (c.workspace_id,c.id)=(history.workspace_id,history.control_id)
+            {LATEST_CONTROL_REVISION}
+            WHERE CASE WHEN latest.revision IS NULL THEN c.applicability='applicable'
+                       ELSE latest.definition->>'applicability'='applicable' END
+         ), current_evidence AS MATERIALIZED (
+            SELECT control.*,
+                   linked_current AND EXISTS (
+                       SELECT 1 FROM control_manual_evidence manual
+                       WHERE (manual.workspace_id,manual.control_id,manual.control_revision)=
+                             (control.workspace_id,control.id,control.revision)
+                   ) AS has_manual,
+                   linked_current AND EXISTS (
+                       SELECT 1 FROM control_evidence_links check_link
+                       WHERE (check_link.workspace_id,check_link.control_id,check_link.control_revision)=
+                             (control.workspace_id,control.id,control.revision)
+                   ) AS has_check
+            FROM applicable control
+         ), classified AS MATERIALIZED (
+            SELECT control.*,
+                   CASE
+                       WHEN NOT linked_current THEN 'earlier_scope_only'
+                       WHEN has_manual OR has_check THEN 'current'
+                       WHEN EXISTS (
+                           SELECT 1 FROM scoped_links earlier
+                           WHERE (earlier.workspace_id,earlier.control_id)=(control.workspace_id,control.id)
+                             AND earlier.control_revision<control.revision
+                             AND (
+                                 EXISTS (
+                                     SELECT 1 FROM control_manual_evidence manual
+                                     WHERE (manual.workspace_id,manual.control_id,manual.control_revision)=
+                                           (earlier.workspace_id,earlier.control_id,earlier.control_revision)
+                                 ) OR EXISTS (
+                                     SELECT 1 FROM control_evidence_links check_link
+                                     WHERE (check_link.workspace_id,check_link.control_id,check_link.control_revision)=
+                                           (earlier.workspace_id,earlier.control_id,earlier.control_revision)
+                                 )
+                             )
+                       ) THEN 'earlier_only'
+                       ELSE 'none'
+                   END AS evidence_status
+            FROM current_evidence control
+         ), page AS (
+            SELECT * FROM classified WHERE linked_current AND ($3::bigint IS NULL OR id<$3)
+            ORDER BY id DESC LIMIT $4
+         )
+         SELECT statement_timestamp() AS as_of,
+                jsonb_build_object('id',scope.id::text,'kind',scope.kind,'name',scope.name) AS scope_entry,
+                (SELECT jsonb_build_object(
+                    'currentEvidence',count(*) FILTER (WHERE evidence_status='current'),
+                    'earlierEvidenceOnly',count(*) FILTER (WHERE evidence_status='earlier_only'),
+                    'noEvidence',count(*) FILTER (WHERE evidence_status='none'),
+                    'earlierScopeOnly',count(*) FILTER (WHERE evidence_status='earlier_scope_only')
+                 ) FROM classified) AS counts,
+                COALESCE((SELECT jsonb_agg(jsonb_build_object(
+                    'id',page.id::text,'title',page.title,'revision',page.revision,
+                    'ownerMemberId',page.owner_member_id,'ownerActive',EXISTS (
+                        SELECT 1 FROM workspace_members owner WHERE owner.workspace_id=page.workspace_id
+                        AND owner.member_id=page.owner_member_id AND owner.role='operator'
+                    ),
+                    'evidenceStatus',page.evidence_status,'hasCurrentManualEvidence',page.has_manual,
+                    'hasCurrentCheckEvidence',page.has_check
+                ) ORDER BY page.id DESC) FROM page), '[]'::jsonb) AS controls
+         FROM scope",
+    ))
+    .bind(&member.workspace_id)
+    .bind(scope_entry_id)
+    .bind(before)
+    .bind((PAGE_SIZE + 1) as i64)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?
+    .ok_or_else(not_found)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    let DbJson(mut controls) = snapshot.controls;
+    let next_before = if controls.len() > PAGE_SIZE {
+        controls.truncate(PAGE_SIZE);
+        controls.last().map(|control| control.id.clone())
+    } else {
+        None
+    };
+    Ok(Json(ControlEvidenceReadiness {
+        access: member,
+        scope_entry: snapshot.scope_entry.0,
+        as_of: snapshot.as_of,
+        counts: snapshot.counts.0,
+        controls,
+        next_before,
+    }))
+}

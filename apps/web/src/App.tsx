@@ -11,7 +11,8 @@ import ApplicabilityStatements from "./applicability-statements/ApplicabilitySta
 import { AppearanceMenu, useAppearance } from "./appearance";
 import AuditEngagements from "./AuditEngagements";
 import ControlRegister from "./controls/ControlRegister";
-import FocusedEvidenceRequest, { parseFocusedEvidenceRequest } from "./controls/FocusedEvidenceRequest";
+import FocusedControl, { parseControlsRoute } from "./controls/FocusedControl";
+import FocusedEvidenceRequest from "./controls/FocusedEvidenceRequest";
 import EvidenceWorkspace from "./evidence/EvidenceWorkspace";
 import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
 import ExternalFindings from "./ExternalFindings";
@@ -26,6 +27,7 @@ import ProgramScope from "./program-scope/ProgramScope";
 import { OverviewRemediationSection } from "./remediation";
 import RiskRegister from "./risk-register/RiskRegister";
 import Roadmap from "./Roadmap";
+import ScopedControlEvidence from "./scoped-control-evidence/ScopedControlEvidence";
 import { isProtectedView, isReadyWorkspaceState } from "./workspace-session/selectors";
 import { useWorkspaceSession } from "./workspace-session/useWorkspaceSession";
 import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
@@ -176,13 +178,15 @@ function WorkspaceApp({
       />
     );
   } else if (view === "controls" && access?.role === "operator") {
-    const focus = parseFocusedEvidenceRequest(search);
+    const route = parseControlsRoute(search);
     content = verifyingNavigation ? (
       <WorkspacePending view="controls" />
-    ) : focus === undefined ? (
+    ) : route.kind === "catalogue" ? (
       <ControlRegister key={sessionKey} access={access} onAccessChange={onAccessChange} />
+    ) : route.kind === "evidence-request" ? (
+      <FocusedEvidenceRequest key={`${sessionKey}:${search}`} access={access} focus={route.focus} onAccessChange={onAccessChange} />
     ) : (
-      <FocusedEvidenceRequest key={`${sessionKey}:${search}`} access={access} focus={focus} onAccessChange={onAccessChange} />
+      <FocusedControl key={`${sessionKey}:${search}`} access={access} focus={route.focus} onAccessChange={onAccessChange} />
     );
   } else if (view === "activity" && access?.role === "operator") {
     content = verifyingNavigation ? (
@@ -251,6 +255,7 @@ function WorkspaceApp({
             {access.workspaceId !== "demo" && (
               <>
                 <OverdueEvidenceRequests key={`overdue:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
+                <ScopedControlEvidence key={`scoped-evidence:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
                 <RecordedGitHubCoverage key={`coverage:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
               </>
             )}
