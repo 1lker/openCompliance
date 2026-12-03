@@ -7,14 +7,14 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
 import { bounded } from "../program-scope/useScopeRecords";
-import ControlDetailSection, { type ControlDetailPanel, useStaleControlPins } from "./ControlDetailSection";
+import ControlDetailSection, { type ControlDetailTab, useStaleControlPins } from "./ControlDetailSection";
 import { ControlScopeError, listControlRevisions, type Control } from "./transport";
 
 export type FocusedControlTarget = { controlId: string; expectedRevision: number };
 export type FocusedEvidenceRequestTarget = { controlId: string; requestId: string };
 
 export type ControlsRoute =
-  | { kind: "catalogue" }
+  | { kind: "catalogue"; selectedId?: string }
   | { kind: "control"; focus: FocusedControlTarget | null }
   | { kind: "evidence-request"; focus: FocusedEvidenceRequestTarget | null };
 
@@ -24,6 +24,10 @@ function parseControlRevision(value: string): number | undefined {
   return revision >= 1 && revision <= 2147483647 ? revision : undefined;
 }
 
+export function controlsRegisterHref(selectedId?: string) {
+  return selectedId ? `/?${new URLSearchParams({ view: "controls", control: selectedId })}` : "/?view=controls";
+}
+
 export function parseControlsRoute(search: string): ControlsRoute {
   const params = new URLSearchParams(search);
   const keys = [...params.keys()];
@@ -31,6 +35,13 @@ export function parseControlsRoute(search: string): ControlsRoute {
 
   if (!params.has("control") && !params.has("request") && !params.has("revision")) {
     return { kind: "catalogue" };
+  }
+
+  if (!params.has("request") && !params.has("revision")) {
+    const selected = params.getAll("control");
+    if (keys.every((k) => k === "view" || k === "control") && hasSingleView && selected.length === 1 && isProgramRecordId(selected[0])) {
+      return { kind: "catalogue", selectedId: selected[0] };
+    }
   }
 
   const controls = params.getAll("control");
@@ -93,7 +104,7 @@ export default function FocusedControl({
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "unavailable">("loading");
   const [attempt, setAttempt] = useState(0);
   const stalePins = useStaleControlPins();
-  const [panels, setPanels] = useState<ReadonlySet<ControlDetailPanel>>(() => new Set());
+  const [tab, setTab] = useState<ControlDetailTab>("evidence");
   const detailHeading = useRef<HTMLHeadingElement>(null);
   const initialFocused = useRef(false);
   const controlId = focus?.controlId;
@@ -199,8 +210,8 @@ export default function FocusedControl({
           control={control}
           openedFromRevision={control.revision > focus.expectedRevision ? focus.expectedRevision : undefined}
           headingRef={detailHeading}
-          panels={panels}
-          setPanels={setPanels}
+          tab={tab}
+          setTab={setTab}
           stalePins={stalePins}
           onAccessError={handleAccessError}
           onReloadControl={reloadSelectedControl}

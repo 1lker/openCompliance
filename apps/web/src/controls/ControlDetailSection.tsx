@@ -1,6 +1,6 @@
-import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { type Dispatch, type ReactNode, type RefObject, type SetStateAction, useCallback, useState } from "react";
@@ -13,9 +13,11 @@ import ControlFrameworkReferences from "./ControlFrameworkReferences";
 import ControlHistory from "./ControlHistory";
 import ControlManualEvidence from "./ControlManualEvidence";
 import ControlProwlerEvidence from "./ControlProwlerEvidence";
+import ControlSummary from "./ControlSummary";
 import type { Control } from "./transport";
+import { useControlSummary } from "./useControlSummary";
 
-export type ControlDetailPanel = "history" | "linked" | "requests" | "manual" | "prowler" | "framework" | "scope";
+export type ControlDetailTab = "evidence" | "mappings" | "history";
 
 export type StaleControlPins = {
   manual: Set<string>;
@@ -57,9 +59,10 @@ export default function ControlDetailSection({
   openedFromRevision,
   headingRef,
   banner,
+  backAction,
   editAction,
-  panels,
-  setPanels,
+  tab,
+  setTab,
   stalePins,
   onAccessError,
   onReloadControl,
@@ -69,165 +72,109 @@ export default function ControlDetailSection({
   openedFromRevision?: number;
   headingRef?: RefObject<HTMLHeadingElement | null>;
   banner?: ReactNode;
+  backAction?: ReactNode;
   editAction?: ReactNode;
-  panels: ReadonlySet<ControlDetailPanel>;
-  setPanels: Dispatch<SetStateAction<ReadonlySet<ControlDetailPanel>>>;
+  tab: ControlDetailTab;
+  setTab: Dispatch<SetStateAction<ControlDetailTab>>;
   stalePins: StaleControlPins;
   onAccessError: (failure: unknown) => boolean;
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
 }) {
-  const showHistory = panels.has("history");
-  const showEvidence = panels.has("linked");
-  const showEvidenceRequests = panels.has("requests");
-  const showManualEvidence = panels.has("manual");
-  const showProwlerEvidence = panels.has("prowler");
-  const showFrameworkReferences = panels.has("framework");
-  const showScopeAssignments = panels.has("scope");
-
-  function togglePanel(panel: ControlDetailPanel) {
-    setPanels((previous) => {
-      const next = new Set(previous);
-      if (next.has(panel)) next.delete(panel);
-      else next.add(panel);
-      return next;
-    });
-  }
-
   const pin = `${control.id}:${control.revision}`;
   const { markProwler } = stalePins;
   const markProwlerStale = useCallback(() => markProwler(pin), [markProwler, pin]);
+  const summary = useControlSummary(access, control, onAccessError);
+  const panelId = `control-detail-${tab}`;
 
   return (
-    <VStack as="section" aria-labelledby="control-detail-heading" gap={3}>
-      <Heading level={2} id="control-detail-heading" tabIndex={-1} ref={headingRef}>{control.title}</Heading>
-      <Text as="p" color="secondary">Revision {control.revision}</Text>
+    <VStack as="section" aria-labelledby="control-detail-heading" gap={4} className="controls-detail">
+      {backAction}
+      <VStack gap={1}>
+        <HStack gap={3} wrap="wrap" justify="between" vAlign="center">
+          <Heading level={2} id="control-detail-heading" tabIndex={-1} ref={headingRef}>{control.title}</Heading>
+          {editAction}
+        </HStack>
+        <Text as="p" color="secondary">Revision {control.revision}</Text>
+      </VStack>
       {banner}
-      <ControlFields control={control} />
-      <HStack gap={2} wrap="wrap">
-        {editAction}
-        <Button
-          label={showHistory ? "Hide revision history" : "View revision history"}
-          variant="ghost"
-          aria-expanded={showHistory}
-          aria-controls={showHistory ? "control-history" : undefined}
-          onClick={() => togglePanel("history")}
-        />
-        <Button
-          label={showEvidence ? "Hide linked evidence" : "View linked evidence"}
-          variant="ghost"
-          aria-expanded={showEvidence}
-          aria-controls={showEvidence ? "control-evidence" : undefined}
-          onClick={() => togglePanel("linked")}
-        />
-        <Button
-          label={showManualEvidence ? "Hide manual evidence" : "View manual evidence"}
-          variant="ghost"
-          aria-expanded={showManualEvidence}
-          aria-controls={showManualEvidence ? "control-manual-evidence" : undefined}
-          onClick={() => togglePanel("manual")}
-        />
-        <Button
-          label={showProwlerEvidence ? "Hide Prowler scanner results" : "View Prowler scanner results"}
-          variant="ghost"
-          aria-expanded={showProwlerEvidence}
-          aria-controls={showProwlerEvidence ? "control-prowler-evidence" : undefined}
-          onClick={() => togglePanel("prowler")}
-        />
-        <Button
-          label={showEvidenceRequests ? "Hide evidence requests" : "View evidence requests"}
-          variant="ghost"
-          aria-expanded={showEvidenceRequests}
-          aria-controls={showEvidenceRequests ? "control-evidence-requests" : undefined}
-          onClick={() => togglePanel("requests")}
-        />
-        <Button
-          label={showFrameworkReferences ? "Hide framework references" : "View framework references"}
-          variant="ghost"
-          aria-expanded={showFrameworkReferences}
-          aria-controls={showFrameworkReferences ? "control-framework-references" : undefined}
-          onClick={() => togglePanel("framework")}
-        />
-        <Button
-          label={showScopeAssignments ? "Hide scope assignments" : "View scope assignments"}
-          variant="ghost"
-          aria-expanded={showScopeAssignments}
-          aria-controls={showScopeAssignments ? "control-scope-assignments" : undefined}
-          onClick={() => togglePanel("scope")}
-        />
-      </HStack>
-      {showHistory && (
-        <ControlHistory
-          key={pin}
-          access={access}
-          controlId={control.id}
-          onAccessError={onAccessError}
-        />
-      )}
-      {showEvidence && (
-        <ControlEvidence
-          key={pin}
-          access={access}
-          control={control}
-          historicControlRevision={openedFromRevision}
-          onAccessError={onAccessError}
-          onReloadControl={onReloadControl}
-        />
-      )}
-      {showManualEvidence && (
-        <ControlManualEvidence
-          key={`manual:${pin}`}
-          access={access}
-          control={control}
-          needsReload={stalePins.manual.has(pin)}
-          onAccessError={onAccessError}
-          onReloadControl={onReloadControl}
-          onStaleControl={() => stalePins.markManual(pin)}
-        />
-      )}
-      {showProwlerEvidence && (
-        <ControlProwlerEvidence
-          key={`prowler:${pin}`}
-          access={access}
-          control={control}
-          needsReload={stalePins.prowler.has(pin)}
-          onAccessError={onAccessError}
-          onReloadControl={onReloadControl}
-          onStaleControl={markProwlerStale}
-        />
-      )}
-      {showEvidenceRequests && (
-        <ControlEvidenceRequests
-          key={`requests:${pin}`}
-          access={access}
-          control={control}
-          needsReload={stalePins.requests.has(pin)}
-          onAccessError={onAccessError}
-          onReloadControl={onReloadControl}
-          onStaleControl={() => stalePins.markRequests(pin)}
-        />
-      )}
-      {showFrameworkReferences && (
-        <ControlFrameworkReferences
-          key={`framework:${pin}`}
-          access={access}
-          control={control}
-          needsReload={stalePins.framework.has(pin)}
-          onAccessError={onAccessError}
-          onReloadControl={onReloadControl}
-          onStaleControl={() => stalePins.markFramework(pin)}
-        />
-      )}
-      {showScopeAssignments && (
-        <ControlScopeAssignments
-          key={`scope:${pin}`}
-          access={access}
-          control={control}
-          needsReload={stalePins.scope.has(pin)}
-          onAccessError={onAccessError}
-          onReloadControl={onReloadControl}
-          onStaleControl={() => stalePins.markScope(pin)}
-        />
-      )}
+      <ControlSummary control={control} summary={summary} />
+      <ControlFields control={control} fields="definition" />
+      <TabList value={tab} onChange={(value) => setTab(value as ControlDetailTab)} role="tablist" hasDivider>
+        <Tab value="evidence" label="Evidence" panelId="control-detail-evidence" />
+        <Tab value="mappings" label="Mappings" panelId="control-detail-mappings" />
+        <Tab value="history" label="History" panelId="control-detail-history" />
+      </TabList>
+      <VStack id={panelId} role="tabpanel" aria-label={tab === "evidence" ? "Evidence" : tab === "mappings" ? "Mappings" : "History"} gap={6}>
+        {tab === "evidence" && (
+          <>
+            <ControlEvidence
+              key={pin}
+              access={access}
+              control={control}
+              historicControlRevision={openedFromRevision}
+              onAccessError={onAccessError}
+              onReloadControl={onReloadControl}
+            />
+            <ControlManualEvidence
+              key={`manual:${pin}`}
+              access={access}
+              control={control}
+              needsReload={stalePins.manual.has(pin)}
+              onAccessError={onAccessError}
+              onReloadControl={onReloadControl}
+              onStaleControl={() => stalePins.markManual(pin)}
+            />
+            <ControlProwlerEvidence
+              key={`prowler:${pin}`}
+              access={access}
+              control={control}
+              needsReload={stalePins.prowler.has(pin)}
+              onAccessError={onAccessError}
+              onReloadControl={onReloadControl}
+              onStaleControl={markProwlerStale}
+            />
+            <ControlEvidenceRequests
+              key={`requests:${pin}`}
+              access={access}
+              control={control}
+              needsReload={stalePins.requests.has(pin)}
+              onAccessError={onAccessError}
+              onReloadControl={onReloadControl}
+              onStaleControl={() => stalePins.markRequests(pin)}
+            />
+          </>
+        )}
+        {tab === "mappings" && (
+          <>
+            <ControlFrameworkReferences
+              key={`framework:${pin}`}
+              access={access}
+              control={control}
+              needsReload={stalePins.framework.has(pin)}
+              onAccessError={onAccessError}
+              onReloadControl={onReloadControl}
+              onStaleControl={() => stalePins.markFramework(pin)}
+            />
+            <ControlScopeAssignments
+              key={`scope:${pin}`}
+              access={access}
+              control={control}
+              needsReload={stalePins.scope.has(pin)}
+              onAccessError={onAccessError}
+              onReloadControl={onReloadControl}
+              onStaleControl={() => stalePins.markScope(pin)}
+            />
+          </>
+        )}
+        {tab === "history" && (
+          <ControlHistory
+            key={pin}
+            access={access}
+            controlId={control.id}
+            onAccessError={onAccessError}
+          />
+        )}
+      </VStack>
     </VStack>
   );
 }

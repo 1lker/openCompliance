@@ -181,6 +181,26 @@ export function useControlRegister(access: WorkspaceAccess, onAccessChange: (err
     }
   }
 
+  async function openById(controlId: string, callerSignal: AbortSignal): Promise<Control | "unavailable" | "error" | undefined> {
+    const signal = operationSignal(callerSignal);
+    if (!signal || signal.aborted) return;
+    try {
+      const latest = await readLatest(controlId, signal);
+      if (signal.aborted) return;
+      if (latest.id !== controlId) return "unavailable";
+      rememberControl(latest);
+      return latest;
+    } catch (failure) {
+      if (signal.aborted) return;
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+        handleAccessError(failure);
+        return;
+      }
+      if (failure instanceof ControlScopeError || (failure instanceof ApiError && [400, 404].includes(failure.status))) return "unavailable";
+      return "error";
+    }
+  }
+
   async function loadLatest(control: Control, callerSignal: AbortSignal) {
     const signal = operationSignal(callerSignal);
     if (!signal || signal.aborted) return;
@@ -207,6 +227,7 @@ export function useControlRegister(access: WorkspaceAccess, onAccessChange: (err
     revise: (control: Control, definition: ControlDefinition, requestId: string, signal: AbortSignal) =>
       persist((requestSignal) => reviseControl(access, control.id, control.revision, definition, requestId, requestSignal), signal, control.id),
     loadLatest,
+    openById,
     handleHistoryError,
     retry: () => setAttempt((value) => value + 1),
   };

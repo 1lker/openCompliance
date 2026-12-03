@@ -11,19 +11,20 @@ export function ControlOwner({ control }: { control: Control }) {
   return <span><Code>{control.ownerMemberId}</Code>{!control.ownerActive && " (inactive)"}</span>;
 }
 
-export function ControlFields({ control }: { control: Control }) {
+export function ControlFields({ control, fields = "all" }: { control: Control; fields?: "all" | "definition" }) {
+  const all = fields === "all";
   return (
     <MetadataList label={{ position: "top" }}>
       <MetadataListItem label="Objective"><Text as="span" style={{ whiteSpace: "pre-wrap" }}>{control.objective}</Text></MetadataListItem>
       <MetadataListItem label="Scope"><Text as="span" style={{ whiteSpace: "pre-wrap" }}>{control.scope}</Text></MetadataListItem>
-      <MetadataListItem label="Owner"><ControlOwner control={control} /></MetadataListItem>
-      <MetadataListItem label="Applicability">{applicabilityLabel(control)}</MetadataListItem>
+      {all && <MetadataListItem label="Owner"><ControlOwner control={control} /></MetadataListItem>}
+      {all && <MetadataListItem label="Applicability">{applicabilityLabel(control)}</MetadataListItem>}
       {control.applicabilityRationale && (
         <MetadataListItem label="Applicability rationale">
           <Text as="span" style={{ whiteSpace: "pre-wrap" }}>{control.applicabilityRationale}</Text>
         </MetadataListItem>
       )}
-      <MetadataListItem label="Next review"><time dateTime={control.nextReviewOn}>{control.nextReviewOn}</time></MetadataListItem>
+      {all && <MetadataListItem label="Next review"><time dateTime={control.nextReviewOn}>{control.nextReviewOn}</time></MetadataListItem>}
     </MetadataList>
   );
 }

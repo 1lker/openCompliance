@@ -8,6 +8,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import { changedFields } from "./controlChanges";
 import { ControlFields } from "./ControlFields";
 import { useControlHistory } from "./useControlHistory";
 
@@ -32,7 +33,13 @@ export default function ControlHistory({
       {state.kind === "ready" && (
         <>
           {!state.revisions.length && <Text as="p">No revisions recorded.</Text>}
-          {state.revisions.map((control) => (
+          {state.revisions.map((control, index) => {
+            const previous = state.revisions[index + 1];
+            const changes = previous ? changedFields(control, previous) : undefined;
+            const changeText = control.revision === 1 ? "Created"
+              : changes ? (changes.length ? `Changed: ${changes.join(", ")}` : "No definition changes")
+              : undefined;
+            return (
             <Collapsible
               key={control.revision}
               defaultIsOpen={false}
@@ -41,6 +48,7 @@ export default function ControlHistory({
                   <Text as="span" weight="semibold">Revision {control.revision}</Text>
                   <Text as="span" color="secondary"><Code>{control.revisedByMemberId}</Code></Text>
                   <Text as="span" color="secondary"><CheckTimestamp value={control.revisedAt} /></Text>
+                  {changeText && <Text as="span" color="secondary" data-testid="revision-changes">{changeText}</Text>}
                 </HStack>
               )}
             >
@@ -49,7 +57,8 @@ export default function ControlHistory({
                 <ControlFields control={control} />
               </VStack>
             </Collapsible>
-          ))}
+            );
+          })}
           {paging === "error" && <Text as="p" role="alert">Could not load older revisions.</Text>}
           {state.nextBefore && (
             <VStack hAlign="start">

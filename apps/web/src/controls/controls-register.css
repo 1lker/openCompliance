@@ -1,0 +1,42 @@
+.controls-layout {
+  display: grid;
+  gap: var(--spacing-6);
+  align-items: start;
+}
+
+.controls-layout > * {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.controls-row-title {
+  min-inline-size: 0;
+}
+
+.controls-row-button {
+  max-inline-size: 100%;
+  block-size: auto;
+  min-block-size: 44px;
+  justify-content: flex-start;
+  text-align: start;
+  white-space: normal;
+}
+
+.controls-detail {
+  box-sizing: border-box;
+  min-inline-size: 0;
+}
+
+@media (min-width: 64rem) {
+  .controls-layout-split {
+    grid-template-columns: minmax(20rem, 0.9fr) minmax(0, 1.1fr);
+  }
+
+  .controls-detail {
+    padding: var(--spacing-5);
+    border-radius: var(--radius-container);
+    background-color: var(--oc-card-bg, var(--color-background-card));
+    border: 1px solid var(--color-border);
+    box-shadow: var(--oc-card-shadow, none);
+  }
+}

@@ -54,6 +54,7 @@ export default function ControlDefinitionForm({
   const [reviewDate, setReviewDate] = useState(initial?.nextReviewOn as ISODateString | undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [invalidField, setInvalidField] = useState<keyof ControlDefinition>();
   const [conflict, setConflict] = useState(false);
   const pending = useRef(false);
   const lifetime = useRef<AbortController | null>(null);
@@ -66,6 +67,13 @@ export default function ControlDefinitionForm({
     return () => controller.abort();
   }, []);
 
+  function fail(message: string, field: keyof ControlDefinition) {
+    setError(message);
+    setInvalidField(field);
+  }
+
+  const fieldStatus = (field: keyof ControlDefinition) => invalidField === field ? { type: "error" as const } : undefined;
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const signal = lifetime.current?.signal;
@@ -76,35 +84,35 @@ export default function ControlDefinitionForm({
       scope: scope.trim(),
       ownerMemberId,
       applicability,
-      applicabilityRationale: rationale.trim() || null,
+      applicabilityRationale: applicability === "excluded" ? rationale.trim() || null : null,
       nextReviewOn: reviewDate ?? "",
     } satisfies ControlDefinition;
     if (!definition.title || !validText(definition.title, 160)) {
-      setError("Enter a title of up to 160 characters.");
+      fail("Enter a title of up to 160 characters.", "title");
       return;
     }
     if (!definition.objective || !validText(definition.objective, 2_000)) {
-      setError("Enter an objective of up to 2,000 characters.");
+      fail("Enter an objective of up to 2,000 characters.", "objective");
       return;
     }
     if (!definition.scope || !validText(definition.scope, 2_000)) {
-      setError("Enter a scope of up to 2,000 characters.");
+      fail("Enter a scope of up to 2,000 characters.", "scope");
       return;
     }
     if (!isValidMemberId(ownerMemberId)) {
-      setError("Select an active operator as the control owner.");
+      fail("Select an active operator as the control owner.", "ownerMemberId");
       return;
     }
     if (applicability === "excluded" && !definition.applicabilityRationale) {
-      setError("Enter a rationale for excluding this control.");
+      fail("Enter a rationale for excluding this control.", "applicabilityRationale");
       return;
     }
     if (!validText(definition.applicabilityRationale ?? "", 2_000)) {
-      setError("Use up to 2,000 characters for the rationale.");
+      fail("Use up to 2,000 characters for the rationale.", "applicabilityRationale");
       return;
     }
     if (!isControlDate(definition.nextReviewOn)) {
-      setError("Enter a valid next review date.");
+      fail("Enter a valid next review date.", "nextReviewOn");
       return;
     }
 
@@ -116,6 +124,7 @@ export default function ControlDefinitionForm({
     pending.current = true;
     setBusy(true);
     setError("");
+    setInvalidField(undefined);
     try {
       const result = await save(definition, prior.current.id, signal);
       if (!signal.aborted && result) onSaved(result);
@@ -149,13 +158,13 @@ export default function ControlDefinitionForm({
   }
 
   return (
-    <VStack as="section" aria-labelledby="control-form-heading" gap={3}>
+    <VStack as="section" aria-labelledby="control-form-heading" gap={4}>
       <Heading level={2} id="control-form-heading">{initial ? "Edit control definition" : "New control definition"}</Heading>
       <form noValidate onSubmit={(event) => void submit(event)}>
-        <VStack gap={4} maxWidth="42rem">
-          <TextInput label="Title" value={title} onChange={setTitle} hasAutoFocus isRequired isDisabled={locked} />
-          <TextArea label="Objective" value={objective} onChange={setObjective} rows={3} isRequired isDisabled={locked} />
-          <TextArea label="Scope" value={scope} onChange={setScope} rows={3} isRequired isDisabled={locked} />
+        <VStack gap={4}>
+          <TextInput label="Title" value={title} onChange={setTitle} hasAutoFocus isRequired isDisabled={locked} status={fieldStatus("title")} />
+          <TextArea label="Objective" value={objective} onChange={setObjective} rows={3} isRequired isDisabled={locked} status={fieldStatus("objective")} />
+          <TextArea label="Scope" value={scope} onChange={setScope} rows={3} isRequired isDisabled={locked} status={fieldStatus("scope")} />
           <AssignmentMemberSelector
             access={access}
             role="operator"
@@ -175,16 +184,20 @@ export default function ControlDefinitionForm({
             <RadioListItem value="applicable" label="Applicable" />
             <RadioListItem value="excluded" label="Excluded" />
           </RadioList>
-          <TextArea
-            label="Applicability rationale"
-            description="Required when the control is excluded."
-            value={rationale}
-            onChange={setRationale}
-            rows={3}
-            isRequired={applicability === "excluded"}
-            isDisabled={locked}
-          />
-          <DateInput label="Next review date" presentation="native" value={reviewDate} onChange={setReviewDate} isRequired isDisabled={locked} />
+          {applicability === "excluded" && (
+            <TextArea
+              label="Applicability rationale"
+              description="Explain why this control is excluded."
+              value={rationale}
+              onChange={setRationale}
+              rows={3}
+              isRequired
+              isDisabled={locked}
+              status={fieldStatus("applicabilityRationale")}
+            />
+          )}
+          <DateInput label="Next review date" presentation="native" value={reviewDate} onChange={setReviewDate} isRequired isDisabled={locked}
+            status={fieldStatus("nextReviewOn")} />
           {conflict && (
             <Text as="p" role="alert">
               This control has a newer revision. Load the latest revision to replace this draft before editing again.

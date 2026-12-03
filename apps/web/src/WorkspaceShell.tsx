@@ -39,7 +39,7 @@ const roleLabels: Record<WorkspaceAccess["role"], string> = {
   participant: "Participant",
 };
 
-const wideViews = new Set<View>(["evidence", "engagements", "findings"]);
+const wideViews = new Set<View>(["evidence", "engagements", "findings", "controls"]);
 const compactNavQuery = "(width < 1024px)";
 
 function useIsCompactNav() {
