@@ -38,8 +38,21 @@ export function HealthText({ health }: { health: ConnectorHealth }) {
   );
 }
 
-function When({ value, empty }: { value: string | null; empty: string }) {
-  return value ? <Text><DateText value={value} withTime /></Text> : <Text type="supporting">{empty}</Text>;
+function RunTime({ label, value, empty }: { label: string; value: string | null; empty: string }) {
+  return (
+    <Text type="supporting">{label}: {value ? <DateText value={value} withTime /> : empty}</Text>
+  );
+}
+
+function RunTimes({ connector }: { connector: Connector }) {
+  return (
+    <VStack gap={0.5}>
+      <RunTime label="Last complete run" value={connector.lastCompleteRunAt} empty="none yet" />
+      <RunTime label="Last attempt" value={connector.lastAttemptAt} empty="none yet" />
+      <RunTime label="Next run" value={connector.nextRunAt}
+        empty={connector.collection === "disconnected" ? "stopped" : "not scheduled"} />
+    </VStack>
+  );
 }
 
 function ConnectorIdentity({ connector, isNarrow }: { connector: Connector; isNarrow: boolean }) {
@@ -55,11 +68,7 @@ function ConnectorIdentity({ connector, isNarrow }: { connector: Connector; isNa
       {isNarrow && (
         <VStack gap={1}>
           <HealthCell connector={connector} />
-          <Text type="supporting">Last complete run: {connector.lastCompleteRunAt
-            ? <DateText value={connector.lastCompleteRunAt} withTime /> : "none yet"}</Text>
-          <Text type="supporting">Next run: {connector.nextRunAt
-            ? <DateText value={connector.nextRunAt} withTime />
-            : connector.collection === "disconnected" ? "stopped" : "not scheduled"}</Text>
+          <RunTimes connector={connector} />
           <SecretCell connector={connector} />
         </VStack>
       )}
@@ -121,7 +130,7 @@ export default function ConnectorTable({ connectors, isNarrow, onAction }: {
   const identity: TableColumn<Connector> = {
     key: "connector",
     header: "Connector",
-    width: proportional(2, { minWidth: isNarrow ? 0 : 200 }),
+    width: proportional(1, { minWidth: isNarrow ? 0 : 200 }),
     renderCell: (connector) => <ConnectorIdentity connector={connector} isNarrow={isNarrow} />,
   };
   const actions: TableColumn<Connector> = {
@@ -140,30 +149,12 @@ export default function ConnectorTable({ connectors, isNarrow, onAction }: {
   };
   const columns: TableColumn<Connector>[] = isNarrow ? [identity, actions] : [
     identity,
-    { key: "health", header: "Health", width: pixel(180), renderCell: (connector) => <HealthCell connector={connector} /> },
-    {
-      key: "lastComplete",
-      header: "Last complete run",
-      width: pixel(170),
-      renderCell: (connector) => <When value={connector.lastCompleteRunAt} empty="None yet" />,
-    },
-    {
-      key: "lastAttempt",
-      header: "Last attempt",
-      width: pixel(170),
-      renderCell: (connector) => <When value={connector.lastAttemptAt} empty="None yet" />,
-    },
-    {
-      key: "nextRun",
-      header: "Next run",
-      width: pixel(170),
-      renderCell: (connector) => <When value={connector.nextRunAt}
-        empty={connector.collection === "disconnected" ? "Stopped" : "Not scheduled"} />,
-    },
+    { key: "health", header: "Health", width: pixel(200), renderCell: (connector) => <HealthCell connector={connector} /> },
+    { key: "runs", header: "Runs", width: pixel(280), renderCell: (connector) => <RunTimes connector={connector} /> },
     {
       key: "secret",
       header: "Secret reference",
-      width: proportional(1, { minWidth: 180 }),
+      width: proportional(1, { minWidth: 200 }),
       renderCell: (connector) => <SecretCell connector={connector} />,
     },
     actions,

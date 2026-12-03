@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { HStack } from "@astryxdesign/core/HStack";
 import { Code } from "@astryxdesign/core/Code";
 import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -231,7 +232,7 @@ export default function GitHubConnection() {
                 <Code>{state.connection.repository}</Code>
               </MetadataListItem>
             </MetadataList>
-            <Button label="Manage connectors" variant="secondary" href={views.connectors.href} />
+            <HStack><Button label="Manage connectors" variant="secondary" href={views.connectors.href} /></HStack>
             <ConnectionVerification
               scope={state.connection}
               signal={state.signal}

@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { HStack } from "@astryxdesign/core/HStack";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
@@ -102,7 +103,7 @@ export default function GoogleWorkspaceConnector({
       <Text as="p" color="secondary">
         Checks that every selected Google Workspace super-admin has 2-Step Verification enforced.
       </Text>
-      <Button label="Manage connectors" variant="secondary" href={views.connectors.href} />
+      <HStack><Button label="Manage connectors" variant="secondary" href={views.connectors.href} /></HStack>
 
       {viewState.refreshFailed && (
         <Banner
