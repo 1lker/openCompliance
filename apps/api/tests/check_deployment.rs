@@ -107,7 +107,10 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
     let account = ("OPEN_COMPLIANCE_PROWLER_AWS_ACCOUNT", "111122223333");
     assert_eq!(check(None, &[workspace]).1["prowler"], "invalid");
     assert_eq!(check(None, &[account]).1["prowler"], "invalid");
-    assert_eq!(check(None, &[workspace, account]).1["prowler"], "configured");
+    assert_eq!(
+        check(None, &[workspace, account]).1["prowler"],
+        "configured"
+    );
 
     let mut bad_connector = oidc.to_vec();
     bad_connector.push((
@@ -235,8 +238,10 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     let applied = ledger(&pool).await;
     let applied_schema = schema(&pool).await;
     read("current", 0);
-    let (exit, incomplete_import) =
-        check(Some(&url), &[("OPEN_COMPLIANCE_PROWLER_WORKSPACE", "fixture")]);
+    let (exit, incomplete_import) = check(
+        Some(&url),
+        &[("OPEN_COMPLIANCE_PROWLER_WORKSPACE", "fixture")],
+    );
     assert_eq!(incomplete_import["database"], "current");
     assert_eq!(incomplete_import["prowler"], "invalid");
     assert_eq!(exit, 1);
