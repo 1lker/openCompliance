@@ -140,6 +140,7 @@ export default function ControlProwlerEvidence({
     onReloadControl,
   });
 
+  const sectionHeading = useRef<HTMLHeadingElement>(null);
   const attachButton = useRef<HTMLButtonElement>(null);
   const reloadButton = useRef<HTMLButtonElement>(null);
   const hadForm = useRef(false);
@@ -149,7 +150,7 @@ export default function ControlProwlerEvidence({
 
   useLayoutEffect(() => {
     if (hadForm.current && !formOpen) {
-      (isConflict ? reloadButton : attachButton).current?.focus();
+      ((isConflict ? reloadButton.current : attachButton.current) ?? sectionHeading.current)?.focus();
     }
     hadForm.current = formOpen;
   }, [formOpen, isConflict]);
@@ -196,7 +197,7 @@ export default function ControlProwlerEvidence({
       className="prowler-evidence-section"
     >
       <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
-        <Heading id="prowler-evidence-heading" level={3}>
+        <Heading id="prowler-evidence-heading" level={3} ref={sectionHeading} tabIndex={-1}>
           Prowler scanner results
         </Heading>
         {vm.attachAvailability?.kind === "allowed" && !formOpen && (
@@ -298,7 +299,7 @@ export default function ControlProwlerEvidence({
               <Button
                 label="Return to current revision"
                 variant="secondary"
-                onClick={() => vm.changeRevisionFilter("all")}
+                onClick={() => vm.changeRevisionFilter("current")}
               />
             ) : undefined
           }

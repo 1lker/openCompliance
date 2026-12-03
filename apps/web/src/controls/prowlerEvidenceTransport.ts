@@ -370,6 +370,15 @@ export function mapProwlerAttachError(
       return { kind: "scope_disabled" };
     }
 
+    if (failure.status === 413) {
+      return {
+        kind: "rejected",
+        code: failure.code ?? "payload_too_large",
+        message:
+          "The JSON-encoded report request exceeds the server payload size limit. Export a smaller unmodified Prowler JSON-OCSF report.",
+      };
+    }
+
     if (failure.status === 400) {
       switch (failure.code) {
         case "invalid_prowler_report":

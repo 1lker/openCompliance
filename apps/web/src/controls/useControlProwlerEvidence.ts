@@ -79,6 +79,11 @@ export function useControlProwlerEvidence({
   onStaleControl: () => void;
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
 }) {
+  const { workspaceId, memberId, role } = access;
+  const stableAccess = useMemo<WorkspaceAccess>(
+    () => ({ workspaceId, memberId, role }),
+    [workspaceId, memberId, role],
+  );
   const { id, revision } = control;
   const effectiveCurrentRevision = currentRevision ?? revision;
 
@@ -95,34 +100,43 @@ export function useControlProwlerEvidence({
   const fileReadSeq = useRef(0);
   const pendingRequest = useRef<{ key: string; requestId: string } | undefined>(undefined);
 
-  const handleAccessError = useCallback(
-    (failure: unknown) => {
-      if (!onAccessError(failure)) return false;
-      lifetime.current?.abort();
-      pendingRequest.current = undefined;
-      fileReadSeq.current += 1;
-      setUploadState({ kind: "closed" });
-      setListState({
-        kind: "scope_unavailable",
-        reason:
-          failure instanceof ApiError && (failure.status === 401 || failure.status === 403)
-            ? "unauthorized"
-            : "control_unavailable",
-      });
-      return true;
-    },
-    [onAccessError],
-  );
+  const onAccessErrorRef = useRef(onAccessError);
+  const onStaleControlRef = useRef(onStaleControl);
+  const onReloadControlRef = useRef(onReloadControl);
+  const effectiveCurrentRevisionRef = useRef(effectiveCurrentRevision);
+
+  useLayoutEffect(() => {
+    onAccessErrorRef.current = onAccessError;
+    onStaleControlRef.current = onStaleControl;
+    onReloadControlRef.current = onReloadControl;
+    effectiveCurrentRevisionRef.current = effectiveCurrentRevision;
+  });
+
+  const handleAccessError = useCallback((failure: unknown) => {
+    if (!onAccessErrorRef.current(failure)) return false;
+    lifetime.current?.abort();
+    pendingRequest.current = undefined;
+    fileReadSeq.current += 1;
+    setUploadState({ kind: "closed" });
+    setListState({
+      kind: "scope_unavailable",
+      reason:
+        failure instanceof ApiError && (failure.status === 401 || failure.status === 403)
+          ? "unauthorized"
+          : "control_unavailable",
+    });
+    return true;
+  }, []);
 
   const load = useCallback(
     async (before: string | null = null) => {
       const signal = lifetime.current?.signal;
       if (!signal || signal.aborted || reading.current || acting.current) return;
-      if (access.role !== "operator") {
+      if (stableAccess.role !== "operator") {
         setListState({ kind: "scope_unavailable", reason: "unauthorized" });
         return;
       }
-      if (access.workspaceId === "demo") {
+      if (stableAccess.workspaceId === "demo") {
         setListState({ kind: "scope_unavailable", reason: "demo_workspace" });
         return;
       }
@@ -137,11 +151,11 @@ export function useControlProwlerEvidence({
       }
 
       try {
-        const next = await listProwlerEvidence(access, id, before, bounded(signal));
+        const next = await listProwlerEvidence(stableAccess, id, before, bounded(signal));
         if (signal.aborted) return;
 
-        if (next.evidence.some((item) => item.controlRevision > effectiveCurrentRevision)) {
-          onStaleControl();
+        if (next.evidence.some((item) => item.controlRevision > effectiveCurrentRevisionRef.current)) {
+          onStaleControlRef.current();
           setUploadState({ kind: "closed" });
         }
 
@@ -182,7 +196,7 @@ export function useControlProwlerEvidence({
         if (!signal.aborted) reading.current = false;
       }
     },
-    [access, effectiveCurrentRevision, handleAccessError, id, onStaleControl],
+    [handleAccessError, id, stableAccess],
   );
 
   useLayoutEffect(() => {
@@ -201,7 +215,7 @@ export function useControlProwlerEvidence({
     return () => {
       controller.abort();
     };
-  }, [access, id, revision, load]);
+  }, [stableAccess, id, revision, load]);
 
   const latestObservedRevision = useMemo(() => {
     if (listState.kind !== "ready") return revision;
@@ -221,6 +235,18 @@ export function useControlProwlerEvidence({
           latestObservedRevision > effectiveCurrentRevision ? latestObservedRevision : undefined,
       };
     }
+    if (!canAttach) {
+      return {
+        kind: "read_only_history",
+        reason: "permission",
+        viewingRevision: revision,
+        currentRevision: effectiveCurrentRevision,
+        canReturnToCurrent: false,
+      };
+    }
+    if (listState.page.configuredAccountId === null) {
+      return { kind: "disabled_scope" };
+    }
     if (revision < effectiveCurrentRevision) {
       return {
         kind: "read_only_history",
@@ -238,18 +264,6 @@ export function useControlProwlerEvidence({
         currentRevision: effectiveCurrentRevision,
         canReturnToCurrent: true,
       };
-    }
-    if (!canAttach) {
-      return {
-        kind: "read_only_history",
-        reason: "permission",
-        viewingRevision: revision,
-        currentRevision: effectiveCurrentRevision,
-        canReturnToCurrent: false,
-      };
-    }
-    if (listState.page.configuredAccountId === null) {
-      return { kind: "disabled_scope" };
     }
     return {
       kind: "allowed",
@@ -413,7 +427,7 @@ export function useControlProwlerEvidence({
 
     try {
       const result = await attachProwlerEvidence(
-        access,
+        stableAccess,
         id,
         revision,
         { report, coverage },
@@ -465,7 +479,7 @@ export function useControlProwlerEvidence({
       const mapped = mapProwlerAttachError(failure, configuredAccountId, revision);
       if (mapped.kind === "revision_changed") {
         pendingRequest.current = undefined;
-        onStaleControl();
+        onStaleControlRef.current();
         setUploadState({ kind: "closed" });
         setReloadError("");
         return;
@@ -473,8 +487,16 @@ export function useControlProwlerEvidence({
 
       if (mapped.kind === "scope_disabled") {
         try {
-          const refreshed = await listProwlerEvidence(access, id, null, bounded(signal));
+          const refreshed = await listProwlerEvidence(stableAccess, id, null, bounded(signal));
           if (signal.aborted) return;
+          if (refreshed.evidence.some((item) => item.controlRevision > effectiveCurrentRevisionRef.current)) {
+            pendingRequest.current = undefined;
+            onStaleControlRef.current();
+            setListState({ kind: "ready", page: refreshed, pagingStatus: "idle" });
+            setUploadState({ kind: "closed" });
+            setReloadError("");
+            return;
+          }
           if (refreshed.configuredAccountId === null) {
             pendingRequest.current = undefined;
             setListState({ kind: "ready", page: refreshed, pagingStatus: "idle" });
@@ -546,7 +568,7 @@ export function useControlProwlerEvidence({
         );
       }
     }
-  }, [access, attachAvailability, handleAccessError, id, onStaleControl, revision, uploadState]);
+  }, [attachAvailability, handleAccessError, id, revision, stableAccess, uploadState]);
 
   const reloadControl = useCallback(async () => {
     const signal = lifetime.current?.signal;
@@ -555,7 +577,7 @@ export function useControlProwlerEvidence({
     setReloading(true);
     setReloadError("");
     try {
-      await onReloadControl(signal);
+      await onReloadControlRef.current(signal);
     } catch (failure) {
       if (!signal.aborted && !handleAccessError(failure)) {
         setReloadError("Could not load the current control revision.");
@@ -566,7 +588,7 @@ export function useControlProwlerEvidence({
         setReloading(false);
       }
     }
-  }, [handleAccessError, onReloadControl]);
+  }, [handleAccessError]);
 
   return {
     listState,

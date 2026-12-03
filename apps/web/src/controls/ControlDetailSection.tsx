@@ -92,6 +92,8 @@ export default function ControlDetailSection({
   }
 
   const pin = `${control.id}:${control.revision}`;
+  const { markProwler } = stalePins;
+  const markProwlerStale = useCallback(() => markProwler(pin), [markProwler, pin]);
 
   return (
     <VStack as="section" aria-labelledby="control-detail-heading" gap={3}>
@@ -187,7 +189,7 @@ export default function ControlDetailSection({
           needsReload={stalePins.prowler.has(pin)}
           onAccessError={onAccessError}
           onReloadControl={onReloadControl}
-          onStaleControl={() => stalePins.markProwler(pin)}
+          onStaleControl={markProwlerStale}
         />
       )}
       {showEvidenceRequests && (

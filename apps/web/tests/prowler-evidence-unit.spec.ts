@@ -225,6 +225,13 @@ test.describe("prowlerEvidenceTransport unit tests", () => {
       if (mapped.kind === "rejected") expect(mapped.code).toBe(code);
     }
 
+    const tooBigPayload = mapProwlerAttachError(new ControlApiError(413), "111122223333", 2);
+    expect(tooBigPayload.kind).toBe("rejected");
+    if (tooBigPayload.kind === "rejected") {
+      expect(tooBigPayload.code).toBe("payload_too_large");
+      expect(tooBigPayload.message).toContain("payload size limit");
+    }
+
     const transient = mapProwlerAttachError(new ControlApiError(503, "unavailable"), "111122223333", 2);
     expect(transient.kind).toBe("transient");
   });
