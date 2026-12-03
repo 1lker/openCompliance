@@ -86,6 +86,12 @@ export function mergeScheduleRuns(
   return merged;
 }
 
+type CheckMetadata = Pick<Check, "id" | "title" | "repository" | "status">;
+
+function linkedChecks(run: ScheduleRun, legacyChecksById: ReadonlyMap<string, CheckMetadata>): CheckMetadata[] {
+  return run.checks ?? run.checkIds.map((id) => legacyChecksById.get(id)).filter((check) => check !== undefined);
+}
+
 /**
  * Selects eligible later passing scheduled run checks satisfying backend
  * verification invariants (`sourceScope.installationId` + `repositoryId`,
@@ -95,7 +101,7 @@ export function selectEligibleProofCandidates(
   task: Pick<RemediationTask, "failureCheckId" | "failureRunId" | "observedAt">,
   failureRun: ScheduleRun | null,
   runs: readonly ScheduleRun[],
-  checks: readonly Check[],
+  checks: readonly CheckMetadata[],
 ): EligibleProofCandidate[] {
   if (!failureRun?.sourceScope) return [];
   const failedObservedMs = Date.parse(task.observedAt);
@@ -112,10 +118,9 @@ export function selectEligibleProofCandidates(
     if (Date.parse(run.dueAt) <= failedDueMs) continue;
     if (run.ruleVersion !== failureRun.ruleVersion) continue;
 
-    for (const checkId of run.checkIds) {
-      if (checkId === task.failureCheckId) continue;
-      const check = checksById.get(checkId);
-      if (check && check.status !== "passed") continue;
+    for (const check of linkedChecks(run, checksById)) {
+      const checkId = check.id;
+      if (checkId === task.failureCheckId || check.status !== "passed") continue;
       const key = `${run.id}:${checkId}`;
       if (!candidates.has(key)) {
         candidates.set(key, {
@@ -127,8 +132,8 @@ export function selectEligibleProofCandidates(
           windowUntil: run.windowUntil,
           ruleVersion: run.ruleVersion,
           sourceScope: run.sourceScope,
-          title: check?.title,
-          repository: check?.repository,
+          title: check.title,
+          repository: check.repository,
         });
       }
     }
@@ -142,7 +147,7 @@ export function selectEligibleProofCandidates(
 export function selectAssignableFailures(
   runs: readonly ScheduleRun[],
   tasks: readonly RemediationTask[],
-  checks: readonly Check[],
+  checks: readonly CheckMetadata[],
 ): EligibleFailureCandidate[] {
   const verifiedChecks = new Set(
     tasks.filter((task) => task.proof != null).map((task) => task.failureCheckId),
@@ -152,10 +157,9 @@ export function selectAssignableFailures(
 
   for (const run of runs) {
     if (run.result !== "failed") continue;
-    for (const checkId of run.checkIds) {
-      if (verifiedChecks.has(checkId)) continue;
-      const check = checksById.get(checkId);
-      if (check && check.status !== "failed") continue;
+    for (const check of linkedChecks(run, checksById)) {
+      const checkId = check.id;
+      if (verifiedChecks.has(checkId) || check.status !== "failed") continue;
       const key = `${run.id}:${checkId}`;
       if (!candidates.has(key)) {
         candidates.set(key, {
@@ -166,8 +170,8 @@ export function selectAssignableFailures(
           windowFrom: run.windowFrom,
           windowUntil: run.windowUntil,
           ruleVersion: run.ruleVersion,
-          title: check?.title,
-          repository: check?.repository,
+          title: check.title,
+          repository: check.repository,
         });
       }
     }

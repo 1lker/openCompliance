@@ -236,7 +236,7 @@
           "description": "Show test type, rule version, linked controls, evaluated scope, result, source coverage, and the evidence behind each run.",
           "status": "in_progress",
           "pullRequest": 51,
-          "relatedPullRequests": [53]
+          "relatedPullRequests": [53, 56]
         },
         {
           "id": "custom-checks",

@@ -246,9 +246,11 @@ export function useCheckRemediation({
     () => runs.find((run) => (
       task
         ? run.id === task.failureRunId
-        : run.result === "failed" && run.checkIds.includes(check.id)
+        : run.result === "failed" && (run.checks !== undefined
+          ? run.checks.some((linked) => linked.id === check.id && linked.status === "failed")
+          : check.status === "failed" && run.checkIds.includes(check.id))
     )) ?? null,
-    [check.id, runs, task],
+    [check.id, check.status, runs, task],
   );
 
   const failureRunId = task?.failureRunId ?? failureRun?.id ?? null;
