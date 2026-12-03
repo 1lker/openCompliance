@@ -1,11 +1,22 @@
 import { useEffect, type Dispatch, type RefObject, type SetStateAction } from "react";
-import { ApiError, loadChecks, loadOverview, loadSession, type WorkspaceAccess } from "../api";
+import {
+  ApiError,
+  loadCheckDetail,
+  loadCheckPage,
+  loadOverview,
+  loadSession,
+  type Check,
+  type WorkspaceAccess,
+} from "../api";
+import { parseEvidenceRoute } from "../evidence/route";
+import { withRequestTimeout } from "../requestTimeout";
 import { accessFailure, sameAccess } from "./selectors";
 import { monitorSession } from "./sessionMonitor";
 import type { PendingSessionDenial, WorkspaceState, WorkspaceView } from "./types";
 
 export function useDataViewLifecycle({
   view,
+  evidenceSearch,
   checkView,
   protectedView,
   attempt,
@@ -36,6 +47,8 @@ export function useDataViewLifecycle({
   setAttempt,
 }: {
   view: WorkspaceView;
+  /** The URL query while Evidence is open, else empty; names the page and the opened check to read. */
+  evidenceSearch: string;
   checkView: boolean;
   protectedView: boolean;
   attempt: number;
@@ -93,7 +106,7 @@ export function useDataViewLifecycle({
     inFlightDataSeq.current = requestSeq;
     inFlightDataControllerRef.current = controller;
     const active = () => !controller.signal.aborted && revision === scopeRevision.current;
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
+    const signal = withRequestTimeout(controller.signal);
 
     const settleInFlight = () => {
       if (inFlightDataSeq.current === requestSeq) {
@@ -197,12 +210,26 @@ export function useDataViewLifecycle({
           loadedAt: new Date().toISOString(),
         });
       } else {
-        const evidence = await loadChecks(signal);
+        const route = parseEvidenceRoute(evidenceSearch);
+        const page = await loadCheckPage({ cursor: route.cursor }, signal);
+        const openedId = route.checkId ?? page.checks[0]?.id;
+        let selected: Check | undefined;
+        if (openedId !== undefined) {
+          try {
+            const detail = await loadCheckDetail(openedId, signal);
+            if (detail.access && page.access && !sameAccess(detail.access, page.access)) {
+              throw new Error("The workspace session changed while a check was opening");
+            }
+            selected = detail.check;
+          } catch (failure) {
+            if (!(failure instanceof ApiError && failure.status === 404)) throw failure;
+          }
+        }
         settleInFlight();
         if (isSuperseded()) return;
-        applyAuthorizedResult(evidence.access, {
+        applyAuthorizedResult(page.access, {
           kind: "ready",
-          evidence,
+          evidence: { checks: page.checks, nextCursor: page.nextCursor, selected, access: page.access },
           loadedAt: new Date().toISOString(),
         });
       }
@@ -215,6 +242,7 @@ export function useDataViewLifecycle({
     };
   }, [
     view,
+    evidenceSearch,
     checkView,
     accessRef,
     attempt,

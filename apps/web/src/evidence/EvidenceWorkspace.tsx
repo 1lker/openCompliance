@@ -1,8 +1,9 @@
 import { useEffect, useRef } from "react";
-import type { ApiError, Check, WorkspaceAccess } from "../api";
+import type { ApiError, Check, CheckCursor, CheckSummary, WorkspaceAccess } from "../api";
 import type { ConfirmedReview404, ReviewNotFoundScope } from "../AuditorReview";
 import { CheckDetail } from "./CheckDetail";
 import { CheckTable } from "./CheckTable";
+import { evidencePageSearch } from "./route";
 
 function focusNarrowDetail(heading: HTMLHeadingElement | null) {
   if (!window.matchMedia("(min-width: 48rem)").matches) heading?.focus();
@@ -10,6 +11,8 @@ function focusNarrowDetail(heading: HTMLHeadingElement | null) {
 
 export default function EvidenceWorkspace({
   checks,
+  cursor,
+  nextCursor,
   check,
   access,
   confirmedReview404,
@@ -21,14 +24,17 @@ export default function EvidenceWorkspace({
   onReviewNotFound,
   onAccessChange,
 }: {
-  checks: Check[];
+  checks: CheckSummary[];
+  /** The cursor this page starts after; null on the newest page. */
+  cursor: CheckCursor | null;
+  nextCursor: CheckCursor | null;
   check: Check;
   access?: WorkspaceAccess;
   confirmedReview404?: ConfirmedReview404;
   openDetail: boolean;
   restoreSelectionFocus: boolean;
   onFocusRestored: () => void;
-  onSelect: (check: Check) => void;
+  onSelect: (check: CheckSummary) => void;
   onEvidenceSynced: (evidence: Check) => void;
   onReviewNotFound: (checkId: string, scope: ReviewNotFoundScope) => void;
   onAccessChange: (error?: ApiError) => void;
@@ -55,6 +61,8 @@ export default function EvidenceWorkspace({
       <CheckTable
         checks={checks}
         selectedId={check.id}
+        newestHref={cursor ? `/${evidencePageSearch(null)}` : undefined}
+        olderHref={nextCursor ? `/${evidencePageSearch(nextCursor)}` : undefined}
         selectedButtonRef={selectedButtonRef}
         onSelect={(selected) => {
           onSelect(selected);

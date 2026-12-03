@@ -1,5 +1,5 @@
 import type { MouseEvent } from "react";
-import { ApiError, type Check, type WorkspaceAccess } from "../api";
+import { ApiError, type Check, type CheckCursor, type CheckSummary, type WorkspaceAccess } from "../api";
 import type { ConfirmedReview404 } from "../AuditorReview";
 import type { ProtectedView, VerifiedReview404, WorkspaceState, WorkspaceView } from "./types";
 
@@ -153,23 +153,39 @@ export function resolveInternalNavigationTarget(
   return { pathname: destination.pathname, search: destination.search };
 }
 
+function summarize(check: Check): CheckSummary {
+  return {
+    id: check.id,
+    title: check.title,
+    repository: check.repository,
+    checkedAt: check.checkedAt,
+    status: check.status,
+    ...(check.source ? { provider: check.source.provider } : {}),
+  };
+}
+
 export function selectWorkspaceChecks(
   state: WorkspaceState,
   reviewedByCheckId: Record<string, Check>,
   view: WorkspaceView,
   search: string,
 ): {
-  checks: Check[];
+  checks: CheckSummary[];
+  nextCursor: CheckCursor | null;
   requestedId: string | null;
   requested: Check | undefined;
   selected: Check | undefined;
 } {
   const requestedId = view === "evidence" ? new URLSearchParams(search).get("check") : null;
-  const rawChecks = state.kind === "ready" ? state.evidence.checks : [];
-  const checks = rawChecks.map((entry) => reviewedByCheckId[entry.id] ?? entry);
-  const requested = checks.find((entry) => entry.id === requestedId);
-  const selected = requestedId === null ? checks[0] : requested;
-  return { checks, requestedId, requested, selected };
+  const evidence = state.kind === "ready" ? state.evidence : undefined;
+  const checks = (evidence?.checks ?? []).map((entry) => {
+    const reviewed = reviewedByCheckId[entry.id];
+    return reviewed ? summarize(reviewed) : entry;
+  });
+  const opened = evidence?.selected && (reviewedByCheckId[evidence.selected.id] ?? evidence.selected);
+  const requested = requestedId !== null && opened?.id === requestedId ? opened : undefined;
+  const selected = requestedId === null ? opened : requested;
+  return { checks, nextCursor: evidence?.nextCursor ?? null, requestedId, requested, selected };
 }
 
 export function resolveConfirmedReview404(

@@ -1,5 +1,14 @@
-import type { Evidence, Overview, WorkspaceAccess } from "../api";
+import type { Check, CheckCursor, CheckSummary, Overview, WorkspaceAccess } from "../api";
 import type { ConfirmedReview404 } from "../AuditorReview";
+
+/** One page of Evidence and the check opened beside it. */
+export type Evidence = {
+  checks: CheckSummary[];
+  nextCursor: CheckCursor | null;
+  /** The check in the URL or, without one, the first on the page; absent when it is unavailable. */
+  selected?: Check;
+  access?: WorkspaceAccess | null;
+};
 
 export type WorkspaceView =
   | "overview"

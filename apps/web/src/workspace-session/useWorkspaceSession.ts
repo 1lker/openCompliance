@@ -169,6 +169,7 @@ export function useWorkspaceSession() {
 
   useDataViewLifecycle({
     view,
+    evidenceSearch: view === "evidence" ? search : "",
     checkView,
     protectedView,
     attempt,
@@ -234,7 +235,7 @@ export function useWorkspaceSession() {
   }, [participant, participantConnectorRestricted, search, onNavigateSearch]);
 
   const overview = state.kind === "overview_ready" ? state.overview : undefined;
-  const { checks, requestedId, requested, selected } = selectWorkspaceChecks(
+  const { checks, nextCursor, requestedId, requested, selected } = selectWorkspaceChecks(
     state,
     reviewedByCheckId,
     view,
@@ -282,6 +283,7 @@ export function useWorkspaceSession() {
     verifyingNavigation,
     hideProtectedContent,
     checks,
+    nextCursor,
     requestedId,
     requested,
     selected,

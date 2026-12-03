@@ -11,7 +11,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useMemo, useState, type ReactNode } from "react";
-import type { ApiError, Check } from "../api";
+import type { ApiError, CheckSummary } from "../api";
 import { CheckResult } from "../WorkspaceOverview";
 import { DigestCell } from "./DigestCell";
 import {
@@ -110,6 +110,8 @@ export function CreateEngagementSelectionPicker({
   findingState,
   submitting,
   onToggleCheck,
+  onSearchChecks,
+  onLoadMoreChecks,
   onLoadFindingReports,
   onLoadMoreFindings,
   onAddSelection,
@@ -131,7 +133,9 @@ export function CreateEngagementSelectionPicker({
   checkState: CheckCandidateState;
   findingState: FindingCandidateState;
   submitting: boolean;
-  onToggleCheck: (check: Check) => void;
+  onToggleCheck: (check: CheckSummary) => void;
+  onSearchChecks: (search: string) => void;
+  onLoadMoreChecks: () => void;
   onLoadFindingReports: (findingId: string, beforeRevision?: number) => void;
   onLoadMoreFindings: () => void;
   onAddSelection: (selection: AuditSelection) => void;
@@ -222,10 +226,19 @@ export function CreateEngagementSelectionPicker({
           <Text type="supporting" color="secondary">
             Selecting a check resolves its exact revision digest from check review. GitHub captures use their UTC merge date when checked by the server.
           </Text>
+          <TextInput
+            label="Search checks"
+            description="Matches the check title or repository."
+            type="search"
+            value={checkState.search}
+            onChange={onSearchChecks}
+          />
           {checkState.loading && <Spinner label="Loading workspace checks" />}
           {checkState.error && <Banner status="error" role="alert" title={checkState.error} />}
           {!checkState.loading && checkState.checks.length === 0 && (
-            <Text as="p" color="secondary">No workspace checks are available.</Text>
+            <Text as="p" color="secondary">
+              {checkState.search.trim() ? "No checks match this search." : "No workspace checks are available."}
+            </Text>
           )}
           {checkState.checks.map((check) => {
             const isSelected = selections.some(
@@ -241,7 +254,7 @@ export function CreateEngagementSelectionPicker({
                     <Text type="label" weight="semibold">{check.title}</Text>
                     <HStack gap={2} wrap="wrap" vAlign="center">
                       <Code color="secondary" className="engagements-code">
-                        <bdi>{check.id}</bdi>
+                        <bdi>{check.repository}</bdi>
                       </Code>
                       <CheckResult status={check.status} />
                       {preview.periodValid && <PeriodAnswerText answer={answer} failed={preview.failed} />}
@@ -261,6 +274,15 @@ export function CreateEngagementSelectionPicker({
               </div>
             );
           })}
+          {checkState.nextCursor && (
+            <Button
+              label="Load more checks"
+              variant="secondary"
+              size="sm"
+              isLoading={checkState.loadingMore}
+              onClick={onLoadMoreChecks}
+            />
+          )}
         </VStack>
       )}
 

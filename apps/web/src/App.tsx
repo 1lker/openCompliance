@@ -19,6 +19,7 @@ import FocusedEvidenceRequest from "./controls/FocusedEvidenceRequest";
 import EvidenceWorkspace from "./evidence/EvidenceWorkspace";
 import FocusedCheckException from "./evidence/FocusedCheckException";
 import { parseExceptionTarget } from "./evidence/exceptionRoute";
+import { parseEvidenceRoute } from "./evidence/route";
 import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
 import MembersView, { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
 import ExampleRoleMenu from "./example-roles/ExampleRoleMenu";
@@ -78,6 +79,7 @@ function WorkspaceApp({
     verifyingNavigation,
     hideProtectedContent,
     checks,
+    nextCursor,
     requestedId,
     requested,
     selected,
@@ -333,6 +335,8 @@ function WorkspaceApp({
         {documentsAvailable && <EvidenceSections current="checks" />}
         <EvidenceWorkspace
           checks={checks}
+          cursor={parseEvidenceRoute(search).cursor}
+          nextCursor={nextCursor}
           check={selected}
           access={access}
           confirmedReview404={confirmedReview404}

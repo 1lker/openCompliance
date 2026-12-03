@@ -1,17 +1,20 @@
 import type { components, paths } from "./generated/schema";
 
-type ChecksResponse =
-  paths["/api/checks"]["get"]["responses"][200]["content"]["application/json"];
+type CheckPageResponse =
+  paths["/api/check-summaries"]["get"]["responses"][200]["content"]["application/json"];
+type CheckDetailResponse =
+  paths["/api/checks/{id}"]["get"]["responses"][200]["content"]["application/json"];
 type OverviewResponse =
   paths["/api/overview"]["get"]["responses"][200]["content"]["application/json"];
 type ExportRequest =
   paths["/api/checks/{id}/export"]["post"]["requestBody"]["content"]["application/json"];
 
-export type Evidence = ChecksResponse;
 export type Overview = OverviewResponse;
 export type CheckSummary = components["schemas"]["CheckSummary"];
-export type WorkspaceAccess = NonNullable<ChecksResponse["access"]>;
-export type Check = ChecksResponse["checks"][number];
+export type CheckCursor = components["schemas"]["CheckCursor"];
+export type CheckPage = CheckPageResponse;
+export type WorkspaceAccess = NonNullable<CheckPageResponse["access"]>;
+export type Check = CheckDetailResponse["check"];
 export type CheckStatus = Check["status"];
 export type Observation = Check["observations"][number];
 export type CheckSource = components["schemas"]["CheckSource"];
@@ -211,15 +214,34 @@ function decodeOverview(value: unknown): Overview {
   };
 }
 
-export function decodeEvidence(value: unknown): Evidence {
-  if (!isRecord(value) || !Array.isArray(value.checks)) {
-    throw new Error("Invalid checks response payload");
+function decodeCheckCursor(value: unknown): CheckCursor {
+  if (!isRecord(value) || !isTimestamp(value.checkedAt) || typeof value.id !== "string" || value.id.length === 0) {
+    throw new Error("Invalid check page cursor");
+  }
+  return { checkedAt: value.checkedAt, id: value.id };
+}
+
+export function decodeCheckPage(value: unknown): CheckPage {
+  if (!isRecord(value) || !Array.isArray(value.checks) || value.nextCursor === undefined) {
+    throw new Error("Invalid check page payload");
   }
 
   const access = decodeOptionalAccess(value.access);
 
   return {
-    checks: value.checks.map(decodeCheck),
+    checks: value.checks.map(decodeCheckSummary),
+    nextCursor: value.nextCursor === null ? null : decodeCheckCursor(value.nextCursor),
+    ...(access !== undefined ? { access } : {}),
+  };
+}
+
+function decodeCheckDetail(value: unknown): { check: Check; access?: WorkspaceAccess | null } {
+  if (!isRecord(value)) throw new Error("Invalid check detail payload");
+
+  const access = decodeOptionalAccess(value.access);
+
+  return {
+    check: decodeCheck(value.check),
     ...(access !== undefined ? { access } : {}),
   };
 }
@@ -233,13 +255,36 @@ export async function loadOverview(signal?: AbortSignal): Promise<Overview> {
   return decodeOverview(await response.json());
 }
 
-export async function loadChecks(signal?: AbortSignal): Promise<Evidence> {
-  const response = await fetch("/api/checks", { signal, cache: "no-store" });
+export type CheckPageRequest = { cursor?: CheckCursor | null; search?: string };
+
+/** One page of check summaries, newest first, from the cursor of the page before it. */
+export async function loadCheckPage(request: CheckPageRequest, signal?: AbortSignal): Promise<CheckPage> {
+  const params = new URLSearchParams();
+  if (request.search) params.set("search", request.search);
+  if (request.cursor) {
+    params.set("afterCheckedAt", request.cursor.checkedAt);
+    params.set("afterId", request.cursor.id);
+  }
+  const query = params.size > 0 ? `?${params}` : "";
+  const response = await fetch(`/api/check-summaries${query}`, { signal, cache: "no-store" });
   if (!response.ok) {
     throw new ApiError(response.status);
   }
 
-  return decodeEvidence(await response.json());
+  return decodeCheckPage(await response.json());
+}
+
+/** One check with its observations; an unavailable check is an ApiError with status 404. */
+export async function loadCheckDetail(
+  id: string,
+  signal?: AbortSignal,
+): Promise<{ check: Check; access?: WorkspaceAccess | null }> {
+  const response = await fetch(`/api/checks/${encodeURIComponent(id)}`, { signal, cache: "no-store" });
+  if (!response.ok) {
+    throw new ApiError(response.status);
+  }
+
+  return decodeCheckDetail(await response.json());
 }
 
 export async function loadAuthentication(signal?: AbortSignal): Promise<boolean> {
