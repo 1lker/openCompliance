@@ -8,6 +8,7 @@ mod check_review_store;
 mod checks;
 mod collection_catch_up;
 mod connector_contract;
+mod connector_inventory;
 mod control_register;
 mod deployment_check;
 mod evidence_documents;
@@ -54,7 +55,7 @@ use axum::{
         rejection::{JsonRejection, QueryRejection},
     },
     http::{HeaderMap, HeaderValue, StatusCode, header},
-    routing::{delete, get, post},
+    routing::{delete, get, post, put},
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -246,6 +247,12 @@ pub(crate) struct AppState {
         control_register::starter_controls::import::import,
         control_register::starter_controls::updates::read,
         control_register::starter_controls::updates::apply_update,
+        connector_inventory::routes::list,
+        connector_inventory::routes::validate,
+        connector_inventory::routes::change_scope,
+        connector_inventory::routes::rotate_secret_reference,
+        connector_inventory::routes::disconnect,
+        connector_inventory::routes::reconnect,
         notifications::routes::list,
         notifications::routes::send_test,
         test_catalog::routes::list,
@@ -487,6 +494,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
             github_routes::configure(&access, access.oidc.is_some())?.map(Arc::new),
         )
     };
+    if let Some(connection) = github.as_deref() {
+        connector_inventory::github::load_at_startup(&pool, connection).await?;
+    }
     if seed_demo {
         checks::seed_demo(&pool).await?;
     }
@@ -775,6 +785,30 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             get(google_routes::latest),
         )
         .route("/connectors/github", get(github_routes::status))
+        .route(
+            "/connectors/inventory",
+            get(connector_inventory::routes::list),
+        )
+        .route(
+            "/connectors/inventory/{provider}/validate",
+            post(connector_inventory::routes::validate),
+        )
+        .route(
+            "/connectors/inventory/{provider}/scope",
+            put(connector_inventory::routes::change_scope),
+        )
+        .route(
+            "/connectors/inventory/{provider}/secret-reference",
+            put(connector_inventory::routes::rotate_secret_reference),
+        )
+        .route(
+            "/connectors/inventory/{provider}/disconnect",
+            post(connector_inventory::routes::disconnect),
+        )
+        .route(
+            "/connectors/inventory/{provider}/reconnect",
+            post(connector_inventory::routes::reconnect),
+        )
         .route(
             "/connectors/github/coverage",
             get(github_routes::coverage::read),

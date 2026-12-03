@@ -1,0 +1,94 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiError, type WorkspaceAccess } from "../api";
+import { ControlApiError, ControlScopeError } from "../controls/transport";
+import { bounded } from "../program-scope/useScopeRecords";
+import {
+  changeScope, loadInventory, rotateSecretReference, setConnected, validateConnector,
+  type Connector, type ConnectorProvider, type Validation,
+} from "./transport";
+
+export type InventoryStatus = "loading" | "ready" | "error" | "unavailable";
+export type Failure = { failed: true; message: string };
+
+const refusals: Record<string, string> = {
+  connector_disconnected: "This connector is disconnected. Reconnect it first.",
+  unsupported_for_provider: "The deployment settings control this for this connector.",
+  secret_directory_not_configured: "Set OPEN_COMPLIANCE_CONNECTOR_SECRET_DIRECTORY on the server to rotate references here.",
+  secret_reference_refused: "Use a file name or path inside the connector secret directory.",
+  secret_reference_unreadable: "No readable credential was found at this reference.",
+  secret_reference_unverified: "The new credential did not reach every selected repository. The current reference stays in use.",
+  invalid_request: "Enter each repository as owner/name.",
+};
+const GENERIC = "The change was not saved. Try again.";
+
+export function isFailure<T>(result: T | Failure): result is Failure {
+  return typeof result === "object" && result !== null && "failed" in result;
+}
+
+export function useConnectorInventory(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
+  const [connectors, setConnectors] = useState<Connector[]>();
+  const [status, setStatus] = useState<InventoryStatus>("loading");
+  const [busy, setBusy] = useState(false);
+  const lifetime = useRef<AbortController | null>(null);
+
+  const rejectScope = useCallback((failure: unknown) => {
+    if (!(failure instanceof ControlScopeError)
+      && !(failure instanceof ApiError && [401, 403].includes(failure.status))) return false;
+    lifetime.current?.abort();
+    setConnectors(undefined);
+    setStatus("unavailable");
+    if (failure instanceof ApiError) onAccessChange(failure);
+    return true;
+  }, [onAccessChange]);
+
+  const load = useCallback(async () => {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted) return;
+    setStatus("loading");
+    try {
+      const items = await loadInventory(access, bounded(signal));
+      if (signal.aborted) return;
+      setConnectors(items);
+      setStatus("ready");
+    } catch (failure) {
+      if (signal.aborted || rejectScope(failure)) return;
+      setStatus("error");
+    }
+  }, [access, rejectScope]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    lifetime.current = controller;
+    void load();
+    return () => controller.abort();
+  }, [load]);
+
+  const replace = (connector: Connector) => setConnectors((current) =>
+    current?.map((item) => (item.provider === connector.provider ? connector : item)));
+
+  async function run<T extends Connector | Validation>(action: () => Promise<T>): Promise<T | Failure> {
+    setBusy(true);
+    try {
+      const result = await action();
+      replace("connector" in result ? result.connector : result);
+      return result;
+    } catch (failure) {
+      if (rejectScope(failure)) return { failed: true, message: "" };
+      const code = failure instanceof ControlApiError ? failure.code : undefined;
+      return { failed: true, message: (code && refusals[code]) || GENERIC };
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return {
+    connectors,
+    status,
+    busy,
+    reload: load,
+    validate: (provider: ConnectorProvider) => run(() => validateConnector(access, provider)),
+    changeScope: (provider: ConnectorProvider, resources: string[]) => run(() => changeScope(access, provider, resources)),
+    rotate: (provider: ConnectorProvider, reference: string) => run(() => rotateSecretReference(access, provider, reference)),
+    setConnected: (provider: ConnectorProvider, connected: boolean) => run(() => setConnected(access, provider, connected)),
+  };
+}

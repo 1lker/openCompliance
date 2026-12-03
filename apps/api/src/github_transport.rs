@@ -92,6 +92,10 @@ impl AppCredentials {
         })
     }
 
+    pub(crate) fn app_id(&self) -> NonZeroU64 {
+        self.app_id
+    }
+
     pub(crate) fn installation_id(&self) -> NonZeroU64 {
         self.installation_id
     }
