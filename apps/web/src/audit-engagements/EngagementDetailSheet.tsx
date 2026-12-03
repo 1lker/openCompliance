@@ -19,6 +19,7 @@ import { EngagementFeedbackSection } from "./EngagementFeedbackSection";
 import { FollowUpThreadPanel } from "./FollowUpThreadPanel";
 import { focusNarrowHeading, formatSelectionLabel, selectionKey, selectionMatches } from "./helpers";
 import { PinnedEvidencePanel } from "./PinnedEvidencePanel";
+import PinnedManualEvidence from "./PinnedManualEvidence";
 import { ReviewerFeedbackForms } from "./ReviewerFeedbackForms";
 import type { AuditSelection } from "./types";
 import { useEngagementDetail } from "./useEngagementDetail";
@@ -102,7 +103,7 @@ export function EngagementDetailSheet({
   } = useEngagementFeedbackLedger({
     access,
     engagementId,
-    enabled: Boolean(detail),
+    enabled: Boolean(detail?.selections.length),
     onEngagementMissing: refreshDetail,
     onAuthFailure,
   });
@@ -151,6 +152,8 @@ export function EngagementDetailSheet({
 
   const { engagement, selections } = detail;
   const revoked = Boolean(engagement.revokedAt);
+  const manualSelections = access.role === "operator" || (access.role === "reviewer" && !revoked && access.memberId === engagement.reviewerMemberId)
+    ? detail.manualEvidenceSelections ?? [] : [];
 
   return (
     <VStack
@@ -257,7 +260,7 @@ export function EngagementDetailSheet({
 
       <VStack as="section" gap={3} aria-labelledby="selected-evidence-heading">
         <Heading level={3} id="selected-evidence-heading">
-          Selected evidence ({selections.length})
+          Selected evidence ({selections.length + manualSelections.length})
         </Heading>
         <div className="engagements-selection-list">
           {selections.map((selection) => {
@@ -287,7 +290,7 @@ export function EngagementDetailSheet({
           })}
         </div>
 
-        <PinnedEvidencePanel
+        {(selections.length > 0 || !manualSelections.length) && <PinnedEvidencePanel
           selection={activeSelection}
           checkEvidence={checkEvidence}
           reportEvidence={reportEvidence}
@@ -296,7 +299,7 @@ export function EngagementDetailSheet({
           onRetry={retryEvidence}
           onClearInvalid={() => onSelectItem(undefined)}
           isInvalidItem={isInvalidItem}
-        />
+        />}
 
         {access.role === "reviewer" && !revoked && activeSelection && !isInvalidItem && (
           <ReviewerFeedbackForms
@@ -308,11 +311,21 @@ export function EngagementDetailSheet({
             onAuthFailure={onAuthFailure}
           />
         )}
+        {manualSelections.length > 0 && (
+          <PinnedManualEvidence
+            key={`manual:${engagement.id}`}
+            access={access}
+            engagementId={engagement.id}
+            selections={manualSelections}
+            onAuthFailure={onAuthFailure}
+            onEngagementMissing={refreshDetail}
+          />
+        )}
       </VStack>
 
-      <Divider />
+      {selections.length > 0 && <Divider />}
 
-      {requestedFollowUpId && (
+      {requestedFollowUpId && selections.length > 0 && (
         <FollowUpThreadPanel
           access={access}
           engagement={engagement}
@@ -326,7 +339,7 @@ export function EngagementDetailSheet({
         />
       )}
 
-      <EngagementFeedbackSection
+      {selections.length > 0 && <EngagementFeedbackSection
         entries={feedbackEntries}
         nextBefore={feedbackNextBefore}
         loading={feedbackLoading}
@@ -336,7 +349,7 @@ export function EngagementDetailSheet({
         onLoadOlder={() => void loadOlderFeedback()}
         onInspectSelection={(selection) => onSelectItem(selection)}
         onOpenFollowUp={onOpenFollowUp}
-      />
+      />}
 
       <AlertDialog
         isOpen={revokeOpen}
