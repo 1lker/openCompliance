@@ -1,11 +1,15 @@
-import type { paths } from "./generated/schema";
+import type { components, paths } from "./generated/schema";
 
 type ChecksResponse =
   paths["/api/checks"]["get"]["responses"][200]["content"]["application/json"];
+type OverviewResponse =
+  paths["/api/overview"]["get"]["responses"][200]["content"]["application/json"];
 type ExportRequest =
   paths["/api/checks/{id}/export"]["post"]["requestBody"]["content"]["application/json"];
 
 export type Evidence = ChecksResponse;
+export type Overview = OverviewResponse;
+export type CheckSummary = components["schemas"]["CheckSummary"];
 export type WorkspaceAccess = NonNullable<ChecksResponse["access"]>;
 export type Check = ChecksResponse["checks"][number];
 export type CheckStatus = Check["status"];
@@ -25,6 +29,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isNonNegativeSafeInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
 export function decodeWorkspaceAccess(value: unknown): WorkspaceAccess {
   if (
     !isRecord(value)
@@ -42,6 +50,32 @@ export function decodeWorkspaceAccess(value: unknown): WorkspaceAccess {
     workspaceId: value.workspaceId,
     memberId: value.memberId,
     role: value.role as WorkspaceAccess["role"],
+  };
+}
+
+function isTimestamp(value: unknown): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+function decodeCheckSummary(value: unknown): CheckSummary {
+  if (
+    !isRecord(value)
+    || typeof value.id !== "string"
+    || typeof value.title !== "string"
+    || typeof value.repository !== "string"
+    || !isTimestamp(value.checkedAt)
+    || typeof value.status !== "string"
+    || !validCheckStatuses.has(value.status)
+  ) {
+    throw new Error("Invalid check summary payload");
+  }
+
+  return {
+    id: value.id,
+    title: value.title,
+    repository: value.repository,
+    checkedAt: value.checkedAt,
+    status: value.status as CheckStatus,
   };
 }
 
@@ -98,21 +132,61 @@ function decodeCheck(value: unknown): Check {
   };
 }
 
+function decodeOptionalAccess(value: unknown): WorkspaceAccess | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  return decodeWorkspaceAccess(value);
+}
+
+function decodeOverview(value: unknown): Overview {
+  if (
+    !isRecord(value)
+    || !isNonNegativeSafeInteger(value.total)
+    || !isNonNegativeSafeInteger(value.passed)
+    || !isNonNegativeSafeInteger(value.failed)
+    || !isNonNegativeSafeInteger(value.insufficientEvidence)
+    || !isNonNegativeSafeInteger(value.repositoryCount)
+    || (value.latestCheckedAt !== null && !isTimestamp(value.latestCheckedAt))
+    || !Array.isArray(value.recentChecks)
+    || value.recentChecks.length > 5
+  ) {
+    throw new Error("Invalid workspace overview payload");
+  }
+
+  const access = decodeOptionalAccess(value.access);
+
+  return {
+    total: value.total,
+    passed: value.passed,
+    failed: value.failed,
+    insufficientEvidence: value.insufficientEvidence,
+    repositoryCount: value.repositoryCount,
+    latestCheckedAt: value.latestCheckedAt,
+    recentChecks: value.recentChecks.map(decodeCheckSummary),
+    ...(access !== undefined ? { access } : {}),
+  };
+}
+
 export function decodeEvidence(value: unknown): Evidence {
   if (!isRecord(value) || !Array.isArray(value.checks)) {
     throw new Error("Invalid checks response payload");
   }
 
-  const access = value.access === undefined
-    ? undefined
-    : value.access === null
-      ? null
-      : decodeWorkspaceAccess(value.access);
+  const access = decodeOptionalAccess(value.access);
 
   return {
     checks: value.checks.map(decodeCheck),
     ...(access !== undefined ? { access } : {}),
   };
+}
+
+export async function loadOverview(signal?: AbortSignal): Promise<Overview> {
+  const response = await fetch("/api/overview", { signal, cache: "no-store" });
+  if (!response.ok) {
+    throw new ApiError(response.status);
+  }
+
+  return decodeOverview(await response.json());
 }
 
 export async function loadChecks(signal?: AbortSignal): Promise<Evidence> {

@@ -7,6 +7,10 @@ declare global {
 }
 
 export type RemediationPage = components["schemas"]["RemediationResponse"];
+export type RemediationCheckRef = Pick<
+  components["schemas"]["CheckSummary"],
+  "id" | "title" | "status" | "repository"
+>;
 export type RemediationTask = components["schemas"]["Task"];
 export type RemediationHistoryEntry = components["schemas"]["HistoryEntry"];
 export type RemediationHistoryKind = components["schemas"]["HistoryKind"];

@@ -1,5 +1,20 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import type { Overview, WorkspaceAccess } from "../src/api";
+
+function emptyOverview(access: WorkspaceAccess): Overview {
+  return {
+    access,
+    total: 0,
+    passed: 0,
+    failed: 0,
+    insufficientEvidence: 0,
+    repositoryCount: 0,
+    latestCheckedAt: null,
+    recentChecks: [],
+  };
+}
+
 async function expectWorkspaceScope(page: Page, workspaceId: string, role: "Operator" | "Reviewer") {
   const compact = (page.viewportSize()?.width ?? 1440) < 1024;
   if (compact) {
@@ -33,6 +48,10 @@ test("manages the schedule and pages one UTC run history page at a time", async 
   let configured = true;
   let schedule: { enabled: boolean; intervalHours: number; nextRunAt: string | null } | null = null;
   const updates: unknown[] = [];
+  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: emptyOverview({ ...scope, role: "operator" }),
+  }));
   await page.route("**/api/checks", (route) => route.fulfill({
     json: { checks: [], access: { ...scope, role: "operator" } },
   }));
@@ -109,6 +128,10 @@ test("keeps the schedule unavailable to reviewers and discards results from a sw
   let role: "reviewer" | "operator" = "reviewer";
   let active = scope;
   let scheduleRequests = 0;
+  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: emptyOverview({ ...active, role }),
+  }));
   await page.route("**/api/checks", (route) => route.fulfill({
     json: { checks: [], access: { ...active, role } },
   }));
@@ -142,6 +165,10 @@ test("keeps the schedule unavailable to reviewers and discards results from a sw
 test("requires saving a stale schedule against the current installation before displaying the next run", async ({ page }) => {
   const oldNextRun = "2026-11-26T03:30:00Z";
   let requiresScopeRefresh = true;
+  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: emptyOverview({ ...scope, role: "operator" }),
+  }));
   await page.route("**/api/checks", (route) => route.fulfill({
     json: { checks: [], access: { ...scope, role: "operator" } },
   }));
@@ -178,6 +205,10 @@ test("backfills an over-limit run only after confirmation and preserves the exac
   const cutoff = "2026-11-24T09:37:12.765432Z";
   const captures: unknown[] = [];
   await page.clock.setFixedTime(new Date("2026-12-02T12:00:00Z"));
+  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: emptyOverview({ ...scope, role: "operator" }),
+  }));
   await page.route("**/api/checks", (route) => route.fulfill({
     json: { checks: [], access: { ...scope, role: "operator" } },
   }));
@@ -241,6 +272,10 @@ test("sends the selected run id and reports 409 backfill_scope_changed separatel
   const secondCutoff = "2026-11-24T07:30:00Z";
   const captures: unknown[] = [];
   await page.clock.setFixedTime(new Date("2026-12-02T12:00:00Z"));
+  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: emptyOverview({ ...scope, role: "operator" }),
+  }));
   await page.route("**/api/checks", (route) => route.fulfill({
     json: { checks: [], access: { ...scope, role: "operator" } },
   }));
@@ -297,6 +332,10 @@ test("revalidates the session after stale operator 401 and 403 schedule or backf
   let sessionChecks = 0;
 
   await page.clock.setFixedTime(new Date("2026-12-02T12:00:00Z"));
+  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: emptyOverview(active),
+  }));
   await page.route("**/api/checks", (route) => route.fulfill({
     json: { checks: [], access: active },
   }));
@@ -366,9 +405,17 @@ test("shows sign-in or denied without looping when session revalidation confirms
   let scheduleGetStatus: 200 | 403 = 200;
   let schedulePostStatus: 200 | 401 = 401;
   let checksGets = 0;
+  let overviewGets = 0;
   let scheduleGets = 0;
 
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/overview", (route) => {
+    overviewGets += 1;
+    return route.fulfill({
+      json: emptyOverview({ ...scope, role: "operator" }),
+    });
+  });
   await page.route("**/api/checks", (route) => {
     checksGets += 1;
     return route.fulfill({
@@ -403,10 +450,12 @@ test("shows sign-in or denied without looping when session revalidation confirms
   sessionStatus = 200;
   scheduleGetStatus = 403;
   checksGets = 0;
+  overviewGets = 0;
   scheduleGets = 0;
   await page.reload();
   await expect(page.getByRole("heading", { name: "Evidence access unavailable" })).toBeVisible();
-  expect(checksGets).toBeLessThanOrEqual(2);
+  expect(checksGets).toBe(0);
+  expect(overviewGets).toBeLessThanOrEqual(2);
   expect(scheduleGets).toBeLessThanOrEqual(2);
 });
 
@@ -415,9 +464,15 @@ test("keeps overview mounted and shows panel alerts when schedule or backfill PO
   const until = "2026-11-24T09:00:00Z";
   const cutoff = "2026-11-24T05:00:00Z";
   let checksGets = 0;
+  let overviewGets = 0;
   let sessionGets = 0;
 
   await page.clock.setFixedTime(new Date("2026-12-02T12:00:00Z"));
+  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/overview", (route) => {
+    overviewGets += 1;
+    return route.fulfill({ json: emptyOverview({ ...scope, role: "operator" }) });
+  });
   await page.route("**/api/checks", (route) => {
     checksGets += 1;
     return route.fulfill({ json: { checks: [], access: { ...scope, role: "operator" } } });
@@ -445,13 +500,15 @@ test("keeps overview mounted and shows panel alerts when schedule or backfill PO
   await page.goto("/");
   const panel = page.getByRole("region", { name: "GitHub schedule" });
   await expect(panel.getByRole("button", { name: "Enable schedule" })).toBeVisible();
-  const initialChecks = checksGets;
+  const initialOverviews = overviewGets;
+  expect(checksGets).toBe(0);
 
   await panel.getByRole("button", { name: "Enable schedule" }).click();
   await expect(panel.getByRole("alert").filter({ hasText: "Could not update the schedule. Try again." })).toBeVisible();
   await expectWorkspaceScope(page, "example", "Operator");
   await expect(page.getByRole("heading", { name: "Evidence access unavailable" })).toHaveCount(0);
-  expect(checksGets).toBe(initialChecks);
+  expect(checksGets).toBe(0);
+  expect(overviewGets).toBe(initialOverviews);
   expect(sessionGets).toBeGreaterThanOrEqual(1);
 
   const sessionBeforeBackfill = sessionGets;
@@ -466,6 +523,7 @@ test("keeps overview mounted and shows panel alerts when schedule or backfill PO
   await expect(field).toBeFocused();
   await expectWorkspaceScope(page, "example", "Operator");
   await expect(page.getByRole("heading", { name: "Evidence access unavailable" })).toHaveCount(0);
-  expect(checksGets).toBe(initialChecks);
+  expect(checksGets).toBe(0);
+  expect(overviewGets).toBe(initialOverviews);
   expect(sessionGets).toBeGreaterThan(sessionBeforeBackfill);
 });

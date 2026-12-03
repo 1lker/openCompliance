@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import type { Check } from "../src/api";
+import type { Check, Overview, WorkspaceAccess } from "../src/api";
 import type {
   AssignRemediationRequest,
   RemediationHistoryEntry,
@@ -9,6 +9,34 @@ import type {
   RemediationTask,
   ScheduleRun,
 } from "../src/remediation";
+
+function toOverview(checks: readonly Check[], access: WorkspaceAccess): Overview {
+  let latestCheckedAt: string | null = null;
+  let latestMs = -Infinity;
+  for (const entry of checks) {
+    const ms = Date.parse(entry.checkedAt);
+    if (Number.isFinite(ms) && ms > latestMs) {
+      latestMs = ms;
+      latestCheckedAt = entry.checkedAt;
+    }
+  }
+  return {
+    access,
+    total: checks.length,
+    passed: checks.filter((entry) => entry.status === "passed").length,
+    failed: checks.filter((entry) => entry.status === "failed").length,
+    insufficientEvidence: checks.filter((entry) => entry.status === "insufficient_evidence").length,
+    repositoryCount: new Set(checks.map((entry) => entry.repository)).size,
+    latestCheckedAt,
+    recentChecks: checks.slice(0, 5).map(({ id, title, repository, checkedAt, status }) => ({
+      id,
+      title,
+      repository,
+      checkedAt,
+      status,
+    })),
+  };
+}
 
 const scope = { workspaceId: "approval-example", memberId: "operator-1" };
 const primarySourceScope = { installationId: "2", repositoryId: "987" };
@@ -267,6 +295,9 @@ test("reuses stable requestId across retries, rotates on target/success, separat
   const verifyRequests: unknown[] = [];
   let failNextPost = true;
 
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: toOverview(allChecks, { ...scope, role: "operator" }),
+  }));
   await page.route("**/api/checks", (route) => route.fulfill({
     json: { checks: allChecks, access: { ...scope, role: "operator" } },
   }));
@@ -566,6 +597,9 @@ test("renders truncated history notice, retains history after owner removal, and
     checkIds: [`github-approval-${"9".repeat(64)}`],
   };
 
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: toOverview(allChecks, { ...scope, role: "operator" }),
+  }));
   await page.route("**/api/checks", (route) => route.fulfill({
     json: { checks: allChecks, access: { ...scope, role: "operator" } },
   }));
@@ -649,7 +683,7 @@ test("uses recorded checks outside the five recent checks and excludes unknown o
   const recentChecks = Array.from({ length: 5 }, (_, index) => ({
     ...laterPassedCheck,
     id: `recent-check-${index + 1}`,
-    checkedAt: `2026-11-28T0${index}:00:00Z`,
+    checkedAt: `2026-11-28T0${4 - index}:00:00Z`,
   }));
   const runs: ScheduleRun[] = [
     {
@@ -668,8 +702,15 @@ test("uses recorded checks outside the five recent checks and excludes unknown o
     openedAt: failedAt, assignedAt: failedAt, ownerMemberId: scope.memberId,
     proof: null, history: [], historyTruncated: false,
   };
-  const access = { ...scope, role: "operator" };
-  await page.route("**/api/checks", (route) => route.fulfill({ json: { access, checks: recentChecks } }));
+  const access = { ...scope, role: "operator" } as const;
+  let evidenceReads = 0;
+  await page.route("**/api/checks", (route) => {
+    evidenceReads += 1;
+    return route.abort();
+  });
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: toOverview([...recentChecks, laterPassedCheck, failedCheck, earlierPassedCheck], access),
+  }));
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ json: {
     ...scope, configured: true, requiresScopeRefresh: false, schedule: null, runs, nextBefore: null,
@@ -679,6 +720,7 @@ test("uses recorded checks outside the five recent checks and excludes unknown o
   } }));
 
   await page.goto("/");
+  await expect(page.getByText("Showing 5 of 8", { exact: true })).toBeVisible();
   const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
   await section.getByRole("button", { name: "Assign failed run" }).click();
   await section.getByRole("combobox", { name: "Failed scheduled run check" }).click();
@@ -691,6 +733,7 @@ test("uses recorded checks outside the five recent checks and excludes unknown o
   await section.getByRole("combobox", { name: "Later passing run check" }).click();
   await expect(options).toHaveCount(1);
   await expect(options.first()).toContainText(laterPassedCheckId);
+  expect(evidenceReads).toBe(0);
 });
 
 test("keeps remediation read-only for reviewers without calling operator-only APIs", async ({ page }) => {
@@ -698,6 +741,9 @@ test("keeps remediation read-only for reviewers without calling operator-only AP
   let remediationRequests = 0;
   let scheduleRequests = 0;
 
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: toOverview([failedCheck], reviewerAccess),
+  }));
   await page.route("**/api/checks", (route) => route.fulfill({
     json: { checks: [failedCheck], access: reviewerAccess },
   }));
@@ -752,6 +798,9 @@ test("handles 404 unavailable, 500 retry, 409 invalid proof conflict, empty proo
     historyTruncated: false,
   };
 
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: toOverview([failedCheck, laterPassedCheck], activeAccess),
+  }));
   await page.route("**/api/checks", (route) => route.fulfill({
     json: { checks: [failedCheck, laterPassedCheck], access: activeAccess },
   }));
@@ -862,6 +911,9 @@ test("fetches fresh scheduled runs on both reopening proof selection and clickin
   };
   const verifyRequests: unknown[] = [];
 
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: toOverview([failedCheck, laterPassedCheck], { ...scope, role: "operator" }),
+  }));
   await page.route("**/api/checks", (route) => route.fulfill({
     json: { checks: [failedCheck, laterPassedCheck], access: { ...scope, role: "operator" } },
   }));
@@ -1009,6 +1061,9 @@ test("distinguishes 5-page capped incomplete remediation and scheduled-run looku
   let remediationScenario: "task-on-page-6" | "absent-after-page-6" | "absent-immediately" = "task-on-page-6";
   let scheduleScenario: "complete-with-failure" | "failure-on-page-6" | "proof-on-page-6" = "complete-with-failure";
 
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: toOverview([failedCheck, laterPassedCheck], { ...scope, role: "operator" }),
+  }));
   await page.route("**/api/checks", (route) => route.fulfill({
     json: { checks: [failedCheck, laterPassedCheck], access: { ...scope, role: "operator" } },
   }));
@@ -1212,6 +1267,9 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
     setTimeout(resolve, 450);
   });
 
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: toOverview([failedCheck, laterPassedCheck], { ...scope, role: "operator" }),
+  }));
   await page.route("**/api/checks", (route) => route.fulfill({
     json: { checks: [failedCheck, laterPassedCheck], access: { ...scope, role: "operator" } },
   }));
@@ -1462,6 +1520,9 @@ test("cancels in-flight pagination and lookup requests cleanly on replacement wi
     holdRemediation: false,
   };
 
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: toOverview([failedCheck, laterPassedCheck], { ...scope, role: "operator" }),
+  }));
   await page.route("**/api/checks", (route) => route.fulfill({
     json: { checks: [failedCheck, laterPassedCheck], access: { ...scope, role: "operator" } },
   }));
@@ -1683,6 +1744,9 @@ test("ignores outdated 401 session revalidations after a replacement request suc
     hold401: false,
   };
 
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: toOverview([failedCheck, laterPassedCheck], { ...scope, role: "operator" }),
+  }));
   await page.route("**/api/checks", (route) => route.fulfill({
     json: { checks: [failedCheck, laterPassedCheck], access: { ...scope, role: "operator" } },
   }));
@@ -1876,6 +1940,9 @@ test("distinguishes cached empty scheduled-run snapshots from confirmed-empty re
 
   let scheduleBehavior: "empty-ok" | "fail-503" | "proof-ok" = "empty-ok";
 
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: toOverview([failedCheck, laterPassedCheck], { ...scope, role: "operator" }),
+  }));
   await page.route("**/api/checks", (route) => route.fulfill({
     json: { checks: [failedCheck, laterPassedCheck], access: { ...scope, role: "operator" } },
   }));
