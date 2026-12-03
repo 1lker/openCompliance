@@ -167,6 +167,7 @@ async fn audit_statement_is_explicitly_granted_retained_and_exported() {
     );
     let (_, legacy_detail) = call(&app, &legacy_root, &reviewer, None).await;
     assert!(legacy_detail.get("applicabilityStatement").is_none());
+    assert!(legacy_detail.get("prowlerEvidence").is_none());
     assert_eq!(
         call(
             &app,
@@ -186,8 +187,10 @@ async fn audit_statement_is_explicitly_granted_retained_and_exported() {
     .await;
     assert_eq!(status, StatusCode::OK, "{legacy_handoff}");
     assert!(legacy_handoff.get("applicabilityStatement").is_none());
+    assert!(legacy_handoff.get("prowlerEvidence").is_none());
     let mut omitted = legacy;
     omitted["applicabilityStatementId"] = Value::Null;
+    omitted["prowlerEvidenceSelections"] = json!([]);
     assert_eq!(
         call(&app, ENGAGEMENTS, &operator, Some(omitted)).await,
         (StatusCode::OK, legacy_engagement)

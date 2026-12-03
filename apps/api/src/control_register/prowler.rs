@@ -32,7 +32,7 @@ use report::{CHECK_ID, ReportError, ReportedVerdict, SCANNER_VERSION};
 
 // A source byte can occupy six bytes in a JSON string. Reserve space for the attachment fields.
 pub(crate) const BODY_LIMIT: usize = 6 * report::MAX_REPORT_BYTES + 2048;
-const FIELDS: &str = "id::text AS id,control_revision,scanner_version,account_id,check_id,resource_id,
+pub(crate) const FIELDS: &str = "id::text AS id,control_revision,scanner_version,account_id,check_id,resource_id,
     observed_at,source_digest,reported_verdict,reported_coverage,submitted_by_member_id,recorded_at,
     CASE WHEN recorded_at-observed_at > interval '24 hours' THEN 'stale' ELSE 'recent' END AS freshness_at_import";
 
@@ -98,7 +98,7 @@ impl AttachProwlerEvidence {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[derive(Clone, Copy, PartialEq, Deserialize, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 enum ReportedCoverage {
@@ -117,7 +117,7 @@ impl From<Option<bool>> for ReportedCoverage {
     }
 }
 
-#[derive(Serialize, sqlx::Type, ToSchema)]
+#[derive(Deserialize, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 enum FreshnessAtImport {
@@ -125,16 +125,16 @@ enum FreshnessAtImport {
     Stale,
 }
 
-#[derive(FromRow, Serialize, ToSchema)]
+#[derive(Deserialize, FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-struct ProwlerEvidence {
+pub(crate) struct ProwlerEvidence {
     id: String,
     control_revision: i32,
     scanner_version: String,
     account_id: String,
     check_id: String,
     resource_id: String,
-    observed_at: DateTime<Utc>,
+    pub(crate) observed_at: DateTime<Utc>,
     source_digest: String,
     reported_verdict: ReportedVerdict,
     reported_coverage: ReportedCoverage,

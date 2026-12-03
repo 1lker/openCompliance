@@ -290,6 +290,7 @@ pub(super) async fn pin(
     let existing_selections:i64=sqlx::query_scalar(
         "SELECT (SELECT count(*) FROM audit_engagement_checks WHERE workspace_id=$1 AND engagement_id=$2)
               + (SELECT count(*) FROM audit_engagement_reports WHERE workspace_id=$1 AND engagement_id=$2)
+              + (SELECT count(*) FROM audit_engagement_prowler_evidence WHERE workspace_id=$1 AND engagement_id=$2)
               + (SELECT count(*) FROM audit_engagement_manual_evidence WHERE workspace_id=$1 AND engagement_id=$2)
               + (SELECT count(*) FROM audit_engagement_applicability_statements WHERE workspace_id=$1 AND engagement_id=$2)",
     ).bind(&member.workspace_id).bind(&engagement.id).fetch_one(&mut **tx).await.map_err(access::unavailable)?;

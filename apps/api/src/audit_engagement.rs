@@ -25,6 +25,7 @@ pub(crate) mod feedback;
 pub(crate) mod github_window_sample;
 pub(crate) mod handoff;
 pub(crate) mod manual_evidence;
+mod prowler;
 
 const PAGE_SIZE: usize = 50;
 const MAX_SELECTIONS: usize = 50;
@@ -86,6 +87,9 @@ pub(crate) struct CreateAuditEngagement {
     /// Manual metadata selections share the 50-item limit with selections.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     manual_evidence_selections: Vec<manual_evidence::ManualEvidenceSelection>,
+    /// Retained Prowler results, selected by exact control revision and included in the shared 50-item limit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    prowler_evidence_selections: Vec<prowler::ProwlerEvidenceSelection>,
     /// Optional saved statement, counted as one selection.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     applicability_statement_id: Option<String>,
@@ -129,6 +133,8 @@ pub(crate) struct AuditEngagementDetail {
     selections: Vec<AuditSelection>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     manual_evidence_selections: Vec<manual_evidence::ManualEvidenceSelection>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    prowler_evidence: Vec<prowler::SelectedProwlerEvidence>,
     #[serde(skip_serializing_if = "Option::is_none")]
     applicability_statement: Option<StatementHeader>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -200,7 +206,7 @@ pub(crate) async fn list(
         (status = 400, description = "Invalid input", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
-        (status = 404, description = "Reviewer or selected statement unavailable in this workspace", body = ApiError),
+        (status = 404, description = "Reviewer or selected evidence unavailable in this workspace", body = ApiError),
         (status = 409, description = "Selection outside the period or unavailable, or the request ID conflicts", body = ApiError),
         (status = 422, description = "The selected statement exceeds 250 entries", body = ApiError),
         (status = 500, description = "Engagement or selected statement could not be recorded", body = ApiError)
@@ -271,6 +277,9 @@ pub(crate) async fn create(
     for selection in &input.manual_evidence_selections {
         manual_evidence::attach(&mut tx, &engagement, selection).await?;
     }
+    for selection in &input.prowler_evidence_selections {
+        prowler::attach(&mut tx, &engagement, selection).await?;
+    }
     if let Some(statement_id) = statement_id {
         applicability_statement::attach(&mut tx, &member, &engagement, statement_id).await?;
     }
@@ -302,10 +311,10 @@ pub(crate) async fn create(
     get, path = "/api/audit-engagements/{id}", operation_id = "getAuditEngagement",
     params(("id" = String, Path, description = "Audit engagement ID")),
     responses(
-        (status = 200, description = "Engagement metadata and selected evidence identifiers", body = AuditEngagementDetail),
+        (status = 200, description = "Engagement metadata, selected evidence identifiers and retained Prowler projections", body = AuditEngagementDetail),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Engagement unavailable in this scope", body = ApiError),
-        (status = 422, description = "The selected statement exceeds 250 entries", body = ApiError),
+        (status = 422, description = "The selected statement exceeds 250 entries or the engagement exceeds 50 selections", body = ApiError),
         (status = 500, description = "Engagement or selected statement could not be read", body = ApiError)
     )
 )]
@@ -316,11 +325,27 @@ pub(crate) async fn read(
 ) -> Result<Json<AuditEngagementDetail>, ApiFailure> {
     let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
-    let selections = selections(&mut tx, &member.workspace_id, &id, None).await?;
+    let selections = selections(
+        &mut tx,
+        &member.workspace_id,
+        &id,
+        Some((MAX_SELECTIONS + 1) as i64),
+    )
+    .await?;
     let manual_evidence_selections = manual_evidence::selections(&mut tx, &engagement).await?;
+    let prowler_evidence = prowler::selected(&mut tx, &engagement).await?;
     let applicability_statement =
         applicability_statement::header(&mut tx, &member, &engagement).await?;
     let github_window_sample = github_window_sample::read(&mut tx, &engagement).await?;
+    if selections.len()
+        + manual_evidence_selections.len()
+        + prowler_evidence.len()
+        + usize::from(applicability_statement.is_some())
+        + usize::from(github_window_sample.is_some())
+        > MAX_SELECTIONS
+    {
+        return Err(handoff::too_large());
+    }
     event(
         &mut tx,
         &member,
@@ -334,6 +359,7 @@ pub(crate) async fn read(
         engagement,
         selections,
         manual_evidence_selections,
+        prowler_evidence,
         applicability_statement,
         github_window_sample,
     }))
@@ -798,6 +824,7 @@ fn validate(input: &mut CreateAuditEngagement) -> Result<(), ApiFailure> {
     input.title = input.title.trim().to_owned();
     let total = input.selections.len()
         + input.manual_evidence_selections.len()
+        + input.prowler_evidence_selections.len()
         + usize::from(input.applicability_statement_id.is_some())
         + usize::from(input.github_window_sample.is_some());
     if input.title.is_empty()
@@ -816,6 +843,10 @@ fn validate(input: &mut CreateAuditEngagement) -> Result<(), ApiFailure> {
     }
     if input.selections.iter().any(|selection| !selection.valid())
         || input
+            .prowler_evidence_selections
+            .iter()
+            .any(|selection| !selection.valid())
+        || input
             .manual_evidence_selections
             .iter()
             .any(|selection| !selection.valid())
@@ -827,7 +858,12 @@ fn validate(input: &mut CreateAuditEngagement) -> Result<(), ApiFailure> {
     }
     input.selections.sort();
     input.manual_evidence_selections.sort();
+    input.prowler_evidence_selections.sort();
     if input.selections.windows(2).any(|pair| pair[0] == pair[1])
+        || input
+            .prowler_evidence_selections
+            .windows(2)
+            .any(|pair| pair[0] == pair[1])
         || input
             .manual_evidence_selections
             .windows(2)
