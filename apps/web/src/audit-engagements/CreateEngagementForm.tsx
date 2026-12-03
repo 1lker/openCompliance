@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
 import { CreateEngagementSelectionPicker } from "./CreateEngagementSelectionPicker";
+import ManualEvidencePicker, { isManualEvidenceInPeriod } from "./ManualEvidencePicker";
 import {
   canonicalizeSelections,
   isAuthError,
@@ -20,7 +21,7 @@ import {
   selectionMatches,
 } from "./helpers";
 import { createAuditEngagement } from "./transport";
-import { EngagementApiError, type AuditEngagement, type AuditSelection } from "./types";
+import { EngagementApiError, type AuditEngagement, type AuditSelection, type SelectedManualEvidence } from "./types";
 import { useCreateEngagementCandidates } from "./useCreateEngagementCandidates";
 import { useStableRequestId } from "./useStableRequestId";
 
@@ -42,7 +43,10 @@ export function CreateEngagementForm({
   const [returnedReviewerIds, setReturnedReviewerIds] = useState<ReadonlySet<string>>(() => new Set());
   const [periodFrom, setPeriodFrom] = useState("");
   const [periodUntil, setPeriodUntil] = useState("");
-  const [selections, setSelections] = useState<AuditSelection[]>([]);
+  const [{ selections, manualEvidence }, setPinned] = useState<{
+    selections: AuditSelection[];
+    manualEvidence: SelectedManualEvidence[];
+  }>({ selections: [], manualEvidence: [] });
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -53,15 +57,25 @@ export function CreateEngagementForm({
   }, [headingRef]);
 
   const addSelection = useCallback((selection: AuditSelection) => {
-    setSelections((prev) => {
-      if (prev.some((entry) => selectionMatches(entry, selection)) || prev.length >= 50) return prev;
-      return [...prev, selection];
+    setPinned((prev) => {
+      if (prev.selections.some((entry) => selectionMatches(entry, selection))
+        || prev.selections.length + prev.manualEvidence.length >= 50) return prev;
+      return { ...prev, selections: [...prev.selections, selection] };
     });
   }, []);
 
   const removeSelection = useCallback((selection: AuditSelection) => {
-    setSelections((prev) => prev.filter((entry) => !selectionMatches(entry, selection)));
+    setPinned((prev) => ({ ...prev, selections: prev.selections.filter((entry) => !selectionMatches(entry, selection)) }));
   }, []);
+
+  function pinManualEvidence(item: SelectedManualEvidence) {
+    setPinned((prev) => {
+      if (prev.selections.length + prev.manualEvidence.length >= 50
+        || prev.manualEvidence.some(({ selection }) => selection.controlId === item.selection.controlId
+          && selection.manualEvidenceId === item.selection.manualEvidenceId)) return prev;
+      return { ...prev, manualEvidence: [...prev.manualEvidence, item] };
+    });
+  }
 
   const {
     signal,
@@ -79,6 +93,8 @@ export function CreateEngagementForm({
   });
 
   const canonicalSelections = useMemo(() => canonicalizeSelections(selections), [selections]);
+  const canonicalManualSelections = useMemo(() => manualEvidence.map(({ selection }) => selection)
+    .sort((a, b) => a.controlId.localeCompare(b.controlId) || a.manualEvidenceId.localeCompare(b.manualEvidenceId)), [manualEvidence]);
   const normalizedTitle = title.trim();
   const normalizedReviewer = reviewerMemberId.trim();
   const periodValid = isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil) && periodFrom < periodUntil;
@@ -86,11 +102,14 @@ export function CreateEngagementForm({
     && normalizedReviewer !== access.memberId
     && returnedReviewerIds.has(normalizedReviewer);
   const titleValid = isValidTitle(normalizedTitle);
+  const selectionCount = canonicalSelections.length + canonicalManualSelections.length;
+  const manualInPeriod = manualEvidence.every(({ evidence }) => isManualEvidenceInPeriod(evidence.evidenceOn, periodFrom, periodUntil));
   const canSubmit = titleValid
     && reviewerValid
     && periodValid
-    && canonicalSelections.length >= 1
-    && canonicalSelections.length <= 50;
+    && selectionCount >= 1
+    && selectionCount <= 50
+    && manualInPeriod;
 
   const normalizedKey = useMemo(
     () =>
@@ -102,8 +121,9 @@ export function CreateEngagementForm({
         periodFrom,
         periodUntil,
         selections: canonicalSelections,
+        manualEvidenceSelections: canonicalManualSelections,
       }),
-    [access.memberId, access.workspaceId, canonicalSelections, normalizedReviewer, normalizedTitle, periodFrom, periodUntil],
+    [access.memberId, access.workspaceId, canonicalManualSelections, canonicalSelections, normalizedReviewer, normalizedTitle, periodFrom, periodUntil],
   );
   const { getRequestId, rotateRequestId } = useStableRequestId(normalizedKey);
 
@@ -126,6 +146,7 @@ export function CreateEngagementForm({
           periodFrom,
           periodUntil,
           selections: canonicalSelections,
+          ...(canonicalManualSelections.length ? { manualEvidenceSelections: canonicalManualSelections } : {}),
         },
         AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
       );
@@ -145,10 +166,10 @@ export function CreateEngagementForm({
           setSubmitError("This request ID was already used for different parameters. Submit again to retry with a new request ID.");
         } else if (error.code === "selection_unavailable") {
           setSubmitError(
-            "One or more selected check revisions or reports are outside the UTC period or unavailable in this workspace.",
+            "One or more selected evidence records are outside the UTC period or unavailable in this workspace.",
           );
         } else if (error.status === 404) {
-          setSubmitError("The reviewer member ID was not found as a reviewer in this workspace.");
+          setSubmitError("The reviewer or a selected evidence record is unavailable in this workspace.");
         } else if (error.status === 400) {
           setSubmitError("Verify the title, reviewer member ID, UTC dates, and selected items.");
         } else {
@@ -252,6 +273,19 @@ export function CreateEngagementForm({
             periodUntil={periodUntil}
             selections={selections}
             canonicalSelections={canonicalSelections}
+            manualEvidence={manualEvidence}
+            manualEvidencePicker={(
+              <ManualEvidencePicker
+                access={access}
+                periodFrom={periodFrom}
+                periodUntil={periodUntil}
+                selected={manualEvidence}
+                atLimit={selectionCount >= 50}
+                disabled={submitting}
+                onPin={pinManualEvidence}
+                onAuthFailure={onAuthFailure}
+              />
+            )}
             checkState={checkState}
             findingState={findingState}
             submitting={submitting}
@@ -260,8 +294,14 @@ export function CreateEngagementForm({
             onLoadMoreFindings={() => void loadMoreFindings()}
             onAddSelection={addSelection}
             onRemoveSelection={removeSelection}
+            onRemoveManualEvidence={(item) => setPinned((prev) => ({
+              ...prev, manualEvidence: prev.manualEvidence.filter((entry) => entry !== item),
+            }))}
           />
 
+          {periodValid && !manualInPeriod && (
+            <Banner status="warning" title="Adjust the UTC period or remove manual evidence outside it." />
+          )}
           {submitError && <Banner status="error" role="alert" title={submitError} />}
 
           <HStack gap={2} wrap="wrap">

@@ -300,7 +300,8 @@
           "id": "activity-log",
           "title": "Workspace and evidence audit log",
           "description": "Record who accessed, changed, approved, or exported evidence and configuration with timestamped events.",
-          "status": "planned"
+          "status": "in_progress",
+          "pullRequest": 59
         }
       ]
     },
@@ -362,7 +363,7 @@
           "description": "Export a scoped evidence index, control mappings, test records, and independent reports with references and revision history.",
           "status": "in_progress",
           "pullRequest": 30,
-          "relatedPullRequests": [34, 40, 57]
+          "relatedPullRequests": [34, 40, 57, 58]
         },
         {
           "id": "IAN-15",

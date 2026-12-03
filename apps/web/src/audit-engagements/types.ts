@@ -7,6 +7,12 @@ export type AuditEngagementPage =
 export type AuditEngagementDetail =
   paths["/api/audit-engagements/{id}"]["get"]["responses"][200]["content"]["application/json"];
 export type AuditSelection = components["schemas"]["AuditSelection"];
+export type ManualEvidenceSelection = components["schemas"]["ManualEvidenceSelection"];
+export type AuditManualEvidence = components["schemas"]["AuditManualEvidence"];
+export type SelectedManualEvidence = {
+  selection: ManualEvidenceSelection;
+  evidence: components["schemas"]["ManualEvidence"];
+};
 export type CreateAuditEngagement =
   paths["/api/audit-engagements"]["post"]["requestBody"]["content"]["application/json"];
 export type EngagementActor = components["schemas"]["EngagementActor"];
