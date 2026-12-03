@@ -143,3 +143,11 @@ fn unavailable() -> ApiFailure {
         "applicability_statement_unavailable",
     )
 }
+
+/// Test helper: a statement header as the export carries it, without the author by name.
+#[cfg(test)]
+pub(crate) fn exported_header(statement: &serde_json::Value) -> serde_json::Value {
+    let mut header = statement.clone();
+    header.as_object_mut().unwrap().remove("createdBy");
+    header
+}

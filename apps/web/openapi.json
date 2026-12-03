@@ -15677,6 +15677,17 @@
           "recordedAt"
         ],
         "properties": {
+          "author": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The author by display name; left out of the handoff export, which keeps its format."
+              }
+            ]
+          },
           "authorMemberId": {
             "type": "string"
           },

@@ -20,12 +20,14 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role},
     check_review_store::Disposition,
+    people::{PersonRef, person_sql},
     valid_id,
 };
 
-const EVENT_FIELDS: &str = "
+const EVENT_FIELDS: &str = concat!("
     id::text AS id, follow_up_id::text AS follow_up_id, kind, disposition, message,
-    author_member_id, author_role, recorded_at,
+    author_member_id, author_role, recorded_at, ",
+    person_sql!("audit_engagement_feedback.workspace_id", "audit_engagement_feedback.author_member_id"), " AS author,
     CASE WHEN check_id IS NOT NULL THEN
         jsonb_build_object('kind', 'check', 'checkId', check_id, 'evidenceRevisionDigest', evidence_revision_digest)
     WHEN finding_id IS NOT NULL THEN
@@ -33,7 +35,7 @@ const EVENT_FIELDS: &str = "
     ELSE
         jsonb_build_object('kind','manual_evidence','controlId',control_id::text,'manualEvidenceId',manual_evidence_id::text,
             'controlRevision',manual_control_revision,'documentDigest',manual_document_digest)
-    END AS selection";
+    END AS selection");
 
 #[derive(Clone, Copy, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -173,6 +175,10 @@ pub(crate) struct AuditFeedbackEvent {
     author_member_id: String,
     author_role: Role,
     recorded_at: DateTime<Utc>,
+    /// The author by display name; left out of the handoff export, which keeps its format.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    author: Option<PersonRef>,
 }
 
 #[derive(Deserialize)]
@@ -418,13 +424,20 @@ pub(super) async fn handoff_history(
          WHERE workspace_id = $1 AND engagement_id = $2
          ORDER BY audit_engagement_feedback.id LIMIT $3"
     );
-    sqlx::query_as(&query)
+    let events: Vec<AuditFeedbackEvent> = sqlx::query_as(&query)
         .bind(workspace)
         .bind(engagement)
         .bind(limit)
         .fetch_all(connection)
         .await
-        .map_err(access::unavailable)
+        .map_err(access::unavailable)?;
+    Ok(events
+        .into_iter()
+        .map(|event| AuditFeedbackEvent {
+            author: None,
+            ..event
+        })
+        .collect())
 }
 
 async fn page(

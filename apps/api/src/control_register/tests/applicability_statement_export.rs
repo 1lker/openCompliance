@@ -1,4 +1,5 @@
 use super::*;
+use crate::control_register::applicability_statements::export::exported_header;
 
 const STATEMENTS: &str = "/api/program/applicability-statements";
 const ACTIVITY: &str = "/api/workspace/activity";
@@ -231,7 +232,7 @@ async fn statement_export_is_complete_byte_stable_private_and_audited() {
     assert_eq!(listed[90]["frameworkCitations"], json!([]));
     assert_eq!(
         snapshot,
-        json!({"formatVersion":1,"statement":statement,"entries":listed})
+        json!({"formatVersion":1,"statement":exported_header(&statement),"entries":listed})
     );
     assert_eq!(
         listed.last().unwrap()["controlTitle"],

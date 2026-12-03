@@ -2450,6 +2450,7 @@ export interface components {
             note?: string | null;
         };
         AuditFeedbackEvent: {
+            author?: null | components["schemas"]["PersonRef"];
             authorMemberId: string;
             authorRole: components["schemas"]["Role"];
             disposition?: null | components["schemas"]["RecordedDisposition"];

@@ -43,5 +43,24 @@ pub(crate) fn person_json(workspace: &str, member: &str) -> String {
     )
 }
 
+/// Test helper: `value` as read after member `id` left the workspace, so every person object
+/// naming them is no longer active.
+#[cfg(test)]
+pub(crate) fn mark_left(value: &mut serde_json::Value, id: &str) {
+    match value {
+        serde_json::Value::Object(map) => {
+            if map.get("id").and_then(|value| value.as_str()) == Some(id)
+                && map.contains_key("displayName")
+                && map.contains_key("active")
+            {
+                map.insert("active".into(), serde_json::Value::Bool(false));
+            }
+            map.values_mut().for_each(|value| mark_left(value, id));
+        }
+        serde_json::Value::Array(items) => items.iter_mut().for_each(|value| mark_left(value, id)),
+        _ => {}
+    }
+}
+
 #[cfg(test)]
 mod tests;

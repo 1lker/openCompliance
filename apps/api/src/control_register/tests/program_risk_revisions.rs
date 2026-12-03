@@ -202,7 +202,9 @@ async fn risk_reassessments_preserve_scoped_history_and_replay_original_revision
     let mut inactive = second.clone();
     inactive["ownerActive"] = json!(false);
     let (_, history) = call(&app, &path, Some(&recorder), None).await;
-    assert_eq!(history["revisions"], json!([third, inactive, first]));
+    let mut expected = json!([third, inactive, first]);
+    crate::people::mark_left(&mut expected, "editor");
+    assert_eq!(history["revisions"], expected);
     let (status, replay) = call(&app, &path, Some(&recorder), Some(update.clone())).await;
     assert_eq!(status, StatusCode::OK, "{replay}");
     assert_eq!(replay["risk"], inactive);

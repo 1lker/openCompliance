@@ -204,6 +204,7 @@ async fn program_risks_retain_owner_scope_and_normalized_requests() {
     let (_, retained) = call(&app, &path, Some(&operator), None).await;
     let mut inactive = original.clone();
     inactive["ownerActive"] = json!(false);
+    crate::people::mark_left(&mut inactive, "owner");
     assert_eq!(retained["risks"], json!([inactive]));
     assert_eq!(
         call(&app, RISKS, Some(&operator), Some(body.clone())).await,

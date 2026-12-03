@@ -41,6 +41,12 @@ async fn send(
 }
 
 /// A selection as the refusal list names its record.
+/// A feedback event as the handoff carries it: without the author by name.
+fn as_handed_off(mut event: Value) -> Value {
+    event.as_object_mut().unwrap().remove("author");
+    event
+}
+
 fn named(kind: &str, selection: &Value) -> Value {
     let mut record = selection.clone();
     record["kind"] = json!(kind);
@@ -585,9 +591,9 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     assert!(handoff.get("manualEvidence").is_none());
     let entries = handoff["feedback"].as_array().unwrap();
     assert_eq!(entries.len(), 54);
-    assert_eq!(entries[0], question);
-    assert_eq!(entries[1], created.1);
-    assert_eq!(entries[52], conclusion);
+    assert_eq!(entries[0], as_handed_off(question.clone()));
+    assert_eq!(entries[1], as_handed_off(created.1.clone()));
+    assert_eq!(entries[52], as_handed_off(conclusion.clone()));
     assert_eq!(entries[53]["kind"], "resolution");
     assert_eq!(entries[53]["selection"], report_selection(0));
     assert!(entries.windows(2).all(|pair| {
@@ -1160,7 +1166,7 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
     let bytes = read_handoff().await;
     assert_eq!(
         serde_json::from_slice::<Value>(&bytes).unwrap()["feedback"],
-        json!([opened, replied, resolved])
+        json!([opened.clone(), replied.clone(), resolved.clone()].map(as_handed_off))
     );
     assert_eq!(read_handoff().await, bytes);
     // Manual feedback shares the existing 1,000-event handoff cap and 50-row ledger page.
