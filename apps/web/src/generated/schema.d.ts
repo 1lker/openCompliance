@@ -436,6 +436,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/controls/{id}/manual-evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listManualControlEvidence"];
+        put?: never;
+        post: operations["recordManualControlEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/controls/{id}/revisions": {
         parameters: {
             query?: never;
@@ -1011,6 +1027,28 @@ export interface components {
         };
         /** @enum {string} */
         HistoryKind: "assigned" | "verified";
+        ManualEvidence: {
+            /** Format: int32 */
+            controlRevision: number;
+            documentDigest: string;
+            documentReference: string;
+            /** Format: date */
+            evidenceOn: string;
+            id: string;
+            /** Format: date-time */
+            recordedAt: string;
+            submittedByMemberId: string;
+            title: string;
+        };
+        ManualEvidencePage: {
+            access: components["schemas"]["Member"];
+            evidence: components["schemas"]["ManualEvidence"][];
+            nextBefore: string | null;
+        };
+        ManualEvidenceResponse: {
+            access: components["schemas"]["Member"];
+            evidence: components["schemas"]["ManualEvidence"];
+        };
         Member: {
             memberId: string;
             role: components["schemas"]["Role"];
@@ -1057,6 +1095,20 @@ export interface components {
         RecordDispositionRequest: components["schemas"]["Binding"] & {
             disposition: components["schemas"]["RecordedDisposition"];
             rationale: string;
+        };
+        RecordManualEvidence: {
+            /** @description Submitter-provided SHA-256 of the exact document bytes, prefixed with sha256:. */
+            documentDigest: string;
+            /** @description Opaque reference assigned by the document custodian. */
+            documentReference: string;
+            /** Format: date */
+            evidenceOn: string;
+            /** Format: int32 */
+            expectedRevision: number;
+            memberId: string;
+            requestId: string;
+            title: string;
+            workspaceId: string;
         };
         RecordReport: components["schemas"]["FindingRequestBinding"] & {
             /** Format: date */
@@ -3349,6 +3401,158 @@ export interface operations {
                 };
             };
             /** @description The evidence revision or its link could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listManualControlEvidence: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 manual evidence records across control revisions, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualEvidencePage"];
+                };
+            };
+            /** @description Invalid control ID or page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Manual evidence could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordManualControlEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordManualEvidence"];
+            };
+        };
+        responses: {
+            /** @description Original manual evidence record for the exact request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualEvidenceResponse"];
+                };
+            };
+            /** @description Custodian document metadata recorded for the current control revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualEvidenceResponse"];
+                };
+            };
+            /** @description Invalid control ID, date or document metadata */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Expected control revision is stale or the request ID conflicts */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Manual evidence could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;

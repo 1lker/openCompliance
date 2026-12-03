@@ -83,6 +83,8 @@ pub(crate) struct AppState {
         control_register::revisions::append,
         control_register::evidence_links::list,
         control_register::evidence_links::attach,
+        control_register::manual_evidence::list,
+        control_register::manual_evidence::record,
         access::sign_in,
         access::sign_out,
         oidc_routes::options,
@@ -547,6 +549,12 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             "/controls/{id}/evidence-links",
             get(control_register::evidence_links::list)
                 .post(control_register::evidence_links::attach)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/controls/{id}/manual-evidence",
+            get(control_register::manual_evidence::list)
+                .post(control_register::manual_evidence::record)
                 .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route("/workspace/members", get(assignment_members::list))
