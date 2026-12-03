@@ -154,8 +154,7 @@ test("assigned reviewer opens a manual feedback thread and inspects its exact cu
   await ledger.getByRole("button", { name: "Inspect Manual evidence 23 for control 12, revision 1" }).click();
   await expect(pinned.getByRole("heading")).toBeFocused();
   await expect(pinned.getByText(evidence.documentReference, { exact: true })).toBeVisible();
-  await expect(pinned.getByRole("button", { name: "Copy SHA-256 hash" })).toBeVisible();
-  await expect(pinned.getByText(evidence.documentDigest)).toHaveCount(0);
+  await expect(pinned.getByText(evidence.documentDigest, { exact: true })).toBeVisible();
   await expect(pinned.getByRole("link")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Record disposition" })).toHaveCount(0);
   expect(feedbackRequests).toBeGreaterThan(0);
