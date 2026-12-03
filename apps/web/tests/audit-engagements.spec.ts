@@ -641,6 +641,20 @@ test("clears stale engagement state on access mismatch, handles direct URL 404, 
   await expectNoHorizontalOverflow(page);
 });
 
+test("shows a reviewer with nothing assigned one empty state and no empty list", async ({ page }) => {
+  await page.route("**/api/session", (route) => route.fulfill({ json: reviewerScope }));
+  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+    json: { access: reviewerScope, engagements: [], nextAfter: null },
+  }));
+
+  await page.goto("/?view=engagements");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2 })).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Engagements", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create engagement" })).toHaveCount(0);
+  await expectAccessible(page);
+});
+
 test("withholds cached engagements until the new same-session scope is loaded", async ({ page }) => {
   const permitted = {
     id: "eng-permitted",
