@@ -44,28 +44,26 @@ fn viewer(member: &Member) -> Viewer<'_> {
     }
 }
 
-/// Configured sources: the deployment's GitHub connection for this workspace and a
-/// Google Workspace connection with recorded health.
+/// The state of each source for the workspace: the deployment's GitHub connection when it
+/// serves the workspace (it records no health) and a Google Workspace connection with its
+/// recorded health.
 async fn sources(
     state: &AppState,
     tx: &mut Transaction<'static, Postgres>,
     workspace: &str,
 ) -> Result<Sources, ApiFailure> {
-    let mut configured = Vec::new();
-    if state
+    let github = if state
         .github
         .as_ref()
         .is_some_and(|connection| connection.workspace() == workspace)
     {
-        configured.push(Provider::Github);
-    }
-    if health::current(tx, workspace, Provider::GoogleWorkspace)
+        health::HealthState::Configured
+    } else {
+        health::HealthState::NotConfigured
+    };
+    let google = health::current(tx, workspace, Provider::GoogleWorkspace)
         .await
-        .map_err(access::unavailable)?
-        != health::HealthState::NotConfigured
-    {
-        configured.push(Provider::GoogleWorkspace);
-    }
+        .map_err(access::unavailable)?;
     let github_interval_hours = sqlx::query_scalar::<_, i32>(
         "SELECT interval_hours FROM github_check_schedules WHERE workspace_id = $1 AND enabled",
     )
@@ -74,7 +72,10 @@ async fn sources(
     .await
     .map_err(access::unavailable)?;
     Ok(Sources {
-        configured,
+        health: vec![
+            (Provider::Github, github),
+            (Provider::GoogleWorkspace, google),
+        ],
         github_interval_hours,
     })
 }

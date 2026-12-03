@@ -360,6 +360,45 @@ async fn pin_to_control(pool: &PgPool, workspace: &str, check_id: &str) -> Strin
     control.to_string()
 }
 
+/// A control created through the register API that names `rule` as its automated test, or one
+/// with no automated test when `rule` is `None`.
+async fn create_control(
+    app: &Router,
+    cookie: &str,
+    workspace: &str,
+    title: &str,
+    rule: Option<&str>,
+) -> String {
+    let mut body = json!({
+        "workspaceId": workspace, "memberId": "operator", "requestId": title.to_lowercase().replace(' ', "-"), "title": title,
+        "objective": "Keep the evidence this control needs.", "scope": "Production systems",
+        "ownerMemberId": "operator", "applicability": "applicable", "nextReviewOn": "2027-03-01"
+    });
+    match rule {
+        Some(rule) => {
+            body["evidenceCategory"] = json!("automated_rule");
+            body["automatedRule"] = json!(rule);
+        }
+        None => body["evidenceCategory"] = json!("policy"),
+    }
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post("/api/controls")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, cookie)
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    let created: Value = serde_json::from_slice(&bytes).unwrap();
+    created["control"]["id"].as_str().unwrap().to_owned()
+}
+
 #[test]
 fn shipped_catalog_is_valid() {
     assert_eq!(validate(SHIPPED), Ok(()));
@@ -731,7 +770,7 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
             reviewer: None,
         },
         &Sources {
-            configured: vec![Provider::Github],
+            health: vec![(Provider::Github, HealthState::Configured)],
             github_interval_hours: None,
         },
         &rules,
@@ -948,4 +987,125 @@ async fn unknown_rule_is_listed_and_other_workspaces_participants_and_anonymous_
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_rule_lists_the_controls_that_name_it_apart_from_those_that_pin_it_and_shows_its_connector()
+ {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+    let other_workspace = access::random_token().unwrap();
+    let other = sign_in(&pool, &app, &other_workspace, "operator", Role::Operator).await;
+    let github_rule = format!("{GITHUB}@1");
+    let google_rule = format!("{GOOGLE}@1");
+    let first = create_control(
+        &app,
+        &operator,
+        &workspace,
+        "Change approval",
+        Some(&github_rule),
+    )
+    .await;
+    let second = create_control(
+        &app,
+        &operator,
+        &workspace,
+        "Review gate",
+        Some(&github_rule),
+    )
+    .await;
+    let policy = create_control(&app, &operator, &workspace, "Access policy", None).await;
+    create_control(
+        &app,
+        &other,
+        &other_workspace,
+        "Their approval",
+        Some(&github_rule),
+    )
+    .await;
+    let google = create_control(
+        &app,
+        &operator,
+        &workspace,
+        "Two-step verification",
+        Some(&google_rule),
+    )
+    .await;
+
+    // The list needs no result: a rule that never ran still names its intended controls.
+    let (status, detail) = get(&app, &format!("/api/test-catalog/{GITHUB}"), &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    let intended: Vec<(&str, i64, &str)> = detail["intendedControls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|control| {
+            (
+                control["controlId"].as_str().unwrap(),
+                control["controlRevision"].as_i64().unwrap(),
+                control["ruleVersion"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        intended,
+        [
+            (first.as_str(), 1, "github.change-approval@1"),
+            (second.as_str(), 1, "github.change-approval@1")
+        ]
+    );
+    assert_eq!(detail["intendedControls"][0]["title"], "Change approval");
+    assert_eq!(
+        detail["controls"],
+        json!([]),
+        "naming a rule is not pinning a result"
+    );
+    let (_, google_detail) = get(&app, &format!("/api/test-catalog/{GOOGLE}"), &operator).await;
+    assert_eq!(google_detail["intendedControls"][0]["controlId"], google);
+    assert_eq!(
+        google_detail["intendedControls"].as_array().unwrap().len(),
+        1
+    );
+    assert!(!detail["intendedControls"].to_string().contains(&policy));
+
+    // Pinning a result is a separate list.
+    let check = record_github(
+        &pool,
+        &workspace,
+        7,
+        "2026-11-18T09:00:00Z",
+        github_approval::Outcome::Passed,
+    )
+    .await;
+    let pinned = pin_to_control(&pool, &workspace, &check).await;
+    let (_, detail) = get(&app, &format!("/api/test-catalog/{GITHUB}"), &operator).await;
+    assert_eq!(detail["controls"][0]["controlId"], pinned);
+    assert_eq!(detail["intendedControls"].as_array().unwrap().len(), 2);
+
+    // A reviewer sees no control list, and another workspace's controls never appear.
+    let (status, detail) = get(&app, &format!("/api/test-catalog/{GITHUB}"), &reviewer).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{detail}");
+    select_for_reviewer(&pool, &workspace, "reviewer", &check).await;
+    let (status, detail) = get(&app, &format!("/api/test-catalog/{GITHUB}"), &reviewer).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(detail["intendedControls"], json!([]));
+
+    // The connector state is the one the catalog entry already carries, never a pass.
+    let (_, catalog) = get(&app, "/api/test-catalog", &operator).await;
+    assert_eq!(entry(&catalog, GITHUB)["connectorHealth"], "configured");
+    assert_eq!(entry(&catalog, GOOGLE)["connectorHealth"], "not_configured");
+    assert_eq!(entry(&catalog, GOOGLE)["state"], "disabled");
+    assert_eq!(entry(&catalog, GOOGLE)["scopes"], json!([]));
+    configure_google(&pool, &workspace).await;
+    let (_, catalog) = get(&app, "/api/test-catalog", &operator).await;
+    assert_eq!(entry(&catalog, GOOGLE)["connectorHealth"], "verified");
+    let (_, other_detail) = get(&app, &format!("/api/test-catalog/{GITHUB}"), &other).await;
+    assert_eq!(
+        other_detail["intendedControls"].as_array().unwrap().len(),
+        1
+    );
 }
