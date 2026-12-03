@@ -37,7 +37,27 @@ docker compose run --rm --no-deps app check-deployment
 
 The command prints one JSON object containing only status labels. It exits 0 when the local settings pass and the application's migrations are current. Exit 1 includes a database state of `unavailable`, `empty`, `pending`, or `incompatible` if the migration ledger cannot be read, has no app schema, has a matching applied prefix, or conflicts with this binary. The check reads the ledger in a read-only transaction. It runs before migrations and seeding.
 
-Origin, sign-in, and optional connector settings use the same local validators as startup. On a current database, implicit preview sign-in and the approval example also check the saved authentication policy. The example requires a database that has never used shared sign-in. The evidence store check validates its directory configuration. Provider discovery, live connection verification, artifact reference checks, and validation of every database object are outside this check.
+Origin, sign-in, and optional connector settings use the same local validators as startup. On a current database, implicit preview sign-in and the approval example also check the saved authentication policy. The example requires a database that has never used shared sign-in. The evidence store check validates its directory configuration. Provider discovery, live connection verification, artifact reference checks, and validation of every database object are outside this check unless you add `--live`.
+
+#### Prove sign-in, connectors and HTTPS before go-live
+
+```sh
+docker compose run --rm --no-deps app check-deployment --live
+```
+
+`--live` prints the same object as the offline check, unchanged, followed by a `live` object with one entry per probe: identity provider discovery and key set, the required assurance level (ACR) against the provider's advertised values, GitHub App token and repository visibility, Google OAuth client, TLS certificate validity and expiry for `APP_ORIGIN`, evidence directory writability and free space, database clock skew, whether an operator can sign in, and whether each enabled connector's workspace exists. Each probe reports `ok`, `warning`, `failed` or `skipped` with a stable `code` and a `hint` that says how to fix it. No probe prints a key, client secret or token. A probe for something you have not enabled is `skipped`. The command exits 1 when the offline check is not ready or any probe `failed`; a `warning` does not fail it.
+
+The probes call the real identity provider, GitHub, Google and the public origin, so run them from the host that will serve users. Signed-in operators see the same results in the browser under **Setup check**.
+
+Three limits are yours to set. Without a value the probe reports the measured value for information and does not fail on it.
+
+| Setting | Effect when set |
+| --- | --- |
+| `OPEN_COMPLIANCE_PREFLIGHT_TLS_WARNING_DAYS` | Certificates that expire within this many days are a `warning` |
+| `OPEN_COMPLIANCE_PREFLIGHT_CLOCK_SKEW_SECONDS` | A database clock further than this from the app host's clock is `failed` |
+| `OPEN_COMPLIANCE_PREFLIGHT_MIN_FREE_MEBIBYTES` | Less free space than this on the evidence volume is `failed` |
+
+The container image also reports its health: `open-compliance-api healthcheck` reads `/api/health` on the port in `APP_BIND`, and Docker runs it as the image's health check.
 
 Run `verify-recovery` on an isolated restore before opening it to users. It checks private artifact bytes and confirms that sign-in state was excluded. [Recovery verification](docs/workspace-recovery.md#verify-an-isolated-restore)
 
@@ -151,6 +171,12 @@ Reissuing a code replaces unused codes for that membership. Revocation removes i
 Compose defaults to an HTTP loopback origin. Set `OPEN_COMPLIANCE_ORIGIN` to the exact browser-facing origin when using a different local hostname, the Vite dev server, or an HTTPS reverse proxy. Operator-issued codes are available in preview mode. An unset authentication mode selects preview only for an HTTP loopback origin and a database that has never used OIDC. Set `OPEN_COMPLIANCE_AUTH_MODE=preview` to opt in to codes on an HTTPS private preview. HTTPS origins use a Secure session cookie. Keep the local default database connection credentials confined to the isolated Compose preview network.
 
 Run `scripts/test-evidence-access.sh` to verify both roles in Chromium and WebKit against a fresh, isolated Docker database with synthetic records.
+
+## My work
+
+Every member opens **My work** from the navigation to see only the work assigned to them, grouped as overdue, due soon, upcoming, waiting for you and no due date. Operators see control reviews they own, evidence requests and remediation tasks assigned to them and the expired exceptions they own that Overview also lists. Reviewers see their audit engagements and the exception proposals waiting for their decision, listed by how long they have waited and never as overdue. Testers see their findings and participants the policies they have to acknowledge. Overdue means the same as on the program Overview, measured against the database clock. A group shows 30 items and a **Show more** button for the rest.
+
+Set `OPEN_COMPLIANCE_DUE_SOON_DAYS` to a whole number of days greater than zero to show dated work that falls within that many days under **Due soon**. When it is unset, dated work that is not overdue is listed as upcoming. An invalid value stops the server at startup and fails `check-deployment`.
 
 ## Shared sign-in with OIDC
 

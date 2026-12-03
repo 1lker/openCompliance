@@ -21,10 +21,12 @@ const labels: Record<WorkspaceView, string> = {
   frameworks: "Loading frameworks",
   "assigned-policies": "Loading assigned policies",
   members: "Loading members",
+  "my-work": "Loading my work",
   activity: "Loading workspace activity",
   roadmap: "Loading roadmap",
   github: "Loading GitHub connection",
   "google-workspace": "Loading Google Workspace",
+  "setup-check": "Running the setup check",
 };
 
 function PendingContent({ label, children }: { label: string; children: ReactNode }) {
@@ -290,11 +292,13 @@ const layout = {
   policies: () => <PendingRows count={5} framed />,
   "assigned-policies": () => <PendingRows count={5} framed />,
   members: () => <PendingRows count={5} framed />,
+  "my-work": () => <PendingRows count={5} framed />,
   activity: () => <PendingRows count={5} framed />,
   roadmap: RoadmapPending,
   github: ConnectionPending,
   frameworks: () => <PendingRows count={5} framed />,
   "google-workspace": ConnectionPending,
+  "setup-check": () => <PendingRows count={6} framed />,
 };
 
 export function WorkspacePending({ view }: { view: WorkspaceView }) {

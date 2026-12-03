@@ -26,6 +26,7 @@ import ExampleRoleNotice from "./example-roles/ExampleRoleNotice";
 import ExternalFindings from "./ExternalFindings";
 import GitHubConnection from "./GitHubConnection";
 import GoogleWorkspaceConnector from "./google-workspace/GoogleWorkspaceConnector";
+import MyWork, { MY_WORK_DESCRIPTION } from "./my-work/MyWork";
 import OperatorOverviewWorkflow from "./overview-workflow/OperatorOverviewWorkflow";
 import PolicyLibrary from "./policies/PolicyLibrary";
 import FrameworkPacks from "./framework-packs/FrameworkPacks";
@@ -34,6 +35,8 @@ import AssignedPolicies from "./policy-acknowledgements/AssignedPolicies";
 import ParticipantShell from "./policy-acknowledgements/ParticipantShell";
 import ProgramScope from "./program-scope/ProgramScope";
 import RiskRegister from "./risk-register/RiskRegister";
+import SetupCheck, { SetupCheckAction } from "./setup-check/SetupCheck";
+import { useSetupCheck } from "./setup-check/useSetupCheck";
 import Roadmap from "./Roadmap";
 import { isProtectedView, isReadyWorkspaceState } from "./workspace-session/selectors";
 import { useWorkspaceSession } from "./workspace-session/useWorkspaceSession";
@@ -41,6 +44,11 @@ import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
 import WorkspaceOverview, { CheckTimestamp } from "./WorkspaceOverview";
 import WorkspaceShell, { views } from "./WorkspaceShell";
 import WorkspaceSignIn from "./WorkspaceSignIn";
+
+const accessGuidance =
+  "Ask an operator of this workspace for access. Operators issue sign-in codes on the server that runs Open Compliance.";
+const demoAccessGuidance =
+  "This public demo has no sign-in, so these views stay closed here. Run your own copy of Open Compliance to use them.";
 
 function WorkspaceApp({
   appearanceMenu,
@@ -89,6 +97,12 @@ function WorkspaceApp({
   const roleSwitch = (layout: "rail" | "collapsed" | "topbar") => access && <ExampleRoleMenu access={access} layout={layout} />;
   const [googleHeaderAction, setGoogleHeaderAction] = useState<ReactNode>(null);
 
+  const setupCheck = useSetupCheck(
+    view === "setup-check" && access?.role === "operator" ? access : undefined,
+    sessionKey,
+    onAccessChange,
+  );
+
   if ((!sessionResolved || (protectedView && state.kind === "loading")) && !access) {
     return <WorkspaceEntryPending appearanceMenu={appearanceMenu} />;
   }
@@ -97,8 +111,9 @@ function WorkspaceApp({
   }
   if (access?.role === "participant") {
     return (
-      <ParticipantShell access={access} appearanceMenu={appearanceMenu}
-        roleSwitchMenu={roleSwitch("topbar")}
+      <ParticipantShell access={access} appearanceMenu={appearanceMenu} roleSwitchMenu={roleSwitch("topbar")}
+        view={view === "my-work" ? "my-work" : "assigned-policies"}
+        description={view === "my-work" ? MY_WORK_DESCRIPTION : undefined} onNavigate={navigate}
         signOutControl={<WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} />}>
         {signOutState.error && <Banner status="error" role="alert" title={signOutState.error} />}
         <ExampleRoleNotice />
@@ -113,11 +128,13 @@ function WorkspaceApp({
               </Link>
             }
           />
-        ) : roleRestricted ? <EmptyState title="Assigned policies unavailable" headingLevel={2} />
-          : search !== "?view=assigned-policies" || verifyingNavigation || hideProtectedContent || state.kind === "loading"
-            ? <WorkspacePending view="assigned-policies" />
+        ) : roleRestricted ? <EmptyState title={view === "my-work" ? "My work unavailable" : "Assigned policies unavailable"} headingLevel={2} />
+          : search !== `?view=${view}` || verifyingNavigation || hideProtectedContent || state.kind === "loading"
+            ? <WorkspacePending view={view} />
             : state.kind === "session_ready"
-              ? <AssignedPolicies key={sessionKey} access={access} onAccessChange={onAccessChange} />
+              ? view === "my-work"
+                ? <MyWork key={sessionKey} access={access} onAccessChange={onAccessChange} />
+                : <AssignedPolicies key={sessionKey} access={access} onAccessChange={onAccessChange} />
               : <Banner status="error" role="alert" title="Could not verify workspace session."
                 endContent={<Button label="Retry" onClick={refresh} />} />}
       </ParticipantShell>
@@ -138,9 +155,14 @@ function WorkspaceApp({
         status="warning"
         role="alert"
         title={<Heading level={2}>{checkView ? "Evidence access unavailable" : "Workspace access unavailable"}</Heading>}
-        description={checkView
-          ? "You do not have permission to view these checks."
-          : "You do not have permission to view this workspace area."}
+        description={(
+          <>
+            {checkView
+              ? "You do not have permission to view these checks."
+              : "You do not have permission to view this workspace area."} {state.publicDemo ? demoAccessGuidance : accessGuidance}
+            {view !== "overview" && <> <Link href={views.overview.href} hasUnderline>Back to overview</Link></>}
+          </>
+        )}
       />
     );
   } else if (protectedView && state.kind === "error") {
@@ -174,6 +196,12 @@ function WorkspaceApp({
           </Link>
         }
       />
+    );
+  } else if (view === "my-work" && access) {
+    content = verifyingNavigation ? (
+      <WorkspacePending view="my-work" />
+    ) : (
+      <MyWork key={sessionKey} access={access} onAccessChange={onAccessChange} />
     );
   } else if (view === "github") {
     content = (
@@ -237,6 +265,12 @@ function WorkspaceApp({
       <WorkspacePending view="members" />
     ) : (
       <MembersView key={sessionKey} access={access} addRequest={memberAddRequest} onAccessChange={onAccessChange} />
+    );
+  } else if (view === "setup-check" && access?.role === "operator") {
+    content = verifyingNavigation ? (
+      <WorkspacePending view="setup-check" />
+    ) : (
+      <SetupCheck state={setupCheck.state} onRerun={setupCheck.rerun} />
     );
   } else if (view === "program-scope" && access?.role === "operator") {
     content = (
@@ -354,10 +388,15 @@ function WorkspaceApp({
         roleSwitchMenu={roleSwitch("rail")}
         collapsedRoleSwitchMenu={roleSwitch("collapsed")}
         onNavigate={navigate}
+        description={view === "my-work" && !roleRestricted ? MY_WORK_DESCRIPTION : undefined}
         actions={access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (
           googleHeaderAction
+        ) : view === "my-work" && (access?.role === "operator" || access?.role === "reviewer") && !roleRestricted ? (
+          <Button label="Program overview" href={views.overview.href} variant="secondary" />
         ) : access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
           <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
+        ) : access?.role === "operator" && view === "setup-check" && !verifyingNavigation && !roleRestricted ? (
+          <SetupCheckAction state={setupCheck.state} onRerun={setupCheck.rerun} />
         ) : evidenceDocuments && access?.role === "operator" && !hideProtectedContent ? (
           <UploadDocumentAction />
         ) : view === "evidence" && documentsAvailable && !focusedException && !selected && state.kind !== "loading" && !hideProtectedContent ? (

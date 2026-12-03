@@ -1,0 +1,177 @@
+use chrono::{DateTime, TimeDelta, Utc};
+use sqlx::PgPool;
+
+use crate::access::DEMO_WORKSPACE;
+
+use super::{Probe, ProbeId, Scope, Setup, Target, Threshold};
+
+const MILLISECONDS_PER_SECOND: i64 = 1000;
+
+const DATABASE_UNAVAILABLE: &str =
+    "The database could not be read. Fix the database connection first.";
+
+/// Measures the database clock against this host's clock.
+pub(super) async fn clock_skew(pool: Option<&PgPool>, maximum_seconds: Threshold) -> Probe {
+    match measure_skew(pool).await {
+        Some(skew) => assess_skew(skew, maximum_seconds),
+        None => Probe::skipped(
+            ProbeId::ClockSkew,
+            "database_unavailable",
+            DATABASE_UNAVAILABLE,
+        ),
+    }
+}
+
+async fn measure_skew(pool: Option<&PgPool>) -> Option<TimeDelta> {
+    let pool = pool?;
+    let before = Utc::now();
+    let database: DateTime<Utc> = sqlx::query_scalar("SELECT clock_timestamp()")
+        .fetch_one(pool)
+        .await
+        .ok()?;
+    let after = Utc::now();
+    Some(database - (before + (after - before) / 2))
+}
+
+pub(super) fn assess_skew(skew: TimeDelta, maximum_seconds: Threshold) -> Probe {
+    let mut probe = match maximum_seconds {
+        Threshold::Invalid => Probe::failed(
+            ProbeId::ClockSkew,
+            "invalid_setting",
+            "Set OPEN_COMPLIANCE_PREFLIGHT_CLOCK_SKEW_SECONDS to a whole number of seconds.",
+        ),
+        Threshold::Value(maximum)
+            if i64::try_from(maximum)
+                .ok()
+                .and_then(|seconds| seconds.checked_mul(MILLISECONDS_PER_SECOND))
+                .is_some_and(|limit| skew.num_milliseconds().abs() > limit) =>
+        {
+            Probe::failed(
+                ProbeId::ClockSkew,
+                "clock_skew_exceeded",
+                "The database clock differs from this host's clock by more than the configured limit. Synchronise both with a time server.",
+            )
+        }
+        Threshold::Value(_) => Probe::ok(ProbeId::ClockSkew, "clock_in_sync"),
+        Threshold::Unset => {
+            let mut probe = Probe::ok(ProbeId::ClockSkew, "clock_in_sync");
+            probe.hint = Some(
+                "No limit is set, so the measured difference is shown for information. Set OPEN_COMPLIANCE_PREFLIGHT_CLOCK_SKEW_SECONDS to fail when it grows.",
+            );
+            probe
+        }
+    };
+    probe.clock_skew_seconds = Some(skew.num_seconds());
+    probe
+}
+
+/// Checks that someone can sign in as an operator: at least one operator exists and, under
+/// OIDC, at least one of them has a linked identity at the configured issuer.
+pub(super) async fn active_operator(
+    pool: Option<&PgPool>,
+    workspace: Option<&str>,
+    issuer: Option<&str>,
+    public_demo: bool,
+) -> Probe {
+    if public_demo {
+        return Probe::skipped(
+            ProbeId::ActiveOperator,
+            "public_demo",
+            "The public demo has no sign-in, so there are no operators to check.",
+        );
+    }
+    let Some(pool) = pool else {
+        return Probe::skipped(
+            ProbeId::ActiveOperator,
+            "database_unavailable",
+            DATABASE_UNAVAILABLE,
+        );
+    };
+    let counts: Result<(i64, i64), sqlx::Error> = sqlx::query_as(
+        "SELECT count(*), count(*) FILTER (WHERE EXISTS (
+             SELECT 1 FROM oidc_identities identity
+             WHERE identity.workspace_id = member.workspace_id
+               AND identity.member_id = member.member_id
+               AND identity.issuer = $3))
+         FROM workspace_members member
+         WHERE member.role = 'operator' AND member.workspace_id <> $1
+           AND ($2::text IS NULL OR member.workspace_id = $2)",
+    )
+    .bind(DEMO_WORKSPACE)
+    .bind(workspace)
+    .bind(issuer)
+    .fetch_one(pool)
+    .await;
+    match (counts, issuer) {
+        (Err(_), _) => Probe::skipped(
+            ProbeId::ActiveOperator,
+            "database_unavailable",
+            DATABASE_UNAVAILABLE,
+        ),
+        (Ok((0, _)), _) => Probe::failed(
+            ProbeId::ActiveOperator,
+            "no_active_operator",
+            "No operator exists, so nobody can open the workspace. Issue access with: open-compliance-api issue-access <workspace> <member> operator",
+        ),
+        (Ok((_, 0)), Some(_)) => Probe::failed(
+            ProbeId::ActiveOperator,
+            "operator_not_linked",
+            "No operator is linked to an identity at the configured issuer, so nobody can sign in. Link one with: open-compliance-api link-oidc-identity <workspace> <member> <subject> operator",
+        ),
+        (Ok(_), _) => Probe::ok(ProbeId::ActiveOperator, "operator_present"),
+    }
+}
+
+/// Checks that the workspace each enabled connector writes to exists.
+pub(super) async fn connector_workspaces(
+    pool: Option<&PgPool>,
+    target: &Target,
+    scope: Scope<'_>,
+) -> Vec<Probe> {
+    let github = match &target.github {
+        Setup::Ready(connection) => Some(connection.workspace()),
+        _ => None,
+    };
+    let google = match &target.google {
+        Setup::Ready(config) => Some(config.workspace()),
+        _ => None,
+    };
+    let prowler = match &target.prowler_workspace {
+        Setup::Ready(workspace) => Some(workspace.as_str()),
+        _ => None,
+    };
+    let mut probes = Vec::new();
+    for (id, workspace) in [
+        (ProbeId::GithubWorkspace, github),
+        (ProbeId::GoogleWorkspace, google),
+        (ProbeId::ProwlerWorkspace, prowler),
+    ] {
+        if let Some(workspace) = workspace.filter(|workspace| scope.includes(workspace)) {
+            probes.push(workspace_resolves(pool, id, workspace).await);
+        }
+    }
+    probes
+}
+
+pub(super) async fn workspace_resolves(
+    pool: Option<&PgPool>,
+    id: ProbeId,
+    workspace: &str,
+) -> Probe {
+    let Some(pool) = pool else {
+        return Probe::skipped(id, "database_unavailable", DATABASE_UNAVAILABLE);
+    };
+    match sqlx::query_scalar::<_, bool>("SELECT EXISTS (SELECT 1 FROM workspaces WHERE id = $1)")
+        .bind(workspace)
+        .fetch_one(pool)
+        .await
+    {
+        Ok(true) => Probe::ok(id, "workspace_exists"),
+        Ok(false) => Probe::failed(
+            id,
+            "workspace_missing",
+            "The workspace configured for this connector does not exist, so its evidence would have nowhere to go. Correct the workspace setting, or create the workspace by issuing operator access to it.",
+        ),
+        Err(_) => Probe::skipped(id, "database_unavailable", DATABASE_UNAVAILABLE),
+    }
+}

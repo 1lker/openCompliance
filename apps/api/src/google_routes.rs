@@ -34,6 +34,14 @@ pub(crate) struct Config {
 }
 
 impl Config {
+    pub(crate) fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    pub(crate) fn client(&self) -> (&OAuth, &ClientSecret) {
+        (&self.oauth, &self.secret)
+    }
+
     pub(crate) fn load(
         policy: &access::AccessPolicy,
         shared_oidc: bool,

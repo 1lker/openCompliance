@@ -1188,6 +1188,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/my-work": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMyWork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/my-work/{group}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMyWorkGroup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/oidc/callback": {
         parameters: {
             query?: never;
@@ -1836,6 +1868,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["listNeedsAttention"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspace/setup-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSetupCheck"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3082,12 +3130,34 @@ export interface components {
             memberId: string;
             role: null | components["schemas"]["Role"];
         };
+        MyWork: {
+            access: components["schemas"]["Member"];
+            /** Format: date-time */
+            asOf: string;
+            /**
+             * Format: int32
+             * @description Days ahead of today that count as due soon; null when the deployment sets no window.
+             */
+            dueSoonDays: number | null;
+            groups: components["schemas"]["WorkGroups"];
+        };
+        MyWorkPage: {
+            access: components["schemas"]["Member"];
+            /** Format: date-time */
+            asOf: string;
+            group: components["schemas"]["WorkGroup"];
+        };
         NeedsAttention: {
             access: components["schemas"]["Member"];
             /** Format: date-time */
             asOf: string;
             groups: components["schemas"]["AttentionGroups"];
         };
+        /**
+         * @description What the operator should do next to reach a first check result.
+         * @enum {string}
+         */
+        NextStep: "fix_failed_probes" | "open_github_connection" | "enable_connector" | "open_evidence";
         Observation: {
             detail: string;
             id: string;
@@ -3422,6 +3492,31 @@ export interface components {
             parent: string | null;
             title: string;
         };
+        Probe: {
+            /**
+             * Format: int64
+             * @description Database clock minus this host's clock.
+             */
+            clockSkewSeconds?: number | null;
+            /** @description Stable machine-readable reason for the status. */
+            code: string;
+            /**
+             * Format: date-time
+             * @description When the served certificate stops being valid.
+             */
+            expiresAt?: string | null;
+            /**
+             * Format: int64
+             * @description Free space on the volume holding the evidence directory.
+             */
+            freeMebibytes?: number | null;
+            /** @description The next step to fix or understand the result. */
+            hint?: string | null;
+            id: components["schemas"]["ProbeId"];
+            status: components["schemas"]["Status"];
+        };
+        /** @enum {string} */
+        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "prowler_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
         /** @enum {string} */
         ProblemCode: "malformed_file" | "unsupported_format_version" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row";
         ProgramRisk: {
@@ -4074,6 +4169,15 @@ export interface components {
         SetActivation: components["schemas"]["WriteBinding"] & {
             active: boolean;
         };
+        SetupCheck: {
+            access: components["schemas"]["Member"];
+            /** Format: date-time */
+            checkedAt: string;
+            nextStep: components["schemas"]["NextStep"];
+            probes: components["schemas"]["Probe"][];
+            /** @description False when any probe failed. Warnings and skipped probes do not fail the check. */
+            ready: boolean;
+        };
         SignIn: {
             code: string;
         };
@@ -4139,6 +4243,8 @@ export interface components {
             access: components["schemas"]["Member"];
             statement: components["schemas"]["StatementHeader"];
         };
+        /** @enum {string} */
+        Status: "ok" | "warning" | "failed" | "skipped";
         SubmissionInput: {
             /** @enum {string} */
             kind: "existing";
@@ -4278,6 +4384,74 @@ export interface components {
         };
         /** @enum {string} */
         WindowStatus: "complete" | "incomplete";
+        /**
+         * @description What the member does to complete one kind of work. The web renders it as the row's button.
+         * @enum {string}
+         */
+        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "review_audit";
+        WorkGroup: {
+            /** @description One page of items in the group's order, at most 30. */
+            items: components["schemas"]["WorkItem"][];
+            /** @description Pass to `/api/my-work/{group}` for the next page; null on the last page. */
+            nextCursor: string | null;
+            /**
+             * Format: int64
+             * @description Every item in the group at asOf.
+             */
+            total: number;
+        };
+        WorkGroups: {
+            /** @description Dated work due within the configured window, soonest first. Empty when no window is configured. */
+            dueSoon: components["schemas"]["WorkGroup"];
+            /** @description Work with no date. */
+            noDate: components["schemas"]["WorkGroup"];
+            /** @description Dated work whose date is before today in UTC, oldest first. */
+            overdue: components["schemas"]["WorkGroup"];
+            /** @description Other dated work, soonest first. */
+            upcoming: components["schemas"]["WorkGroup"];
+            /** @description Work waiting on the member that has no deadline, longest waiting first. */
+            waiting: components["schemas"]["WorkGroup"];
+        };
+        WorkItem: {
+            checkId: string | null;
+            /** @description What is being asked, when the record carries it. */
+            detail: string | null;
+            /**
+             * Format: date
+             * @description UTC date the work is due; null when the work has no deadline.
+             */
+            dueOn: string | null;
+            evidenceRevisionDigest: string | null;
+            /** @description Record ID, unique within its kind. */
+            id: string;
+            kind: components["schemas"]["WorkKind"];
+            /** @description Control that holds an evidence request. */
+            parentId: string | null;
+            /** @description The action that completes the work, for the row's button. */
+            primaryAction: components["schemas"]["WorkAction"];
+            /**
+             * Format: int32
+             * @description Control revision the link opens.
+             */
+            revision: number | null;
+            /** @description Human name of the record the work belongs to. */
+            title: string;
+            /**
+             * Format: date
+             * @description UTC date the member was asked, for work that waits on them without a deadline; null otherwise.
+             */
+            waitingSince: string | null;
+        };
+        /**
+         * @description The kinds of work a member can be asked to do. Each kind has one module under `sources`.
+         * @enum {string}
+         */
+        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement";
+        /**
+         * @description The groups of the queue, in the order the web lists them.
+         * @enum {string}
+         */
+        WorkState: "overdue" | "due_soon" | "upcoming" | "waiting" | "no_date";
         WriteAuditFeedback: components["schemas"]["EngagementActor"] & components["schemas"]["AuditFeedbackAction"] & {
             /** @description Reuse this ID when retrying this exact submission. */
             requestId: string;
@@ -10527,6 +10701,124 @@ export interface operations {
             };
         };
     };
+    listMyWork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed-in member's own open work grouped as overdue, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyWork"];
+                };
+            };
+            /** @description The queue takes no parameters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description My work is unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description My work could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listMyWorkGroup: {
+        parameters: {
+            query?: {
+                /** @description Use nextCursor from the preceding page */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The group to read */
+                group: components["schemas"]["WorkState"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 of the signed-in member's own items in one group, continuing after the cursor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyWorkPage"];
+                };
+            };
+            /** @description Unknown group or invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description My work is unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description My work could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     callback: {
         parameters: {
             query?: never;
@@ -14261,6 +14553,53 @@ export interface operations {
                 };
             };
             /** @description Needs-attention readiness could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getSetupCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Live results for sign-in, this workspace's connectors, the HTTPS endpoint, evidence storage and the database clock */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupCheck"];
+                };
+            };
+            /** @description A session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The setup check is only available to operators of a private workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The session could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
