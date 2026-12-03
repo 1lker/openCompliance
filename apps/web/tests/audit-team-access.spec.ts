@@ -109,13 +109,12 @@ test("operator releases, invites with a one-time code shown once, removes a revi
 
 test("a reviewer with one engagement lands on it, with several on a list that counts what needs them", async ({ page }) => {
   await mockReviewerWorld(page, reviewerEngagements(1));
-  await page.goto("/");
-  await expect(page).toHaveURL(/view=engagements/);
+  await page.goto("/?view=engagements");
   await expect(page.getByRole("heading", { name: "FY2026 SOC 2 Type II" })).toBeVisible();
 
   const several = await page.context().newPage();
   await mockReviewerWorld(several, reviewerEngagements(2));
-  await several.goto("/");
+  await several.goto("/?view=engagements");
   const start = several.getByRole("region", { name: "Your engagements" });
   await expect(start.getByText("12 items to review")).toBeVisible();
   await expect(start.getByText("3 items to review")).toBeVisible();

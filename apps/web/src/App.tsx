@@ -70,7 +70,6 @@ function WorkspaceApp({
     protectedView,
     roleRestricted,
     needsTesterHomeRedirect,
-    needsReviewerHomeRedirect,
     state,
     overview,
     access,
@@ -150,8 +149,6 @@ function WorkspaceApp({
     content = <Roadmap />;
   } else if (needsTesterHomeRedirect) {
     content = <WorkspacePending view="findings" />;
-  } else if (needsReviewerHomeRedirect) {
-    content = <WorkspacePending view="engagements" />;
   } else if (isProtectedView(view) && (state.kind === "loading" || hideProtectedContent)) {
     content = <WorkspacePending view={view} />;
   } else if (protectedView && state.kind === "denied") {

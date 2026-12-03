@@ -224,20 +224,6 @@ export function useWorkspaceSession() {
     }
   }, [needsTesterHomeRedirect, onNavigateSearch]);
 
-  // A reviewer starts on their engagements once per sign-in; Overview stays one click away after that.
-  const reviewerStartedFor = useRef<string | undefined>(undefined);
-  const reviewerKey = access?.role === "reviewer" ? `${access.workspaceId}:${access.memberId}` : undefined;
-  const needsReviewerHomeRedirect = reviewerKey !== undefined && search === "" && reviewerStartedFor.current !== reviewerKey;
-  useEffect(() => {
-    if (!reviewerKey) {
-      reviewerStartedFor.current = undefined;
-      return;
-    }
-    if (reviewerStartedFor.current === reviewerKey) return;
-    reviewerStartedFor.current = reviewerKey;
-    if (search === "") onNavigateSearch("?view=engagements", { replace: true });
-  }, [reviewerKey, search, onNavigateSearch]);
-
   useEffect(() => {
     if (
       participant
@@ -275,7 +261,7 @@ export function useWorkspaceSession() {
     }
   }, [clearSelectionFocus, restoreSelectionFocus, verifyingNavigation, hideProtectedContent, state.kind, view, selected]);
 
-  const shellView: WorkspaceView = needsTesterHomeRedirect ? "findings" : needsReviewerHomeRedirect ? "engagements" : view;
+  const shellView: WorkspaceView = needsTesterHomeRedirect ? "findings" : view;
   const roleRestricted = isRoleRestricted(access, view)
     || (evidenceSessionRoute && access !== undefined && (access.role !== "operator" || access.workspaceId === "demo"));
 
@@ -289,7 +275,6 @@ export function useWorkspaceSession() {
     protectedView,
     roleRestricted,
     needsTesterHomeRedirect,
-    needsReviewerHomeRedirect,
     state,
     overview,
     access,
