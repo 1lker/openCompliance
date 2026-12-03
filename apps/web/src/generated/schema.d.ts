@@ -1479,7 +1479,7 @@ export interface components {
             /** @enum {string} */
             action: "follow_up";
             prompt: string;
-            selection: components["schemas"]["AuditSelection"];
+            selection: components["schemas"]["FeedbackSelection"];
         } | {
             /** @enum {string} */
             action: "response";
@@ -1501,7 +1501,7 @@ export interface components {
             message?: string | null;
             /** Format: date-time */
             recordedAt: string;
-            selection: components["schemas"]["AuditSelection"];
+            selection: components["schemas"]["FeedbackSelection"];
         };
         /** @enum {string} */
         AuditFeedbackKind: "disposition" | "follow_up" | "response" | "resolution";
@@ -1961,6 +1961,7 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        FeedbackSelection: components["schemas"]["AuditSelection"] | components["schemas"]["ManualFeedbackTarget"];
         Finding: {
             /** Format: date-time */
             createdAt: string;
@@ -2225,6 +2226,15 @@ export interface components {
         };
         ManualEvidenceSelection: {
             controlId: string;
+            manualEvidenceId: string;
+        };
+        ManualFeedbackTarget: {
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            documentDigest: string;
+            /** @enum {string} */
+            kind: "manual_evidence";
             manualEvidenceId: string;
         };
         Member: {

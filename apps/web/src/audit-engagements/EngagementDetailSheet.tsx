@@ -11,7 +11,7 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, type RefCallback, type RefObject } from "react";
+import { useEffect, useRef, type RefCallback, type RefObject } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import EngagementGitHubWindow from "./EngagementGitHubWindow";
@@ -23,7 +23,7 @@ import { PinnedEvidencePanel } from "./PinnedEvidencePanel";
 import PinnedManualEvidence from "./PinnedManualEvidence";
 import PinnedStatement from "./PinnedStatement";
 import { ReviewerFeedbackForms } from "./ReviewerFeedbackForms";
-import type { AuditSelection } from "./types";
+import type { AuditSelection, FeedbackSelection, ManualFeedbackTarget } from "./types";
 import { useEngagementDetail } from "./useEngagementDetail";
 import { useEngagementFeedbackLedger } from "./useEngagementFeedback";
 
@@ -97,6 +97,12 @@ export function EngagementDetailSheet({
     onAuthFailure,
   });
 
+  const manualInspector = useRef<((target: ManualFeedbackTarget) => void) | null>(null);
+  function inspectFeedbackTarget(target: FeedbackSelection) {
+    if (target.kind === "manual_evidence") manualInspector.current?.(target);
+    else onSelectItem(target);
+  }
+  const hasFeedbackTargets = Boolean(detail?.selections.length || detail?.manualEvidenceSelections?.length);
   const {
     entries: feedbackEntries,
     nextBefore: feedbackNextBefore,
@@ -109,7 +115,7 @@ export function EngagementDetailSheet({
   } = useEngagementFeedbackLedger({
     access,
     engagementId,
-    enabled: Boolean(detail?.selections.length),
+    enabled: hasFeedbackTargets,
     onEngagementMissing: refreshDetail,
     onAuthFailure,
   });
@@ -321,6 +327,7 @@ export function EngagementDetailSheet({
         {manualSelections.length > 0 && (
           <PinnedManualEvidence
             key={`manual:${engagement.id}`}
+            inspectorRef={manualInspector}
             access={access}
             engagementId={engagement.id}
             selections={manualSelections}
@@ -348,21 +355,21 @@ export function EngagementDetailSheet({
 
       {selections.length > 0 && <Divider />}
 
-      {requestedFollowUpId && selections.length > 0 && (
+      {requestedFollowUpId && hasFeedbackTargets && (
         <FollowUpThreadPanel
           access={access}
           engagement={engagement}
           followUpId={requestedFollowUpId}
           refreshNonce={feedbackRefresh}
           onClose={onCloseFollowUp}
-          onInspectSelection={(selection) => onSelectItem(selection)}
+          onInspectSelection={inspectFeedbackTarget}
           onFeedbackCommitted={refreshLedger}
           onEngagementMissing={refreshDetail}
           onAuthFailure={onAuthFailure}
         />
       )}
 
-      {selections.length > 0 && <EngagementFeedbackSection
+      {hasFeedbackTargets && <EngagementFeedbackSection
         entries={feedbackEntries}
         nextBefore={feedbackNextBefore}
         loading={feedbackLoading}
@@ -370,7 +377,7 @@ export function EngagementDetailSheet({
         error={feedbackError}
         onRetry={refreshLedger}
         onLoadOlder={() => void loadOlderFeedback()}
-        onInspectSelection={(selection) => onSelectItem(selection)}
+        onInspectSelection={inspectFeedbackTarget}
         onOpenFollowUp={onOpenFollowUp}
       />}
 

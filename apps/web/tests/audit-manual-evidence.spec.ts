@@ -102,7 +102,7 @@ test("operator pins scoped manual evidence explicitly and preserves the exact cr
   });
 });
 
-test("assigned reviewer inspects only approved manual metadata and cannot start manual feedback", async ({ page }) => {
+test("assigned reviewer opens a manual feedback thread and inspects its exact custody record", async ({ page }) => {
   await mockWorkspace(page, reviewer);
   let privateReads = 0;
   await page.route(/\/api\/controls(?:\/|\?|$)/, (route) => {
@@ -118,33 +118,44 @@ test("assigned reviewer inspects only approved manual metadata and cannot start 
     },
   }));
   const reads: string[] = [];
+  let changedDigest = false;
   await page.route("**/api/audit-engagements/audit-1/controls/12/manual-evidence/*", (route) => {
     const id = new URL(route.request().url()).pathname.split("/").at(-1);
     reads.push(id ?? "");
     return route.fulfill({
       json: {
         access: reviewer,
-        evidence: id === "23" ? evidence : { ...evidence, id: "999", title: "Unselected private reference" },
+        evidence: id === "23" ? { ...evidence, documentDigest: changedDigest ? `sha256:${"b".repeat(64)}` : evidence.documentDigest } : { ...evidence, id: "999", title: "Unselected private reference" },
       },
     });
   });
+  const target = { kind: "manual_evidence", controlId: "12", manualEvidenceId: "23", controlRevision: 1, documentDigest: evidence.documentDigest };
+  const followUp = { id: "71", selection: target, kind: "follow_up", message: "Who retained this register?",
+    authorMemberId: reviewer.memberId, authorRole: "reviewer", recordedAt: engagement.createdAt };
   let feedbackRequests = 0;
   await page.route("**/api/audit-engagements/audit-1/feedback*", (route) => {
     feedbackRequests += 1;
-    return route.fulfill({ json: { access: reviewer, entries: [], nextBefore: null } });
+    return route.fulfill({ json: { access: reviewer, entries: [followUp], nextBefore: null } });
   });
 
+  await page.route("**/api/audit-engagements/audit-1/feedback/71*", (route) => route.fulfill({
+    json: { access: reviewer, entries: [], nextBefore: null, followUp, resolved: false },
+  }));
   await page.goto("/?view=engagements&engagement=audit-1&manualEvidenceId=999");
   const pinned = page.getByRole("region", { name: "Pinned manual evidence" });
   await expect(pinned).toBeVisible();
   expect(reads).toEqual([]);
-  await pinned.getByRole("button", { name: "Inspect manual evidence 23 for control 12" }).click();
+  const ledger = page.getByRole("region", { name: "Feedback ledger" });
+  await expect(ledger.getByText(followUp.message)).toBeVisible();
+  await ledger.getByRole("button", { name: "Open thread 71" }).click();
+  await expect(page.getByRole("button", { name: "Resolve follow-up", exact: true })).toBeVisible();
+  await ledger.getByRole("button", { name: "Inspect Manual evidence 23 for control 12, revision 1" }).click();
+  await expect(pinned.getByRole("heading")).toBeFocused();
   await expect(pinned.getByText(evidence.documentReference, { exact: true })).toBeVisible();
   await expect(pinned.getByText(evidence.documentDigest, { exact: true })).toBeVisible();
   await expect(pinned.getByRole("link")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Record disposition" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Open follow-up" })).toHaveCount(0);
-  expect(feedbackRequests).toBe(0);
+  expect(feedbackRequests).toBeGreaterThan(0);
   expect(privateReads).toBe(0);
   const accessibility = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
@@ -155,4 +166,12 @@ test("assigned reviewer inspects only approved manual metadata and cannot start 
   await expect(pinned.getByText(evidence.documentReference, { exact: true })).toHaveCount(0);
   await expect(pinned.getByText("Unselected private reference")).toHaveCount(0);
   expect(reads).toEqual(["23", "24"]);
+  changedDigest = true;
+  await ledger.getByRole("button", { name: "Inspect Manual evidence 23 for control 12, revision 1" }).click();
+  const mismatch = pinned.getByRole("alert").filter({ hasText: "The selected custody record does not match this feedback." });
+  await expect(mismatch).toBeVisible();
+  await pinned.getByRole("button", { name: "Retry manual evidence" }).click();
+  await expect(mismatch).toBeVisible();
+  await expect(pinned.getByText(evidence.documentReference, { exact: true })).toHaveCount(0);
+  expect(reads).toEqual(["23", "24", "23", "23"]);
 });

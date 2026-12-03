@@ -24,6 +24,8 @@ export type AuditCheckEvidence =
   paths["/api/audit-engagements/{id}/checks/{check_id}/revisions/{digest}"]["get"]["responses"][200]["content"]["application/json"];
 export type AuditReportEvidence =
   paths["/api/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}"]["get"]["responses"][200]["content"]["application/json"];
+export type FeedbackSelection = components["schemas"]["FeedbackSelection"];
+export type ManualFeedbackTarget = components["schemas"]["ManualFeedbackTarget"];
 export type AuditFeedbackEvent = components["schemas"]["AuditFeedbackEvent"];
 export type AuditFeedbackKind = components["schemas"]["AuditFeedbackKind"];
 export type AuditFeedbackPage =

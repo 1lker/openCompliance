@@ -22,7 +22,7 @@ use crate::{
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct ManualEvidenceSelection {
     pub(super) control_id: String,
-    manual_evidence_id: String,
+    pub(super) manual_evidence_id: String,
 }
 
 impl ManualEvidenceSelection {

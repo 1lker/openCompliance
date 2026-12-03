@@ -1,7 +1,10 @@
 import { ApiError, type Check, type Observation, type WorkspaceAccess } from "../api";
+import { isProgramRecordId } from "../program-scope/transport";
+import { isRevisionNumber } from "../controls/controlChoices";
 import type {
   AuditEngagement,
   AuditFeedbackEvent,
+  FeedbackSelection,
   AuditFeedbackKind,
   AuditSelection,
   ExternalFinding,
@@ -80,11 +83,17 @@ export function isAuditEngagement(value: unknown): value is AuditEngagement {
       || isNonEmptyString(value.revokedByMemberId));
 }
 
+function isFeedbackSelection(value: unknown): value is FeedbackSelection {
+  return isAuditSelection(value) || (isRecord(value) && value.kind === "manual_evidence"
+    && isProgramRecordId(value.controlId) && isProgramRecordId(value.manualEvidenceId)
+    && isRevisionNumber(value.controlRevision) && typeof value.documentDigest === "string" && isValidSha256(value.documentDigest));
+}
+
 export function isAuditFeedbackEvent(value: unknown): value is AuditFeedbackEvent {
   return isRecord(value)
     && isNonEmptyString(value.id)
     && isFeedbackKind(value.kind)
-    && isAuditSelection(value.selection)
+    && isFeedbackSelection(value.selection)
     && (value.followUpId === undefined || value.followUpId === null || isNonEmptyString(value.followUpId))
     && (value.disposition === undefined || value.disposition === null || isRecordedDisposition(value.disposition))
     && (value.message === undefined || value.message === null || typeof value.message === "string")
@@ -316,7 +325,8 @@ export function isNotFoundError(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404;
 }
 
-export function formatSelectionLabel(selection: AuditSelection): string {
+export function formatSelectionLabel(selection: FeedbackSelection): string {
+  if (selection.kind === "manual_evidence") return `Manual evidence ${selection.manualEvidenceId} for control ${selection.controlId}, revision ${selection.controlRevision}`;
   return selection.kind === "check"
     ? `Check ${selection.checkId}`
     : `Finding ${selection.findingId} / Report ${selection.reportId}`;
