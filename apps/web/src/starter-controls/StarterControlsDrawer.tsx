@@ -18,7 +18,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
-import { evidenceCategoryLabels } from "../controls/evidenceCategory";
+import { evidenceLabel } from "../controls/evidenceType";
 import { ControlApiError } from "../controls/transport";
 import { problemText } from "../framework-packs/ImportPackDrawer";
 import { newRequestId } from "../framework-packs/transport";
@@ -351,7 +351,7 @@ export default function StarterControlsDrawer({ access, isOpen, onClose, onScope
                     <VStack gap={1}>
                       <Text type="supporting">{entry.objective}</Text>
                       <Text type="supporting">
-                        {[intervalText[entry.reviewInterval], evidenceCategoryLabels[entry.evidenceType],
+                        {[intervalText[entry.reviewInterval], evidenceLabel(entry.evidence),
                           entry.status === "not_adopted" ? "Not adopted before" : ""].filter(Boolean).join(" · ")}
                       </Text>
                       <CodeGroups groups={codesFor(entry)} />

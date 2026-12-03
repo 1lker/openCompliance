@@ -18,42 +18,33 @@ import { isValidMemberId } from "../assignment-members/transport";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { versionLabel } from "../test-catalog/display";
 import { readCatalog } from "../test-catalog/transport";
-import { INTERVAL_LABELS } from "./ControlFields";
-import { categoryOptions, isEvidenceCategory, type EvidenceCategory } from "./evidenceCategory";
-import type { EvidenceCadence, EvidenceInterval } from "./evidencePeriodsTransport";
+import type { EvidenceInterval } from "./evidencePeriodsTransport";
+import { EVIDENCE_TYPES, INTERVAL_LABELS, isEvidenceType, NOT_SET, NOT_SET_OPTION, type EvidenceType } from "./evidenceType";
 import { ControlApiError, isControlDate, type Control, type ControlDefinition, type ControlWriteResult } from "./transport";
 
-const NO_SCHEDULE = "none";
 /** The API refuses a grace window as long as the shortest period of the chosen interval. */
 const GRACE_TOO_LONG = "evidence_grace_too_long";
 
-const CADENCE_OPTIONS: { value: EvidenceCadence | typeof NO_SCHEDULE; label: string; description: string }[] = [
-  { value: NO_SCHEDULE, label: "No schedule", description: "Any evidence on the current revision counts" },
-  { value: "continuous_automated", label: "Continuous automated check", description: "Pinned check results are the evidence" },
-  { value: "periodic_manual", label: "Periodic manual evidence", description: "Someone provides evidence every period" },
-  { value: "event_driven", label: "Event-driven record", description: "Evidence is recorded when the event happens" },
-  { value: "one_time_design", label: "One-time design evidence", description: "Current until the control changes" },
-];
+const EVIDENCE_TYPE_OPTIONS = [NOT_SET_OPTION, ...EVIDENCE_TYPES];
 
 const INTERVAL_OPTIONS = (Object.entries(INTERVAL_LABELS) as [EvidenceInterval, string][])
   .map(([value, label]) => ({ value, label }));
-
-function isCadence(value: string): value is EvidenceCadence {
-  return CADENCE_OPTIONS.some((option) => option.value === value && value !== NO_SCHEDULE);
-}
 
 function isInterval(value: string): value is EvidenceInterval {
   return value in INTERVAL_LABELS;
 }
 
-/** Schedule fields of a definition; a control without a schedule sends none of them. */
-function evidenceSchedule(
-  cadence: EvidenceCadence | null,
+/** Evidence fields of a definition: the type and the follow-up fields it owns, none when not set. */
+function evidenceFields(
+  cadence: EvidenceType | null,
+  rule: string | null,
   interval: EvidenceInterval | null,
   graceDays: number | null,
   assigneeMemberId: string,
-): Partial<Pick<ControlDefinition, "evidenceCadence" | "evidenceInterval" | "evidenceGraceDays" | "evidenceAssigneeMemberId">> {
+): Partial<Pick<ControlDefinition,
+  "evidenceCadence" | "automatedRule" | "evidenceInterval" | "evidenceGraceDays" | "evidenceAssigneeMemberId">> {
   if (!cadence) return {};
+  if (cadence === "continuous_automated") return { evidenceCadence: cadence, ...(rule ? { automatedRule: rule } : {}) };
   if (cadence !== "periodic_manual") return { evidenceCadence: cadence };
   return {
     evidenceCadence: cadence,
@@ -71,7 +62,6 @@ function createFailure(failure: unknown, rule: string | null) {
   if (failure instanceof ControlApiError) {
     if (failure.status === 404) return "The selected owner is unavailable. Choose an active operator.";
     if (failure.code === "automated_rule_unknown") return `This release does not run ${rule ?? "that test"}. Choose one of the listed tests.`;
-    if (failure.code === "automated_rule_required") return "Choose the automated test that checks this control.";
     if (failure.code === "exclusion_rationale_required") return "Enter a rationale for excluding this control.";
     if (failure.code === "request_id_reused") return "This request conflicts with an existing control. Edit the definition or cancel.";
     if (failure.status === 400) return "Review the control definition and try again.";
@@ -104,7 +94,7 @@ function AutomatedRuleField({ access, value, onChange, onAccessChange, isDisable
   return (
     <Selector
       label="Automated test"
-      description="The test that checks this control, with its version."
+      description="The test that checks this control, with its version. Leave empty when no listed test checks it."
       options={options}
       value={options.some((option) => option.value === value) ? value : null}
       placeholder={catalog.data ? "Choose a test" : "Loading tests"}
@@ -140,9 +130,8 @@ export default function ControlDefinitionForm({
   const [applicability, setApplicability] = useState<ControlDefinition["applicability"]>(initial?.applicability ?? "applicable");
   const [rationale, setRationale] = useState(initial?.applicabilityRationale ?? "");
   const [reviewDate, setReviewDate] = useState(initial?.nextReviewOn as ISODateString | undefined);
-  const [category, setCategory] = useState<EvidenceCategory | null>(initial?.evidenceCategory ?? null);
+  const [cadence, setCadence] = useState<EvidenceType | null>(initial?.evidenceCadence ?? null);
   const [rule, setRule] = useState<string | null>(initial?.automatedRule ?? null);
-  const [cadence, setCadence] = useState<EvidenceCadence | null>(initial?.evidenceCadence ?? null);
   const [interval, setEvidenceInterval] = useState<EvidenceInterval | null>(initial?.evidenceInterval ?? null);
   const [graceDays, setGraceDays] = useState<number | null>(initial?.evidenceGraceDays ?? null);
   const [graceTooLong, setGraceTooLong] = useState(false);
@@ -173,9 +162,7 @@ export default function ControlDefinitionForm({
       applicability,
       applicabilityRationale: rationale.trim() || null,
       nextReviewOn: reviewDate ?? "",
-      evidenceCategory: category ?? undefined,
-      automatedRule: category === "automated_rule" ? rule ?? undefined : undefined,
-      ...evidenceSchedule(cadence, interval, graceDays, assigneeMemberId),
+      ...evidenceFields(cadence, rule, interval, graceDays, assigneeMemberId),
     } satisfies ControlDefinition;
     if (!definition.title || !validText(definition.title, 160)) {
       setError("Enter a title of up to 160 characters.");
@@ -203,10 +190,6 @@ export default function ControlDefinitionForm({
     }
     if (!isControlDate(definition.nextReviewOn)) {
       setError("Enter a valid next review date.");
-      return;
-    }
-    if (category === "automated_rule" && !rule) {
-      setError("Choose the automated test that checks this control.");
       return;
     }
     if (cadence === "periodic_manual" && !interval) {
@@ -241,6 +224,18 @@ export default function ControlDefinitionForm({
     } finally {
       pending.current = false;
       if (!signal.aborted) setBusy(false);
+    }
+  }
+
+  /** A new type keeps only its own follow-up values. */
+  function chooseType(next: EvidenceType | null) {
+    setCadence(next);
+    if (next !== "continuous_automated") setRule(null);
+    if (next !== "periodic_manual") {
+      setEvidenceInterval(null);
+      setGraceDays(null);
+      setGraceTooLong(false);
+      setAssigneeMemberId("");
     }
   }
 
@@ -303,32 +298,17 @@ export default function ControlDefinitionForm({
           />
           <DateInput label="Next review date" presentation="native" value={reviewDate} onChange={setReviewDate} isRequired isDisabled={locked} />
           <Selector
-            label="Evidence category"
-            description="The kind of evidence this control relies on."
-            options={categoryOptions}
-            value={category}
-            placeholder="No category"
-            hasClear
-            isOptional
-            isDisabled={locked}
-            onChange={(value) => {
-              const next = isEvidenceCategory(value) ? value : null;
-              setCategory(next);
-              if (next !== "automated_rule") setRule(null);
-            }}
-          />
-          {category === "automated_rule" && (
-            <AutomatedRuleField access={access} value={rule} onChange={setRule} onAccessChange={onAccessChange} isDisabled={locked} />
-          )}
-          <Selector
-            label="Evidence collection"
+            label="Evidence type"
             description="How this control is evidenced. Changing it records a new revision."
-            value={cadence ?? NO_SCHEDULE}
-            onChange={(value) => setCadence(value && isCadence(value) ? value : null)}
-            options={CADENCE_OPTIONS}
+            value={cadence ?? NOT_SET}
+            onChange={(value) => chooseType(isEvidenceType(value) ? value : null)}
+            options={EVIDENCE_TYPE_OPTIONS}
             width="100%"
             isDisabled={locked}
           />
+          {cadence === "continuous_automated" && (
+            <AutomatedRuleField access={access} value={rule} onChange={setRule} onAccessChange={onAccessChange} isDisabled={locked} />
+          )}
           {cadence === "periodic_manual" && (
             <>
               <Selector

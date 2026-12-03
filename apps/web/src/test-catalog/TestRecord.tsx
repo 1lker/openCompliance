@@ -134,7 +134,7 @@ function Mappings({ detail, reviewer }: { detail: TestRuleDetail; reviewer: bool
             data={intendedControls}
             idKey="controlId"
             emptyState={<EmptyState title="No control names this test" isCompact
-              description="Set a control's evidence category to Automated test and choose this test." />}
+              description="Set a control's evidence type to Automated test and choose this test." />}
             columns={[
               {
                 key: "title", header: "Control",

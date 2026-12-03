@@ -4174,9 +4174,9 @@
             }
           },
           {
-            "name": "evidenceCategory",
+            "name": "evidenceCadence",
             "in": "query",
-            "description": "Only controls whose current definition has this evidence category: automated_rule, recurring_manual_evidence, policy or record; no_category for controls without one",
+            "description": "Only controls whose current definition has this evidence type: continuous_automated, periodic_manual, event_driven, policy or one_time_design; not_set for controls without one",
             "required": false,
             "schema": {
               "type": "string"
@@ -4195,7 +4195,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor or evidence category",
+            "description": "Invalid page cursor or evidence type",
             "content": {
               "application/json": {
                 "schema": {
@@ -16627,9 +16627,6 @@
             "$ref": "#/components/schemas/EvidenceSchedule"
           },
           {
-            "$ref": "#/components/schemas/EvidenceBasis"
-          },
-          {
             "type": "object",
             "required": [
               "title",
@@ -18069,46 +18066,14 @@
           "not_adopted"
         ]
       },
-      "EvidenceBasis": {
-        "type": "object",
-        "description": "The evidence part of a control definition, flattened into it.",
-        "properties": {
-          "automatedRule": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The rule that checks the control, with its version, such as\n`google-workspace.selected-super-admin-2sv@1`. Present exactly when the category is\nthe automated rule, and always a rule this release knows."
-          },
-          "evidenceCategory": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/EvidenceCategory",
-                "description": "How the control is evidenced. Absent until an operator sets it on a hand-written control."
-              }
-            ]
-          }
-        }
-      },
       "EvidenceCadence": {
         "type": "string",
         "enum": [
           "continuous_automated",
           "periodic_manual",
           "event_driven",
-          "one_time_design"
-        ]
-      },
-      "EvidenceCategory": {
-        "type": "string",
-        "enum": [
-          "automated_rule",
-          "recurring_manual_evidence",
           "policy",
-          "record"
+          "one_time_design"
         ]
       },
       "EvidenceDates": {
@@ -18577,8 +18542,15 @@
       },
       "EvidenceSchedule": {
         "type": "object",
-        "description": "The evidence schedule fields of a control definition. All are absent on controls that\ndeclare no schedule; such controls keep counting any evidence on their current revision.",
+        "description": "The evidence fields of a control definition. All are absent on controls that declare no\nevidence type; such controls keep counting any evidence on their current revision.",
         "properties": {
+          "automatedRule": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The test that checks a continuous automated control, with its version, such as\n`google-workspace.selected-super-admin-2sv@1`. Optional, only for that type, and always\na test this release knows."
+          },
           "evidenceAssigneeMemberId": {
             "type": [
               "string",
@@ -18616,6 +18588,15 @@
             ]
           }
         }
+      },
+      "EvidenceType": {
+        "type": "string",
+        "enum": [
+          "automated_rule",
+          "recurring_manual_evidence",
+          "policy",
+          "record"
+        ]
       },
       "ExampleRoster": {
         "type": "object",
@@ -20203,7 +20184,7 @@
             "description": "Identifier of the shipped automated rule that checks this control."
           },
           "evidenceType": {
-            "$ref": "#/components/schemas/EvidenceCategory"
+            "$ref": "#/components/schemas/EvidenceType"
           },
           "id": {
             "type": "string",
@@ -21093,6 +21074,7 @@
           {
             "type": "object",
             "required": [
+              "evidence",
               "status",
               "controlId"
             ],
@@ -21103,6 +21085,10 @@
                   "null"
                 ],
                 "description": "The control created from this entry."
+              },
+              "evidence": {
+                "$ref": "#/components/schemas/EvidenceSchedule",
+                "description": "How a control adopted from this entry is evidenced."
               },
               "status": {
                 "$ref": "#/components/schemas/EntryStatus"

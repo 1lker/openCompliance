@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import type { CategoryFilter } from "./evidenceCategory";
+import type { EvidenceTypeFilter } from "./evidenceType";
 import {
   ControlScopeError,
   createControl,
@@ -18,7 +18,7 @@ type State =
 
 type ReceiptRefresh = { kind: "loading" | "error"; receipt: Control };
 
-export function useControlRegister(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void, category?: CategoryFilter) {
+export function useControlRegister(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void, evidenceType?: EvidenceTypeFilter) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [paging, setPaging] = useState<"idle" | "loading" | "error">("idle");
@@ -58,7 +58,7 @@ export function useControlRegister(access: WorkspaceAccess, onAccessChange: (err
     setState((current) => (sameScope && current.kind === "ready" ? current : { kind: "loading" }));
     setFiltering(sameScope);
     setPaging("idle");
-    void listControls(access, null, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]), category).then(
+    void listControls(access, null, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]), evidenceType).then(
       (page) => {
         if (controller.signal.aborted) return;
         setState({ kind: "ready", controls: page.controls, nextBefore: page.nextBefore });
@@ -72,7 +72,7 @@ export function useControlRegister(access: WorkspaceAccess, onAccessChange: (err
       },
     );
     return () => controller.abort();
-  }, [access, attempt, category, handleAccessError]);
+  }, [access, attempt, evidenceType, handleAccessError]);
 
   async function loadOlder() {
     const signal = lifetime.current?.signal;
@@ -80,7 +80,7 @@ export function useControlRegister(access: WorkspaceAccess, onAccessChange: (err
     pendingPage.current = true;
     setPaging("loading");
     try {
-      const page = await listControls(access, state.nextBefore, AbortSignal.any([signal, AbortSignal.timeout(10_000)]), category);
+      const page = await listControls(access, state.nextBefore, AbortSignal.any([signal, AbortSignal.timeout(10_000)]), evidenceType);
       if (signal.aborted) return;
       setState((current) => {
         if (current.kind !== "ready") return current;

@@ -2694,7 +2694,7 @@ export interface components {
             /** Format: int32 */
             revision: number;
         };
-        ControlDefinition: components["schemas"]["EvidenceSchedule"] & components["schemas"]["EvidenceBasis"] & {
+        ControlDefinition: components["schemas"]["EvidenceSchedule"] & {
             applicability: components["schemas"]["Applicability"];
             applicabilityRationale?: string | null;
             /** Format: date */
@@ -3101,20 +3101,8 @@ export interface components {
         };
         /** @enum {string} */
         EntryStatus: "available" | "adopted" | "not_adopted";
-        /** @description The evidence part of a control definition, flattened into it. */
-        EvidenceBasis: {
-            /**
-             * @description The rule that checks the control, with its version, such as
-             *     `google-workspace.selected-super-admin-2sv@1`. Present exactly when the category is
-             *     the automated rule, and always a rule this release knows.
-             */
-            automatedRule?: string | null;
-            evidenceCategory?: null | components["schemas"]["EvidenceCategory"];
-        };
         /** @enum {string} */
-        EvidenceCadence: "continuous_automated" | "periodic_manual" | "event_driven" | "one_time_design";
-        /** @enum {string} */
-        EvidenceCategory: "automated_rule" | "recurring_manual_evidence" | "policy" | "record";
+        EvidenceCadence: "continuous_automated" | "periodic_manual" | "event_driven" | "policy" | "one_time_design";
         /**
          * @description The period an evidence record covers and how long it stays valid. Without a period the
          *     record covers its evidence date only; with one, the evidence date falls within it.
@@ -3255,10 +3243,16 @@ export interface components {
             submittedByMemberId: string;
         };
         /**
-         * @description The evidence schedule fields of a control definition. All are absent on controls that
-         *     declare no schedule; such controls keep counting any evidence on their current revision.
+         * @description The evidence fields of a control definition. All are absent on controls that declare no
+         *     evidence type; such controls keep counting any evidence on their current revision.
          */
         EvidenceSchedule: {
+            /**
+             * @description The test that checks a continuous automated control, with its version, such as
+             *     `google-workspace.selected-super-admin-2sv@1`. Optional, only for that type, and always
+             *     a test this release knows.
+             */
+            automatedRule?: string | null;
             /** @description Operator asked for each period's evidence; the control owner when absent. */
             evidenceAssigneeMemberId?: string | null;
             evidenceCadence?: null | components["schemas"]["EvidenceCadence"];
@@ -3270,6 +3264,8 @@ export interface components {
             evidenceGraceDays?: number | null;
             evidenceInterval?: null | components["schemas"]["EvidenceInterval"];
         };
+        /** @enum {string} */
+        EvidenceType: "automated_rule" | "recurring_manual_evidence" | "policy" | "record";
         ExampleRoster: {
             members: components["schemas"]["RosterMember"][];
             workspaceId: string;
@@ -3673,7 +3669,7 @@ export interface components {
         LibraryEntry: {
             /** @description Identifier of the shipped automated rule that checks this control. */
             automatedRule?: string | null;
-            evidenceType: components["schemas"]["EvidenceCategory"];
+            evidenceType: components["schemas"]["EvidenceType"];
             /** @description Stable across library versions. */
             id: string;
             mappings: components["schemas"]["EntryMapping"][];
@@ -3938,6 +3934,8 @@ export interface components {
         OfferedEntry: components["schemas"]["LibraryEntry"] & {
             /** @description The control created from this entry. */
             controlId: string | null;
+            /** @description How a control adopted from this entry is evidenced. */
+            evidence: components["schemas"]["EvidenceSchedule"];
             status: components["schemas"]["EntryStatus"];
         };
         OneTimeCode: {
@@ -8914,8 +8912,8 @@ export interface operations {
             query?: {
                 /** @description Use nextBefore from the preceding page */
                 before?: string;
-                /** @description Only controls whose current definition has this evidence category: automated_rule, recurring_manual_evidence, policy or record; no_category for controls without one */
-                evidenceCategory?: string;
+                /** @description Only controls whose current definition has this evidence type: continuous_automated, periodic_manual, event_driven, policy or one_time_design; not_set for controls without one */
+                evidenceCadence?: string;
             };
             header?: never;
             path?: never;
@@ -8932,7 +8930,7 @@ export interface operations {
                     "application/json": components["schemas"]["ControlPage"];
                 };
             };
-            /** @description Invalid page cursor or evidence category */
+            /** @description Invalid page cursor or evidence type */
             400: {
                 headers: {
                     [name: string]: unknown;

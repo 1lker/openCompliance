@@ -15,7 +15,7 @@ import { DateText } from "../ui/DateText";
 import ControlDefinitionForm from "./ControlDefinitionForm";
 import ControlDetailSection, { type ControlDetailPanel, useStaleControlPins } from "./ControlDetailSection";
 import { applicabilityLabel, ControlOwner } from "./ControlFields";
-import { categoryFilterOptions, categoryLabel, controlsSearch, isCategoryFilter, parseCategoryFilter } from "./evidenceCategory";
+import { controlsSearch, evidenceTypeFilterOptions, evidenceTypeLabel, parseEvidenceTypeFilter } from "./evidenceType";
 import type { Control } from "./transport";
 import { useControlRegister } from "./useControlRegister";
 
@@ -35,9 +35,9 @@ export default function ControlRegister({
   onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const category = parseCategoryFilter(search);
+  const evidenceType = parseEvidenceTypeFilter(search);
   const { state, paging, filtering, receiptRefresh, refreshReplayed, loadOlder, save, revise, loadLatest, handleHistoryError, retry } =
-    useControlRegister(access, onAccessChange, category);
+    useControlRegister(access, onAccessChange, evidenceType);
   const [form, setForm] = useState<"new" | Control>();
   const [selectedId, setSelectedId] = useState<string>();
   const stalePins = useStaleControlPins();
@@ -144,16 +144,16 @@ export default function ControlRegister({
         />
       )}
       {announcement && <Text as="p" role="status">{announcement}</Text>}
-      {(state.controls.length > 0 || category) && (
+      {(state.controls.length > 0 || evidenceType) && (
         <HStack gap={3} wrap="wrap" vAlign="end">
           <Selector
-            label="Evidence category"
-            options={categoryFilterOptions}
-            value={category ?? null}
-            placeholder="All categories"
+            label="Evidence type"
+            options={evidenceTypeFilterOptions}
+            value={evidenceType ?? null}
+            placeholder="All types"
             hasClear
             isOptional
-            onChange={(value) => onNavigateSearch(controlsSearch(isCategoryFilter(value) ? value : undefined))}
+            onChange={(value) => onNavigateSearch(controlsSearch(value))}
           />
           <Text type="supporting" role="status">{filtering ? "Loading controls" : controlCount(state.controls.length, Boolean(state.nextBefore))}</Text>
         </HStack>
@@ -183,11 +183,11 @@ export default function ControlRegister({
               },
               { key: "owner", header: "Owner", width: proportional(1, { minWidth: 132 }), renderCell: (control) => <ControlOwner control={control} /> },
               {
-                key: "evidenceCategory",
-                header: "Evidence category",
+                key: "evidenceType",
+                header: "Evidence type",
                 width: pixel(160),
                 renderCell: (control) => (
-                  <Text type="body" color={control.evidenceCategory ? undefined : "secondary"}>{categoryLabel(control.evidenceCategory)}</Text>
+                  <Text type="body" color={control.evidenceCadence ? undefined : "secondary"}>{evidenceTypeLabel(control.evidenceCadence)}</Text>
                 ),
               },
               { key: "applicability", header: "Applicability", width: pixel(112), renderCell: applicabilityLabel },
@@ -211,11 +211,11 @@ export default function ControlRegister({
             </VStack>
           )}
         </VStack>
-      ) : category ? (
+      ) : evidenceType ? (
         <EmptyState
           title="No controls match"
           headingLevel={2}
-          description="No control has this evidence category."
+          description="No control has this evidence type."
           actions={<Button label="Clear filters" variant="secondary" onClick={() => onNavigateSearch(controlsSearch(undefined))} />}
         />
       ) : !form && (

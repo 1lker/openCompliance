@@ -1,47 +1,73 @@
-import type { components } from "../generated/schema";
+import type { EvidenceCadence, EvidenceInterval } from "./evidencePeriodsTransport";
 
-export type EvidenceCategory = components["schemas"]["EvidenceCategory"];
-export type CategoryFilter = EvidenceCategory | "no_category";
+/** How a control is evidenced; the API calls it the evidence cadence. */
+export type EvidenceType = EvidenceCadence;
+export type EvidenceTypeFilter = EvidenceType | typeof NOT_SET;
 
-export const evidenceCategoryLabels: Record<EvidenceCategory, string> = {
-  automated_rule: "Automated test",
-  recurring_manual_evidence: "Recurring evidence",
-  policy: "Policy",
-  record: "Record",
+/** The evidence fields of a control definition, or of the control a starter entry creates. */
+type EvidenceFields = {
+  evidenceCadence?: EvidenceType | null;
+  evidenceInterval?: EvidenceInterval | null;
+  evidenceGraceDays?: number | null;
 };
 
-export const NO_CATEGORY_LABEL = "No category";
+export const NOT_SET = "not_set";
+export const NOT_SET_LABEL = "Not set";
 
-const categoryOrder = Object.keys(evidenceCategoryLabels) as EvidenceCategory[];
+/** Every evidence type with its label and one line of help, in the order they are offered. */
+export const EVIDENCE_TYPES: { value: EvidenceType; label: string; description: string }[] = [
+  { value: "continuous_automated", label: "Automated test", description: "A connected source checks this control. Its results are the evidence." },
+  { value: "periodic_manual", label: "Recurring evidence", description: "Someone provides evidence every period." },
+  { value: "event_driven", label: "Record", description: "Evidence is recorded each time the activity happens." },
+  { value: "policy", label: "Policy", description: "An approved policy is the evidence." },
+  { value: "one_time_design", label: "Design evidence", description: "Recorded once. Stays current until the control changes." },
+];
 
-export const categoryOptions = categoryOrder.map((value) => ({ value, label: evidenceCategoryLabels[value] }));
+export const NOT_SET_OPTION = { value: NOT_SET, label: NOT_SET_LABEL, description: "Any evidence on the current revision counts." };
 
-/** The filter choices of the register: every category, then the controls without one. */
-export const categoryFilterOptions = [...categoryOptions, { value: "no_category", label: NO_CATEGORY_LABEL }];
+export const INTERVAL_LABELS: Record<EvidenceInterval, string> = {
+  monthly: "Every month",
+  quarterly: "Every quarter",
+  half_yearly: "Every half year",
+  yearly: "Every year",
+};
 
-export const CATEGORY_PARAM = "category";
+/** The register filter choices: every type, then the controls without one. */
+export const evidenceTypeFilterOptions = [...EVIDENCE_TYPES, NOT_SET_OPTION].map(({ value, label }) => ({ value, label }));
 
-export function isEvidenceCategory(value: unknown): value is EvidenceCategory {
-  return typeof value === "string" && categoryOrder.includes(value as EvidenceCategory);
+export const EVIDENCE_PARAM = "evidence";
+
+export function isEvidenceType(value: unknown): value is EvidenceType {
+  return EVIDENCE_TYPES.some((type) => type.value === value);
 }
 
-export function isCategoryFilter(value: unknown): value is CategoryFilter {
-  return value === "no_category" || isEvidenceCategory(value);
+function isEvidenceTypeFilter(value: unknown): value is EvidenceTypeFilter {
+  return value === NOT_SET || isEvidenceType(value);
 }
 
-export function categoryLabel(category: EvidenceCategory | null | undefined) {
-  return category ? evidenceCategoryLabels[category] : NO_CATEGORY_LABEL;
+export function evidenceTypeLabel(type: EvidenceType | null | undefined) {
+  return EVIDENCE_TYPES.find((option) => option.value === type)?.label ?? NOT_SET_LABEL;
+}
+
+/** "Recurring evidence · Every quarter · 10 days of grace", "Automated test" or "Not set". */
+export function evidenceLabel(evidence: EvidenceFields) {
+  const parts = [evidenceTypeLabel(evidence.evidenceCadence)];
+  if (evidence.evidenceInterval) parts.push(INTERVAL_LABELS[evidence.evidenceInterval]);
+  if (evidence.evidenceGraceDays) {
+    parts.push(`${evidence.evidenceGraceDays} ${evidence.evidenceGraceDays === 1 ? "day" : "days"} of grace`);
+  }
+  return parts.join(" · ");
 }
 
 /** The register filter in the URL; an unknown value is treated as no filter. */
-export function parseCategoryFilter(search: string): CategoryFilter | undefined {
-  const value = new URLSearchParams(search).get(CATEGORY_PARAM);
-  return isCategoryFilter(value) ? value : undefined;
+export function parseEvidenceTypeFilter(search: string): EvidenceTypeFilter | undefined {
+  const value = new URLSearchParams(search).get(EVIDENCE_PARAM);
+  return isEvidenceTypeFilter(value) ? value : undefined;
 }
 
 /** The controls register URL for a filter, without the leading `?`. */
-export function controlsSearch(filter: CategoryFilter | undefined) {
+export function controlsSearch(filter: string | null | undefined) {
   const params = new URLSearchParams({ view: "controls" });
-  if (filter) params.set(CATEGORY_PARAM, filter);
+  if (isEvidenceTypeFilter(filter)) params.set(EVIDENCE_PARAM, filter);
   return params.toString();
 }

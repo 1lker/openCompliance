@@ -108,7 +108,7 @@ export default function ControlEvidencePeriods({
       )}
       {state.kind === "ready" && state.periods.length === 0 && (
         <Text as="p" color="secondary">
-          This control has no evidence schedule. Edit the control and choose periodic manual evidence to ask for evidence each period.
+          This control has no evidence schedule. Edit the control and choose Recurring evidence as its evidence type to ask for evidence each period.
         </Text>
       )}
       {state.kind === "ready" && state.periods.length > 0 && (

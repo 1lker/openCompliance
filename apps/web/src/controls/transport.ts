@@ -1,7 +1,7 @@
 import { ApiError, type WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import type { components, paths } from "../generated/schema";
-import { isEvidenceCategory, type CategoryFilter } from "./evidenceCategory";
+import { isEvidenceType, type EvidenceTypeFilter } from "./evidenceType";
 
 type ControlsEndpoint = paths["/api/controls"];
 type RevisionsEndpoint = paths["/api/controls/{id}/revisions"];
@@ -69,7 +69,7 @@ function isControl(value: unknown): value is Control {
     && typeof value.revision === "number" && Number.isSafeInteger(value.revision) && value.revision > 0
     && typeof value.revisedAt === "string" && Number.isFinite(Date.parse(value.revisedAt))
     && isValidMemberId(value.revisedByMemberId)
-    && (value.evidenceCategory == null || isEvidenceCategory(value.evidenceCategory))
+    && (value.evidenceCadence == null || isEvidenceType(value.evidenceCadence))
     && (value.automatedRule == null || typeof value.automatedRule === "string");
 }
 
@@ -94,11 +94,11 @@ export async function listControls(
   access: WorkspaceAccess,
   before: string | null,
   signal: AbortSignal,
-  category?: CategoryFilter,
+  evidenceType?: EvidenceTypeFilter,
 ): Promise<ControlPage> {
   const query = new URLSearchParams();
   if (before) query.set("before", before);
-  if (category) query.set("evidenceCategory", category);
+  if (evidenceType) query.set("evidenceCadence", evidenceType);
   const path = query.size ? `${controlsPath}?${query}` : controlsPath;
   const { payload } = await request(path, { signal });
   requireScope(payload, access);
