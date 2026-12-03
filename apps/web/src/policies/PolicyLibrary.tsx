@@ -1,6 +1,10 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Code } from "@astryxdesign/core/Code";
 import { Divider } from "@astryxdesign/core/Divider";
+import { Drawer } from "@astryxdesign/core/Drawer";
+import { Link } from "@astryxdesign/core/Link";
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -15,9 +19,12 @@ import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { PolicyPublishConfirmation, PolicyReviewForm } from "./PolicyDecisionForm";
 import PolicyDraftForm from "./PolicyDraftForm";
+import PolicyComparison from "./PolicyComparison";
 import PolicyHistory from "./PolicyHistory";
-import PolicyRevisionView, { PolicyPublication } from "./PolicyRevisionView";
-import { policyStateLabel, type PolicyDetail } from "./transport";
+import PolicyRevisionView, { PolicyApproval, PolicyPublication } from "./PolicyRevisionView";
+import PolicyStatus, { PolicyDate } from "./PolicyStatus";
+import { policyExportPath, type Policy, type PolicyDetail } from "./transport";
+import "./policies.css";
 import { usePolicyLibrary, type PolicyAction } from "./usePolicyLibrary";
 
 type ViewModel = ReturnType<typeof usePolicyLibrary>;
@@ -35,50 +42,92 @@ function PolicyDetails({ access, detail, vm }: { access: WorkspaceAccess; detail
     prior.current = action;
   }, [action]);
   const activeForm = { revision: currentRevision, busy: writing, error, onCancel: vm.cancel };
+  const { inForceRevision } = detail;
+  const state = currentRevision.state;
+  const approved = currentRevision.review?.decision === "approved";
+  const formLabel = action === "revise" ? "New draft revision" : action === "review" ? "Review policy revision" : "Confirm policy schedule";
 
   return (
     <VStack gap={4}>
-      <Heading level={2} ref={heading} tabIndex={-1}>{policy.title}</Heading>
-      <VStack as="section" aria-labelledby="current-policy-heading" gap={3}>
-        <Heading level={3} id="current-policy-heading">Current policy revision</Heading>
+      <HStack gap={3} wrap="wrap" hAlign="between" vAlign="center">
+        <VStack gap={1}>
+          <Heading level={2} ref={heading} tabIndex={-1}>{policy.title}</Heading>
+          <PolicyStatus state={policy.currentState} revision={policy.currentRevision} />
+        </VStack>
+        <HStack gap={2} wrap="wrap">
+          {state === "draft" && (
+            <Button label="Submit for review" variant="secondary" isDisabled={!vm.canChoose}
+              onClick={() => vm.submit({ kind: "submit", base: currentRevision })} />
+          )}
+          {(state === "draft" || state === "in_review") && (
+            <Button label="Review revision" variant="primary" isDisabled={!vm.canChoose}
+              ref={(button) => { references.current.review = button; }} onClick={() => vm.start("review")} />
+          )}
+          {state === "approved" && !currentRevision.publication && (
+            <Button label="Schedule revision" variant="primary" isDisabled={!vm.canChoose}
+              ref={(button) => { references.current.publish = button; }} onClick={() => vm.start("publish")} />
+          )}
+          <Button label="New draft revision" variant="secondary" isDisabled={!vm.canChoose || policy.retiredAt !== null}
+            ref={(button) => { references.current.revise = button; }} onClick={() => vm.start("revise")} />
+          {approved && (
+            <Link href={policyExportPath(currentRevision)} download>Export revision {currentRevision.revision}</Link>
+          )}
+        </HStack>
+      </HStack>
+      <MetadataList>
+        <MetadataListItem label="Owner"><Code>{policy.ownerMemberId}</Code></MetadataListItem>
+        <MetadataListItem label="In force">
+          {policy.inForceRevision === null ? "No revision in force"
+            : <>Revision {policy.inForceRevision} since <PolicyDate value={policy.effectiveFrom} missing="" /></>}
+        </MetadataListItem>
+        <MetadataListItem label="Next review">
+          <PolicyReviewDate policy={policy} />
+        </MetadataListItem>
+        <MetadataListItem label="Review interval">
+          {policy.reviewIntervalMonths === null ? "Not set" : `${policy.reviewIntervalMonths} months`}
+        </MetadataListItem>
+      </MetadataList>
+      <Drawer isOpen={Boolean(action)} label={formLabel} purpose="form" side="end"
+        onOpenChange={(open) => { if (!open) vm.cancel(); }}>
         {action === "revise" ? (
           <PolicyDraftForm initial={currentRevision} busy={writing} error={error} onCancel={vm.cancel}
-            onSave={(draft) => vm.submit({ kind: "revise", base: currentRevision, draft })} />
+            onSave={(draft, change) => change && vm.submit({ kind: "revise", base: currentRevision, draft, change })} />
         ) : action === "review" ? (
-          <PolicyReviewForm {...activeForm} onSave={(review) => vm.submit({ kind: "review", base: currentRevision, review })} />
+          <PolicyReviewForm {...activeForm} memberId={access.memberId}
+            onSave={(review) => vm.submit({ kind: "review", base: currentRevision, review })} />
         ) : action === "publish" ? (
           <PolicyPublishConfirmation {...activeForm} onPublish={() => vm.submit({ kind: "publish", base: currentRevision })} />
-        ) : (
-          <>
-            <PolicyRevisionView revision={currentRevision} />
-            <HStack gap={2} wrap="wrap">
-              <Button label="New draft revision" variant="secondary" isDisabled={!vm.canChoose}
-                ref={(button) => { references.current.revise = button; }} onClick={() => vm.start("revise")} />
-              {policy.currentState === "draft" && (
-                <Button label="Review revision" variant="secondary" isDisabled={!vm.canChoose}
-                  ref={(button) => { references.current.review = button; }} onClick={() => vm.start("review")} />
-              )}
-              {policy.currentState === "approved" && (
-                <Button label="Publish revision" variant="primary" isDisabled={!vm.canChoose}
-                  ref={(button) => { references.current.publish = button; }} onClick={() => vm.start("publish")} />
-              )}
-            </HStack>
-          </>
-        )}
+        ) : null}
+      </Drawer>
+      {error && !action && <Banner status="error" role="alert" title={error} />}
+      <VStack as="section" aria-labelledby="current-policy-heading" gap={3}>
+        <Heading level={3} id="current-policy-heading">Current revision</Heading>
+        <PolicyRevisionView revision={currentRevision} />
       </VStack>
+      {inForceRevision && inForceRevision.revision !== currentRevision.revision && (
+        <>
+          <Divider />
+          <PolicyComparison access={access} policyId={policy.id} from={inForceRevision.revision} to={currentRevision.revision}
+            onScopeError={vm.rejectScope} />
+          <VStack as="section" aria-labelledby="in-force-policy-heading" gap={3}>
+            <Heading level={3} id="in-force-policy-heading">Revision in force</Heading>
+            <PolicyRevisionView revision={inForceRevision} />
+          </VStack>
+        </>
+      )}
+      {inForceRevision && inForceRevision.revision === currentRevision.revision && (
+        <VStack gap={1}>
+          <PolicyApproval revision={inForceRevision} />
+          <PolicyPublication revision={inForceRevision} />
+        </VStack>
+      )}
       <Divider />
       <VStack as="section" aria-labelledby="latest-published-policy-heading" gap={3}>
-        <Heading level={3} id="latest-published-policy-heading">Latest published revision</Heading>
-        {lastPublishedRevision ? (lastPublishedRevision.revision === currentRevision.revision ? (
-          <VStack gap={1}>
-            <Text type="supporting">Revision {lastPublishedRevision.revision}</Text>
-            <PolicyPublication revision={lastPublishedRevision} />
-          </VStack>
-        ) : <PolicyRevisionView revision={lastPublishedRevision} />) : (
-          <Text as="p" color="secondary">No revision has been published.</Text>
-        )}
-        {lastPublishedRevision && (
+        <Heading level={3} id="latest-published-policy-heading">Acknowledgements</Heading>
+        {lastPublishedRevision ? (
           <PolicyAcknowledgements key={lastPublishedRevision.revision} access={access} revision={lastPublishedRevision} onScopeError={vm.rejectScope} />
+        ) : (
+          <Text as="p" color="secondary">Acknowledgements open once a revision is approved with an effective date.</Text>
         )}
       </VStack>
       <VStack hAlign="start">
@@ -93,6 +142,13 @@ function PolicyDetails({ access, detail, vm }: { access: WorkspaceAccess; detail
       )}
     </VStack>
   );
+}
+
+function PolicyReviewDate({ policy }: { policy: Policy }) {
+  if (policy.inForceRevision === null) return "No review date";
+  return policy.reviewDue
+    ? <>Overdue · due <PolicyDate value={policy.nextReviewOn} missing="" /></>
+    : <PolicyDate value={policy.nextReviewOn} missing="No review date" />;
 }
 
 export default function PolicyLibrary({ access, onAccessChange }: {
@@ -133,10 +189,14 @@ export default function PolicyLibrary({ access, onAccessChange }: {
                 <Text type="label" weight="semibold" style={{ overflowWrap: "anywhere" }}>{policy.title}</Text>
               </Button>
             )} description={(
-              <Text type="supporting">
-                Revision {policy.currentRevision} · {policyStateLabel(policy.currentState)}
-                {policy.latestPublishedRevision !== null ? ` · Published revision ${policy.latestPublishedRevision}` : ""}
-              </Text>
+              <VStack gap={1}>
+                <PolicyStatus state={policy.currentState} revision={policy.currentRevision} />
+                <Text type="supporting">
+                  Owner <Code>{policy.ownerMemberId}</Code>
+                  {policy.inForceRevision !== null ? ` · In force: revision ${policy.inForceRevision}` : ""}
+                  {" · Next review "}<PolicyReviewDate policy={policy} />
+                </Text>
+              </VStack>
             )} />
           ))}
         </List>

@@ -15,14 +15,15 @@ export type PolicyAction = "revise" | "review" | "publish";
 const confirmations: Record<PolicyWrite["kind"], (revision: number) => string> = {
   create: (revision) => `Draft revision ${revision} saved.`,
   revise: (revision) => `Draft revision ${revision} saved.`,
+  submit: (revision) => `Revision ${revision} submitted for review.`,
   review: (revision) => `Review recorded for revision ${revision}.`,
   publish: (revision) => `Revision ${revision} published.`,
 };
 
 function pin(write: PolicyWrite) {
   return JSON.stringify(write.kind === "create" ? [write.kind, write.draft]
-    : [write.kind, write.base.policyId, write.base.revision, write.kind === "publish" ? null
-      : write.kind === "review" ? write.review : write.draft]);
+    : [write.kind, write.base.policyId, write.base.revision, write.kind === "publish" || write.kind === "submit" ? null
+      : write.kind === "review" ? write.review : [write.draft, write.change]]);
 }
 
 export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
@@ -95,7 +96,7 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
     const publication = panel.kind === "ready" ? knownPublication(panel.detail.lastPublishedRevision) : undefined;
     if (!canChoose || writePending.current) return;
     if (write.kind === "create" ? panel.kind !== "new"
-      : action !== write.kind || current !== write.base) return;
+      : (write.kind !== "submit" && action !== write.kind) || current !== write.base) return;
     const key = pin(write);
     if (pendingRequest.current?.key !== key) pendingRequest.current = { key, id: crypto.randomUUID() };
     const { id: requestId } = pendingRequest.current;
@@ -119,9 +120,13 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
         pendingRequest.current = undefined;
         setError("This request conflicts with a saved operation. Review the details before retrying.");
       } else if (current && (code === "revision_changed" || code === "revision_already_reviewed"
-        || code === "revision_already_published" || code === "revision_not_approved")) {
+        || code === "revision_already_published" || code === "revision_not_approved" || code === "revision_not_draft")) {
         setAction(undefined);
         setPanel({ kind: "stale", id: current.policyId, minimum: current.revision + Number(code === "revision_changed"), publication });
+      } else if (code === "independent_approver_required") {
+        setError("You wrote this revision. Ask another operator to approve it, or record a single-operator approval.");
+      } else if (code === "effective_date_before_scheduled_revision") {
+        setError("Choose an effective date on or after the date of the revision already scheduled.");
       } else if (code === "revision_limit_reached") {
         setError("This policy has reached its revision limit.");
       } else {
@@ -156,7 +161,9 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
     start: (next: PolicyAction) => {
       if (panel.kind !== "ready" || !canChoose || action) return;
       const state = stateOfRevision(panel.detail.currentRevision);
-      if ((next === "review" && state !== "draft") || (next === "publish" && state !== "approved")) return;
+      const scheduled = panel.detail.currentRevision.publication !== null;
+      if ((next === "review" && state !== "draft" && state !== "in_review")
+        || (next === "publish" && (state !== "approved" || scheduled))) return;
       setAnnouncement("");
       setError("");
       setAction(next);

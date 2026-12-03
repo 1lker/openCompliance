@@ -1,0 +1,16 @@
+.policy-comparison {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.policy-comparison > li {
+  border-inline-start: var(--spacing-0-5, 2px) solid var(--color-border, currentColor);
+  padding-inline-start: var(--spacing-3);
+}
+
+
+.policy-comparison ins,
+.policy-comparison del {
+  text-decoration-thickness: from-font;
+}
