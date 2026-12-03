@@ -11,6 +11,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
+import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import {
   classificationLabels,
   DocumentApiError,
@@ -89,6 +90,13 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
           : null;
   const titleProblem = target?.kind === "new" && !title.trim() ? "Enter a document title." : null;
   const missing = fileProblem ?? titleProblem;
+  const { getRequestId, rotateRequestId } = useStableRequestId(JSON.stringify([
+    target,
+    file && [file.name, file.size, file.type, file.lastModified],
+    title.trim(),
+    classification,
+    ownerMemberId,
+  ]));
 
   async function submit() {
     setSubmitted(true);
@@ -100,7 +108,8 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
     try {
       const result = await uploadDocument(access, file, target.kind === "new"
         ? { kind: "new", input: { title: title.trim(), classification, ownerMemberId } }
-        : { kind: "version", documentId: target.documentId }, controller.current.signal);
+        : { kind: "version", documentId: target.documentId }, getRequestId("document"), controller.current.signal);
+      rotateRequestId();
       onUploaded(result.document.id, target.kind === "new"
         ? `${result.document.title} uploaded.`
         : `Version ${result.version.version} of ${result.document.title} uploaded.`);

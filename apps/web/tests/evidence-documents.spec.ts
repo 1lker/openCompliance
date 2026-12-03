@@ -156,3 +156,68 @@ test("keeps reviewers out of the documents section", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
   expect(documentRequests).toBe(0);
 });
+
+test("operators reach documents and upload from Evidence when the workspace has no checks", async ({ page }) => {
+  await sessions(page, operator);
+  await page.route("**/api/checks", (route) => route.fulfill({ json: { access: operator, checks: [] } }));
+  const api = documentApi(page);
+  await api.install();
+  await page.goto("/?view=evidence");
+  await expect(page.getByRole("heading", { name: "No checks yet" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Checks", exact: true })).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("heading", { name: "No documents yet" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Upload document" }).click();
+  const drawer = page.getByRole("dialog", { name: "Upload document" });
+  await expect(drawer).toBeVisible();
+  await expect(page).toHaveURL(/[?&]section=documents/);
+  await drawer.locator("input[type=file]").setInputFiles({
+    name: "Information security policy.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.7 Northwind information security policy"),
+  });
+  await drawer.getByRole("button", { name: "Upload" }).click();
+  await expect(drawer).toBeHidden();
+  expect(api.uploads).toHaveLength(1);
+
+  await page.goto("/?view=evidence");
+  await page.getByRole("link", { name: "Documents", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Documents", exact: true })).toHaveAttribute("aria-current", "true");
+});
+
+test("retrying a failed upload sends the same request ID, and a new upload gets a new one", async ({ page }) => {
+  await sessions(page, operator);
+  const api = documentApi(page);
+  await api.install();
+  const requestIds: string[] = [];
+  await page.route(documentsPath, (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    requestIds.push(new URL(route.request().url()).searchParams.get("requestId") ?? "");
+    return requestIds.length === 1 ? route.abort("connectionreset") : route.fallback();
+  });
+  await page.goto("/?view=evidence&section=documents");
+  await page.getByRole("button", { name: "Upload document" }).click();
+  const drawer = page.getByRole("dialog", { name: "Upload document" });
+  await drawer.locator("input[type=file]").setInputFiles({
+    name: "Vendor review.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.7 Northwind vendor review"),
+  });
+  await drawer.getByRole("button", { name: "Upload" }).click();
+  await expect(drawer.getByRole("alert")).toBeVisible();
+  await drawer.getByRole("button", { name: "Upload" }).click();
+  await expect(drawer).toBeHidden();
+  expect(requestIds).toHaveLength(2);
+  expect(requestIds[1]).toBe(requestIds[0]);
+
+  await page.getByRole("button", { name: "Upload document" }).click();
+  await drawer.locator("input[type=file]").setInputFiles({
+    name: "Vendor review.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.7 Northwind vendor review"),
+  });
+  await drawer.getByRole("button", { name: "Upload" }).click();
+  await expect(drawer).toBeHidden();
+  expect(requestIds).toHaveLength(3);
+  expect(requestIds[2]).not.toBe(requestIds[0]);
+});

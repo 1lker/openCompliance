@@ -1,5 +1,4 @@
 import { ApiError, type WorkspaceAccess } from "../api";
-import { createRequestId } from "../external-findings/helpers";
 import type { components } from "../generated/schema";
 
 export type EvidenceDocument = components["schemas"]["Document"];
@@ -78,18 +77,23 @@ export interface NewDocumentInput {
   ownerMemberId: string;
 }
 
-/** Uploads the original bytes with the client's hash; the server recomputes and compares it. */
+/**
+ * Uploads the original bytes with the client's hash; the server recomputes and compares it.
+ * No client timeout: the transfer time grows with the file and the uplink. A retry of the same
+ * upload passes the same request ID, so the server returns the stored result instead of a copy.
+ */
 export async function uploadDocument(
   access: WorkspaceAccess,
   file: File,
   target: { kind: "new"; input: NewDocumentInput } | { kind: "version"; documentId: string },
+  requestId: string,
   signal: AbortSignal,
 ): Promise<components["schemas"]["DocumentUpload"]> {
   const bytes = await file.arrayBuffer();
   const params = new URLSearchParams({
     workspaceId: access.workspaceId,
     memberId: access.memberId,
-    requestId: createRequestId(),
+    requestId,
     fileName: file.name,
     sha256: await sha256(bytes),
   });
@@ -105,7 +109,7 @@ export async function uploadDocument(
     method: "POST",
     headers: { "Content-Type": file.type || "application/octet-stream" },
     body: bytes,
-    signal: timed(signal),
+    signal,
   }));
 }
 

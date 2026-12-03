@@ -14,6 +14,16 @@ export function EvidenceSections({ current }: { current: "checks" | "documents" 
   );
 }
 
-export function UploadDocumentAction() {
-  return <Button label="Upload document" variant="primary" onClick={requestDocumentUpload} />;
+/** Opens the upload drawer; from outside the documents view it first opens that view. */
+export function UploadDocumentAction({ onOpenDocuments }: { onOpenDocuments?: () => void }) {
+  return (
+    <Button
+      label="Upload document"
+      variant="primary"
+      onClick={() => {
+        requestDocumentUpload();
+        onOpenDocuments?.();
+      }}
+    />
+  );
 }

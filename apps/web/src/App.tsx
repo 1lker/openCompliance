@@ -13,6 +13,7 @@ import AuditEngagements from "./AuditEngagements";
 import ControlRegister from "./controls/ControlRegister";
 import EvidenceDocuments from "./evidence-documents/EvidenceDocuments";
 import { EvidenceSections, UploadDocumentAction } from "./evidence-documents/EvidenceSections";
+import { documentsSearch } from "./evidence-documents/route";
 import FocusedControl, { parseControlsRoute } from "./controls/FocusedControl";
 import FocusedEvidenceRequest from "./controls/FocusedEvidenceRequest";
 import EvidenceWorkspace from "./evidence/EvidenceWorkspace";
@@ -103,6 +104,7 @@ function WorkspaceApp({
     );
   }
 
+  const documentsAvailable = access?.role === "operator" && access.workspaceId !== "demo";
   let content: ReactNode;
   if (view === "roadmap") {
     content = <Roadmap />;
@@ -124,6 +126,7 @@ function WorkspaceApp({
   } else if (protectedView && state.kind === "error") {
     content = (
       <VStack as="section" gap={0} aria-labelledby="workspace-error-heading">
+        {view === "evidence" && documentsAvailable && <EvidenceSections current="checks" />}
         <Banner
           status="error"
           role="alert"
@@ -250,7 +253,7 @@ function WorkspaceApp({
   } else if (view === "evidence" && selected) {
     content = (
       <>
-        {access?.role === "operator" && access.workspaceId !== "demo" && <EvidenceSections current="checks" />}
+        {documentsAvailable && <EvidenceSections current="checks" />}
         <EvidenceWorkspace
           checks={checks}
           check={selected}
@@ -264,6 +267,13 @@ function WorkspaceApp({
           onAccessChange={onAccessChange}
           onSelect={selectCheck}
         />
+      </>
+    );
+  } else if (view === "evidence" && documentsAvailable) {
+    content = (
+      <>
+        <EvidenceSections current="checks" />
+        <EmptyState title="No checks yet" description="Recorded check results will appear here." headingLevel={2} />
       </>
     );
   } else if (view === "overview" && access?.role === "operator") {
@@ -303,6 +313,8 @@ function WorkspaceApp({
           <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
         ) : evidenceDocuments && access?.role === "operator" && !hideProtectedContent ? (
           <UploadDocumentAction />
+        ) : view === "evidence" && documentsAvailable && !focusedException && !selected && state.kind !== "loading" && !hideProtectedContent ? (
+          <UploadDocumentAction onOpenDocuments={() => onNavigateSearch(documentsSearch)} />
         ) : access && view === "evidence" && !focusedException && !evidenceDocuments && selected && !hideProtectedContent && access.role !== "tester" ? (
           <EvidenceExportAction
             key={`${sessionKey}:${selected.id}`}
