@@ -1002,11 +1002,11 @@ async fn a_rotated_key_survives_restarts_and_an_unreadable_one_never_stops_the_s
     let (old, new) = (private_key(), private_key());
     let signed = Arc::new(Mutex::new(Vec::new()));
     let api = keyed_source(&new, Arc::clone(&signed)).await;
-    seed_schedule(&pool, &workspace).await;
 
     // Rotate, then a complete run with the new key retires the bootstrap reference.
     let (connection, router) = start(&pool, &workspace, &api, Some(&old), Some(&secrets)).await;
     let operator = session(&pool, &router, &workspace, "priya", Role::Operator).await;
+    seed_schedule(&pool, &workspace).await;
     std::fs::write(secrets.join("github_app_key_2026"), &new).unwrap();
     assert_eq!(
         rotate(&router, &operator, "github_app_key_2026").await.0,
