@@ -14,6 +14,7 @@ export type WorkspaceAccess = NonNullable<ChecksResponse["access"]>;
 export type Check = ChecksResponse["checks"][number];
 export type CheckStatus = Check["status"];
 export type Observation = Check["observations"][number];
+export type CheckSource = components["schemas"]["CheckSource"];
 
 export class ApiError extends Error {
   constructor(readonly status: number) {
@@ -22,7 +23,16 @@ export class ApiError extends Error {
   }
 }
 
-const validCheckStatuses = new Set<string>(["passed", "failed", "insufficient_evidence"]);
+const validCheckStatuses = new Set<string>(["passed", "failed", "insufficient_evidence", "not_applicable"]);
+const validProviders = new Set<string>(["github", "google_workspace"]);
+const validCoverage = new Set<string>(["complete", "partial", "unknown"]);
+const validCoverageReasons = new Set<string>([
+  "missing_permission",
+  "pagination_gap",
+  "rate_limit",
+  "source_unavailable",
+  "out_of_licence",
+]);
 const validRoles = new Set<string>(["operator", "reviewer", "tester", "participant"]);
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -100,6 +110,28 @@ function decodeObservation(value: unknown): Observation {
   };
 }
 
+function decodeCheckSource(value: unknown): CheckSource {
+  if (
+    !isRecord(value)
+    || typeof value.provider !== "string"
+    || !validProviders.has(value.provider)
+    || typeof value.targetName !== "string"
+    || typeof value.coverage !== "string"
+    || !validCoverage.has(value.coverage)
+    || !Array.isArray(value.coverageReasons)
+    || !value.coverageReasons.every((reason) => typeof reason === "string" && validCoverageReasons.has(reason))
+  ) {
+    throw new Error("Invalid check source payload");
+  }
+
+  return {
+    provider: value.provider as CheckSource["provider"],
+    targetName: value.targetName,
+    coverage: value.coverage as CheckSource["coverage"],
+    coverageReasons: value.coverageReasons as CheckSource["coverageReasons"],
+  };
+}
+
 function decodeCheck(value: unknown): Check {
   if (
     !isRecord(value)
@@ -129,6 +161,7 @@ function decodeCheck(value: unknown): Check {
     rule: value.rule,
     observations: value.observations.map(decodeObservation),
     ...(value.bundleAvailable !== undefined ? { bundleAvailable: value.bundleAvailable } : {}),
+    ...(value.source !== undefined && value.source !== null ? { source: decodeCheckSource(value.source) } : {}),
   };
 }
 

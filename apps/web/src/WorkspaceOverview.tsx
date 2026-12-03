@@ -18,6 +18,7 @@ const results: Record<
 > = {
   passed: { label: "Passed", icon: "check", variant: "neutral", tone: "passed" },
   failed: { label: "Failed", icon: "close", variant: "error", tone: "failed" },
+  not_applicable: { label: "Not applicable", icon: "info", variant: "neutral", tone: "passed" },
   insufficient_evidence: {
     label: "Insufficient evidence",
     icon: "warning",

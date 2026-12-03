@@ -176,7 +176,7 @@ test("shows the selected check and exposes its evidence at this width", async ({
   const details = page.getByRole("article", { name: incompleteCheck.title, exact: true });
   const observations = details.getByRole("region", { name: "Observations", exact: true });
   await expect(observations.getByRole("heading", { name: "Observations", exact: true })).toBeVisible();
-  await expect(details.getByText(/14:20:32\.654321/)).toHaveAttribute("datetime", checkedAt);
+  await expect(details.locator(`time[datetime="${checkedAt}"]`)).toHaveText(/14:20 UTC$/);
   await expect(observations.getByText(/14:20:17\.123456/)).toHaveAttribute("datetime", recordedAt);
   await expect(details.getByText(incompleteCheck.rule, { exact: true })).toBeVisible();
   await expect(details.getByText(incompleteCheck.observations[0].detail, { exact: true })).toBeVisible();
@@ -231,6 +231,43 @@ test("opens a different check using the keyboard with visible focus", async ({ p
     await page.keyboard.press("Enter");
     await expect(nextCheck).toBeFocused();
   }
+});
+
+test("opens a connector check and copies its full check ID", async ({ page }) => {
+  const connectorCheck = {
+    ...incompleteCheck,
+    id: `google-directory-2sv-${"4f9a1c07".repeat(8)}`,
+    title: "Super admin 2-Step Verification",
+    repository: "Google Workspace C03n7wnd",
+    source: {
+      provider: "google_workspace",
+      targetName: "Google Workspace C03n7wnd",
+      coverage: "partial",
+      coverageReasons: ["missing_permission"],
+    },
+  } as const satisfies Check;
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (text: string) => { (window as unknown as { copied: string }).copied = text; } },
+    });
+  });
+  await page.route(checksPath, (route) => route.fulfill({ json: { checks: [approvedCheck, connectorCheck] } }));
+  await page.goto(evidencePath);
+
+  const trigger = page.getByRole("button", { name: `${connectorCheck.title} ${connectorCheck.repository}`, exact: true });
+  await trigger.click();
+  await expect(trigger).toHaveAttribute("aria-current", "true");
+  const details = page.getByRole("article", { name: connectorCheck.title, exact: true });
+  await expect(details).toBeVisible();
+  await expect(details.getByText(connectorCheck.id, { exact: true })).toHaveCount(0);
+  await details.getByRole("button", { name: "Copy check ID", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { copied?: string }).copied)).toBe(connectorCheck.id);
+  const viewport = await page.evaluate(() => ({
+    available: document.documentElement.clientWidth,
+    document: document.documentElement.scrollWidth,
+  }));
+  expect(viewport.document).toBeLessThanOrEqual(viewport.available);
+  await expectAccessible(page);
 });
 
 test("changes appearance by keyboard and remembers the result", async ({ page, browserName }) => {

@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -13,6 +12,7 @@ import type { ApiError, Check, WorkspaceAccess } from "../api";
 import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from "../AuditorReview";
 import { EvidenceRemediationWorkflow } from "../remediation";
 import { CheckResult, CheckTimestamp } from "../WorkspaceOverview";
+import { CheckIdentifier, CheckSourceFacts } from "./CheckSourceFacts";
 
 export function CheckDetail({
   check,
@@ -44,7 +44,6 @@ export function CheckDetail({
         </Heading>
         <HStack gap={2} wrap="wrap" vAlign="center">
           <CheckResult status={check.status} />
-          <Code color="secondary" className="evidence-check-id">{check.id}</Code>
         </HStack>
         <Text as="p" color="secondary">{check.description}</Text>
         <Button
@@ -58,8 +57,9 @@ export function CheckDetail({
 
       <div className="evidence-metadata-panel">
         <MetadataList label={{ position: "top" }} orientation="horizontal">
-          <MetadataListItem label="Repository"><Code>{check.repository}</Code></MetadataListItem>
-          <MetadataListItem label="Checked"><CheckTimestamp value={check.checkedAt} /></MetadataListItem>
+          <CheckSourceFacts check={check} />
+          <MetadataListItem label="Checked"><CheckTimestamp value={check.checkedAt} compact /></MetadataListItem>
+          <MetadataListItem label="Check ID"><CheckIdentifier id={check.id} /></MetadataListItem>
         </MetadataList>
       </div>
 
