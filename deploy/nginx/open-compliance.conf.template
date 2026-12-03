@@ -19,6 +19,11 @@ http {
         "${OPEN_COMPLIANCE_HTTPS_AUTHORITY}" "${OPEN_COMPLIANCE_HTTPS_AUTHORITY}";
     }
 
+    map $open_compliance_authority $hsts_policy {
+        "" "";
+        default "max-age=31536000";
+    }
+
     upstream open_compliance_app {
         zone open_compliance_app 64k;
         resolver 127.0.0.11 valid=10s ipv6=off;
@@ -36,7 +41,7 @@ http {
             return 421;
         }
 
-        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header Strict-Transport-Security $hsts_policy always;
         add_header X-Content-Type-Options "nosniff" always;
         add_header Content-Security-Policy "frame-ancestors 'none'" always;
         add_header Referrer-Policy "no-referrer" always;
