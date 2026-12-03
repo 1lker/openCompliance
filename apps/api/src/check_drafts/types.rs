@@ -107,6 +107,8 @@ pub(crate) struct DraftEvent {
     pub(crate) action: DraftAction,
     pub(crate) actor: DraftActor,
     pub(crate) recorded_at: DateTime<Utc>,
+    /// The request text as this version left it.
+    pub(crate) text: String,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -132,6 +134,9 @@ pub(crate) struct CheckDraft {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CheckDraftState {
     pub(crate) drafting: Drafting,
+    /// The newest draft of this check.
     #[schema(required = true)]
     pub(crate) draft: Option<CheckDraft>,
+    /// Older drafts of this check, approved or dismissed, newest first.
+    pub(crate) earlier: Vec<CheckDraft>,
 }

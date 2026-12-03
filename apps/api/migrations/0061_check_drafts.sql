@@ -11,10 +11,13 @@ CREATE TABLE check_drafts (
     sources jsonb NOT NULL CHECK (jsonb_typeof(sources) = 'array'),
     citations jsonb NOT NULL CHECK (jsonb_typeof(citations) = 'array'),
     created_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    pending boolean NOT NULL DEFAULT true,
     PRIMARY KEY (workspace_id, check_id, id),
     UNIQUE (workspace_id, requested_by_member_id, request_id),
     FOREIGN KEY (workspace_id, check_id) REFERENCES checks (workspace_id, id)
 );
+
+CREATE UNIQUE INDEX check_drafts_one_pending ON check_drafts (workspace_id, check_id) WHERE pending;
 
 CREATE TABLE check_draft_events (
     workspace_id text NOT NULL,

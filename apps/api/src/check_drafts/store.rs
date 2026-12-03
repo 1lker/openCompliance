@@ -53,6 +53,7 @@ struct EventRow {
     display_name: Option<String>,
     active: bool,
     recorded_at: DateTime<Utc>,
+    text: String,
 }
 
 const DRAFT_COLUMNS: &str =
@@ -130,30 +131,15 @@ pub(crate) async fn append(
     Ok(())
 }
 
-pub(crate) async fn generation_replay(
-    connection: &mut PgConnection,
-    member: &Member,
-    request_id: &str,
-) -> Result<Option<Replay>, sqlx::Error> {
-    sqlx::query_as(
-        "SELECT check_id, request_digest FROM check_drafts
-         WHERE workspace_id = $1 AND requested_by_member_id = $2 AND request_id = $3",
-    )
-    .bind(&member.workspace_id)
-    .bind(&member.member_id)
-    .bind(request_id)
-    .fetch_optional(connection)
-    .await
-}
-
-pub(crate) async fn decision_replay(
+/// The check and payload digest an earlier generation or decision recorded under this request ID.
+pub(crate) async fn replay(
     connection: &mut PgConnection,
     member: &Member,
     request_id: &str,
 ) -> Result<Option<Replay>, sqlx::Error> {
     sqlx::query_as(
         "SELECT check_id, request_digest FROM check_draft_events
-         WHERE workspace_id = $1 AND actor_member_id = $2 AND request_id = $3 AND version > 1",
+         WHERE workspace_id = $1 AND actor_member_id = $2 AND request_id = $3",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
@@ -162,17 +148,50 @@ pub(crate) async fn decision_replay(
     .await
 }
 
-pub(crate) async fn latest(
+pub(crate) async fn has_pending(
     connection: &mut PgConnection,
     member: &Member,
     check_id: &str,
-) -> Result<Option<DraftRow>, sqlx::Error> {
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM check_drafts WHERE workspace_id = $1 AND check_id = $2 AND pending)",
+    )
+    .bind(&member.workspace_id)
+    .bind(check_id)
+    .fetch_one(connection)
+    .await
+}
+
+/// Marks an approved or dismissed draft closed so the check can take a new one.
+pub(crate) async fn close(
+    connection: &mut PgConnection,
+    member: &Member,
+    check_id: &str,
+    draft_id: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE check_drafts SET pending = false WHERE workspace_id = $1 AND check_id = $2 AND id = $3",
+    )
+    .bind(&member.workspace_id)
+    .bind(check_id)
+    .bind(draft_id)
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+/// Every draft of the check, newest first.
+pub(crate) async fn all(
+    connection: &mut PgConnection,
+    member: &Member,
+    check_id: &str,
+) -> Result<Vec<DraftRow>, sqlx::Error> {
     sqlx::query_as(&format!(
-        "SELECT {DRAFT_COLUMNS} WHERE d.workspace_id = $1 AND d.check_id = $2 ORDER BY d.id DESC LIMIT 1"
+        "SELECT {DRAFT_COLUMNS} WHERE d.workspace_id = $1 AND d.check_id = $2 ORDER BY d.id DESC"
     ))
     .bind(&member.workspace_id)
     .bind(check_id)
-    .fetch_optional(connection)
+    .fetch_all(connection)
     .await
 }
 
@@ -212,7 +231,7 @@ pub(crate) async fn history(
 ) -> Result<Vec<DraftEvent>, sqlx::Error> {
     let rows: Vec<EventRow> = sqlx::query_as(
         "SELECT e.version, e.action, e.actor_member_id, p.display_name,
-                (p.deactivated_at IS NULL) AS active, e.recorded_at
+                (p.deactivated_at IS NULL) AS active, e.recorded_at, e.text
          FROM check_draft_events e
          LEFT JOIN workspace_member_profiles p
            ON p.workspace_id = e.workspace_id AND p.member_id = e.actor_member_id
@@ -235,6 +254,7 @@ pub(crate) async fn history(
                 active: row.active,
             },
             recorded_at: row.recorded_at,
+            text: row.text,
         })
         .collect())
 }

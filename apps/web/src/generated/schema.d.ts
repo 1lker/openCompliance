@@ -2122,6 +2122,8 @@ export interface components {
         CheckDraftState: {
             draft: null | components["schemas"]["CheckDraft"];
             drafting: components["schemas"]["Drafting"];
+            /** @description Older drafts of this check, approved or dismissed, newest first. */
+            earlier: components["schemas"]["CheckDraft"][];
         };
         CheckException: {
             compensatingControl?: null | components["schemas"]["CompensatingControl"];
@@ -2433,6 +2435,8 @@ export interface components {
             actor: components["schemas"]["DraftActor"];
             /** Format: date-time */
             recordedAt: string;
+            /** @description The request text as this version left it. */
+            text: string;
             /** Format: int32 */
             version: number;
         };
@@ -5460,7 +5464,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Whether drafting is set up and the latest follow-up request draft */
+            /** @description Whether drafting is set up, the newest follow-up request draft and the earlier ones */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5577,7 +5581,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Evidence revision changed, request ID reused or check result is not insufficient evidence */
+            /** @description Evidence revision changed, request ID reused, a draft of this check is still pending or check result is not insufficient evidence */
             409: {
                 headers: {
                     [name: string]: unknown;

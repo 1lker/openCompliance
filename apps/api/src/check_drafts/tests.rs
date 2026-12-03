@@ -323,13 +323,28 @@ async fn cited_draft_is_edited_and_approved_without_changing_the_check_result() 
     assert_eq!(status, StatusCode::OK);
     assert_eq!(approved["draft"]["status"], "approved");
     assert_eq!(approved["draft"]["text"], edited_text);
-    let actions: Vec<&str> = approved["draft"]["history"]
+    let versions: Vec<(&str, &str)> = approved["draft"]["history"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|event| event["action"].as_str().unwrap())
+        .map(|event| {
+            (
+                event["action"].as_str().unwrap(),
+                event["text"].as_str().unwrap(),
+            )
+        })
         .collect();
-    assert_eq!(actions, ["approved", "edited", "generated"]);
+    assert_eq!(
+        versions,
+        [
+            ("approved", edited_text),
+            ("edited", edited_text),
+            (
+                "generated",
+                "Please share the approval record for deploy run 812."
+            )
+        ]
+    );
     let (status, _) = call(
         &app,
         "POST",
@@ -667,4 +682,185 @@ fn citations_outside_the_source_set_are_unverified() {
         citation_state(&sources, &["deploy-run".into(), "invented".into()]),
         (CitationState::Unverified, 1)
     );
+}
+
+async fn pending_drafts(pool: &PgPool, workspace: &str) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM check_drafts WHERE workspace_id = $1 AND pending")
+        .bind(workspace)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_check_has_one_pending_draft_at_a_time() {
+    let fixture = fixture().await;
+    let (provider, _) = fake(Ok(CITED));
+    let app = app(&fixture.pool, Some(provider));
+    let operator = sign_in(
+        &app,
+        &fixture.pool,
+        &fixture.workspace,
+        "operator",
+        Role::Operator,
+        None,
+    )
+    .await;
+    let path = format!("/api/checks/{CHECK}/drafts");
+    let digest = revision(&app, &operator, CHECK).await;
+
+    let (first, second) = tokio::join!(
+        call(
+            &app,
+            "POST",
+            &path,
+            &operator,
+            Some(generate_body(&fixture.workspace, "operator", &digest)),
+        ),
+        call(
+            &app,
+            "POST",
+            &path,
+            &operator,
+            Some(generate_body(&fixture.workspace, "operator", &digest)),
+        ),
+    );
+    let mut statuses = [first.0, second.0];
+    statuses.sort();
+    assert_eq!(statuses, [StatusCode::CREATED, StatusCode::CONFLICT]);
+    let refused = if first.0 == StatusCode::CONFLICT {
+        &first.1
+    } else {
+        &second.1
+    };
+    assert_eq!(refused["error"], "draft_pending");
+    assert_eq!(pending_drafts(&fixture.pool, &fixture.workspace).await, 1);
+
+    let (status, state) = call(&app, "GET", &path, &operator, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let pending_id = state["draft"]["id"].as_str().unwrap().to_owned();
+    let (status, _) = call(
+        &app,
+        "POST",
+        &path,
+        &operator,
+        Some(generate_body(&fixture.workspace, "operator", &digest)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    let (status, _) = call(
+        &app,
+        "POST",
+        &format!("{path}/{pending_id}/decisions"),
+        &operator,
+        Some(decide_body(&fixture.workspace, 1, "dismiss", None)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, next) = call(
+        &app,
+        "POST",
+        &path,
+        &operator,
+        Some(generate_body(&fixture.workspace, "operator", &digest)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(next["draft"]["status"], "pending");
+    assert_ne!(next["draft"]["id"], pending_id.as_str());
+    assert_eq!(next["earlier"][0]["id"], pending_id.as_str());
+    assert_eq!(next["earlier"][0]["status"], "dismissed");
+    assert_eq!(pending_drafts(&fixture.pool, &fixture.workspace).await, 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_database_refuses_a_second_pending_draft_for_a_check() {
+    let fixture = fixture().await;
+    let insert = |request: &'static str| {
+        sqlx::query(
+            "INSERT INTO check_drafts (workspace_id, check_id, requested_by_member_id, request_id, request_digest,
+                 evidence_revision_digest, model, prompt_version, sources, citations)
+             VALUES ($1, 'deploy-approval', 'operator', $2, $3, $4, 'local-test-model', 'v1', '[]', '[]')",
+        )
+        .bind(&fixture.workspace)
+        .bind(request)
+        .bind(vec![0_u8; 32])
+        .bind(format!("sha256:{}", "c".repeat(64)))
+        .execute(&fixture.pool)
+    };
+    insert("first").await.unwrap();
+    let error = insert("second").await.unwrap_err();
+    assert_eq!(
+        error
+            .as_database_error()
+            .and_then(|error| error.constraint()),
+        Some(super::ONE_PENDING_INDEX)
+    );
+    sqlx::query("UPDATE check_drafts SET pending = false WHERE workspace_id = $1")
+        .bind(&fixture.workspace)
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+    insert("second").await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn retried_requests_replay_and_reused_request_ids_conflict() {
+    let fixture = fixture().await;
+    let (provider, _) = fake(Ok(CITED));
+    let app = app(&fixture.pool, Some(provider));
+    let operator = sign_in(
+        &app,
+        &fixture.pool,
+        &fixture.workspace,
+        "operator",
+        Role::Operator,
+        None,
+    )
+    .await;
+    let path = format!("/api/checks/{CHECK}/drafts");
+    let digest = revision(&app, &operator, CHECK).await;
+    let generation = generate_body(&fixture.workspace, "operator", &digest);
+    let (status, created) = call(&app, "POST", &path, &operator, Some(generation.clone())).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let decisions = format!(
+        "{path}/{}/decisions",
+        created["draft"]["id"].as_str().unwrap()
+    );
+
+    let mut reused = decide_body(&fixture.workspace, 1, "dismiss", None);
+    reused["requestId"] = generation["requestId"].clone();
+    let (status, refused) = call(&app, "POST", &decisions, &operator, Some(reused)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(refused["error"], "request_id_reused");
+
+    let dismissal = decide_body(&fixture.workspace, 1, "dismiss", None);
+    let (status, dismissed) =
+        call(&app, "POST", &decisions, &operator, Some(dismissal.clone())).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(dismissed["drafting"], "available");
+
+    let unconfigured = self::app(&fixture.pool, None);
+    let (status, replayed) = call(
+        &unconfigured,
+        "POST",
+        &decisions,
+        &operator,
+        Some(dismissal.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(replayed["drafting"], "not_configured");
+    assert_eq!(replayed["draft"]["id"], dismissed["draft"]["id"]);
+    assert_eq!(replayed["draft"]["status"], "dismissed");
+
+    let mut reused = generate_body(&fixture.workspace, "operator", &digest);
+    reused["requestId"] = dismissal["requestId"].clone();
+    let (status, refused) = call(&app, "POST", &path, &operator, Some(reused)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(refused["error"], "request_id_reused");
 }

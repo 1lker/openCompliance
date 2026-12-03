@@ -1629,7 +1629,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Whether drafting is set up and the latest follow-up request draft",
+            "description": "Whether drafting is set up, the newest follow-up request draft and the earlier ones",
             "content": {
               "application/json": {
                 "schema": {
@@ -1768,7 +1768,7 @@
             }
           },
           "409": {
-            "description": "Evidence revision changed, request ID reused or check result is not insufficient evidence",
+            "description": "Evidence revision changed, request ID reused, a draft of this check is still pending or check result is not insufficient evidence",
             "content": {
               "application/json": {
                 "schema": {
@@ -13264,7 +13264,8 @@
         "type": "object",
         "required": [
           "drafting",
-          "draft"
+          "draft",
+          "earlier"
         ],
         "properties": {
           "draft": {
@@ -13273,12 +13274,20 @@
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/CheckDraft"
+                "$ref": "#/components/schemas/CheckDraft",
+                "description": "The newest draft of this check."
               }
             ]
           },
           "drafting": {
             "$ref": "#/components/schemas/Drafting"
+          },
+          "earlier": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckDraft"
+            },
+            "description": "Older drafts of this check, approved or dismissed, newest first."
           }
         }
       },
@@ -14500,7 +14509,8 @@
           "version",
           "action",
           "actor",
-          "recordedAt"
+          "recordedAt",
+          "text"
         ],
         "properties": {
           "action": {
@@ -14512,6 +14522,10 @@
           "recordedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "text": {
+            "type": "string",
+            "description": "The request text as this version left it."
           },
           "version": {
             "type": "integer",

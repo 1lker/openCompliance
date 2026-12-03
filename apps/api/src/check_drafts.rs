@@ -27,6 +27,9 @@ use types::{
     DraftBinding, DraftDecision, DraftSource, DraftStatus, Drafting, GenerateCheckDraft,
 };
 
+/// The partial unique index that keeps one pending draft per check.
+const ONE_PENDING_INDEX: &str = "check_drafts_one_pending";
+
 /// Recorded with every draft so a reviewer can tell which instructions produced it.
 pub(crate) const PROMPT_VERSION: &str = "follow-up-request-v1";
 
@@ -48,7 +51,7 @@ struct ModelDraft {
     get, path = "/api/checks/{id}/drafts", operation_id = "getCheckDraft",
     params(("id" = String, Path, description = "Workspace check ID")),
     responses(
-        (status = 200, description = "Whether drafting is set up and the latest follow-up request draft", body = CheckDraftState),
+        (status = 200, description = "Whether drafting is set up, the newest follow-up request draft and the earlier ones", body = CheckDraftState),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator role required", body = ApiError),
         (status = 404, description = "Check unavailable in this scope", body = ApiError),
@@ -63,7 +66,7 @@ pub(crate) async fn read(
 ) -> DraftResult<Json<CheckDraftState>> {
     let (mut tx, member) = check_review::authorize(&state, &headers, &id, false).await?;
     require_operator(&member)?;
-    let draft = current(&mut tx, &member, &id).await?;
+    let drafts = drafts(&mut tx, &member, &id, provider.as_ref()).await?;
     access::event(
         &mut tx,
         &member.workspace_id,
@@ -74,10 +77,7 @@ pub(crate) async fn read(
     .await
     .map_err(database_error)?;
     tx.commit().await.map_err(database_error)?;
-    Ok(Json(CheckDraftState {
-        drafting: drafting(provider.as_ref()),
-        draft,
-    }))
+    Ok(Json(drafts))
 }
 
 #[utoipa::path(
@@ -91,7 +91,7 @@ pub(crate) async fn read(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator role or session binding required", body = ApiError),
         (status = 404, description = "Check unavailable in this scope", body = ApiError),
-        (status = 409, description = "Evidence revision changed, request ID reused or check result is not insufficient evidence", body = ApiError),
+        (status = 409, description = "Evidence revision changed, request ID reused, a draft of this check is still pending or check result is not insufficient evidence", body = ApiError),
         (status = 500, description = "Draft unavailable", body = ApiError),
         (status = 502, description = "Model provider failed or replied with an unusable draft", body = ApiError),
         (status = 503, description = "No model provider is configured", body = ApiError),
@@ -111,12 +111,22 @@ pub(crate) async fn generate(
     }
     let digest = request_digest(&(&id, &input.evidence_revision_digest));
     let (mut tx, member) = authorize_write(&state, &headers, &id, &input.binding).await?;
-    if let Some(replayed) = replay(&mut tx, &member, &id, &input.binding, &digest, true).await? {
+    if let Some(replayed) = replay(
+        &mut tx,
+        &member,
+        &id,
+        &input.binding,
+        &digest,
+        provider.as_ref(),
+    )
+    .await?
+    {
         return Ok((StatusCode::OK, replayed));
     }
-    let Some(Extension(provider)) = provider else {
+    let Some(Extension(model)) = provider.as_ref() else {
         return Err(api_error(StatusCode::SERVICE_UNAVAILABLE, "drafting_not_configured").into());
     };
+    refuse_second_pending(&mut tx, &member, &id).await?;
     let revision = check_review::evidence_revision(&state, &mut tx, &member, &id).await?;
     if revision.digest != input.evidence_revision_digest {
         return Err(conflict("revision_changed"));
@@ -128,16 +138,26 @@ pub(crate) async fn generate(
     let prompt = prompt(&revision.evidence, &sources)?;
     tx.commit().await.map_err(database_error)?;
 
-    let completion = provider
+    let completion = model
         .complete(SYSTEM_PROMPT, &prompt)
         .await
         .map_err(provider_error)?;
     let model_draft = parse(&completion.content)?;
 
     let (mut tx, member) = authorize_write(&state, &headers, &id, &input.binding).await?;
-    if let Some(replayed) = replay(&mut tx, &member, &id, &input.binding, &digest, true).await? {
+    if let Some(replayed) = replay(
+        &mut tx,
+        &member,
+        &id,
+        &input.binding,
+        &digest,
+        provider.as_ref(),
+    )
+    .await?
+    {
         return Ok((StatusCode::OK, replayed));
     }
+    refuse_second_pending(&mut tx, &member, &id).await?;
     let current_revision = check_review::evidence_revision(&state, &mut tx, &member, &id).await?;
     if current_revision.digest != revision.digest {
         return Err(conflict("revision_changed"));
@@ -158,7 +178,12 @@ pub(crate) async fn generate(
         },
     )
     .await
-    .map_err(database_error)?;
+    .map_err(|error| match &error {
+        sqlx::Error::Database(database) if database.constraint() == Some(ONE_PENDING_INDEX) => {
+            draft_pending()
+        }
+        _ => database_error(error),
+    })?;
     access::event(
         &mut tx,
         &member.workspace_id,
@@ -168,15 +193,9 @@ pub(crate) async fn generate(
     )
     .await
     .map_err(database_error)?;
-    let draft = current(&mut tx, &member, &id).await?;
+    let drafts = drafts(&mut tx, &member, &id, provider.as_ref()).await?;
     tx.commit().await.map_err(database_error)?;
-    Ok((
-        StatusCode::CREATED,
-        Json(CheckDraftState {
-            drafting: Drafting::Available,
-            draft,
-        }),
-    ))
+    Ok((StatusCode::CREATED, Json(drafts)))
 }
 
 #[utoipa::path(
@@ -210,7 +229,16 @@ pub(crate) async fn decide(
     };
     let digest = request_digest(&(&id, draft_id, input.version, input.decision, &text));
     let (mut tx, member) = authorize_write(&state, &headers, &id, &input.binding).await?;
-    if let Some(replayed) = replay(&mut tx, &member, &id, &input.binding, &digest, false).await? {
+    if let Some(replayed) = replay(
+        &mut tx,
+        &member,
+        &id,
+        &input.binding,
+        &digest,
+        provider.as_ref(),
+    )
+    .await?
+    {
         return Ok(replayed);
     }
     let draft = store::lock(&mut tx, &member, &id, draft_id)
@@ -252,6 +280,11 @@ pub(crate) async fn decide(
     )
     .await
     .map_err(database_error)?;
+    if action != DraftAction::Edited {
+        store::close(&mut tx, &member, &id, draft_id)
+            .await
+            .map_err(database_error)?;
+    }
     let kind = match action {
         DraftAction::Edited => "check_draft_edited",
         DraftAction::Approved => "check_draft_approved",
@@ -266,12 +299,9 @@ pub(crate) async fn decide(
     )
     .await
     .map_err(database_error)?;
-    let draft = current(&mut tx, &member, &id).await?;
+    let drafts = drafts(&mut tx, &member, &id, provider.as_ref()).await?;
     tx.commit().await.map_err(database_error)?;
-    Ok(Json(CheckDraftState {
-        drafting: drafting(provider.as_ref()),
-        draft,
-    }))
+    Ok(Json(drafts))
 }
 
 async fn authorize_write(
@@ -294,45 +324,70 @@ async fn authorize_write(
     Ok((tx, member))
 }
 
-/// A retried request returns the recorded result; a reused request ID with another payload conflicts.
+/// A retried request returns the recorded result; a request ID reused with another
+/// payload, by a generation or a decision, conflicts.
 async fn replay(
     tx: &mut Transaction<'static, Postgres>,
     member: &Member,
     id: &str,
     binding: &DraftBinding,
     digest: &[u8],
-    generation: bool,
+    provider: Option<&Extension<Provider>>,
 ) -> DraftResult<Option<Json<CheckDraftState>>> {
-    let recorded = if generation {
-        store::generation_replay(tx, member, &binding.request_id).await
-    } else {
-        store::decision_replay(tx, member, &binding.request_id).await
-    }
-    .map_err(database_error)?;
-    let Some(recorded) = recorded else {
-        return Ok(None);
-    };
-    if recorded.check_id != id || recorded.request_digest != digest {
-        return Err(conflict("request_id_reused"));
-    }
-    let draft = current(tx, member, id).await?;
-    Ok(Some(Json(CheckDraftState {
-        drafting: Drafting::Available,
-        draft,
-    })))
-}
-
-async fn current(
-    tx: &mut Transaction<'static, Postgres>,
-    member: &Member,
-    id: &str,
-) -> DraftResult<Option<CheckDraft>> {
-    let Some(row) = store::latest(tx, member, id)
+    let Some(recorded) = store::replay(tx, member, &binding.request_id)
         .await
         .map_err(database_error)?
     else {
         return Ok(None);
     };
+    if recorded.check_id != id || recorded.request_digest != digest {
+        return Err(conflict("request_id_reused"));
+    }
+    drafts(tx, member, id, provider)
+        .await
+        .map(|state| Some(Json(state)))
+}
+
+/// A check takes a new draft only once the previous one is approved or dismissed.
+async fn refuse_second_pending(
+    tx: &mut Transaction<'static, Postgres>,
+    member: &Member,
+    id: &str,
+) -> DraftResult<()> {
+    if store::has_pending(tx, member, id)
+        .await
+        .map_err(database_error)?
+    {
+        return Err(draft_pending());
+    }
+    Ok(())
+}
+
+async fn drafts(
+    tx: &mut Transaction<'static, Postgres>,
+    member: &Member,
+    id: &str,
+    provider: Option<&Extension<Provider>>,
+) -> DraftResult<CheckDraftState> {
+    let rows = store::all(tx, member, id).await.map_err(database_error)?;
+    let mut drafts = Vec::with_capacity(rows.len());
+    for row in rows {
+        drafts.push(view(tx, member, id, row).await?);
+    }
+    let mut drafts = drafts.into_iter();
+    Ok(CheckDraftState {
+        drafting: drafting(provider),
+        draft: drafts.next(),
+        earlier: drafts.collect(),
+    })
+}
+
+async fn view(
+    tx: &mut Transaction<'static, Postgres>,
+    member: &Member,
+    id: &str,
+    row: DraftRow,
+) -> DraftResult<CheckDraft> {
     let history = store::history(tx, member, id, row.id)
         .await
         .map_err(database_error)?;
@@ -346,7 +401,7 @@ async fn current(
             source: source.clone(),
         })
         .collect();
-    Ok(Some(CheckDraft {
+    Ok(CheckDraft {
         id: row.id.to_string(),
         status: status(row.action),
         version: row.version,
@@ -359,7 +414,7 @@ async fn current(
         sources,
         created_at: row.created_at,
         history,
-    }))
+    })
 }
 
 /// A citation is verified only when it names a source the model was given for this check.
@@ -482,6 +537,10 @@ fn not_found() -> ReviewFailure {
 
 fn conflict(reason: &'static str) -> ReviewFailure {
     api_error(StatusCode::CONFLICT, reason).into()
+}
+
+fn draft_pending() -> ReviewFailure {
+    conflict("draft_pending")
 }
 
 fn unavailable() -> ReviewFailure {
