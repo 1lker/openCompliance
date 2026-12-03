@@ -6,7 +6,7 @@ use axum::{
     },
     http::{HeaderMap, StatusCode},
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
@@ -19,36 +19,52 @@ use crate::{
 };
 
 pub(crate) mod acknowledgements;
+pub(crate) mod comparison;
+pub(crate) mod governance;
 pub(crate) mod transitions;
 
 const REVISION_SELECT: &str = "SELECT draft.policy_id::text AS policy_id,draft.revision,draft.title,draft.content,
-    draft.created_at,draft.created_by_member_id,
+    draft.created_at,draft.created_by_member_id,lifecycle.state,
+    CASE WHEN draft.change_class IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
+        'class',draft.change_class,'reason',draft.change_reason
+    ) END AS change,
+    CASE WHEN submission.revision IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
+        'submittedAt',submission.submitted_at,'submittedByMemberId',submission.submitted_by_member_id
+    ) END AS submission,
     CASE WHEN review.revision IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
-        'decision',review.decision,'reason',review.reason,'reviewedAt',review.reviewed_at,'reviewedByMemberId',review.reviewed_by_member_id
+        'decision',review.decision,'reason',review.reason,'reviewedAt',review.reviewed_at,'reviewedByMemberId',review.reviewed_by_member_id,
+        'singleOperator',review.single_operator
     ) END AS review,
     CASE WHEN publication.revision IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
-        'publishedAt',publication.published_at,'publishedByMemberId',publication.published_by_member_id
+        'publishedAt',publication.published_at,'publishedByMemberId',publication.published_by_member_id,
+        'effectiveFrom',publication.effective_from,'nextReviewOn',publication.next_review_on,
+        'supersedesRevision',publication.supersedes_revision,'approvalRecorded',publication.approval_recorded
     ) END AS publication
     FROM program_policy_revisions draft
+    JOIN program_policy_revision_lifecycle lifecycle USING (workspace_id,policy_id,revision)
+    LEFT JOIN program_policy_submissions submission USING (workspace_id,policy_id,revision)
     LEFT JOIN program_policy_reviews review USING (workspace_id,policy_id,revision)
     LEFT JOIN program_policy_publications publication USING (workspace_id,policy_id,revision)
     WHERE draft.workspace_id=$1 AND draft.policy_id=$2";
 const SUMMARY_SELECT: &str = "SELECT policy.id::text AS id,head.title,head.revision AS current_revision,
-    CASE WHEN publication.revision=head.revision THEN 'published'
-         ELSE COALESCE(review.decision::text,'draft') END::policy_revision_state AS current_state,
+    head_state.state AS current_state,
     publication.revision AS latest_published_revision,publication.published_at AS last_published_at,
-    policy.created_at,policy.created_by_member_id
+    policy.created_at,policy.created_by_member_id,policy.owner_member_id,policy.review_interval_months,
+    schedule.in_force_revision,schedule.effective_from,schedule.next_review_on,
+    COALESCE(schedule.review_due,false) AS review_due,policy.retired_at
     FROM program_policies policy
     JOIN LATERAL (
         SELECT revision,title FROM program_policy_revisions
         WHERE (workspace_id,policy_id)=(policy.workspace_id,policy.id) ORDER BY revision DESC LIMIT 1
     ) head ON TRUE
-    LEFT JOIN program_policy_reviews review
-      ON (review.workspace_id,review.policy_id,review.revision)=(policy.workspace_id,policy.id,head.revision)
+    JOIN program_policy_revision_lifecycle head_state
+      ON (head_state.workspace_id,head_state.policy_id,head_state.revision)=(policy.workspace_id,policy.id,head.revision)
     LEFT JOIN LATERAL (
         SELECT revision,published_at FROM program_policy_publications
         WHERE (workspace_id,policy_id)=(policy.workspace_id,policy.id) ORDER BY revision DESC LIMIT 1
     ) publication ON TRUE
+    LEFT JOIN program_policy_review_schedule schedule
+      ON (schedule.workspace_id,schedule.policy_id)=(policy.workspace_id,policy.id)
     WHERE policy.workspace_id=$1";
 
 #[derive(Deserialize, ToSchema)]
@@ -72,6 +88,34 @@ pub(crate) struct RevisePolicy {
     title: String,
     /// Plain text, up to 16,000 Unicode characters.
     content: String,
+    /// Material changes require re-acknowledgement; minor changes need a reason.
+    change_class: PolicyChangeClass,
+    #[serde(default)]
+    change_reason: Option<String>,
+}
+
+#[derive(Deserialize, Serialize, PartialEq, ToSchema, Clone, Copy, Debug)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum PolicyChangeClass {
+    Material,
+    Minor,
+}
+
+impl PolicyChangeClass {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Material => "material",
+            Self::Minor => "minor",
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize, PartialEq, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct PolicyChange {
+    class: PolicyChangeClass,
+    #[schema(required = true)]
+    reason: Option<String>,
 }
 
 #[derive(Deserialize, Serialize, PartialEq, sqlx::Type, ToSchema, Clone, Copy)]
@@ -82,14 +126,18 @@ enum PolicyReviewDecision {
     ChangesRequested,
 }
 
-#[derive(Serialize, sqlx::Type, ToSchema)]
+/// Computed by the server from reviews, publications and effective dates.
+#[derive(Serialize, sqlx::Type, ToSchema, PartialEq, Clone, Copy, Debug)]
 #[serde(rename_all = "snake_case")]
-#[sqlx(type_name = "policy_revision_state", rename_all = "snake_case")]
-enum PolicyRevisionState {
+#[sqlx(type_name = "policy_lifecycle_state", rename_all = "snake_case")]
+pub(crate) enum PolicyLifecycleState {
     Draft,
-    Approved,
+    InReview,
     ChangesRequested,
-    Published,
+    Approved,
+    InForce,
+    Superseded,
+    Retired,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -99,6 +147,15 @@ struct PolicyReview {
     reason: String,
     reviewed_at: DateTime<Utc>,
     reviewed_by_member_id: String,
+    /// True when the author approved their own revision without an independent approver.
+    single_operator: bool,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct PolicySubmission {
+    submitted_at: DateTime<Utc>,
+    submitted_by_member_id: String,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -106,6 +163,13 @@ struct PolicyReview {
 struct PolicyPublication {
     published_at: DateTime<Utc>,
     published_by_member_id: String,
+    effective_from: NaiveDate,
+    #[schema(required = true)]
+    next_review_on: Option<NaiveDate>,
+    #[schema(required = true)]
+    supersedes_revision: Option<i32>,
+    /// False for revisions published before approvals recorded effective dates and independence.
+    approval_recorded: bool,
 }
 
 #[derive(FromRow, Serialize, ToSchema)]
@@ -117,6 +181,13 @@ struct PolicyRevision {
     content: String,
     created_at: DateTime<Utc>,
     created_by_member_id: String,
+    state: PolicyLifecycleState,
+    #[sqlx(json)]
+    #[schema(required = true)]
+    change: Option<PolicyChange>,
+    #[sqlx(json)]
+    #[schema(required = true)]
+    submission: Option<PolicySubmission>,
     #[sqlx(json)]
     #[schema(required = true)]
     review: Option<PolicyReview>,
@@ -131,13 +202,26 @@ struct PolicySummary {
     id: String,
     title: String,
     current_revision: i32,
-    current_state: PolicyRevisionState,
+    current_state: PolicyLifecycleState,
     #[schema(required = true)]
     latest_published_revision: Option<i32>,
     #[schema(required = true)]
     last_published_at: Option<DateTime<Utc>>,
     created_at: DateTime<Utc>,
     created_by_member_id: String,
+    owner_member_id: String,
+    #[schema(required = true)]
+    review_interval_months: Option<i32>,
+    #[schema(required = true)]
+    in_force_revision: Option<i32>,
+    #[schema(required = true)]
+    effective_from: Option<NaiveDate>,
+    #[schema(required = true)]
+    next_review_on: Option<NaiveDate>,
+    /// True from the day after the next review date (UTC) while a revision is in force.
+    review_due: bool,
+    #[schema(required = true)]
+    retired_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -157,6 +241,8 @@ pub(crate) struct PolicyDetail {
     current_revision: PolicyRevision,
     #[schema(required = true)]
     last_published_revision: Option<PolicyRevision>,
+    #[schema(required = true)]
+    in_force_revision: Option<PolicyRevision>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -193,13 +279,42 @@ pub(crate) async fn list(
     let (mut tx, member) = operator(&state, &headers, false).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
+    let page = summaries(&mut tx, &member, before, false).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(page.into_page(member)))
+}
+
+pub(crate) struct PolicySummaries {
+    policies: Vec<PolicySummary>,
+    next_before: Option<String>,
+}
+
+impl PolicySummaries {
+    fn into_page(self, access: Member) -> PolicyPage {
+        PolicyPage {
+            access,
+            policies: self.policies,
+            next_before: self.next_before,
+        }
+    }
+}
+
+/// Pages policy summaries newest first; `due_only` keeps policies due for review.
+pub(crate) async fn summaries(
+    connection: &mut PgConnection,
+    member: &Member,
+    before: Option<i64>,
+    due_only: bool,
+) -> Result<PolicySummaries, ApiFailure> {
     let mut policies = sqlx::query_as::<_, PolicySummary>(&format!(
-        "{SUMMARY_SELECT} AND ($2::bigint IS NULL OR policy.id<$2) ORDER BY policy.id DESC LIMIT $3"
+        "{SUMMARY_SELECT} AND ($2::bigint IS NULL OR policy.id<$2)
+         AND (NOT $4 OR COALESCE(schedule.review_due,false)) ORDER BY policy.id DESC LIMIT $3"
     ))
     .bind(&member.workspace_id)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
-    .fetch_all(&mut *tx)
+    .bind(due_only)
+    .fetch_all(connection)
     .await
     .map_err(access::unavailable)?;
     let next_before = if policies.len() > PAGE_SIZE {
@@ -208,12 +323,10 @@ pub(crate) async fn list(
     } else {
         None
     };
-    tx.commit().await.map_err(access::unavailable)?;
-    Ok(Json(PolicyPage {
-        access: member,
+    Ok(PolicySummaries {
         policies,
         next_before,
-    }))
+    })
 }
 
 #[utoipa::path(
@@ -235,15 +348,14 @@ pub(crate) async fn detail(
     let (mut tx, member) = operator(&state, &headers, false).await?;
     let id = positive_id(&id)?;
     require_policy(&mut tx, &member, id, false).await?;
-    let policy = sqlx::query_as::<_, PolicySummary>(&format!("{SUMMARY_SELECT} AND policy.id=$2"))
-        .bind(&member.workspace_id)
-        .bind(id)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(access::unavailable)?;
+    let policy = summary(&mut tx, &member, id).await?;
     let current_revision = revision(&mut tx, &member, id, policy.current_revision).await?;
     let last_published_revision = match policy.latest_published_revision {
         Some(published) => Some(revision(&mut tx, &member, id, published).await?),
+        None => None,
+    };
+    let in_force_revision = match policy.in_force_revision {
+        Some(in_force) => Some(revision(&mut tx, &member, id, in_force).await?),
         None => None,
     };
     tx.commit().await.map_err(access::unavailable)?;
@@ -252,6 +364,7 @@ pub(crate) async fn detail(
         policy,
         current_revision,
         last_published_revision,
+        in_force_revision,
     }))
 }
 
@@ -323,8 +436,8 @@ pub(crate) async fn create(
     )?;
     let (title, content) = normalize(&input.title, &input.content)?;
     let created=sqlx::query_scalar::<_,i64>(
-        "INSERT INTO program_policies (workspace_id,created_by_member_id,request_id)
-         VALUES ($1,$2,$3) ON CONFLICT (workspace_id,created_by_member_id,request_id) DO NOTHING RETURNING id",
+        "INSERT INTO program_policies (workspace_id,created_by_member_id,request_id,owner_member_id)
+         VALUES ($1,$2,$3,$2) ON CONFLICT (workspace_id,created_by_member_id,request_id) DO NOTHING RETURNING id",
     ).bind(&member.workspace_id).bind(&member.member_id).bind(&input.request_id)
       .fetch_optional(&mut *tx).await.map_err(access::unavailable)?;
     let (status, revision) = if let Some(id) = created {
@@ -384,6 +497,7 @@ pub(crate) async fn revise(
         return Err(invalid());
     }
     let (title, content) = normalize(&input.title, &input.content)?;
+    let change = change(input.change_class, input.change_reason.as_deref())?;
     require_policy(&mut tx, &member, id, true).await?;
     let previous = sqlx::query_as::<_, PolicyRevision>(&format!(
         "{REVISION_SELECT} AND draft.created_by_member_id=$3 AND draft.request_id=$4"
@@ -399,6 +513,7 @@ pub(crate) async fn revise(
         if saved.revision - 1 != input.expected_revision
             || saved.title != title
             || saved.content != content
+            || saved.change.as_ref() != Some(&change)
         {
             return Err(conflict("request_id_reused"));
         }
@@ -418,7 +533,7 @@ pub(crate) async fn revise(
                 next,
                 &title,
                 &content,
-                Some(&input.request_id),
+                Some((&change, input.request_id.as_str())),
             )
             .await?,
         )
@@ -448,18 +563,31 @@ fn normalize(title: &str, content: &str) -> Result<(String, String), ApiFailure>
     Ok((title, content))
 }
 
-fn bind_actor(
-    member: &Member,
-    workspace: &str,
-    actor: &str,
-    request_id: &str,
-) -> Result<(), ApiFailure> {
+fn change(class: PolicyChangeClass, reason: Option<&str>) -> Result<PolicyChange, ApiFailure> {
+    let reason = reason.map(|reason| text(reason, 2000)).transpose()?;
+    if class == PolicyChangeClass::Minor && reason.is_none() {
+        return Err(invalid());
+    }
+    Ok(PolicyChange { class, reason })
+}
+
+fn bind_session(member: &Member, workspace: &str, actor: &str) -> Result<(), ApiFailure> {
     if member.workspace_id != workspace {
         return Err(not_found());
     }
     if member.member_id != actor {
         return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
     }
+    Ok(())
+}
+
+fn bind_actor(
+    member: &Member,
+    workspace: &str,
+    actor: &str,
+    request_id: &str,
+) -> Result<(), ApiFailure> {
+    bind_session(member, workspace, actor)?;
     if !valid_id(request_id) {
         return Err(invalid());
     }
@@ -473,8 +601,8 @@ async fn require_policy(
     write: bool,
 ) -> Result<(), ApiFailure> {
     let lock = if write { "FOR UPDATE" } else { "FOR SHARE" };
-    sqlx::query_scalar::<_, bool>(&format!(
-        "SELECT true FROM program_policies WHERE workspace_id=$1 AND id=$2 {lock}"
+    let retired = sqlx::query_scalar::<_, bool>(&format!(
+        "SELECT retired_at IS NOT NULL FROM program_policies WHERE workspace_id=$1 AND id=$2 {lock}"
     ))
     .bind(&member.workspace_id)
     .bind(id)
@@ -482,6 +610,9 @@ async fn require_policy(
     .await
     .map_err(access::unavailable)?
     .ok_or_else(not_found)?;
+    if write && retired {
+        return Err(conflict("policy_retired"));
+    }
     Ok(())
 }
 
@@ -507,15 +638,32 @@ async fn insert_revision(
     number: i32,
     title: &str,
     content: &str,
-    request_id: Option<&str>,
+    successor: Option<(&PolicyChange, &str)>,
 ) -> Result<PolicyRevision, ApiFailure> {
+    let change = successor.map(|(change, _)| change);
+    let request_id = successor.map(|(_, request_id)| request_id);
     sqlx::query(
-        "INSERT INTO program_policy_revisions (workspace_id,policy_id,revision,title,content,created_by_member_id,request_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7)",
+        "INSERT INTO program_policy_revisions (workspace_id,policy_id,revision,title,content,created_by_member_id,request_id,change_class,change_reason)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
     ).bind(&member.workspace_id).bind(id).bind(number).bind(title).bind(content).bind(&member.member_id).bind(request_id)
+     .bind(change.map(|change| change.class.as_str())).bind(change.and_then(|change| change.reason.as_deref()))
      .execute(&mut *connection).await.map_err(access::unavailable)?;
     record_event(connection, member, id, number, "policy_revision_recorded").await?;
     revision(connection, member, id, number).await
+}
+
+async fn summary(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<PolicySummary, ApiFailure> {
+    sqlx::query_as(&format!("{SUMMARY_SELECT} AND policy.id=$2"))
+        .bind(&member.workspace_id)
+        .bind(id)
+        .fetch_optional(connection)
+        .await
+        .map_err(access::unavailable)?
+        .ok_or_else(not_found)
 }
 
 async fn revision(

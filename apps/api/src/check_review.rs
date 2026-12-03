@@ -86,6 +86,12 @@ impl From<ApiFailure> for ReviewFailure {
     }
 }
 
+impl ReviewFailure {
+    pub(crate) fn is_not_found(&self) -> bool {
+        self.0 == StatusCode::NOT_FOUND
+    }
+}
+
 impl IntoResponse for ReviewFailure {
     fn into_response(self) -> Response {
         (self.0, Json(self.1)).into_response()

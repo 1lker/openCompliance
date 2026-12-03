@@ -1,12 +1,13 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApplicabilityIcon, FrameworksIcon, MembersIcon, PoliciesIcon } from "./nav-icons";
+import { ApplicabilityIcon, FrameworksIcon, GoogleWorkspaceIcon, MembersIcon, PoliciesIcon } from "./nav-icons";
 import { isRoleRestricted } from "./workspace-session/selectors";
 
 export const views = {
   overview: { label: "Overview", href: "/" },
   evidence: { label: "Evidence", href: "/?view=evidence" },
+  "google-workspace": { label: "Google Workspace", href: "/?view=google-workspace" },
   engagements: { label: "Audit engagements", href: "/?view=engagements" },
   findings: { label: "External findings", href: "/?view=findings" },
   controls: { label: "Controls", href: "/?view=controls" },
@@ -30,6 +31,7 @@ export const viewIcons: Record<View, NavIcon> = {
   overview: "viewColumns",
   evidence: "copy",
   github: "wrench",
+  "google-workspace": GoogleWorkspaceIcon,
   controls: "check",
   "program-scope": "funnel",
   "risk-register": "warning",
@@ -50,6 +52,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
   operator: [
     "overview",
     "evidence",
+    "google-workspace",
     "engagements",
     "findings",
     "controls",
@@ -75,7 +78,7 @@ export const workflowNavGroups: readonly {
   {
     id: "monitoring",
     title: "Monitoring & evidence",
-    items: ["overview", "evidence", "github"],
+    items: ["overview", "evidence", "github", "google-workspace"],
   },
   {
     id: "controls",

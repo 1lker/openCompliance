@@ -268,9 +268,10 @@ pub(crate) async fn list(
                     COALESCE((
                         SELECT jsonb_agg(jsonb_build_object('id',scope.id::text,'name',scope.name) ORDER BY scope.id)
                         FROM control_scope_links link
-                        JOIN program_scope_entries scope
+                        JOIN program_scope_current_entries scope
                           ON (scope.workspace_id,scope.id)=(link.workspace_id,link.scope_entry_id)
                         WHERE (link.workspace_id,link.control_id,link.control_revision)=($1,snapshot.id,snapshot.revision)
+                          AND program_scope_entry_active(scope.workspace_id,scope.id)
                     ),'[]'::jsonb) AS scope_entries
              FROM (
                  SELECT c.id,COALESCE(latest.revision,1) AS revision,

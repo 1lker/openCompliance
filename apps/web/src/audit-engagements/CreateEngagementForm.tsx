@@ -5,6 +5,7 @@ import { DateInput } from "@astryxdesign/core/DateInput";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
@@ -16,18 +17,21 @@ import CreateEngagementWindow from "./CreateEngagementWindow";
 import { CreateEngagementSelectionPicker } from "./CreateEngagementSelectionPicker";
 import EngagementStatementPicker from "./EngagementStatementPicker";
 import { canonicalWindowSample, windowFits, type WindowSample } from "./githubWindowTransport";
-import ManualEvidencePicker, { isManualEvidenceInPeriod } from "./ManualEvidencePicker";
+import ManualEvidencePicker from "./ManualEvidencePicker";
 import CreateEngagementProwler from "./ProwlerEvidencePicker";
 import {
   canonicalizeProwlerSelections,
   canonicalizeSelections,
   isAuthError,
-  isProwlerEvidenceInPeriod,
   isValidId,
   isValidIsoDate,
   isValidTitle,
+  manualRecord,
+  periodKey,
+  prowlerRecord,
   prowlerRecordKey,
   selectionMatches,
+  selectionRecord,
 } from "./helpers";
 import { createAuditEngagement } from "./transport";
 import {
@@ -35,6 +39,7 @@ import {
   type AuditEngagement,
   type AuditSelection,
   type PinnedProwlerCandidate,
+  type RecordPeriod,
   type SelectedManualEvidence,
 } from "./types";
 import { useCreateEngagementCandidates } from "./useCreateEngagementCandidates";
@@ -58,6 +63,12 @@ function countSelections(pins: EngagementPins) {
     + pins.prowlerEvidence.length
     + Number(Boolean(pins.statement))
     + Number(Boolean(pins.windowSample));
+}
+
+function refusalSummary(count: number) {
+  return count === 1
+    ? "1 selected record cannot be included."
+    : `${count} selected records cannot be included.`;
 }
 
 export function CreateEngagementForm({
@@ -87,6 +98,9 @@ export function CreateEngagementForm({
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const [refusal, setRefusal] = useState<{ period: string; records: readonly RecordPeriod[] }>();
+  const formRef = useRef<HTMLFormElement>(null);
+  const refusalBannerRef = useRef<HTMLDivElement>(null);
   const submittingRef = useRef(false);
   const scopeInvalid = useRef(false);
   const guardAccess = useCallback((failure?: ApiError) => {
@@ -178,8 +192,26 @@ export function CreateEngagementForm({
     && returnedReviewerIds.has(normalizedReviewer);
   const titleValid = isValidTitle(normalizedTitle);
   const selectionCount = countSelections(pinned);
-  const manualInPeriod = manualEvidence.every(({ evidence }) => isManualEvidenceInPeriod(evidence.evidenceOn, periodFrom, periodUntil));
-  const prowlerInPeriod = prowlerEvidence.every(({ evidence }) => isProwlerEvidenceInPeriod(evidence.observedAt, periodFrom, periodUntil));
+  // A refusal answers the period that was submitted and applies to the records still selected: once the
+  // period changes the rows show the new answers, and a removed record no longer counts as refused.
+  const selectedRecordKeys = useMemo(
+    () => new Set([
+      ...canonicalSelections.map(selectionRecord),
+      ...manualEvidence.map(manualRecord),
+      ...prowlerEvidence.map(prowlerRecord),
+    ].map(periodKey)),
+    [canonicalSelections, manualEvidence, prowlerEvidence],
+  );
+  const refused = useMemo(
+    () => refusal?.period === `${periodFrom}/${periodUntil}`
+      ? refusal.records.filter((entry) => selectedRecordKeys.has(periodKey(entry.record)))
+      : [],
+    [periodFrom, periodUntil, refusal, selectedRecordKeys],
+  );
+  const refusals = useMemo(
+    () => new Map(refused.map((entry) => [periodKey(entry.record), entry])),
+    [refused],
+  );
   const windowValid = !windowSample || (windowFits(windowSample.window, periodFrom, periodUntil)
     && (windowSample.window.populationCount === 0 || windowSample.samples.length > 0));
   const canonicalWindow = useMemo(() => windowSample ? canonicalWindowSample(windowSample) : undefined, [windowSample]);
@@ -188,9 +220,14 @@ export function CreateEngagementForm({
     && periodValid
     && selectionCount >= 1
     && selectionCount <= 50
-    && manualInPeriod
-    && prowlerInPeriod
     && windowValid;
+  const missing = [
+    !titleValid && "a title",
+    !reviewerValid && "a reviewer",
+    !periodValid && "a valid UTC period",
+    selectionCount < 1 && "at least one evidence selection",
+    !windowValid && "a collection window that fits the period with its sample",
+  ].filter((entry): entry is string => Boolean(entry));
 
   const normalizedKey = useMemo(
     () =>
@@ -218,6 +255,7 @@ export function CreateEngagementForm({
     submittingRef.current = true;
     setSubmitting(true);
     setSubmitError("");
+    setRefusal(undefined);
     const requestId = getRequestId("eng");
     try {
       const created = await createAuditEngagement(
@@ -256,9 +294,12 @@ export function CreateEngagementForm({
           rotateRequestId();
           setSubmitError("This request ID was already used for different parameters. Submit again to retry with a new request ID.");
         } else if (error.code === "selection_unavailable") {
-          setSubmitError(
-            "One or more selected evidence records are outside the UTC period or unavailable in this workspace.",
-          );
+          if (error.refused.length > 0) {
+            setRefusal({ period: `${periodFrom}/${periodUntil}`, records: error.refused });
+            requestAnimationFrame(() => refusalBannerRef.current?.focus());
+          } else {
+            setSubmitError("The reviewer or a selected evidence record is unavailable in this workspace.");
+          }
         } else if (error.code === "github_window_outside_engagement_period") {
           setSubmitError("The complete collection window must fit within the engagement’s UTC dates.");
         } else if (error.code === "invalid_github_window_sample" || error.code === "invalid_github_population"
@@ -294,8 +335,25 @@ export function CreateEngagementForm({
         <Button label="Cancel" variant="ghost" onClick={onCancel} isDisabled={submitting} />
       </HStack>
 
-      <form onSubmit={(event) => void handleSubmit(event)}>
+      <form ref={formRef} onSubmit={(event) => void handleSubmit(event)}>
         <VStack gap={4}>
+          {refused.length > 0 && (
+            <div ref={refusalBannerRef} tabIndex={-1}>
+              <Banner
+                status="warning"
+                role="alert"
+                title={refusalSummary(refused.length)}
+                description="Each refused row is marked with the date that put it outside the period, or as unavailable. Your other input is kept."
+                endContent={(
+                  <Button
+                    label="Go to first refused row"
+                    variant="secondary"
+                    onClick={() => formRef.current?.querySelector<HTMLElement>("[data-refused-row]")?.focus()}
+                  />
+                )}
+              />
+            </div>
+          )}
           <TextInput
             label="Engagement title"
             description="Up to 160 characters."
@@ -397,6 +455,8 @@ export function CreateEngagementForm({
               ...prev, manualEvidence: prev.manualEvidence.filter((entry) => entry !== item),
             }))}
             onRemoveProwlerEvidence={removeProwlerEvidence}
+            refusals={refusals}
+            onAuthFailure={guardAccess}
           />
 
           <CreateEngagementProwler
@@ -436,12 +496,6 @@ export function CreateEngagementForm({
             onRemove={() => setPinned((previous) => ({ ...previous, windowSample: undefined }))}
           />
 
-          {periodValid && !manualInPeriod && (
-            <Banner status="warning" title="Adjust the UTC period or remove manual evidence outside it." />
-          )}
-          {periodValid && !prowlerInPeriod && (
-            <Banner status="warning" title="Adjust the UTC period or remove Prowler scanner results outside it." />
-          )}
           {submitError && <Banner status="error" role="alert" title={submitError} />}
 
           <HStack gap={2} wrap="wrap">
@@ -453,6 +507,11 @@ export function CreateEngagementForm({
               isLoading={submitting}
               isDisabled={!canSubmit}
             />
+            {!canSubmit && missing.length > 0 && (
+              <Text type="supporting" color="secondary" role="status">
+                {`Add ${missing.join(", ")} to create the engagement.`}
+              </Text>
+            )}
             <Button
               label="Cancel"
               variant="ghost"

@@ -26,6 +26,7 @@ mod members;
 mod oidc_provider;
 mod oidc_routes;
 mod oidc_store;
+mod page_cursor;
 mod portable_bundle;
 mod workspace_activity;
 
@@ -105,6 +106,13 @@ pub(crate) struct AppState {
         control_register::policies::acknowledgements::list_mine,
         control_register::policies::acknowledgements::detail,
         control_register::policies::acknowledgements::acknowledge,
+        control_register::policies::transitions::submit,
+        control_register::policies::governance::update,
+        control_register::policies::governance::retire,
+        control_register::policies::governance::record_review,
+        control_register::policies::governance::review_due,
+        control_register::policies::comparison::compare,
+        control_register::policies::comparison::export,
         control_register::applicability_statements::list,
         control_register::applicability_statements::create,
         control_register::applicability_statements::detail,
@@ -119,6 +127,13 @@ pub(crate) struct AppState {
         control_register::framework_references::attach,
         control_register::program_scope::list,
         control_register::program_scope::create,
+        control_register::program_scope::detail,
+        control_register::program_scope::revisions::list,
+        control_register::program_scope::revisions::append,
+        control_register::program_scope::periods::retire,
+        control_register::program_scope::periods::reenter,
+        control_register::program_scope::periods::coverage,
+        control_register::program_scope::periods::open_work,
         control_register::program_risks::list,
         control_register::program_risks::create,
         control_register::program_risks::revisions::list,
@@ -176,6 +191,7 @@ pub(crate) struct AppState {
         external_findings::record_report,
         audit_engagement::list,
         audit_engagement::create,
+        audit_engagement::period::preview,
         audit_engagement::read,
         audit_engagement::github_window_sample::list,
         audit_engagement::github_window_sample::detail,
@@ -734,6 +750,10 @@ fn app(state: AppState, web_dist: &Path) -> Router {
                 .layer(DefaultBodyLimit::max(32 * 1024)),
         )
         .route(
+            "/audit-engagements/period-preview",
+            post(audit_engagement::period::preview).layer(DefaultBodyLimit::max(32 * 1024)),
+        )
+        .route(
             "/audit-engagements/github-windows",
             get(audit_engagement::github_window_sample::list),
         )
@@ -810,7 +830,41 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             "/program/scope",
             get(control_register::program_scope::list)
                 .post(control_register::program_scope::create)
-                .layer(DefaultBodyLimit::max(16 * 1024)),
+                .layer(DefaultBodyLimit::max(
+                    control_register::program_scope::BODY_LIMIT,
+                )),
+        )
+        .route(
+            "/program/scope/{id}",
+            get(control_register::program_scope::detail),
+        )
+        .route(
+            "/program/scope/{id}/revisions",
+            get(control_register::program_scope::revisions::list)
+                .post(control_register::program_scope::revisions::append)
+                .layer(DefaultBodyLimit::max(
+                    control_register::program_scope::BODY_LIMIT,
+                )),
+        )
+        .route(
+            "/program/scope/{id}/retirement",
+            post(control_register::program_scope::periods::retire).layer(DefaultBodyLimit::max(
+                control_register::program_scope::BODY_LIMIT,
+            )),
+        )
+        .route(
+            "/program/scope/{id}/periods",
+            post(control_register::program_scope::periods::reenter).layer(DefaultBodyLimit::max(
+                control_register::program_scope::BODY_LIMIT,
+            )),
+        )
+        .route(
+            "/program/scope/{id}/coverage",
+            get(control_register::program_scope::periods::coverage),
+        )
+        .route(
+            "/program/scope/{id}/open-work",
+            get(control_register::program_scope::periods::open_work),
         )
         .route(
             "/controls/{id}/prowler-evidence",
@@ -908,6 +962,38 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             get(control_register::policies::acknowledgements::list_for_policy)
                 .post(control_register::policies::acknowledgements::assign)
                 .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/program/policies/review-due",
+            get(control_register::policies::governance::review_due),
+        )
+        .route(
+            "/program/policies/{id}/governance",
+            post(control_register::policies::governance::update)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/program/policies/{id}/retire",
+            post(control_register::policies::governance::retire)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/program/policies/{id}/periodic-reviews",
+            post(control_register::policies::governance::record_review)
+                .layer(DefaultBodyLimit::max(32 * 1024)),
+        )
+        .route(
+            "/program/policies/{id}/comparison",
+            get(control_register::policies::comparison::compare),
+        )
+        .route(
+            "/program/policies/{id}/revisions/{revision}/submit",
+            post(control_register::policies::transitions::submit)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/program/policies/{id}/revisions/{revision}/export",
+            get(control_register::policies::comparison::export),
         )
         .route(
             "/policy-acknowledgements",

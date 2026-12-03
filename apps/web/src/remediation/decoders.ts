@@ -89,8 +89,6 @@ export function parseRemediationPage(value: unknown): RemediationPage | null {
     !isRecord(value)
     || !isNonEmptyString(value.workspaceId)
     || !isNonEmptyString(value.memberId)
-    || !Array.isArray(value.owners)
-    || !value.owners.every(isNonEmptyString)
     || !Array.isArray(value.tasks)
     || !isOptionalNonEmptyString(value.nextBefore)
   ) {
@@ -107,7 +105,6 @@ export function parseRemediationPage(value: unknown): RemediationPage | null {
   return {
     workspaceId: value.workspaceId,
     memberId: value.memberId,
-    owners: value.owners,
     tasks: normalizedTasks,
     nextBefore: value.nextBefore ?? null,
   };

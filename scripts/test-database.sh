@@ -1,0 +1,79 @@
+#!/usr/bin/env sh
+# Runs every database-backed Rust test (the #[ignore] tests) against scratch
+# databases on a PostgreSQL server you already run. It never starts containers.
+#
+# Usage: scripts/test-database.sh <admin-database-url> [database-name-prefix]
+#   admin-database-url   a role that may create and drop databases, for example
+#                        postgres://user:password@127.0.0.1:5432/postgres
+#   database-name-prefix defaults to oc_test; the script owns <prefix>_main,
+#                        <prefix>_deploy, <prefix>_oidc, <prefix>_google,
+#                        <prefix>_policy, <prefix>_capture_policy, <prefix>_verify_policy and <prefix>_example.
+#
+# <prefix>_main is created once and reused, so a second run proves the tests
+# do not depend on an empty database. The other seven tests change the
+# deployment-wide sign-in policy, seed the fixed bundled example or demand a blank database, so each gets its own
+# freshly created database on every run. Those seven are dropped when the script
+# exits, pass or fail; <prefix>_main stays until you drop it:
+#   psql <admin-database-url> -c "DROP DATABASE <prefix>_main WITH (FORCE)"
+# Set PSQL to a different client command when psql is not on the PATH.
+set -eu
+
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
+    echo "usage: $0 <admin-database-url> [database-name-prefix]" >&2
+    exit 64
+fi
+admin_url=$1
+prefix=${2:-oc_test}
+case "$prefix" in
+    *[!a-z0-9_]* | "")
+        echo "database-name-prefix may contain only a-z, 0-9 and _" >&2
+        exit 64
+        ;;
+esac
+psql_command=${PSQL:-psql}
+
+cd "$(dirname "$0")/.."
+server_url=${admin_url%/*}
+
+sql() {
+    $psql_command -X -q -v ON_ERROR_STOP=1 "$admin_url" -c "$1" >/dev/null
+}
+database_exists() {
+    test "$($psql_command -X -At "$admin_url" -c "SELECT 1 FROM pg_database WHERE datname = '$1'")" = 1
+}
+recreate() {
+    sql "DROP DATABASE IF EXISTS $1 WITH (FORCE)"
+    sql "CREATE DATABASE $1"
+}
+
+per_run="deploy oidc google policy capture_policy verify_policy example"
+cleanup() {
+    result=$?
+    trap - EXIT
+    for name in $per_run; do
+        sql "DROP DATABASE IF EXISTS ${prefix}_$name WITH (FORCE)" || result=1
+    done
+    exit "$result"
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+main="${prefix}_main"
+if ! database_exists "$main"; then
+    sql "CREATE DATABASE $main"
+fi
+for name in $per_run; do
+    recreate "${prefix}_$name"
+done
+
+OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL="$server_url/$main" \
+OPEN_COMPLIANCE_DEPLOYMENT_TEST_DATABASE_URL="$server_url/${prefix}_deploy" \
+OPEN_COMPLIANCE_OIDC_TEST_DATABASE_URL="$server_url/${prefix}_oidc" \
+OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL="$server_url/${prefix}_google" \
+OPEN_COMPLIANCE_SIGNED_POLICY_TEST_DATABASE_URL="$server_url/${prefix}_policy" \
+OPEN_COMPLIANCE_CAPTURE_POLICY_TEST_DATABASE_URL="$server_url/${prefix}_capture_policy" \
+OPEN_COMPLIANCE_VERIFY_POLICY_TEST_DATABASE_URL="$server_url/${prefix}_verify_policy" \
+OPEN_COMPLIANCE_EXAMPLE_TEST_DATABASE_URL="$server_url/${prefix}_example" \
+    cargo test --locked --workspace -- --include-ignored
