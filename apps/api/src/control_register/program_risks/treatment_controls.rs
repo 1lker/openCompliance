@@ -154,6 +154,22 @@ pub(crate) async fn attach(
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let control_id = input.validate(&member)?;
+    require_risk(&mut tx, &member, id, false).await?;
+    // Take the control's foreign-key lock before holding the risk row.
+    sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM program_controls control
+         WHERE control.workspace_id=$1 AND control.id=$2 AND ($3::integer=1 OR EXISTS (
+             SELECT 1 FROM program_control_revisions revision
+             WHERE (revision.workspace_id,revision.control_id,revision.revision)=(control.workspace_id,control.id,$3)
+         )) FOR KEY SHARE",
+    )
+    .bind(&member.workspace_id)
+    .bind(control_id)
+    .bind(input.control_revision)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?
+    .ok_or_else(not_found)?;
     require_risk(&mut tx, &member, id, true).await?;
     let existing = sqlx::query_as::<_, TreatmentControlLink>(&format!(
         "SELECT {FIELDS} FROM risk_treatment_controls link {CONTROL_JOIN}
@@ -172,22 +188,6 @@ pub(crate) async fn attach(
     let (status, link) = if let Some(link) = existing {
         (StatusCode::OK, link)
     } else {
-        let control_exists = sqlx::query_scalar::<_, bool>(
-            "SELECT EXISTS (
-                SELECT 1 FROM program_controls WHERE workspace_id=$1 AND id=$2 AND $3::integer=1
-                UNION ALL
-                SELECT 1 FROM program_control_revisions WHERE workspace_id=$1 AND control_id=$2 AND revision=$3
-             )",
-        )
-        .bind(&member.workspace_id)
-        .bind(control_id)
-        .bind(input.control_revision)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(access::unavailable)?;
-        if !control_exists {
-            return Err(not_found());
-        }
         if current_revision(&mut tx, &member, id).await? != input.expected_risk_revision {
             return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
         }
