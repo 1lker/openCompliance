@@ -2,7 +2,7 @@
 
 The bundled PostgreSQL database holds checks, normalized evidence, collection history, workspace memberships, reviewer grants, identity links, access events, and migration history. It also holds audit engagements, their exact evidence selections, external report records, and feedback. A backup preserves the authentication mode safeguards and excludes browser sessions, unused preview codes, and pending OIDC exchanges. Restored users sign in again.
 
-Keep snapshots in private encrypted storage. They contain evidence and account metadata. Keep deployment configuration and provider credentials in your secret manager. Save any downloaded verification bundles separately if you use them outside the application. For deployments with an external PostgreSQL service, use that service's backup and restore tooling on the database configured in `OPEN_COMPLIANCE_DATABASE_URL`.
+Keep snapshots in private encrypted storage. They contain evidence and account metadata. Keep deployment configuration and provider credentials in your secret manager. Save any downloaded verification bundles separately if you use them outside the application. For deployments with an external PostgreSQL service, use that service's backup and restore tooling. The bundled recovery script refuses the external database overlay, a file-configured database URL, or a URL that points away from the bundled service. Back up any private evidence volume separately and keep its snapshot aligned with the database backup. [External PostgreSQL configuration](../README.md#use-external-postgresql)
 
 ## Take a backup
 

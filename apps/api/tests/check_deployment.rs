@@ -111,6 +111,53 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
     assert_eq!(check(None, &bad_connector).1["github"], "invalid");
 }
 
+#[test]
+fn database_url_sources_fail_without_exposing_the_file_path_or_contents() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("private-url-file");
+    fs::write(&path, "private-url-contents\n").unwrap();
+    let file = ("DATABASE_URL_FILE", path.to_str().unwrap());
+    for (settings, expected) in [
+        (
+            vec![],
+            "Configure exactly one of DATABASE_URL or DATABASE_URL_FILE",
+        ),
+        (
+            vec![file, ("DATABASE_URL", "private-env-contents")],
+            "Configure exactly one of DATABASE_URL or DATABASE_URL_FILE",
+        ),
+        (vec![file], "Invalid PostgreSQL connection URL"),
+        (
+            vec![("DATABASE_URL", "private-env-contents")],
+            "Invalid PostgreSQL connection URL",
+        ),
+    ] {
+        let (exit, report) = check(None, &settings);
+        assert_eq!(exit, 1);
+        assert_eq!(report["database"], "unavailable");
+        let output = Command::new(env!("CARGO_BIN_EXE_open-compliance-api"))
+            .env_clear()
+            .envs(settings.iter().copied())
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        assert!(output.stdout.is_empty());
+        let stderr = std::str::from_utf8(&output.stderr).unwrap();
+        assert!(stderr.contains(expected), "{stderr}");
+        assert!(!stderr.contains("private-url") && !stderr.contains("private-env"));
+    }
+    fs::remove_file(&path).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_open-compliance-api"))
+        .env_clear()
+        .env(file.0, file.1)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = std::str::from_utf8(&output.stderr).unwrap();
+    assert!(stderr.contains("Could not read the PostgreSQL connection URL file"));
+    assert!(!stderr.contains("private-url-file"));
+}
+
 async fn ledger(pool: &PgPool) -> Value {
     sqlx::query_scalar(
         "SELECT COALESCE(jsonb_agg(m ORDER BY version),'null'::jsonb) FROM _sqlx_migrations m",
@@ -182,6 +229,21 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     let applied = ledger(&pool).await;
     let applied_schema = schema(&pool).await;
     read("current", 0);
+    let settings_file = tempfile::NamedTempFile::new().unwrap();
+    let settings_path = settings_file.path().to_str().unwrap();
+    for suffix in ["", "\n", "\r\n"] {
+        let contents = format!("{url}{suffix}");
+        fs::write(settings_path, &contents).unwrap();
+        let (exit, report) = check(None, &[("DATABASE_URL_FILE", settings_path)]);
+        assert_eq!(exit, 0, "{report}");
+        assert_eq!(report["database"], "current");
+        assert_eq!(fs::read_to_string(settings_path).unwrap(), contents);
+    }
+    fs::write(settings_path, format!("{url}\nnot-part-of-the-url")).unwrap();
+    assert_eq!(
+        check(None, &[("DATABASE_URL_FILE", settings_path)]).1["database"],
+        "unavailable"
+    );
     approval_example("approval_example", 0);
     assert_eq!(ledger(&pool).await, applied);
     assert_eq!(schema(&pool).await, applied_schema);
