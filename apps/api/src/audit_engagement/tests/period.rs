@@ -180,7 +180,8 @@ async fn preview_and_creation_apply_one_period_rule_to_every_evidence_type() {
          SELECT $1,$2,1,'5.53.0','111122223333','s3_account_level_public_access_blocks',
              'arn:aws:s3:us-east-1:111122223333:account',t::timestamptz,
              'sha256:' || md5(t) || md5(t),'pass','partial','operator',t
-         FROM unnest(ARRAY['2026-01-19T23:59:59Z','2026-01-20T00:00:00Z']) AS t RETURNING id::text",
+         FROM unnest(ARRAY['2026-01-19T23:59:59Z','2026-01-20T00:00:00Z','2026-01-19T22:30:00-03:00']) AS t
+         RETURNING id::text",
     )
     .bind(&workspace)
     .bind(control_id.parse::<i64>().unwrap())
@@ -292,6 +293,14 @@ async fn preview_and_creation_apply_one_period_rule_to_every_evidence_type() {
     expect(
         "prowlerEvidenceId",
         &prowler_ids[1],
+        "outside_period",
+        Some("2026-01-20"),
+        Some("observed"),
+    );
+    // The observation is on 2026-01-19 at its own offset but on 2026-01-20 in UTC.
+    expect(
+        "prowlerEvidenceId",
+        &prowler_ids[2],
         "outside_period",
         Some("2026-01-20"),
         Some("observed"),
