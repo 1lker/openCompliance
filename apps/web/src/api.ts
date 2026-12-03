@@ -18,22 +18,118 @@ export class ApiError extends Error {
   }
 }
 
+const validCheckStatuses = new Set<string>(["passed", "failed", "insufficient_evidence"]);
+const validRoles = new Set<string>(["operator", "reviewer", "tester"]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function decodeWorkspaceAccess(value: unknown): WorkspaceAccess {
+  if (
+    !isRecord(value)
+    || typeof value.workspaceId !== "string"
+    || value.workspaceId.length === 0
+    || typeof value.memberId !== "string"
+    || value.memberId.length === 0
+    || typeof value.role !== "string"
+    || !validRoles.has(value.role)
+  ) {
+    throw new Error("Invalid workspace session payload");
+  }
+
+  return {
+    workspaceId: value.workspaceId,
+    memberId: value.memberId,
+    role: value.role as WorkspaceAccess["role"],
+  };
+}
+
+function decodeObservation(value: unknown): Observation {
+  if (
+    !isRecord(value)
+    || typeof value.id !== "string"
+    || typeof value.label !== "string"
+    || typeof value.detail !== "string"
+    || typeof value.recordedAt !== "string"
+    || typeof value.source !== "string"
+  ) {
+    throw new Error("Invalid check observation payload");
+  }
+
+  return {
+    id: value.id,
+    label: value.label,
+    detail: value.detail,
+    recordedAt: value.recordedAt,
+    source: value.source,
+  };
+}
+
+function decodeCheck(value: unknown): Check {
+  if (
+    !isRecord(value)
+    || typeof value.id !== "string"
+    || typeof value.title !== "string"
+    || typeof value.description !== "string"
+    || typeof value.repository !== "string"
+    || typeof value.checkedAt !== "string"
+    || typeof value.status !== "string"
+    || !validCheckStatuses.has(value.status)
+    || typeof value.rule !== "string"
+    || !Array.isArray(value.observations)
+    || (value.bundleAvailable !== undefined
+      && value.bundleAvailable !== null
+      && typeof value.bundleAvailable !== "boolean")
+  ) {
+    throw new Error("Invalid check payload");
+  }
+
+  return {
+    id: value.id,
+    title: value.title,
+    description: value.description,
+    repository: value.repository,
+    checkedAt: value.checkedAt,
+    status: value.status as CheckStatus,
+    rule: value.rule,
+    observations: value.observations.map(decodeObservation),
+    ...(value.bundleAvailable !== undefined ? { bundleAvailable: value.bundleAvailable } : {}),
+  };
+}
+
+export function decodeEvidence(value: unknown): Evidence {
+  if (!isRecord(value) || !Array.isArray(value.checks)) {
+    throw new Error("Invalid checks response payload");
+  }
+
+  const access = value.access === undefined
+    ? undefined
+    : value.access === null
+      ? null
+      : decodeWorkspaceAccess(value.access);
+
+  return {
+    checks: value.checks.map(decodeCheck),
+    ...(access !== undefined ? { access } : {}),
+  };
+}
+
 export async function loadChecks(signal?: AbortSignal): Promise<Evidence> {
   const response = await fetch("/api/checks", { signal, cache: "no-store" });
   if (!response.ok) {
     throw new ApiError(response.status);
   }
 
-  return await response.json() as Evidence;
+  return decodeEvidence(await response.json());
 }
 
-export async function loadAuthentication(signal: AbortSignal): Promise<boolean> {
+export async function loadAuthentication(signal?: AbortSignal): Promise<boolean> {
   const response = await fetch("/api/authentication", { signal, cache: "no-store" });
   if (!response.ok) throw new ApiError(response.status);
 
   const configuration: unknown = await response.json();
-  if (typeof configuration !== "object" || configuration === null
-    || !("oidc" in configuration) || typeof configuration.oidc !== "boolean") {
+  if (!isRecord(configuration) || typeof configuration.oidc !== "boolean") {
     throw new Error("Invalid authentication configuration");
   }
   return configuration.oidc;
@@ -74,5 +170,5 @@ export function downloadVerificationBundle(id: string, workspaceId: string, sign
 export async function loadSession(signal?: AbortSignal): Promise<WorkspaceAccess> {
   const response = await fetch("/api/session", { signal, cache: "no-store" });
   if (!response.ok) throw new ApiError(response.status);
-  return await response.json() as WorkspaceAccess;
+  return decodeWorkspaceAccess(await response.json());
 }

@@ -1,8 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import type { Check, WorkspaceAccess } from "../src/api";
+import type { paths } from "../src/generated/schema";
+
+type ReviewResponse =
+  paths["/api/checks/{id}/review"]["get"]["responses"][200]["content"]["application/json"];
 
 const checksPath = "**/api/checks";
+const reviewDigest = "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
 const access = { workspaceId: "transition-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
 const check = {
   id: "change-approval",
@@ -14,6 +19,61 @@ const check = {
   rule: "An independent approval must precede the merge.",
   observations: [],
 } satisfies Check;
+
+function mockReviewEndpoint(
+  page: Page,
+  resolveScope: () => { access: WorkspaceAccess; checks: Check[] } | null,
+) {
+  return page.route("**/api/checks/*/review", (route) => {
+    const current = resolveScope();
+    if (!current) {
+      return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    }
+    const match = /\/api\/checks\/([^/]+)\/review$/.exec(new URL(route.request().url()).pathname);
+    const checkId = match?.[1] ? decodeURIComponent(match[1]) : "";
+    const target = current.checks.find((entry) => entry.id === checkId);
+    if (!target) {
+      return route.fulfill({ status: 404, json: { error: "not_found" } });
+    }
+    const payload: ReviewResponse = {
+      workspaceId: current.access.workspaceId,
+      memberId: current.access.memberId,
+      role: current.access.role,
+      checkId: target.id,
+      evidenceRevisionDigest: reviewDigest,
+      disposition: "pending_review",
+      currentDisposition: null,
+      dispositionHistory: [],
+      followUps: [],
+      evidence: target,
+    };
+    return route.fulfill({ json: payload });
+  });
+}
+
+function staleRefreshRetry(page: Page) {
+  return page
+    .getByRole("region", { name: "Workspace refresh status", exact: true })
+    .getByRole("button", { name: "Retry", exact: true });
+}
+
+function evidenceLoadErrorRetry(page: Page) {
+  return page
+    .getByRole("region", { name: "Could not load evidence", exact: true })
+    .getByRole("button", { name: "Retry", exact: true });
+}
+
+async function markSpaInstance(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const win = window as unknown as { __ocSpaInstance?: string };
+    win.__ocSpaInstance ??= `${Date.now()}-${Math.random()}`;
+    return win.__ocSpaInstance;
+  });
+}
+
+async function readSpaInstance(page: Page): Promise<string | undefined> {
+  return page.evaluate(() => (window as unknown as { __ocSpaInstance?: string }).__ocSpaInstance);
+}
 
 async function expectNoHorizontalOverflow(page: Page) {
   const dimensions = await page.evaluate(() => ({
@@ -54,6 +114,7 @@ test("keeps navigation and protected data hidden during initial session loading"
 test("retains the authenticated workspace shell across native navigation links", async ({ page }) => {
   await page.route(checksPath, (route) => route.fulfill({ json: { access, checks: [check] } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+  await mockReviewEndpoint(page, () => ({ access, checks: [check] }));
   await page.route("**/roadmap.json", (route) => route.fulfill({
     json: { milestones: [{
       id: "fixture", title: "Evidence sharing", description: "Share records with a reviewer.",
@@ -83,7 +144,7 @@ test("retains the authenticated workspace shell across native navigation links",
   await expect(page.getByRole("region", { name: "Recent checks", exact: true })
     .getByRole("link", { name: `${check.title} ${check.repository}`, exact: true })).toBeVisible();
   await expectNoHorizontalOverflow(page);
-  const timeOrigin = await page.evaluate(() => performance.timeOrigin);
+  const spaInstance = await markSpaInstance(page);
   const originalSidebar = compact ? undefined : await sidebar.elementHandle();
   if (compact) {
     await openNavigation();
@@ -101,7 +162,7 @@ test("retains the authenticated workspace shell across native navigation links",
     await link.press("Enter");
     await expect(page).toHaveURL(path);
     await expect(heading(name)).toBeVisible();
-    expect(await page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);
+    expect(await readSpaInstance(page)).toBe(spaInstance);
     if (compact) await expect(drawer).toBeHidden();
     if (originalSidebar) {
       expect(await sidebar.evaluate((element, original) => element === original, originalSidebar)).toBe(true);
@@ -158,6 +219,11 @@ test("verifies session scope on protected links and history transitions without 
   await page.route("**/api/session", (route) => {
     if (activeSession === "expired") return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
     return route.fulfill({ json: activeSession === "reviewer" ? reviewerAccess : operatorAccess });
+  });
+  await mockReviewEndpoint(page, () => {
+    if (activeSession === "expired") return null;
+    if (activeSession === "reviewer") return { access: reviewerAccess, checks: [sharedCheck] };
+    return { access: operatorAccess, checks: [privateCheck, sharedCheck] };
   });
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/roadmap.json", (route) => route.fulfill({
@@ -301,6 +367,10 @@ test("refreshes authorized checks when a new session for the same reviewer ident
     });
   });
   await page.route("**/api/session", (route) => route.fulfill({ json: sameReviewer }));
+  await mockReviewEndpoint(page, () => ({
+    access: sameReviewer,
+    checks: narrowed ? [sharedCheck, secondSharedCheck] : [revokedCheck, sharedCheck, secondSharedCheck],
+  }));
 
   const viewportWidth = page.viewportSize()?.width ?? 1440;
   const compact = viewportWidth < 1024;
@@ -330,7 +400,7 @@ test("refreshes authorized checks when a new session for the same reviewer ident
   await page.goto("/");
   const revokedLink = page.getByRole("link", { name: `${revokedCheck.title} ${revokedCheck.repository}`, exact: true });
   await expect(revokedLink).toBeVisible();
-  const timeOrigin = await page.evaluate(() => performance.timeOrigin);
+  const spaInstance = await markSpaInstance(page);
   const originalSidebar = compact ? undefined : await sidebar.elementHandle();
 
   // Narrow grants for the exact same { workspaceId, memberId, role } and click the revoked check link.
@@ -409,9 +479,514 @@ test("refreshes authorized checks when a new session for the same reviewer ident
   await expect(page).toHaveURL("/?view=evidence&check=revoked-grant");
   await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
   expect(await readLeaks()).toEqual([]);
-  expect(await page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);
+  expect(await readSpaInstance(page)).toBe(spaInstance);
   if (originalSidebar) {
     expect(await sidebar.evaluate((element, original) => element === original, originalSidebar)).toBe(true);
   }
   await expectNoHorizontalOverflow(page);
+});
+
+test("ignores stale in-flight session monitor 401 after newer checks confirm the same identity, then honors newer 401", async ({ page }) => {
+  let releaseStaleSession!: () => void;
+  let staleSessionSettled!: () => void;
+  const holdStaleSession = new Promise<void>((resolve) => { releaseStaleSession = resolve; });
+  const staleCompleted = new Promise<void>((resolve) => { staleSessionSettled = resolve; });
+  let sessionCallCount = 0;
+  let checksCallCount = 0;
+
+  await page.route(checksPath, (route) => {
+    checksCallCount += 1;
+    return route.fulfill({ json: { access, checks: [check] } });
+  });
+  await mockReviewEndpoint(page, () => ({ access, checks: [check] }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", async (route) => {
+    sessionCallCount += 1;
+    if (sessionCallCount === 1) {
+      await holdStaleSession;
+      try {
+        await route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+      } finally {
+        staleSessionSettled();
+      }
+      return;
+    }
+    await route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+  });
+
+  const compact = (page.viewportSize()?.width ?? 1440) < 1024;
+  const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  const toggle = page.getByRole("button", { name: "Open navigation", exact: true });
+  const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
+
+  try {
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Overview", exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole("link", { name: `${check.title} ${check.repository}`, exact: true })).toBeVisible();
+    const initialChecksCount = checksCallCount;
+    expect(initialChecksCount).toBeGreaterThanOrEqual(1);
+    const spaInstance = await markSpaInstance(page);
+    const originalSidebar = compact ? undefined : await sidebar.elementHandle();
+
+    // 1. Start an old in-flight GET /api/session monitor check and hold it.
+    const firstSessionStarted = page.waitForRequest("**/api/session");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await firstSessionStarted;
+    expect(sessionCallCount).toBe(1);
+
+    // 2. Start & complete a newer GET /api/checks confirming authorization for the exact same identity.
+    const newerChecksDone = page.waitForResponse(checksPath);
+    if (compact) {
+      await toggle.click();
+      await expect(drawer).toBeVisible();
+      await drawer.getByRole("link", { name: "Evidence", exact: true }).click();
+    } else {
+      await sidebar.getByRole("link", { name: "Evidence", exact: true }).click();
+    }
+    await newerChecksDone;
+    expect(checksCallCount).toBeGreaterThan(initialChecksCount);
+    await expect(page).toHaveURL("/?view=evidence");
+    await expect(page.getByRole("table", { name: "Checks", exact: true })).toBeVisible();
+
+    // 3. Release the older in-flight GET /api/session with 401 -> must NOT sign out or unmount shell.
+    const staleSessionResponse = page.waitForResponse("**/api/session");
+    releaseStaleSession();
+    await staleCompleted;
+    expect((await staleSessionResponse).status()).toBe(401);
+    await page.waitForTimeout(100);
+    await expect(page.getByRole("heading", { name: "Sign in to view evidence", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Evidence", exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole("table", { name: "Checks", exact: true })).toBeVisible();
+    expect(await readSpaInstance(page)).toBe(spaInstance);
+    if (originalSidebar) {
+      expect(await sidebar.evaluate((element, original) => element === original, originalSidebar)).toBe(true);
+    }
+
+    // 4. Trigger a genuinely newer GET /api/session returning 401 -> must sign out cleanly.
+    const secondSessionResponse = page.waitForResponse("**/api/session");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    expect((await secondSessionResponse).status()).toBe(401);
+    expect(sessionCallCount).toBe(2);
+    await expect(page.getByRole("heading", { name: "Sign in to view evidence", exact: true })).toBeVisible();
+    await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
+  } finally {
+    releaseStaleSession();
+  }
+});
+
+test("honors held session 401 when a newer checks Retry fails with 503 after or during the probe", async ({ page }) => {
+  const bundledCheck = {
+    ...check,
+    id: "bundled-approval",
+    title: "Bundled approval check",
+    description: "Confidential check description.",
+    bundleAvailable: true,
+    observations: [{
+      id: "obs-1",
+      label: "Merged pull request",
+      detail: "Confidential observation detail.",
+      recordedAt: "2026-10-15T14:20:32Z",
+      source: "Synthetic fixture",
+    }],
+  } satisfies Check;
+
+  let checksMode: "ok" | "503" = "ok";
+  let sessionStatus: 503 | 401 = 503;
+  let holdNextSession401 = false;
+  const session401Gates: Array<() => void> = [];
+  const checks503Gates: Array<() => void> = [];
+  let holdChecks503 = false;
+
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await mockReviewEndpoint(page, () => ({ access, checks: [bundledCheck] }));
+  await page.route("**/api/session", async (route) => {
+    if (route.request().method() === "POST") {
+      return route.fulfill({ status: 204 });
+    }
+    if (sessionStatus === 503) {
+      return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    }
+    if (holdNextSession401) {
+      holdNextSession401 = false;
+      await new Promise<void>((resolve) => { session401Gates.push(resolve); });
+    }
+    await route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+  });
+  await page.route(checksPath, async (route) => {
+    if (checksMode === "ok") {
+      return route.fulfill({ json: { access, checks: [bundledCheck] } });
+    }
+    if (holdChecks503) {
+      await new Promise<void>((resolve) => { checks503Gates.push(resolve); });
+    }
+    await route.fulfill({ status: 503, json: { error: "unavailable" } });
+  });
+
+  try {
+    // --- Case A: Retry /api/checks returns 503 BEFORE held /api/session 401 is released ---
+    await page.goto("/?view=evidence");
+    await expect(page.getByRole("table", { name: "Checks", exact: true })).toBeVisible();
+    await expect(page.getByText("Confidential observation detail.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Download verification bundle", exact: true })).toBeVisible();
+
+    // Transient monitor 503 shows workspace stale Retry banner while retaining cached view.
+    const transientSession = page.waitForResponse("**/api/session");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    expect((await transientSession).status()).toBe(503);
+    const retryButton = staleRefreshRetry(page);
+    await expect(retryButton).toBeVisible();
+
+    // Hold next /api/session probe's 401 (sessionSeq = S).
+    sessionStatus = 401;
+    holdNextSession401 = true;
+    const heldProbeStarted = page.waitForRequest("**/api/session");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await heldProbeStarted;
+
+    // Trigger same-view /api/checks Retry (checksSeq = C > S) returning 503.
+    checksMode = "503";
+    const retryChecksDone = page.waitForResponse(checksPath);
+    await retryButton.click();
+    expect((await retryChecksDone).status()).toBe(503);
+
+    // Release the held 401 -> must discard all cached rows, details, and download controls!
+    const deniedSession = page.waitForResponse("**/api/session");
+    session401Gates.shift()?.();
+    expect((await deniedSession).status()).toBe(401);
+    await expect(page.getByRole("heading", { name: "Sign in to view evidence", exact: true })).toBeVisible();
+    await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
+    await expect(page.getByText("Confidential check description.")).toHaveCount(0);
+    await expect(page.getByText("Confidential observation detail.")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Download verification bundle", exact: true })).toHaveCount(0);
+
+    // --- Case B: Held /api/session 401 is released WHILE 503 /api/checks Retry is STILL in flight ---
+    checksMode = "ok";
+    sessionStatus = 503;
+    await page.getByLabel("Access code").fill("synthetic-code");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(page.getByRole("table", { name: "Checks", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Download verification bundle", exact: true })).toBeVisible();
+
+    const compact = (page.viewportSize()?.width ?? 1440) < 1024;
+    const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+    const originalSidebar = compact ? undefined : await sidebar.elementHandle();
+
+    const transientSession2 = page.waitForResponse("**/api/session");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    expect((await transientSession2).status()).toBe(503);
+    await expect(retryButton).toBeVisible();
+
+    // Hold next /api/session probe's 401, then start and hold same-view /api/checks Retry.
+    sessionStatus = 401;
+    holdNextSession401 = true;
+    const heldProbe2Started = page.waitForRequest("**/api/session");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await heldProbe2Started;
+
+    checksMode = "503";
+    holdChecks503 = true;
+    const heldRetryStarted = page.waitForRequest(checksPath);
+    await retryButton.click();
+    await heldRetryStarted;
+
+    // Release 401 WHILE /api/checks Retry is still pending -> protected content & downloads hide immediately!
+    const deniedSession2 = page.waitForResponse("**/api/session");
+    session401Gates.shift()?.();
+    expect((await deniedSession2).status()).toBe(401);
+
+    await expect(page.getByRole("status").filter({ hasText: "Loading evidence" })).toBeVisible();
+    await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
+    await expect(page.getByText("Confidential check description.")).toHaveCount(0);
+    await expect(page.getByText("Confidential observation detail.")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Download verification bundle", exact: true })).toHaveCount(0);
+    if (originalSidebar) {
+      expect(await sidebar.evaluate((element, original) => element === original, originalSidebar)).toBe(true);
+    }
+
+    // Watch for any synchronous flash when the held /api/checks Retry resolves with 503.
+    await page.evaluate(() => {
+      const leaks: string[] = [];
+      (window as unknown as { __leaks: string[]; __stopLeakWatch?: () => void }).__leaks = leaks;
+      const observer = new MutationObserver(() => {
+        const text = document.body.textContent ?? "";
+        for (const forbidden of [
+          "Bundled approval check",
+          "Confidential check description.",
+          "Confidential observation detail.",
+          "Download evidence",
+          "Download verification bundle",
+        ]) {
+          if (text.includes(forbidden)) leaks.push(forbidden);
+        }
+      });
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+      (window as unknown as { __stopLeakWatch?: () => void }).__stopLeakWatch = () => observer.disconnect();
+    });
+
+    const retryChecks2Done = page.waitForResponse(checksPath);
+    holdChecks503 = false;
+    checks503Gates.shift()?.();
+    expect((await retryChecks2Done).status()).toBe(503);
+
+    await expect(page.getByRole("heading", { name: "Sign in to view evidence", exact: true })).toBeVisible();
+    expect(await page.evaluate(() => {
+      (window as unknown as { __stopLeakWatch?: () => void }).__stopLeakWatch?.();
+      return (window as unknown as { __leaks: string[] }).__leaks;
+    })).toEqual([]);
+    await expectNoHorizontalOverflow(page);
+  } finally {
+    while (session401Gates.length) session401Gates.shift()?.();
+    while (checks503Gates.length) checks503Gates.shift()?.();
+  }
+});
+
+test("keeps cached evidence hidden across 401 then same-identity 200 session probes until fresh post-session checks succeed", async ({ page }) => {
+  const reviewerIdentity = {
+    workspaceId: "alpha",
+    memberId: "external-reviewer",
+    role: "reviewer",
+  } satisfies WorkspaceAccess;
+  const revokedBundledCheck = {
+    ...check,
+    id: "revoked-bundled",
+    title: "Revoked bundled check",
+    description: "Revoked check description.",
+    repository: "example/revoked-bundled",
+    bundleAvailable: true,
+    observations: [{
+      id: "obs-revoked-bundle",
+      label: "Revoked observation",
+      detail: "Revoked confidential detail.",
+      recordedAt: "2026-10-15T14:20:32Z",
+      source: "Synthetic fixture",
+    }],
+  } satisfies Check;
+  const retainedCheck = {
+    ...check,
+    id: "retained-shared",
+    title: "Retained shared check",
+    description: "Authorized narrower check description.",
+    repository: "example/retained-shared",
+  } satisfies Check;
+
+  type ChecksPlan = "broad_200" | "narrow_200" | "hold_broad_200" | "hold_narrow_200" | "hold_503";
+  type HeldChecksHandle = {
+    release: () => Promise<void>;
+  };
+
+  let checksPlan: ChecksPlan = "broad_200";
+  let sessionBehavior: "503" | "hold_401" | "200" = "503";
+  const sessionGates: Array<() => void> = [];
+  const heldChecksQueue: HeldChecksHandle[] = [];
+
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await mockReviewEndpoint(page, () => ({
+    access: reviewerIdentity,
+    checks: [revokedBundledCheck, retainedCheck],
+  }));
+  await page.route("**/api/session", async (route) => {
+    if (sessionBehavior === "503") {
+      return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    }
+    if (sessionBehavior === "hold_401") {
+      await new Promise<void>((resolve) => { sessionGates.push(resolve); });
+      return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    }
+    return route.fulfill({ json: reviewerIdentity });
+  });
+  await page.route(checksPath, async (route) => {
+    const mode = checksPlan;
+    if (mode === "broad_200") {
+      return route.fulfill({ json: { access: reviewerIdentity, checks: [revokedBundledCheck, retainedCheck] } });
+    }
+    if (mode === "narrow_200") {
+      return route.fulfill({ json: { access: reviewerIdentity, checks: [retainedCheck] } });
+    }
+    let releaseGate!: () => void;
+    let markSettled!: () => void;
+    const gate = new Promise<void>((resolve) => { releaseGate = resolve; });
+    const settled = new Promise<void>((resolve) => { markSettled = resolve; });
+    heldChecksQueue.push({
+      release: async () => {
+        releaseGate();
+        await settled;
+      },
+    });
+    await gate;
+    try {
+      if (mode === "hold_503") {
+        await route.fulfill({ status: 503, json: { error: "unavailable" } });
+      } else if (mode === "hold_broad_200") {
+        await route.fulfill({ json: { access: reviewerIdentity, checks: [revokedBundledCheck, retainedCheck] } });
+      } else {
+        await route.fulfill({ json: { access: reviewerIdentity, checks: [retainedCheck] } });
+      }
+    } catch {
+      // Client AbortController cancellation may settle the request before route.fulfill completes.
+    } finally {
+      markSettled();
+    }
+  });
+
+  const startLeakWatch = () => page.evaluate(() => {
+    const leaks: string[] = [];
+    const globalState = window as unknown as { __leaks: string[]; __stopLeakWatch?: () => void };
+    globalState.__stopLeakWatch?.();
+    globalState.__leaks = leaks;
+    const observer = new MutationObserver(() => {
+      const text = document.body.textContent ?? "";
+      for (const forbidden of [
+        "Revoked bundled check",
+        "Revoked check description.",
+        "Revoked confidential detail.",
+        "Download verification bundle",
+      ]) {
+        if (text.includes(forbidden)) leaks.push(forbidden);
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    globalState.__stopLeakWatch = () => observer.disconnect();
+  });
+  const readLeaks = () => page.evaluate(() => {
+    const globalState = window as unknown as { __leaks: string[]; __stopLeakWatch?: () => void };
+    globalState.__stopLeakWatch?.();
+    return globalState.__leaks;
+  });
+
+  try {
+    // --- Subcase A: Held broader GET /api/checks #1 (200) is superseded after /api/session 401 -> same-identity 200 ---
+    await page.goto("/?view=evidence");
+    await expect(page.getByText("Revoked confidential detail.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Download verification bundle", exact: true })).toBeVisible();
+
+    const staleSession = page.waitForResponse("**/api/session");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    expect((await staleSession).status()).toBe(503);
+    const staleRetry = staleRefreshRetry(page);
+    await expect(staleRetry).toBeVisible();
+
+    // Start Probe #1 (held 401), then start and hold broader GET /api/checks #1 ([revokedBundledCheck, retainedCheck]).
+    sessionBehavior = "hold_401";
+    const probe1Started = page.waitForRequest("**/api/session");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await probe1Started;
+
+    checksPlan = "hold_broad_200";
+    const broadChecks1Started = page.waitForRequest(checksPath);
+    await staleRetry.click();
+    await broadChecks1Started;
+    await expect.poll(() => heldChecksQueue.length).toBe(1);
+
+    // 1) Probe #1 returns 401 while broader GET /api/checks #1 is held -> gate hides cached evidence & downloads.
+    const probe1Done = page.waitForResponse("**/api/session");
+    sessionGates.shift()?.();
+    expect((await probe1Done).status()).toBe(401);
+    await expect(page.getByRole("status").filter({ hasText: "Loading evidence" })).toBeVisible();
+    await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
+    await expect(page.getByText("Revoked confidential detail.")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Download verification bundle", exact: true })).toHaveCount(0);
+
+    // 2) Newer /api/session Probe #2 returns 200 OK (sameAccess) -> supersedes #1 and starts fresh held GET /api/checks #2!
+    await startLeakWatch();
+    checksPlan = "hold_narrow_200";
+    sessionBehavior = "200";
+    const freshChecks2Started = page.waitForRequest(checksPath);
+    const probe2Done = page.waitForResponse("**/api/session");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    expect((await probe2Done).status()).toBe(200);
+    await freshChecks2Started;
+    await expect.poll(() => heldChecksQueue.length).toBe(2);
+
+    // 3) Release held broader GET /api/checks #1 (200 returning [revokedBundledCheck, retainedCheck]) while #2 is STILL held!
+    const broadChecks1 = heldChecksQueue.shift()!;
+    await broadChecks1.release();
+    await page.waitForTimeout(100);
+    await expect(page.getByRole("status").filter({ hasText: "Loading evidence" })).toBeVisible();
+    await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
+    await expect(page.getByText("Revoked bundled check")).toHaveCount(0);
+    await expect(page.getByText("Revoked confidential detail.")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Download verification bundle", exact: true })).toHaveCount(0);
+    expect(await readLeaks()).toEqual([]);
+
+    // 4) Release fresh post-session GET /api/checks #2 (200 returning [retainedCheck]) -> only retainedCheck renders!
+    await startLeakWatch();
+    const freshChecks2Done = page.waitForResponse(checksPath);
+    const freshChecks2 = heldChecksQueue.shift()!;
+    await freshChecks2.release();
+    expect((await freshChecks2Done).status()).toBe(200);
+    await expect(page.getByRole("button", { name: `${retainedCheck.title} ${retainedCheck.repository}`, exact: true })).toBeVisible();
+    await expect(page.getByText("Revoked bundled check")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Download verification bundle", exact: true })).toHaveCount(0);
+    expect(await readLeaks()).toEqual([]);
+
+    // --- Subcase B: Post-session GET /api/checks #2 fails with 503 -> transitions to error + Retry (never exposes cached evidence) ---
+    checksPlan = "broad_200";
+    sessionBehavior = "503";
+    await page.reload();
+    await expect(page.getByText("Revoked confidential detail.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Download verification bundle", exact: true })).toBeVisible();
+
+    const staleSessionB = page.waitForResponse("**/api/session");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    expect((await staleSessionB).status()).toBe(503);
+    await expect(staleRetry).toBeVisible();
+
+    sessionBehavior = "hold_401";
+    const probe1BStarted = page.waitForRequest("**/api/session");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await probe1BStarted;
+
+    checksPlan = "hold_broad_200";
+    const checks1BStarted = page.waitForRequest(checksPath);
+    await staleRetry.click();
+    await checks1BStarted;
+
+    const probe1BDone = page.waitForResponse("**/api/session");
+    sessionGates.shift()?.();
+    expect((await probe1BDone).status()).toBe(401);
+    await expect(page.getByRole("status").filter({ hasText: "Loading evidence" })).toBeVisible();
+
+    await startLeakWatch();
+    checksPlan = "hold_503";
+    sessionBehavior = "200";
+    const checks2BStarted = page.waitForRequest(checksPath);
+    const probe2BDone = page.waitForResponse("**/api/session");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    expect((await probe2BDone).status()).toBe(200);
+    await checks2BStarted;
+    await expect.poll(() => heldChecksQueue.length).toBe(2);
+
+    // Release superseded #1 (broad 200), then release post-session #2 (503) -> error banner with Retry, zero cached leak!
+    await heldChecksQueue.shift()!.release();
+    const checks2B503Done = page.waitForResponse(checksPath);
+    await heldChecksQueue.shift()!.release();
+    expect((await checks2B503Done).status()).toBe(503);
+
+    await expect(page.getByRole("heading", { name: "Could not load evidence", exact: true })).toBeVisible();
+    await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
+    await expect(page.getByText("Revoked confidential detail.")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Download verification bundle", exact: true })).toHaveCount(0);
+    expect(await readLeaks()).toEqual([]);
+
+    // Scoped workspace error Retry succeeds with narrower grants -> only retainedCheck renders!
+    await startLeakWatch();
+    checksPlan = "narrow_200";
+    await evidenceLoadErrorRetry(page).click();
+    await expect(page.getByRole("button", { name: `${retainedCheck.title} ${retainedCheck.repository}`, exact: true })).toBeVisible();
+    await expect(page.getByText("Revoked bundled check")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Download verification bundle", exact: true })).toHaveCount(0);
+    expect(await readLeaks()).toEqual([]);
+    await expectNoHorizontalOverflow(page);
+  } finally {
+    while (sessionGates.length) sessionGates.shift()?.();
+    while (heldChecksQueue.length) await heldChecksQueue.shift()!.release();
+  }
 });

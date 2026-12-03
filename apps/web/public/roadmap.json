@@ -47,7 +47,8 @@
           "title": "Authenticated evidence access",
           "description": "Require authenticated access and isolate workspace evidence before accepting real records.",
           "status": "done",
-          "pullRequest": 4
+          "pullRequest": 4,
+          "relatedPullRequests": [31]
         },
         {
           "id": "IAN-22",
