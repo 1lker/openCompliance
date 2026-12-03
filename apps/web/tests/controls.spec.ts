@@ -69,7 +69,7 @@ test("browses controls by keyboard, shows inactive owners and retries older page
   await page.goto("/?view=controls");
   await expect(page.getByRole("alert").filter({ hasText: "Could not load controls" })).toBeVisible();
   const navigation = await workspaceNavigation(page);
-  await expect(navigation.getByRole("link", { name: "Controls" })).toHaveAttribute("href", "/?view=controls");
+  await expect(navigation.getByRole("link", { name: "Controls" })).toHaveAttribute("href", "/controls");
   if ((page.viewportSize()?.width ?? 1440) < 1024) await page.keyboard.press("Escape");
   firstPageUnavailable = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();

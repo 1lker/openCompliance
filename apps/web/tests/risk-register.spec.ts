@@ -97,7 +97,7 @@ test("records qualitative risk and treatment with multiple exact scope choices a
   const compact = page.viewportSize()!.width < 1024;
   if (compact) await page.getByRole("button", { name: "Open navigation" }).press("Enter");
   const nav = compact ? page.getByRole("dialog", { name: "Navigation" }) : page.getByRole("navigation", { name: "Workspace navigation" });
-  await expect(nav.getByRole("link", { name: "Risk register", exact: true })).toHaveAttribute("href", "/?view=risk-register");
+  await expect(nav.getByRole("link", { name: "Risk register", exact: true })).toHaveAttribute("href", "/risk-register");
   if (compact) {
     await page.keyboard.press("Escape");
     await expect(nav).toBeHidden();

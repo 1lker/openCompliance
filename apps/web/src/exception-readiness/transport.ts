@@ -3,6 +3,7 @@ import { isValidMemberId } from "../assignment-members/transport";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
 import { isProgramRecordId } from "../program-scope/transport";
+import { workspaceHref } from "../routes/paths";
 
 type Schemas = components["schemas"];
 type Query = NonNullable<paths["/api/workspace/readiness/exceptions"]["get"]["parameters"]["query"]>;
@@ -40,7 +41,7 @@ export function exceptionKey({ exceptionId, checkId }: Pick<Cursor, "exceptionId
 }
 
 export function exceptionHref({ checkId, evidenceRevisionDigest, exceptionId }: ExceptionRow) {
-  return `/?${new URLSearchParams({ view: "evidence", check: checkId, revision: evidenceRevisionDigest, exception: exceptionId })}`;
+  return workspaceHref("evidence", { check: checkId, revision: evidenceRevisionDigest, exception: exceptionId });
 }
 
 function count(value: unknown): value is number {

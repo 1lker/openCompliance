@@ -7,6 +7,7 @@ import { evidenceHref } from "../overview-workflow/workflowState";
 import { isProgramRecordId } from "../program-scope/transport";
 import { scopedControlHref } from "../scoped-control-evidence/transport";
 import { views } from "../workspace-nav";
+import { workspaceHref } from "../routes/paths";
 
 type Schemas = components["schemas"];
 export type NeedsAttention = Schemas["NeedsAttention"];
@@ -111,7 +112,7 @@ export function attentionRowHref(row: AttentionRow): string {
       return scopedControlHref(row.id, row.revision ?? 1);
     case "exception":
       return row.checkId && row.evidenceRevisionDigest
-        ? `/?${new URLSearchParams({ view: "evidence", check: row.checkId, revision: row.evidenceRevisionDigest, exception: row.id })}`
+        ? workspaceHref("evidence", { check: row.checkId, revision: row.evidenceRevisionDigest, exception: row.id })
         : views.evidence.href;
     case "remediation":
     case "follow_up":

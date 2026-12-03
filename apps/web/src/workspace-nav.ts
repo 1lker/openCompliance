@@ -1,21 +1,22 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { WorkspaceAccess } from "./api";
+import { workspaceHref } from "./routes/paths";
 import { isRoleRestricted } from "./workspace-session/selectors";
 
 export const views = {
   overview: { label: "Overview", href: "/" },
-  evidence: { label: "Evidence", href: "/?view=evidence" },
-  engagements: { label: "Audit engagements", href: "/?view=engagements" },
-  findings: { label: "External findings", href: "/?view=findings" },
-  controls: { label: "Controls", href: "/?view=controls" },
-  "program-scope": { label: "Program scope", href: "/?view=program-scope" },
-  "risk-register": { label: "Risk register", href: "/?view=risk-register" },
-  "applicability-statements": { label: "Applicability", href: "/?view=applicability-statements" },
-  policies: { label: "Policies", href: "/?view=policies" },
-  "assigned-policies": { label: "Assigned policies", href: "/?view=assigned-policies" },
-  members: { label: "Members", href: "/?view=members" },
-  activity: { label: "Activity", href: "/?view=activity" },
-  roadmap: { label: "Roadmap", href: "/?view=roadmap" },
+  evidence: { label: "Evidence", href: workspaceHref("evidence") },
+  engagements: { label: "Audit engagements", href: workspaceHref("engagements") },
+  findings: { label: "External findings", href: workspaceHref("findings") },
+  controls: { label: "Controls", href: workspaceHref("controls") },
+  "program-scope": { label: "Program scope", href: workspaceHref("program-scope") },
+  "risk-register": { label: "Risk register", href: workspaceHref("risk-register") },
+  "applicability-statements": { label: "Applicability", href: workspaceHref("applicability-statements") },
+  policies: { label: "Policies", href: workspaceHref("policies") },
+  "assigned-policies": { label: "Assigned policies", href: workspaceHref("assigned-policies") },
+  members: { label: "Members", href: workspaceHref("members") },
+  activity: { label: "Activity", href: workspaceHref("activity") },
+  roadmap: { label: "Roadmap", href: workspaceHref("roadmap") },
 } as const;
 
 export type ViewKey = keyof typeof views;
@@ -111,7 +112,7 @@ export function resolveWorkflowNavGroups(access: WorkspaceAccess, currentView: V
             items.push({
               key: "github",
               label: "GitHub connection",
-              href: "/?view=github",
+              href: workspaceHref("github"),
               icon: viewIcons.github,
               isSelected: currentView === "github",
             });

@@ -88,7 +88,7 @@ test("reads activity only after authorization and retries history by exact curso
   }
   await expect(page.getByRole("alert")).toContainText("Could not load activity");
   const navigation = await workspaceNavigation(page);
-  await expect(navigation.getByRole("link", { name: "Activity", exact: true })).toHaveAttribute("href", "/?view=activity");
+  await expect(navigation.getByRole("link", { name: "Activity", exact: true })).toHaveAttribute("href", "/activity");
   if ((page.viewportSize()?.width ?? 1440) < 1024) {
     await page.keyboard.press("Escape");
     await expect(navigation).toBeHidden();
@@ -373,7 +373,7 @@ test("opens Activity through workspace navigation and ignores an older page afte
   await expect(page.getByRole("heading", { name: "No checks yet", exact: true })).toBeVisible();
   expect(activityReads).toBe(0);
   await (await workspaceNavigation(page)).getByRole("link", { name: "Activity", exact: true }).click();
-  await expect(page).toHaveURL("/?view=activity");
+  await expect(page).toHaveURL("/activity");
   await expect(activityList(page)).toContainText(first.memberId);
   const olderRequest = page.waitForRequest((request) => new URL(request.url()).searchParams.has("before"));
   await page.getByRole("button", { name: "Load older activity", exact: true }).click();

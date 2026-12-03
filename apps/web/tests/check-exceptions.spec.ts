@@ -21,7 +21,7 @@ const proposal: CheckException = {
 };
 const approval = { decision: "approved", reason: "Temporary mitigation reviewed.",
   decidedByMemberId: reviewer.memberId, decidedAt: "2026-12-03T13:15:00Z" } as const;
-const route = "/?view=evidence&check=check-42";
+const route = "/evidence?check=check-42";
 const readPath = /\/api\/checks\/check-42\/exceptions(?:\?|$)/;
 const decisionPath = "**/api/checks/check-42/exceptions/12/decision";
 const controlsPath = /\/api\/controls(?:\?|$)/;

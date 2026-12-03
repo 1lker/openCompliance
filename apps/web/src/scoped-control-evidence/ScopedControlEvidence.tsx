@@ -22,6 +22,7 @@ import {
   type ScopeEvidenceControl,
 } from "./transport";
 import { useScopedControlEvidence } from "./useScopedControlEvidence";
+import { workspaceHref } from "../routes/paths";
 
 const statusLabels: Record<RecordedEvidenceStatus, string> = {
   current: "Current revision evidence",
@@ -130,7 +131,7 @@ export default function ScopedControlEvidence({
           Control evidence by program scope
         </Heading>
         <HStack gap={3} wrap="wrap" vAlign="center">
-          <Link href="/?view=program-scope" hasUnderline>
+          <Link href={workspaceHref("program-scope")} hasUnderline>
             Program scope
           </Link>
           {selectedScopeId && scopeStatus === "ready" && (

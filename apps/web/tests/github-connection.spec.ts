@@ -51,7 +51,7 @@ test("records one scoped pull request and opens its exact evidence", async ({ pa
   const accessibility = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
   await number.press("Enter");
-  await expect(page).toHaveURL(/\?view=evidence&check=github-approval-example$/);
+  await expect(page).toHaveURL(/\/evidence\?check=github-approval-example$/);
 });
 
 test("clears the capture form when workspace permissions change", async ({ page }) => {
@@ -120,7 +120,7 @@ test("keeps the capture form on unchanged refresh and cancels it when access is 
 
     releaseCapture();
     await completedCapture;
-    await expect(page).toHaveURL(/\?view=github$/);
+    await expect(page).toHaveURL(/\/github$/);
     await expect(page.getByRole("heading", { name: "GitHub access unavailable" })).toBeVisible();
   } finally {
     releaseCapture();

@@ -192,7 +192,7 @@ test.describe("Mocked shell & role-scoped navigation", () => {
     await navForTheme.getByRole("button", { name: /Appearance/ }).click();
     await page.getByRole("menuitemradio", { name: "Blue" }).click();
     await navForTheme.getByRole("link", { name: "Audit engagements", exact: true }).click();
-    await expect(page).toHaveURL("/?view=engagements");
+    await expect(page).toHaveURL("/audit-engagements");
     await expect(page.getByRole("heading", { name: "Audit engagements", exact: true, level: 1 })).toBeVisible();
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
@@ -240,7 +240,7 @@ test.describe("Mocked shell & role-scoped navigation", () => {
       route.fulfill({ json: { findings: [], nextAfter: null } }));
 
     await page.goto("/");
-    await expect(page).toHaveURL("/?view=findings");
+    await expect(page).toHaveURL("/external-findings");
     await expect(page.getByRole("heading", { name: "External findings", exact: true, level: 1 })).toBeVisible();
     await expect(page.getByText("No checks yet")).toHaveCount(0);
     await expectRoleBadgeAndLinks(
@@ -253,7 +253,7 @@ test.describe("Mocked shell & role-scoped navigation", () => {
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
 
-    for (const restricted of ["/?view=evidence", "/?view=engagements", "/?view=github"]) {
+    for (const restricted of ["/evidence", "/audit-engagements", "/github"]) {
       await page.goto(restricted);
       await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
       await expect(page.getByRole("link", { name: "Go to external findings", exact: true })).toBeVisible();
@@ -302,7 +302,7 @@ test.describe("Mocked shell & role-scoped navigation", () => {
     try {
       const nav = await openNavigation(page);
       await nav.getByRole("link", { name: "External findings", exact: true }).click();
-      await expect(page).toHaveURL("/?view=findings");
+      await expect(page).toHaveURL("/external-findings");
       await expect(page.getByRole("status").filter({ hasText: "Loading external findings" })).toBeVisible();
       if (originalSidebar) {
         expect(await sidebar.evaluate((el, orig) => el === orig, originalSidebar)).toBe(true);
@@ -318,7 +318,7 @@ test.describe("Mocked shell & role-scoped navigation", () => {
     try {
       const nav = await openNavigation(page);
       await nav.getByRole("link", { name: "Audit engagements", exact: true }).click();
-      await expect(page).toHaveURL("/?view=engagements");
+      await expect(page).toHaveURL("/audit-engagements");
       await expect(page.getByRole("status").filter({ hasText: "Loading audit engagements" })).toBeVisible();
     } finally {
       holdSession = undefined;
@@ -329,11 +329,11 @@ test.describe("Mocked shell & role-scoped navigation", () => {
     // Navigate to Roadmap, expire session, and hit Back -> must show sign-in for engagements
     const navToRoadmap = await openNavigation(page);
     await navToRoadmap.getByRole("link", { name: "Roadmap", exact: true }).click();
-    await expect(page).toHaveURL("/?view=roadmap");
+    await expect(page).toHaveURL("/roadmap");
 
     active = "expired";
     await page.goBack();
-    await expect(page).toHaveURL("/?view=engagements");
+    await expect(page).toHaveURL("/audit-engagements");
     await expect(page.getByRole("heading", { name: "Sign in to view audit engagements", exact: true })).toBeVisible();
   });
 });
@@ -418,7 +418,7 @@ test.describe("Isolated Docker Compose role & fixture boundaries", () => {
       await testerPage.goto("/");
       await testerPage.getByLabel("Access code").fill(testerCode);
       await testerPage.getByLabel("Access code").press("Enter");
-      await expect(testerPage).toHaveURL("/?view=findings");
+      await expect(testerPage).toHaveURL("/external-findings");
       await expect(testerPage.getByRole("heading", { name: "External findings", exact: true, level: 1 })).toBeVisible();
       await expectRoleBadgeAndLinks(
         testerPage,

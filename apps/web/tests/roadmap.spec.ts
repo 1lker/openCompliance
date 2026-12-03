@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 
 const planPath = "**/roadmap.json";
 const progressPath = "**/roadmap-live/progress.json";
-const roadmapURL = "/?view=roadmap";
+const roadmapURL = "/roadmap";
 const linkedTitle = "Verify exported evidence";
 const repository = "1lker/openCompliance";
 const pullRequestURL = `https://github.com/${repository}/pull/42`;
@@ -119,8 +119,8 @@ test("refreshes GitHub coverage without counting a merge as roadmap completion",
     },
   }));
   let documentNavigations = 0;
-  page.on("framenavigated", (frame) => {
-    if (frame === page.mainFrame()) documentNavigations += 1;
+  page.on("load", () => {
+    documentNavigations += 1;
   });
   await page.goto(roadmapURL);
 

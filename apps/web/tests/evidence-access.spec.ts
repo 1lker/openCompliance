@@ -241,7 +241,7 @@ test("re-verifies session scope on Overview to Evidence and history navigation a
     globalState.__stopLeakWatch?.();
     globalState.__leaks = leaks;
     const observer = new MutationObserver(() => {
-      if (window.location.search !== expectedSearch) return;
+      if (window.location.pathname + window.location.search !== expectedSearch) return;
       const text = document.body.textContent ?? "";
       for (const term of terms) {
         if (text.includes(term)) leaks.push(term);
@@ -265,9 +265,9 @@ test("re-verifies session scope on Overview to Evidence and history navigation a
 
   // 2. Replace the browser cookie with Reviewer B (alpha, shared-only) and navigate Overview -> Evidence.
   expect((await signIn(codeFor(alphaReviewer, "reviewer", "alpha"))).status()).toBe(204);
-  await startLeakWatch("?view=evidence", ["Alpha internal check"]);
+  await startLeakWatch("/evidence", ["Alpha internal check"]);
   await openNavLink("Evidence");
-  await expect(page).toHaveURL("/?view=evidence");
+  await expect(page).toHaveURL("/evidence");
   await expect(page.getByRole("button", { name: /Alpha shared check/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Alpha internal check/ })).toHaveCount(0);
   expect(await readLeaks()).toEqual([]);
@@ -284,16 +284,16 @@ test("re-verifies session scope on Overview to Evidence and history navigation a
   await expectWorkspaceIdentity(page, "beta", "Operator");
 
   await page.goForward();
-  await expect(page).toHaveURL("/?view=evidence");
+  await expect(page).toHaveURL("/evidence");
   await expect(page.getByRole("button", { name: /Beta shared check/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Alpha/ })).toHaveCount(0);
 
   // 4. Navigate to Roadmap, revoke Beta Operator, and press Back -> Sign in without flashing Beta evidence.
   await openNavLink("Roadmap");
-  await expect(page).toHaveURL("/?view=roadmap");
+  await expect(page).toHaveURL("/roadmap");
   await expect(page.getByRole("heading", { name: "Roadmap", exact: true, level: 1 })).toBeVisible();
   compose("app", ["open-compliance-api", "revoke-access", "beta", betaOperator]);
-  await startLeakWatch("?view=evidence", ["Beta shared check", "Beta observation detail"]);
+  await startLeakWatch("/evidence", ["Beta shared check", "Beta observation detail"]);
   await page.goBack();
   await expect(page.getByRole("heading", { name: "Sign in to view evidence", exact: true })).toBeVisible();
   expect(await readLeaks()).toEqual([]);
@@ -320,7 +320,7 @@ test("refreshes authorized checks when re-issued access for the same reviewer na
     globalState.__stopLeakWatch?.();
     globalState.__leaks = leaks;
     const observer = new MutationObserver(() => {
-      if (window.location.search !== expectedSearch) return;
+      if (window.location.pathname + window.location.search !== expectedSearch) return;
       const text = document.body.textContent ?? "";
       for (const term of terms) {
         if (text.includes(term)) leaks.push(term);
@@ -367,13 +367,13 @@ test("refreshes authorized checks when re-issued access for the same reviewer na
   });
 
   // Navigate directly to the now-revoked check (/?view=evidence&check=private).
-  await startLeakWatch("?view=evidence&check=private", [
+  await startLeakWatch("/evidence?check=private", [
     "Alpha internal check",
     "Download evidence",
     "Download verification bundle",
   ]);
   await revokedLink.click();
-  await expect(page).toHaveURL("/?view=evidence&check=private");
+  await expect(page).toHaveURL("/evidence?check=private");
   await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
   await expect(page.getByText("Alpha internal check")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toHaveCount(0);
@@ -385,17 +385,17 @@ test("refreshes authorized checks when re-issued access for the same reviewer na
   }
 
   // Navigate to /?view=evidence and verify only "shared" is exposed.
-  await startLeakWatch("?view=evidence", ["Alpha internal check"]);
+  await startLeakWatch("/evidence", ["Alpha internal check"]);
   await page.getByRole("link", { name: "Back to checks", exact: true }).click();
-  await expect(page).toHaveURL("/?view=evidence");
+  await expect(page).toHaveURL("/evidence");
   await expect(page.getByRole("button", { name: /Alpha shared check/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Alpha internal check/ })).toHaveCount(0);
   expect(await readLeaks()).toEqual([]);
 
   // Navigate Back to /?view=evidence&check=private and Back to / (Overview), then Forward.
-  await startLeakWatch("?view=evidence&check=private", ["Alpha internal check", "Download evidence"]);
+  await startLeakWatch("/evidence?check=private", ["Alpha internal check", "Download evidence"]);
   await page.goBack();
-  await expect(page).toHaveURL("/?view=evidence&check=private");
+  await expect(page).toHaveURL("/evidence?check=private");
   await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
   expect(await readLeaks()).toEqual([]);
 
@@ -410,9 +410,9 @@ test("refreshes authorized checks when re-issued access for the same reviewer na
   expect(checksGets).toBe(checksBeforeOverviewBack);
   expect(await readLeaks()).toEqual([]);
 
-  await startLeakWatch("?view=evidence&check=private", ["Alpha internal check", "Download evidence"]);
+  await startLeakWatch("/evidence?check=private", ["Alpha internal check", "Download evidence"]);
   await page.goForward();
-  await expect(page).toHaveURL("/?view=evidence&check=private");
+  await expect(page).toHaveURL("/evidence?check=private");
   await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
   expect(await readLeaks()).toEqual([]);
   expect(await page.evaluate(() => (window as unknown as { __spaMarker?: string }).__spaMarker)).toBe(spaMarker);

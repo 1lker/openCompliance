@@ -96,7 +96,7 @@ test("manages the schedule and pages one UTC run history page at a time", async 
   await expect(history.getByText("Complete", { exact: true })).toBeVisible();
   await expect(history.locator(`time[datetime="${observed}"]`)).toContainText("UTC");
   await expect(history.getByRole("link", { name: `Check ${evidenceId}` }))
-    .toHaveAttribute("href", `/?view=evidence&check=${evidenceId}`);
+    .toHaveAttribute("href", `/evidence?check=${evidenceId}`);
   const layout = await page.evaluate(() => ({
     visible: document.documentElement.clientWidth,
     content: document.documentElement.scrollWidth,

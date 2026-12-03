@@ -9,6 +9,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import type { CheckStatus, Overview } from "./api";
 import { evidenceHref } from "./overview-workflow/workflowState";
 import "./workspace-overview.css";
+import { workspaceHref } from "./routes/paths";
 
 export { evidenceHref };
 
@@ -185,7 +186,7 @@ export default function WorkspaceOverview({ overview }: { overview: Overview }) 
             <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
               Showing {recentChecks.length} of {total}
             </Text>
-            <Link href="/?view=evidence" hasUnderline>
+            <Link href={workspaceHref("evidence")} hasUnderline>
               View all checks
             </Link>
           </HStack>

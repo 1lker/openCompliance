@@ -16,6 +16,7 @@ import { bounded } from "../program-scope/useScopeRecords";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { readRecordedCoverage, type RecordedCoverage } from "./recordedCoverage";
 import { collectionFailureMessage } from "./verification";
+import { workspaceHref } from "../routes/paths";
 
 type State =
   | { kind: "loading"; previous?: RecordedCoverage }
@@ -222,7 +223,7 @@ export default function RecordedGitHubCoverage({
           Recorded GitHub coverage
         </Heading>
         <HStack gap={3} wrap="wrap" vAlign="center">
-          <Link href="/?view=github" hasUnderline>
+          <Link href={workspaceHref("github")} hasUnderline>
             GitHub connection
           </Link>
           <Link href="#github-schedule-heading" hasUnderline>

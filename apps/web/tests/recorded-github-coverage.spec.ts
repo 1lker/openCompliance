@@ -72,7 +72,7 @@ test("shows an exact complete zero or positive count, separate from freshness an
   }
   await expect(panel.getByText(/private-(installation|provider)-id/)).toHaveCount(0);
   await expect(panel.getByText(/^(Passed|Failed|Insufficient evidence)$/)).toHaveCount(0);
-  await expect(panel.getByRole("link", { name: "GitHub connection", exact: true })).toHaveAttribute("href", "/?view=github");
+  await expect(panel.getByRole("link", { name: "GitHub connection", exact: true })).toHaveAttribute("href", "/github");
   const schedule = panel.getByRole("link", { name: "GitHub schedule", exact: true });
   await expect(schedule).toHaveAttribute("href", "#github-schedule-heading");
   await schedule.press("Enter");

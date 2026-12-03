@@ -32,6 +32,7 @@ const proposal: components["schemas"]["CheckException"] = {
 };
 const exceptionBody = { access: actor, checkId: evidence.id, evidenceRevisionDigest: digest, eligible: false, exception: proposal };
 const path = `/?${new URLSearchParams({ view: "evidence", check: evidence.id, revision: digest, exception: proposal.id })}`;
+const href = `/evidence?${new URLSearchParams({ check: evidence.id, revision: digest, exception: proposal.id })}`;
 const exceptionPath = new RegExp(`/api/checks/${evidence.id.replaceAll(".", "\\.")}/exceptions\\?`);
 const receiptPath = `**/api/checks/${evidence.id}/review/revisions/${encodeURIComponent(digest)}`;
 
@@ -87,7 +88,7 @@ test("opens a workspace-bound retained Failed receipt from Overview without touc
   await page.goto("/");
   const readiness = page.getByRole("region", { name: "Exception readiness", exact: true });
   const link = readiness.getByRole("link", { name: evidence.title, exact: true });
-  await expect(link).toHaveAttribute("href", path);
+  await expect(link).toHaveAttribute("href", href);
   await link.press("Enter");
   const entry = focused(page);
   await expect(entry.getByRole("heading", { name: "Exception evidence", exact: true })).toBeFocused();

@@ -2,36 +2,23 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { Link } from "@astryxdesign/core/Link";
 import { Theme } from "@astryxdesign/core/theme";
 import { VStack } from "@astryxdesign/core/VStack";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { RouterProvider } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
-import WorkspaceActivity from "./activity/WorkspaceActivity";
-import ApplicabilityStatements from "./applicability-statements/ApplicabilityStatements";
 import { AppearanceMenu, useAppearance } from "./appearance";
-import AuditEngagements from "./AuditEngagements";
-import ControlRegister from "./controls/ControlRegister";
-import FocusedControl, { parseControlsRoute } from "./controls/FocusedControl";
-import FocusedEvidenceRequest from "./controls/FocusedEvidenceRequest";
-import EvidenceWorkspace from "./evidence/EvidenceWorkspace";
-import FocusedCheckException from "./evidence/FocusedCheckException";
-import { parseExceptionTarget } from "./evidence/exceptionRoute";
+import { createWorkspaceQueryClient, useQuerySessionScope } from "./data/queryClient";
 import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
-import MembersView, { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
-import ExternalFindings from "./ExternalFindings";
-import GitHubConnection from "./GitHubConnection";
-import OperatorOverviewWorkflow from "./overview-workflow/OperatorOverviewWorkflow";
-import PolicyLibrary from "./policies/PolicyLibrary";
-import AssignedPolicies from "./policy-acknowledgements/AssignedPolicies";
+import { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
 import ParticipantShell from "./policy-acknowledgements/ParticipantShell";
-import ProgramScope from "./program-scope/ProgramScope";
-import RiskRegister from "./risk-register/RiskRegister";
-import Roadmap from "./Roadmap";
+import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
+import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
+import { MemberAddRequestContext, useWorkspaceRoute, WorkspaceSessionProvider } from "./routes/workspaceRouteContext";
 import { isProtectedView, isReadyWorkspaceState } from "./workspace-session/selectors";
-import { useWorkspaceSession } from "./workspace-session/useWorkspaceSession";
 import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
-import WorkspaceOverview, { CheckTimestamp } from "./WorkspaceOverview";
-import WorkspaceShell, { views } from "./WorkspaceShell";
+import { CheckTimestamp } from "./WorkspaceOverview";
+import WorkspaceShell from "./WorkspaceShell";
 import WorkspaceSignIn from "./WorkspaceSignIn";
 
 function WorkspaceApp({
@@ -43,39 +30,30 @@ function WorkspaceApp({
   railAppearanceMenu: ReactNode;
   collapsedAppearanceMenu: ReactNode;
 }) {
+  const session = useWorkspaceRoute();
   const {
     search,
     view,
-    focusedException,
     shellView,
     checkView,
     protectedView,
     roleRestricted,
     needsTesterHomeRedirect,
     state,
-    overview,
     access,
     sessionResolved,
     sessionKey,
     signOutState,
     verifyingNavigation,
     hideProtectedContent,
-    checks,
-    requestedId,
-    requested,
+    focusedException,
     selected,
-    confirmedReview404,
-    restoreSelectionFocus,
-    clearSelectionFocus,
     refresh,
     endSession,
     navigate,
-    onNavigateSearch,
-    selectCheck,
-    syncReviewedEvidence,
-    handleReviewNotFound,
-    onAccessChange,
-  } = useWorkspaceSession();
+  } = session;
+  useRouteSessionAccess(access);
+  useQuerySessionScope(sessionKey, session.onAccessChange);
   const [memberAddRequest, setMemberAddRequest] = useState(0);
 
   if ((!sessionResolved || (protectedView && state.kind === "loading")) && !access) {
@@ -93,7 +71,7 @@ function WorkspaceApp({
           : search !== "?view=assigned-policies" || verifyingNavigation || hideProtectedContent || state.kind === "loading"
             ? <WorkspacePending view="assigned-policies" />
             : state.kind === "session_ready"
-              ? <AssignedPolicies key={sessionKey} access={access} onAccessChange={onAccessChange} />
+              ? <WorkspaceRouteOutlet view="assigned-policies" />
               : <Banner status="error" role="alert" title="Could not verify workspace session."
                 endContent={<Button label="Retry" onClick={refresh} />} />}
       </ParticipantShell>
@@ -102,7 +80,7 @@ function WorkspaceApp({
 
   let content: ReactNode;
   if (view === "roadmap") {
-    content = <Roadmap />;
+    content = <WorkspaceRouteOutlet view="roadmap" />;
   } else if (needsTesterHomeRedirect) {
     content = <WorkspacePending view="findings" />;
   } else if (isProtectedView(view) && (state.kind === "loading" || hideProtectedContent)) {
@@ -137,140 +115,9 @@ function WorkspaceApp({
       </VStack>
     );
   } else if (roleRestricted && access) {
-    content = (
-      <EmptyState
-        title="View unavailable"
-        description="This view is not available for your current workspace role."
-        headingLevel={2}
-        actions={
-          <Link href={access.role === "tester" ? views.findings.href : views.overview.href} hasUnderline>
-            {access.role === "tester" ? "Go to external findings" : "Back to overview"}
-          </Link>
-        }
-      />
-    );
-  } else if (view === "github") {
-    content = (
-      <>
-        <Link href={views.evidence.href} hasUnderline>Back to evidence</Link>
-        <GitHubConnection key={sessionKey} />
-      </>
-    );
-  } else if (view === "engagements" && access) {
-    content = (
-      <AuditEngagements
-        key={sessionKey}
-        access={access}
-        search={search}
-        verifyingNavigation={verifyingNavigation}
-        onNavigateSearch={onNavigateSearch}
-        onAccessChange={onAccessChange}
-      />
-    );
-  } else if (view === "findings" && access) {
-    content = (
-      <ExternalFindings
-        key={sessionKey}
-        access={access}
-        search={search}
-        verifyingNavigation={verifyingNavigation}
-        onNavigateSearch={onNavigateSearch}
-        onAccessChange={onAccessChange}
-      />
-    );
-  } else if (view === "controls" && access?.role === "operator") {
-    const route = parseControlsRoute(search);
-    content = verifyingNavigation ? (
-      <WorkspacePending view="controls" />
-    ) : route.kind === "catalogue" ? (
-      <ControlRegister key={sessionKey} access={access} onAccessChange={onAccessChange} />
-    ) : route.kind === "evidence-request" ? (
-      <FocusedEvidenceRequest key={`${sessionKey}:${search}`} access={access} focus={route.focus} onAccessChange={onAccessChange} />
-    ) : (
-      <FocusedControl key={`${sessionKey}:${search}`} access={access} focus={route.focus} onAccessChange={onAccessChange} />
-    );
-  } else if (view === "activity" && access?.role === "operator") {
-    content = verifyingNavigation ? (
-      <WorkspacePending view="activity" />
-    ) : (
-      <WorkspaceActivity key={sessionKey} access={access} onAccessChange={onAccessChange} />
-    );
-  } else if (view === "members" && access?.role === "operator") {
-    content = verifyingNavigation ? (
-      <WorkspacePending view="members" />
-    ) : (
-      <MembersView key={sessionKey} access={access} addRequest={memberAddRequest} onAccessChange={onAccessChange} />
-    );
-  } else if (view === "program-scope" && access?.role === "operator") {
-    content = verifyingNavigation ? (
-      <WorkspacePending view="program-scope" />
-    ) : (
-      <ProgramScope key={sessionKey} access={access} onAccessChange={onAccessChange} />
-    );
-  } else if (view === "risk-register" && access?.role === "operator") {
-    content = verifyingNavigation ? (
-      <WorkspacePending view="risk-register" />
-    ) : (
-      <RiskRegister key={sessionKey} access={access} onAccessChange={onAccessChange} />
-    );
-  } else if (view === "applicability-statements" && access?.role === "operator") {
-    content = verifyingNavigation ? (
-      <WorkspacePending view="applicability-statements" />
-    ) : (
-      <ApplicabilityStatements key={sessionKey} access={access} onAccessChange={onAccessChange} />
-    );
-  } else if (view === "policies" && access?.role === "operator") {
-    content = verifyingNavigation ? (
-      <WorkspacePending view="policies" />
-    ) : (
-      <PolicyLibrary key={sessionKey} access={access} onAccessChange={onAccessChange} />
-    );
-  } else if (focusedException && access?.role === "operator") {
-    content = verifyingNavigation ? <WorkspacePending view="evidence" /> : (
-      <FocusedCheckException key={`${sessionKey}:${search}`} access={access} target={parseExceptionTarget(search)}
-        onAccessChange={onAccessChange} />
-    );
-  } else if (view === "evidence" && requestedId !== null && !requested) {
-    content = (
-      <EmptyState
-        title="Check unavailable"
-        description="This check could not be found in the current workspace."
-        headingLevel={2}
-        actions={<Link href={views.evidence.href} hasUnderline>Back to checks</Link>}
-      />
-    );
-  } else if (view === "evidence" && selected) {
-    content = (
-      <EvidenceWorkspace
-        checks={checks}
-        check={selected}
-        access={access}
-        confirmedReview404={confirmedReview404}
-        openDetail={requested !== undefined}
-        restoreSelectionFocus={restoreSelectionFocus}
-        onFocusRestored={clearSelectionFocus}
-        onEvidenceSynced={syncReviewedEvidence}
-        onReviewNotFound={handleReviewNotFound}
-        onAccessChange={onAccessChange}
-        onSelect={selectCheck}
-      />
-    );
-  } else if (view === "overview" && access?.role === "operator") {
-    content = (
-      <OperatorOverviewWorkflow
-        key={`operator-overview:${sessionKey}`}
-        access={access}
-        sessionKey={sessionKey}
-        overview={overview}
-        onAccessChange={onAccessChange}
-      />
-    );
+    content = <ViewUnavailable access={access} />;
   } else {
-    content = overview && overview.total > 0 ? (
-      <WorkspaceOverview overview={overview} />
-    ) : (
-      <EmptyState title="No checks yet" description="Recorded check results will appear here." headingLevel={2} />
-    );
+    content = <WorkspaceRouteOutlet view={view} />;
   }
 
   return (
@@ -314,39 +161,52 @@ function WorkspaceApp({
             />
           </VStack>
         )}
-        {content}
+        <MemberAddRequestContext.Provider value={memberAddRequest}>{content}</MemberAddRequestContext.Provider>
       </WorkspaceShell>
     </div>
   );
 }
 
-export default function App() {
+function WorkspaceRoot() {
   const { appearance, setAppearance, theme } = useAppearance();
   return (
     <Theme theme={theme} mode={appearance.mode}>
-      <WorkspaceApp
-        appearanceMenu={<AppearanceMenu appearance={appearance} onChange={setAppearance} />}
-        railAppearanceMenu={
-          <AppearanceMenu
-            appearance={appearance}
-            onChange={setAppearance}
-            alignment="start"
-            placement="above"
-            showIcon
-            className="workspace-rail-utility-button"
-          />
-        }
-        collapsedAppearanceMenu={
-          <AppearanceMenu
-            appearance={appearance}
-            onChange={setAppearance}
-            alignment="start"
-            placement="end"
-            className="workspace-rail-icon-button"
-            isIconOnly
-          />
-        }
-      />
+      <WorkspaceSessionProvider>
+        <WorkspaceApp
+          appearanceMenu={<AppearanceMenu appearance={appearance} onChange={setAppearance} />}
+          railAppearanceMenu={
+            <AppearanceMenu
+              appearance={appearance}
+              onChange={setAppearance}
+              alignment="start"
+              placement="above"
+              showIcon
+              className="workspace-rail-utility-button"
+            />
+          }
+          collapsedAppearanceMenu={
+            <AppearanceMenu
+              appearance={appearance}
+              onChange={setAppearance}
+              alignment="start"
+              placement="end"
+              className="workspace-rail-icon-button"
+              isIconOnly
+            />
+          }
+        />
+      </WorkspaceSessionProvider>
     </Theme>
+  );
+}
+
+const queryClient = createWorkspaceQueryClient();
+const router = createWorkspaceRouter(WorkspaceRoot);
+
+export default function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
   );
 }

@@ -5,7 +5,7 @@ import type { Check, Overview } from "../src/api";
 
 const checksPath = "**/api/checks";
 const overviewPath = "**/api/overview";
-const evidencePath = "/?view=evidence";
+const evidencePath = "/evidence";
 
 test.beforeEach(async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
@@ -143,10 +143,10 @@ test("shows real check totals and links directly to recent evidence", async ({ p
   await expect(recentChecks.locator("time").first()).toHaveAttribute("datetime", checkedAt);
   await expect(recentChecks.locator("time").first()).toHaveText(/14:20 UTC$/);
   const recent = recentChecks.getByRole("link", { name: incompleteLabel, exact: true });
-  await expect(recent).toHaveAttribute("href", `${evidencePath}&check=${incompleteCheck.id}`);
+  await expect(recent).toHaveAttribute("href", `${evidencePath}?check=${incompleteCheck.id}`);
   await expectAccessible(page);
   await recent.click();
-  await expect(page).toHaveURL((url) => url.searchParams.get("view") === "evidence"
+  await expect(page).toHaveURL((url) => url.pathname === evidencePath
     && url.searchParams.get("check") === incompleteCheck.id);
   const details = page.getByRole("article", { name: incompleteCheck.title, exact: true });
   await expect(details).toBeVisible();
@@ -156,7 +156,7 @@ test("shows real check totals and links directly to recent evidence", async ({ p
   await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
   await expect(page.getByRole("article")).toHaveCount(0);
   await page.getByRole("link", { name: "Back to checks", exact: true }).click();
-  await expect(page).toHaveURL(/\?view=evidence$/);
+  await expect(page).toHaveURL(/\/evidence$/);
   await expect(page.getByRole("table", { name: "Checks", exact: true })).toBeVisible();
 });
 
@@ -314,7 +314,7 @@ test("changes appearance by keyboard and remembers the result", async ({ page, b
   await expect(activeTitle).toHaveCSS("color", teal);
 
   await roadmapLink.click();
-  await expect(page).toHaveURL(/\?view=roadmap$/);
+  await expect(page).toHaveURL(/\/roadmap$/);
   await expect(main).toHaveCSS("color-scheme", "dark");
   await evidenceLink.click();
   await expect(activeTitle).toHaveCSS("color", teal);

@@ -73,7 +73,7 @@ test("records a scope entry with an exact canonical retry and reads older entrie
   const compact = page.viewportSize()!.width < 1024;
   if (compact) await page.getByRole("button", { name: "Open navigation" }).press("Enter");
   const nav = compact ? page.getByRole("dialog", { name: "Navigation" }) : page.getByRole("navigation", { name: "Workspace navigation" });
-  await expect(nav.getByRole("link", { name: "Program scope", exact: true })).toHaveAttribute("href", "/?view=program-scope");
+  await expect(nav.getByRole("link", { name: "Program scope", exact: true })).toHaveAttribute("href", "/program-scope");
   if (compact) {
     await page.keyboard.press("Escape");
     await expect(nav).toBeHidden();

@@ -144,12 +144,12 @@ test.describe("Needs attention workflow derivation", () => {
           phase: "ready",
           total: 1,
           scopeEvidenceGaps: 1,
-          firstScopeGapHref: "/?view=controls&control=702&revision=1",
+          firstScopeGapHref: "/controls?control=702&revision=1",
         },
       }),
     );
     expect(stages[2]?.readiness).toBe("gap");
-    expect(stages[2]?.actionHref).toBe("/?view=controls&control=702&revision=1");
+    expect(stages[2]?.actionHref).toBe("/controls?control=702&revision=1");
     expect(stages[3]?.readiness).toBe("gap");
   });
 
@@ -181,12 +181,12 @@ test("lists each non-empty group with counts and exact record links", async ({ p
   await expect(attentionSection.getByRole("link")).toHaveCount(34);
 
   const reviewLink = attentionSection.getByRole("link", { name: /Production change approval/ }).first();
-  await expect(reviewLink).toHaveAttribute("href", "/?view=controls&control=701&revision=2");
+  await expect(reviewLink).toHaveAttribute("href", "/controls?control=701&revision=2");
   await expect(attentionSection.locator('time[datetime="2026-12-02"]')).toHaveCount(1);
   const exceptionLink = attentionSection.getByRole("link", { name: /Branch protection/ });
   await expect(exceptionLink).toHaveAttribute(
     "href",
-    `/?view=evidence&check=chk-failed-101&revision=sha256%3A${"a".repeat(64)}&exception=41`,
+    `/evidence?check=chk-failed-101&revision=sha256%3A${"a".repeat(64)}&exception=41`,
   );
   await expect(attentionSection.locator('time[datetime="2026-12-02T08:00:00Z"]')).toHaveCount(1);
 
