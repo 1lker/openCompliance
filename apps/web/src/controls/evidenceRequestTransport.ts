@@ -139,7 +139,7 @@ export async function submitEvidenceRequest(access: WorkspaceAccess, request: Ev
   return result;
 }
 
-async function readRequest(access: WorkspaceAccess, controlId: string, id: string, signal: AbortSignal) {
+export async function readEvidenceRequest(access: WorkspaceAccess, controlId: string, id: string, signal: AbortSignal) {
   const { status, payload } = await requestControlResponse(`${requestsPath(controlId)}/${encodeURIComponent(id)}`, access, { signal });
   const request = decodeEvidenceRequest(payload.request, controlId);
   if (status !== 200 || request.id !== id) throw new ControlScopeError();
@@ -147,7 +147,7 @@ async function readRequest(access: WorkspaceAccess, controlId: string, id: strin
 }
 
 export async function readReviewSubject(access: WorkspaceAccess, original: EvidenceRequest, signal: AbortSignal) {
-  const current = await readRequest(access, original.controlId, original.id, signal);
+  const current = await readEvidenceRequest(access, original.controlId, original.id, signal);
   if (!sameRequest(original, current) || !sameSubmission(original, current)) throw new ControlScopeError();
   return current;
 }
@@ -155,7 +155,7 @@ export async function readReviewSubject(access: WorkspaceAccess, original: Evide
 export async function readRelatedRequest(access: WorkspaceAccess, source: EvidenceRequest, relation: RequestRelation, signal: AbortSignal) {
   const id = relation === "parent" ? source.followsUpOn?.requestId : source.review?.followUpRequestId;
   if (!id) throw new ControlScopeError();
-  const target = await readRequest(access, source.controlId, id, signal);
+  const target = await readEvidenceRequest(access, source.controlId, id, signal);
   if (target.controlRevision !== source.controlRevision || target.controlTitle !== source.controlTitle) throw new ControlScopeError();
   const [parent, child] = relation === "parent" ? [target, source] : [source, target];
   if (parent.review?.followUpRequestId !== child.id || child.followsUpOn?.requestId !== parent.id
