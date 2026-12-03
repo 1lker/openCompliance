@@ -38,7 +38,7 @@ enum ExceptionDecisionKind {
 #[derive(Deserialize, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "check_exception_state", rename_all = "snake_case")]
-enum ExceptionState {
+pub(crate) enum ExceptionState {
     Pending,
     Approved,
     Rejected,
@@ -108,6 +108,9 @@ struct CheckException {
     /// Risk this exception accepts, when one was named.
     #[serde(skip_serializing_if = "Option::is_none")]
     risk_id: Option<String>,
+    /// Current title of that risk.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    risk_title: Option<String>,
     /// Earlier exception this proposal renews; that exception and its decision stay unchanged.
     #[serde(skip_serializing_if = "Option::is_none")]
     renews_exception_id: Option<String>,
@@ -121,12 +124,17 @@ macro_rules! exception_state_sql {
     };
 }
 
+pub(crate) use exception_state_sql;
+
 pub(crate) const EXCEPTION_STATE: &str = exception_state_sql!();
 
 const EXCEPTION_SELECT: &str = concat!(
     "SELECT p.id::text AS id, p.evidence_revision_digest, p.owner_member_id,
        p.proposed_by_member_id,p.proposed_at,p.reason,p.expires_at,
        p.risk_id::text AS risk_id,p.renews_exception_id::text AS renews_exception_id,
+       (SELECT snapshot.title FROM program_risk_snapshots snapshot
+        WHERE (snapshot.workspace_id,snapshot.risk_id)=(p.workspace_id,p.risk_id)
+        ORDER BY snapshot.revision DESC LIMIT 1) AS risk_title,
        ",
     exception_state_sql!(),
     " AS state,
@@ -198,6 +206,8 @@ pub(crate) struct ExceptionResponse {
     eligible: bool,
     #[schema(required = true)]
     exception: Option<CheckException>,
+    /// Earlier exceptions of the check, newest first: the renewal chain of `exception`.
+    earlier: Vec<CheckException>,
 }
 
 #[utoipa::path(
@@ -237,8 +247,22 @@ pub(crate) async fn read(
         }
         eligible(&state, &member, &revision)
     };
+    let earlier = match &exception {
+        Some(newest) => sqlx::query_as::<_, CheckException>(&format!(
+            "{EXCEPTION_SELECT} AND p.id < $3::bigint ORDER BY p.id DESC"
+        ))
+        .bind(&member.workspace_id)
+        .bind(&id)
+        .bind(positive_id(&newest.id)?)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(database_error)?,
+        None => Vec::new(),
+    };
     tx.commit().await.map_err(database_error)?;
-    Ok(Json(response(member, id, digest, current, exception)))
+    let mut out = response(member, id, digest, current, exception);
+    out.earlier = earlier;
+    Ok(Json(out))
 }
 
 #[utoipa::path(
@@ -698,6 +722,7 @@ fn response(
         evidence_revision_digest,
         eligible,
         exception,
+        earlier: Vec::new(),
     }
 }
 

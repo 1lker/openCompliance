@@ -52,6 +52,12 @@ struct AttentionRow {
     evidence_revision_digest: Option<String>,
     #[schema(required = true)]
     revision: Option<i32>,
+    /// Source kind of a remediation task.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_kind: Option<crate::remediation_tasks::SourceKind>,
+    /// The check or finding a remediation task was opened from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_id: Option<String>,
     scope_entries: Vec<AttentionScopeEntry>,
 }
 
@@ -119,16 +125,22 @@ pub(crate) fn person_json(id: &str) -> String {
     )
 }
 
-/// SQL: remediation tasks of every check source in the workspace (`$1`) that no passing check
-/// has verified yet, with the failing check's title as the task's human name and the due date
-/// fixed when the task was recorded.
+/// SQL: remediation tasks of every source in the workspace (`$1`) that are still open: no later
+/// complete passing run of the subject and no recorded closure. The source's title is the task's
+/// human name; the due date is fixed when the task was recorded.
 pub(crate) const OPEN_REMEDIATIONS: &str =
-    "SELECT remediation.id,remediation.owner_member_id,remediation.failure_check_id,
-           COALESCE(recorded.title,remediation.failure_check_id) AS title,remediation.due_on
-    FROM remediation_tasks remediation
+    "SELECT task.id,task.owner_member_id,task.source_kind,COALESCE(task.failure_check_id,task.source_id) AS source_id,
+           COALESCE(task.failure_check_id,CASE WHEN task.source_kind='review_disposition' THEN task.source_id END)
+             AS failure_check_id,
+           COALESCE(recorded.title,finding.title,task.source_id) AS title,task.due_on
+    FROM remediation_tasks task
     LEFT JOIN checks recorded
-      ON (recorded.workspace_id,recorded.id)=(remediation.workspace_id,remediation.failure_check_id)
-    WHERE remediation.workspace_id=$1 AND remediation.verified_at IS NULL";
+      ON (recorded.workspace_id,recorded.id)=(task.workspace_id,COALESCE(task.failure_check_id,
+          CASE WHEN task.source_kind='review_disposition' THEN task.source_id END))
+    LEFT JOIN external_findings finding
+      ON task.source_kind='external_finding' AND (finding.workspace_id,finding.id)=(task.workspace_id,task.source_id)
+    WHERE task.workspace_id=$1 AND task.verified_at IS NULL
+      AND (task.source_kind<>'connector_check' OR connector_check_fixed_by($1,task.failure_check_id) IS NULL)";
 
 /// SQL: approved exceptions in the workspace (`$1`) that are past expiry while their check still
 /// fails (no later complete passing run of a connector check) and that have no verified retest or
@@ -145,7 +157,7 @@ pub(crate) const EXPIRED_EXCEPTIONS: &str =
     JOIN checks recorded ON (recorded.workspace_id,recorded.id)=(proposal.workspace_id,proposal.check_id)
     WHERE proposal.workspace_id=$1 AND decision.decision='approved'
       AND proposal.expires_at <= statement_timestamp() AND recorded.status <> 'passed'
-      AND connector_check_latest_proof($1,proposal.check_id) IS NULL
+      AND connector_check_fixed_by($1,proposal.check_id) IS NULL
       AND NOT EXISTS (
           SELECT 1 FROM check_exception_retests retest
           WHERE (retest.workspace_id,retest.check_id,retest.exception_id)=(proposal.workspace_id,proposal.check_id,proposal.id)
@@ -237,7 +249,7 @@ pub(crate) async fn list(
                 "remediation",
                 &format!(
                     "'id',id::text,'label',title,'ownerMemberId',owner_member_id,'ownerActive',{OPERATOR_MEMBER},
-                     'since',due_on,'checkId',failure_check_id"
+                     'since',due_on,'checkId',failure_check_id,'sourceKind',source_kind,'sourceId',source_id"
                 )
             ),
             date_overdue("due_on"),
@@ -270,7 +282,8 @@ pub(crate) async fn list(
             ),
             row(
                 "remediation",
-                "'id',id::text,'label',title,'ownerMemberId',owner_member_id,'ownerActive',false,'checkId',failure_check_id"
+                "'id',id::text,'label',title,'ownerMemberId',owner_member_id,'ownerActive',false,'checkId',failure_check_id,
+                 'sourceKind',source_kind,'sourceId',source_id"
             ),
         ),
         "kind_order, id",

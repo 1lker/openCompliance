@@ -188,7 +188,7 @@ pub(crate) struct AppState {
         github_remediation::verify,
         remediation_tasks::list,
         remediation_tasks::assign,
-        remediation_tasks::prove,
+        remediation_tasks::fix,
         check_review::read,
         check_review::exceptions::read,
         check_review::exceptions::readiness::list,
@@ -783,8 +783,8 @@ fn app(state: AppState, web_dist: &Path) -> Router {
                 .layer(DefaultBodyLimit::max(1024)),
         )
         .route(
-            "/remediations/{id}/proof",
-            post(remediation_tasks::prove).layer(DefaultBodyLimit::max(1024)),
+            "/remediations/{id}/fix",
+            post(remediation_tasks::fix).layer(DefaultBodyLimit::max(1024)),
         )
         .route("/checks/{id}/review", get(check_review::read))
         .route(

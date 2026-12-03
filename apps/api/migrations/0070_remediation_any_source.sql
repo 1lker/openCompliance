@@ -27,31 +27,92 @@ BEGIN
     END LOOP;
 END $$;
 
--- GitHub scheduled checks name the failing and proving runs; connector checks name only
--- the checks, whose records hold the rule, target and coverage of their run.
+-- A task belongs to its subject, named by a source kind and a source ID:
+--   github_scheduled_check  the failing scheduled check (earlier GitHub tasks);
+--   connector_check         the rule and target of a connector check, as a JSON array of
+--                           provider, rule and target; failure_check_id is the failure that opened it;
+--   review_disposition      the check an auditor noted an exception on (failure_check_id stays
+--                           empty: a connector task may already name that check);
+--   external_finding        a tester's finding.
+-- Other modules add their kind here and open tasks through remediation_tasks::store::open.
+-- Automated sources close by a later complete passing run (derived on read for connector
+-- checks, recorded for GitHub scheduled checks); the others close when an operator records
+-- the fix with an evidence document.
 ALTER TABLE remediation_tasks
+    ADD COLUMN source_kind text,
+    ADD COLUMN source_id text,
+    ADD COLUMN fix_document_id bigint,
+    ADD COLUMN fix_document_version integer,
     ALTER COLUMN failure_run_id DROP NOT NULL,
+    ALTER COLUMN failure_check_id DROP NOT NULL,
     ADD COLUMN due_on date CHECK (due_on BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'),
     ADD FOREIGN KEY (workspace_id, failure_check_id) REFERENCES checks (workspace_id, id),
     ADD FOREIGN KEY (workspace_id, proof_check_id) REFERENCES checks (workspace_id, id),
-    ADD CONSTRAINT remediation_tasks_proof_check CHECK (
-        (proof_check_id IS NULL AND proof_run_id IS NULL AND verified_by IS NULL AND verified_at IS NULL)
-        OR
-        (proof_check_id IS NOT NULL AND verified_by IS NOT NULL AND verified_at IS NOT NULL
-         AND (proof_run_id IS NULL) = (failure_run_id IS NULL))
-    ),
-    -- Connector tasks are recorded with a due date; earlier GitHub tasks had none.
-    ADD CONSTRAINT remediation_tasks_connector_due CHECK (failure_run_id IS NOT NULL OR due_on IS NOT NULL);
+    ADD FOREIGN KEY (workspace_id, fix_document_id, fix_document_version)
+        REFERENCES evidence_document_versions (workspace_id, document_id, version);
 
+UPDATE remediation_tasks SET source_kind = 'github_scheduled_check', source_id = failure_check_id;
+
+ALTER TABLE remediation_tasks
+    ALTER COLUMN source_kind SET NOT NULL,
+    ALTER COLUMN source_id SET NOT NULL,
+    ADD CONSTRAINT remediation_tasks_source CHECK (
+        (source_kind = 'github_scheduled_check'
+         AND failure_run_id IS NOT NULL AND failure_check_id IS NOT NULL AND source_id = failure_check_id)
+        OR
+        (source_kind = 'connector_check'
+         AND failure_run_id IS NULL AND failure_check_id IS NOT NULL AND due_on IS NOT NULL)
+        OR
+        (source_kind = 'review_disposition'
+         AND failure_run_id IS NULL AND failure_check_id IS NULL AND due_on IS NOT NULL)
+        OR
+        (source_kind = 'external_finding'
+         AND failure_run_id IS NULL AND failure_check_id IS NULL AND due_on IS NOT NULL)
+    ),
+    -- GitHub tasks record the scheduled run that proved them; connector tasks are closed by
+    -- their proving run on read and record nothing; other sources record the fix evidence.
+    ADD CONSTRAINT remediation_tasks_closure CHECK (
+        (proof_check_id IS NULL AND proof_run_id IS NULL AND fix_document_id IS NULL
+         AND verified_by IS NULL AND verified_at IS NULL)
+        OR
+        (source_kind = 'github_scheduled_check' AND proof_run_id IS NOT NULL AND proof_check_id IS NOT NULL
+         AND fix_document_id IS NULL AND verified_by IS NOT NULL AND verified_at IS NOT NULL)
+        OR
+        (source_kind IN ('review_disposition', 'external_finding')
+         AND fix_document_id IS NOT NULL AND fix_document_version IS NOT NULL
+         AND proof_run_id IS NULL AND proof_check_id IS NULL
+         AND verified_by IS NOT NULL AND verified_at IS NOT NULL)
+    );
+
+CREATE INDEX remediation_tasks_subject ON remediation_tasks (workspace_id, source_kind, source_id);
+
+-- GitHub tasks are still written through the earlier view, which has no source columns.
+ALTER TABLE remediation_tasks ALTER COLUMN source_kind SET DEFAULT 'github_scheduled_check';
+CREATE FUNCTION remediation_tasks_github_source() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.source_kind = 'github_scheduled_check' THEN
+        NEW.source_id := NEW.failure_check_id;
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER remediation_tasks_github_source BEFORE INSERT ON remediation_tasks
+    FOR EACH ROW EXECUTE FUNCTION remediation_tasks_github_source();
 CREATE INDEX remediation_tasks_open_due
     ON remediation_tasks (workspace_id, due_on) WHERE verified_at IS NULL;
 
 ALTER TABLE remediation_task_history
+    ADD COLUMN fix_document_id bigint,
+    ADD COLUMN fix_document_version integer,
     ADD FOREIGN KEY (workspace_id, proof_check_id) REFERENCES checks (workspace_id, id),
+    ADD FOREIGN KEY (workspace_id, fix_document_id, fix_document_version)
+        REFERENCES evidence_document_versions (workspace_id, document_id, version),
     ADD CONSTRAINT remediation_task_history_kind CHECK (
-        (kind = 'assigned' AND owner_member_id IS NOT NULL AND proof_run_id IS NULL AND proof_check_id IS NULL)
+        (kind = 'assigned' AND owner_member_id IS NOT NULL AND proof_run_id IS NULL AND proof_check_id IS NULL
+         AND fix_document_id IS NULL)
         OR
-        (kind = 'verified' AND proof_check_id IS NOT NULL)
+        (kind = 'verified' AND owner_member_id IS NULL
+         AND ((proof_check_id IS NOT NULL) <> (fix_document_id IS NOT NULL))
+         AND (fix_document_id IS NULL) = (fix_document_version IS NULL))
     );
 
 CREATE VIEW github_remediations AS
@@ -95,7 +156,8 @@ CREATE INDEX check_exception_proposals_expiry
     ON check_exception_proposals (workspace_id, expires_at);
 
 -- The one proof rule for connector checks: a later run of the same rule and target that
--- collected everything it asked for and passed. An incomplete run never proves a fix.
+-- collected everything it asked for and passed. An incomplete run or a later run that still
+-- fails never proves a fix.
 CREATE FUNCTION connector_check_proves(workspace text, failure_check text, proof_check text)
 RETURNS boolean LANGUAGE sql STABLE AS $$
     SELECT EXISTS (
@@ -113,8 +175,9 @@ RETURNS boolean LANGUAGE sql STABLE AS $$
     )
 $$;
 
--- The newest check that proves a failed connector check fixed; null while none does.
-CREATE FUNCTION connector_check_latest_proof(workspace text, failure_check text)
+-- The first check that proves a failed connector check fixed; null while none does. A task
+-- opened by the failure closes there; a failure of the same subject after it is a new task.
+CREATE FUNCTION connector_check_fixed_by(workspace text, failure_check text)
 RETURNS text LANGUAGE sql STABLE AS $$
     SELECT later.check_id
     FROM connector_check_records failure_record
@@ -124,9 +187,17 @@ RETURNS text LANGUAGE sql STABLE AS $$
     JOIN checks proof ON (proof.workspace_id, proof.id) = (later.workspace_id, later.check_id)
     WHERE failure_record.workspace_id = workspace AND failure_record.check_id = failure_check
       AND connector_check_proves(workspace, failure_check, later.check_id)
-    ORDER BY proof.checked_at DESC, proof.id DESC
+    ORDER BY proof.checked_at, proof.id
     LIMIT 1
 $$;
 
 CREATE INDEX connector_check_records_subject
     ON connector_check_records (workspace_id, provider, rule_id, target_id);
+
+-- The subject of a connector check: its provider, rule and target as a JSON array.
+CREATE FUNCTION connector_check_subject(workspace text, check_id text)
+RETURNS text LANGUAGE sql STABLE AS $$
+    SELECT jsonb_build_array(record.provider, record.rule_id, record.target_id)::text
+    FROM connector_check_records record
+    WHERE record.workspace_id = workspace AND record.check_id = connector_check_subject.check_id
+$$;
