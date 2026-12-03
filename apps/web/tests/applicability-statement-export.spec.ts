@@ -1,0 +1,164 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import type { WorkspaceAccess } from "../src/api";
+import type { components } from "../src/generated/schema";
+
+type Header = components["schemas"]["StatementHeader"];
+type Entry = components["schemas"]["StatementEntry"];
+const operator = { workspaceId: "export-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
+const timestamp = "2026-12-03T11:12:13.123456Z";
+const statement: Header = {
+  id: "48", title: "Operating scope statement", entryCount: 31, createdAt: timestamp, createdByMemberId: "statement-author",
+};
+const second = { ...statement, id: "47", title: "Another saved statement", entryCount: 1 };
+const records: Entry[] = Array.from({ length: 31 }, (_, index) => ({
+  controlId: String(31 - index), controlRevision: 1, controlTitle: `Recorded control ${31 - index}`,
+  controlScope: 'Datacenter "A": Montréal\nServers in scope.', applicability: "applicable", controlApplicabilityRationale: null,
+  rationale: null, implementationStatus: null,
+}));
+const statementsPath = "**/api/program/applicability-statements";
+const exportPath = "**/api/program/applicability-statements/48/export";
+const expectedName = `applicability-statement-${statement.id}.json`;
+const json = { formatVersion: 1, statement, entries: records };
+const attachment = { "content-type": "application/json", "content-disposition": `attachment; filename=${expectedName}` };
+const bytes = `${JSON.stringify(json, null, 2)}\n`;
+
+async function mockWorkspace(page: Page) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route(statementsPath, (route) => route.fulfill({ json: { access: operator, statements: [statement, second], nextBefore: null } }));
+  await page.route("**/api/program/applicability-statements/48", (route) =>
+    route.fulfill({ json: { access: operator, statement, entries: records.slice(0, 30), nextBefore: "2" } }));
+  await page.route("**/api/program/applicability-statements/47", (route) =>
+    route.fulfill({ json: { access: operator, statement: second, entries: [records[0]], nextBefore: null } }));
+}
+
+async function openStatement(page: Page) {
+  await page.getByRole("button", { name: statement.title, exact: true }).click();
+  return page.getByRole("region", { name: "Statement details" });
+}
+
+test("hands off the original complete statement bytes after the exact scoped request", async ({ page }) => {
+  await mockWorkspace(page);
+  const bodies: unknown[] = [];
+  await page.route(exportPath, (route) => {
+    expect(route.request().method()).toBe("POST");
+    bodies.push(route.request().postDataJSON());
+    return bodies.length === 1
+      ? route.fulfill({ status: 503, json: { error: "unavailable" } })
+      : route.fulfill({ status: 200, headers: attachment, body: bytes });
+  });
+
+  await page.goto("/?view=applicability-statements");
+  await expect(page.getByRole("button", { name: statement.title, exact: true })).toBeVisible();
+  expect(bodies).toHaveLength(0);
+  const details = await openStatement(page);
+  const exportButton = details.getByRole("button", { name: "Export statement", exact: true });
+  await expect(details).toContainText("Showing 30 of 31 controls");
+  await exportButton.press("Enter");
+  await expect(details.getByRole("alert").filter({ hasText: "Could not export the statement. Try again." })).toBeVisible();
+  await expect(details.getByRole("list", { name: "Statement controls" })).toBeVisible();
+  await expect(details.getByText("Download started.", { exact: true })).toHaveCount(0);
+  const nextDownload = page.waitForEvent("download");
+  await exportButton.press("Enter");
+  const download = await nextDownload;
+  expect(download.suggestedFilename()).toBe(expectedName);
+  expect(await readFile(await download.path(), "utf8")).toBe(bytes);
+  await expect(details.getByRole("status").filter({ hasText: "Download started." })).toBeVisible();
+  await expect(exportButton).toBeFocused();
+  expect(bodies).toEqual(Array.from({ length: 2 }, () => ({ workspaceId: operator.workspaceId, memberId: operator.memberId })));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
+});
+
+test("refuses a wrong attachment, header, incomplete or altered entries, and hidden duplicate JSON keys", async ({ page }) => {
+  await mockWorkspace(page);
+  let downloads = 0;
+  page.on("download", () => { downloads += 1; });
+  const badReplies = [
+    { headers: { ...attachment, "content-disposition": "attachment; filename=applicability-statement-47.json" }, body: bytes },
+    { headers: attachment, body: JSON.stringify({ ...json, statement: { ...statement, id: second.id } }) },
+    { headers: attachment, body: JSON.stringify({ ...json, entries: records.slice(0, 30) }) },
+    { headers: attachment, body: JSON.stringify({ ...json, entries: [
+      { ...records[0], controlScope: "Unrelated control scope" }, ...records.slice(1),
+    ] }) },
+    { headers: attachment, body: bytes.replace('"formatVersion": 1', '"formatVersion": 400, "formatVersion": 1') },
+  ] as const;
+  let attempt = 0;
+  await page.route(exportPath, (route) => route.fulfill({ status: 200, ...badReplies[attempt] }));
+  await page.goto("/?view=applicability-statements");
+  for (const [index] of badReplies.entries()) {
+    attempt = index;
+    const details = await openStatement(page);
+    await details.getByRole("button", { name: "Export statement" }).click();
+    await expect(page.getByRole("heading", { name: "Applicability statements unavailable" })).toBeVisible();
+    await expect(details).toHaveCount(0);
+    await expect(page.getByText("Download started.", { exact: true })).toHaveCount(0);
+    if (index < badReplies.length - 1) await page.getByRole("button", { name: "Recheck access" }).click();
+  }
+  expect(downloads).toBe(0);
+});
+
+test("aborts a held export after switching statements and clears detail on a permission failure", async ({ page }) => {
+  await mockWorkspace(page);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let finish!: () => void;
+  const finished = new Promise<void>((resolve) => { finish = resolve; });
+  let calls = 0;
+  let downloads = 0;
+  page.on("download", () => { downloads += 1; });
+  await page.route(exportPath, async (route) => {
+    calls += 1;
+    if (calls > 1) return route.fulfill({ status: 403, json: { error: "permission_denied" } });
+    try {
+      await held;
+      await route.fulfill({ status: 200, headers: attachment, body: bytes });
+    } catch {
+      // The previous statement's download was cancelled.
+    } finally {
+      finish();
+    }
+  });
+  await page.goto("/?view=applicability-statements");
+  const details = await openStatement(page);
+  const oldRequest = page.waitForRequest(exportPath);
+  await details.getByRole("button", { name: "Export statement" }).click();
+  try {
+    await oldRequest;
+    await page.getByRole("button", { name: second.title, exact: true }).click();
+    await expect(details.getByRole("heading", { name: second.title })).toBeVisible();
+  } finally {
+    release();
+    await finished;
+  }
+  await expect(details.getByRole("heading", { name: second.title })).toBeVisible();
+  await expect(page.getByText("Download started.", { exact: true })).toHaveCount(0);
+  await openStatement(page);
+  await details.getByRole("button", { name: "Export statement" }).click();
+  await expect(page.getByRole("heading", { name: "Workspace access unavailable" })).toBeVisible();
+  await expect(details).toHaveCount(0);
+  expect(downloads).toBe(0);
+});
+
+test("shows statement export activity with a canonical target alongside legacy events", async ({ page }) => {
+  await mockWorkspace(page);
+  const legacy = {
+    id: "38", kind: "signed_in", memberId: operator.memberId, recordedAt: timestamp,
+    checkId: null, auditEngagementId: null, auditItemId: null, externalFindingId: null,
+  };
+  await page.route("**/api/workspace/activity", (route) => route.fulfill({ json: {
+    access: operator, nextBefore: null, events: [
+      { ...legacy, id: "39", kind: "applicability_statement_exported", applicabilityStatementId: statement.id },
+      legacy,
+    ],
+  } }));
+  await page.goto("/?view=activity");
+  const list = page.getByRole("list", { name: "Activity events" });
+  const exported = list.getByRole("listitem").filter({ hasText: "Statement exported" });
+  await expect(exported).toContainText("Statement: 48");
+  await expect(exported).toContainText("Member: fixture-operator");
+  await expect(list.getByRole("listitem").filter({ hasText: "Signed in" })).not.toContainText("Statement:");
+  await expect(list.getByRole("link")).toHaveCount(0);
+});

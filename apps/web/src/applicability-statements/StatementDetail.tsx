@@ -9,6 +9,7 @@ import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { ScopePageActions, ScopeRecordTime } from "../program-scope/ScopeRecords";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
+import StatementExportAction from "./StatementExportAction";
 import { applicabilityLabels, implementationLabels, listStatementControls, type Statement } from "./transport";
 
 const plainText = { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } as const;
@@ -36,7 +37,10 @@ export default function StatementDetail({ access, statement, onAccessError }: {
       <Heading level={2} ref={heading} tabIndex={-1}>{statement.title}</Heading>
       <ScopeRecordTime member={statement.createdByMemberId} timestamp={statement.createdAt} label="Recorded by" />
       {controls.page && (
-        <Text as="p" type="supporting">Showing {controls.page.items.length} of {statement.entryCount} controls</Text>
+        <>
+          <StatementExportAction access={access} statement={statement} entries={controls.page.items} onAccessError={onAccessError} />
+          <Text as="p" type="supporting">Showing {controls.page.items.length} of {statement.entryCount} controls</Text>
+        </>
       )}
       {!!controls.page?.items.length && (
         <List aria-label="Statement controls" hasDividers>
