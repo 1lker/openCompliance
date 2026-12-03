@@ -7,7 +7,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
 import { bounded } from "../program-scope/useScopeRecords";
-import ControlDetailSection, { useStaleControlPins } from "./ControlDetailSection";
+import ControlDetailSection, { type ControlDetailPanel, useStaleControlPins } from "./ControlDetailSection";
 import { ControlScopeError, listControlRevisions, type Control } from "./transport";
 
 export type FocusedControlTarget = { controlId: string; expectedRevision: number };
@@ -93,6 +93,7 @@ export default function FocusedControl({
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "unavailable">("loading");
   const [attempt, setAttempt] = useState(0);
   const stalePins = useStaleControlPins();
+  const [panels, setPanels] = useState<ReadonlySet<ControlDetailPanel>>(() => new Set());
   const detailHeading = useRef<HTMLHeadingElement>(null);
   const initialFocused = useRef(false);
   const controlId = focus?.controlId;
@@ -197,6 +198,8 @@ export default function FocusedControl({
           access={access}
           control={control}
           headingRef={detailHeading}
+          panels={panels}
+          setPanels={setPanels}
           stalePins={stalePins}
           onAccessError={handleAccessError}
           onReloadControl={reloadSelectedControl}

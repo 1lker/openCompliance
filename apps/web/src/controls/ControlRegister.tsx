@@ -9,7 +9,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import ControlDefinitionForm from "./ControlDefinitionForm";
-import ControlDetailSection, { useStaleControlPins } from "./ControlDetailSection";
+import ControlDetailSection, { type ControlDetailPanel, useStaleControlPins } from "./ControlDetailSection";
 import { applicabilityLabel, ControlOwner } from "./ControlFields";
 import type { Control } from "./transport";
 import { useControlRegister } from "./useControlRegister";
@@ -26,6 +26,7 @@ export default function ControlRegister({
   const [form, setForm] = useState<"new" | Control>();
   const [selectedId, setSelectedId] = useState<string>();
   const stalePins = useStaleControlPins();
+  const [panels, setPanels] = useState<ReadonlySet<ControlDetailPanel>>(() => new Set());
   const [announcement, setAnnouncement] = useState("");
   const newControl = useRef<HTMLButtonElement>(null);
   const editControl = useRef<HTMLButtonElement>(null);
@@ -35,8 +36,9 @@ export default function ControlRegister({
   const selected = state.kind === "ready" ? state.controls.find(({ id }) => id === selectedId) : undefined;
 
   function openDetail(control: Control) {
-    if (control.id !== selectedId && editing) {
-      setForm(undefined);
+    if (control.id !== selectedId) {
+      if (editing) setForm(undefined);
+      setPanels(new Set());
     }
     setSelectedId(control.id);
     if (control.id === selectedId && detailHeading.current) {
@@ -110,6 +112,7 @@ export default function ControlRegister({
           onSaved={({ status, control }) => {
             setForm(undefined);
             if (status === 200) {
+              setPanels((previous) => new Set([...previous].filter((panel) => panel !== "history")));
               loadSavedControl(control);
             } else {
               setAnnouncement(editing ? "Control revision saved." : "Control saved.");
@@ -180,6 +183,8 @@ export default function ControlRegister({
             access={access}
             control={selected}
             headingRef={detailHeading}
+            panels={panels}
+            setPanels={setPanels}
             stalePins={stalePins}
             onAccessError={handleHistoryError}
             onReloadControl={reloadSelectedControl}

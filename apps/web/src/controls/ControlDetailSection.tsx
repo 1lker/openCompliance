@@ -3,7 +3,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { type ReactNode, type RefObject, useCallback, useState } from "react";
+import { type Dispatch, type ReactNode, type RefObject, type SetStateAction, useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ControlScopeAssignments from "../program-scope/ControlScopeAssignments";
 import ControlEvidence from "./ControlEvidence";
@@ -13,6 +13,8 @@ import ControlFrameworkReferences from "./ControlFrameworkReferences";
 import ControlHistory from "./ControlHistory";
 import ControlManualEvidence from "./ControlManualEvidence";
 import type { Control } from "./transport";
+
+export type ControlDetailPanel = "history" | "linked" | "requests" | "manual" | "framework" | "scope";
 
 export type StaleControlPins = {
   manual: Set<string>;
@@ -50,6 +52,8 @@ export default function ControlDetailSection({
   headingRef,
   banner,
   editAction,
+  panels,
+  setPanels,
   stalePins,
   onAccessError,
   onReloadControl,
@@ -59,26 +63,26 @@ export default function ControlDetailSection({
   headingRef?: RefObject<HTMLHeadingElement | null>;
   banner?: ReactNode;
   editAction?: ReactNode;
+  panels: ReadonlySet<ControlDetailPanel>;
+  setPanels: Dispatch<SetStateAction<ReadonlySet<ControlDetailPanel>>>;
   stalePins: StaleControlPins;
   onAccessError: (failure: unknown) => boolean;
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
 }) {
-  const [trackedControlId, setTrackedControlId] = useState(control.id);
-  const [showHistory, setShowHistory] = useState(false);
-  const [showEvidence, setShowEvidence] = useState(false);
-  const [showEvidenceRequests, setShowEvidenceRequests] = useState(false);
-  const [showManualEvidence, setShowManualEvidence] = useState(false);
-  const [showFrameworkReferences, setShowFrameworkReferences] = useState(false);
-  const [showScopeAssignments, setShowScopeAssignments] = useState(false);
+  const showHistory = panels.has("history");
+  const showEvidence = panels.has("linked");
+  const showEvidenceRequests = panels.has("requests");
+  const showManualEvidence = panels.has("manual");
+  const showFrameworkReferences = panels.has("framework");
+  const showScopeAssignments = panels.has("scope");
 
-  if (trackedControlId !== control.id) {
-    setTrackedControlId(control.id);
-    setShowHistory(false);
-    setShowEvidence(false);
-    setShowEvidenceRequests(false);
-    setShowManualEvidence(false);
-    setShowFrameworkReferences(false);
-    setShowScopeAssignments(false);
+  function togglePanel(panel: ControlDetailPanel) {
+    setPanels((previous) => {
+      const next = new Set(previous);
+      if (next.has(panel)) next.delete(panel);
+      else next.add(panel);
+      return next;
+    });
   }
 
   const pin = `${control.id}:${control.revision}`;
@@ -96,42 +100,42 @@ export default function ControlDetailSection({
           variant="ghost"
           aria-expanded={showHistory}
           aria-controls={showHistory ? "control-history" : undefined}
-          onClick={() => setShowHistory((visible) => !visible)}
+          onClick={() => togglePanel("history")}
         />
         <Button
           label={showEvidence ? "Hide linked evidence" : "View linked evidence"}
           variant="ghost"
           aria-expanded={showEvidence}
           aria-controls={showEvidence ? "control-evidence" : undefined}
-          onClick={() => setShowEvidence((visible) => !visible)}
+          onClick={() => togglePanel("linked")}
         />
         <Button
           label={showManualEvidence ? "Hide manual evidence" : "View manual evidence"}
           variant="ghost"
           aria-expanded={showManualEvidence}
           aria-controls={showManualEvidence ? "control-manual-evidence" : undefined}
-          onClick={() => setShowManualEvidence((visible) => !visible)}
+          onClick={() => togglePanel("manual")}
         />
         <Button
           label={showEvidenceRequests ? "Hide evidence requests" : "View evidence requests"}
           variant="ghost"
           aria-expanded={showEvidenceRequests}
           aria-controls={showEvidenceRequests ? "control-evidence-requests" : undefined}
-          onClick={() => setShowEvidenceRequests((visible) => !visible)}
+          onClick={() => togglePanel("requests")}
         />
         <Button
           label={showFrameworkReferences ? "Hide framework references" : "View framework references"}
           variant="ghost"
           aria-expanded={showFrameworkReferences}
           aria-controls={showFrameworkReferences ? "control-framework-references" : undefined}
-          onClick={() => setShowFrameworkReferences((visible) => !visible)}
+          onClick={() => togglePanel("framework")}
         />
         <Button
           label={showScopeAssignments ? "Hide scope assignments" : "View scope assignments"}
           variant="ghost"
           aria-expanded={showScopeAssignments}
           aria-controls={showScopeAssignments ? "control-scope-assignments" : undefined}
-          onClick={() => setShowScopeAssignments((visible) => !visible)}
+          onClick={() => togglePanel("scope")}
         />
       </HStack>
       {showHistory && (
