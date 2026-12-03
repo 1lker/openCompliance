@@ -575,7 +575,9 @@ test("holds Ready to scope and Coverage current while loading, unavailable, or m
       },
     }),
   );
-  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/remediations/github*", (route) => route.fulfill({
+    json: { workspaceId: operatorAccess.workspaceId, memberId: operatorAccess.memberId, owners: [], tasks: [], nextBefore: null },
+  }));
 
   // 1. Loading coverage & scope -> pending, never Coverage current or Ready to scope
   try {
