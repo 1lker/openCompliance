@@ -295,8 +295,9 @@
           "id": "evidence-requests",
           "title": "Evidence requests and reviewer feedback",
           "description": "Request specific evidence with an owner and due date. Preserve submission, revision, review, and follow-up history.",
-          "status": "in_progress",
-          "pullRequest": 80
+          "status": "done",
+          "pullRequest": 80,
+          "relatedPullRequests": [81]
         },
         {
           "id": "evidence-lifecycle",
