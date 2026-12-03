@@ -37,7 +37,7 @@ use crate::{
 
 pub(crate) const PREPARE_TIMEOUT: Duration = Duration::from_secs(30);
 const CAPTURE_TIMEOUT: Duration = Duration::from_secs(90);
-const POLL_INTERVAL: Duration = Duration::from_secs(30);
+pub(crate) const POLL_INTERVAL: Duration = Duration::from_secs(30);
 
 #[derive(Deserialize)]
 pub(crate) struct HistoryQuery {

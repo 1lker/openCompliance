@@ -77,7 +77,7 @@ const PERIOD_STATUSES = ["in_period", "outside_period", "unavailable"];
 const GOVERNING_DATE_KINDS = [
   "pull_request_merged", "checked", "assessed", "evidence_dated", "observed",
 ];
-const PERIOD_RECORD_KINDS = ["check", "report", "manual_evidence", "prowler"];
+const PERIOD_RECORD_KINDS = ["check", "report", "manual_evidence", "prowler", "document_version"];
 
 /** Shape check for one per-record period answer returned by the API. */
 export function isRecordPeriod(value: unknown): value is RecordPeriod {
@@ -102,6 +102,8 @@ export function periodKey(record: PeriodRecord): string {
       return `manual:${record.controlId}:${record.manualEvidenceId}`;
     case "prowler":
       return `prowler:${record.controlId}:${record.controlRevision}:${record.prowlerEvidenceId}`;
+    case "document_version":
+      return `document:${record.controlId}:${record.pinId}`;
   }
 }
 

@@ -212,7 +212,8 @@ async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revis
         "Reviewed final commit"
     );
     let revision = initial["evidenceRevisionDigest"].as_str().unwrap();
-    let (status, evidence_before) = call(&app, "/api/checks", &operator, None).await;
+    let (status, evidence_before) =
+        call(&app, "/api/checks/change-approval", &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{evidence_before}");
 
     let accepted = json!({"disposition":"accepted", "rationale":"Reviewed final commit."});
@@ -392,7 +393,7 @@ async fn reviewer_grants_and_independent_actions_follow_the_exact_evidence_revis
         (StatusCode::CONFLICT, json!({"error":"follow_up_resolved"}))
     );
     assert_eq!(
-        call(&app, "/api/checks", &operator, None).await,
+        call(&app, "/api/checks/change-approval", &operator, None).await,
         (StatusCode::OK, evidence_before)
     );
 

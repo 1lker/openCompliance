@@ -118,6 +118,7 @@ export function useGoogleWorkspaceConnector(
           oidc,
           connector,
           latest: latestResult.latest,
+          health: latestResult.health,
           loadedAt,
           refreshFailed: false,
         });

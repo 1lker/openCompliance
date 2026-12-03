@@ -3,12 +3,14 @@ import { Button } from "@astryxdesign/core/Button";
 import { HStack } from "@astryxdesign/core/HStack";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useId, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { collectionBlock, CollectionNotice } from "../connectors/CollectionNotice";
 import { DateText } from "../ui/DateText";
+import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import GoogleDirectoryRunSection from "./GoogleDirectoryRunSection";
 import GoogleWorkspaceSetupGuidance from "./GoogleWorkspaceSetupGuidance";
@@ -107,6 +109,12 @@ export default function GoogleWorkspaceConnector({
       </Text>
       <HStack><Button label="Manage connectors" variant="secondary" href={views.connectors.href} /></HStack>
       {viewState.connector && <CollectionNotice connector={viewState.connector} />}
+
+      <MetadataList label={{ position: "top" }}>
+        <MetadataListItem label="Connection">
+          <ConnectorHealthText state={viewState.health} />
+        </MetadataListItem>
+      </MetadataList>
 
       {viewState.refreshFailed && (
         <Banner

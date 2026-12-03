@@ -29,6 +29,7 @@ const labels: Record<WorkspaceView, string> = {
   "google-workspace": "Loading Google Workspace",
   "setup-check": "Running the setup check",
   connectors: "Loading connectors",
+  notifications: "Loading notifications",
 };
 
 function PendingContent({ label, children }: { label: string; children: ReactNode }) {
@@ -116,6 +117,70 @@ function OverviewPending() {
   );
 }
 
+function CheckDetailPlaceholder() {
+  return (
+    <VStack gap={6} className="evidence-detail-sheet workspace-feedback-sheet">
+      <VStack gap={3}>
+        <Placeholder width="min(82%, 17rem)" height={6} />
+        <div className="workspace-feedback-badges">
+          <Placeholder width="6.5rem" height={5} radius="rounded" />
+          <Placeholder width="8rem" height={5} radius={1} />
+        </div>
+        <VStack gap={1}>
+          <Placeholder width="94%" />
+          <Placeholder width="68%" />
+        </VStack>
+      </VStack>
+
+      <div className="evidence-metadata-panel workspace-feedback-metadata">
+        <VStack gap={1}>
+          <Placeholder width="min(80%, 5rem)" height={3} />
+          <Placeholder width="min(90%, 11rem)" />
+        </VStack>
+        <VStack gap={1}>
+          <Placeholder width="min(80%, 4.5rem)" height={3} />
+          <Placeholder width="min(95%, 12rem)" />
+        </VStack>
+      </div>
+
+      <Divider />
+
+      <VStack gap={2}>
+        <Placeholder width="var(--spacing-12)" height={5} />
+        <Placeholder width="92%" />
+      </VStack>
+
+      <VStack gap={3}>
+        <Placeholder width="min(70%, 8.5rem)" height={5} />
+        <VStack gap={0}>
+          {[0, 1].map((index) => (
+            <VStack key={index} gap={0}>
+              {index > 0 && <Divider />}
+              <div className="workspace-feedback-observation">
+                <Placeholder width="var(--spacing-4)" height={4} radius="rounded" />
+                <VStack gap={1}>
+                  <Placeholder width={index === 0 ? "min(78%, 13rem)" : "min(66%, 11rem)"} />
+                  <Placeholder width="94%" height={3} />
+                  <Placeholder width="min(65%, 12rem)" height={3} />
+                </VStack>
+              </div>
+            </VStack>
+          ))}
+        </VStack>
+      </VStack>
+    </VStack>
+  );
+}
+
+/** The detail pane of Evidence while one check's detail is read; the list beside it stays. */
+export function CheckDetailPending() {
+  return (
+    <PendingContent label="Loading check">
+      <CheckDetailPlaceholder />
+    </PendingContent>
+  );
+}
+
 function EvidencePending() {
   return (
     <div className="evidence-layout">
@@ -130,56 +195,7 @@ function EvidencePending() {
         <PendingRows count={4} framed />
       </div>
 
-      <VStack gap={6} className="evidence-detail-sheet workspace-feedback-sheet">
-        <VStack gap={3}>
-          <Placeholder width="min(82%, 17rem)" height={6} />
-          <div className="workspace-feedback-badges">
-            <Placeholder width="6.5rem" height={5} radius="rounded" />
-            <Placeholder width="8rem" height={5} radius={1} />
-          </div>
-          <VStack gap={1}>
-            <Placeholder width="94%" />
-            <Placeholder width="68%" />
-          </VStack>
-        </VStack>
-
-        <div className="evidence-metadata-panel workspace-feedback-metadata">
-          <VStack gap={1}>
-            <Placeholder width="min(80%, 5rem)" height={3} />
-            <Placeholder width="min(90%, 11rem)" />
-          </VStack>
-          <VStack gap={1}>
-            <Placeholder width="min(80%, 4.5rem)" height={3} />
-            <Placeholder width="min(95%, 12rem)" />
-          </VStack>
-        </div>
-
-        <Divider />
-
-        <VStack gap={2}>
-          <Placeholder width="var(--spacing-12)" height={5} />
-          <Placeholder width="92%" />
-        </VStack>
-
-        <VStack gap={3}>
-          <Placeholder width="min(70%, 8.5rem)" height={5} />
-          <VStack gap={0}>
-            {[0, 1].map((index) => (
-              <VStack key={index} gap={0}>
-                {index > 0 && <Divider />}
-                <div className="workspace-feedback-observation">
-                  <Placeholder width="var(--spacing-4)" height={4} radius="rounded" />
-                  <VStack gap={1}>
-                    <Placeholder width={index === 0 ? "min(78%, 13rem)" : "min(66%, 11rem)"} />
-                    <Placeholder width="94%" height={3} />
-                    <Placeholder width="min(65%, 12rem)" height={3} />
-                  </VStack>
-                </div>
-              </VStack>
-            ))}
-          </VStack>
-        </VStack>
-      </VStack>
+      <CheckDetailPlaceholder />
     </div>
   );
 }
@@ -303,6 +319,7 @@ const layout = {
   "google-workspace": ConnectionPending,
   "setup-check": () => <PendingRows count={6} framed />,
   connectors: () => <PendingRows count={2} framed />,
+  notifications: () => <PendingRows count={6} framed />,
 };
 
 export function WorkspacePending({ view }: { view: WorkspaceView }) {

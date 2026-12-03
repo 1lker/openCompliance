@@ -13,13 +13,14 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, type RefCallback, type RefObject } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useMemberPeople } from "../people/useMemberPeople";
-import { CalendarDate, CheckTimestamp } from "../WorkspaceOverview";
+import { DateText } from "../ui/DateText";
 import EngagementGitHubWindow from "./EngagementGitHubWindow";
 import { EngagementAccessState, EngagementPeriodState } from "./EngagementStates";
 import { EngagementFeedbackSection } from "./EngagementFeedbackSection";
 import { FollowUpThreadPanel } from "./FollowUpThreadPanel";
 import { focusNarrowHeading, formatSelectionLabel, selectionKey, selectionMatches } from "./helpers";
 import { PinnedEvidencePanel } from "./PinnedEvidencePanel";
+import PinnedDocumentVersions from "./PinnedDocumentVersions";
 import PinnedManualEvidence from "./PinnedManualEvidence";
 import PinnedProwlerEvidence from "./PinnedProwlerEvidence";
 import PinnedStatement from "./PinnedStatement";
@@ -170,6 +171,7 @@ export function EngagementDetailSheet({
   const manualSelections = canReadPinned ? detail.manualEvidenceSelections ?? [] : [];
   const prowlerEvidence = canReadPinned ? detail.prowlerEvidence ?? [] : [];
   const pinnedStatement = canReadPinned ? detail.applicabilityStatement : undefined;
+  const documentVersions = canReadPinned ? detail.documentVersions ?? [] : [];
 
   return (
     <VStack
@@ -224,7 +226,7 @@ export function EngagementDetailSheet({
           status="warning"
           role="status"
           title="Engagement details could not be refreshed"
-          description={<>Showing data loaded at <CheckTimestamp value={detailLoadedAt} />.</>}
+          description={<>Showing data loaded at <DateText value={detailLoadedAt} withTime />.</>}
           endContent={<Button label="Retry" onClick={refreshDetail} />}
         />
       )}
@@ -244,8 +246,8 @@ export function EngagementDetailSheet({
         <MetadataList label={{ position: "top" }} orientation="horizontal">
           <MetadataListItem label="Period (UTC)">
             <Text hasTabularNumbers>
-              <CalendarDate value={engagement.periodFrom} /> (inclusive) to{" "}
-              <CalendarDate value={engagement.periodUntil} /> (exclusive)
+              <DateText value={engagement.periodFrom} /> (inclusive) to{" "}
+              <DateText value={engagement.periodUntil} /> (exclusive)
             </Text>
           </MetadataListItem>
           <MetadataListItem label="Reviewer">
@@ -255,11 +257,11 @@ export function EngagementDetailSheet({
             {people(engagement.createdByMemberId)}
           </MetadataListItem>
           <MetadataListItem label="Created">
-            <CheckTimestamp value={engagement.createdAt} />
+            <DateText value={engagement.createdAt} withTime />
           </MetadataListItem>
           {engagement.revokedAt && (
             <MetadataListItem label="Revoked">
-              <CheckTimestamp value={engagement.revokedAt} />
+              <DateText value={engagement.revokedAt} withTime />
             </MetadataListItem>
           )}
           {engagement.revokedByMemberId && (
@@ -272,9 +274,9 @@ export function EngagementDetailSheet({
 
       <Divider />
 
-      {((!pinnedStatement && !detail.githubWindowSample) || selections.length > 0 || manualSelections.length > 0 || prowlerEvidence.length > 0) && <VStack as="section" gap={3} aria-labelledby="selected-evidence-heading">
+      {((!pinnedStatement && !detail.githubWindowSample) || selections.length > 0 || manualSelections.length > 0 || prowlerEvidence.length > 0 || documentVersions.length > 0) && <VStack as="section" gap={3} aria-labelledby="selected-evidence-heading">
         <Heading level={3} id="selected-evidence-heading" ref={selectedEvidenceHeadingRef} tabIndex={-1}>
-          Selected evidence ({selections.length + manualSelections.length + prowlerEvidence.length})
+          Selected evidence ({selections.length + manualSelections.length + prowlerEvidence.length + documentVersions.length})
         </Heading>
         {selections.length > 0 && (
           <div className="engagements-selection-list">
@@ -301,7 +303,7 @@ export function EngagementDetailSheet({
           </div>
         )}
 
-        {(selections.length > 0 || isInvalidItem || (!manualSelections.length && !prowlerEvidence.length)) && <PinnedEvidencePanel
+        {(selections.length > 0 || isInvalidItem || (!manualSelections.length && !prowlerEvidence.length && !documentVersions.length)) && <PinnedEvidencePanel
           selection={activeSelection}
           checkEvidence={checkEvidence}
           reportEvidence={reportEvidence}
@@ -336,6 +338,17 @@ export function EngagementDetailSheet({
         )}
         {prowlerEvidence.length > 0 && (
           <PinnedProwlerEvidence items={prowlerEvidence} />
+        )}
+        {documentVersions.length > 0 && (
+          <PinnedDocumentVersions
+            key={`documents:${engagement.id}`}
+            access={access}
+            engagementId={engagement.id}
+            revoked={revoked}
+            items={documentVersions}
+            onChanged={refreshDetail}
+            onAuthFailure={onAuthFailure}
+          />
         )}
       </VStack>}
 

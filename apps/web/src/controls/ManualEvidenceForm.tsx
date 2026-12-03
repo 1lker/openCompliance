@@ -1,12 +1,12 @@
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { DateInput } from "@astryxdesign/core/DateInput";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useId, useState, type FormEvent } from "react";
+import { DateField } from "../ui/DateField";
 import { validateEvidenceMetadata, type EvidenceMetadata } from "./manualEvidenceTransport";
 
 export default function ManualEvidenceForm({
@@ -52,7 +52,7 @@ export default function ManualEvidenceForm({
       <form noValidate onSubmit={submit}>
         <VStack gap={4} maxWidth="42rem">
           <TextInput label="Evidence title" value={title} onChange={setTitle} hasAutoFocus isRequired isDisabled={busy} />
-          <DateInput label="Evidence date" presentation="native" value={date} onChange={setDate} isRequired isDisabled={busy} />
+          <DateField label="Evidence date" value={date} onChange={setDate} isRequired isDisabled={busy} />
           <TextInput
             label="Custodian document reference"
             description="Use the document identifier assigned by the custodian."

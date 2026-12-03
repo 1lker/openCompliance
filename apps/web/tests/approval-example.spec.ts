@@ -34,7 +34,7 @@ test("reads the bundled synthetic approval outcomes and exact evidence", async (
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
   await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
   await expect(page.getByText(repository, { exact: true })).toHaveCount(0);
-  expect((await page.request.get("/api/checks")).status()).toBe(401);
+  expect((await page.request.get("/api/check-summaries")).status()).toBe(401);
 
   const code = page.getByLabel("Access code");
   await code.fill(operatorCode(`browser-${info.project.name}-${info.repeatEachIndex}-${info.retry}`));

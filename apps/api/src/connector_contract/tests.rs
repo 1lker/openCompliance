@@ -250,7 +250,7 @@ async fn google_checks_are_reviewable_evidence_that_health_and_manual_evidence_n
     assert_eq!(stored, 1);
 
     // The check appears in Evidence with its source and coverage.
-    let (code, list) = call(&app, "/api/checks", &operator, None).await;
+    let (code, list) = call(&app, "/api/check-summaries", &operator, None).await;
     assert_eq!(code, StatusCode::OK, "{list}");
     let listed: Vec<&Value> = list["checks"].as_array().unwrap().iter().collect();
     assert_eq!(listed.len(), 2);
@@ -385,7 +385,7 @@ async fn google_checks_are_reviewable_evidence_that_health_and_manual_evidence_n
         status(&pool, &workspace, &partial.check_id).await,
         "insufficient_evidence"
     );
-    let (_, after) = call(&app, "/api/checks", &operator, None).await;
+    let (_, after) = call(&app, "/api/check-summaries", &operator, None).await;
     assert_eq!(after["checks"].as_array().unwrap().len(), 2);
     let (_, linked_after) = call(&app, &links, &operator, None).await;
     assert_eq!(linked_after, linked);

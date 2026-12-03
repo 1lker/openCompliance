@@ -1,5 +1,5 @@
 import type { MouseEvent } from "react";
-import { ApiError, type Check, type WorkspaceAccess } from "../api";
+import { ApiError, type Check, type CheckCursor, type CheckSummary, type WorkspaceAccess } from "../api";
 import type { ConfirmedReview404 } from "../AuditorReview";
 import type { ProtectedView, VerifiedReview404, WorkspaceState, WorkspaceView } from "./types";
 
@@ -23,6 +23,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "google-workspace"
     || requestedView === "setup-check"
     || requestedView === "connectors"
+    || requestedView === "notifications"
     || requestedView === "tests"
     ? requestedView
     : "overview";
@@ -36,7 +37,7 @@ export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedVie
   return view === "engagements" || view === "findings" || view === "controls" || view === "activity" || view === "members"
     || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies"
     || view === "assigned-policies" || view === "frameworks" || view === "my-work" || view === "google-workspace"
-    || view === "setup-check" || view === "connectors" || view === "tests";
+    || view === "setup-check" || view === "connectors" || view === "notifications" || view === "tests";
 }
 
 export function isProtectedView(view: WorkspaceView): view is ProtectedView {
@@ -82,7 +83,7 @@ export function isRoleRestricted(
   if (view === "google-workspace") return access.role !== "operator";
   if (view === "tests") return (access.role !== "operator" && access.role !== "reviewer") || access.workspaceId === "demo";
   return (
-    ((view === "controls" || view === "activity" || view === "members" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check" || view === "connectors")
+    ((view === "controls" || view === "activity" || view === "members" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check" || view === "connectors" || view === "notifications")
       && (access.role !== "operator" || access.workspaceId === "demo"))
     || (access.role === "tester"
       && (view === "overview" || view === "evidence" || view === "engagements" || view === "github"))
@@ -151,11 +152,23 @@ export function resolveInternalNavigationTarget(
     && requested !== "google-workspace"
     && requested !== "setup-check"
     && requested !== "connectors"
+    && requested !== "notifications"
     && requested !== "tests"
   ) {
     return null;
   }
   return { pathname: destination.pathname, search: destination.search };
+}
+
+function summarize(check: Check): CheckSummary {
+  return {
+    id: check.id,
+    title: check.title,
+    repository: check.repository,
+    checkedAt: check.checkedAt,
+    status: check.status,
+    ...(check.source ? { provider: check.source.provider } : {}),
+  };
 }
 
 export function selectWorkspaceChecks(
@@ -164,17 +177,31 @@ export function selectWorkspaceChecks(
   view: WorkspaceView,
   search: string,
 ): {
-  checks: Check[];
-  requestedId: string | null;
+  checks: CheckSummary[];
+  nextCursor: CheckCursor | null;
   requested: Check | undefined;
   selected: Check | undefined;
+  /** The check the URL names while its detail is still being read; the list stays and the detail loads. */
+  openingId: string | null;
+  /** The detail read for the check in the URL answered 404. */
+  unavailable: boolean;
 } {
   const requestedId = view === "evidence" ? new URLSearchParams(search).get("check") : null;
-  const rawChecks = state.kind === "ready" ? state.evidence.checks : [];
-  const checks = rawChecks.map((entry) => reviewedByCheckId[entry.id] ?? entry);
-  const requested = checks.find((entry) => entry.id === requestedId);
-  const selected = requestedId === null ? checks[0] : requested;
-  return { checks, requestedId, requested, selected };
+  const ready = state.kind === "ready" ? state : undefined;
+  const evidence = ready?.evidence;
+  const checks = (evidence?.checks ?? []).map((entry) => {
+    const reviewed = reviewedByCheckId[entry.id];
+    return reviewed ? summarize(reviewed) : entry;
+  });
+  const opened = evidence?.selected && (reviewedByCheckId[evidence.selected.id] ?? evidence.selected);
+  const detailRead = evidence !== undefined && (requestedId === null || evidence.openedId === requestedId);
+  const requested = requestedId !== null && detailRead ? opened : undefined;
+  // When the read of the check in the URL failed, the last detail that loaded stays beside the list.
+  const readFailed = requestedId !== null && ready?.stale === true && !detailRead;
+  const selected = requestedId === null || readFailed ? opened : requested;
+  const unavailable = requestedId !== null && detailRead && opened === undefined;
+  const openingId = requestedId !== null && ready !== undefined && !detailRead && !readFailed ? requestedId : null;
+  return { checks, nextCursor: evidence?.nextCursor ?? null, requested, selected, openingId, unavailable };
 }
 
 export function resolveConfirmedReview404(

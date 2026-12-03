@@ -10,6 +10,7 @@ import type {
   ActionFeedback,
   CheckLoadState,
   EligibleProofCandidate,
+  RemediationCheckRef,
   RunsFetchErrorKind,
 } from "./types";
 import { useRemediationAuth } from "./useRemediationAuth";
@@ -17,7 +18,7 @@ import { useRemediationMutations } from "./useRemediationMutations";
 
 export interface UseCheckRemediationOptions {
   check: Check;
-  checks: readonly Check[];
+  checks: readonly RemediationCheckRef[];
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }

@@ -6,6 +6,7 @@ import {
 } from "../src/overview-workflow/workflowState";
 import { resolveWorkflowNavGroups } from "../src/workspace-nav";
 import { scanAccessibility } from "./support/accessibility";
+import { routeChecks } from "./support/checkRoutes";
 
 const coveredControls = {
   phase: "ready",
@@ -87,7 +88,10 @@ test.describe("Workflow navigation and path derivations", () => {
         title: "Controls & governance",
         keys: ["controls", "program-scope", "risk-register", "applicability-statements", "policies", "frameworks"],
       },
-      { title: "Audits & review", keys: ["engagements", "findings", "members", "activity", "roadmap", "setup-check"] },
+      {
+        title: "Audits & review",
+        keys: ["engagements", "findings", "members", "activity", "roadmap", "notifications", "setup-check"],
+      },
     ]);
 
     const demoOpGroups = resolveWorkflowNavGroups(
@@ -367,7 +371,7 @@ test("groups signed-in navigation by workflow and restores mobile drawer focus o
   await page.route("**/api/overview", (route) =>
     route.fulfill({ json: buildOverview(operatorAccess, [passedCheck]) }),
   );
-  await page.route("**/api/checks", (route) =>
+  await routeChecks(page, (route) =>
     route.fulfill({ json: { access: operatorAccess, checks: [passedCheck] } }),
   );
   await page.route("**/api/workspace/readiness/evidence-requests*", (route) =>
@@ -700,7 +704,7 @@ test("surfaces clear next actions across missing/failing relationships and drill
       json: buildOverview(operatorAccess, [failedCheck, passedCheck]),
     }),
   );
-  await page.route("**/api/checks", (route) =>
+  await routeChecks(page, (route) =>
     route.fulfill({
       json: { access: operatorAccess, checks: [failedCheck, passedCheck] },
     }),

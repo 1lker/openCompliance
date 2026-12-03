@@ -5,11 +5,13 @@ type Schemas = components["schemas"];
 
 export type GoogleLatestRunContract =
   operations["getLatestGoogleWorkspaceRun"]["responses"][200]["content"]["application/json"];
+export type GoogleRecordedRunContract = Schemas["GoogleRecordedRun"];
 export type GoogleConsentStartContract =
   operations["startGoogleWorkspaceConsent"]["responses"][200]["content"]["application/json"];
 export type GoogleDirectoryExportContract =
   operations["exportGoogleDirectoryRun"]["responses"][200]["content"]["application/json"];
 
+export type GoogleConnectorHealth = Schemas["ConnectorHealth"];
 export type GoogleDirectoryOutcome = Schemas["GoogleDirectoryOutcome"];
 export type GoogleDirectoryCoverage = Schemas["GoogleDirectoryRecordedCoverageV1"];
 export type GoogleDirectorySourceError = Schemas["GoogleDirectorySourceError"];
@@ -38,10 +40,12 @@ export type NarrowedGoogleRecordedRun = {
   id: string;
   recordedAt: string;
   receipt: NarrowedGoogleReceipt;
+  checkId: string | null;
 };
 
 export type NarrowedGoogleLatestRun = {
   latest: NarrowedGoogleRecordedRun | null;
+  health: GoogleConnectorHealth;
 };
 
 export type VerifiedGoogleDirectoryExport = {
@@ -80,6 +84,7 @@ export type GoogleWorkspaceViewState =
       oidc: boolean;
       connector: Connector | undefined;
       latest: NarrowedGoogleRecordedRun | null;
+      health: GoogleConnectorHealth;
       loadedAt: string;
       refreshFailed: boolean;
     };

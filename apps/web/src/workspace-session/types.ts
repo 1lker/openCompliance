@@ -1,5 +1,16 @@
-import type { Evidence, Overview, WorkspaceAccess } from "../api";
+import type { Check, CheckCursor, CheckSummary, Overview, WorkspaceAccess } from "../api";
 import type { ConfirmedReview404 } from "../AuditorReview";
+
+/** One page of Evidence and the check opened beside it. */
+export type Evidence = {
+  checks: CheckSummary[];
+  nextCursor: CheckCursor | null;
+  /** The check the detail was read for: the one in the URL or, without one, the first on the page. */
+  openedId: string | null;
+  /** The detail of `openedId`; absent only when that read found no such check. */
+  selected?: Check;
+  access?: WorkspaceAccess | null;
+};
 
 export type WorkspaceView =
   | "overview"
@@ -21,6 +32,7 @@ export type WorkspaceView =
   | "google-workspace"
   | "setup-check"
   | "connectors"
+  | "notifications"
   | "tests";
 
 export type ProtectedView = Exclude<WorkspaceView, "roadmap" | "github">;

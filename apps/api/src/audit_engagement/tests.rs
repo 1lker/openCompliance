@@ -316,7 +316,7 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
         assert_eq!(call(&app, &detail, cookie, None).await, hidden);
     }
     assert_eq!(
-        call(&app, "/api/checks", &reviewer, None).await.1["checks"],
+        call(&app, "/api/check-summaries", &reviewer, None).await.1["checks"],
         json!([])
     );
     assert_eq!(
@@ -372,7 +372,7 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
         "Pinned evidence"
     );
     assert_eq!(
-        call(&app, "/api/checks", &legacy, None).await.1["checks"][0]["title"],
+        call(&app, "/api/check-summaries", &legacy, None).await.1["checks"][0]["title"],
         "Current evidence"
     );
 
@@ -1205,6 +1205,7 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
 }
 
 mod applicability_statement;
+mod document_versions;
 mod period;
 mod prowler;
 mod statement_receipt_links;
