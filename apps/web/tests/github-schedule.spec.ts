@@ -155,9 +155,9 @@ test("keeps the schedule unavailable to reviewers and discards results from a sw
 
   role = "operator";
   await page.reload();
-  await expectWorkspaceScope(page, "replacement", "Operator");
   await expect(page.getByRole("region", { name: "GitHub schedule" })
     .getByText("Scheduled runs will appear here.")).toBeVisible();
+  await expectWorkspaceScope(page, "replacement", "Operator");
   await expect(page.getByText(/uncommitted-workspace-fixture/)).toHaveCount(0);
   expect(scheduleRequests).toBeGreaterThanOrEqual(2);
 });
