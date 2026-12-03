@@ -49,6 +49,7 @@ export function useStaleControlPins(): StaleControlPins {
 export default function ControlDetailSection({
   access,
   control,
+  openedFromRevision,
   headingRef,
   banner,
   editAction,
@@ -60,6 +61,7 @@ export default function ControlDetailSection({
 }: {
   access: WorkspaceAccess;
   control: Control;
+  openedFromRevision?: number;
   headingRef?: RefObject<HTMLHeadingElement | null>;
   banner?: ReactNode;
   editAction?: ReactNode;
@@ -151,6 +153,7 @@ export default function ControlDetailSection({
           key={pin}
           access={access}
           control={control}
+          historicControlRevision={openedFromRevision}
           onAccessError={onAccessError}
           onReloadControl={onReloadControl}
         />

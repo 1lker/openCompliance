@@ -197,6 +197,7 @@ export default function FocusedControl({
         <ControlDetailSection
           access={access}
           control={control}
+          openedFromRevision={control.revision > focus.expectedRevision ? focus.expectedRevision : undefined}
           headingRef={detailHeading}
           panels={panels}
           setPanels={setPanels}
