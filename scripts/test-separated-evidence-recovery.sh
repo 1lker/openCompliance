@@ -19,6 +19,7 @@ import tempfile
 import time
 from pathlib import Path
 from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
 from urllib.request import HTTPCookieProcessor, ProxyHandler, Request, build_opener
 
 WORKSPACE = "approval-example"
@@ -118,6 +119,45 @@ def run(scratch):
             response = error
         with response:
             return response.status, response.read()
+
+    def raw_request(project, path, *, body=None, content_type=None, cookie_jar=None):
+        origin = f"http://127.0.0.1:{ports[project]}"
+        opener = build_opener(ProxyHandler({}), HTTPCookieProcessor(cookie_jar))
+        headers = {"Origin": origin}
+        if content_type is not None:
+            headers["Content-Type"] = content_type
+        try:
+            response = opener.open(Request(origin + path, data=body, headers=headers), timeout=5)
+        except HTTPError as error:
+            response = error
+        with response:
+            return response.status, response.read(), dict(response.headers)
+
+    def document_fixture(project, operator):
+        versions = [b"Synthetic access review, version one\n", b"Synthetic access review, version two\n"]
+        query = {"workspaceId": WORKSPACE, "memberId": "bundle-owner", "fileName": "access-review.txt"}
+        path = "/api/documents"
+        for number, content in enumerate(versions, 1):
+            fields = {**query, "requestId": f"recovery-document-{number}",
+                      "sha256": "sha256:" + hashlib.sha256(content).hexdigest()}
+            if number == 1:
+                fields.update({"title": "Access review", "classification": "internal",
+                               "ownerMemberId": "bundle-owner"})
+            status, body, _ = raw_request(project, f"{path}?{urlencode(fields)}", body=content,
+                                          content_type="text/plain", cookie_jar=operator)
+            require(status == 201, f"Document upload failed (HTTP {status})")
+            if number == 1:
+                path = f"/api/documents/{json.loads(body)['document']['id']}/versions"
+        return path.removesuffix("/versions"), versions
+
+    def require_documents(project, operator, document_path, versions):
+        for number, content in enumerate(versions, 1):
+            status, body, headers = raw_request(project, f"{document_path}/versions/{number}/download",
+                                                cookie_jar=operator)
+            require(status == 200 and hashlib.sha256(body).digest() == hashlib.sha256(content).digest(),
+                    f"Restored document version {number} does not match its hash")
+            require(headers.get("Content-Disposition", "").startswith("attachment;"),
+                    "Restored document download is not an attachment")
 
     def wait_for_app(project):
         for _ in range(80):
@@ -268,6 +308,8 @@ FROM github_change_captures WHERE workspace_id = 'approval-example';
         issue_access(source, WORKSPACE, "bundle-reviewer", "reviewer", numbers[101])
         audit_path, audit_actor, source_auditor, source_handoff, source_reports = audit_handoff_fixture(
             source, operator, numbers[101])
+        document_path, document_versions = document_fixture(source, operator)
+        require_documents(source, operator, document_path, document_versions)
         compose(source, "stop", "app")
 
         phase = "writing and checking a V2 backup"
@@ -384,6 +426,8 @@ CREATE OR REPLACE FUNCTION public.evidence_recovery_guard(integer) RETURNS boole
             require(object_bytes(target, digest) == originals[check], "Resumed evidence object bytes differ from source")
         operator = sign_in(target, issue_access(target, WORKSPACE, "bundle-owner", "operator"))
         require({entry["id"] for entry in checks(target, operator)} == set(records), "Operator scope changed after restore")
+        require_documents(target, operator, document_path, document_versions)
+        print("Every restored document version downloads and matches its hash", flush=True)
 
         phase = "verifying restored audit handoff and report scope"
         require(request(target, audit_path, cookie_jar=source_auditor)[0] == 401,

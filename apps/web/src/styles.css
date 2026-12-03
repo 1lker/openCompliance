@@ -94,6 +94,8 @@ html, body {
 .check-trigger {
   --button-focus-offset: 1px;
   min-block-size: var(--spacing-11);
+  block-size: auto;
+  padding-block: var(--spacing-2);
   justify-content: start;
   text-align: start;
 }
@@ -104,6 +106,7 @@ html, body {
 
 .check-trigger-repo {
   font-family: var(--font-family-code);
+  overflow-wrap: anywhere;
 }
 
 .check-trigger, .result-label {
@@ -149,6 +152,14 @@ html, body {
 }
 
 @media (min-width: 48rem) {
+  .participant-top-actions {
+    flex-wrap: nowrap;
+  }
+
+  .participant-top-actions > * {
+    flex: 0 0 auto;
+  }
+
   .evidence-page {
     padding-inline: var(--spacing-6);
   }

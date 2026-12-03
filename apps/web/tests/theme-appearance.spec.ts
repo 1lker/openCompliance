@@ -384,7 +384,7 @@ async function mockSignedInWorkspace(
       passed: 1,
       failed: 1,
       insufficientEvidence: 1,
-      repositoryCount: 2,
+      tenantCount: 0, repositoryCount: 2,
       latestCheckedAt: checkedAt,
       recentChecks: sampleChecks.map(({ id, title, repository, checkedAt: ts, status }) => ({
         id,
@@ -769,7 +769,7 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
           passed: 1,
           failed: 1,
           insufficientEvidence: 1,
-          repositoryCount: 2,
+          tenantCount: 0, repositoryCount: 2,
           latestCheckedAt: checkedAt,
           recentChecks: sampleChecks,
         },

@@ -15,7 +15,6 @@ use crate::{
     check_review_store::{self as store, Action, CheckReview, Disposition, Receipt},
     checks,
     github_store::{self, ReviewCapture},
-    oidc_store,
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -554,12 +553,9 @@ async fn authorize_member(
         return Err(not_found());
     }
     if write {
-        let current = if let Some(policy) = &state.access.oidc {
-            oidc_store::require_current_policy(&mut tx, policy.generation).await
-        } else {
-            oidc_store::require_preview_policy(&mut tx).await
-        }
-        .map_err(database_error)?;
+        let current = access::sign_in_is_current(&mut tx, &state.access)
+            .await
+            .map_err(database_error)?;
         if !current {
             return Err(sign_in_required());
         }

@@ -1,10 +1,6 @@
 use std::num::NonZeroU64;
 
-use axum::{
-    Json,
-    extract::State,
-    http::{HeaderMap, StatusCode},
-};
+use axum::{Json, extract::State, http::HeaderMap};
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::Serialize;
 use sqlx::{FromRow, PgPool, Postgres, Transaction, types::Json as DbJson};
@@ -14,9 +10,7 @@ use super::{CollectionCoverage, Connection, CoverageWindow, operator};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, AccessPolicy, Member},
-    api_error,
     github_window_store::{RECORDED_COVERAGE_FIELDS, RecordedWindow},
-    oidc_store,
 };
 
 const CHECKPOINT_JOIN: &str = "LEFT JOIN github_collection_checkpoints scope
@@ -208,14 +202,7 @@ pub(super) async fn record_observation(
     repository_id: NonZeroU64,
     observation_order: i64,
 ) -> Result<CollectionCoverage, ApiFailure> {
-    let current = match &policy.oidc {
-        Some(config) => oidc_store::require_current_policy(tx, config.generation).await,
-        None => oidc_store::require_preview_policy(tx).await,
-    }
-    .map_err(access::unavailable)?;
-    if !current {
-        return Err(api_error(StatusCode::UNAUTHORIZED, "sign_in_required"));
-    }
+    access::require_current_sign_in(tx, policy).await?;
     let installation = connection.installation_id().to_string();
     let repository = repository_label(connection);
     sqlx::query(

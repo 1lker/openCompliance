@@ -25,7 +25,7 @@ function baseWorkflowInput(overrides: Partial<WorkflowDerivationInput> = {}): Wo
       passed: 4,
       failed: 0,
       insufficientEvidence: 0,
-      repositoryCount: 2,
+      tenantCount: 0, repositoryCount: 2,
       latestCheckedAt: "2026-12-03T09:00:00Z",
       recentChecks: [
         {
@@ -81,12 +81,13 @@ test.describe("Workflow navigation and path derivations", () => {
       "overview",
     );
     expect(opGroups.map((g) => ({ title: g.title, keys: g.items.map((i) => i.key) }))).toEqual([
+      { title: "Your work", keys: ["my-work"] },
       { title: "Monitoring & evidence", keys: ["overview", "evidence", "github", "google-workspace"] },
       {
         title: "Controls & governance",
         keys: ["controls", "program-scope", "risk-register", "applicability-statements", "policies", "frameworks"],
       },
-      { title: "Audits & review", keys: ["engagements", "findings", "members", "activity", "roadmap"] },
+      { title: "Audits & review", keys: ["engagements", "findings", "members", "activity", "roadmap", "setup-check"] },
     ]);
 
     const demoOpGroups = resolveWorkflowNavGroups(
@@ -103,6 +104,7 @@ test.describe("Workflow navigation and path derivations", () => {
       "evidence",
     );
     expect(reviewerGroups.map((g) => ({ title: g.title, keys: g.items.map((i) => i.key) }))).toEqual([
+      { title: "Your work", keys: ["my-work"] },
       { title: "Monitoring & evidence", keys: ["overview", "evidence"] },
       { title: "Audits & review", keys: ["engagements", "roadmap"] },
     ]);
@@ -112,6 +114,7 @@ test.describe("Workflow navigation and path derivations", () => {
       "findings",
     );
     expect(testerGroups.map((g) => ({ title: g.title, keys: g.items.map((i) => i.key) }))).toEqual([
+      { title: "Your work", keys: ["my-work"] },
       { title: "Audits & review", keys: ["findings", "roadmap"] },
     ]);
   });
@@ -140,7 +143,7 @@ test.describe("Workflow navigation and path derivations", () => {
           passed: 1,
           failed: 1,
           insufficientEvidence: 0,
-          repositoryCount: 1,
+          tenantCount: 0, repositoryCount: 1,
           latestCheckedAt: "2026-12-03T09:00:00Z",
           recentChecks: [
             {
@@ -334,7 +337,7 @@ function buildOverview(access: WorkspaceAccess, checks: readonly Check[]): Overv
     passed: checks.filter((c) => c.status === "passed").length,
     failed: checks.filter((c) => c.status === "failed").length,
     insufficientEvidence: checks.filter((c) => c.status === "insufficient_evidence").length,
-    repositoryCount: new Set(checks.map((c) => c.repository)).size,
+    tenantCount: 0, repositoryCount: new Set(checks.map((c) => c.repository)).size,
     latestCheckedAt: checks[0]?.checkedAt ?? null,
     recentChecks: checks.slice(0, 5).map(({ id, title, repository, checkedAt, status }) => ({
       id,
@@ -624,8 +627,7 @@ test("holds Ready to scope and Coverage current while loading, unavailable, or m
 
     // Metric cards never claim complete coverage or independent reviewer approval from check counts
     const checkResults = page.getByRole("region", { name: "Check results", exact: true });
-    await expect(checkResults).toContainText("100% of checks");
-    await expect(checkResults).toContainText("0% of checks");
+    await expect(checkResults).not.toContainText("%");
     await expect(checkResults).not.toContainText(/complete source coverage/i);
     await expect(checkResults).not.toContainText(/independent review verified|reviewer approved/i);
 

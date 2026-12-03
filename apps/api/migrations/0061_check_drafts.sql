@@ -55,5 +55,6 @@ ALTER TABLE access_events ADD CHECK (kind IN (
     'policy_revision_recorded', 'policy_revision_reviewed', 'policy_revision_published',
     'policy_acknowledgement_assigned', 'policy_acknowledged',
     'member_added', 'member_role_changed', 'example_role_switched',
+    'document_uploaded', 'document_downloaded', 'document_access_denied',
     'check_draft_generated', 'check_draft_edited', 'check_draft_approved', 'check_draft_dismissed'
 ));

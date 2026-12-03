@@ -94,7 +94,7 @@ async fn matches_checks(app: &Router, cookie: Option<&str>) -> Value {
         .collect::<Vec<_>>();
     let mut expected = json!({
         "total":checks.len(), "passed":count("passed"), "failed":count("failed"),
-        "insufficientEvidence":count("insufficient_evidence"), "repositoryCount":repositories.len(),
+        "insufficientEvidence":count("insufficient_evidence"), "repositoryCount":repositories.len(), "tenantCount":0,
         "latestCheckedAt":checks.first().map(|check| &check["checkedAt"]), "recentChecks":recent,
     });
     if let Some(access) = legacy.get("access") {

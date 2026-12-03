@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -13,7 +12,10 @@ import type { ApiError, Check, WorkspaceAccess } from "../api";
 import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from "../AuditorReview";
 import { FollowUpDraft } from "../check-drafts/FollowUpDraft";
 import { EvidenceRemediationWorkflow } from "../remediation";
-import { CheckResult, CheckTimestamp } from "../WorkspaceOverview";
+import { DateText } from "../ui/DateText";
+import { Identifier } from "../ui/Identifier";
+import { CheckResult } from "../WorkspaceOverview";
+import { CheckSourceFacts } from "./CheckSourceFacts";
 
 export function CheckDetail({
   check,
@@ -63,8 +65,8 @@ export function CheckDetail({
 
       <div className="evidence-metadata-panel">
         <MetadataList label={{ position: "top" }} orientation="horizontal">
-          <MetadataListItem label="Repository"><Code>{check.repository}</Code></MetadataListItem>
-          <MetadataListItem label="Checked"><CheckTimestamp value={check.checkedAt} /></MetadataListItem>
+          <CheckSourceFacts check={check} />
+          <MetadataListItem label="Checked"><DateText value={check.checkedAt} withTime /></MetadataListItem>
         </MetadataList>
       </div>
 
@@ -89,7 +91,7 @@ export function CheckDetail({
                       <span className="observation-detail">{observation.detail}</span>
                     </Text>
                     <Text type="supporting" color="secondary">
-                      <CheckTimestamp value={observation.recordedAt} />
+                      <DateText value={observation.recordedAt} withTime />
                     </Text>
                     <Text type="supporting">
                       <Text type="supporting" weight="semibold">Source</Text>{" "}
@@ -103,6 +105,13 @@ export function CheckDetail({
         ) : (
           <Text as="p" color="secondary">No observations were recorded for this check.</Text>
         )}
+      </VStack>
+
+      <VStack as="section" gap={2} aria-labelledby="check-details-heading">
+        <Heading level={3} id="check-details-heading">Details</Heading>
+        <MetadataList label={{ position: "top" }}>
+          <MetadataListItem label="Check"><Identifier value={check.id} label="check" /></MetadataListItem>
+        </MetadataList>
       </VStack>
 
       {access?.role === "operator" && onAccessChange && check.status === "insufficient_evidence" && (
