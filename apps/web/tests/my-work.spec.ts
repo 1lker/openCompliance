@@ -8,7 +8,7 @@ const reviewer: WorkspaceAccess = { workspaceId: "northwind", memberId: "marcus-
 const tester: WorkspaceAccess = { workspaceId: "northwind", memberId: "amara-okafor", role: "tester" };
 const participant: WorkspaceAccess = { workspaceId: "northwind", memberId: "jonas-weber", role: "participant" };
 
-const emptyGroup: WorkGroup = { total: 0, partial: false, items: [] };
+const emptyGroup: WorkGroup = { total: 0, items: [], nextCursor: null };
 
 function overviewFor(access: WorkspaceAccess): Overview {
   return {
@@ -30,6 +30,7 @@ const actions: Record<WorkKind, WorkAction> = {
   evidence_request: "upload_evidence",
   remediation_task: "open_check",
   exception_decision: "decide_exception",
+  expired_exception: "open_check",
   policy_acknowledgement: "acknowledge_policy",
   finding: "record_report",
   engagement: "review_audit",
@@ -44,13 +45,13 @@ function item(overrides: Partial<WorkItem> & Pick<WorkItem, "kind" | "id" | "tit
     evidenceRevisionDigest: null,
     detail: null,
     dueOn: null,
-    daysLate: null,
+    waitingSince: null,
     ...overrides,
   };
 }
 
-function group(items: WorkItem[], total = items.length): WorkGroup {
-  return { total, partial: total > items.length, items };
+function group(items: WorkItem[], total = items.length, nextCursor = "2026-12-10|control_review|703"): WorkGroup {
+  return { total, items, nextCursor: total > items.length ? nextCursor : null };
 }
 
 function queue(access: WorkspaceAccess, groups: Partial<MyWork["groups"]> = {}, dueSoonDays: number | null = 7): MyWork {
@@ -58,7 +59,7 @@ function queue(access: WorkspaceAccess, groups: Partial<MyWork["groups"]> = {}, 
     access,
     asOf: "2026-12-03T09:15:00.123456Z",
     dueSoonDays,
-    groups: { overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, noDate: emptyGroup, ...groups },
+    groups: { overdue: emptyGroup, dueSoon: emptyGroup, upcoming: emptyGroup, waiting: emptyGroup, noDate: emptyGroup, ...groups },
   };
 }
 
@@ -73,7 +74,14 @@ const operatorQueue = queue(operator, {
       title: "Production change approval",
       detail: "Upload the latest approved change record for the settlement service.",
       dueOn: "2026-11-28",
-      daysLate: 5,
+    }),
+    item({
+      kind: "expired_exception",
+      id: "9",
+      checkId: "chk-failed-102",
+      evidenceRevisionDigest: `sha256:${"a".repeat(64)}`,
+      title: "Branch protection exception",
+      dueOn: "2026-11-30",
     }),
   ]),
   dueSoon: group([
@@ -89,16 +97,41 @@ const operatorQueue = queue(operator, {
       checkId: "chk-failed-101",
       title: "Enable branch protection on the payments repository",
     }),
-    item({
-      kind: "exception_decision",
-      id: "9",
-      checkId: "chk-failed-102",
-      evidenceRevisionDigest: `sha256:${"a".repeat(64)}`,
-      title: "Branch protection exception",
-      dueOn: null,
-    }),
   ]),
 });
+
+const reviewerQueue = queue(reviewer, {
+  waiting: group([
+    item({
+      kind: "exception_decision",
+      id: "14",
+      checkId: "chk-failed-201",
+      evidenceRevisionDigest: `sha256:${"b".repeat(64)}`,
+      title: "Signed releases exception",
+      detail: "Release signing is unavailable for the legacy settlement batch.",
+      waitingSince: "2026-11-12",
+    }),
+    item({
+      kind: "exception_decision",
+      id: "15",
+      checkId: "chk-failed-202",
+      evidenceRevisionDigest: `sha256:${"c".repeat(64)}`,
+      title: "Backup encryption exception",
+      waitingSince: "2026-12-01",
+    }),
+  ]),
+  noDate: group([item({ kind: "engagement", id: "12", title: "FY2026 SOC 2 Type II audit" })]),
+});
+
+function reviewControls(from: number, count: number): WorkItem[] {
+  return Array.from({ length: count }, (_, index) => item({
+    kind: "control_review",
+    id: String(from + index),
+    revision: 1,
+    title: `Control review ${from + index}`,
+    dueOn: "2026-11-20",
+  }));
+}
 
 async function routeSession(page: Page, access: WorkspaceAccess, myWork: () => Promise<{ status: number; json: unknown }>) {
   await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
@@ -109,7 +142,7 @@ async function routeSession(page: Page, access: WorkspaceAccess, myWork: () => P
   await page.route("**/api/external-findings*", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
   await page.route("**/api/policy-acknowledgements*", (route) =>
     route.fulfill({ json: { access, assignments: [], nextBefore: null } }));
-  await page.route("**/api/my-work*", async (route) => route.fulfill(await myWork()));
+  await page.route("**/api/my-work", async (route) => route.fulfill(await myWork()));
 }
 
 async function openNavigation(page: Page): Promise<Locator> {
@@ -133,51 +166,61 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
 }
 
-test("shows the member's own work in four groups, most urgent first, with a link to where it is done", async ({ page }) => {
+test("shows the member's own work in groups, most urgent first, with a link to where it is done", async ({ page }) => {
   await routeSession(page, operator, async () => ({ status: 200, json: operatorQueue }));
   await page.goto("/?view=my-work");
 
   await expect(page.getByRole("heading", { level: 1, name: "My work" })).toBeVisible();
+  await expect(page.getByText("Everything assigned to you, most urgent first.")).toBeVisible();
   const headings = page.getByRole("heading", { level: 2 });
   await expect(headings).toHaveText(["Overdue", "Due soon", "Upcoming", "No due date"]);
   await expect(page.getByText("Due within 7 days")).toBeVisible();
+  await expect(page.getByText(/^5 items · As of /)).toContainText("As of 3 Dec 2026, 09:15 UTC");
 
   const overdue = page.getByRole("region", { name: "Overdue" });
   const requestRow = overdue.getByRole("row").filter({ hasText: "Production change approval" });
   const requestHref = "/?view=controls&control=701&request=301";
   await expect(requestRow.getByRole("link", { name: "Production change approval" })).toHaveAttribute("href", requestHref);
   await expect(requestRow.getByRole("link", { name: "Upload evidence" })).toHaveAttribute("href", requestHref);
-  await expect(requestRow.getByText("Overdue · 5 days late")).toBeVisible();
-  await expect(requestRow.getByText("Evidence request")).toBeVisible();
+  await expect(requestRow.getByText("Overdue · due 28 Nov 2026 · 5 days late")).toBeVisible();
+  await expect(requestRow.getByText("Evidence request", { exact: true })).toBeVisible();
   await expect(requestRow.locator('time[datetime="2026-11-28"]')).toHaveText("28 Nov 2026");
-  if ((page.viewportSize()?.width ?? 1440) >= 640) {
-    await expect(overdue.getByRole("columnheader")).toHaveText(["Item", "Why", "Owner", "Action"]);
-    await expect(requestRow.getByRole("cell").nth(2)).toHaveText("You");
+  const exceptionRow = overdue.getByRole("row").filter({ hasText: "Branch protection exception" });
+  await expect(exceptionRow.getByText("Expired exception", { exact: true })).toBeVisible();
+  await expect(exceptionRow.getByText("Overdue · due 30 Nov 2026 · 3 days late")).toBeVisible();
+  await expect(exceptionRow.getByRole("link", { name: "Open check" })).toHaveAttribute(
+    "href",
+    `/?view=evidence&check=chk-failed-102&revision=sha256%3A${"a".repeat(64)}&exception=9`,
+  );
+  const wide = (page.viewportSize()?.width ?? 1440) >= 640;
+  if (wide) {
+    await expect(overdue.getByRole("columnheader")).toHaveText(["Item", "Why", "Action"]);
   } else {
     await expect(overdue.getByRole("columnheader")).toHaveText(["Item"]);
-    await expect(requestRow.getByText("Evidence request · You")).toBeVisible();
   }
+  await expect(page.getByText(/\bYou\b/)).toHaveCount(0);
 
   const reviewRow = page.getByRole("region", { name: "Due soon" }).getByRole("row").filter({ hasText: "Access review" });
   await expect(reviewRow.getByRole("link", { name: "Review control" }))
     .toHaveAttribute("href", "/?view=controls&control=702&revision=3");
-  await expect(reviewRow.getByText("Review due")).toBeVisible();
+  await expect(reviewRow.getByText("Due 6 Dec 2026")).toBeVisible();
   await expect(reviewRow.locator('time[datetime="2026-12-06"]')).toHaveText("6 Dec 2026");
 
-  await expect(page.getByRole("region", { name: "Upcoming" }).getByRole("link", { name: /Quarterly independent/ }))
+  const upcoming = page.getByRole("region", { name: "Upcoming" });
+  await expect(upcoming.getByRole("link", { name: /Quarterly independent/ }))
     .toHaveAttribute("href", "/?view=controls&control=703&revision=1");
+  await expect(upcoming.getByText("Due 17 Dec 2026")).toBeVisible();
 
   const undated = page.getByRole("region", { name: "No due date" });
   await expect(undated.getByRole("link", { name: /Enable branch protection/ }))
     .toHaveAttribute("href", "/?view=evidence&check=chk-failed-101");
-  await expect(undated.getByRole("link", { name: /Branch protection exception/ })).toHaveAttribute(
-    "href",
-    `/?view=evidence&check=chk-failed-102&revision=sha256%3A${"a".repeat(64)}&exception=9`,
-  );
+  await expect(undated.getByRole("row").getByText("No due date")).toHaveCount(0);
+  await expect(undated.getByRole("columnheader")).toHaveText(wide ? ["Item", "Action"] : ["Item"]);
 
   await expect(page.getByText(/\d{4}-\d{2}-\d{2}/)).toHaveCount(0);
   await expect(page.getByText(/sha256:/)).toHaveCount(0);
   await expect(page.getByText(/chk-failed/)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Program overview" })).toHaveAttribute("href", "/");
 
   for (const action of await page.getByRole("link", { name: /^(Upload evidence|Review control|Open check|Decide)$/ }).all()) {
     const box = await action.boundingBox();
@@ -186,6 +229,77 @@ test("shows the member's own work in four groups, most urgent first, with a link
   await expectNoHorizontalOverflow(page);
   const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations.map(({ id }) => id)).toEqual([]);
+});
+
+test("lists decisions that wait on a reviewer by how long they have waited, never as overdue", async ({ page }) => {
+  await routeSession(page, reviewer, async () => ({ status: 200, json: reviewerQueue }));
+  await page.goto("/?view=my-work");
+
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Waiting for you", "No due date"]);
+  const waiting = page.getByRole("region", { name: "Waiting for you" });
+  const rows = waiting.getByRole("row");
+  await expect(rows.nth(1)).toContainText("Signed releases exception");
+  await expect(rows.nth(1).getByText("Waiting since 12 Nov 2026")).toBeVisible();
+  await expect(rows.nth(1).locator('time[datetime="2026-11-12"]')).toHaveText("12 Nov 2026");
+  await expect(rows.nth(2)).toContainText("Backup encryption exception");
+  await expect(rows.nth(2).getByText("Waiting since 1 Dec 2026")).toBeVisible();
+  await expect(rows.nth(1).getByRole("link", { name: "Decide" })).toHaveAttribute(
+    "href",
+    `/?view=evidence&check=chk-failed-201&revision=sha256%3A${"b".repeat(64)}&exception=14`,
+  );
+  await expect(page.getByText(/Overdue|Decide by/)).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
+});
+
+test("shows the next page of one group on request and keeps the rows already shown", async ({ page }) => {
+  const first = reviewControls(100, 30);
+  const next = reviewControls(130, 5);
+  const firstCursor = "2026-11-20|control_review|129";
+  const pageRequests: string[] = [];
+  const open = queue(operator, { overdue: { total: 35, items: first, nextCursor: firstCursor } });
+  await routeSession(page, operator, async () => ({ status: 200, json: open }));
+  await page.route("**/api/my-work/*", (route) => {
+    const url = new URL(route.request().url());
+    pageRequests.push(`${url.pathname}?${url.searchParams}`);
+    return route.fulfill({
+      json: { access: operator, asOf: "2026-12-03T09:20:00Z", group: { total: 35, items: next, nextCursor: null } },
+    });
+  });
+  await page.goto("/?view=my-work");
+
+  const overdue = page.getByRole("region", { name: "Overdue" });
+  await expect(overdue.getByText("Showing 30 of 35")).toBeVisible();
+  await expect(overdue.getByRole("row")).toHaveCount(31);
+  await expect(overdue.getByRole("link", { name: "Control review 134" })).toHaveCount(0);
+
+  await overdue.getByRole("button", { name: "Show more" }).click();
+  await expect(overdue.getByRole("row")).toHaveCount(36);
+  expect(pageRequests).toEqual([`/api/my-work/overdue?${new URLSearchParams({ cursor: firstCursor })}`]);
+  await expect(overdue.getByText("35 items")).toBeVisible();
+  await expect(overdue.getByRole("button", { name: "Show more" })).toHaveCount(0);
+  await expect(overdue.getByRole("link", { name: "Control review 130", exact: true })).toBeFocused();
+  await expect(overdue.getByRole("link", { name: "Control review 100", exact: true })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+});
+
+test("says when more items could not be loaded and loads them on retry", async ({ page }) => {
+  let status = 503;
+  const open = queue(operator, { overdue: { total: 31, items: reviewControls(100, 30), nextCursor: "2026-11-20|control_review|129" } });
+  await routeSession(page, operator, async () => ({ status: 200, json: open }));
+  await page.route("**/api/my-work/*", (route) => route.fulfill(status === 200
+    ? { json: { access: operator, asOf: "2026-12-03T09:20:00Z", group: { total: 31, items: reviewControls(130, 1), nextCursor: null } } }
+    : { status, json: { error: "access_unavailable" } }));
+  await page.goto("/?view=my-work");
+
+  const overdue = page.getByRole("region", { name: "Overdue" });
+  await overdue.getByRole("button", { name: "Show more" }).click();
+  await expect(overdue.getByText("More items could not be loaded")).toBeVisible();
+  await expect(overdue.getByRole("row")).toHaveCount(31);
+
+  status = 200;
+  await overdue.getByRole("button", { name: "Retry" }).click();
+  await expect(overdue.getByRole("row")).toHaveCount(32);
+  await expect(overdue.getByText("More items could not be loaded")).toHaveCount(0);
 });
 
 test("asks for the signed-in member's queue only, without any member or workspace parameter", async ({ page }) => {
@@ -209,11 +323,12 @@ test("omits Due soon when the deployment sets no window and shows how many items
   await page.goto("/?view=my-work");
   await expect(page.getByRole("heading", { level: 2 })).toHaveText(["Upcoming"]);
   await expect(page.getByText("Showing 1 of 41")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Show more" })).toBeVisible();
   await expect(page.getByText(/Due within/)).toHaveCount(0);
 });
 
 for (const [access, text] of [
-  [operator, "Control reviews, evidence requests and remediation tasks assigned to you appear here."],
+  [operator, "Control reviews, evidence requests, remediation tasks and expired exceptions assigned to you appear here."],
   [reviewer, "Audit engagements and exception decisions waiting for you appear here."],
   [tester, "Findings assigned to you appear here."],
   [participant, "Policies assigned to you for acknowledgement appear here."],
@@ -291,10 +406,12 @@ test("lets a participant move between My work and Assigned policies", async ({ p
   const row = page.getByRole("link", { name: /Acceptable use policy/ });
   await expect(row).toHaveAttribute("href", "/?view=assigned-policies");
   await expect(page.getByRole("link", { name: "Program overview" })).toHaveCount(0);
+  await expect(page.getByText("northwind", { exact: true })).toHaveCount(0);
 
   await page.getByRole("link", { name: "Assigned policies", exact: true }).click();
   await expect(page).toHaveURL("/?view=assigned-policies");
   await expect(page.getByRole("heading", { level: 1, name: "Assigned policies" })).toBeVisible();
+  await expect(page.getByText("northwind", { exact: true })).toHaveCount(0);
 
   await page.getByRole("link", { name: "My work", exact: true }).click();
   await expect(page).toHaveURL("/?view=my-work");

@@ -21,6 +21,7 @@ import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import type { WorkspaceAccess } from "./api";
+import { PageHeader } from "./ui/PageHeader";
 import {
   publicViewKeys,
   resolveWorkflowNavGroups,
@@ -257,6 +258,7 @@ export default function WorkspaceShell({
   signOutControl,
   collapsedSignOutControl,
   actions,
+  description,
   onNavigate,
   children,
 }: {
@@ -268,6 +270,7 @@ export default function WorkspaceShell({
   signOutControl?: ReactNode;
   collapsedSignOutControl?: ReactNode;
   actions?: ReactNode;
+  description?: string;
   onNavigate?: (event: MouseEvent) => void;
   children: ReactNode;
 }) {
@@ -414,16 +417,20 @@ export default function WorkspaceShell({
       topNav={access ? signedInCompactTopNav : publicTopNav}
     >
       <VStack gap={access ? 5 : 6} className={pageWidthClass}>
-        <WorkspacePageHeader
-          title={
-            view === "github"
-              ? "GitHub connection"
-              : view === "applicability-statements"
-                ? "Statement of Applicability"
-                : views[view].label
-          }
-          actions={actions}
-        />
+        {description ? (
+          <PageHeader title={views[view].label} description={description} secondaryActions={actions} />
+        ) : (
+          <WorkspacePageHeader
+            title={
+              view === "github"
+                ? "GitHub connection"
+                : view === "applicability-statements"
+                  ? "Statement of Applicability"
+                  : views[view].label
+            }
+            actions={actions}
+          />
+        )}
         {!access && <Divider />}
         {children}
       </VStack>

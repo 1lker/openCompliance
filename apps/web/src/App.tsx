@@ -20,7 +20,7 @@ import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
 import MembersView, { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
 import ExternalFindings from "./ExternalFindings";
 import GitHubConnection from "./GitHubConnection";
-import MyWork from "./my-work/MyWork";
+import MyWork, { MY_WORK_DESCRIPTION } from "./my-work/MyWork";
 import OperatorOverviewWorkflow from "./overview-workflow/OperatorOverviewWorkflow";
 import PolicyLibrary from "./policies/PolicyLibrary";
 import FrameworkPacks from "./framework-packs/FrameworkPacks";
@@ -89,8 +89,8 @@ function WorkspaceApp({
   }
   if (access?.role === "participant") {
     return (
-      <ParticipantShell workspaceId={access.workspaceId} appearanceMenu={appearanceMenu} view={view === "my-work" ? "my-work" : "assigned-policies"}
-        onNavigate={navigate}
+      <ParticipantShell appearanceMenu={appearanceMenu} view={view === "my-work" ? "my-work" : "assigned-policies"}
+        description={view === "my-work" ? MY_WORK_DESCRIPTION : undefined} onNavigate={navigate}
         signOutControl={<WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} />}>
         {signOutState.error && <Banner status="error" role="alert" title={signOutState.error} />}
         {roleRestricted ? <EmptyState title={view === "my-work" ? "My work unavailable" : "Assigned policies unavailable"} headingLevel={2} />
@@ -307,7 +307,10 @@ function WorkspaceApp({
           <WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} isCompact />
         )}
         onNavigate={navigate}
-        actions={access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
+        description={view === "my-work" && !roleRestricted ? MY_WORK_DESCRIPTION : undefined}
+        actions={view === "my-work" && (access?.role === "operator" || access?.role === "reviewer") && !roleRestricted ? (
+          <Button label="Program overview" href={views.overview.href} variant="secondary" />
+        ) : access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
           <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
         ) : access && view === "evidence" && !focusedException && selected && !hideProtectedContent && access.role !== "tester" ? (
           <EvidenceExportAction

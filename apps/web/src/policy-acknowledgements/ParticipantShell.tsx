@@ -1,17 +1,16 @@
 import { AppShell } from "@astryxdesign/core/AppShell";
-import { Code } from "@astryxdesign/core/Code";
-import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { MouseEvent, ReactNode } from "react";
+import { PageHeader } from "../ui/PageHeader";
 import { views } from "../workspace-nav";
 
 const participantViews = ["my-work", "assigned-policies"] as const;
 
-export default function ParticipantShell({ workspaceId, appearanceMenu, signOutControl, view, onNavigate, children }: {
-  workspaceId: string; appearanceMenu: ReactNode; signOutControl: ReactNode;
-  view: (typeof participantViews)[number]; onNavigate: (event: MouseEvent) => void; children: ReactNode;
+export default function ParticipantShell({ appearanceMenu, signOutControl, view, description, onNavigate, children }: {
+  appearanceMenu: ReactNode; signOutControl: ReactNode; view: (typeof participantViews)[number];
+  description?: string; onNavigate: (event: MouseEvent) => void; children: ReactNode;
 }) {
   return (
     <div className="workspace-app" onClick={onNavigate}>
@@ -27,10 +26,7 @@ export default function ParticipantShell({ workspaceId, appearanceMenu, signOutC
           endContent={<HStack gap={2} wrap="wrap" vAlign="center">{appearanceMenu}{signOutControl}</HStack>} />
       )}>
         <VStack gap={4} className="evidence-page evidence-page-editorial" style={{ overflowWrap: "anywhere" }}>
-          <VStack as="header" gap={1}>
-            <Heading level={1}>{views[view].label}</Heading>
-            <Code><bdi>{workspaceId}</bdi></Code>
-          </VStack>
+          <PageHeader title={views[view].label} description={description} />
           {children}
         </VStack>
       </AppShell>

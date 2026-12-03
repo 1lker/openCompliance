@@ -16,10 +16,9 @@ export type WorkAction = Schemas["WorkAction"];
 export type WorkGroup = Schemas["WorkGroup"];
 export type WorkGroups = Schemas["WorkGroups"];
 export type WorkGroupKey = keyof WorkGroups;
+export type MyWorkPage = Schemas["MyWorkPage"];
 
 const myWorkPath = "/api/my-work";
-/** The most items the server returns in one group. */
-export const groupItemLimit = 30;
 const workActions: readonly WorkAction[] = [
   "review_control",
   "upload_evidence",
@@ -30,13 +29,23 @@ const workActions: readonly WorkAction[] = [
   "review_audit",
 ];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueSoon", "upcoming"];
 
-export const workGroupKeys: readonly WorkGroupKey[] = ["overdue", "dueSoon", "upcoming", "noDate"];
+export const workGroupKeys: readonly WorkGroupKey[] = ["overdue", "dueSoon", "upcoming", "waiting", "noDate"];
+/** The path segment that names each group when the next page is requested. */
+const groupPaths: Record<WorkGroupKey, Schemas["WorkState"]> = {
+  overdue: "overdue",
+  dueSoon: "due_soon",
+  upcoming: "upcoming",
+  waiting: "waiting",
+  noDate: "no_date",
+};
 const workKinds: readonly WorkKind[] = [
   "control_review",
   "evidence_request",
   "remediation_task",
   "exception_decision",
+  "expired_exception",
   "policy_acknowledgement",
   "finding",
   "engagement",
@@ -64,45 +73,60 @@ function isNullable<T>(value: unknown, test: (item: unknown) => item is T): valu
 
 function decodeItem(value: unknown, group: WorkGroupKey): WorkItem {
   if (!isRecord(value)) throw new MyWorkScopeError();
-  const { kind, primaryAction, id, parentId, revision, checkId, evidenceRevisionDigest, title, detail, dueOn, daysLate } = value;
+  const { kind, primaryAction, id, parentId, revision, checkId, evidenceRevisionDigest, title, detail, dueOn, waitingSince } = value;
   const isDate = (item: unknown): item is string => typeof item === "string" && datePattern.test(item);
   const isRevision = (item: unknown): item is number => isCount(item) && item > 0;
   if (!workKinds.includes(kind as WorkKind) || !workActions.includes(primaryAction as WorkAction)
     || !isText(id) || !isNullable(parentId, isText) || !isNullable(revision, isRevision) || !isNullable(checkId, isText)
     || !isNullable(evidenceRevisionDigest, isText) || !isText(title) || !isNullable(detail, isText)
-    || !isNullable(dueOn, isDate) || !isNullable(daysLate, isRevision)
-    || (dueOn === null) !== (group === "noDate") || (daysLate !== null) !== (group === "overdue")) {
+    || !isNullable(dueOn, isDate) || !isNullable(waitingSince, isDate)
+    || (dueOn !== null) !== datedGroups.includes(group) || (waitingSince !== null) !== (group === "waiting")) {
     throw new MyWorkScopeError();
   }
   return {
-    kind: kind as WorkKind, primaryAction: primaryAction as WorkAction, id, parentId, revision, checkId, evidenceRevisionDigest, title, detail, dueOn, daysLate,
+    kind: kind as WorkKind, primaryAction: primaryAction as WorkAction, id, parentId, revision, checkId, evidenceRevisionDigest, title, detail, dueOn, waitingSince,
   };
 }
 
-function decodeGroup(value: unknown, group: WorkGroupKey): WorkGroup {
-  if (!isRecord(value) || !isCount(value.total) || typeof value.partial !== "boolean" || !Array.isArray(value.items)
-    || value.items.length > groupItemLimit) {
+/** The first page of a group lists everything or says there is more; a later page may hold fewer than the total. */
+function decodeGroup(value: unknown, group: WorkGroupKey, firstPage: boolean): WorkGroup {
+  if (!isRecord(value) || !isCount(value.total) || !Array.isArray(value.items) || !isNullable(value.nextCursor, isText)) {
     throw new MyWorkScopeError();
   }
   const items = value.items.map((item) => decodeItem(item, group));
-  if (value.partial !== value.total > items.length || (!value.partial && items.length !== value.total)) {
+  const { total, nextCursor } = value;
+  if (items.length > total || (nextCursor !== null && items.length === 0)
+    || (firstPage && (nextCursor !== null) !== total > items.length)) {
     throw new MyWorkScopeError();
   }
-  return { total: value.total, partial: value.partial, items };
+  return { total, items, nextCursor };
+}
+
+function decodeMemberAccess(payload: Record<string, unknown>, access: WorkspaceAccess): WorkspaceAccess {
+  const received = decodeWorkspaceAccess(payload.access);
+  if (received.workspaceId !== access.workspaceId || received.memberId !== access.memberId || received.role !== access.role) {
+    throw new MyWorkScopeError();
+  }
+  return received;
 }
 
 export function decodeMyWork(payload: unknown, access: WorkspaceAccess): MyWork {
   if (!isRecord(payload) || !isRecord(payload.groups) || !isTimestamp(payload.asOf)) throw new MyWorkScopeError();
-  const received = decodeWorkspaceAccess(payload.access);
+  const received = decodeMemberAccess(payload, access);
   const days = payload.dueSoonDays;
-  if (received.workspaceId !== access.workspaceId || received.memberId !== access.memberId
-    || received.role !== access.role
-    || (days !== null && (!isCount(days) || days === 0))) {
-    throw new MyWorkScopeError();
-  }
+  if (days !== null && (!isCount(days) || days === 0)) throw new MyWorkScopeError();
   const groups = payload.groups;
-  const decoded = Object.fromEntries(workGroupKeys.map((key) => [key, decodeGroup(groups[key], key)]));
+  const decoded = Object.fromEntries(workGroupKeys.map((key) => [key, decodeGroup(groups[key], key, true)]));
   return { access: received, asOf: payload.asOf, dueSoonDays: days, groups: decoded as WorkGroups };
+}
+
+function decodeMyWorkPage(payload: unknown, access: WorkspaceAccess, group: WorkGroupKey): MyWorkPage {
+  if (!isRecord(payload) || !isTimestamp(payload.asOf)) throw new MyWorkScopeError();
+  return {
+    access: decodeMemberAccess(payload, access),
+    asOf: payload.asOf,
+    group: decodeGroup(payload.group, group, false),
+  };
 }
 
 /** Fetches the signed-in member's queue and checks that it belongs to them. */
@@ -111,6 +135,36 @@ export async function loadMyWork(access: WorkspaceAccess, signal: AbortSignal): 
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) throw new ApiError(response.status);
   return decodeMyWork(payload, access);
+}
+
+/** Fetches the page of one group that follows `cursor` and checks that it belongs to the signed-in member. */
+export async function loadMyWorkPage(
+  access: WorkspaceAccess,
+  group: WorkGroupKey,
+  cursor: string,
+  signal: AbortSignal,
+): Promise<MyWorkPage> {
+  const query = new URLSearchParams({ cursor });
+  const response = await fetch(`${myWorkPath}/${groupPaths[group]}?${query}`, { signal, cache: "no-store" });
+  const payload: unknown = await response.json().catch(() => undefined);
+  if (!response.ok) throw new ApiError(response.status);
+  return decodeMyWorkPage(payload, access, group);
+}
+
+/** One row of the queue: record IDs are unique within a kind. */
+export function workItemKey(item: WorkItem): string {
+  return `${item.kind}:${item.id}`;
+}
+
+/** The queue with the next page of one group added. Items the group already holds are not added twice. */
+export function appendPage(queue: MyWork, key: WorkGroupKey, page: MyWorkPage): MyWork {
+  const group = queue.groups[key];
+  const known = new Set(group.items.map(workItemKey));
+  const added = page.group.items.filter((item) => !known.has(workItemKey(item)));
+  return {
+    ...queue,
+    groups: { ...queue.groups, [key]: { total: page.group.total, items: [...group.items, ...added], nextCursor: page.group.nextCursor } },
+  };
 }
 
 /** Total items across every group. */
@@ -128,6 +182,7 @@ export function workItemHref(item: WorkItem): string {
     case "remediation_task":
       return item.checkId ? evidenceHref(item.checkId) : views.evidence.href;
     case "exception_decision":
+    case "expired_exception":
       return item.checkId && item.evidenceRevisionDigest
         ? exceptionHref(item.checkId, item.evidenceRevisionDigest, item.id)
         : views.evidence.href;
