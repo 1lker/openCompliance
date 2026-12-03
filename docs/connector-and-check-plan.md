@@ -52,6 +52,12 @@ An operator or the assigned reviewer can download a versioned JSON handoff with 
 
 An engagement can also select manual evidence records whose evidence date falls inside its observation period. The assigned auditor can inspect the pinned custodian reference, submitter-provided SHA-256, evidence date, submitting actor, and control revision while the engagement grant is active. The handoff includes only the selected metadata. The custodian retains the file. Existing check and external report feedback stays scoped to those selection types.
 
+## Program scope
+
+Operators can record a named system, organizational entity, or environment in the workspace's program scope. Each entry has a stable ID, description, recording time, and submitting operator. Duplicate names can represent distinct entries. Reuse the same request ID to retry an unchanged entry as the same operator.
+
+A scope assignment pins a specific entry to the current control revision alongside its written scope. Editing the control preserves its earlier assignments. Assign entries explicitly to the new revision to declare what it covers. Each assignment retains the linking operator and recording time and describes coverage for the control definition.
+
 ## Framework packs
 
 Operators can record a citation on the current definition revision of a control. Choose SOC 2, ISO 27001, NIST CSF, or CIS Controls and enter the edition and reference code as identifiers. Use ASCII letters or digits with single `.`, `_`, or `-` separators between groups. Edition identifiers accept 1–32 characters and are stored in lowercase. Reference codes accept 1–64 characters and are stored in uppercase. Each mapping keeps the submitting operator and recorded time. Earlier revisions retain their mappings, and reattaching the same canonical citation to the same revision returns the original record. A citation records the operator’s mapping only. Framework text and assessment outcomes are outside this record.
