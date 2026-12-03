@@ -1,0 +1,272 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { components } from "../src/generated/schema";
+
+const activityPath = /\/api\/workspace\/activity(?:\?|$)/;
+const operator = { workspaceId: "activity-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
+const first = {
+  id: "9007199254740995",
+  kind: "access_revoked",
+  memberId: "former-reviewer",
+  recordedAt: "2026-12-02T01:23:45.123456Z",
+  checkId: null,
+  externalFindingId: null,
+  auditEngagementId: null,
+  auditItemId: null,
+} satisfies components["schemas"]["ActivityEvent"];
+const longCheckId = `check-${"a".repeat(250)}`;
+const older = {
+  ...first,
+  id: "9007199254740994",
+  kind: "audit_check_read",
+  memberId: "assigned-reviewer",
+  checkId: longCheckId,
+  auditEngagementId: "engagement-fixture",
+  auditItemId: `sha256:${"b".repeat(64)}`,
+} satisfies components["schemas"]["ActivityEvent"];
+
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefined | Promise<WorkspaceAccess | undefined>) {
+  await page.route("**/api/session", async (route) => {
+    const access = await getAccess();
+    return access ? route.fulfill({ json: access }) : route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+  });
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+}
+
+async function workspaceNavigation(page: Page) {
+  if ((page.viewportSize()?.width ?? 1440) < 1024) {
+    await page.getByRole("button", { name: "Open navigation" }).press("Enter");
+    return page.getByRole("dialog", { name: "Navigation" });
+  }
+  return page.getByRole("navigation", { name: "Workspace navigation" });
+}
+
+function activityList(page: Page) {
+  return page.getByRole("list", { name: "Activity events", exact: true });
+}
+
+test("reads activity only after authorization and retries history by exact cursor", async ({ page }) => {
+  const session = deferred();
+  await mockSession(page, async () => { await session.promise; return operator; });
+  let initialUnavailable = true;
+  let olderAttempts = 0;
+  const cursors: Array<string | null> = [];
+  await page.route(activityPath, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    cursors.push(before);
+    if (before === null) {
+      if (initialUnavailable) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+      return route.fulfill({ json: { access: operator, events: [first], nextBefore: first.id } });
+    }
+    if (++olderAttempts === 1) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    return route.fulfill({ json: { access: operator, events: [
+      older,
+      {
+        ...first, id: "9007199254740993", kind: "internal_unrecognized_event",
+        externalFindingId: "finding-fixture", payload: "private event payload",
+      },
+    ], nextBefore: null } });
+  });
+
+  const sessionRequest = page.waitForRequest("**/api/session");
+  try {
+    await page.goto("/?view=activity");
+    await sessionRequest;
+    await expect(activityList(page)).toHaveCount(0);
+    expect(cursors).toEqual([]);
+  } finally {
+    session.resolve();
+  }
+  await expect(page.getByRole("alert")).toContainText("Could not load activity");
+  const navigation = await workspaceNavigation(page);
+  await expect(navigation.getByRole("link", { name: "Activity", exact: true })).toHaveAttribute("href", "/?view=activity");
+  if ((page.viewportSize()?.width ?? 1440) < 1024) {
+    await page.keyboard.press("Escape");
+    await expect(navigation).toBeHidden();
+    await expect(page.getByRole("button", { name: "Open navigation" })).toBeFocused();
+  }
+  const failedInitialReads = cursors.length;
+  initialUnavailable = false;
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+
+  const list = activityList(page);
+  const row = list.getByRole("listitem").filter({ hasText: "Access revoked" });
+  await expect(row).toContainText("Member: former-reviewer");
+  await expect(row).toContainText("01:23:45.123456 UTC");
+  await expect(row.locator("time")).toHaveAttribute("datetime", first.recordedAt);
+  await page.getByRole("button", { name: "Load older activity", exact: true }).press("Enter");
+  await expect(page.getByRole("alert")).toHaveText("Could not load older activity.");
+  await expect(row).toBeVisible();
+  await page.getByRole("button", { name: "Retry loading older activity", exact: true }).press("Enter");
+
+  await expect(list.getByRole("listitem")).toHaveCount(3);
+  const pinned = list.getByRole("listitem").filter({ hasText: "Pinned check viewed" });
+  await expect(pinned).toContainText(`Check: ${longCheckId}`);
+  await expect(pinned).toContainText("Audit engagement: engagement-fixture");
+  await expect(pinned).toContainText(`Audit item: ${older.auditItemId}`);
+  await expect(list.getByRole("listitem").filter({ hasText: "Recorded activity" })).toContainText("External finding: finding-fixture");
+  await expect(list.getByRole("link")).toHaveCount(0);
+  await expect(page.getByText("internal_unrecognized_event")).toHaveCount(0);
+  await expect(page.getByText("private event payload")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Load older activity", exact: true })).toHaveCount(0);
+  expect(cursors.slice(failedInitialReads)).toEqual([null, first.id, first.id]);
+  const accessibility = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  if (page.viewportSize()?.width === 360) {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.addStyleTag({ content: "html { font-size: 200%; }" });
+    await expect(pinned).toContainText(longCheckId);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+});
+
+test("hides Activity navigation and blocks direct reads for anonymous, demo and restricted roles", async ({ page }) => {
+  let access: WorkspaceAccess | undefined;
+  let activityReads = 0;
+  await mockSession(page, () => access);
+  await page.route(activityPath, (route) => { activityReads += 1; return route.abort(); });
+
+  await page.goto("/?view=activity");
+  await expect(page.getByRole("heading", { name: "Sign in to view activity" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Activity", exact: true })).toHaveCount(0);
+
+  const restricted: WorkspaceAccess[] = [
+    { ...operator, role: "reviewer" },
+    { ...operator, role: "tester" },
+    { ...operator, workspaceId: "demo" },
+  ];
+  for (const current of restricted) {
+    access = current;
+    await page.goto("/?view=activity");
+    await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
+    await expect((await workspaceNavigation(page)).getByRole("link", { name: "Activity", exact: true })).toHaveCount(0);
+  }
+  expect(activityReads).toBe(0);
+});
+
+test("aborts a held page on actor change and clears history on a mismatched response", async ({ page }) => {
+  const other = { ...operator, workspaceId: "other-workspace", memberId: "other-operator" };
+  const held = deferred();
+  const settled = deferred();
+  let access = operator;
+  let omitAccess = false;
+  let nextStartsEmpty = false;
+  await mockSession(page, () => access);
+  await page.route(activityPath, async (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    if (before === first.id) {
+      try {
+        await held.promise;
+        await route.fulfill({ json: { access: operator, events: [older], nextBefore: null } });
+      } catch {
+        // Navigation may have cancelled the old request.
+      } finally {
+        settled.resolve();
+      }
+      return;
+    }
+    if (before === "3") {
+      if (omitAccess) return route.fulfill({ json: { events: null, nextBefore: null } });
+      return route.fulfill({ json: {
+        access: { ...other, memberId: "different-operator" },
+        events: [{ ...first, id: "2", memberId: "mismatched-member" }],
+        nextBefore: null,
+      } });
+    }
+    if (access === operator) {
+      return route.fulfill({ json: { access, events: [first], nextBefore: first.id } });
+    }
+    return route.fulfill({ json: {
+      access,
+      events: nextStartsEmpty ? [] : [{ ...first, id: "3", kind: "signed_in", memberId: "new-workspace-member" }],
+      nextBefore: nextStartsEmpty ? null : "3",
+    } });
+  });
+
+  await page.goto("/?view=activity");
+  await expect(activityList(page)).toContainText(first.memberId);
+  const oldRequest = page.waitForRequest((request) => new URL(request.url()).searchParams.get("before") === first.id);
+  await page.getByRole("button", { name: "Load older activity", exact: true }).click();
+  await oldRequest;
+  try {
+    access = other;
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(activityList(page)).toContainText("new-workspace-member");
+    await expect(page.getByText(first.memberId, { exact: true })).toHaveCount(0);
+  } finally {
+    held.resolve();
+    await settled.promise;
+  }
+  await expect(page.getByText(older.memberId, { exact: true })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Load older activity", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Activity unavailable", exact: true })).toBeVisible();
+  await expect(activityList(page)).toHaveCount(0);
+  await expect(page.getByText("mismatched-member", { exact: true })).toHaveCount(0);
+
+  omitAccess = true;
+  await page.getByRole("button", { name: "Recheck access", exact: true }).click();
+  await expect(activityList(page)).toContainText("new-workspace-member");
+  await page.getByRole("button", { name: "Load older activity", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Activity unavailable", exact: true })).toBeVisible();
+  await expect(activityList(page)).toHaveCount(0);
+
+  nextStartsEmpty = true;
+  await page.getByRole("button", { name: "Recheck access", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "No activity yet", exact: true })).toBeVisible();
+});
+
+test("opens Activity through workspace navigation and ignores an older page after leaving", async ({ page }) => {
+  await mockSession(page, () => operator);
+  await page.route("**/api/overview", (route) => route.fulfill({ json: {
+    access: operator, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, repositoryCount: 0,
+    latestCheckedAt: null, recentChecks: [],
+  } }));
+  await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
+  const held = deferred();
+  const settled = deferred();
+  let activityReads = 0;
+  await page.route(activityPath, async (route) => {
+    activityReads += 1;
+    if (!new URL(route.request().url()).searchParams.has("before")) {
+      return route.fulfill({ json: { access: operator, events: [first], nextBefore: first.id } });
+    }
+    try {
+      await held.promise;
+      await route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    } catch {
+      // The Activity view has already left the workspace shell.
+    } finally {
+      settled.resolve();
+    }
+  });
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "No checks yet", exact: true })).toBeVisible();
+  expect(activityReads).toBe(0);
+  await (await workspaceNavigation(page)).getByRole("link", { name: "Activity", exact: true }).click();
+  await expect(page).toHaveURL("/?view=activity");
+  await expect(activityList(page)).toContainText(first.memberId);
+  const olderRequest = page.waitForRequest((request) => new URL(request.url()).searchParams.has("before"));
+  await page.getByRole("button", { name: "Load older activity", exact: true }).click();
+  await olderRequest;
+  try {
+    await (await workspaceNavigation(page)).getByRole("link", { name: "Overview", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "No checks yet", exact: true })).toBeVisible();
+  } finally {
+    held.resolve();
+    await settled.promise;
+  }
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("heading", { name: "No checks yet", exact: true })).toBeVisible();
+  await expect(activityList(page)).toHaveCount(0);
+});

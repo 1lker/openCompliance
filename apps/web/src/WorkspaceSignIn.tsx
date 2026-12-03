@@ -3,16 +3,16 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
 import { EvidenceSignIn } from "./EvidenceAccess";
+import type { ProtectedView } from "./workspace-session/types";
 import "./login.css";
 
-type SignInView = "overview" | "evidence" | "engagements" | "findings" | "controls";
-
-const signInHeadings: Record<SignInView, string> = {
+const signInHeadings: Record<ProtectedView, string> = {
   overview: "Sign in to Open Compliance",
   evidence: "Sign in to view evidence",
   engagements: "Sign in to view audit engagements",
   findings: "Sign in to view external findings",
   controls: "Sign in to view controls",
+  activity: "Sign in to view activity",
 };
 
 export default function WorkspaceSignIn({
@@ -20,7 +20,7 @@ export default function WorkspaceSignIn({
   onSuccess,
   appearanceMenu,
 }: {
-  view: SignInView;
+  view: ProtectedView;
   onSuccess: () => void;
   appearanceMenu: ReactNode;
 }) {
