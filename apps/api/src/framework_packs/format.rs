@@ -554,6 +554,18 @@ mod tests {
     }
 
     #[test]
+    fn requirement_count_leaves_out_sections() {
+        let pack = parse_csv(header(), "S,Section\nS.1,One,S\nS.2,Two,S\nT,Top\n").unwrap();
+        assert_eq!(pack.file.requirements.len(), 4);
+        assert_eq!(pack.requirement_count(), 3);
+        let iso = catalogue::all()
+            .iter()
+            .find(|pack| pack.file.framework == "iso-iec-27001")
+            .unwrap();
+        assert!(iso.requirement_count() < iso.file.requirements.len() as i64);
+    }
+
+    #[test]
     fn csv_and_json_with_the_same_content_share_a_digest() {
         let csv = parse_csv(header(), "R1,Root\nR2,\"Child, quoted\",R1\n").unwrap();
         assert_eq!(csv.file.framework, "internal");
