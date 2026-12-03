@@ -151,9 +151,12 @@ function VersionTable({ detail }: { detail: DocumentDetail }) {
   );
 }
 
-function DocumentDetailPanel({ detail, onBack, onNewVersion }: {
+function DocumentDetailPanel({ detail, isLoadingMoreVersions, onBack, onRetry, onLoadMoreVersions, onNewVersion }: {
   detail: DetailState;
+  isLoadingMoreVersions: boolean;
   onBack: () => void;
+  onRetry: () => void;
+  onLoadMoreVersions: () => void;
   onNewVersion: (documentId: string, title: string) => void;
 }) {
   if (detail.kind === "none") return null;
@@ -169,7 +172,15 @@ function DocumentDetailPanel({ detail, onBack, onNewVersion }: {
     );
   }
   if (detail.kind === "error") {
-    return <Banner status="error" role="alert" title="Could not load this document" description="Try again." />;
+    return (
+      <Banner
+        status="error"
+        role="alert"
+        title="Could not load this document"
+        description="Try again."
+        endContent={<Button label="Retry" onClick={onRetry} />}
+      />
+    );
   }
   const { document } = detail.value;
   return (
@@ -189,6 +200,9 @@ function DocumentDetailPanel({ detail, onBack, onNewVersion }: {
         <Button label="Upload new version" variant="secondary" onClick={() => onNewVersion(document.id, document.title)} />
       </HStack>
       <VersionTable detail={detail.value} />
+      {detail.value.nextBefore !== null && (
+        <Button label="Show more" variant="secondary" isLoading={isLoadingMoreVersions} onClick={onLoadMoreVersions} />
+      )}
     </VStack>
   );
 }
@@ -273,7 +287,10 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
         </VStack>
         <DocumentDetailPanel
           detail={vm.detail}
+          isLoadingMoreVersions={vm.loadingMoreVersions}
           onBack={() => vm.select(null)}
+          onRetry={vm.reloadDetail}
+          onLoadMoreVersions={() => void vm.loadMoreVersions()}
           onNewVersion={(documentId, title) => setTarget({ kind: "version", documentId, title })}
         />
       </div>
@@ -303,21 +320,19 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
         />
       )}
       {body}
-      {list.kind === "ready" && (
-        <DocumentUploadDrawer
-          access={access}
-          limits={list.value.limits}
-          target={target}
-          onClose={() => setTarget(null)}
-          onUploaded={(documentId, message) => {
-            setTarget(null);
-            setAnnouncement(message);
-            vm.reload();
-            vm.select(documentId);
-          }}
-          onAccessChange={onAccessChange}
-        />
-      )}
+      <DocumentUploadDrawer
+        access={access}
+        limits={list.kind === "ready" ? list.value.limits : null}
+        target={target}
+        onClose={() => setTarget(null)}
+        onUploaded={(documentId, message) => {
+          setTarget(null);
+          setAnnouncement(message);
+          vm.reload();
+          vm.select(documentId);
+        }}
+        onAccessChange={onAccessChange}
+      />
     </VStack>
   );
 }

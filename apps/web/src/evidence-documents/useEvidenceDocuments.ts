@@ -55,7 +55,7 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
     }
     const controller = new AbortController();
     setDetail((current) => current.kind === "ready" && current.value.document.id === selectedId ? current : { kind: "loading" });
-    loadDocument(selectedId, controller.signal).then((value) => {
+    loadDocument(selectedId, null, controller.signal).then((value) => {
       setDetail({ kind: "ready", value, loadedAt: new Date().toISOString(), stale: false });
     }, (error: unknown) => {
       if (controller.signal.aborted) return;
@@ -94,10 +94,39 @@ export function useEvidenceDocuments({ search, onNavigateSearch, onAccessChange 
     }
   }, [filters, list]);
 
+  const [loadingMoreVersions, setLoadingMoreVersions] = useState(false);
+  const loadMoreVersions = useCallback(async () => {
+    if (detail.kind !== "ready" || detail.value.nextBefore === null) return;
+    const { nextBefore } = detail.value;
+    const documentId = detail.value.document.id;
+    setLoadingMoreVersions(true);
+    try {
+      const next = await loadDocument(documentId, nextBefore, new AbortController().signal);
+      setDetail((current) => current.kind === "ready"
+        && current.value.document.id === documentId
+        && current.value.nextBefore === nextBefore
+        ? {
+          ...current,
+          value: { ...current.value, versions: [...current.value.versions, ...next.versions], nextBefore: next.nextBefore },
+        }
+        : current);
+    } catch (error) {
+      if (isAccessFailure(error)) reportAccess.current(error);
+      else setDetail((current) => current.kind === "ready" ? { ...current, stale: true } : current);
+    } finally {
+      setLoadingMoreVersions(false);
+    }
+  }, [detail]);
+
+  const reloadDetail = useCallback(() => setDetailRevision((value) => value + 1), []);
+
   const reload = useCallback(() => {
     setListRevision((value) => value + 1);
     setDetailRevision((value) => value + 1);
   }, []);
 
-  return { filters, setFilters, list, detail, selectedId, select, reload, loadMore, loadingMore };
+  return {
+    filters, setFilters, list, detail, selectedId, select, reload, reloadDetail,
+    loadMore, loadingMore, loadMoreVersions, loadingMoreVersions,
+  };
 }

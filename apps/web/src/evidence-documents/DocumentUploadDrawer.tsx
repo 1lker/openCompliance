@@ -13,7 +13,9 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import {
+  acceptedFiles,
   classificationLabels,
+  declaredContentType,
   DocumentApiError,
   formatBytes,
   uploadDocument,
@@ -51,7 +53,8 @@ function titleFromFile(name: string): string {
 
 export function DocumentUploadDrawer({ access, limits, target, onClose, onUploaded, onAccessChange }: {
   access: WorkspaceAccess;
-  limits: DocumentLimits;
+  /** Known once the document list has loaded; the server checks size and type either way. */
+  limits: DocumentLimits | null;
   target: UploadTarget | null;
   onClose: () => void;
   onUploaded: (documentId: string, message: string) => void;
@@ -83,9 +86,9 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
     ? "Choose a file to upload."
     : file.size === 0
       ? "This file is empty."
-      : file.size > limits.maxBytes
+      : limits !== null && file.size > limits.maxBytes
         ? `This file is ${formatBytes(file.size)}; the limit is ${formatBytes(limits.maxBytes)}.`
-        : !limits.contentTypes.includes(file.type)
+        : limits !== null && !limits.contentTypes.includes(declaredContentType(file))
           ? `Upload ${allowedTypesText(limits)}.`
           : null;
   const titleProblem = target?.kind === "new" && !title.trim() ? "Enter a document title." : null;
@@ -156,8 +159,8 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
                     setFile(chosen);
                     if (chosen && target?.kind === "new" && !title.trim()) setTitle(titleFromFile(chosen.name));
                   }}
-                  accept={limits.contentTypes.join(",")}
-                  description={`${allowedTypesText(limits)}, up to ${formatBytes(limits.maxBytes)}.`}
+                  accept={limits ? acceptedFiles(limits) : undefined}
+                  description={limits ? `${allowedTypesText(limits)}, up to ${formatBytes(limits.maxBytes)}.` : undefined}
                   status={submitted && fileProblem ? { type: "error", message: fileProblem } : undefined}
                   isDisabled={busy}
                 />

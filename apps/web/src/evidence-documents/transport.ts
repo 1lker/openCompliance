@@ -58,8 +58,10 @@ export async function listDocuments(filters: DocumentFilters, before: string | n
   return readJson(await fetch(`/api/documents${query}`, { cache: "no-store", signal: timed(signal) }));
 }
 
-export async function loadDocument(id: string, signal: AbortSignal): Promise<DocumentDetail> {
-  return readJson(await fetch(`/api/documents/${encodeURIComponent(id)}`, { cache: "no-store", signal: timed(signal) }));
+/** Newest versions first; pass the previous page's nextBefore to read older ones. */
+export async function loadDocument(id: string, before: string | null, signal: AbortSignal): Promise<DocumentDetail> {
+  const query = before ? `?${new URLSearchParams({ before })}` : "";
+  return readJson(await fetch(`/api/documents/${encodeURIComponent(id)}${query}`, { cache: "no-store", signal: timed(signal) }));
 }
 
 export function downloadHref(documentId: string, version: number): string {
@@ -69,6 +71,21 @@ export function downloadHref(documentId: string, version: number): string {
 async function sha256(bytes: ArrayBuffer): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return `sha256:${[...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+}
+
+const CSV_TYPE = "text/csv";
+const CSV_EXTENSION = ".csv";
+/** Windows with Excel installed reports a .csv file as this type. */
+const EXCEL_CSV_TYPE = "application/vnd.ms-excel";
+
+/** The type declared to the server, which checks the file name and the bytes against it. */
+export function declaredContentType(file: File): string {
+  return file.type === EXCEL_CSV_TYPE && file.name.toLowerCase().endsWith(CSV_EXTENSION) ? CSV_TYPE : file.type;
+}
+
+/** The file picker's accept list: the allowed types, and .csv where CSV is allowed, for browsers that report it as an Excel type. */
+export function acceptedFiles(limits: DocumentLimits): string {
+  return [...limits.contentTypes, ...(limits.contentTypes.includes(CSV_TYPE) ? [CSV_EXTENSION] : [])].join(",");
 }
 
 export interface NewDocumentInput {
@@ -107,7 +124,7 @@ export async function uploadDocument(
   }
   return readJson(await fetch(`${path}?${params}`, {
     method: "POST",
-    headers: { "Content-Type": file.type || "application/octet-stream" },
+    headers: { "Content-Type": declaredContentType(file) || "application/octet-stream" },
     body: bytes,
     signal,
   }));

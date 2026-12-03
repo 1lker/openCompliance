@@ -221,3 +221,125 @@ test("retrying a failed upload sends the same request ID, and a new upload gets 
   expect(requestIds).toHaveLength(3);
   expect(requestIds[2]).not.toBe(requestIds[0]);
 });
+
+function version(number: number): DocumentVersion {
+  return {
+    version: number,
+    digest: sha256(Buffer.from(`Northwind access review, revision ${number}`)),
+    sizeBytes: 2048 + number,
+    contentType: "application/pdf",
+    fileName: `Access review r${number}.pdf`,
+    uploadedByMemberId: operator.memberId,
+    uploadedAt: `2026-12-0${number}T09:00:00Z`,
+  };
+}
+
+const reviewedDocument: EvidenceDocument = {
+  id: "1",
+  title: "Access review",
+  classification: "confidential",
+  ownerMemberId: operator.memberId,
+  createdByMemberId: operator.memberId,
+  createdAt: "2026-12-01T09:00:00Z",
+  versionCount: 5,
+  currentVersion: version(5),
+};
+
+/** One document with five versions, served as pages of three: the detail reports nextBefore until version 1. */
+async function pagedVersions(page: Page) {
+  const detailRequests: Array<string | null> = [];
+  const detail = { isFailing: false };
+  await page.route(documentsPath, (route) =>
+    route.fulfill({ json: { access: operator, limits, documents: [reviewedDocument], total: 1, nextBefore: null } }));
+  await page.route(/\/api\/documents\/1(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    detailRequests.push(before);
+    if (detail.isFailing) return route.fulfill({ status: 500, json: { error: "unavailable" } });
+    const [versions, nextBefore] = before === "3" ? [[version(2), version(1)], null] : [[version(5), version(4), version(3)], "3"];
+    return route.fulfill({ json: { access: operator, limits, document: reviewedDocument, versions, nextBefore } });
+  });
+  return { detail, detailRequests };
+}
+
+test("shows older versions of a document on request, so version 1 stays downloadable", async ({ page }) => {
+  await sessions(page, operator);
+  const { detailRequests } = await pagedVersions(page);
+  await page.goto("/?view=evidence&section=documents&document=1");
+  const versions = page.getByRole("table", { name: "Versions" });
+  await expect(versions.getByRole("row")).toHaveCount(4);
+  await expect(page.getByRole("link", { name: "Download version 1" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Show more" }).click();
+  await expect(versions.getByRole("row")).toHaveCount(6);
+  await expect(page.getByRole("link", { name: "Download version 1" }))
+    .toHaveAttribute("href", "/api/documents/1/versions/1/download");
+  await expect(page.getByRole("button", { name: "Show more" })).toHaveCount(0);
+  expect(detailRequests).toEqual([null, "3"]);
+});
+
+test("retries a document that failed to load", async ({ page }) => {
+  await sessions(page, operator);
+  const { detail } = await pagedVersions(page);
+  detail.isFailing = true;
+  await page.goto("/?view=evidence&section=documents&document=1");
+  await expect(page.getByRole("alert").filter({ hasText: "Could not load this document" })).toBeVisible();
+  detail.isFailing = false;
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByRole("heading", { name: "Access review", level: 2 })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Versions" }).getByRole("row")).toHaveCount(4);
+});
+
+test("uploads from the header while the document list is loading or after it failed", async ({ page }) => {
+  await sessions(page, operator);
+  const api = documentApi(page);
+  await api.install();
+  let releaseList = () => {};
+  const listHeld = new Promise<void>((resolve) => { releaseList = resolve; });
+  const list = { isFailing: true };
+  await page.route(documentsPath, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    await listHeld;
+    return list.isFailing ? route.fulfill({ status: 500, json: { error: "unavailable" } }) : route.fallback();
+  });
+  await page.goto("/?view=evidence&section=documents");
+  await expect(page.getByRole("status", { name: "Loading documents" })).toBeVisible();
+  await page.getByRole("button", { name: "Upload document" }).click();
+  const drawer = page.getByRole("dialog", { name: "Upload document" });
+  await expect(drawer).toBeVisible();
+  releaseList();
+  await expect(drawer).toBeVisible();
+  await drawer.getByRole("button", { name: "Cancel" }).click();
+  await expect(drawer).toBeHidden();
+
+  await expect(page.getByRole("alert").filter({ hasText: "Could not load documents" })).toBeVisible();
+  list.isFailing = false;
+  await page.getByRole("button", { name: "Upload document" }).click();
+  await drawer.locator("input[type=file]").setInputFiles({
+    name: "Retention schedule.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.7 Northwind retention schedule"),
+  });
+  await drawer.getByRole("button", { name: "Upload" }).click();
+  await expect(drawer).toBeHidden();
+  expect(api.uploads).toHaveLength(1);
+  await expect(page.getByRole("heading", { name: "Retention schedule", level: 2 })).toBeVisible();
+});
+
+test("accepts a .csv file that the browser reports as an Excel type and declares it as CSV", async ({ page }) => {
+  await sessions(page, operator);
+  const api = documentApi(page);
+  await api.install();
+  await page.goto("/?view=evidence&section=documents");
+  await page.getByRole("button", { name: "Upload document" }).click();
+  const drawer = page.getByRole("dialog", { name: "Upload document" });
+  await drawer.locator("input[type=file]").setInputFiles({
+    name: "Control owners.csv",
+    mimeType: "application/vnd.ms-excel",
+    buffer: Buffer.from("control,owner\nAC-1,priya-shah\n"),
+  });
+  await drawer.getByRole("button", { name: "Upload" }).click();
+  await expect(drawer).toBeHidden();
+  expect(api.uploads).toHaveLength(1);
+  expect(api.uploads[0]!.contentType).toBe("text/csv");
+  expect(api.uploads[0]!.params.get("fileName")).toBe("Control owners.csv");
+});
