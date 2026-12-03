@@ -162,7 +162,8 @@
           "title": "Risk register and Statement of Applicability",
           "description": "Link risks to treatment, chosen controls, implementation status, and inclusion or exclusion rationale.",
           "status": "in_progress",
-          "pullRequest": 66
+          "pullRequest": 66,
+          "relatedPullRequests": [67]
         },
         {
           "id": "policy-library",
