@@ -284,7 +284,7 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
     );
 
     assert_eq!(
-        call(&app, "/api/checks", &tester, None).await.1["checks"],
+        call(&app, "/api/check-summaries", &tester, None).await.1["checks"],
         json!([])
     );
     for path in ["/api/checks/private/export", "/api/checks/private/bundle"] {
@@ -303,7 +303,7 @@ async fn external_findings_preserve_assigned_tester_reports_and_retest_history()
     );
     assert_eq!(call(&app, &revision, &tester, None).await, missing);
     assert_eq!(
-        call(&app, "/api/checks", &auditor, None).await.1["checks"][0]["id"],
+        call(&app, "/api/check-summaries", &auditor, None).await.1["checks"][0]["id"],
         "private"
     );
 

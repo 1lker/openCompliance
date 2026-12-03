@@ -68,7 +68,7 @@ use tower_http::{services::ServeDir, set_header::SetResponseHeaderLayer};
 use utoipa::{OpenApi, ToSchema};
 
 use access::{AccessPolicy, Role};
-use checks::{Check, CheckCursor, CheckDetail, CheckSummaries, Checks, Overview};
+use checks::{Check, CheckCursor, CheckDetail, CheckSummaries, Overview};
 use evidence_store::EvidenceStore;
 
 static MIGRATIONS: Migrator = sqlx::migrate!();
@@ -89,7 +89,6 @@ pub(crate) struct AppState {
     paths(
         health,
         workspace_overview,
-        list_checks,
         list_check_summaries,
         check_detail,
         export_check,
@@ -1192,7 +1191,6 @@ fn app(state: AppState, web_dist: &Path) -> Router {
                 .post(control_register::create)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
-        .route("/checks", get(list_checks))
         .route("/check-summaries", get(list_check_summaries))
         .route("/checks/{id}", get(check_detail))
         .route("/authentication", get(oidc_routes::options))
@@ -1344,48 +1342,25 @@ async fn workspace_overview(
     Ok(Json(overview))
 }
 
-#[utoipa::path(
-    get,
-    path = "/api/checks",
-    operation_id = "listChecks",
-    responses(
-        (status = 200, description = "Checks with their recorded observations", body = Checks),
-        (status = 401, description = "A session is required", body = ApiError),
-        (status = 500, description = "Checks could not be read", body = ApiError)
-    )
-)]
-async fn list_checks(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-) -> Result<Json<Checks>, ApiFailure> {
-    let (mut tx, member) = begin_checks_read(&state, &headers).await?;
-    let checks = checks::read(&mut tx, member.as_ref(), None)
-        .await
-        .map_err(access::unavailable)?;
-    finish_checks_read(tx, member.as_ref(), None).await?;
-    Ok(Json(Checks {
-        checks,
-        access: member,
-    }))
-}
-
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CheckSummaryQuery {
     limit: Option<u16>,
     after_checked_at: Option<DateTime<Utc>>,
     after_id: Option<String>,
+    search: Option<String>,
 }
 
 #[utoipa::path(
     get, path = "/api/check-summaries", operation_id = "listCheckSummaries",
     params(
         ("limit" = Option<u16>, Query, description = "Page size from 1 to 100. Defaults to 25."),
+        ("search" = Option<String>, Query, description = "Text the check title or repository contains, ignoring case and surrounding whitespace"),
         ("afterCheckedAt" = Option<DateTime<Utc>>, Query, description = "Copy checkedAt verbatim from nextCursor. Requires afterId."),
         ("afterId" = Option<String>, Query, description = "Copy id from nextCursor. Requires afterCheckedAt.")
     ),
     responses(
-        (status = 200, description = "Authorized check summaries ordered by checkedAt descending and ID ascending", body = CheckSummaries),
+        (status = 200, description = "Authorized check summaries ordered by checkedAt descending and ID ascending. Only the first page of an unfiltered list is recorded as an Evidence viewed activity event", body = CheckSummaries),
         (status = 400, description = "Invalid page size or exclusive cursor", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 500, description = "Check summaries could not be read", body = ApiError)
@@ -1399,8 +1374,16 @@ async fn list_check_summaries(
     let (mut tx, member) = begin_checks_read(&state, &headers).await?;
     let invalid = || api_error(StatusCode::BAD_REQUEST, "invalid_request");
     let Query(query) = query.map_err(|_| invalid())?;
-    let limit = query.limit.unwrap_or(25);
-    if !(1..=100).contains(&limit) {
+    let limit = query.limit.unwrap_or(checks::DEFAULT_PAGE_SIZE);
+    if !(1..=checks::MAX_PAGE_SIZE).contains(&limit) {
+        return Err(invalid());
+    }
+    let search = query
+        .search
+        .as_deref()
+        .map(str::trim)
+        .filter(|search| !search.is_empty());
+    if search.is_some_and(|search| search.contains('\0')) {
         return Err(invalid());
     }
     let cursor = match (query.after_checked_at, query.after_id) {
@@ -1412,10 +1395,16 @@ async fn list_check_summaries(
         }
         _ => return Err(invalid()),
     };
-    let mut summaries = checks::summaries(&mut tx, member.as_ref(), limit, cursor)
+    // Later pages and searches are reads inside one visit; only opening the list leaves an event.
+    let opens_list = cursor.is_none() && search.is_none();
+    let mut summaries = checks::summaries(&mut tx, member.as_ref(), limit, cursor, search)
         .await
         .map_err(access::unavailable)?;
-    finish_checks_read(tx, member.as_ref(), None).await?;
+    if opens_list {
+        finish_checks_read(tx, member.as_ref(), None).await?;
+    } else {
+        tx.commit().await.map_err(access::unavailable)?;
+    }
     summaries.access = member;
     Ok(Json(summaries))
 }
@@ -1440,7 +1429,7 @@ async fn check_detail(
     if id.contains('\0') {
         return Err(not_found());
     }
-    let check = checks::read(&mut tx, member.as_ref(), Some(&id))
+    let check = checks::read(&mut tx, member.as_ref(), &id)
         .await
         .map_err(access::unavailable)?
         .pop()
@@ -1623,7 +1612,7 @@ async fn scoped_export(
     if payload.workspace_id != member.workspace_id {
         return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
     }
-    let check = checks::read(&mut tx, Some(&member), Some(id))
+    let check = checks::read(&mut tx, Some(&member), id)
         .await
         .map_err(access::unavailable)?
         .pop()

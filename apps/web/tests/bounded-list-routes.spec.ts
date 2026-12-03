@@ -1,0 +1,104 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { expect, test } from "@playwright/test";
+
+type Schema = { $ref?: string; type?: string; properties?: Record<string, Schema> };
+type Operation = {
+  parameters?: Array<{ in: string; name: string }>;
+  responses?: Record<string, { content?: { "application/json"?: { schema?: Schema } } }>;
+};
+type OpenApi = {
+  paths: Record<string, { get?: Operation }>;
+  components: { schemas: Record<string, Schema> };
+};
+
+const webRoot = fileURLToPath(new URL("..", import.meta.url));
+const openapi = JSON.parse(readFileSync(join(webRoot, "openapi.json"), "utf8")) as OpenApi;
+
+/** A query parameter that names a page: a size or the cursor of the page before. */
+const PAGING_PARAMETER = /^(limit|before|after[A-Za-z]*)$/;
+
+/** Collections that are bounded by what they describe, not by a page. */
+const BOUNDED_BY_DEFINITION: Record<string, string> = {
+  "/api/audit-engagements/{id}": "an engagement pins at most 50 selections",
+  "/api/example/roster": "the bundled example workspace has a fixed roster",
+  "/api/overview": "recent checks are the latest five",
+  "/api/program/scope/{id}": "an entry returns its 30 newest in-scope periods",
+  "/api/program/scope/{id}/open-work": "the server caps the open evidence requests it returns",
+  "/api/starter-controls": "the library ships with the product and has a fixed size",
+  "/api/test-catalog": "the shipped test catalog plus the distinct rule IDs in the workspace's records",
+  "/api/workspace/setup-check": "the setup check runs a fixed set of probes",
+};
+
+/** Lists of one record's own history that have no page yet; each is a follow-up, not a precedent. */
+const UNPAGED_PER_RECORD: Record<string, string> = {
+  "/api/checks/{id}/drafts": "every follow-up draft of one check; one is pending at a time",
+};
+
+const shape = (path: string) => path
+  .replace(/\$\{[^}]*\}/g, "{}")
+  .replace(/\{[^}]*\}/g, "{}")
+  .replace(/([^/])\{\}$/, "$1");
+
+function resolve(schema: Schema | undefined): Schema | undefined {
+  return schema?.$ref ? openapi.components.schemas[schema.$ref.split("/").pop() ?? ""] : schema;
+}
+
+function sourceFiles(directory: string): string[] {
+  return readdirSync(directory).flatMap((name) => {
+    const path = join(directory, name);
+    if (statSync(path).isDirectory()) return name === "generated" ? [] : sourceFiles(path);
+    return /\.tsx?$/.test(name) ? [path] : [];
+  });
+}
+
+/** Every `/api/...` path a web source file names, with parameters reduced to `{}`. */
+function pathsCalledByWebCode(): Set<string> {
+  const called = new Set<string>();
+  for (const file of sourceFiles(join(webRoot, "src"))) {
+    for (const match of readFileSync(file, "utf8").matchAll(/(["'`])(\/api\/[^"'`]*)\1/g)) {
+      called.add(shape(match[2]!.split("?")[0]!));
+    }
+  }
+  return called;
+}
+
+function listRoutes() {
+  return Object.entries(openapi.paths).flatMap(([path, item]) => {
+    const get = item.get;
+    const properties = resolve(get?.responses?.["200"]?.content?.["application/json"]?.schema)?.properties ?? {};
+    const isList = Object.values(properties).some((property) => resolve(property)?.type === "array");
+    const query = (get?.parameters ?? []).filter((parameter) => parameter.in === "query").map(({ name }) => name);
+    return get && isList ? [{ path, query }] : [];
+  });
+}
+
+test("every list route the web app calls pages by a cursor or is bounded by definition", () => {
+  const called = pathsCalledByWebCode();
+  const calledLists = listRoutes().filter(({ path }) => called.has(shape(path)));
+  expect(calledLists.length).toBeGreaterThan(0);
+
+  const unbounded = calledLists
+    .filter(({ path, query }) => !query.some((name) => PAGING_PARAMETER.test(name))
+      && !(path in BOUNDED_BY_DEFINITION) && !(path in UNPAGED_PER_RECORD))
+    .map(({ path }) => path);
+  expect(unbounded).toEqual([]);
+});
+
+test("the checks list is read only through the paged summaries route", () => {
+  expect(openapi.paths["/api/checks"]).toBeUndefined();
+  const summaries = listRoutes().find(({ path }) => path === "/api/check-summaries");
+  expect(summaries?.query).toEqual(expect.arrayContaining(["limit", "afterCheckedAt", "afterId", "search"]));
+
+  const called = pathsCalledByWebCode();
+  expect(called.has("/api/check-summaries")).toBe(true);
+  expect(called.has("/api/checks")).toBe(false);
+});
+
+test("the exceptions to paging name routes that exist and are still called", () => {
+  const known = new Set(listRoutes().map(({ path }) => path));
+  for (const path of [...Object.keys(BOUNDED_BY_DEFINITION), ...Object.keys(UNPAGED_PER_RECORD)]) {
+    expect(known.has(path)).toBe(true);
+  }
+});

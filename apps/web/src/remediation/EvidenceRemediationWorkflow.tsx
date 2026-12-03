@@ -10,6 +10,7 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ApiError, Check, WorkspaceAccess } from "../api";
+import type { RemediationCheckRef } from "./types";
 import { RemediationOwnerPanel } from "./RemediationOwnerPanel";
 import { RemediationStatusBadge, RemediationTimeline } from "./RemediationPrimitives";
 import { RemediationProofPanel } from "./RemediationProofPanel";
@@ -18,7 +19,7 @@ import "./remediation.css";
 
 export interface EvidenceRemediationWorkflowProps {
   check: Check;
-  checks: readonly Check[];
+  checks: readonly RemediationCheckRef[];
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }
