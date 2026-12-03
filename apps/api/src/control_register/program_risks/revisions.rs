@@ -160,10 +160,24 @@ pub(crate) async fn append(
     if expected_revision < 1 {
         return Err(invalid());
     }
-    require_risk(&mut tx, &member, id, true).await?;
-    let (status, risk) = if let Some(saved) =
-        by_request(&mut tx, &member, id, &input.request_id).await?
-    {
+    require_risk(&mut tx, &member, id, false).await?;
+    let (saved, eligibility) = match by_request(&mut tx, &member, id, &input.request_id).await? {
+        Some(saved) => (Some(saved), Ok(())),
+        None => {
+            // Revoking the original owner also updates the risk through its foreign key.
+            let eligibility =
+                match require_active_scope(&mut tx, &member, &input.owner_member_id, &scope_ids)
+                    .await
+                {
+                    Err(error) if error.0 != StatusCode::NOT_FOUND => return Err(error),
+                    result => result,
+                };
+            require_risk(&mut tx, &member, id, true).await?;
+            let saved = by_request(&mut tx, &member, id, &input.request_id).await?;
+            (saved, eligibility)
+        }
+    };
+    let (status, risk) = if let Some(saved) = saved {
         if saved.revision - 1 != expected_revision || !saved.matches(&input, &scope_ids) {
             return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
         }
@@ -183,7 +197,7 @@ pub(crate) async fn append(
         let revision = current
             .checked_add(1)
             .ok_or_else(|| api_error(StatusCode::CONFLICT, "revision_limit_reached"))?;
-        require_active_scope(&mut tx, &member, &input.owner_member_id, &scope_ids).await?;
+        eligibility?;
         sqlx::query(
             "INSERT INTO program_risk_revisions (workspace_id,risk_id,revision,title,risk_statement,
                  owner_member_id,active_owner_member_id,likelihood,impact,treatment_strategy,treatment_rationale,
