@@ -174,7 +174,7 @@ pub(crate) struct GoogleConsentStart {
 }
 
 #[utoipa::path(post,path="/api/connectors/google-workspace/start",operation_id="startGoogleWorkspaceConsent",
-responses((status=200,description="One-time operator consent URL",body=GoogleConsentStart),(status=401,description="Sign-in required"),(status=403,description="Origin refused"),(status=404,description="Connector unavailable in this workspace")))]
+responses((status=200,description="One-time operator consent URL",body=GoogleConsentStart),(status=401,description="Sign-in required"),(status=403,description="Origin refused"),(status=404,description="Connector unavailable in this workspace"),(status=409,description="The connector is disconnected")))]
 pub(crate) async fn start(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
@@ -300,7 +300,7 @@ pub(crate) struct GoogleLatestRun {
 
 #[utoipa::path(post,path="/api/connectors/google-workspace/complete",operation_id="completeGoogleWorkspaceConsent",
 request_body(content=Callback,content_type="application/x-www-form-urlencoded"),
-responses((status=200,description="Saved scoped Directory run",body=GoogleRun),(status=400,description="Expired or invalid consent"),(status=401,description="Sign-in required"),(status=403,description="Origin refused"),(status=404,description="Connector unavailable"),(status=502,description="Exchange failed")))]
+responses((status=200,description="Saved scoped Directory run",body=GoogleRun),(status=400,description="Expired or invalid consent"),(status=401,description="Sign-in required"),(status=403,description="Origin refused"),(status=404,description="Connector unavailable"),(status=409,description="The connector is disconnected; nothing was stored"),(status=502,description="Exchange failed")))]
 pub(crate) async fn complete(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
@@ -398,6 +398,13 @@ async fn record(
         return Err(hidden());
     }
     lock_session(state, headers, &mut tx).await?;
+    // A disconnect since the consent started stops the run it would have stored.
+    crate::connector_inventory::require_connected(
+        &mut tx,
+        &current.workspace_id,
+        Provider::GoogleWorkspace,
+    )
+    .await?;
     let result = connector_contract::google::result(
         scope,
         started_at,

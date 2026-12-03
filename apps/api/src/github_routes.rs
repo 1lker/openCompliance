@@ -20,7 +20,10 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, AccessPolicy, Member, Role},
     api_error,
-    connector_inventory::{SecretProblem, github::Gate},
+    connector_inventory::{
+        SecretProblem,
+        github::{Gate, reload_unreadable_key},
+    },
     github_approval::Outcome,
     github_store,
     github_transport::{
@@ -143,6 +146,23 @@ impl Connection {
         match self.active.write() {
             Ok(mut current) => *current = key,
             Err(poisoned) => *poisoned.into_inner() = key,
+        }
+    }
+
+    /// Whether the key in force could not be read, so a source call would fail.
+    pub(crate) fn key_unreadable(&self) -> bool {
+        self.active().credentials.is_err()
+    }
+
+    /// Replaces a key that could not be read, and only such a key: a rotation or a scheduled
+    /// run that stored a readable key while this one was being read is not overwritten.
+    pub(crate) fn restore_key(&self, key: ActiveKey) {
+        let mut current = match self.active.write() {
+            Ok(current) => current,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        if current.credentials.is_err() {
+            *current = key;
         }
     }
 
@@ -485,7 +505,9 @@ pub(crate) async fn operator(state: &AppState, headers: &HeaderMap) -> Result<Me
     Ok(member)
 }
 
-pub(crate) fn connection_for<'a>(
+/// The workspace's connection, ready to sign: a key that could not be read is read again
+/// first, so a restored key file reaches manual collection without a restart.
+pub(crate) async fn connection_for<'a>(
     state: &'a AppState,
     member: &Member,
     workspace_id: &str,
@@ -493,11 +515,18 @@ pub(crate) fn connection_for<'a>(
     if member.workspace_id != workspace_id {
         return Err(denied());
     }
-    state
+    let connection = state
         .github
         .as_deref()
         .filter(|item| item.workspace == member.workspace_id)
-        .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))
+        .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
+    if connection.key_unreadable() {
+        let mut database = state.pool.acquire().await.map_err(access::unavailable)?;
+        reload_unreadable_key(&mut database, connection)
+            .await
+            .map_err(access::unavailable)?;
+    }
+    Ok(connection)
 }
 
 /// A disconnected connector, or a selection without the configured repository, starts no
@@ -630,7 +659,7 @@ pub(crate) async fn verify(
     if member.member_id != payload.member_id {
         return Err(denied());
     }
-    let connection = connection_for(&state, &member, &payload.workspace_id)?;
+    let connection = connection_for(&state, &member, &payload.workspace_id).await?;
     let repository = connection.repository();
     let credentials = connection.credentials().map_err(source_error)?;
     let observation_order = coverage::reserve_observation_order(&state.pool).await?;
@@ -693,7 +722,7 @@ pub(crate) async fn capture(
     let number = NonZeroU64::new(u64::from(payload.pull_request))
         .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "invalid_pull_request"))?;
     let member = operator(&state, &headers).await?;
-    let connection = connection_for(&state, &member, &payload.workspace_id)?;
+    let connection = connection_for(&state, &member, &payload.workspace_id).await?;
     may_collect(&state.pool, connection).await?;
     let repository = connection.repository();
     let credentials = connection.credentials().map_err(source_error)?;
@@ -790,7 +819,7 @@ pub(crate) async fn capture_window(
             "invalid_collection_window",
         ));
     }
-    let connection = connection_for(&state, &member, &payload.workspace_id)?;
+    let connection = connection_for(&state, &member, &payload.workspace_id).await?;
     may_collect(&state.pool, connection).await?;
     let repository = connection.repository();
     let installation_id = connection.installation_id();

@@ -57,11 +57,26 @@ pub(crate) async fn gate(
     database: &mut PgConnection,
     connection: &Connection,
 ) -> Result<Gate, sqlx::Error> {
-    let row = sqlx::query_as::<_, (bool, Vec<String>)>(
+    read_gate(database, connection, "FOR SHARE").await
+}
+
+/// Whether GitHub collects now, for readers that start no work and so hold no lock.
+pub(crate) async fn collecting(
+    database: &mut PgConnection,
+    connection: &Connection,
+) -> Result<bool, sqlx::Error> {
+    Ok(read_gate(database, connection, "").await? == Gate::Collect)
+}
+
+async fn read_gate(
+    database: &mut PgConnection,
+    connection: &Connection,
+    locking: &str,
+) -> Result<Gate, sqlx::Error> {
+    let row = sqlx::query_as::<_, (bool, Vec<String>)>(&format!(
         "SELECT disconnected_at IS NOT NULL, resources FROM connector_inventory
-         WHERE workspace_id = $1 AND provider = $2
-         FOR SHARE",
-    )
+         WHERE workspace_id = $1 AND provider = $2 {locking}"
+    ))
     .bind(connection.workspace())
     .bind(Provider::Github.as_str())
     .fetch_optional(database)
@@ -108,6 +123,34 @@ pub(crate) async fn active_key(
         .await?
         .and_then(|row| row.secret_reference);
     Ok(read_key(connection, reference.as_deref()).await)
+}
+
+/// The key a process would sign with now, for the setup checks that run outside the server:
+/// the inventory's active reference, else the environment bootstrap. Without a database, or
+/// when it cannot be read, only the bootstrap is known.
+pub(crate) async fn key_in_force(connection: &Connection, pool: Option<&PgPool>) -> ActiveKey {
+    let Some(pool) = pool else {
+        return connection.bootstrap_key();
+    };
+    let Ok(mut database) = pool.acquire().await else {
+        return connection.bootstrap_key();
+    };
+    active_key(&mut database, connection)
+        .await
+        .unwrap_or_else(|_| connection.bootstrap_key())
+}
+
+/// Reads the active key again when the one in memory could not be read, so a key file that
+/// was restored reaches validation and manual collection without a restart. A readable key
+/// is left alone, and never replaced by a key another request stored in the meantime.
+pub(crate) async fn reload_unreadable_key(
+    database: &mut PgConnection,
+    connection: &Connection,
+) -> Result<(), sqlx::Error> {
+    if connection.key_unreadable() {
+        connection.restore_key(active_key(database, connection).await?);
+    }
+    Ok(())
 }
 
 /// Loads the active key at startup. A key that cannot be read never stops the server: health

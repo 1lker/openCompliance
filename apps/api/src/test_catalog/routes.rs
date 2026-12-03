@@ -17,7 +17,7 @@ use crate::{
     access::{self, Member, Role},
     api_error,
     connector_contract::{Provider, health},
-    connector_inventory::{self, CollectionState},
+    connector_inventory::{self, CollectionState, github},
     control_register::not_found,
     page_cursor::{AfterQuery, after_cursor},
 };
@@ -47,32 +47,34 @@ fn viewer(member: &Member) -> Viewer<'_> {
 
 /// Configured sources: the deployment's GitHub connection for this workspace and a
 /// Google Workspace connection with recorded health, each only while the connector
-/// inventory has it connected. A disconnected source reads as disabled.
+/// inventory lets it collect. A disconnected source, or GitHub with its configured
+/// repository left out of the selection, reads as disabled.
 async fn sources(
     state: &AppState,
     tx: &mut Transaction<'static, Postgres>,
     workspace: &str,
 ) -> Result<Sources, ApiFailure> {
-    let github = state
+    let mut configured = Vec::new();
+    if let Some(connection) = state
         .github
-        .as_ref()
-        .is_some_and(|connection| connection.workspace() == workspace);
+        .as_deref()
+        .filter(|connection| connection.workspace() == workspace)
+        && github::collecting(tx, connection)
+            .await
+            .map_err(access::unavailable)?
+    {
+        configured.push(Provider::Github);
+    }
     let google = health::current(tx, workspace, Provider::GoogleWorkspace)
         .await
         .map_err(access::unavailable)?
         != health::HealthState::NotConfigured;
-    let mut configured = Vec::new();
-    for (provider, enabled) in [
-        (Provider::Github, github),
-        (Provider::GoogleWorkspace, google),
-    ] {
-        if connector_inventory::collection_state(tx, workspace, provider, enabled)
-            .await
-            .map_err(access::unavailable)?
-            == CollectionState::Connected
-        {
-            configured.push(provider);
-        }
+    if connector_inventory::collection_state(tx, workspace, Provider::GoogleWorkspace, google)
+        .await
+        .map_err(access::unavailable)?
+        == CollectionState::Connected
+    {
+        configured.push(Provider::GoogleWorkspace);
     }
     let github_interval_hours = sqlx::query_scalar::<_, i32>(
         "SELECT interval_hours FROM github_check_schedules WHERE workspace_id = $1 AND enabled",

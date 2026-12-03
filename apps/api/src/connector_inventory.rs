@@ -51,37 +51,47 @@ pub(crate) async fn collection_state(
     if !configured {
         return Ok(CollectionState::NotConfigured);
     }
-    let disconnected = sqlx::query_scalar::<_, bool>(
-        "SELECT disconnected_at IS NOT NULL FROM connector_inventory
-         WHERE workspace_id = $1 AND provider = $2",
+    Ok(
+        if disconnected(connection, workspace, provider, "").await? {
+            CollectionState::Disconnected
+        } else {
+            CollectionState::Connected
+        },
     )
-    .bind(workspace)
-    .bind(provider.as_str())
-    .fetch_optional(connection)
-    .await?
-    .unwrap_or(false);
-    Ok(if disconnected {
-        CollectionState::Disconnected
-    } else {
-        CollectionState::Connected
-    })
 }
 
-/// Refuses a new collection run of a disconnected connector.
+/// Refuses a new collection run of a disconnected connector. The inventory row is held
+/// `FOR SHARE` until the caller's transaction ends, so a disconnect waits for the run this
+/// check admits and the next run is refused.
 pub(crate) async fn require_connected(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,
 ) -> Result<(), ApiFailure> {
-    match collection_state(connection, workspace, provider, true)
+    if disconnected(connection, workspace, provider, "FOR SHARE")
         .await
         .map_err(crate::access::unavailable)?
     {
-        CollectionState::Disconnected => {
-            Err(api_error(StatusCode::CONFLICT, "connector_disconnected"))
-        }
-        _ => Ok(()),
+        return Err(api_error(StatusCode::CONFLICT, "connector_disconnected"));
     }
+    Ok(())
+}
+
+async fn disconnected(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    locking: &str,
+) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query_scalar::<_, bool>(&format!(
+        "SELECT disconnected_at IS NOT NULL FROM connector_inventory
+         WHERE workspace_id = $1 AND provider = $2 {locking}"
+    ))
+    .bind(workspace)
+    .bind(provider.as_str())
+    .fetch_optional(connection)
+    .await?
+    .unwrap_or(false))
 }
 
 /// Connection health as the inventory shows it, separate from coverage and check results.

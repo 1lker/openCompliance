@@ -1,28 +1,14 @@
 use sqlx::PgPool;
 
 use crate::{
-    connector_inventory::{self, SecretProblem},
-    github_routes::{ActiveKey, Connection},
+    connector_inventory::{SecretProblem, github::key_in_force},
+    github_routes::Connection,
     github_transport::{AppCredentials, GitHubTransport, Repository, SourceError},
 };
 
 use super::{FIX_CONFIGURATION, Probe, ProbeId, Scope, Setup};
 
 const NOT_ENABLED: &str = "The GitHub connector is not enabled.";
-
-/// The key the server signs with: the inventory's active reference when a rotation stored
-/// one, else the environment bootstrap. Without a database only the bootstrap is known.
-async fn key(connection: &Connection, pool: Option<&PgPool>) -> ActiveKey {
-    let Some(pool) = pool else {
-        return connection.bootstrap_key();
-    };
-    let Ok(mut database) = pool.acquire().await else {
-        return connection.bootstrap_key();
-    };
-    connector_inventory::github::active_key(&mut database, connection)
-        .await
-        .unwrap_or_else(|_| connection.bootstrap_key())
-}
 
 pub(super) async fn probes(
     setup: &Setup<Connection>,
@@ -32,7 +18,7 @@ pub(super) async fn probes(
     match setup {
         Setup::Ready(connection) if scope.includes(connection.workspace()) => {
             let (transport, repository) = connection.verification_parts();
-            let probe = match key(connection, pool).await.credentials {
+            let probe = match key_in_force(connection, pool).await.credentials {
                 Ok(credentials) => app(transport, &credentials, &repository).await,
                 Err(problem) => unreadable_key(problem),
             };

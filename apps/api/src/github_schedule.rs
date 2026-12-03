@@ -145,7 +145,8 @@ pub(crate) async fn configure(
     // The configured connection is available only under the OIDC policy.
     // Resolve its scope before opening the transaction that changes the schedule.
     let scope = if payload.enabled {
-        let connection = github_routes::connection_for(&state, &member, &payload.workspace_id)?;
+        let connection =
+            github_routes::connection_for(&state, &member, &payload.workspace_id).await?;
         let prepared = tokio::time::timeout(PREPARE_TIMEOUT, connection.prepare_window())
             .await
             .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?

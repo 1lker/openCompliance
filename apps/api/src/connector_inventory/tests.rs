@@ -21,7 +21,7 @@ use super::*;
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
-    github_routes::Connection,
+    github_routes::{ActiveKey, Connection},
     github_transport::{AppCredentials, GitHubTransport},
     google_routes,
 };
@@ -1066,6 +1066,98 @@ async fn a_rotated_key_survives_restarts_and_an_unreadable_one_never_stops_the_s
     let recorded = failing().await;
     let _restarted = start(&pool, &workspace, &api, None, Some(&secrets)).await;
     assert_eq!(failing().await, recorded);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn a_restored_key_file_reaches_validation_and_manual_collection_without_a_restart() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let secrets = std::fs::canonicalize(directory.path()).unwrap();
+    let (old, new) = (private_key(), private_key());
+    let signed = Arc::new(Mutex::new(Vec::new()));
+    let api = keyed_source(&new, Arc::clone(&signed)).await;
+
+    let (_, router) = start(&pool, &workspace, &api, Some(&old), Some(&secrets)).await;
+    let operator = session(&pool, &router, &workspace, "priya", Role::Operator).await;
+    std::fs::write(secrets.join("k2"), &new).unwrap();
+    assert_eq!(rotate(&router, &operator, "k2").await.0, StatusCode::OK);
+
+    // A restart that cannot read the rotated key, then the file comes back. The server is
+    // not restarted again: the next use of the key has to find it.
+    let restart_then_restore = || async {
+        std::fs::rename(secrets.join("k2"), secrets.join("k2.away")).unwrap();
+        let (_, router) = start(&pool, &workspace, &api, Some(&old), Some(&secrets)).await;
+        let github = inventory(&router, &operator).await;
+        assert_eq!(github["health"], "failing");
+        assert_eq!(github["secretProblem"], "unreadable");
+        std::fs::rename(secrets.join("k2.away"), secrets.join("k2")).unwrap();
+        signed.lock().unwrap().clear();
+        router
+    };
+
+    // Manual capture signs with the restored key.
+    let router = restart_then_restore().await;
+    let (_, body) = capture(&router, &operator, &workspace).await;
+    assert_ne!(body["error"], "source_authentication_failed");
+    assert_eq!(*signed.lock().unwrap(), [true]);
+    assert_eq!(
+        inventory(&router, &operator).await["secretProblem"],
+        Value::Null
+    );
+
+    // So does the Verify button of the GitHub connection screen.
+    let router = restart_then_restore().await;
+    let (status, _) = json_call(
+        &router,
+        &operator,
+        Method::POST,
+        "/api/connectors/github/verify",
+        Some(json!({"workspaceId": workspace, "memberId": "priya"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(*signed.lock().unwrap(), [true]);
+
+    // Validate reaches the repository and the row, the recorded health and capture agree.
+    let router = restart_then_restore().await;
+    let (status, validation) = json_call(
+        &router,
+        &operator,
+        Method::POST,
+        "/api/connectors/inventory/github/validate",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(validation["connector"]["secretProblem"], Value::Null);
+    let github = inventory(&router, &operator).await;
+    assert_eq!(github["health"], "healthy");
+    assert_eq!(github["secretProblem"], Value::Null);
+    signed.lock().unwrap().clear();
+    let (_, body) = capture(&router, &operator, &workspace).await;
+    assert_ne!(body["error"], "source_authentication_failed");
+    assert_eq!(*signed.lock().unwrap(), [true]);
+}
+
+#[test]
+fn a_readable_key_is_never_replaced_by_a_reload() {
+    let transport = GitHubTransport::with_api(Url::parse("http://127.0.0.1:9/").unwrap()).unwrap();
+    let readable = AppCredentials::new(
+        std::num::NonZeroU64::new(1).unwrap(),
+        std::num::NonZeroU64::new(2).unwrap(),
+        &private_key(),
+    )
+    .unwrap();
+    let connection = Connection::fixture("northwind".to_owned(), readable, transport);
+    connection.restore_key(ActiveKey {
+        credentials: Err(SecretProblem::Unreadable),
+        reference: Some("k2".to_owned()),
+    });
+    let kept = connection.active();
+    assert!(kept.credentials.is_ok());
+    assert_eq!(kept.reference, None);
 }
 
 #[tokio::test]

@@ -234,12 +234,16 @@ pub(crate) async fn validate(
 ) -> Result<Json<Validation>, ApiFailure> {
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::member_manager(&state, &headers, false).await?;
-    let bootstrap = bootstrap_for(
-        &state,
-        &google,
-        &member.workspace_id,
-        provider(&provider_name)?,
-    )?;
+    let provider = provider(&provider_name)?;
+    // A restored key file is read again before the connector is described and checked.
+    if provider == Provider::Github
+        && let Some(connection) = github_connection(&state, &member.workspace_id)
+    {
+        github::reload_unreadable_key(&mut *tx, connection)
+            .await
+            .map_err(access::unavailable)?;
+    }
+    let bootstrap = bootstrap_for(&state, &google, &member.workspace_id, provider)?;
     let connection = changeable(&state, &bootstrap, &member.workspace_id)?;
     let row = store::read(&mut tx, &member.workspace_id, bootstrap.provider)
         .await
