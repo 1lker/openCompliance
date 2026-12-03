@@ -36,7 +36,7 @@ use std::{
 };
 
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     extract::{
         DefaultBodyLimit, Path as RoutePath, Query, State,
         rejection::{JsonRejection, QueryRejection},
@@ -119,6 +119,8 @@ pub(crate) struct AppState {
         control_register::scope_links::attach,
         control_register::manual_evidence::list,
         control_register::manual_evidence::record,
+        control_register::prowler::list,
+        control_register::prowler::attach,
         control_register::evidence_requests::list,
         control_register::evidence_requests::readiness::list,
         control_register::readiness::list,
@@ -242,6 +244,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let command = access_command(&arguments)?;
+    let prowler = if command.is_none() {
+        control_register::prowler::configure()?
+    } else {
+        None
+    };
     let evidence_store = if command.is_none() {
         configured_evidence_store()?
     } else {
@@ -365,7 +372,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .github
         .is_some()
         .then(|| tokio::spawn(github_schedule::run(state.clone())));
-    let result = axum::serve(listener, app(state, Path::new(&web_dist)))
+    let mut router = app(state, Path::new(&web_dist));
+    if let Some(scope) = prowler {
+        router = router.layer(Extension(scope));
+    }
+    let result = axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
         .await;
     if let Some(scheduler) = scheduler {
@@ -723,6 +734,12 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             get(control_register::program_scope::list)
                 .post(control_register::program_scope::create)
                 .layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/controls/{id}/prowler-evidence",
+            get(control_register::prowler::list)
+                .post(control_register::prowler::attach)
+                .layer(DefaultBodyLimit::max(control_register::prowler::BODY_LIMIT)),
         )
         .route(
             "/controls/{id}/scope-links",
