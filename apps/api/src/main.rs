@@ -33,6 +33,7 @@ mod oidc_store;
 mod page_cursor;
 mod portable_bundle;
 mod setup_check;
+mod test_catalog;
 mod vendors;
 mod workspace_activity;
 
@@ -53,7 +54,7 @@ use axum::{
         rejection::{JsonRejection, QueryRejection},
     },
     http::{HeaderMap, HeaderValue, StatusCode, header},
-    routing::{get, post},
+    routing::{delete, get, post},
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -221,6 +222,11 @@ pub(crate) struct AppState {
         evidence_documents::detail,
         evidence_documents::upload_version,
         evidence_documents::download,
+        evidence_documents::holders::delete_version,
+        control_register::document_pins::list,
+        control_register::document_pins::pin,
+        audit_engagement::document_versions::download,
+        audit_engagement::document_versions::withdraw,
         framework_packs::packs::list,
         framework_packs::packs::preview,
         framework_packs::packs::import,
@@ -239,6 +245,8 @@ pub(crate) struct AppState {
         control_register::starter_controls::import::import,
         control_register::starter_controls::updates::read,
         control_register::starter_controls::updates::apply_update,
+        test_catalog::routes::list,
+        test_catalog::routes::read,
         vendors::list,
         vendors::create,
         vendors::detail,
@@ -360,6 +368,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let command = access_command(&arguments)?;
+    test_catalog::ensure_valid(test_catalog::SHIPPED)?;
     let prowler = if command.is_none() {
         control_register::prowler::configure()?
     } else {
@@ -1148,6 +1157,24 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             get(evidence_documents::download),
         )
         .route(
+            "/documents/{id}/versions/{version}",
+            delete(evidence_documents::holders::delete_version),
+        )
+        .route(
+            "/controls/{id}/document-pins",
+            get(control_register::document_pins::list)
+                .post(control_register::document_pins::pin)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/audit-engagements/{id}/documents/{document_id}/versions/{version}/download",
+            get(audit_engagement::document_versions::download),
+        )
+        .route(
+            "/audit-engagements/{id}/documents/{document_id}/versions/{version}/withdraw",
+            post(audit_engagement::document_versions::withdraw).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
             "/controls",
             get(control_register::list)
                 .post(control_register::create)
@@ -1181,6 +1208,8 @@ fn app(state: AppState, web_dist: &Path) -> Router {
                 .delete(access::sign_out)
                 .layer(DefaultBodyLimit::max(1024)),
         )
+        .route("/test-catalog", get(test_catalog::routes::list))
+        .route("/test-catalog/{ruleId}", get(test_catalog::routes::read))
         .route("/framework-packs", get(framework_packs::packs::list))
         .route(
             "/framework-packs/imports/preview",

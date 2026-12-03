@@ -1,22 +1,30 @@
-use std::io::{self, Write};
+use std::{
+    io::{self, Write},
+    ops::Range,
+};
 
 use axum::{
     Json,
+    body::{Body, Bytes},
     extract::{Path, State, rejection::JsonRejection},
     http::{HeaderMap, HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
 };
+use base64::{Engine, engine::general_purpose::STANDARD};
+use futures_util::{StreamExt, stream};
 use serde::Serialize;
 use utoipa::ToSchema;
 
 use super::{
     AccessMode, AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_SELECTIONS,
-    actor, applicability_statement, engagement_in_scope, event, feedback, github_window_sample,
-    invalid, manual_evidence, prowler, selected_check, selected_report, selections,
+    actor, applicability_statement, document_versions, engagement_in_scope, event, feedback,
+    github_window_sample, invalid, manual_evidence, prowler, selected_check, selected_report,
+    selections,
 };
 use crate::{
     ApiError, ApiFailure, AppState, access, api_error, check_review_store::Receipt,
     control_register::applicability_statements::export::ApplicabilityStatementExport,
-    external_findings::Report,
+    evidence_documents, evidence_store::EvidenceStore, external_findings::Report,
 };
 
 const MAX_RECEIPT_TEXT_BYTES: i64 = 12 * 1024 * 1024;
@@ -43,6 +51,19 @@ struct Handoff {
     statement_receipt_links: Vec<applicability_statement::StatementReceiptLink>,
     #[serde(skip_serializing_if = "Option::is_none")]
     github_window_sample: Option<github_window_sample::GitHubWindowSample>,
+    /// Selected document versions. Verify each offline: SHA-256 of the decoded content equals its digest.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    document_versions: Vec<HandoffDocumentVersion>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct HandoffDocumentVersion {
+    #[serde(flatten)]
+    selection: document_versions::SelectedDocumentVersion,
+    /// The exact bytes, base64-encoded. Absent once access to the version was withdrawn.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    content_base64: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -63,7 +84,7 @@ struct SelectedCheck {
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
         (status = 404, description = "Engagement unavailable in this scope", body = ApiError),
-        (status = 422, description = "Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON, or 1,000 feedback events", body = ApiError),
+        (status = 422, description = "Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents, or 1,000 feedback events", body = ApiError),
         (status = 500, description = "Handoff or selected evidence unavailable", body = ApiError)
     )
 )]
@@ -72,7 +93,7 @@ pub(crate) async fn export(
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<EngagementActor>, JsonRejection>,
-) -> Result<([(header::HeaderName, HeaderValue); 2], Vec<u8>), ApiFailure> {
+) -> Result<Response, ApiFailure> {
     let (mut tx, member) = actor(&state, &headers, AccessMode::Participate).await?;
     let Json(binding) = payload.map_err(|_| invalid())?;
     binding.validate(&member)?;
@@ -90,11 +111,13 @@ pub(crate) async fn export(
     let prowler_evidence = prowler::selected(&mut tx, &engagement).await?;
     let statement_id = applicability_statement::selection_id(&mut tx, &engagement).await?;
     let github_window_sample = github_window_sample::read(&mut tx, &engagement).await?;
+    let document_selections = document_versions::selections(&mut tx, &engagement).await?;
     if selected.len()
         + manual_selections.len()
         + prowler_evidence.len()
         + usize::from(statement_id.is_some())
         + usize::from(github_window_sample.is_some())
+        + document_selections.len()
         > MAX_SELECTIONS
     {
         return Err(too_large());
@@ -184,18 +207,54 @@ pub(crate) async fn export(
         applicability_statement,
         statement_receipt_links,
         github_window_sample,
+        document_versions: Vec::new(),
     };
-    let mut bytes = BoundedBytes(Vec::new());
-    serde_json::to_writer(&mut bytes, &handoff).map_err(|error| {
-        if error.io_error_kind() == Some(io::ErrorKind::FileTooLarge) {
-            too_large()
+    // Everything but the selected documents' bytes shares the serialized JSON limit. Each
+    // version's bytes are bounded by the upload limit and the count by MAX_SELECTIONS, so the
+    // response streams them one at a time instead of holding the whole package.
+    let mut text = BoundedBytes(Vec::new());
+    let envelope = write_json(&mut text, &handoff)?;
+    let mut entries = Vec::with_capacity(document_selections.len());
+    let mut shipped = Vec::new();
+    for selection in document_selections {
+        let content = if selection.withdrawn() {
+            None
         } else {
-            api_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "audit_handoff_unavailable",
-            )
-        }
-    })?;
+            let size = selection.size_bytes().ok_or_else(unavailable)?;
+            shipped.push((
+                selection.document_id()?,
+                selection.version(),
+                selection.stored_digest().to_owned(),
+            ));
+            Some((selection.stored_digest().to_owned(), size))
+        };
+        let metadata = write_json(
+            &mut text,
+            &HandoffDocumentVersion {
+                selection,
+                content_base64: None,
+            },
+        )?;
+        entries.push(Entry { metadata, content });
+    }
+    let store = if shipped.is_empty() {
+        None
+    } else {
+        let store = evidence_documents::storage(&state)?.clone();
+        let digests = shipped
+            .iter()
+            .map(|(_, _, digest)| digest.clone())
+            .collect();
+        store.verify_references(digests).await.map_err(|_| {
+            tracing::error!("Selected evidence document bytes are missing");
+            unavailable()
+        })?;
+        Some(store)
+    };
+    for (document, version, _) in &shipped {
+        evidence_documents::record_engagement_download(&mut tx, &member, &id, *document, *version)
+            .await?;
+    }
     event(
         &mut tx,
         &member,
@@ -204,6 +263,8 @@ pub(crate) async fn export(
     )
     .await?;
     tx.commit().await.map_err(access::unavailable)?;
+    let (parts, length) = package(Bytes::from(text.0), envelope, entries);
+    let body = stream::iter(parts).then(move |part| read_part(store.clone(), part));
     Ok((
         [
             (
@@ -214,9 +275,107 @@ pub(crate) async fn export(
                 header::CONTENT_DISPOSITION,
                 HeaderValue::from_static("attachment; filename=open-compliance-audit-handoff.json"),
             ),
+            (header::CONTENT_LENGTH, HeaderValue::from(length)),
         ],
-        bytes.0,
-    ))
+        Body::from_stream(body),
+    )
+        .into_response())
+}
+
+/// A selected version's serialized metadata and, unless access was withdrawn, its stored digest
+/// and size.
+struct Entry {
+    metadata: Range<usize>,
+    content: Option<(String, usize)>,
+}
+
+/// One piece of the handoff body, in order.
+enum Part {
+    Text(Bytes),
+    /// A selected version's bytes, written as base64 inside its `contentBase64` string.
+    Content {
+        digest: String,
+        size: usize,
+    },
+}
+
+fn write_json(text: &mut BoundedBytes, value: &impl Serialize) -> Result<Range<usize>, ApiFailure> {
+    let start = text.0.len();
+    serde_json::to_writer(&mut *text, value).map_err(|error| {
+        if error.io_error_kind() == Some(io::ErrorKind::FileTooLarge) {
+            too_large()
+        } else {
+            unavailable()
+        }
+    })?;
+    Ok(start..text.0.len())
+}
+
+/// Splices the selected versions into the serialized handoff, producing the same JSON as
+/// serializing `documentVersions` with every `contentBase64` filled in. Both the envelope and
+/// each version's metadata are JSON objects with at least one member.
+fn package(text: Bytes, envelope: Range<usize>, entries: Vec<Entry>) -> (Vec<Part>, u64) {
+    let open = |range: &Range<usize>| text.slice(range.start..range.end - 1);
+    let mut parts = Vec::with_capacity(4 * entries.len() + 3);
+    if entries.is_empty() {
+        parts.push(Part::Text(text.slice(envelope)));
+    } else {
+        parts.push(Part::Text(open(&envelope)));
+        parts.push(Part::Text(Bytes::from_static(b",\"documentVersions\":[")));
+        for (index, Entry { metadata, content }) in entries.into_iter().enumerate() {
+            if index > 0 {
+                parts.push(Part::Text(Bytes::from_static(b",")));
+            }
+            let Some((digest, size)) = content else {
+                parts.push(Part::Text(text.slice(metadata)));
+                continue;
+            };
+            parts.push(Part::Text(open(&metadata)));
+            parts.push(Part::Text(Bytes::from_static(b",\"contentBase64\":\"")));
+            parts.push(Part::Content { digest, size });
+            parts.push(Part::Text(Bytes::from_static(b"\"}")));
+        }
+        parts.push(Part::Text(Bytes::from_static(b"]}")));
+    }
+    let length = parts
+        .iter()
+        .map(|part| match part {
+            Part::Text(bytes) => bytes.len(),
+            Part::Content { size, .. } => size.div_ceil(3) * 4,
+        })
+        .sum::<usize>();
+    (parts, length as u64)
+}
+
+/// Reads one selected version from the store; the store refuses bytes that no longer match the
+/// digest. A failure ends the body early, short of its declared length.
+async fn read_part(store: Option<EvidenceStore>, part: Part) -> io::Result<Bytes> {
+    let (digest, size) = match part {
+        Part::Text(bytes) => return Ok(bytes),
+        Part::Content { digest, size } => (digest, size),
+    };
+    let store = store.ok_or_else(|| io::Error::other("document storage unavailable"))?;
+    let bytes = store
+        .read(&digest)
+        .await
+        .and_then(|bytes| {
+            if bytes.len() == size {
+                Ok(bytes)
+            } else {
+                Err(io::Error::other("selected document size changed"))
+            }
+        })
+        .inspect_err(|_| {
+            tracing::error!("Selected evidence document bytes are missing or changed")
+        })?;
+    Ok(Bytes::from(STANDARD.encode(bytes)))
+}
+
+fn unavailable() -> ApiFailure {
+    api_error(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "audit_handoff_unavailable",
+    )
 }
 
 struct BoundedBytes(Vec<u8>);

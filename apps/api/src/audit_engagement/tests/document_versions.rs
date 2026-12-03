@@ -1,0 +1,797 @@
+use std::{fs, os::unix::fs::PermissionsExt};
+
+use axum::http::Method;
+use base64::{Engine, engine::general_purpose::STANDARD};
+use sha2::{Digest, Sha256};
+use tempfile::TempDir;
+
+use super::*;
+use crate::{evidence_documents::settings::DocumentLimits, evidence_store::EvidenceStore};
+
+const FIRST: &[u8] = b"%PDF-1.7 synthetic access review, version one";
+const SECOND: &[u8] = b"%PDF-1.7 synthetic access review, version two";
+
+fn digest(bytes: &[u8]) -> String {
+    format!("sha256:{:x}", Sha256::digest(bytes))
+}
+
+async fn request(
+    app: &Router,
+    method: Method,
+    path: &str,
+    cookie: &str,
+    content_type: Option<&str>,
+    body: Vec<u8>,
+) -> (StatusCode, Vec<u8>) {
+    let mut builder = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::COOKIE, cookie);
+    if let Some(content_type) = content_type {
+        builder = builder.header(header::CONTENT_TYPE, content_type);
+    }
+    let response = app
+        .clone()
+        .oneshot(builder.body(Body::from(body)).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (status, bytes.to_vec())
+}
+
+async fn json_request(
+    app: &Router,
+    method: Method,
+    path: &str,
+    cookie: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let (status, bytes) = request(
+        app,
+        method,
+        path,
+        cookie,
+        body.as_ref().map(|_| "application/json"),
+        body.map_or_else(Vec::new, |value| value.to_string().into_bytes()),
+    )
+    .await;
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+struct Fixture {
+    _root: TempDir,
+    app: Router,
+    pool: PgPool,
+    workspace: String,
+    operator: String,
+    auditor: String,
+    outsider: String,
+    participant: String,
+    tester: String,
+    foreign: String,
+    control: String,
+    foreign_control: String,
+    document: String,
+    pin: String,
+    engagement: String,
+}
+
+impl Fixture {
+    fn download(&self, version: i32) -> String {
+        format!(
+            "{ENGAGEMENTS}/{}/documents/{}/versions/{version}/download",
+            self.engagement, self.document
+        )
+    }
+
+    fn withdraw(&self, version: i32) -> String {
+        format!(
+            "{ENGAGEMENTS}/{}/documents/{}/versions/{version}/withdraw",
+            self.engagement, self.document
+        )
+    }
+
+    fn pins(&self, control: &str) -> String {
+        format!("/api/controls/{control}/document-pins")
+    }
+
+    fn actor(&self, member: &str) -> Value {
+        json!({"workspaceId":self.workspace,"memberId":member})
+    }
+
+    /// Uploads a new document, pins version 1 to the control and returns its document and pin IDs.
+    async fn pinned_document(&self, name: &str, bytes: &[u8]) -> (String, String) {
+        let (status, uploaded) = request(
+            &self.app,
+            Method::POST,
+            &format!(
+                "/api/documents?workspaceId={}&memberId=operator&requestId=upload-{name}&title={name}\
+                 &classification=confidential&ownerMemberId=operator&fileName={name}.pdf&sha256={}",
+                self.workspace,
+                digest(bytes)
+            ),
+            &self.operator,
+            Some("application/pdf"),
+            bytes.to_vec(),
+        )
+        .await;
+        let uploaded: Value = serde_json::from_slice(&uploaded).unwrap();
+        assert_eq!(status, StatusCode::CREATED, "{uploaded}");
+        let document = uploaded["document"]["id"].as_str().unwrap().to_owned();
+        let (status, pinned) = call(
+            &self.app,
+            &self.pins(&self.control),
+            &self.operator,
+            Some(json!({
+                "workspaceId":self.workspace, "memberId":"operator", "requestId":format!("pin-{name}"),
+                "expectedRevision":1, "documentId":document, "version":1, "evidenceOn":"2026-01-12",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{pinned}");
+        (document, pinned["pin"]["id"].as_str().unwrap().to_owned())
+    }
+
+    async fn engagement_selecting(&self, name: &str, pins: &[&str]) -> String {
+        let selections: Vec<Value> = pins
+            .iter()
+            .map(|pin| json!({"controlId":self.control,"pinId":pin}))
+            .collect();
+        let (status, engagement) = call(
+            &self.app,
+            ENGAGEMENTS,
+            &self.operator,
+            Some(json!({
+                "workspaceId":self.workspace, "memberId":"operator", "requestId":name,
+                "title":name, "periodFrom":"2026-01-10", "periodUntil":"2026-01-20",
+                "reviewerMemberId":"auditor", "selections":[], "documentVersionSelections":selections,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{engagement}");
+        engagement["id"].as_str().unwrap().to_owned()
+    }
+
+    async fn export(&self, engagement: &str) -> (StatusCode, Value) {
+        json_request(
+            &self.app,
+            Method::POST,
+            &format!("{ENGAGEMENTS}/{engagement}/export"),
+            &self.auditor,
+            Some(self.actor("auditor")),
+        )
+        .await
+    }
+
+    /// Engagement-scoped document downloads recorded for the reviewer, oldest first.
+    async fn engagement_downloads(&self, engagement: &str) -> Vec<(i64, i32)> {
+        sqlx::query_as(
+            "SELECT document_id, document_version FROM access_events
+             WHERE workspace_id = $1 AND member_id = 'auditor' AND kind = 'document_downloaded'
+               AND audit_engagement_id = $2
+             ORDER BY id",
+        )
+        .bind(&self.workspace)
+        .bind(engagement)
+        .fetch_all(&self.pool)
+        .await
+        .unwrap()
+    }
+}
+
+/// Decodes every shipped version and checks it against its frozen digest, as an offline verifier does.
+fn verify_offline(handoff: &Value) -> Vec<(String, Option<Vec<u8>>)> {
+    handoff["documentVersions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| {
+            let content = item["contentBase64"]
+                .as_str()
+                .map(|encoded| STANDARD.decode(encoded).unwrap());
+            if let Some(content) = &content {
+                assert_eq!(digest(content), item["digest"]);
+                assert_eq!(content.len() as u64, item["sizeBytes"].as_u64().unwrap());
+            }
+            (item["documentId"].as_str().unwrap().to_owned(), content)
+        })
+        .collect()
+}
+
+/// A control pinned to version 1 of a document, an engagement that selected that pin, and then
+/// version 2 uploaded.
+async fn fixture() -> Fixture {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let store = EvidenceStore::open(root.path().to_path_buf()).unwrap();
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: Some(store),
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    let auditor = sign_in(&app, &pool, &workspace, "auditor", Role::Reviewer, None).await;
+    let outsider = sign_in(&app, &pool, &workspace, "outsider", Role::Reviewer, None).await;
+    let participant = sign_in(
+        &app,
+        &pool,
+        &workspace,
+        "participant",
+        Role::Participant,
+        None,
+    )
+    .await;
+    let tester = sign_in(&app, &pool, &workspace, "tester", Role::Tester, None).await;
+    let foreign = sign_in(
+        &app,
+        &pool,
+        &other_workspace,
+        "operator",
+        Role::Operator,
+        None,
+    )
+    .await;
+    let definition = |workspace: &str| {
+        json!({
+            "workspaceId":workspace, "memberId":"operator", "requestId":"control",
+            "title":"Access review", "scope":"Production", "objective":"Review access quarterly.",
+            "ownerMemberId":"operator", "applicability":"applicable", "nextReviewOn":"2027-01-01",
+        })
+    };
+    let (status, created) = call(
+        &app,
+        "/api/controls",
+        &operator,
+        Some(definition(&workspace)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let control = created["control"]["id"].as_str().unwrap().to_owned();
+    let (status, created) = call(
+        &app,
+        "/api/controls",
+        &foreign,
+        Some(definition(&other_workspace)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let foreign_control = created["control"]["id"].as_str().unwrap().to_owned();
+
+    let (status, uploaded) = request(
+        &app,
+        Method::POST,
+        &format!(
+            "/api/documents?workspaceId={workspace}&memberId=operator&requestId=v1&title=Access%20review\
+             &classification=confidential&ownerMemberId=operator&fileName=access%20review.pdf&sha256={}",
+            digest(FIRST)
+        ),
+        &operator,
+        Some("application/pdf"),
+        FIRST.to_vec(),
+    )
+    .await;
+    let uploaded: Value = serde_json::from_slice(&uploaded).unwrap();
+    assert_eq!(status, StatusCode::CREATED, "{uploaded}");
+    let document = uploaded["document"]["id"].as_str().unwrap().to_owned();
+
+    let pin_input = json!({
+        "workspaceId":workspace, "memberId":"operator", "requestId":"pin-1", "expectedRevision":1,
+        "documentId":document, "version":1, "evidenceOn":"2026-01-12",
+    });
+    let (status, pinned) = call(
+        &app,
+        &format!("/api/controls/{control}/document-pins"),
+        &operator,
+        Some(pin_input.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{pinned}");
+    assert_eq!(
+        call(
+            &app,
+            &format!("/api/controls/{control}/document-pins"),
+            &operator,
+            Some(pin_input),
+        )
+        .await,
+        (StatusCode::OK, pinned.clone())
+    );
+    let pin = pinned["pin"]["id"].as_str().unwrap().to_owned();
+
+    let (status, engagement) = call(
+        &app,
+        ENGAGEMENTS,
+        &operator,
+        Some(json!({
+            "workspaceId":workspace, "memberId":"operator", "requestId":"documents",
+            "title":"Access review sample", "periodFrom":"2026-01-10", "periodUntil":"2026-01-20",
+            "reviewerMemberId":"auditor", "selections":[],
+            "documentVersionSelections":[{"controlId":control,"pinId":pin}],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    let engagement = engagement["id"].as_str().unwrap().to_owned();
+
+    let (status, uploaded) = request(
+        &app,
+        Method::POST,
+        &format!(
+            "/api/documents/{document}/versions?workspaceId={workspace}&memberId=operator&requestId=v2\
+             &fileName=access%20review%20v2.pdf&sha256={}",
+            digest(SECOND)
+        ),
+        &operator,
+        Some("application/pdf"),
+        SECOND.to_vec(),
+    )
+    .await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&uploaded)
+    );
+    Fixture {
+        _root: root,
+        app,
+        pool,
+        workspace,
+        operator,
+        auditor,
+        outsider,
+        participant,
+        tester,
+        foreign,
+        control,
+        foreign_control,
+        document,
+        pin,
+        engagement,
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn control_pin_keeps_version_one_and_notes_a_newer_version() {
+    let f = fixture().await;
+    let (status, page) = call(&f.app, &f.pins(&f.control), &f.operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let pin = &page["pins"][0];
+    assert_eq!(pin["id"], f.pin);
+    assert_eq!(pin["version"], 1);
+    assert_eq!(pin["digest"], digest(FIRST));
+    assert_eq!(pin["evidenceOn"], "2026-01-12");
+    assert_eq!(pin["latestVersion"], 2);
+    assert_eq!(pin["newerVersionExists"], true);
+
+    let reused = json!({
+        "workspaceId":f.workspace, "memberId":"operator", "requestId":"pin-1", "expectedRevision":1,
+        "documentId":f.document, "version":2, "evidenceOn":"2026-01-12",
+    });
+    let (status, _) = call(&f.app, &f.pins(&f.control), &f.operator, Some(reused)).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    for (cookie, member) in [
+        (&f.auditor, "auditor"),
+        (&f.participant, "participant"),
+        (&f.tester, "tester"),
+    ] {
+        assert_eq!(
+            call(&f.app, &f.pins(&f.control), cookie, None).await,
+            hidden
+        );
+        let attempt = json!({
+            "workspaceId":f.workspace, "memberId":member, "requestId":"pin-refused", "expectedRevision":1,
+            "documentId":f.document, "version":2, "evidenceOn":"2026-01-12",
+        });
+        assert_eq!(
+            call(&f.app, &f.pins(&f.control), cookie, Some(attempt)).await,
+            hidden
+        );
+    }
+    assert_eq!(
+        call(&f.app, &f.pins(&f.control), &f.foreign, None).await,
+        hidden
+    );
+    let foreign_pin = json!({
+        "workspaceId":f.workspace, "memberId":"operator", "requestId":"pin-foreign", "expectedRevision":1,
+        "documentId":f.document, "version":1, "evidenceOn":"2026-01-12",
+    });
+    assert_eq!(
+        call(
+            &f.app,
+            &f.pins(&f.foreign_control),
+            &f.operator,
+            Some(foreign_pin)
+        )
+        .await,
+        hidden
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn reviewer_downloads_selected_version_matching_frozen_digest() {
+    let f = fixture().await;
+    let (status, detail) = call(
+        &f.app,
+        &format!("{ENGAGEMENTS}/{}", f.engagement),
+        &f.auditor,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let selected = &detail["documentVersions"][0];
+    assert_eq!(selected["version"], 1);
+    assert_eq!(selected["digest"], digest(FIRST));
+    assert_eq!(selected["evidenceOn"], "2026-01-12");
+    assert!(selected["uploadedAt"].is_string());
+    assert!(selected["withdrawnAt"].is_null());
+    let (status, bytes) = request(
+        &f.app,
+        Method::GET,
+        &f.download(1),
+        &f.auditor,
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(bytes, FIRST);
+    assert_eq!(digest(&bytes), selected["digest"]);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn withdrawn_access_denies_download_and_lists_who_and_when() {
+    let f = fixture().await;
+    let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    assert_eq!(
+        call(&f.app, &f.withdraw(1), &f.auditor, Some(f.actor("auditor"))).await,
+        hidden
+    );
+    assert_eq!(
+        call(
+            &f.app,
+            &f.withdraw(1),
+            &f.outsider,
+            Some(f.actor("outsider"))
+        )
+        .await,
+        hidden
+    );
+    assert_eq!(
+        call(
+            &f.app,
+            &f.withdraw(1),
+            &f.participant,
+            Some(f.actor("participant"))
+        )
+        .await,
+        hidden
+    );
+    assert_eq!(
+        call(&f.app, &f.withdraw(1), &f.tester, Some(f.actor("tester"))).await,
+        hidden
+    );
+    let foreign_actor = json!({"workspaceId":f.workspace,"memberId":"operator"});
+    assert_eq!(
+        call(&f.app, &f.withdraw(1), &f.foreign, Some(foreign_actor)).await,
+        hidden
+    );
+    assert_eq!(
+        call(
+            &f.app,
+            &f.withdraw(2),
+            &f.operator,
+            Some(f.actor("operator"))
+        )
+        .await,
+        hidden
+    );
+
+    let (status, withdrawn) = call(
+        &f.app,
+        &f.withdraw(1),
+        &f.operator,
+        Some(f.actor("operator")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{withdrawn}");
+    assert_eq!(withdrawn["selection"]["withdrawnByMemberId"], "operator");
+    assert!(withdrawn["selection"]["withdrawnAt"].is_string());
+    let (status, again) = call(
+        &f.app,
+        &f.withdraw(1),
+        &f.operator,
+        Some(f.actor("operator")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(again["selection"], withdrawn["selection"]);
+
+    let (status, _) = request(
+        &f.app,
+        Method::GET,
+        &f.download(1),
+        &f.auditor,
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, detail) = call(
+        &f.app,
+        &format!("{ENGAGEMENTS}/{}", f.engagement),
+        &f.auditor,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let listed = &detail["documentVersions"][0];
+    assert_eq!(listed["withdrawnByMemberId"], "operator");
+    assert_eq!(listed["withdrawnAt"], withdrawn["selection"]["withdrawnAt"]);
+    assert_eq!(listed["digest"], digest(FIRST));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn handoff_carries_selected_version_bytes_that_verify_offline() {
+    let f = fixture().await;
+    let (status, handoff) = json_request(
+        &f.app,
+        Method::POST,
+        &format!("{ENGAGEMENTS}/{}/export", f.engagement),
+        &f.auditor,
+        Some(f.actor("auditor")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{handoff}");
+    let documents = handoff["documentVersions"].as_array().unwrap();
+    assert_eq!(documents.len(), 1);
+    let content = STANDARD
+        .decode(documents[0]["contentBase64"].as_str().unwrap())
+        .unwrap();
+    assert_eq!(content, FIRST);
+    assert_eq!(digest(&content), documents[0]["digest"]);
+    assert_eq!(documents[0]["version"], 1);
+    let document: i64 = f.document.parse().unwrap();
+    assert_eq!(f.engagement_downloads(&f.engagement).await, [(document, 1)]);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn handoff_ships_documents_at_the_upload_limit_and_verifies_offline() {
+    let f = fixture().await;
+    let at_limit = |fill: u8| {
+        let mut bytes = b"%PDF-1.7 ".to_vec();
+        bytes.resize(DocumentLimits::default().max_bytes(), fill);
+        bytes
+    };
+    let first = at_limit(b'a');
+    let second_bytes = at_limit(b'b');
+    let (first_document, first_pin) = f.pinned_document("signed-policy", &first).await;
+    let (second_document, second_pin) = f.pinned_document("risk-register", &second_bytes).await;
+
+    let single = f.engagement_selecting("single", &[&first_pin]).await;
+    let (status, handoff) = f.export(&single).await;
+    assert_eq!(status, StatusCode::OK, "{}", handoff["error"]);
+    assert_eq!(
+        verify_offline(&handoff),
+        [(first_document.clone(), Some(first.clone()))]
+    );
+
+    let both = f
+        .engagement_selecting("both", &[&first_pin, &second_pin])
+        .await;
+    let (status, handoff) = f.export(&both).await;
+    assert_eq!(status, StatusCode::OK, "{}", handoff["error"]);
+    assert_eq!(
+        verify_offline(&handoff),
+        [
+            (first_document.clone(), Some(first)),
+            (second_document.clone(), Some(second_bytes.clone())),
+        ]
+    );
+    let downloads = |documents: &[&str]| -> Vec<(i64, i32)> {
+        documents
+            .iter()
+            .map(|id| (id.parse().unwrap(), 1))
+            .collect()
+    };
+    assert_eq!(
+        f.engagement_downloads(&both).await,
+        downloads(&[&first_document, &second_document])
+    );
+
+    let withdraw = format!("{ENGAGEMENTS}/{both}/documents/{first_document}/versions/1/withdraw");
+    let (status, _) = call(&f.app, &withdraw, &f.operator, Some(f.actor("operator"))).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, handoff) = f.export(&both).await;
+    assert_eq!(status, StatusCode::OK, "{}", handoff["error"]);
+    assert_eq!(
+        verify_offline(&handoff),
+        [
+            (first_document.clone(), None),
+            (second_document.clone(), Some(second_bytes)),
+        ]
+    );
+    assert_eq!(
+        f.engagement_downloads(&both).await,
+        downloads(&[&first_document, &second_document, &second_document])
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn selection_stays_on_the_version_and_digest_of_its_pin() {
+    let f = fixture().await;
+    let document: i64 = f.document.parse().unwrap();
+    let stored = |version: i32| {
+        sqlx::query_scalar::<_, String>(
+            "SELECT content_digest FROM evidence_document_versions
+             WHERE workspace_id = $1 AND document_id = $2 AND version = $3",
+        )
+        .bind(&f.workspace)
+        .bind(document)
+        .bind(version)
+        .fetch_one(&f.pool)
+    };
+    let (first, second) = (stored(1).await.unwrap(), stored(2).await.unwrap());
+    let refused = |result: Result<sqlx::postgres::PgQueryResult, sqlx::Error>| match result {
+        Err(sqlx::Error::Database(error)) => error.is_foreign_key_violation(),
+        _ => false,
+    };
+    let retarget = |version: i32, digest: String| {
+        sqlx::query(
+            "UPDATE audit_engagement_document_versions SET document_version = $3, content_digest = $4
+             WHERE workspace_id = $1 AND engagement_id = $2",
+        )
+        .bind(&f.workspace)
+        .bind(&f.engagement)
+        .bind(version)
+        .bind(digest)
+        .execute(&f.pool)
+    };
+    // Another existing version with its own digest still is not what the pin froze.
+    assert!(refused(retarget(2, second.clone()).await));
+    // The pinned version under another version's digest matches neither the pin nor the version.
+    assert!(refused(retarget(1, second.clone()).await));
+    let pin_with = |digest: String, request: &'static str| {
+        sqlx::query(
+            "INSERT INTO control_document_pins (workspace_id, control_id, control_revision, document_id,
+                 document_version, content_digest, evidence_on, pinned_by_member_id, request_id)
+             VALUES ($1, $2, 1, $3, 1, $4, '2026-01-12', 'operator', $5)",
+        )
+        .bind(&f.workspace)
+        .bind(f.control.parse::<i64>().unwrap())
+        .bind(document)
+        .bind(digest)
+        .bind(request)
+        .execute(&f.pool)
+    };
+    assert!(refused(pin_with(second.clone(), "other-digest").await));
+    let rewrite = sqlx::query(
+        "UPDATE control_document_pins SET document_version = 2, content_digest = $3
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(f.pin.parse::<i64>().unwrap())
+    .bind(&second)
+    .execute(&f.pool)
+    .await;
+    assert!(refused(rewrite));
+    let (status, bytes) = request(
+        &f.app,
+        Method::GET,
+        &f.download(1),
+        &f.auditor,
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(digest(&bytes), format!("sha256:{first}"));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn pinned_or_selected_version_is_kept_and_the_refusal_names_its_holders() {
+    let f = fixture().await;
+    let version = |number: i32| format!("/api/documents/{}/versions/{number}", f.document);
+    let (status, held) = json_request(&f.app, Method::DELETE, &version(1), &f.operator, None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{held}");
+    assert_eq!(held["error"], "document_version_held");
+    assert_eq!(
+        held["holders"],
+        json!([
+            {"kind":"control","id":f.control,"title":"Access review"},
+            {"kind":"audit_engagement","id":f.engagement,"title":"Access review sample"},
+        ])
+    );
+    let (status, kept) = json_request(&f.app, Method::DELETE, &version(2), &f.operator, None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{kept}");
+    assert_eq!(kept["holders"], json!([]));
+    for cookie in [&f.auditor, &f.participant, &f.tester] {
+        let (status, _) = json_request(&f.app, Method::DELETE, &version(1), cookie, None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+    let (status, _) = json_request(&f.app, Method::DELETE, &version(1), &f.foreign, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, bytes) = request(
+        &f.app,
+        Method::GET,
+        &format!("/api/documents/{}/versions/1/download", f.document),
+        &f.operator,
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(bytes, FIRST);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn reviewer_cannot_read_a_version_that_was_not_selected() {
+    let f = fixture().await;
+    let (status, bytes) = request(
+        &f.app,
+        Method::GET,
+        &f.download(2),
+        &f.auditor,
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_ne!(bytes, SECOND);
+    let (status, _) = request(
+        &f.app,
+        Method::GET,
+        &f.download(99),
+        &f.auditor,
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = request(
+        &f.app,
+        Method::GET,
+        &format!("/api/documents/{}/versions/2/download", f.document),
+        &f.auditor,
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    for cookie in [&f.outsider, &f.participant, &f.tester, &f.foreign] {
+        let (status, _) = request(
+            &f.app,
+            Method::GET,
+            &f.download(1),
+            cookie,
+            None,
+            Vec::new(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+}

@@ -33,13 +33,13 @@ const CONTROL_FIELDS: &str = "SELECT c.id::text AS id, c.created_by_member_id, c
                  AND owner.role = 'operator'
            ) AS owner_active";
 
-const ORIGINAL_DEFINITION: &str = "jsonb_build_object(
+pub(crate) const ORIGINAL_DEFINITION: &str = "jsonb_build_object(
     'title', c.title, 'objective', c.objective, 'scope', c.scope, 'ownerMemberId', c.owner_member_id,
     'applicability', c.applicability, 'applicabilityRationale', c.applicability_rationale,
     'nextReviewOn', c.next_review_on
 )";
 
-const LATEST_CONTROL_REVISION: &str = "LEFT JOIN LATERAL (
+pub(crate) const LATEST_CONTROL_REVISION: &str = "LEFT JOIN LATERAL (
              SELECT definition, revision, revised_by_member_id, revised_at
              FROM program_control_revisions r
              WHERE (r.workspace_id,r.control_id) = (c.workspace_id,c.id)
@@ -97,6 +97,7 @@ fn evidence_on(workspace: &str, control: &str, revision: &str) -> String {
 }
 
 pub(crate) mod applicability_statements;
+pub(crate) mod document_pins;
 pub(crate) mod evidence_links;
 pub(crate) mod evidence_requests;
 pub(crate) mod framework_references;

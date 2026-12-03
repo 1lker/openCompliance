@@ -11,7 +11,7 @@ import { useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { DigestValue } from "../evidence-documents/DigestValue";
 import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
-import { CalendarDate, CheckTimestamp } from "../WorkspaceOverview";
+import { DateText } from "../ui/DateText";
 import ManualEvidenceForm from "./ManualEvidenceForm";
 import type { Control } from "./transport";
 import { useControlManualEvidence } from "./useControlManualEvidence";
@@ -81,7 +81,7 @@ export default function ControlManualEvidence({
               <VStack gap={1}>
                 <Text type="supporting">Control revision {item.controlRevision}</Text>
                 <ReferenceOnly />
-                <Text type="supporting">Evidence date <CalendarDate value={item.evidenceOn} /></Text>
+                <Text type="supporting">Evidence date <DateText value={item.evidenceOn} /></Text>
                 <Text type="supporting">
                   Document reference <Code style={{ overflowWrap: "anywhere" }}>{item.documentReference}</Code>
                 </Text>
@@ -90,7 +90,7 @@ export default function ControlManualEvidence({
                   <DigestValue digest={item.documentDigest} />
                 </HStack>
                 <Text type="supporting">
-                  Submitted by <bdi>{item.submittedByMemberId}</bdi> on <CheckTimestamp value={item.recordedAt} compact />
+                  Submitted by <bdi>{item.submittedByMemberId}</bdi> on <DateText value={item.recordedAt} withTime />
                 </Text>
               </VStack>
             )} />
