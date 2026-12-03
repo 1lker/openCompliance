@@ -1,5 +1,6 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { Overview } from "../api";
+import type { ScopeCheckOutcomes } from "../scoped-control-evidence/transport";
 
 export function evidenceHref(checkId: string) {
   return `/?${new URLSearchParams({ view: "evidence", check: checkId })}`;
@@ -44,6 +45,8 @@ export type ScopedControlsSnapshot =
       earlierEvidenceOnly: number;
       noEvidence: number;
       earlierScopeOnly: number;
+      currentCheckOutcomes?: ScopeCheckOutcomes;
+      firstCheckGapHref?: string;
       firstGapHref?: string;
       firstLinkedHref?: string;
     };
@@ -648,6 +651,21 @@ function deriveControlsStage({
     };
   }
 
+  const outcomes = scopedControls.currentCheckOutcomes;
+  if (outcomes && (outcomes.failed > 0 || outcomes.insufficientEvidence > 0)) {
+    return {
+      id: "controls",
+      title: "Linked controls & scope",
+      statusLabel: outcomes.failed > 0 ? "Linked checks failed" : "Insufficient linked evidence",
+      statusTone: outcomes.failed > 0 ? "error" : "warning",
+      statusIcon: outcomes.failed > 0 ? "close" : "warning",
+      readiness: "gap",
+      summary: `${outcomes.passed} passed, ${outcomes.failed} failed, and ${outcomes.insufficientEvidence} insufficient evidence among pinned checks on current control revisions in ${scopedControls.scopeName}.`,
+      actionLabel: "Inspect scoped evidence",
+      actionHref: scopedControls.firstCheckGapHref ?? "#scoped-control-evidence-heading",
+    };
+  }
+
   const gapCount = scopedControls.noEvidence + scopedControls.earlierEvidenceOnly;
   if (gapCount > 0) {
     return {
@@ -677,6 +695,22 @@ function deriveControlsStage({
     };
   }
 
+  if (!outcomes || outcomes.passed === 0) {
+    return {
+      id: "controls",
+      title: "Linked controls & scope",
+      statusLabel: outcomes ? "No linked checks" : "Check outcomes unavailable",
+      statusTone: "warning",
+      statusIcon: "warning",
+      readiness: outcomes ? "gap" : "unavailable",
+      summary: outcomes
+        ? `No check outcomes are pinned to current control revisions in ${scopedControls.scopeName}.`
+        : "Pinned check outcomes could not be confirmed for this scope.",
+      actionLabel: "Inspect scoped evidence",
+      actionHref: "#scoped-control-evidence-heading",
+    };
+  }
+
   return {
     id: "controls",
     title: "Linked controls & scope",
@@ -684,7 +718,7 @@ function deriveControlsStage({
     statusTone: "neutral",
     statusIcon: "check",
     readiness: "ready",
-    summary: `${scopedControls.currentEvidence} scoped ${scopedControls.currentEvidence === 1 ? "control has" : "controls have"} current-revision evidence in ${scopedControls.scopeName}.`,
+    summary: `${scopedControls.currentEvidence} scoped ${scopedControls.currentEvidence === 1 ? "control has" : "controls have"} current-revision evidence in ${scopedControls.scopeName}. ${outcomes.passed} pinned ${outcomes.passed === 1 ? "check passed" : "checks passed"}.`,
     actionLabel: "Inspect linked control",
     actionHref: scopedControls.firstLinkedHref ?? "/?view=controls",
   };

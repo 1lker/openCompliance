@@ -4,9 +4,16 @@ import { ControlScopeError, requestControlResponse } from "../controls/transport
 import type { components, paths } from "../generated/schema";
 import { decodeScopeEntrySummary, isProgramRecordId, trimProgramText } from "../program-scope/transport";
 
-export type ControlEvidenceReadiness = components["schemas"]["ControlEvidenceReadiness"];
-export type ScopeEvidenceControl = components["schemas"]["ScopeEvidenceControl"];
-export type ScopeEvidenceCounts = components["schemas"]["ScopeEvidenceCounts"];
+type WithOptionalCheckOutcomes<T> = Omit<T, "currentCheckOutcomes"> & {
+  currentCheckOutcomes?: ScopeCheckOutcomes;
+};
+export type ScopeCheckOutcomes = components["schemas"]["ScopeCheckOutcomes"];
+export type ScopeEvidenceControl = WithOptionalCheckOutcomes<components["schemas"]["ScopeEvidenceControl"]>;
+export type ScopeEvidenceCounts = WithOptionalCheckOutcomes<components["schemas"]["ScopeEvidenceCounts"]>;
+export type ControlEvidenceReadiness = Omit<components["schemas"]["ControlEvidenceReadiness"], "controls" | "counts"> & {
+  controls: ScopeEvidenceControl[];
+  counts: ScopeEvidenceCounts;
+};
 export type RecordedEvidenceStatus = components["schemas"]["RecordedEvidenceStatus"];
 type Query = paths["/api/workspace/readiness/control-evidence"]["get"]["parameters"]["query"];
 
@@ -45,8 +52,23 @@ function isRecordedEvidenceStatus(value: unknown): value is RecordedEvidenceStat
   return typeof value === "string" && validEvidenceStatuses.has(value as RecordedEvidenceStatus);
 }
 
+function decodeCheckOutcomes(value: unknown): ScopeCheckOutcomes | undefined {
+  // Older self-hosted releases return only evidence presence.
+  if (value === undefined) return undefined;
+  const { passed, failed, insufficientEvidence } = record(value);
+  if (
+    !isNonNegativeSafeInteger(passed)
+    || !isNonNegativeSafeInteger(failed)
+    || !isNonNegativeSafeInteger(insufficientEvidence)
+    || !Number.isSafeInteger(passed + failed + insufficientEvidence)
+  ) {
+    throw new ControlScopeError();
+  }
+  return { passed, failed, insufficientEvidence };
+}
+
 function decodeCounts(value: unknown): ScopeEvidenceCounts {
-  const { currentEvidence, earlierEvidenceOnly, noEvidence, earlierScopeOnly } = record(value);
+  const { currentEvidence, earlierEvidenceOnly, noEvidence, earlierScopeOnly, currentCheckOutcomes: rawOutcomes } = record(value);
   if (
     !isNonNegativeSafeInteger(currentEvidence)
     || !isNonNegativeSafeInteger(earlierEvidenceOnly)
@@ -59,7 +81,11 @@ function decodeCounts(value: unknown): ScopeEvidenceCounts {
   if (!Number.isSafeInteger(totalScoped)) {
     throw new ControlScopeError();
   }
-  return { currentEvidence, earlierEvidenceOnly, noEvidence, earlierScopeOnly };
+  const currentCheckOutcomes = decodeCheckOutcomes(rawOutcomes);
+  if (currentCheckOutcomes && currentEvidence === 0 && Object.values(currentCheckOutcomes).some((count) => count > 0)) {
+    throw new ControlScopeError();
+  }
+  return { currentEvidence, earlierEvidenceOnly, noEvidence, earlierScopeOnly, currentCheckOutcomes };
 }
 
 function decodeControl(value: unknown): ScopeEvidenceControl {
@@ -72,6 +98,7 @@ function decodeControl(value: unknown): ScopeEvidenceControl {
     evidenceStatus,
     hasCurrentManualEvidence,
     hasCurrentCheckEvidence,
+    currentCheckOutcomes: rawOutcomes,
   } = record(value);
 
   if (
@@ -96,6 +123,11 @@ function decodeControl(value: unknown): ScopeEvidenceControl {
   if (evidenceStatus === "earlier_only" && revision < 2) {
     throw new ControlScopeError();
   }
+  const currentCheckOutcomes = decodeCheckOutcomes(rawOutcomes);
+  if (currentCheckOutcomes
+    && hasCurrentCheckEvidence !== Object.values(currentCheckOutcomes).some((count) => count > 0)) {
+    throw new ControlScopeError();
+  }
 
   return {
     id,
@@ -106,6 +138,7 @@ function decodeControl(value: unknown): ScopeEvidenceControl {
     evidenceStatus,
     hasCurrentManualEvidence,
     hasCurrentCheckEvidence,
+    currentCheckOutcomes,
   };
 }
 
@@ -120,6 +153,25 @@ export function countEvidenceStatuses(controls: readonly ScopeEvidenceControl[])
     else none += 1;
   }
   return { current, earlierOnly, none };
+}
+
+/** Compare the loaded rows with the scope totals, including after pagination. */
+export function checkOutcomesMatchScope(
+  controls: readonly ScopeEvidenceControl[],
+  expected: ScopeCheckOutcomes | undefined,
+  complete: boolean,
+): boolean {
+  if (!expected) return controls.every((control) => control.currentCheckOutcomes === undefined);
+  const total: ScopeCheckOutcomes = { passed: 0, failed: 0, insufficientEvidence: 0 };
+  for (const { currentCheckOutcomes } of controls) {
+    if (!currentCheckOutcomes) return false;
+    total.passed += currentCheckOutcomes.passed;
+    total.failed += currentCheckOutcomes.failed;
+    total.insufficientEvidence += currentCheckOutcomes.insufficientEvidence;
+  }
+  return (["passed", "failed", "insufficientEvidence"] as const).every((outcome) =>
+    complete ? total[outcome] === expected[outcome] : total[outcome] <= expected[outcome],
+  );
 }
 
 /** Returns the Controls workspace URL for a scoped control revision. */
@@ -177,6 +229,9 @@ export async function listScopedControlEvidence(
   }
 
   if (nextBefore !== null && (!isProgramRecordId(nextBefore) || nextBefore !== rows.at(-1)?.id)) {
+    throw new ControlScopeError();
+  }
+  if (!checkOutcomesMatchScope(rows, counts.currentCheckOutcomes, before === null && nextBefore === null)) {
     throw new ControlScopeError();
   }
 

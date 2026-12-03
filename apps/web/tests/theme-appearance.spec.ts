@@ -103,6 +103,7 @@ const sampleScopedControl: ScopeEvidenceControl = {
   evidenceStatus: "current",
   hasCurrentManualEvidence: true,
   hasCurrentCheckEvidence: true,
+  currentCheckOutcomes: { passed: 1, failed: 0, insufficientEvidence: 0 },
 };
 
 const sampleCompensatingControl: Control = {
@@ -406,7 +407,10 @@ async function mockSignedInWorkspace(
           access,
           scopeEntry: { id: primaryScope.id, kind: primaryScope.kind, name: primaryScope.name },
           asOf: checkedAt,
-          counts: { currentEvidence: 1, earlierEvidenceOnly: 0, noEvidence: 0, earlierScopeOnly: 0 },
+          counts: {
+            currentEvidence: 1, earlierEvidenceOnly: 0, noEvidence: 0, earlierScopeOnly: 0,
+            currentCheckOutcomes: sampleScopedControl.currentCheckOutcomes,
+          },
           controls: [sampleScopedControl],
           nextBefore: null,
         },

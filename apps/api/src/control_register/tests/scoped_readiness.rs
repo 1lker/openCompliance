@@ -167,6 +167,67 @@ async fn classifies_exact_scope_revisions_and_pages_without_disclosing_evidence(
     assert_eq!(status, StatusCode::CREATED, "{attached}");
     assert_eq!(attached["link"]["result"], "failed");
 
+    // Keep different saved outcomes for the same check on the exact current control revision.
+    // The live check ends as passed, so reading its latest result cannot explain the pinned counts.
+    for outcome in ["insufficient_evidence", "passed"] {
+        sqlx::query("UPDATE checks SET status=$3::check_status WHERE workspace_id=$1 AND id=$2")
+            .bind(&workspace)
+            .bind(&check_id)
+            .bind(outcome)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let (status, check_review) = call(
+            &app,
+            &format!("/api/checks/{check_id}/review"),
+            Some(&operator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{check_review}");
+        let (status, attached) = call(
+            &app,
+            &format!("{CONTROLS}/{failed_id}/evidence-links"),
+            Some(&operator),
+            Some(json!({
+                "workspaceId":workspace,"memberId":"operator","expectedRevision":1,
+                "checkId":check_id,"evidenceRevisionDigest":check_review["evidenceRevisionDigest"]
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{attached}");
+        assert_eq!(attached["link"]["result"], outcome);
+    }
+    sqlx::query(
+        "INSERT INTO control_evidence_links
+            (workspace_id,control_id,control_revision,check_id,check_title,result,
+             checked_at,evidence_revision_digest,linked_by_member_id)
+         SELECT c.workspace_id,c.id,1,l.check_id,l.check_title,l.result,l.checked_at,
+                l.evidence_revision_digest,l.linked_by_member_id
+         FROM program_controls c JOIN control_evidence_links l ON l.workspace_id=c.workspace_id
+         WHERE c.workspace_id=$1 AND c.request_id='historic' AND l.control_id=$2 AND l.evidence_revision_digest=$3",
+    )
+    .bind(&workspace)
+    .bind(failed_id)
+    .bind(digest)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO control_prowler_evidence
+            (workspace_id,control_id,control_revision,scanner_version,account_id,check_id,
+             resource_id,observed_at,source_digest,reported_verdict,reported_coverage,
+             submitted_by_member_id,request_id)
+         SELECT workspace_id,id,1,'5.53.0','111122223333','s3_account_level_public_access_blocks',
+                'arn:aws:s3:us-east-1:111122223333:account','2026-01-01','sha256:' || repeat('c',64),
+                'pass','complete','operator','synthetic-scanner-report'
+         FROM program_controls WHERE workspace_id=$1 AND request_id='exception-only'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
     // An approved exception with this same failed receipt is not an evidence link.
     sqlx::query(
         "WITH proposal AS (
@@ -207,7 +268,8 @@ async fn classifies_exact_scope_revisions_and_pages_without_disclosing_evidence(
     assert_eq!(
         page["counts"],
         json!({
-            "currentEvidence":2,"earlierEvidenceOnly":1,"noEvidence":32,"earlierScopeOnly":1
+            "currentEvidence":2,"earlierEvidenceOnly":1,"noEvidence":32,"earlierScopeOnly":1,
+            "currentCheckOutcomes":{"passed":1,"failed":1,"insufficientEvidence":1}
         })
     );
     let controls = page["controls"].as_array().unwrap();
@@ -217,6 +279,10 @@ async fn classifies_exact_scope_revisions_and_pages_without_disclosing_evidence(
         .map(|control| control["id"].as_str().unwrap().parse().unwrap())
         .collect();
     assert!(first_ids.windows(2).all(|pair| pair[0] > pair[1]));
+    assert!(
+        !first_ids.contains(&failed_id),
+        "mixed outcomes are outside the first page"
+    );
     let cursor = page["nextBefore"].as_str().unwrap();
     assert_eq!(cursor, first_ids.last().unwrap().to_string());
     let (_, tail) = call(
@@ -238,7 +304,7 @@ async fn classifies_exact_scope_revisions_and_pages_without_disclosing_evidence(
         ("exception-only", "none", 1, false, false, false),
     ] {
         let row = controls.iter().find(|row| row["title"] == title).unwrap();
-        assert_eq!(row.as_object().unwrap().len(), 8);
+        assert_eq!(row.as_object().unwrap().len(), 9);
         assert_eq!(row["revision"], revision);
         assert_eq!(row["ownerActive"], active);
         assert_eq!(
@@ -248,6 +314,11 @@ async fn classifies_exact_scope_revisions_and_pages_without_disclosing_evidence(
         assert_eq!(row["evidenceStatus"], class);
         assert_eq!(row["hasCurrentManualEvidence"], manual);
         assert_eq!(row["hasCurrentCheckEvidence"], check);
+        let linked_outcomes = if check { 1 } else { 0 };
+        assert_eq!(
+            row["currentCheckOutcomes"],
+            json!({"passed":linked_outcomes,"failed":linked_outcomes,"insufficientEvidence":linked_outcomes})
+        );
         assert!(row["id"].as_str().unwrap().parse::<i64>().unwrap() < *first_ids.last().unwrap());
     }
     assert!(!tail.to_string().contains("Private"));
@@ -264,7 +335,8 @@ async fn classifies_exact_scope_revisions_and_pages_without_disclosing_evidence(
     assert_eq!(
         duplicate_name["counts"],
         json!({
-            "currentEvidence":0,"earlierEvidenceOnly":0,"noEvidence":0,"earlierScopeOnly":1
+            "currentEvidence":0,"earlierEvidenceOnly":0,"noEvidence":0,"earlierScopeOnly":1,
+            "currentCheckOutcomes":{"passed":0,"failed":0,"insufficientEvidence":0}
         })
     );
 

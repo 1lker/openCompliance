@@ -50,6 +50,16 @@ struct ScopeEvidenceControl {
     evidence_status: RecordedEvidenceStatus,
     has_current_manual_evidence: bool,
     has_current_check_evidence: bool,
+    /// Recorded outcomes of check receipts pinned to this exact control revision.
+    current_check_outcomes: ScopeCheckOutcomes,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct ScopeCheckOutcomes {
+    passed: i64,
+    failed: i64,
+    insufficient_evidence: i64,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -63,6 +73,8 @@ struct ScopeEvidenceCounts {
     no_evidence: i64,
     /// Applicable current definitions linked to this scope only on earlier revisions, outside the current page and its counts.
     earlier_scope_only: i64,
+    /// Outcomes of all check receipts pinned to current applicable control revisions in this scope, including controls outside the page.
+    current_check_outcomes: ScopeCheckOutcomes,
 }
 
 #[derive(FromRow)]
@@ -92,7 +104,7 @@ pub(crate) struct ControlEvidenceReadiness {
         ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page")
     ),
     responses(
-        (status = 200, description = "Recorded evidence presence for up to 30 current applicable controls in the selected scope, newest ID first, with unpaged counts", body = ControlEvidenceReadiness),
+        (status = 200, description = "Recorded evidence presence and pinned check outcomes for up to 30 current applicable controls in the selected scope, newest ID first, with unpaged counts", body = ControlEvidenceReadiness),
         (status = 400, description = "Invalid scope entry ID or page cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Scope entry unavailable in this workspace or role", body = ApiError),
@@ -140,12 +152,18 @@ pub(crate) async fn list(
                        WHERE (manual.workspace_id,manual.control_id,manual.control_revision)=
                              (control.workspace_id,control.id,control.revision)
                    ) AS has_manual,
-                   linked_current AND EXISTS (
-                       SELECT 1 FROM control_evidence_links check_link
-                       WHERE (check_link.workspace_id,check_link.control_id,check_link.control_revision)=
-                             (control.workspace_id,control.id,control.revision)
-                   ) AS has_check
+                   pinned.total > 0 AS has_check,
+                   pinned.passed,pinned.failed,pinned.insufficient_evidence
             FROM applicable control
+            CROSS JOIN LATERAL (
+                SELECT count(*) AS total,
+                       count(*) FILTER (WHERE link.result='passed') AS passed,
+                       count(*) FILTER (WHERE link.result='failed') AS failed,
+                       count(*) FILTER (WHERE link.result='insufficient_evidence') AS insufficient_evidence
+                FROM control_evidence_links link
+                WHERE control.linked_current AND (link.workspace_id,link.control_id,link.control_revision)=
+                    (control.workspace_id,control.id,control.revision)
+            ) pinned
          ), classified AS MATERIALIZED (
             SELECT control.*,
                    CASE
@@ -180,7 +198,12 @@ pub(crate) async fn list(
                     'currentEvidence',count(*) FILTER (WHERE evidence_status='current'),
                     'earlierEvidenceOnly',count(*) FILTER (WHERE evidence_status='earlier_only'),
                     'noEvidence',count(*) FILTER (WHERE evidence_status='none'),
-                    'earlierScopeOnly',count(*) FILTER (WHERE evidence_status='earlier_scope_only')
+                    'earlierScopeOnly',count(*) FILTER (WHERE evidence_status='earlier_scope_only'),
+                    'currentCheckOutcomes',jsonb_build_object(
+                        'passed',COALESCE(sum(passed),0),
+                        'failed',COALESCE(sum(failed),0),
+                        'insufficientEvidence',COALESCE(sum(insufficient_evidence),0)
+                    )
                  ) FROM classified) AS counts,
                 COALESCE((SELECT jsonb_agg(jsonb_build_object(
                     'id',page.id::text,'title',page.title,'revision',page.revision,
@@ -189,7 +212,10 @@ pub(crate) async fn list(
                         AND owner.member_id=page.owner_member_id AND owner.role='operator'
                     ),
                     'evidenceStatus',page.evidence_status,'hasCurrentManualEvidence',page.has_manual,
-                    'hasCurrentCheckEvidence',page.has_check
+                    'hasCurrentCheckEvidence',page.has_check,
+                    'currentCheckOutcomes',jsonb_build_object(
+                        'passed',page.passed,'failed',page.failed,'insufficientEvidence',page.insufficient_evidence
+                    )
                 ) ORDER BY page.id DESC) FROM page), '[]'::jsonb) AS controls
          FROM scope",
     ))

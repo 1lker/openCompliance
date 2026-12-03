@@ -2776,6 +2776,14 @@ export interface components {
             access: components["schemas"]["Member"];
             link: components["schemas"]["ScopeAssignment"];
         };
+        ScopeCheckOutcomes: {
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            insufficientEvidence: number;
+            /** Format: int64 */
+            passed: number;
+        };
         ScopeEntry: {
             /** Format: date-time */
             createdAt: string;
@@ -2795,6 +2803,8 @@ export interface components {
             entry: components["schemas"]["ScopeEntry"];
         };
         ScopeEvidenceControl: {
+            /** @description Recorded outcomes of check receipts pinned to this exact control revision. */
+            currentCheckOutcomes: components["schemas"]["ScopeCheckOutcomes"];
             evidenceStatus: components["schemas"]["RecordedEvidenceStatus"];
             hasCurrentCheckEvidence: boolean;
             hasCurrentManualEvidence: boolean;
@@ -2806,6 +2816,8 @@ export interface components {
             title: string;
         };
         ScopeEvidenceCounts: {
+            /** @description Outcomes of all check receipts pinned to current applicable control revisions in this scope, including controls outside the page. */
+            currentCheckOutcomes: components["schemas"]["ScopeCheckOutcomes"];
             /**
              * Format: int64
              * @description Current applicable controls with evidence pinned to their current revision.
@@ -10050,7 +10062,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Recorded evidence presence for up to 30 current applicable controls in the selected scope, newest ID first, with unpaged counts */
+            /** @description Recorded evidence presence and pinned check outcomes for up to 30 current applicable controls in the selected scope, newest ID first, with unpaged counts */
             200: {
                 headers: {
                     [name: string]: unknown;

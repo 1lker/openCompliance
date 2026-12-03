@@ -10,6 +10,7 @@ import {
   type ScopedDrillDownSnapshot,
 } from "./navigationState";
 import {
+  checkOutcomesMatchScope,
   countEvidenceStatuses,
   listScopedControlEvidence,
   type ControlEvidenceReadiness,
@@ -44,7 +45,10 @@ function countsChanged(left: ControlEvidenceReadiness["counts"], right: ControlE
   return left.currentEvidence !== right.currentEvidence
     || left.earlierEvidenceOnly !== right.earlierEvidenceOnly
     || left.noEvidence !== right.noEvidence
-    || left.earlierScopeOnly !== right.earlierScopeOnly;
+    || left.earlierScopeOnly !== right.earlierScopeOnly
+    || left.currentCheckOutcomes?.passed !== right.currentCheckOutcomes?.passed
+    || left.currentCheckOutcomes?.failed !== right.currentCheckOutcomes?.failed
+    || left.currentCheckOutcomes?.insufficientEvidence !== right.currentCheckOutcomes?.insufficientEvidence;
 }
 
 function hasConsistentMergedSnapshot(
@@ -79,7 +83,7 @@ function hasConsistentMergedSnapshot(
     return false;
   }
 
-  return true;
+  return checkOutcomesMatchScope(merged, next.counts.currentCheckOutcomes, next.nextBefore === null);
 }
 
 /** Manages the program scope catalogue, per-scope readiness lifecycle, and Back navigation restoration. */
