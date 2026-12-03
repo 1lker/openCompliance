@@ -235,6 +235,11 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     let applied = ledger(&pool).await;
     let applied_schema = schema(&pool).await;
     read("current", 0);
+    let (exit, incomplete_import) =
+        check(Some(&url), &[("OPEN_COMPLIANCE_PROWLER_WORKSPACE", "fixture")]);
+    assert_eq!(incomplete_import["database"], "current");
+    assert_eq!(incomplete_import["prowler"], "invalid");
+    assert_eq!(exit, 1);
     let settings_file = tempfile::NamedTempFile::new().unwrap();
     let settings_path = settings_file.path().to_str().unwrap();
     for suffix in ["", "\n", "\r\n"] {
