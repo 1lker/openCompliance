@@ -12,7 +12,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
 import { isValidMemberId } from "../assignment-members/transport";
-import { ControlApiError, isControlDate, type Control, type ControlDefinition } from "./transport";
+import { ControlApiError, isControlDate, type Control, type ControlDefinition, type ControlWriteResult } from "./transport";
 
 function validText(value: string, limit: number) {
   return !value.includes("\0") && [...value].length <= limit;
@@ -40,9 +40,9 @@ export default function ControlDefinitionForm({
   access: WorkspaceAccess;
   initial?: Control;
   onAccessChange: (error?: ApiError) => void;
-  save: (definition: ControlDefinition, requestId: string, signal: AbortSignal) => Promise<Control | undefined>;
+  save: (definition: ControlDefinition, requestId: string, signal: AbortSignal) => Promise<ControlWriteResult | undefined>;
   onLoadLatest?: (signal: AbortSignal) => Promise<void>;
-  onSaved: (control: Control) => void;
+  onSaved: (result: ControlWriteResult) => void;
   onCancel: () => void;
 }) {
   const [title, setTitle] = useState(initial?.title ?? "");
@@ -117,8 +117,8 @@ export default function ControlDefinitionForm({
     setBusy(true);
     setError("");
     try {
-      const control = await save(definition, prior.current.id, signal);
-      if (!signal.aborted && control) onSaved(control);
+      const result = await save(definition, prior.current.id, signal);
+      if (!signal.aborted && result) onSaved(result);
     } catch (failure) {
       if (signal.aborted) return;
       if (initial && failure instanceof ControlApiError && failure.status === 409 && failure.code === "revision_changed") {

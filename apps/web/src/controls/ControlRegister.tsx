@@ -23,7 +23,8 @@ export default function ControlRegister({
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { state, paging, loadOlder, save, revise, loadLatest, handleHistoryError, retry } = useControlRegister(access, onAccessChange);
+  const { state, paging, receiptRefresh, refreshReplayed, loadOlder, save, revise, loadLatest, handleHistoryError, retry } =
+    useControlRegister(access, onAccessChange);
   const [form, setForm] = useState<"new" | Control>();
   const [selectedId, setSelectedId] = useState<string>();
   const [showHistory, setShowHistory] = useState(false);
@@ -48,6 +49,13 @@ export default function ControlRegister({
     }
   }
 
+  function loadSavedControl(receipt: Control) {
+    void refreshReplayed(receipt, (current) => {
+      setAnnouncement(receipt.revision === 1 ? "Control saved." : "Control revision saved.");
+      openDetail(current);
+    });
+  }
+
   useLayoutEffect(() => {
     const target = pendingFocus.current;
     const element = target === "detail" ? detailHeading.current
@@ -58,7 +66,7 @@ export default function ControlRegister({
       pendingFocus.current = undefined;
       element.focus();
     }
-  }, [form, selected]);
+  }, [form, receiptRefresh, selected]);
 
   if (state.kind === "loading") return <WorkspacePending view="controls" />;
   if (state.kind === "unavailable") {
@@ -66,6 +74,20 @@ export default function ControlRegister({
   }
   if (state.kind === "error") {
     return <Banner status="error" role="alert" title="Could not load controls" endContent={<Button label="Retry" onClick={retry} />} />;
+  }
+  if (receiptRefresh) {
+    const failed = receiptRefresh.kind === "error";
+    return (
+      <Banner
+        status={failed ? "warning" : "info"}
+        role={failed ? "alert" : "status"}
+        title={`Revision ${receiptRefresh.receipt.revision} was saved`}
+        description={failed ? "Could not load the current revision. Retry to continue." : "Loading the current revision."}
+        endContent={failed ? (
+          <Button label="Retry loading current revision" onClick={() => loadSavedControl(receiptRefresh.receipt)} />
+        ) : undefined}
+      />
+    );
   }
   if (state.kind !== "ready") return null;
 
@@ -82,10 +104,15 @@ export default function ControlRegister({
             const latest = await loadLatest(editing, signal);
             if (!signal.aborted && latest) setForm(latest);
           } : undefined}
-          onSaved={(control) => {
+          onSaved={({ status, control }) => {
             setForm(undefined);
-            setAnnouncement(editing ? "Control revision saved." : "Control saved.");
-            openDetail(control);
+            if (status === 200) {
+              setShowHistory(false);
+              loadSavedControl(control);
+            } else {
+              setAnnouncement(editing ? "Control revision saved." : "Control saved.");
+              openDetail(control);
+            }
           }}
           onCancel={() => {
             pendingFocus.current = editing ? "edit" : "new";

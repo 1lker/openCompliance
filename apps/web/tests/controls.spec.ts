@@ -313,6 +313,149 @@ test("reloads an outdated definition explicitly, retries a revision and browses 
   await expect(history.getByRole("button", { name: "Load older revisions" })).toHaveCount(0);
 });
 
+test("confirms a replayed revision and only reopens editing after loading the current definition", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const original: Control = { ...first, ownerMemberId: operator.memberId, ownerActive: true };
+  const receipt: Control = { ...original, revision: 2, objective: "Earlier saved review objective" };
+  const concurrent: Control = { ...original, revision: 3, objective: "Review objective updated by another operator", revisedByMemberId: "another-operator" };
+  const saved: Control = { ...concurrent, revision: 4, objective: "Final review objective", revisedByMemberId: operator.memberId };
+  const writes: components["schemas"]["ReviseControl"][] = [];
+  let reads = 0;
+  let releaseRefresh!: () => void;
+  const heldRefresh = new Promise<void>((resolve) => { releaseRefresh = resolve; });
+
+  await page.route(controlsPath, (route) => route.fulfill({ json: { access: operator, controls: [original], nextBefore: null } }));
+  await page.route("**/api/controls/12/revisions*", async (route) => {
+    if (route.request().method() === "GET") {
+      reads += 1;
+      if (reads === 1) {
+        await heldRefresh;
+        return route.fulfill({ status: 503, json: { error: "unavailable" } });
+      }
+      return route.fulfill({ json: { access: operator, revisions: [concurrent, receipt], nextBefore: null } });
+    }
+    writes.push(route.request().postDataJSON());
+    if (writes.length === 1) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    if (writes.length === 2) return route.fulfill({ status: 200, json: { access: operator, control: receipt } });
+    return route.fulfill({ status: 201, json: { access: operator, control: saved } });
+  });
+
+  try {
+    await page.goto("/?view=controls");
+    await page.getByRole("button", { name: original.title }).click();
+    await page.getByRole("button", { name: "Edit control" }).click();
+    const form = page.getByRole("region", { name: "Edit control definition" });
+    const save = form.getByRole("button", { name: "Save revision" });
+    await form.getByLabel("Objective").fill(receipt.objective);
+    await save.click();
+    await expect(form.getByRole("alert").filter({ hasText: "Could not save this control" })).toBeVisible();
+    const refreshStarted = page.waitForRequest((request) => request.url().endsWith("/12/revisions") && request.method() === "GET");
+    await save.click();
+    await refreshStarted;
+    await expect(page.getByRole("status").filter({ hasText: "Revision 2 was saved" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Edit control" })).toHaveCount(0);
+    await expect(page.getByText(receipt.objective)).toHaveCount(0);
+    expect(writes).toHaveLength(2);
+    expect(writes[1]).toEqual(writes[0]);
+
+    releaseRefresh();
+    await expect(page.getByRole("alert").filter({ hasText: "Could not load the current revision." })).toBeVisible();
+    await expect(save).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+    await expect(page.getByRole("table", { name: "Control definitions" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Retry loading current revision" }).click();
+    const detail = page.getByRole("region", { name: original.title, exact: true });
+    await expect(detail.getByText("Revision 3", { exact: true })).toBeVisible();
+    await expect(detail.getByText(concurrent.objective, { exact: true })).toBeVisible();
+    expect(reads).toBe(2);
+    expect(writes).toHaveLength(2);
+
+    await detail.getByRole("button", { name: "Edit control" }).click();
+    await expect(form.getByLabel("Objective")).toHaveValue(concurrent.objective);
+    await form.getByLabel("Objective").fill(saved.objective);
+    await save.click();
+    await expect(detail.getByText("Revision 4", { exact: true })).toBeVisible();
+    expect(writes).toHaveLength(3);
+    expect(writes[2]?.expectedRevision).toBe(3);
+    expect(reads).toBe(2);
+  } finally {
+    releaseRefresh();
+  }
+});
+
+test("loads the actual latest revision after a replayed creation", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const receipt: Control = { ...first, ownerMemberId: operator.memberId, ownerActive: true, applicability: "applicable", applicabilityRationale: null };
+  const concurrent: Control = { ...receipt, revision: 2, objective: "Definition updated after creation", revisedByMemberId: "another-operator" };
+  await page.route("**/api/workspace/members?*", (route) =>
+    route.fulfill({ json: { access: operator, memberIds: [operator.memberId], nextAfter: null } }));
+  const writes: components["schemas"]["CreateControl"][] = [];
+  await page.route(controlsPath, (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, controls: [], nextBefore: null } });
+    writes.push(route.request().postDataJSON());
+    return writes.length === 1
+      ? route.fulfill({ status: 503, json: { error: "unavailable" } })
+      : route.fulfill({ status: 200, json: { access: operator, control: receipt } });
+  });
+  await page.route("**/api/controls/12/revisions", (route) => route.fulfill({
+    json: { access: operator, revisions: [concurrent, receipt], nextBefore: null },
+  }));
+
+  await page.goto("/?view=controls");
+  await page.getByRole("button", { name: "New control" }).click();
+  const form = page.getByRole("region", { name: "New control definition" });
+  await form.getByLabel("Title").fill(receipt.title);
+  await form.getByLabel("Objective").fill(receipt.objective);
+  await form.getByLabel("Scope").fill(receipt.scope);
+  await form.getByRole("combobox", { name: "Control owner" }).click();
+  await page.getByRole("option", { name: operator.memberId, exact: true }).click();
+  await form.getByLabel("Next review date").fill(receipt.nextReviewOn);
+  const save = form.getByRole("button", { name: "Save control" });
+  await save.click();
+  await expect(form.getByRole("alert").filter({ hasText: "Could not save this control" })).toBeVisible();
+  await save.click();
+  const detail = page.getByRole("region", { name: receipt.title, exact: true });
+  await expect(detail.getByText("Revision 2", { exact: true })).toBeVisible();
+  await expect(detail.getByText(concurrent.objective, { exact: true })).toBeVisible();
+  await expect(detail.getByText(receipt.objective, { exact: true })).toHaveCount(0);
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toEqual(writes[0]);
+});
+
+test("distinguishes an unavailable owner from lost control scope after a write 404", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const control: Control = { ...first, ownerMemberId: operator.memberId, ownerActive: true };
+  let available = true;
+  let scopeReads = 0;
+  await page.route(controlsPath, (route) => route.fulfill({
+    json: { access: operator, controls: available ? [control] : [], nextBefore: null },
+  }));
+  await page.route("**/api/controls/12/revisions", (route) => {
+    if (route.request().method() === "POST" || !available) {
+      return route.fulfill({ status: 404, json: { error: "not_found" } });
+    }
+    scopeReads += 1;
+    return route.fulfill({ json: { access: operator, revisions: [control], nextBefore: null } });
+  });
+
+  await page.goto("/?view=controls");
+  await page.getByRole("button", { name: control.title }).click();
+  await page.getByRole("button", { name: "Edit control" }).click();
+  const form = page.getByRole("region", { name: "Edit control definition" });
+  const save = form.getByRole("button", { name: "Save revision" });
+  await save.click();
+  await expect(form.getByRole("alert").filter({ hasText: "The selected owner is unavailable" })).toBeVisible();
+  expect(scopeReads).toBe(1);
+  await expect(form.getByRole("combobox", { name: "Control owner" })).toBeEnabled();
+
+  available = false;
+  await save.click();
+  await expect(page.getByRole("heading", { name: "No controls yet" })).toBeVisible();
+  await expect(form).toHaveCount(0);
+  await expect(page.getByRole("button", { name: control.title })).toHaveCount(0);
+  await expect(page.getByText("The selected owner is unavailable.", { exact: false })).toHaveCount(0);
+});
+
 test("discards held history and edit responses when another control is selected", async ({ page }) => {
   await mockSession(page, () => operator);
   const original: Control = { ...first, ownerMemberId: operator.memberId, ownerActive: true };

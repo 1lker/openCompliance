@@ -8,27 +8,34 @@ import {
   reviseControl,
   type Control,
   type ControlDefinition,
+  type ControlWriteResult,
 } from "./transport";
 
 type State =
   | { kind: "loading" | "error" | "unavailable" }
   | { kind: "ready"; controls: Control[]; nextBefore: string | null };
 
+type ReceiptRefresh = { kind: "loading" | "error"; receipt: Control };
+
 export function useControlRegister(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [paging, setPaging] = useState<"idle" | "loading" | "error">("idle");
+  const [receiptRefresh, setReceiptRefresh] = useState<ReceiptRefresh>();
   const lifetime = useRef<AbortController | null>(null);
   const pendingPage = useRef(false);
+  const pendingReceipt = useRef(false);
 
   const handleAccessError = useCallback((failure: unknown) => {
     if (failure instanceof ControlScopeError) {
       lifetime.current?.abort();
+      setReceiptRefresh(undefined);
       setState({ kind: "error" });
       return true;
     }
     if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
       lifetime.current?.abort();
+      setReceiptRefresh(undefined);
       setState({ kind: "unavailable" });
       onAccessChange(failure);
       return true;
@@ -40,6 +47,8 @@ export function useControlRegister(access: WorkspaceAccess, onAccessChange: (err
     const controller = new AbortController();
     lifetime.current = controller;
     pendingPage.current = false;
+    pendingReceipt.current = false;
+    setReceiptRefresh(undefined);
     setState({ kind: "loading" });
     setPaging("idle");
     void listControls(access, null, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)])).then(
@@ -96,39 +105,89 @@ export function useControlRegister(access: WorkspaceAccess, onAccessChange: (err
     });
   }
 
-  async function persist(operation: (signal: AbortSignal) => Promise<Control>, callerSignal: AbortSignal) {
-    const signal = operationSignal(callerSignal);
-    if (!signal || signal.aborted) return;
-    try {
-      const control = await operation(AbortSignal.any([signal, AbortSignal.timeout(10_000)]));
-      if (signal.aborted) return;
-      rememberControl(control);
-      return control;
-    } catch (failure) {
-      if (signal.aborted || handleAccessError(failure)) return;
-      throw failure;
-    }
-  }
+  const recheckScope = useCallback(() => {
+    lifetime.current?.abort();
+    setReceiptRefresh(undefined);
+    setState({ kind: "unavailable" });
+    onAccessChange();
+  }, [onAccessChange]);
 
   const handleHistoryError = useCallback((failure: unknown) => {
     if (handleAccessError(failure)) return true;
     if (failure instanceof ApiError && failure.status === 404) {
-      lifetime.current?.abort();
-      setState({ kind: "unavailable" });
-      onAccessChange();
+      recheckScope();
       return true;
     }
     return false;
-  }, [handleAccessError, onAccessChange]);
+  }, [handleAccessError, recheckScope]);
+
+  async function readLatest(controlId: string, signal: AbortSignal): Promise<Control> {
+    const page = await listControlRevisions(access, controlId, null, AbortSignal.any([signal, AbortSignal.timeout(10_000)]));
+    const latest = page.revisions[0];
+    if (!latest) throw new Error("Latest revision unavailable");
+    return latest;
+  }
+
+  async function confirmWriteScope(controlId: string | undefined, signal: AbortSignal) {
+    try {
+      if (controlId) {
+        const current = await readLatest(controlId, signal);
+        if (!signal.aborted) rememberControl(current);
+      } else {
+        await listControls(access, null, AbortSignal.any([signal, AbortSignal.timeout(10_000)]));
+      }
+      return !signal.aborted;
+    } catch (failure) {
+      if (!signal.aborted && !handleHistoryError(failure)) recheckScope();
+      return false;
+    }
+  }
+
+  async function persist(
+    operation: (signal: AbortSignal) => Promise<ControlWriteResult>,
+    callerSignal: AbortSignal,
+    controlId?: string,
+  ) {
+    const signal = operationSignal(callerSignal);
+    if (!signal || signal.aborted) return;
+    try {
+      const result = await operation(AbortSignal.any([signal, AbortSignal.timeout(10_000)]));
+      if (signal.aborted) return;
+      if (result.status === 201) rememberControl(result.control);
+      return result;
+    } catch (failure) {
+      if (signal.aborted || handleAccessError(failure)) return;
+      if (failure instanceof ApiError && failure.status === 404 && !(await confirmWriteScope(controlId, signal))) return;
+      throw failure;
+    }
+  }
+
+  async function refreshReplayed(receipt: Control, onCurrent: (control: Control) => void) {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted || pendingReceipt.current) return;
+    pendingReceipt.current = true;
+    setReceiptRefresh({ kind: "loading", receipt });
+    try {
+      const latest = await readLatest(receipt.id, signal);
+      if (signal.aborted) return;
+      if (latest.revision < receipt.revision) throw new Error("Latest revision is older than the saved receipt");
+      rememberControl(latest);
+      onCurrent(latest);
+      setReceiptRefresh(undefined);
+    } catch (failure) {
+      if (!signal.aborted && !handleHistoryError(failure)) setReceiptRefresh({ kind: "error", receipt });
+    } finally {
+      if (!signal.aborted) pendingReceipt.current = false;
+    }
+  }
 
   async function loadLatest(control: Control, callerSignal: AbortSignal) {
     const signal = operationSignal(callerSignal);
     if (!signal || signal.aborted) return;
     try {
-      const page = await listControlRevisions(access, control.id, null, AbortSignal.any([signal, AbortSignal.timeout(10_000)]));
+      const latest = await readLatest(control.id, signal);
       if (signal.aborted) return;
-      const latest = page.revisions[0];
-      if (!latest || latest.revision <= control.revision) throw new Error("Latest revision unavailable");
+      if (latest.revision <= control.revision) throw new Error("Latest revision unavailable");
       rememberControl(latest);
       return latest;
     } catch (failure) {
@@ -140,11 +199,13 @@ export function useControlRegister(access: WorkspaceAccess, onAccessChange: (err
   return {
     state,
     paging,
+    receiptRefresh,
+    refreshReplayed,
     loadOlder,
     save: (definition: ControlDefinition, requestId: string, signal: AbortSignal) =>
       persist((requestSignal) => createControl(access, definition, requestId, requestSignal), signal),
     revise: (control: Control, definition: ControlDefinition, requestId: string, signal: AbortSignal) =>
-      persist((requestSignal) => reviseControl(access, control.id, control.revision, definition, requestId, requestSignal), signal),
+      persist((requestSignal) => reviseControl(access, control.id, control.revision, definition, requestId, requestSignal), signal, control.id),
     loadLatest,
     handleHistoryError,
     retry: () => setAttempt((value) => value + 1),

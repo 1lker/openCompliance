@@ -7,6 +7,7 @@ type RevisionsEndpoint = paths["/api/controls/{id}/revisions"];
 export type Control = components["schemas"]["Control"];
 export type ControlPage = ControlsEndpoint["get"]["responses"][200]["content"]["application/json"];
 export type ControlDefinition = components["schemas"]["ControlDefinition"];
+export type ControlWriteResult = { status: 200 | 201; control: Control };
 type CreateControl = ControlsEndpoint["post"]["requestBody"]["content"]["application/json"];
 type ReviseControl = RevisionsEndpoint["post"]["requestBody"]["content"]["application/json"];
 type ControlHistoryPage = RevisionsEndpoint["get"]["responses"][200]["content"]["application/json"];
@@ -55,18 +56,18 @@ function requireScope(payload: unknown, access: WorkspaceAccess): asserts payloa
   }
 }
 
-async function request(path: string, options: RequestInit): Promise<unknown> {
+async function request(path: string, options: RequestInit): Promise<{ payload: unknown; status: number }> {
   const response = await fetch(path, { ...options, cache: "no-store" });
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
     throw new ControlApiError(response.status, isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined);
   }
-  return payload;
+  return { payload, status: response.status };
 }
 
 export async function listControls(access: WorkspaceAccess, before: string | null, signal: AbortSignal): Promise<ControlPage> {
   const path = before ? `${controlsPath}?${new URLSearchParams({ before })}` : controlsPath;
-  const payload = await request(path, { signal });
+  const { payload } = await request(path, { signal });
   requireScope(payload, access);
   const { controls, nextBefore } = payload;
   if (!Array.isArray(controls) || !controls.every(isControl) || (nextBefore !== null && !isId(nextBefore))) {
@@ -80,19 +81,19 @@ export async function createControl(
   definition: ControlDefinition,
   requestId: string,
   signal: AbortSignal,
-): Promise<Control> {
+): Promise<ControlWriteResult> {
   const body: CreateControl = { ...definition, requestId, workspaceId: access.workspaceId, memberId: access.memberId };
-  const payload = await request(controlsPath, {
+  const { payload, status } = await request(controlsPath, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal,
   });
   requireScope(payload, access);
-  if (!isControl(payload.control)) throw new Error("Invalid saved control");
+  if (!isControl(payload.control) || (status !== 200 && status !== 201)) throw new Error("Invalid saved control");
   if (payload.control.createdByMemberId !== access.memberId || payload.control.revisedByMemberId !== access.memberId
     || payload.control.revision !== 1) throw new ControlScopeError();
-  return payload.control;
+  return { status, control: payload.control };
 }
 
 function revisionsPath(controlId: string) {
@@ -106,7 +107,7 @@ export async function listControlRevisions(
   signal: AbortSignal,
 ): Promise<ControlHistoryPage> {
   const path = before ? `${revisionsPath(controlId)}?${new URLSearchParams({ before })}` : revisionsPath(controlId);
-  const payload = await request(path, { signal });
+  const { payload } = await request(path, { signal });
   requireScope(payload, access);
   const { revisions, nextBefore } = payload;
   if (!Array.isArray(revisions) || !revisions.every(isControl) || (nextBefore !== null && !isId(nextBefore))) {
@@ -123,17 +124,17 @@ export async function reviseControl(
   definition: ControlDefinition,
   requestId: string,
   signal: AbortSignal,
-): Promise<Control> {
+): Promise<ControlWriteResult> {
   const body: ReviseControl = { ...definition, expectedRevision, requestId, workspaceId: access.workspaceId, memberId: access.memberId };
-  const payload = await request(revisionsPath(controlId), {
+  const { payload, status } = await request(revisionsPath(controlId), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal,
   });
   requireScope(payload, access);
-  if (!isControl(payload.control)) throw new Error("Invalid saved revision");
+  if (!isControl(payload.control) || (status !== 200 && status !== 201)) throw new Error("Invalid saved revision");
   if (payload.control.id !== controlId || payload.control.revisedByMemberId !== access.memberId
     || payload.control.revision !== expectedRevision + 1) throw new ControlScopeError();
-  return payload.control;
+  return { status, control: payload.control };
 }
