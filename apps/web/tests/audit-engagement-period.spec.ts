@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mockPeriodPreview } from "./periodPreviewMock";
+import { routeChecks } from "./support/checkRoutes";
 
 const operatorAccess = { workspaceId: "alpha", memberId: "operator", role: "operator" } as const;
 const digestA = `sha256:${"a".repeat(64)}`;
@@ -49,7 +50,7 @@ async function setUp(page: Page, requests: Array<Record<string, unknown>> = [], 
   await page.route("**/api/workspace/members*", (route) => route.fulfill({
     json: { access: operatorAccess, memberIds: ["auditor"], nextAfter: null },
   }));
-  await page.route("**/api/checks", (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: [githubCheck, withdrawnCheck], access: operatorAccess },
   }));
   await page.route("**/api/checks/check-github/review", (route) => route.fulfill({

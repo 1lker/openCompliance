@@ -2,11 +2,13 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useId, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
+import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import GoogleDirectoryRunSection from "./GoogleDirectoryRunSection";
 import GoogleWorkspaceSetupGuidance from "./GoogleWorkspaceSetupGuidance";
@@ -101,6 +103,12 @@ export default function GoogleWorkspaceConnector({
       <Text as="p" color="secondary">
         Checks that every selected Google Workspace super-admin has 2-Step Verification enforced.
       </Text>
+
+      <MetadataList label={{ position: "top" }}>
+        <MetadataListItem label="Connection">
+          <ConnectorHealthText state={viewState.health} />
+        </MetadataListItem>
+      </MetadataList>
 
       {viewState.refreshFailed && (
         <Banner

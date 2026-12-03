@@ -5,6 +5,7 @@ import type { CollectionWindow, SampleCheck, WindowSample } from "../src/audit-e
 import type { CreateAuditEngagement } from "../src/audit-engagements/types";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { routeChecks } from "./support/checkRoutes";
 
 const operator = { workspaceId: "sample-fixture", memberId: "operator", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "reviewer", role: "reviewer" } satisfies WorkspaceAccess;
@@ -40,7 +41,7 @@ const attachPath = "**/api/audit-engagements/window-audit/github-window-sample";
 
 async function mockWorkspace(page: Page, access: WorkspaceAccess, checks: Check[] = [check, second]) {
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
-  await page.route("**/api/checks", (route) => route.fulfill({ json: { access, checks } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access, checks } }));
   await page.route("**/api/external-findings", (route) => route.fulfill({ json: { access, findings: [], nextAfter: null } }));
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: { access, memberIds: [reviewer.memberId], nextAfter: null } }));
   await page.route("**/api/audit-engagements/window-audit/feedback*", (route) =>

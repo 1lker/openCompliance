@@ -82,7 +82,7 @@ for (const engine of sessionUser ? [chromium] : [chromium, webkit]) {
     await codeField.waitFor();
     demand(page.url().startsWith(`${issuer}/login-actions/`), 'OTP must happen at the provider');
     if (!replacing) {
-      demand((await context.request.get(`${origin}/api/checks`)).status() === 401,
+      demand((await context.request.get(`${origin}/api/check-summaries`)).status() === 401,
         'password alone must not grant app access');
     }
     const flowCookie = (await context.cookies(origin)).find(entry => entry.name === 'oc_loopback_oidc_flow');
@@ -106,7 +106,7 @@ for (const engine of sessionUser ? [chromium] : [chromium, webkit]) {
     if (!accepted) {
       demand(response.status() === 401, `denied callback HTTP ${response.status()}`);
       demand((await response.json()).error === 'identity_sign_in_failed', 'generic denied callback failure');
-      demand((await context.request.get(`${origin}/api/checks`)).status() === 401, 'denied session absent');
+      demand((await context.request.get(`${origin}/api/check-summaries`)).status() === 401, 'denied session absent');
       return;
     }
 
@@ -120,7 +120,7 @@ for (const engine of sessionUser ? [chromium] : [chromium, webkit]) {
         const replay = await replayContext.request.get(response.url(), { maxRedirects: 0 });
         demand(replay.status() === 401, 'replayed callback must be refused');
         demand((await replay.json()).error === 'identity_sign_in_failed', 'generic replay failure');
-        demand((await replayContext.request.get(`${origin}/api/checks`)).status() === 401, 'replay session absent');
+        demand((await replayContext.request.get(`${origin}/api/check-summaries`)).status() === 401, 'replay session absent');
       } finally {
         await replayContext.close();
       }
@@ -128,7 +128,7 @@ for (const engine of sessionUser ? [chromium] : [chromium, webkit]) {
     }
     stage = 'app authorization decision';
     await page.getByRole('heading', { name: 'Overview', exact: true }).waitFor();
-    const checks = await context.request.get(`${origin}/api/checks`);
+    const checks = await context.request.get(`${origin}/api/check-summaries`);
     demand(checks.status() === 200, 'a linked identity receives an app session');
     const body = await checks.json();
     demand(body.access?.workspaceId === 'default' && body.checks.some(check => check.id === 'oidc-fixture'),
@@ -168,7 +168,7 @@ for (const engine of sessionUser ? [chromium] : [chromium, webkit]) {
             demand(cookie.value !== original.value, 're-sign-in must issue a different app session');
             const probe = await browser.newContext();
             try {
-              const previous = await probe.request.get(`${origin}/api/checks`, {
+              const previous = await probe.request.get(`${origin}/api/check-summaries`, {
                 headers: { Cookie: `${original.name}=${original.value}` },
               });
               demand(previous.status() === 401, 're-sign-in must retire the previous app session');

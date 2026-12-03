@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { routeChecks } from "./support/checkRoutes";
 
 type Row = components["schemas"]["ExceptionReadinessRow"];
 type Bucket = components["schemas"]["ExceptionReadinessScope"];
@@ -68,7 +69,7 @@ test("shows Open and Closed exception facts without fetching underlying evidence
   const extra: string[] = [];
   page.on("request", (request) => {
     const pathname = new URL(request.url()).pathname;
-    if (pathname.startsWith("/api/checks") || pathname.startsWith("/api/controls") || pathname.endsWith("/verify")) extra.push(pathname);
+    if (pathname.startsWith("/api/check") || pathname.startsWith("/api/controls") || pathname.endsWith("/verify")) extra.push(pathname);
   });
   await page.route(path, (route) => {
     const scope = new URL(route.request().url()).searchParams.get("scope");
@@ -127,7 +128,7 @@ test("retries the exact composite cursor and focuses the first new exception on 
 
 test("restores Closed, paging depth and focus on Back after a fresh check, with a heading fallback for vanished rows", async ({ page }) => {
   await workspace(page);
-  await page.route("**/api/checks", (route) => route.fulfill({ json: { access: actor, checks: [] } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access: actor, checks: [] } }));
   await page.route(`**/api/checks/${expired.checkId}/review/revisions/*`, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route(`**/api/checks/${expired.checkId}/exceptions?*`, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   let vanished = false;

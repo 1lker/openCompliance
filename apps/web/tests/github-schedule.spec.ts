@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import type { Overview, WorkspaceAccess } from "../src/api";
+import { routeChecks } from "./support/checkRoutes";
 
 function emptyOverview(access: WorkspaceAccess): Overview {
   return {
@@ -58,7 +59,7 @@ test("manages the schedule and pages one UTC run history page at a time", async 
   await page.route("**/api/overview", (route) => route.fulfill({
     json: emptyOverview({ ...scope, role: "operator" }),
   }));
-  await page.route("**/api/checks", (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: [], access: { ...scope, role: "operator" } },
   }));
   await page.route("**/api/session", (route) => route.fulfill({ json: { ...scope, role: "operator" } }));
@@ -151,7 +152,7 @@ test("keeps the schedule unavailable to reviewers and discards results from a sw
   await page.route("**/api/overview", (route) => route.fulfill({
     json: emptyOverview({ ...active, role }),
   }));
-  await page.route("**/api/checks", (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: [], access: { ...active, role } },
   }));
   await page.route("**/api/session", (route) => route.fulfill({ json: { ...active, role } }));
@@ -188,7 +189,7 @@ test("requires saving a stale schedule against the current installation before d
   await page.route("**/api/overview", (route) => route.fulfill({
     json: emptyOverview({ ...scope, role: "operator" }),
   }));
-  await page.route("**/api/checks", (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: [], access: { ...scope, role: "operator" } },
   }));
   await page.route("**/api/session", (route) => route.fulfill({ json: { ...scope, role: "operator" } }));
@@ -229,7 +230,7 @@ test("backfills an over-limit run only after confirmation and preserves the exac
   await page.route("**/api/overview", (route) => route.fulfill({
     json: emptyOverview({ ...scope, role: "operator" }),
   }));
-  await page.route("**/api/checks", (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: [], access: { ...scope, role: "operator" } },
   }));
   await page.route("**/api/session", (route) => route.fulfill({ json: { ...scope, role: "operator" } }));
@@ -296,7 +297,7 @@ test("sends the selected run id and reports 409 backfill_scope_changed separatel
   await page.route("**/api/overview", (route) => route.fulfill({
     json: emptyOverview({ ...scope, role: "operator" }),
   }));
-  await page.route("**/api/checks", (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: [], access: { ...scope, role: "operator" } },
   }));
   await page.route("**/api/session", (route) => route.fulfill({ json: { ...scope, role: "operator" } }));
@@ -356,7 +357,7 @@ test("revalidates the session after stale operator 401 and 403 schedule or backf
   await page.route("**/api/overview", (route) => route.fulfill({
     json: emptyOverview(active),
   }));
-  await page.route("**/api/checks", (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: [], access: active },
   }));
   await page.route("**/api/session", (route) => {
@@ -436,7 +437,7 @@ test("shows sign-in or denied without looping when session revalidation confirms
       json: emptyOverview({ ...scope, role: "operator" }),
     });
   });
-  await page.route("**/api/checks", (route) => {
+  await routeChecks(page, (route) => {
     checksGets += 1;
     return route.fulfill({
       json: { checks: [], access: { ...scope, role: "operator" } },
@@ -493,7 +494,7 @@ test("keeps overview mounted and shows panel alerts when schedule or backfill PO
     overviewGets += 1;
     return route.fulfill({ json: emptyOverview({ ...scope, role: "operator" }) });
   });
-  await page.route("**/api/checks", (route) => {
+  await routeChecks(page, (route) => {
     checksGets += 1;
     return route.fulfill({ json: { checks: [], access: { ...scope, role: "operator" } } });
   });

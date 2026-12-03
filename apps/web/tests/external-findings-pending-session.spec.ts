@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import type { WorkspaceAccess } from "../src/api";
 import type { Finding, FindingDetails, Report } from "../src/external-findings/transport";
+import { routeChecks } from "./support/checkRoutes";
 
 const tester: WorkspaceAccess = { workspaceId: "northwind", memberId: "aisha-khan", role: "tester" };
 const finding: Finding = {
@@ -33,7 +34,7 @@ test("keeps a 404 undecided until the pending session check finishes", async ({ 
   let notFoundAnswers = 0;
   const released: Array<() => void> = [];
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route("**/api/checks", (route) => route.fulfill({ json: { access: tester, checks: [] } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access: tester, checks: [] } }));
   await page.route("**/api/workspace/members*", (route) => route.fulfill({
     json: { access: tester, memberIds: [], nextAfter: null },
   }));

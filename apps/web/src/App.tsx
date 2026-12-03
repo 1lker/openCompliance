@@ -19,6 +19,7 @@ import FocusedEvidenceRequest from "./controls/FocusedEvidenceRequest";
 import EvidenceWorkspace from "./evidence/EvidenceWorkspace";
 import FocusedCheckException from "./evidence/FocusedCheckException";
 import { parseExceptionTarget } from "./evidence/exceptionRoute";
+import { parseEvidenceRoute } from "./evidence/route";
 import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
 import MembersView, { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
 import ExampleRoleMenu from "./example-roles/ExampleRoleMenu";
@@ -38,6 +39,8 @@ import RiskRegister from "./risk-register/RiskRegister";
 import VendorRegister from "./vendors/VendorRegister";
 import SetupCheck, { SetupCheckAction } from "./setup-check/SetupCheck";
 import { useSetupCheck } from "./setup-check/useSetupCheck";
+import NotificationsView, { NOTIFICATIONS_DESCRIPTION, NotificationsAction } from "./notifications/NotificationsView";
+import { useNotifications } from "./notifications/useNotifications";
 import Roadmap from "./Roadmap";
 import TestCatalog from "./test-catalog/TestCatalog";
 import { isProtectedView, isReadyWorkspaceState } from "./workspace-session/selectors";
@@ -80,9 +83,11 @@ function WorkspaceApp({
     verifyingNavigation,
     hideProtectedContent,
     checks,
-    requestedId,
+    nextCursor,
     requested,
     selected,
+    openingId,
+    unavailable,
     confirmedReview404,
     restoreSelectionFocus,
     clearSelectionFocus,
@@ -101,6 +106,11 @@ function WorkspaceApp({
 
   const setupCheck = useSetupCheck(
     view === "setup-check" && access?.role === "operator" ? access : undefined,
+    sessionKey,
+    onAccessChange,
+  );
+  const notifications = useNotifications(
+    view === "notifications" && access?.role === "operator" ? access : undefined,
     sessionKey,
     onAccessChange,
   );
@@ -275,6 +285,12 @@ function WorkspaceApp({
     ) : (
       <SetupCheck state={setupCheck.state} onRerun={setupCheck.rerun} />
     );
+  } else if (view === "notifications" && access?.role === "operator") {
+    content = verifyingNavigation ? (
+      <WorkspacePending view="notifications" />
+    ) : (
+      <NotificationsView controller={notifications} />
+    );
   } else if (view === "program-scope" && access?.role === "operator") {
     content = (
       <ProgramScope
@@ -335,7 +351,7 @@ function WorkspaceApp({
       <FocusedCheckException key={`${sessionKey}:${search}`} access={access} target={parseExceptionTarget(search)}
         onAccessChange={onAccessChange} />
     );
-  } else if (view === "evidence" && requestedId !== null && !requested) {
+  } else if (view === "evidence" && unavailable) {
     content = (
       <EmptyState
         title="Check unavailable"
@@ -344,13 +360,16 @@ function WorkspaceApp({
         actions={<Link href={views.evidence.href} hasUnderline>Back to checks</Link>}
       />
     );
-  } else if (view === "evidence" && selected) {
+  } else if (view === "evidence" && (selected || openingId !== null)) {
     content = (
       <>
         {documentsAvailable && <EvidenceSections current="checks" />}
         <EvidenceWorkspace
           checks={checks}
+          cursor={parseEvidenceRoute(search).cursor}
+          nextCursor={nextCursor}
           check={selected}
+          openingId={openingId ?? undefined}
           access={access}
           confirmedReview404={confirmedReview404}
           openDetail={requested !== undefined}
@@ -405,7 +424,8 @@ function WorkspaceApp({
         roleSwitchMenu={roleSwitch("rail")}
         collapsedRoleSwitchMenu={roleSwitch("collapsed")}
         onNavigate={navigate}
-        description={view === "my-work" && !roleRestricted ? MY_WORK_DESCRIPTION : undefined}
+        description={view === "my-work" && !roleRestricted ? MY_WORK_DESCRIPTION
+          : view === "notifications" && !roleRestricted ? NOTIFICATIONS_DESCRIPTION : undefined}
         hasOwnHeader={vendorHeader}
         actions={access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (
           googleHeaderAction
@@ -413,6 +433,8 @@ function WorkspaceApp({
           <Button label="Program overview" href={views.overview.href} variant="secondary" />
         ) : access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
           <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
+        ) : access?.role === "operator" && view === "notifications" && !verifyingNavigation && !roleRestricted ? (
+          <NotificationsAction controller={notifications} />
         ) : access?.role === "operator" && view === "setup-check" && !verifyingNavigation && !roleRestricted ? (
           <SetupCheckAction state={setupCheck.state} onRerun={setupCheck.rerun} />
         ) : evidenceDocuments && access?.role === "operator" && !hideProtectedContent ? (

@@ -157,7 +157,7 @@ try:
       need(cookie.startswith('oc_loopback_session='),'browser did not return a local test session')
       return cookie
     def assert_session(cookie, expected, message):
-      need(request(opener(),origin+'/api/checks',headers={'Cookie':cookie})[0]==expected,message)
+      need(request(opener(),origin+'/api/check-summaries',headers={'Cookie':cookie})[0]==expected,message)
 
     stage='authentication startup configuration'
     refuse_start({**base_env,'OPEN_COMPLIANCE_AUTH_MODE':'oidc'},
@@ -198,7 +198,7 @@ try:
     refuse_start(base_env,'explicit authentication mode is required')
     demo=app({**base_env,'DEMO_DATA':'true','PUBLIC_DEMO':'true'})
     need(options()=={'oidc':False},'demo must expose only its public mode')
-    status, data=request(opener(),origin+'/api/checks',headers={'Cookie':cookie})
+    status, data=request(opener(),origin+'/api/check-summaries',headers={'Cookie':cookie})
     evidence=json.loads(data)
     need(status==200 and evidence.get('access') is None and all(
       check['id']!='oidc-fixture' for check in evidence['checks']),'public demo must stay within synthetic evidence')
@@ -237,7 +237,7 @@ try:
     session=opener()
     need(request(session,origin+'/api/session',{'code':replacement})[0]==204,
          'a code issued after the explicit preview transition must sign in')
-    need(request(session,origin+'/api/checks')[0]==200,'the new preview session must grant scoped evidence access')
+    need(request(session,origin+'/api/check-summaries')[0]==200,'the new preview session must grant scoped evidence access')
     print('Returning explicitly to preview retired old credentials and accepted a newly issued code',flush=True)
 except LabFailure as exc:
   print(f'{stage}: {exc}',flush=True);sys.exit(1)

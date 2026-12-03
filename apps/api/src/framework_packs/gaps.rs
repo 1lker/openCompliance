@@ -21,7 +21,9 @@ use crate::{
     access::{self, Member},
     api_error,
     control_register::{
-        ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id,
+        ControlQuery, PAGE_SIZE,
+        framework_references::Framework,
+        invalid, not_found, operator, positive_id,
         revisions::{current_revision, require_control},
         starter_controls::adoption::{self as starter_adoption, NotAdoptedEntry},
     },
@@ -471,6 +473,9 @@ pub(crate) struct ControlRequirement {
     edition: String,
     pack_name: String,
     pack_active: bool,
+    /// The framework the pack's requirements are also recorded under as free-text citations, if any.
+    #[schema(required = true)]
+    legacy_framework: Option<Framework>,
     requirement_identifier: String,
     requirement_title: String,
     control_revision: i32,
@@ -518,6 +523,7 @@ pub(crate) async fn for_control(
                 COALESCE((SELECT a.active FROM framework_pack_activations a
                           WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
                           ORDER BY a.id DESC LIMIT 1), false) AS pack_active,
+                p.legacy_framework,
                 r.identifier AS requirement_identifier, r.title AS requirement_title,
                 m.control_revision, m.mapped_by_member_id, m.mapped_at
          FROM framework_requirement_mappings m

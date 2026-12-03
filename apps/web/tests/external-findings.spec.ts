@@ -3,9 +3,9 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Finding, FindingDetails, Report } from "../src/external-findings/transport";
 import { scanAccessibility } from "./support/accessibility";
+import { routeChecks } from "./support/checkRoutes";
 
 const sessionPath = "**/api/session";
-const checksPath = "**/api/checks";
 const authPath = "**/api/authentication";
 
 const operatorAccess: WorkspaceAccess = {
@@ -86,7 +86,7 @@ const reportRev2: Report = {
 async function setupCommonRoutes(page: Page, access: WorkspaceAccess) {
   await page.route(authPath, (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(sessionPath, (route) => route.fulfill({ json: access }));
-  await page.route(checksPath, (route) => route.fulfill({ json: { access, checks: [] } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access, checks: [] } }));
   await page.route("**/api/workspace/members*", (route) => {
     const role = new URL(route.request().url()).searchParams.get("role");
     const memberIds = role === "tester"

@@ -292,22 +292,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/checks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["listChecks"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/checks/{id}": {
         parameters: {
             query?: never;
@@ -1310,6 +1294,38 @@ export interface paths {
         get: operations["listMyWorkGroup"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listNotificationDeliveries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sendTestNotification"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2649,6 +2665,25 @@ export interface components {
             role: components["schemas"]["Role"];
             workspaceId: string;
         };
+        /** @description How a channel is doing, judged from the newest message attempted on it in the whole log. */
+        ChannelHealth: {
+            /** @description `email` or `webhook`. */
+            channel: string;
+            /**
+             * @description `not_set_up` when the server has no settings for it, `needs_attention` when the newest
+             *     attempt did not deliver, otherwise `connected`.
+             */
+            health: string;
+            /**
+             * Format: date-time
+             * @description When the newest attempted message was sent or last failed.
+             */
+            lastAttemptAt: string | null;
+            /** @description Why the newest attempt did not deliver. */
+            lastFailure: string | null;
+            /** @description `sent`, `failed` or `pending` (retrying) for the newest attempted message. */
+            lastStatus: string | null;
+        };
         Check: {
             bundleAvailable?: boolean | null;
             /** Format: date-time */
@@ -2745,10 +2780,6 @@ export interface components {
             repository: string;
             status: components["schemas"]["CheckStatus"];
             title: string;
-        };
-        Checks: {
-            access?: null | components["schemas"]["Member"];
-            checks: components["schemas"]["Check"][];
         };
         /**
          * @description Whether every citation points to a source the model was given.
@@ -2862,6 +2893,7 @@ export interface components {
             controlRevision: number;
             edition: string;
             framework: string;
+            legacyFramework: null | components["schemas"]["Framework"];
             /** Format: date-time */
             mappedAt: string;
             mappedByMemberId: string;
@@ -3053,6 +3085,32 @@ export interface components {
             reason: string;
             requestId: string;
             workspaceId: string;
+        };
+        Delivery: {
+            /** Format: int32 */
+            attempts: number;
+            /** @description `email` or `webhook`. */
+            channel: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description `work_digest`, `collection_incomplete` or `test`. */
+            event: string;
+            /** @description Why the last attempt did not deliver, or why the message was suppressed. */
+            failure: string | null;
+            /** Format: date-time */
+            finishedAt: string | null;
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: date-time
+             * @description When the next attempt is due, while the message is pending.
+             */
+            nextAttemptAt: string | null;
+            recipientMemberId: string | null;
+            /** @description The recipient's display name, when they have one. */
+            recipientName: string | null;
+            /** @description `pending`, `sent`, `failed` or `suppressed`. */
+            status: string;
         };
         DispositionRevision: {
             disposition: components["schemas"]["RecordedDisposition"];
@@ -3904,6 +3962,41 @@ export interface components {
         NotAdoptedEntry: {
             entryId: string;
             title: string;
+        };
+        /** @description What the server is set up to send. Secrets, addresses and the webhook URL are never returned. */
+        NotificationSettings: {
+            /**
+             * Format: int32
+             * @description UTC hour from which each member's daily digest is prepared.
+             */
+            digestHourUtc: number;
+            /**
+             * Format: int32
+             * @description Days ahead counted as due soon in the digest; null lists only overdue work.
+             */
+            dueSoonDays: number | null;
+            email: boolean;
+            /**
+             * Format: int32
+             * @description Attempts per message before it is recorded as failed.
+             */
+            maxAttempts: number;
+            /**
+             * Format: int64
+             * @description Seconds before the first retry; each later retry waits that long times the attempt.
+             */
+            retrySeconds: number;
+            webhook: boolean;
+        };
+        Notifications: {
+            access: components["schemas"]["Member"];
+            /** @description Email, then webhook. */
+            channels: components["schemas"]["ChannelHealth"][];
+            /** @description Up to 30 deliveries, newest first. */
+            deliveries: components["schemas"]["Delivery"][];
+            /** @description Pass as `after` for older deliveries; null on the last page. */
+            nextAfter: string | null;
+            settings: null | components["schemas"]["NotificationSettings"];
         };
         Observation: {
             detail: string;
@@ -6878,6 +6971,8 @@ export interface operations {
             query?: {
                 /** @description Page size from 1 to 100. Defaults to 25. */
                 limit?: number;
+                /** @description Text the check title or repository contains, ignoring case and surrounding whitespace */
+                search?: string;
                 /** @description Copy checkedAt verbatim from nextCursor. Requires afterId. */
                 afterCheckedAt?: string;
                 /** @description Copy id from nextCursor. Requires afterCheckedAt. */
@@ -6889,7 +6984,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Authorized check summaries ordered by checkedAt descending and ID ascending */
+            /** @description Authorized check summaries ordered by checkedAt descending and ID ascending. Only the first page of an unfiltered list is recorded as an Evidence viewed activity event */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -6917,44 +7012,6 @@ export interface operations {
                 };
             };
             /** @description Check summaries could not be read */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    listChecks: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Checks with their recorded observations */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Checks"];
-                };
-            };
-            /** @description A session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Checks could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -12642,6 +12699,141 @@ export interface operations {
                 };
             };
             /** @description My work could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listNotificationDeliveries: {
+        parameters: {
+            query?: {
+                /** @description Use nextAfter from the preceding page */
+                after?: string;
+                /** @description Only deliveries in this state: pending, sent, failed or suppressed */
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the server sends, how each channel is doing and the workspace's delivery log, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Notifications"];
+                };
+            };
+            /** @description Invalid page cursor or status */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The delivery log could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    sendTestNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A test message is queued to the signed-in operator on every configured channel; the log lists it */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Notifications"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access or request origin was refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Neither email nor a webhook is configured */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The test message could not be queued */
             500: {
                 headers: {
                     [name: string]: unknown;

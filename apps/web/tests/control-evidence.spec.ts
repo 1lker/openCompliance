@@ -332,7 +332,7 @@ test("opens a verified pinned receipt, shows observations or empty state, and re
   const receiptRequests: string[] = [];
   page.on("request", (request) => {
     const { pathname } = new URL(request.url());
-    if (pathname === "/api/checks" || pathname === "/api/checks/check-12/review") {
+    if (pathname === "/api/check-summaries" || pathname === "/api/checks/check-12/review") {
       liveCheckRequests.push(pathname);
     }
   });
@@ -477,7 +477,7 @@ test("keeps pinned snapshot after live check changes and shows historic control 
   const requestedReceiptDigests: string[] = [];
   page.on("request", (request) => {
     const { pathname } = new URL(request.url());
-    if (pathname === "/api/checks" || pathname === "/api/checks/check-12/review") {
+    if (pathname === "/api/check-summaries" || pathname === "/api/checks/check-12/review") {
       liveCheckRequests.push(pathname);
     }
   });

@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApplicabilityIcon, FrameworksIcon, GoogleWorkspaceIcon, MembersIcon, PoliciesIcon, SetupCheckIcon, TestsIcon, VendorsIcon } from "./nav-icons";
+import { ApplicabilityIcon, FrameworksIcon, GoogleWorkspaceIcon, MembersIcon, NotificationsIcon, PoliciesIcon, SetupCheckIcon, TestsIcon, VendorsIcon } from "./nav-icons";
 import { isRoleRestricted } from "./workspace-session/selectors";
 
 export const roleLabels: Record<WorkspaceAccess["role"], string> = {
@@ -30,6 +30,7 @@ export const views = {
   roadmap: { label: "Roadmap", href: "/?view=roadmap" },
   frameworks: { label: "Frameworks", href: "/?view=frameworks" },
   "setup-check": { label: "Setup check", href: "/?view=setup-check" },
+  notifications: { label: "Notifications", href: "/?view=notifications" },
   tests: { label: "Tests", href: "/?view=tests" },
 } as const;
 
@@ -58,6 +59,7 @@ export const viewIcons: Record<View, NavIcon> = {
   roadmap: "calendar",
   frameworks: FrameworksIcon,
   "setup-check": SetupCheckIcon,
+  notifications: NotificationsIcon,
   tests: TestsIcon,
 };
 
@@ -81,6 +83,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "activity",
     "roadmap",
     "frameworks",
+    "notifications",
     "setup-check",
     "tests",
   ],
@@ -121,7 +124,7 @@ export const workflowNavGroups: readonly {
   {
     id: "audits",
     title: "Audits & review",
-    items: ["engagements", "findings", "members", "activity", "roadmap", "setup-check"],
+    items: ["engagements", "findings", "members", "activity", "roadmap", "notifications", "setup-check"],
   },
 ];
 

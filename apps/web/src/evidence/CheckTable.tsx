@@ -1,22 +1,29 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
+import { HStack } from "@astryxdesign/core/HStack";
 import { pixel, proportional, Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { Ref } from "react";
-import type { Check } from "../api";
+import type { CheckSummary } from "../api";
 import { CheckResult } from "../WorkspaceOverview";
 
 export function CheckTable({
   checks,
   selectedId,
+  newestHref,
+  olderHref,
   selectedButtonRef,
   onSelect,
 }: {
-  checks: Check[];
+  checks: CheckSummary[];
   selectedId: string;
+  /** The first page, shown only while a later page is open. */
+  newestHref?: string;
+  /** The page after this one, shown only while one exists. */
+  olderHref?: string;
   selectedButtonRef: Ref<HTMLButtonElement>;
-  onSelect: (check: Check) => void;
+  onSelect: (check: CheckSummary) => void;
 }) {
   return (
     <VStack as="section" gap={0} aria-labelledby="checks-heading" className="evidence-list-panel">
@@ -56,7 +63,7 @@ export function CheckTable({
                   type="supporting"
                   color={check.id === selectedId ? "primary" : "secondary"}
                   display="block"
-                  className={!check.source || check.source.provider === "github" ? "check-trigger-repo" : undefined}
+                  className={!check.provider || check.provider === "github" ? "check-trigger-repo" : undefined}
                 >
                   {check.repository}
                 </Text>
@@ -71,6 +78,17 @@ export function CheckTable({
           },
         ]}
       />
+      <HStack as="footer" gap={2} wrap="wrap" justify="between" vAlign="center" className="evidence-list-footer">
+        <Text type="supporting" color="secondary">
+          Showing {checks.length} {checks.length === 1 ? "check" : "checks"}, newest first
+        </Text>
+        {(newestHref || olderHref) && (
+          <HStack gap={2} wrap="wrap" aria-label="Checks pages">
+            {newestHref && <Button label="Newest checks" href={newestHref} variant="ghost" />}
+            {olderHref && <Button label="Older checks" href={olderHref} variant="secondary" />}
+          </HStack>
+        )}
+      </HStack>
     </VStack>
   );
 }

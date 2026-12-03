@@ -170,11 +170,11 @@ test("codes are single-use and revoke or expiry invalidates reads and exports", 
   expect((await request.post("/api/session", { headers, data: { code: expiredCode } })).status()).toBe(401);
   const code = codeFor(member, "operator");
 
-  expect((await request.get("/api/checks")).status()).toBe(401);
+  expect((await request.get("/api/check-summaries")).status()).toBe(401);
   expect((await request.post("/api/session", { headers: { Origin: "https://foreign.example" }, data: { code } })).status()).toBe(403);
   const sessions = await Promise.all([0, 1].map(() => request.post("/api/session", { headers, data: { code } })));
   expect(sessions.map((response) => response.status()).sort()).toEqual([204, 401]);
-  const list = await request.get("/api/checks");
+  const list = await request.get("/api/check-summaries");
   expect(list.status()).toBe(200);
   const { checks } = await list.json();
   expect(checks.map((check: { title: string }) => check.title)).toEqual(["Alpha internal check", "Alpha shared check"]);
@@ -194,14 +194,14 @@ test("codes are single-use and revoke or expiry invalidates reads and exports", 
 
   compose("db", ["psql", "-X", "-U", "portable", "-v", "ON_ERROR_STOP=1"],
     `UPDATE sessions SET expires_at = now() WHERE workspace_id = 'alpha' AND member_id = '${member}';`);
-  expect((await request.get("/api/checks")).status()).toBe(401);
+  expect((await request.get("/api/check-summaries")).status()).toBe(401);
   expect((await request.post("/api/checks/shared/export", exportRequest)).status()).toBe(401);
 
   const replacement = codeFor(member, "operator");
   expect((await request.post("/api/session", { headers, data: { code: replacement } })).status()).toBe(204);
   const outstanding = codeFor(member, "operator");
   compose("app", ["open-compliance-api", "revoke-access", "alpha", member]);
-  expect((await request.get("/api/checks")).status()).toBe(401);
+  expect((await request.get("/api/check-summaries")).status()).toBe(401);
   expect((await request.post("/api/checks/shared/export", exportRequest)).status()).toBe(401);
   expect((await request.post("/api/session", { headers, data: { code: outstanding } })).status()).toBe(401);
 
@@ -311,7 +311,7 @@ test("refreshes authorized checks when re-issued access for the same reviewer na
     if (request.method() !== "GET") return;
     const pathname = new URL(request.url()).pathname;
     if (pathname === "/api/overview") overviewGets += 1;
-    if (pathname === "/api/checks") checksGets += 1;
+    if (pathname === "/api/check-summaries") checksGets += 1;
   });
 
   const startLeakWatch = (targetSearch: string, forbidden: string[]) => page.evaluate(({ expectedSearch, terms }) => {

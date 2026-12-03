@@ -8,18 +8,16 @@ use crate::{
     connector_contract::{CoverageReason, CoverageState, Provider, health::HealthState},
 };
 
+/// Summaries per page when the caller sends no `limit`.
+pub(crate) const DEFAULT_PAGE_SIZE: u16 = 25;
+/// Largest `limit` a caller may ask for.
+pub(crate) const MAX_PAGE_SIZE: u16 = 100;
+
 const CHECK_SCOPE: &str = "checks.workspace_id = $1
     AND ($2::text IS NULL OR EXISTS (
         SELECT 1 FROM review_grants
         WHERE workspace_id = checks.workspace_id AND check_id = checks.id AND member_id = $2
     ))";
-
-#[derive(Serialize, ToSchema)]
-pub(crate) struct Checks {
-    pub(crate) checks: Vec<Check>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) access: Option<Member>,
-}
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct CheckDetail {
@@ -148,10 +146,11 @@ fn scope(member: Option<&Member>) -> Option<(&str, Option<&str>)> {
     }
 }
 
+/// Reads one authorized check with all its observations; empty when the check is not in scope.
 pub(crate) async fn read(
     connection: &mut PgConnection,
     member: Option<&Member>,
-    check_id: Option<&str>,
+    check_id: &str,
 ) -> Result<Vec<Check>, sqlx::Error> {
     let Some((workspace, reviewer)) = scope(member) else {
         return Ok(Vec::new());
@@ -192,8 +191,7 @@ pub(crate) async fn read(
             FROM observations
             WHERE workspace_id = checks.workspace_id AND check_id = checks.id
         ) AS evidence
-        WHERE {CHECK_SCOPE} AND ($3::text IS NULL OR checks.id = $3)
-        ORDER BY checked_at DESC, id
+        WHERE {CHECK_SCOPE} AND checks.id = $3
         "#,
     ))
     .bind(workspace)
@@ -203,35 +201,55 @@ pub(crate) async fn read(
     .await
 }
 
+/// One page of authorized check summaries, newest first. `search` keeps checks whose title or
+/// repository contains the text, ignoring case.
 pub(crate) async fn summaries(
     connection: &mut PgConnection,
     member: Option<&Member>,
     limit: u16,
     cursor: Option<CheckCursor>,
+    search: Option<&str>,
 ) -> Result<CheckSummaries, sqlx::Error> {
     let Some((workspace, reviewer)) = scope(member) else {
         return Ok(CheckSummaries::default());
     };
     let after = if cursor.is_some() {
-        "AND checked_at <= $4 AND (checked_at < $4 OR id > $5)"
+        "AND checks.checked_at <= $5 AND (checks.checked_at < $5 OR checks.id > $6)"
     } else {
         ""
     };
     let sql = format!(
-        "SELECT id, title, repository, checked_at, status FROM checks
-         WHERE {CHECK_SCOPE} {after}
-         ORDER BY checked_at DESC, id LIMIT $3"
+        "SELECT jsonb_build_object(
+                    'id', checks.id, 'title', checks.title, 'repository', checks.repository,
+                    'checkedAt', checks.checked_at, 'status', checks.status,
+                    'provider', record.provider
+                )
+         FROM checks
+         LEFT JOIN connector_check_records record
+           ON record.workspace_id = checks.workspace_id AND record.check_id = checks.id
+         WHERE {CHECK_SCOPE}
+           AND ($4::text IS NULL
+                OR strpos(lower(checks.title), lower($4)) > 0
+                OR strpos(lower(checks.repository), lower($4)) > 0)
+           {after}
+         ORDER BY checks.checked_at DESC, checks.id LIMIT $3"
     );
-    let query = sqlx::query_as::<_, CheckSummary>(&sql)
+    let query = sqlx::query_scalar::<_, Json<CheckSummary>>(&sql)
         .bind(workspace)
         .bind(reviewer)
-        .bind(i64::from(limit) + 1);
+        .bind(i64::from(limit) + 1)
+        .bind(search);
     let query = if let Some(cursor) = cursor {
         query.bind(cursor.checked_at).bind(cursor.id)
     } else {
         query
     };
-    let mut checks = query.fetch_all(connection).await?;
+    let mut checks: Vec<CheckSummary> = query
+        .fetch_all(connection)
+        .await?
+        .into_iter()
+        .map(|Json(summary)| summary)
+        .collect();
     let next_cursor = if checks.len() > usize::from(limit) {
         checks.truncate(usize::from(limit));
         checks.last().map(|check| CheckCursor {
