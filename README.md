@@ -101,6 +101,8 @@ Open [the example on port 3002](http://127.0.0.1:3002/). The sign-in page lists 
 
 Use **Switch role** in the account area at the bottom of the sidebar to change role. Each switch ends the current session, starts a session for the chosen roster member and is recorded in Activity. The switch can enter only these four members. It exists only when `APPROVAL_EXAMPLE=true`, which refuses to start with OIDC or other provider settings, and `check-deployment` reports such a deployment as not ready for production.
 
+The four roster members belong to the example: Members shows them without actions, and the API refuses to change their role, reissue their code or deactivate them (409 `example_roster_member`). Members you add yourself can be changed and removed as usual. Each start restores the roster's names and roles and leaves the members you added or removed as they are.
+
 The example does not check which address it listens on inside the container, and anyone who can reach its port can enter as the operator. The compose file publishes the port on 127.0.0.1 only; keep it that way and never publish the example port on another interface.
 
 To sign in with an access code instead, issue one inside the container:
