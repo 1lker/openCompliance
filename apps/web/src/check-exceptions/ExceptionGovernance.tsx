@@ -13,6 +13,7 @@ import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { DueText } from "../ui/status/DueText";
 import { ExceptionStateText } from "../ui/status/ExceptionStateText";
+import { CoveredBy, CoveredRuns } from "./ExceptionCoverage";
 import ExceptionForm from "./ExceptionForm";
 import { renewalTarget } from "./route";
 import type { CheckException, ExceptionResponse, VerifiedRetest } from "./transport";
@@ -181,11 +182,13 @@ export default function ExceptionGovernance({
       {vm.confirmation && <Text as="p" role="status">{vm.confirmation}</Text>}
       {proposal && <ExceptionRecord proposal={proposal} />}
       {proposal?.verifiedRetest && <RetestSummary retest={proposal.verifiedRetest} />}
-      {vm.status === "ready" && !proposal && (
+      {vm.data?.coveredBy && !proposal && <CoveredBy covering={vm.data.coveredBy} />}
+      {vm.status === "ready" && !proposal && !vm.data?.coveredBy && (
         <Text as="p" type="supporting" color="secondary">{historical || vm.data?.eligible
           ? "No exception proposal recorded."
           : "Exception proposals are unavailable for this evidence revision."}</Text>
       )}
+      {proposal?.decision?.decision === "approved" && <CoveredRuns checkId={checkId} exceptionId={proposal.id} />}
       {vm.data && <RenewalChain earlier={vm.data.earlier} />}
       {canEdit && !showingForm && (
         <HStack gap={2} wrap="wrap">
@@ -203,6 +206,7 @@ export default function ExceptionGovernance({
       )}
       {showingForm && mode !== "retest" && (
         <ExceptionForm access={access} proposal={proposal} renewsExceptionId={mode === "proposal" ? vm.renewsExceptionId : undefined}
+          latestExpiresAt={vm.data?.latestExpiresAt}
           busy={vm.saving} error={vm.error}
           onOwnerAccessError={vm.ownerAccessError} save={(draft) => void vm.save(draft)} cancel={vm.closeForm} />
       )}

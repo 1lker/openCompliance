@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
-import type { RemediationTask } from "../src/connector-remediation/transport";
+import type { DueDateDefaults, RemediationTask } from "../src/connector-remediation/transport";
 import { routeChecks } from "./support/checkRoutes";
 
 const operator = { workspaceId: "connector-remediation-fixture", memberId: "operator-primary", role: "operator" } satisfies WorkspaceAccess;
@@ -21,14 +21,31 @@ const assigner = { id: operator.memberId, displayName: "Ada Operator", active: t
 const task: RemediationTask = {
   id: "41", sourceKind: "connector_check", sourceId: check.id, checkId: check.id, title: check.title,
   targetName: check.repository, provider: "google_workspace", failedAt: check.checkedAt, owner, unowned: false,
-  dueOn: "2037-01-15", overdue: false, status: "open", closedBy: null, proofCheckId: null, proofCheckedAt: null,
+  severity: "high", defaultDueOn: "2027-01-01", dueOn: "2037-01-15", dueReason: "The supplier ships the fix next year.",
+  overdue: false, status: "open", closedBy: null, proofCheckId: null, proofCheckedAt: null,
   fixDocument: null, verifiedAt: null, verifiedBy: null,
-  history: [{ kind: "assigned", actor: assigner, owner, recordedAt: "2026-12-02T09:30:00Z" }],
+  history: [{ kind: "assigned", actor: assigner, owner, recordedAt: "2026-12-02T09:30:00Z", severity: "high",
+    defaultDueOn: "2027-01-01", dueOn: "2037-01-15", dueReason: "The supplier ships the fix next year." }],
+};
+// The server's defaults for this check: counted from the failed run on 2 Dec 2026.
+const dueDates: DueDateDefaults = {
+  discoveredOn: "2026-12-02", today: "2026-12-04",
+  defaults: [
+    { severity: "critical", dueOn: "2027-01-01" }, { severity: "high", dueOn: "2027-01-01" },
+    { severity: "medium", dueOn: "2027-03-02" }, { severity: "low", dueOn: "2027-05-31" },
+  ],
 };
 const route = `/?view=evidence&check=${check.id}`;
 const tasksPath = /\/api\/remediations(?:\?|$)/;
 
-async function workspace(page: Page, access: WorkspaceAccess, read: () => RemediationTask | null) {
+async function workspace(
+  page: Page, access: WorkspaceAccess, read: () => RemediationTask | null, defaults: DueDateDefaults = dueDates,
+) {
+  await page.route("**/api/remediations/due-dates?*", (request) => {
+    const query = new URL(request.request().url()).searchParams;
+    expect([query.get("sourceKind"), query.get("sourceId")]).toEqual(["connector_check", check.id]);
+    return request.fulfill({ json: defaults });
+  });
   await page.route("**/api/session", (request) => request.fulfill({ json: access }));
   await routeChecks(page, (request) => request.fulfill({ json: { access, checks: [check] } }));
   await page.route(`**/api/checks/${check.id}/review`, (request) => {
@@ -68,7 +85,7 @@ async function expectAccessibleAndContained(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 }
 
-test("an operator assigns an owner, picked by name, and a due date to the check's subject", async ({ page }) => {
+test("an operator assigns an owner, a severity and a different due date with a reason", async ({ page }) => {
   let current: RemediationTask | null = null;
   await workspace(page, operator, () => current);
   const writes: unknown[] = [];
@@ -87,19 +104,64 @@ test("an operator assigns an owner, picked by name, and a due date to the check'
   await expect(page.getByRole("option", { name: owner.id })).toHaveCount(0);
   await page.getByRole("option", { name: owner.displayName, exact: true }).click();
   await expect(drawer.getByRole("combobox", { name: /^Owner/ })).toContainText(owner.displayName);
+  await drawer.getByRole("radio", { name: /^High/ }).check();
+  await expect(drawer.locator("time[datetime='2027-01-01']").first()).toBeVisible();
+  await expect(drawer.getByRole("textbox", { name: /^Reason for a different date/ })).toHaveCount(0);
   const due = drawer.getByRole("combobox", { name: /^Due date/ });
   await due.fill("2037-01-15");
   await due.press("Tab");
+  await expect(drawer.getByRole("button", { name: "Assign owner", exact: true })).toBeDisabled();
+  await drawer.getByRole("textbox", { name: /^Reason for a different date/ }).fill(task.dueReason!);
   await expectAccessibleAndContained(page);
   await drawer.getByRole("button", { name: "Assign owner", exact: true }).click();
 
   await expect(drawer).toHaveCount(0);
   await expect(remediation.getByRole("button", { name: "Change owner", exact: true })).toBeFocused();
   expect(writes).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.any(String),
-    sourceKind: "connector_check", sourceId: check.id, ownerMemberId: owner.id, dueOn: "2037-01-15" }]);
+    sourceKind: "connector_check", sourceId: check.id, ownerMemberId: owner.id, severity: "high", dueOn: "2037-01-15",
+    dueReason: task.dueReason }]);
   await expect(remediation.locator("time[datetime='2037-01-15']").first()).toBeVisible();
+  await expect(remediation.getByText("High", { exact: true })).toBeVisible();
+  await expect(remediation.getByText(task.dueReason!, { exact: false })).toBeVisible();
   await expect(remediation.getByRole("link")).toHaveCount(0);
   await expect(remediation.getByRole("button", { name: /passing run/i })).toHaveCount(0);
+});
+
+test("the severity's default due date is pre-filled and saved without a reason", async ({ page }) => {
+  let current: RemediationTask | null = null;
+  const medium: RemediationTask = { ...task, severity: "medium", defaultDueOn: "2027-03-02", dueOn: "2027-03-02", dueReason: null };
+  await workspace(page, operator, () => current);
+  const writes: unknown[] = [];
+  await page.route("**/api/remediations", (request) => {
+    if (request.request().method() !== "POST") return request.fallback();
+    writes.push(request.request().postDataJSON());
+    current = medium;
+    return request.fulfill({ json: medium });
+  });
+  await page.goto(route);
+  await section(page).getByRole("button", { name: "Assign owner", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Assign owner" });
+  await drawer.getByRole("combobox", { name: /^Owner/ }).click();
+  await page.getByRole("option", { name: owner.displayName, exact: true }).click();
+  await drawer.getByRole("radio", { name: /^Medium/ }).check();
+  await expect(drawer.getByRole("textbox", { name: /^Reason for a different date/ })).toHaveCount(0);
+  await drawer.getByRole("button", { name: "Assign owner", exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  expect(writes).toEqual([expect.objectContaining({ severity: "medium", dueOn: "2027-03-02" })]);
+  expect(writes[0]).not.toHaveProperty("dueReason");
+});
+
+test("a default due date that has passed is shown, not pre-filled", async ({ page }) => {
+  await workspace(page, operator, () => null, { ...dueDates, today: "2027-02-01" });
+  await page.goto(route);
+  await section(page).getByRole("button", { name: "Assign owner", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Assign owner" });
+  await drawer.getByRole("combobox", { name: /^Owner/ }).click();
+  await page.getByRole("option", { name: owner.displayName, exact: true }).click();
+  await drawer.getByRole("radio", { name: /^Critical/ }).check();
+  await expect(drawer.getByText(/has passed/)).toBeVisible();
+  await expect(drawer.getByText("Choose a due date.")).toBeVisible();
+  await expectAccessibleAndContained(page);
 });
 
 test("a later failing run of the same subject shows the open task, and changing the owner keeps its due date", async ({ page }) => {
@@ -121,12 +183,14 @@ test("a later failing run of the same subject shows the open task, and changing 
   await remediation.getByRole("button", { name: "Change owner", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Change owner" });
   await expect(drawer.getByRole("combobox", { name: /^Due date/ })).toHaveCount(0);
+  await expect(drawer.getByRole("radio")).toHaveCount(0);
+  await expect(drawer.getByText(/^High · fixed when the task was recorded/)).toBeVisible();
   await expect(drawer.getByRole("combobox", { name: /^Owner/ })).toContainText(owner.displayName);
   await expectAccessibleAndContained(page);
   await drawer.getByRole("button", { name: "Change owner", exact: true }).click();
   await expect(drawer).toHaveCount(0);
-  expect(writes).toEqual([expect.objectContaining({ sourceKind: "connector_check", sourceId: check.id,
-    ownerMemberId: owner.id, dueOn: subjectTask.dueOn })]);
+  expect(writes).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.any(String),
+    sourceKind: "connector_check", sourceId: check.id, ownerMemberId: owner.id, severity: "high" }]);
 });
 
 test("a task fixed by a later complete passing run reads as verified, linked to that run, with no action", async ({ page }) => {

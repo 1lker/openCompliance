@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { createRequestId } from "../external-findings/helpers";
 import { RemediationApiError } from "../remediation/transport";
-import { assignTask, loadCheckTasks, type RemediationTask } from "./transport";
+import {
+  assignTask, loadCheckTasks, loadDueDates, type DueDateDefaults, type RemediationTask, type Severity,
+} from "./transport";
 
 export type TaskState =
   | { phase: "loading" }
@@ -10,12 +12,19 @@ export type TaskState =
   | { phase: "error"; tasks?: RemediationTask[] };
 
 /** Why a write was refused, in the words the drawer shows next to its submit button. */
-export type WriteFailure = "conflict" | "due_date_fixed" | "invalid_due_date" | "invalid_owner" | "failed";
+export type WriteFailure =
+  | "conflict" | "due_date_fixed" | "severity_fixed" | "invalid_due_date" | "due_reason_required" | "invalid_owner"
+  | "failed";
+
+/** What the operator chose in the drawer; a due date other than the default carries a reason. */
+export type Assignment = { ownerMemberId: string; severity: Severity; dueOn?: string; dueReason?: string };
 
 function failureOf(error: unknown): WriteFailure {
   if (!(error instanceof RemediationApiError)) return "failed";
   if (error.code === "due_date_fixed") return "due_date_fixed";
+  if (error.code === "severity_fixed") return "severity_fixed";
   if (error.code === "invalid_due_date") return "invalid_due_date";
+  if (error.code === "due_reason_required") return "due_reason_required";
   if (error.code === "invalid_remediation_owner") return "invalid_owner";
   return error.status === 409 ? "conflict" : "failed";
 }
@@ -57,12 +66,22 @@ export function useConnectorRemediation({ access, checkId, onAccessChange }: {
     return () => lifetime.current?.abort();
   }, [load]);
 
-  const assign = useCallback(async (ownerMemberId: string, dueOn: string): Promise<WriteFailure | null> => {
-    const key = JSON.stringify([checkId, ownerMemberId, dueOn]);
+  /** The default due date of each severity for this failed check; null when it cannot be read. */
+  const dueDates = useCallback(async (signal: AbortSignal): Promise<DueDateDefaults | null> => {
+    try {
+      return await loadDueDates("connector_check", checkId, signal);
+    } catch (error) {
+      authFailure(error);
+      return null;
+    }
+  }, [authFailure, checkId]);
+
+  const assign = useCallback(async (choice: Assignment): Promise<WriteFailure | null> => {
+    const key = JSON.stringify([checkId, choice.ownerMemberId, choice.severity, choice.dueOn, choice.dueReason]);
     if (assignRequest.current?.key !== key) assignRequest.current = { key, id: createRequestId() };
     try {
       const task = await assignTask(access, {
-        requestId: assignRequest.current.id, sourceKind: "connector_check", sourceId: checkId, ownerMemberId, dueOn,
+        requestId: assignRequest.current.id, sourceKind: "connector_check", sourceId: checkId, ...choice,
       });
       assignRequest.current = null;
       setState((current) => {
@@ -76,5 +95,5 @@ export function useConnectorRemediation({ access, checkId, onAccessChange }: {
     }
   }, [access, authFailure, checkId]);
 
-  return { state, reload: load, assign };
+  return { state, reload: load, assign, dueDates };
 }

@@ -15,11 +15,27 @@ export type RemediationSourceKind =
   | "external_finding"
   | "review_disposition";
 
+export type Severity = "critical" | "high" | "medium" | "low";
+
+export const severities: readonly Severity[] = ["critical", "high", "medium", "low"];
+
 export type RemediationHistoryEntry = {
   kind: "assigned" | "verified";
   actor: PersonRecord | null;
   owner: PersonRecord | null;
   recordedAt: string;
+  /** On the opening assignment: what the operator saw and chose. */
+  severity?: Severity;
+  defaultDueOn?: string;
+  dueOn?: string;
+  dueReason?: string;
+};
+
+/** The default due date of each severity for one source, from the day it was discovered. */
+export type DueDateDefaults = {
+  discoveredOn: string;
+  today: string;
+  defaults: { severity: Severity; dueOn: string }[];
 };
 
 /** One remediation task of a subject (for a connector check: provider, rule and target), never of one run. */
@@ -34,7 +50,10 @@ export type RemediationTask = {
   failedAt: string;
   owner: PersonRecord | null;
   unowned: boolean;
+  severity: Severity | null;
+  defaultDueOn: string | null;
   dueOn: string | null;
+  dueReason: string | null;
   overdue: boolean;
   status: "open" | "verified";
   closedBy: "run" | "evidence" | null;
@@ -47,6 +66,12 @@ export type RemediationTask = {
 };
 
 const tasksPath = "/api/remediations";
+const dueDatesPath = "/api/remediations/due-dates";
+const isoDay = /^\d{4}-\d{2}-\d{2}$/;
+
+function isSeverity(value: unknown): value is Severity {
+  return typeof value === "string" && (severities as readonly string[]).includes(value);
+}
 
 async function json(response: Response): Promise<unknown> {
   if (!response.ok) throw new RemediationApiError(response.status, await readErrorCode(response));
@@ -64,7 +89,8 @@ function isOptionalPerson(value: unknown): value is PersonRecord | null | undefi
 
 function isHistoryEntry(value: unknown): value is RemediationHistoryEntry {
   return isRecord(value) && (value.kind === "assigned" || value.kind === "verified")
-    && isOptionalPerson(value.actor) && isOptionalPerson(value.owner) && typeof value.recordedAt === "string";
+    && isOptionalPerson(value.actor) && isOptionalPerson(value.owner) && typeof value.recordedAt === "string"
+    && (value.severity === undefined || isSeverity(value.severity));
 }
 
 function decodeTask(value: unknown): RemediationTask {
@@ -88,7 +114,10 @@ function decodeTask(value: unknown): RemediationTask {
     failedAt: value.failedAt,
     owner: value.owner ?? null,
     unowned: value.unowned,
+    severity: isSeverity(value.severity) ? value.severity : null,
+    defaultDueOn: text(value.defaultDueOn),
     dueOn: text(value.dueOn),
+    dueReason: text(value.dueReason),
     overdue: value.overdue === true,
     status: value.status,
     closedBy: value.closedBy === "run" || value.closedBy === "evidence" ? value.closedBy : null,
@@ -116,13 +145,35 @@ export async function loadCheckTasks(checkId: string, signal?: AbortSignal): Pro
   });
 }
 
+/** The default due date of each severity for a source that can take a task now. */
+export async function loadDueDates(
+  sourceKind: RemediationSourceKind, sourceId: string, signal?: AbortSignal,
+): Promise<DueDateDefaults> {
+  return withRequestTimeout(signal, defaultLookupTimeoutMs, undefined, async (fetchSignal) => {
+    const body = await json(await fetch(`${dueDatesPath}?${new URLSearchParams({ sourceKind, sourceId })}`, {
+      signal: fetchSignal, cache: "no-store",
+    }));
+    if (!isRecord(body) || typeof body.discoveredOn !== "string" || typeof body.today !== "string"
+      || !isoDay.test(body.today) || !Array.isArray(body.defaults)
+      || !body.defaults.every((item) => isRecord(item) && isSeverity(item.severity)
+        && typeof item.dueOn === "string" && isoDay.test(item.dueOn))) {
+      throw new RemediationApiError(500);
+    }
+    return body as DueDateDefaults;
+  });
+}
+
 /**
- * Assigns or reassigns the open task of the check's subject. Reassigning sends the task's own
- * due date, which the server keeps fixed.
+ * Assigns or reassigns the open task of the check's subject. A new task takes the severity's
+ * default due date unless another date is sent with a reason; reassigning sends the task's own
+ * severity, and the server keeps severity and due date fixed.
  */
 export function assignTask(
   access: WorkspaceAccess,
-  input: { requestId: string; sourceKind: RemediationSourceKind; sourceId: string; ownerMemberId: string; dueOn: string },
+  input: {
+    requestId: string; sourceKind: RemediationSourceKind; sourceId: string; ownerMemberId: string;
+    severity: Severity; dueOn?: string; dueReason?: string;
+  },
   signal?: AbortSignal,
 ): Promise<RemediationTask> {
   return withRequestTimeout(signal, defaultMutationTimeoutMs, undefined, async (fetchSignal) => {

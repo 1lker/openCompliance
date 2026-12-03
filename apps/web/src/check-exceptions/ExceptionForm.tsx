@@ -10,15 +10,20 @@ import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
 import type { Control } from "../controls/transport";
+import { formatDateTime } from "../ui/format";
 import CompensatingControlPicker from "./CompensatingControlPicker";
 import RiskPicker, { type RiskChoice } from "./RiskPicker";
 import { normalizeReason, parseUtcExpiry, type CheckException, type Decision, type ExceptionDraft } from "./transport";
 
-export default function ExceptionForm({ access, proposal, renewsExceptionId, busy, error, onOwnerAccessError, save, cancel }: {
+export default function ExceptionForm({
+  access, proposal, renewsExceptionId, latestExpiresAt, busy, error, onOwnerAccessError, save, cancel,
+}: {
   access: WorkspaceAccess;
   proposal?: CheckException | null;
   /** Set when the form proposes a renewal of this decided or expired exception. */
   renewsExceptionId?: string;
+  /** Latest expiry the server accepts for a proposal made now. */
+  latestExpiresAt?: string | null;
   busy: boolean;
   error: string;
   onOwnerAccessError: (failure?: ApiError) => void;
@@ -37,6 +42,8 @@ export default function ExceptionForm({ access, proposal, renewsExceptionId, bus
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => { heading.current?.focus(); }, []);
   const deciding = !!proposal && !renewsExceptionId;
+  // The picker works in UTC minutes; the server's limit is rounded down to the minute.
+  const latest = latestExpiresAt ? new Date(latestExpiresAt).toISOString().slice(0, 16) : undefined;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -52,6 +59,10 @@ export default function ExceptionForm({ access, proposal, renewsExceptionId, bus
     if (!members.has(ownerMemberId)) { setValidation("Choose an active operator as the exception owner."); return; }
     const expiresAt = parseUtcExpiry(expiry);
     if (!expiresAt) { setValidation("Enter a valid UTC date and time."); return; }
+    if (latest && expiry.slice(0, 16) > latest) {
+      setValidation("Choose an expiry within 12 months. Renew with a new decision after that.");
+      return;
+    }
     setValidation("");
     save({ kind: "proposal", proposal: {
       ownerMemberId, reason: rationale, expiresAt,
@@ -81,9 +92,12 @@ export default function ExceptionForm({ access, proposal, renewsExceptionId, bus
           <TextArea label={deciding ? "Decision rationale" : "Proposal rationale"} value={reason} onChange={setReason}
             rows={3} isRequired isDisabled={busy} />
           {!deciding && (
-            <Field label="Expires at (UTC)" inputID={expiryId} width="100%" isRequired isDisabled={busy}>
+            <Field label="Expires at (UTC)" inputID={expiryId} width="100%" isRequired isDisabled={busy}
+              description={latestExpiresAt
+                ? `At most 12 months, until ${formatDateTime(latestExpiresAt)}. Renew with a new decision after that.`
+                : undefined}>
               <input id={expiryId} type="datetime-local" value={expiry} onChange={(event) => setExpiry(event.target.value)}
-                required disabled={busy} className="exception-expiry-input" />
+                max={latest} required disabled={busy} className="exception-expiry-input" />
             </Field>
           )}
           {!deciding && (

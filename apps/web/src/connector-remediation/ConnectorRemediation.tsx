@@ -17,7 +17,7 @@ import { DateText } from "../ui/DateText";
 import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
 import { RemediationStatusText } from "../ui/status/RemediationStatusText";
-import AssignTaskDrawer from "./AssignTaskDrawer";
+import AssignTaskDrawer, { SEVERITY_LABEL } from "./AssignTaskDrawer";
 import type { RemediationHistoryEntry, RemediationTask } from "./transport";
 import { useConnectorRemediation } from "./useConnectorRemediation";
 import "../ui/icons";
@@ -71,7 +71,7 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { state, reload, assign } = useConnectorRemediation({ access, checkId: check.id, onAccessChange });
+  const { state, reload, assign, dueDates } = useConnectorRemediation({ access, checkId: check.id, onAccessChange });
   const [drawerOpen, setDrawerOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   const isOperator = access.role === "operator";
@@ -141,8 +141,18 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
               )}
             </VStack>
           </MetadataListItem>
+          {task.severity && (
+            <MetadataListItem label="Severity"><Text type="body">{SEVERITY_LABEL[task.severity]}</Text></MetadataListItem>
+          )}
           <MetadataListItem label="Due">
-            <DueText date={task.dueOn} state={open && task.overdue ? "overdue" : "none"} />
+            <VStack gap={0.5}>
+              <DueText date={task.dueOn} state={open && task.overdue ? "overdue" : "none"} />
+              {task.dueReason && task.defaultDueOn && (
+                <Text type="supporting" color="secondary">
+                  Default <DateText value={task.defaultDueOn} />. {task.dueReason}
+                </Text>
+              )}
+            </VStack>
           </MetadataListItem>
           <MetadataListItem label="First failed run"><DateText value={task.failedAt} withTime /></MetadataListItem>
           {!open && <MetadataListItem label="Verified by"><Closure task={task} /></MetadataListItem>}
@@ -168,6 +178,7 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
           task={open ? task ?? null : null}
           onClose={close}
           onAssign={assign}
+          loadDueDates={dueDates}
           onAccessChange={onAccessChange}
         />
       )}

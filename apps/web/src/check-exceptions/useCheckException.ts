@@ -111,8 +111,10 @@ export function useCheckException(
     return () => window.clearTimeout(timer);
   }, [proposal, clockOffset, status, saving, conflict, reload]);
 
-  // A decided or expired exception is renewed by a new proposal that names it.
-  const renewable = !!proposal && proposal.state !== "pending";
+  // A decided or expired exception is renewed by a new proposal that names it. A later run of the
+  // same rule and target with no exception of its own renews the newest exception of an earlier run.
+  const renewalOf = proposal ?? data?.earlier[0];
+  const renewable = !!renewalOf && renewalOf.state !== "pending";
   const canPropose = !historical && status === "ready" && data?.eligible && (!proposal || renewable)
     && scope.access.role === "operator" && !conflict;
   const canDecide = !historical && status === "ready" && data?.eligible && proposal?.state === "pending"
@@ -122,7 +124,7 @@ export function useCheckException(
 
   async function save(input: ExceptionDraft) {
     if (!formOpen) return;
-    if (input.kind === "proposal" && (!canPropose || (input.proposal.renewsExceptionId ?? undefined) !== (renewable ? proposal?.id : undefined))) return;
+    if (input.kind === "proposal" && (!canPropose || (input.proposal.renewsExceptionId ?? undefined) !== (renewable ? renewalOf?.id : undefined))) return;
     if (input.kind === "decision" && (!canDecide || proposal?.id !== input.exceptionId)) return;
     if (input.kind === "retest" && (!canLinkRetest || proposal?.id !== input.exception.id)) return;
     const operation = beginOperation();
@@ -137,7 +139,7 @@ export function useCheckException(
       const result = await saveCheckException(scope, input, requestId, bounded(signal));
       if (signal.aborted) return;
       requests.current.delete(key);
-      setData(result);
+      setData({ ...result, latestExpiresAt: result.latestExpiresAt ?? data?.latestExpiresAt ?? null });
       setFormOpen(false);
       setConfirmation(input.kind === "retest" ? "Verified retest linked."
         : input.kind === "proposal" ? (input.proposal.renewsExceptionId ? "Renewal proposal recorded." : "Exception proposal recorded.")
@@ -157,6 +159,8 @@ export function useCheckException(
         }
       } else if (failure instanceof ExceptionApiError && failure.code === "invalid_expiry") {
         setError("Enter a future UTC expiry.");
+      } else if (failure instanceof ExceptionApiError && failure.code === "expiry_beyond_maximum") {
+        setError("Choose an expiry within 12 months. Renew with a new decision after that.");
       } else {
         setError(input.kind === "retest" ? "Could not link the verified retest. Try again." : "Could not save the exception update. Try again.");
       }
@@ -170,7 +174,7 @@ export function useCheckException(
 
   return {
     data, status, formOpen, saving, rechecking, error, confirmation, conflict, canPropose, canDecide, canLinkRetest, reload, save,
-    renewsExceptionId: renewable ? proposal?.id : undefined,
+    renewsExceptionId: renewable ? renewalOf?.id : undefined,
     openForm: () => { setError(""); setConfirmation(""); setFormOpen(true); },
     closeForm: () => { if (!pending.current) setFormOpen(false); },
     ownerAccessError,
