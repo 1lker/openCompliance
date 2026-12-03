@@ -27,6 +27,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   tests: "Sign in to view tests",
   "google-workspace": "Sign in to view Google Workspace",
   "setup-check": "Sign in to run the setup check",
+  notifications: "Sign in to see notifications",
 };
 
 export default function WorkspaceSignIn({

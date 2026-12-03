@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { MemberPage } from "../src/assignment-members/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
+import { routeChecks } from "./support/checkRoutes";
 
 const operatorAccess: WorkspaceAccess = {
   workspaceId: "alpha",
@@ -27,7 +28,7 @@ const digestA = `sha256:${"a".repeat(64)}`;
 async function setupBaseRoutes(page: Page, access: WorkspaceAccess = operatorAccess) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
-  await page.route("**/api/checks", (route) => route.fulfill({ json: { access, checks: [sampleCheck] } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access, checks: [sampleCheck] } }));
   await page.route("**/api/checks/check-1/review", (route) => route.fulfill({
     json: {
       workspaceId: access.workspaceId,

@@ -335,6 +335,50 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
     let (_, view) = call(&app, &format!("{ISO}/requirements"), Some(&operator), None).await;
     assert_eq!(requirement(&view, "A.5.15")["state"], "mapped");
 
+    // A pack with no free-text citation framework (GDPR) lists beside one that has it (ISO).
+    let gdpr = "/api/framework-packs/shipped/eu-gdpr/2016-679";
+    let (status, _) = call(
+        &app,
+        &format!("{gdpr}/activation"),
+        Some(&operator),
+        Some(activation(&workspace, "activate-gdpr", true)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = call(
+        &app,
+        &format!("{gdpr}/mappings"),
+        Some(&operator),
+        Some(
+            json!({"workspaceId":workspace,"memberId":"operator","requestId":"map-gdpr",
+            "requirementIdentifier":"ART-32","controlId":control}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (_, for_control) = call(
+        &app,
+        &format!("/api/framework-packs/controls/{control}/requirements"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    let listed: Vec<(&str, &Value)> = for_control["requirements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| {
+            (
+                item["requirementIdentifier"].as_str().unwrap(),
+                &item["legacyFramework"],
+            )
+        })
+        .collect();
+    assert_eq!(
+        listed,
+        [("ART-32", &Value::Null), ("A.5.15", &json!("iso27001"))]
+    );
+
     // Free-text citations are unchanged by packs and mappings.
     assert_eq!(
         call(&app, &citations, Some(&operator), None).await.1,

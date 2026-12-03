@@ -12,7 +12,7 @@ use crate::{
 };
 
 mod queue;
-mod seed;
+pub(crate) mod seed;
 
 const MY_WORK: &str = "/api/my-work";
 const ALL_ROLES: [Role; 4] = [

@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { releasedTeam } from "./support/auditTeam";
+import { routeChecks } from "./support/checkRoutes";
 
 const operator = { workspaceId: "alpha", memberId: "operator", role: "operator" } as const;
 const reviewer = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" } as const;
@@ -15,7 +16,7 @@ const control = {
   ownerMemberId: "operator", ownerActive: true, applicability: "applicable", applicabilityRationale: null,
   nextReviewOn: "2027-01-12", createdByMemberId: "operator", createdAt: "2026-12-01T01:00:00Z",
   revision: 1, revisedByMemberId: "operator", revisedAt: "2026-12-01T01:00:00Z",
-} satisfies components["schemas"]["Control"];
+} satisfies import("../src/controls/transport").Control;
 const evidence = {
   id: "23", title: "November access register", controlRevision: 1,
   evidenceOn: "2026-11-01", documentReference: "NOVEMBER-REGISTER.pdf",
@@ -24,7 +25,7 @@ const evidence = {
 
 async function mockWorkspace(page: Page, access: typeof operator | typeof reviewer) {
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
-  await page.route("**/api/checks", (route) => route.fulfill({ json: { access, checks: [] } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access, checks: [] } }));
   await page.route("**/api/external-findings", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
 }
 

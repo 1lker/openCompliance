@@ -12,6 +12,8 @@ import {
 } from "../src/google-workspace/transport";
 import type { NarrowedGoogleRecordedRun } from "../src/google-workspace/types";
 import { scanAccessibility } from "./support/accessibility";
+import { routeChecks } from "./support/checkRoutes";
+import { contractProperties, contractValues, googleLatestReply } from "./support/google-contract";
 
 const operatorAccess: WorkspaceAccess = {
   workspaceId: "northwind",
@@ -57,6 +59,7 @@ const sampleCheck: Check = {
 const completePassedRun: NarrowedGoogleRecordedRun = {
   id: "41",
   recordedAt: "2026-12-03T10:15:30.125000Z",
+  checkId: "check-northwind-google-41",
   receipt: {
     customerId: "C0123abcd_customer_prod",
     selectedUserIds: ["114509812345678901234", "114509812345678909999"],
@@ -92,6 +95,7 @@ const completePassedRun: NarrowedGoogleRecordedRun = {
 const completeFailedRun: NarrowedGoogleRecordedRun = {
   id: "42",
   recordedAt: "2026-12-03T10:45:00Z",
+  checkId: "check-northwind-google-42",
   receipt: {
     customerId: "C0123abcd_customer_prod",
     selectedUserIds: ["114509812345678901234", "114509812345678909999"],
@@ -127,6 +131,7 @@ const completeFailedRun: NarrowedGoogleRecordedRun = {
 const incompleteScopeDeniedRun: NarrowedGoogleRecordedRun = {
   id: "43",
   recordedAt: "2026-12-03T11:20:05Z",
+  checkId: null,
   receipt: {
     customerId: "C0123abcd_customer_prod",
     selectedUserIds: ["114509812345678901234", "114509812345678909999"],
@@ -139,6 +144,9 @@ const incompleteScopeDeniedRun: NarrowedGoogleRecordedRun = {
     observations: [],
   },
 };
+
+// Every latest-run reply carries the connection health beside the run, as the API contract defines.
+const verifiedHealth = { health: "verified" } as const;
 
 function buildOverview(access: WorkspaceAccess, checks: readonly Check[] = [sampleCheck]): Overview {
   return {
@@ -259,14 +267,18 @@ async function closeCompactNavigation(page: Page) {
 
 test.describe("Google Workspace transport & callback navigation contracts", () => {
   test("renders the recorded outcome as given, validates payload shape and roster, and refuses untrusted OAuth URLs", () => {
-    expect(decodeGoogleLatestRun({ latest: null })).toEqual({ latest: null });
-    expect(decodeGoogleLatestRun({ latest: completePassedRun }).latest?.receipt.check.outcome).toBe("passed");
-    expect(decodeGoogleLatestRun({ latest: completeFailedRun }).latest?.receipt.check.outcome).toBe("failed");
-    expect(decodeGoogleLatestRun({ latest: incompleteScopeDeniedRun }).latest?.receipt.coverage).toBe("incomplete");
+    expect(decodeGoogleLatestRun(googleLatestReply(null, "not_configured"))).toEqual({
+      latest: null,
+      health: "not_configured",
+    });
+    expect(decodeGoogleLatestRun(googleLatestReply(completePassedRun, "verified")).latest?.receipt.check.outcome).toBe("passed");
+    expect(decodeGoogleLatestRun(googleLatestReply(completeFailedRun, "verified")).latest?.receipt.check.outcome).toBe("failed");
+    expect(decodeGoogleLatestRun(googleLatestReply(incompleteScopeDeniedRun, "degraded")).latest?.receipt.coverage).toBe("incomplete");
 
     // The recorded outcome is the server's verdict: the browser renders it without re-deriving it,
     // whatever the observed flags say.
     const disagreeingOutcome = decodeGoogleLatestRun({
+      ...verifiedHealth,
       latest: {
         ...completeFailedRun,
         receipt: {
@@ -278,6 +290,7 @@ test.describe("Google Workspace transport & callback navigation contracts", () =
     expect(disagreeingOutcome.latest?.receipt.check.outcome).toBe("passed");
     expect(
       decodeGoogleLatestRun({
+        ...verifiedHealth,
         latest: {
           ...incompleteScopeDeniedRun,
           receipt: {
@@ -291,6 +304,7 @@ test.describe("Google Workspace transport & callback navigation contracts", () =
     // The payload shape and the selected roster are still validated
     expect(() =>
       decodeGoogleLatestRun({
+        ...verifiedHealth,
         latest: {
           ...incompleteScopeDeniedRun,
           receipt: {
@@ -302,6 +316,7 @@ test.describe("Google Workspace transport & callback navigation contracts", () =
     ).toThrow();
     expect(() =>
       decodeGoogleLatestRun({
+        ...verifiedHealth,
         latest: {
           ...completePassedRun,
           receipt: {
@@ -316,6 +331,7 @@ test.describe("Google Workspace transport & callback navigation contracts", () =
     ).toThrow();
     expect(() =>
       decodeGoogleLatestRun({
+        ...verifiedHealth,
         latest: {
           ...completePassedRun,
           receipt: {
@@ -327,6 +343,7 @@ test.describe("Google Workspace transport & callback navigation contracts", () =
     ).toThrow();
     expect(() =>
       decodeGoogleLatestRun({
+        ...verifiedHealth,
         latest: {
           ...completePassedRun,
           receipt: {
@@ -340,6 +357,7 @@ test.describe("Google Workspace transport & callback navigation contracts", () =
     // Reject my_customer alias and invalid run IDs
     expect(() =>
       decodeGoogleLatestRun({
+        ...verifiedHealth,
         latest: {
           ...completePassedRun,
           id: "0",
@@ -348,6 +366,7 @@ test.describe("Google Workspace transport & callback navigation contracts", () =
     ).toThrow();
     expect(() =>
       decodeGoogleLatestRun({
+        ...verifiedHealth,
         latest: {
           ...completePassedRun,
           receipt: { ...completePassedRun.receipt, customerId: "my_customer" },
@@ -370,6 +389,35 @@ test.describe("Google Workspace transport & callback navigation contracts", () =
   });
 });
 
+test.describe("Google Workspace latest-run contract", () => {
+  test("mocks and decoder carry exactly the properties the API contract declares", () => {
+    expect(Object.keys(googleLatestReply(null, "verified")).sort()).toEqual(contractProperties("GoogleLatestRun"));
+    for (const run of [completePassedRun, completeFailedRun, incompleteScopeDeniedRun]) {
+      expect(Object.keys(run).sort()).toEqual(contractProperties("GoogleRecordedRun"));
+    }
+
+    // Every connection health the API can state is accepted, with and without a recorded run.
+    for (const health of contractValues("ConnectorHealth")) {
+      expect(decodeGoogleLatestRun({ latest: null, health })).toEqual({ latest: null, health });
+      expect(decodeGoogleLatestRun({ latest: completePassedRun, health }).health).toBe(health);
+    }
+    expect(decodeGoogleLatestRun(googleLatestReply(incompleteScopeDeniedRun, "degraded")).latest?.checkId).toBeNull();
+    expect(decodeGoogleLatestRun(googleLatestReply(completePassedRun, "verified")).latest?.checkId).toBe(
+      "check-northwind-google-41",
+    );
+  });
+
+  test("refuses a reply that leaves out the latest run or the health, or states a health the API does not define", () => {
+    expect(() => decodeGoogleLatestRun({ health: "verified" })).toThrow();
+    expect(() => decodeGoogleLatestRun({ latest: null })).toThrow();
+    expect(() => decodeGoogleLatestRun({ latest: null, health: "healthy" })).toThrow();
+    expect(() => decodeGoogleLatestRun({ latest: null, health: null })).toThrow();
+    const { checkId: _omitted, ...runWithoutCheckId } = completePassedRun;
+    expect(() => decodeGoogleLatestRun({ latest: runWithoutCheckId, health: "verified" })).toThrow();
+    expect(() => decodeGoogleLatestRun({ latest: { ...completePassedRun, checkId: 41 }, health: "verified" })).toThrow();
+  });
+});
+
 test.describe("Google Workspace Directory operator screen", () => {
   test("shows Google Workspace in operator navigation and blocks reviewer, tester, and participant with zero connector reads", async ({
     page,
@@ -382,7 +430,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     await page.route("**/api/overview", (route) =>
       route.fulfill({ json: buildOverview(activeAccess) }),
     );
-    await page.route("**/api/checks", (route) =>
+    await routeChecks(page, (route) =>
       route.fulfill({ json: { access: activeAccess, checks: [sampleCheck] } }),
     );
     await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ status: 404 }));
@@ -395,7 +443,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     );
     await page.route("**/api/connectors/google-workspace/**", (route) => {
       connectorRequests += 1;
-      return route.fulfill({ json: { latest: null } });
+      return route.fulfill({ json: googleLatestReply(null, "not_configured") });
     });
 
     await page.goto("/");
@@ -469,7 +517,7 @@ test.describe("Google Workspace Directory operator screen", () => {
       route.fulfill({ json: { oidc: oidcEnabled } }),
     );
     await page.route("**/api/connectors/google-workspace/latest", (route) =>
-      route.fulfill({ json: { latest: completePassedRun } }),
+      route.fulfill({ json: googleLatestReply(completePassedRun, "verified") }),
     );
     await page.route("**/api/connectors/google-workspace/start", (route) =>
       route.fulfill({ status: 404, json: { error: "not_found" } }),
@@ -491,7 +539,8 @@ test.describe("Google Workspace Directory operator screen", () => {
       page.getByText("Shared sign-in is required to start a collection", { exact: true }),
     ).toBeVisible();
     await expect(page.getByRole("button", { name: "Start collection" })).toHaveCount(0);
-    await expect(page.getByText(/\bConnected\b/i)).toHaveCount(0);
+    // Connection health is the API's recorded fact; the banner above explains why a new collection cannot start.
+    await expect(page.getByRole("main").getByText("Connected", { exact: true })).toBeVisible();
 
     // Exact self-hoster configuration guidance
     await expect(
@@ -559,7 +608,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
     await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
     await page.route("**/api/connectors/google-workspace/latest", (route) =>
-      route.fulfill({ json: { latest: activeRun } }),
+      route.fulfill({ json: googleLatestReply(activeRun, "verified") }),
     );
 
     // 1. Complete coverage, failed outcome
@@ -611,6 +660,52 @@ test.describe("Google Workspace Directory operator screen", () => {
     await expectNoHorizontalOverflow(page);
   });
 
+  test("shows the connection health the API returns on its own, apart from the check result and coverage", async ({
+    page,
+  }) => {
+    let reply = googleLatestReply(null, "not_configured");
+    await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+    await page.route("**/api/connectors/google-workspace/latest", (route) => route.fulfill({ json: reply }));
+
+    const main = page.getByRole("main");
+    const loadError = page.getByRole("heading", { name: "Could not load Google Workspace", exact: true });
+
+    // Not configured: no run yet, and the screen still loads.
+    await page.goto("/?view=google-workspace");
+    await expect(main.getByText("Not connected", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "No collection yet", exact: true })).toBeVisible();
+    await expect(loadError).toHaveCount(0);
+    await expectZeroAxeViolations(page);
+    await expectNoHorizontalOverflow(page);
+
+    // A verified connection with a passed run: two separate facts.
+    reply = googleLatestReply(completePassedRun, "verified");
+    await page.reload();
+    const run = page.getByRole("region", { name: "Latest collection", exact: true });
+    await expect(main.getByText("Connected", { exact: true })).toBeVisible();
+    await expect(run.getByText("Passed", { exact: true })).toBeVisible();
+    await expect(run.getByText("Connected", { exact: true })).toHaveCount(0);
+    await expect(loadError).toHaveCount(0);
+
+    // A degraded connection does not change the recorded check result or coverage.
+    reply = googleLatestReply(completePassedRun, "degraded");
+    await page.reload();
+    await expect(main.getByText("Needs attention", { exact: true })).toBeVisible();
+    await expect(run.getByText("Passed", { exact: true })).toBeVisible();
+    await expect(run.getByText(/^Covered/)).toBeVisible();
+
+    // A revoked connection beside an incomplete collection: health, coverage and result stay separate.
+    reply = googleLatestReply(incompleteScopeDeniedRun, "revoked");
+    await page.reload();
+    await expect(main.getByText("Needs attention", { exact: true })).toBeVisible();
+    await expect(run.getByText(/^Not covered/)).toBeVisible();
+    await expect(run.getByText("Insufficient evidence", { exact: true })).toBeVisible();
+    await expect(loadError).toHaveCount(0);
+    await expectZeroAxeViolations(page);
+    await expectNoHorizontalOverflow(page);
+  });
+
   test("triggers on-demand PKCE redirect only on explicit click, preserves server callback form, and stores zero tokens/state", async ({
     page,
     baseURL,
@@ -627,7 +722,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
     await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
     await page.route("**/api/connectors/google-workspace/latest", (route) =>
-      route.fulfill({ json: { latest: null } }),
+      route.fulfill({ json: googleLatestReply(null, "configured") }),
     );
     await page.route("**/api/connectors/google-workspace/start", (route) => {
       startCalls += 1;
@@ -718,7 +813,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
     await page.route("**/api/connectors/google-workspace/latest", (route) => {
       if (latestMode === "ready") {
-        return route.fulfill({ json: { latest: completePassedRun } });
+        return route.fulfill({ json: googleLatestReply(completePassedRun, "verified") });
       }
       return route.fulfill({ status: latestMode, json: { error: "refused" } });
     });

@@ -67,7 +67,7 @@ test("opens a workspace-bound retained Failed receipt from Overview without touc
   const exact: string[] = [];
   page.on("request", (request) => {
     const pathname = new URL(request.url()).pathname;
-    if (pathname === "/api/checks" || pathname.endsWith("/review") || pathname.endsWith("/verify")) eager.push(pathname);
+    if (pathname === "/api/check-summaries" || pathname.endsWith("/review") || pathname.endsWith("/verify")) eager.push(pathname);
   });
   await page.route("**/api/workspace/readiness/exceptions?*", (route) => route.fulfill({ json: {
     access: actor, scope: "open", asOf: "2026-12-03T06:00:00Z", counts: { pending: 0, approved: 1, rejected: 0, expired: 0 },
@@ -155,7 +155,7 @@ test("keeps malformed exact links and a direct reviewer request outside receipt 
   const calls: string[] = [];
   page.on("request", (request) => {
     const pathname = new URL(request.url()).pathname;
-    if (pathname.startsWith("/api/checks")) calls.push(pathname);
+    if (pathname.startsWith("/api/check")) calls.push(pathname);
   });
   for (const route of [`${path}&check=second`, path.replace(encodeURIComponent(digest), "sha256%3Abad"), path.split("&exception=")[0]!]) {
     await page.goto(route);

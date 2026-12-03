@@ -193,6 +193,8 @@ function CreateEngagementForm({
     checkState,
     findingState,
     toggleCheckSelection,
+    searchChecks,
+    loadMoreChecks,
     loadFindingReports,
     loadMoreFindings,
   } = useCreateEngagementCandidates({
@@ -490,6 +492,8 @@ function CreateEngagementForm({
             findingState={findingState}
             submitting={submitting}
             onToggleCheck={(check) => void toggleCheckSelection(check)}
+            onSearchChecks={searchChecks}
+            onLoadMoreChecks={() => void loadMoreChecks()}
             onLoadFindingReports={(findingId, beforeRevision) => void loadFindingReports(findingId, beforeRevision)}
             onLoadMoreFindings={() => void loadMoreFindings()}
             onAddSelection={addSelection}

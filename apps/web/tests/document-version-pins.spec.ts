@@ -8,7 +8,8 @@ const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "oper
 const reviewer = { workspaceId: "northwind", memberId: "marco-ruiz", role: "reviewer" } as const;
 const control = {
   id: "12", title: "Quarterly access review", objective: "Confirm timely access reviews.", scope: "Production",
-  ownerMemberId: operator.memberId, ownerActive: true, applicability: "applicable", applicabilityRationale: null,
+  ownerMemberId: operator.memberId, ownerActive: true, owner: { id: operator.memberId, displayName: "Priya Shah", active: true },
+  applicability: "applicable", applicabilityRationale: null,
   nextReviewOn: "2027-01-12", createdByMemberId: operator.memberId, createdAt: "2026-12-01T09:00:00Z",
   revision: 2, revisedByMemberId: operator.memberId, revisedAt: "2026-12-01T12:00:00Z",
 } satisfies components["schemas"]["Control"];

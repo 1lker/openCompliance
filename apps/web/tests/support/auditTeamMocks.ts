@@ -1,6 +1,7 @@
 import type { Page, Route } from "@playwright/test";
 import { mockPeriodPreview } from "../periodPreviewMock";
 import { releasedTeam } from "./auditTeam";
+import { routeChecks } from "./checkRoutes";
 
 export const operator = { workspaceId: "northwind", memberId: "ilker-yoru", role: "operator" as const };
 export const priya = { workspaceId: "northwind", memberId: "priya-shah", role: "reviewer" as const };
@@ -70,7 +71,7 @@ export async function mockOperatorWorld(page: Page, world: TeamWorld) {
       ],
     },
   }));
-  await page.route("**/api/checks", (route) => route.fulfill({ json: { checks: [check], access: operator } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { checks: [check], access: operator } }));
   await page.route("**/api/checks/check-1/review", (route) => route.fulfill({
     json: {
       workspaceId: "northwind", memberId: operator.memberId, role: "operator", checkId: "check-1",
@@ -194,7 +195,7 @@ export function reviewerEngagements(count: 1 | 2) {
 
 export async function mockReviewerWorld(page: Page, engagements: Array<Record<string, unknown>>) {
   await page.route("**/api/session", (route) => route.fulfill({ json: priya }));
-  await page.route("**/api/checks", (route) => route.fulfill({ json: { checks: [check], access: priya } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { checks: [check], access: priya } }));
   await page.route("**/api/overview", (route) => route.fulfill({
     json: {
       access: priya, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, repositoryCount: 0,

@@ -3,6 +3,7 @@ import { ApiError, loadSession, type WorkspaceAccess } from "../api";
 import { useWorkspaceSignOut } from "../EvidenceAccess";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
+import { withoutPageCursor } from "../evidence/route";
 import {
   accessFailure,
   hasProtectedStateScope,
@@ -169,8 +170,16 @@ export function useWorkspaceSession() {
     }
   }, [discardScope, onFailure]);
 
+  const searchRef = useRef(search);
+  searchRef.current = search;
+  const dropInvalidEvidenceCursor = useCallback(
+    () => onNavigateSearch(withoutPageCursor(searchRef.current), { replace: true }),
+    [onNavigateSearch],
+  );
+
   useDataViewLifecycle({
     view,
+    evidenceSearch: view === "evidence" ? search : "",
     checkView,
     protectedView,
     attempt,
@@ -194,6 +203,7 @@ export function useWorkspaceSession() {
     clearReviewScope,
     discardScope,
     onFailure,
+    onInvalidEvidenceCursor: dropInvalidEvidenceCursor,
     setAccess,
     setSessionResolved,
     setVerifiedNavRevision,
@@ -236,7 +246,7 @@ export function useWorkspaceSession() {
   }, [participant, participantConnectorRestricted, search, onNavigateSearch]);
 
   const overview = state.kind === "overview_ready" ? state.overview : undefined;
-  const { checks, requestedId, requested, selected } = selectWorkspaceChecks(
+  const { checks, nextCursor, requested, selected, openingId, unavailable } = selectWorkspaceChecks(
     state,
     reviewedByCheckId,
     view,
@@ -284,9 +294,11 @@ export function useWorkspaceSession() {
     verifyingNavigation,
     hideProtectedContent,
     checks,
-    requestedId,
+    nextCursor,
     requested,
     selected,
+    openingId,
+    unavailable,
     confirmedReview404,
     restoreSelectionFocus,
     clearSelectionFocus,

@@ -332,7 +332,7 @@ test("opens a verified pinned receipt, shows observations or empty state, and re
   const receiptRequests: string[] = [];
   page.on("request", (request) => {
     const { pathname } = new URL(request.url());
-    if (pathname === "/api/checks" || pathname === "/api/checks/check-12/review") {
+    if (pathname === "/api/check-summaries" || pathname === "/api/checks/check-12/review") {
       liveCheckRequests.push(pathname);
     }
   });
@@ -477,7 +477,7 @@ test("keeps pinned snapshot after live check changes and shows historic control 
   const requestedReceiptDigests: string[] = [];
   page.on("request", (request) => {
     const { pathname } = new URL(request.url());
-    if (pathname === "/api/checks" || pathname === "/api/checks/check-12/review") {
+    if (pathname === "/api/check-summaries" || pathname === "/api/checks/check-12/review") {
       liveCheckRequests.push(pathname);
     }
   });
@@ -495,7 +495,7 @@ test("keeps pinned snapshot after live check changes and shows historic control 
   await showLinks(page, currentControl);
 
   await page.getByRole("button", { name: "Edit control" }).click();
-  const editForm = page.getByRole("region", { name: "Edit control definition" });
+  const editForm = page.getByRole("dialog", { name: "Edit control definition" });
   await editForm.getByLabel("Objective").fill("Capture an independent review and release ticket before deployment.");
   await editForm.getByRole("button", { name: "Save revision" }).click();
   await expect(page.getByRole("region", { name: currentControl.title }).getByText("Revision 2", { exact: true })).toBeVisible();
