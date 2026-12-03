@@ -260,22 +260,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/checks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["listChecks"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/checks/{id}": {
         parameters: {
             query?: never;
@@ -2279,10 +2263,6 @@ export interface components {
             repository: string;
             status: components["schemas"]["CheckStatus"];
             title: string;
-        };
-        Checks: {
-            access?: null | components["schemas"]["Member"];
-            checks: components["schemas"]["Check"][];
         };
         /** @enum {string} */
         Classification: "internal" | "confidential" | "restricted";
@@ -5526,6 +5506,8 @@ export interface operations {
             query?: {
                 /** @description Page size from 1 to 100. Defaults to 25. */
                 limit?: number;
+                /** @description Text the check title or repository contains, ignoring case */
+                search?: string;
                 /** @description Copy checkedAt verbatim from nextCursor. Requires afterId. */
                 afterCheckedAt?: string;
                 /** @description Copy id from nextCursor. Requires afterCheckedAt. */
@@ -5565,44 +5547,6 @@ export interface operations {
                 };
             };
             /** @description Check summaries could not be read */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    listChecks: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Checks with their recorded observations */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Checks"];
-                };
-            };
-            /** @description A session is required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Checks could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

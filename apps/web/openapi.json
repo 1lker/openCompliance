@@ -1356,6 +1356,15 @@
             }
           },
           {
+            "name": "search",
+            "in": "query",
+            "description": "Text the check title or repository contains, ignoring case",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "afterCheckedAt",
             "in": "query",
             "description": "Copy checkedAt verbatim from nextCursor. Requires afterId.",
@@ -1408,44 +1417,6 @@
           },
           "500": {
             "description": "Check summaries could not be read",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/checks": {
-      "get": {
-        "tags": [],
-        "operationId": "listChecks",
-        "responses": {
-          "200": {
-            "description": "Checks with their recorded observations",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Checks"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "A session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Checks could not be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -14222,30 +14193,6 @@
           },
           "title": {
             "type": "string"
-          }
-        }
-      },
-      "Checks": {
-        "type": "object",
-        "required": [
-          "checks"
-        ],
-        "properties": {
-          "access": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/Member"
-              }
-            ]
-          },
-          "checks": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Check"
-            }
           }
         }
       },

@@ -664,7 +664,7 @@ mod tests {
             64
         );
         let original = serde_json::to_value(
-            checks::read(&mut tx, Some(&operator_a), Some(&first.check_id))
+            checks::read(&mut tx, Some(&operator_a), &first.check_id)
                 .await
                 .unwrap(),
         )
@@ -717,14 +717,14 @@ mod tests {
             assert_eq!(first.check_id, repeat.check_id);
         }
         let revisited = serde_json::to_value(
-            checks::read(&mut tx, Some(&operator_a), Some(&first.check_id))
+            checks::read(&mut tx, Some(&operator_a), &first.check_id)
                 .await
                 .unwrap(),
         )
         .unwrap();
         assert_eq!(revisited, original);
         assert!(
-            checks::read(&mut tx, Some(&operator_b), Some(&first.check_id))
+            checks::read(&mut tx, Some(&operator_b), &first.check_id)
                 .await
                 .unwrap()
                 .is_empty()
@@ -758,7 +758,7 @@ mod tests {
         assert_eq!(partial_record.0["reviewFailure"], "rate_limited");
         assert_eq!(partial_record.0["dismissalFailure"], "scope_denied");
         let partial_check = serde_json::to_value(
-            checks::read(&mut tx, Some(&operator_a), Some(&changed.check_id))
+            checks::read(&mut tx, Some(&operator_a), &changed.check_id)
                 .await
                 .unwrap(),
         )

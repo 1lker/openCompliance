@@ -383,7 +383,13 @@ async fn bundled_failed_example_requires_explicit_example_mode_for_exception_act
         None,
     )
     .await;
-    let (_, list) = call(&default_app, "/api/checks", &operator, None).await;
+    let (_, list) = call(
+        &default_app,
+        "/api/check-summaries?limit=100",
+        &operator,
+        None,
+    )
+    .await;
     let failed = list["checks"]
         .as_array()
         .unwrap()

@@ -599,7 +599,7 @@ pub(crate) async fn evidence_revision(
     member: &Member,
     id: &str,
 ) -> Result<EvidenceRevision, ReviewFailure> {
-    let check = checks::read(tx, Some(member), Some(id))
+    let check = checks::read(tx, Some(member), id)
         .await
         .map_err(database_error)?
         .pop()
