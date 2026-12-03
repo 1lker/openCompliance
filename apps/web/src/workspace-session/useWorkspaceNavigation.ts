@@ -27,8 +27,6 @@ export function useWorkspaceNavigation(
   const checkView = isCheckView(view);
   const sessionView = isSessionView(view);
   const protectedView = isProtectedView(view);
-  const checkViewRef = useRef(checkView);
-  checkViewRef.current = checkView;
 
   const hasProtectedScopeRef = useRef(hasProtectedScope);
   hasProtectedScopeRef.current = hasProtectedScope;
@@ -58,8 +56,7 @@ export function useWorkspaceNavigation(
       }
       return;
     }
-    const nextCheckView = isCheckView(nextView);
-    if (nextView !== currentView && (!nextCheckView || !checkViewRef.current)) {
+    if (nextView !== currentView) {
       onCrossBoundaryRef.current();
     }
     bumpNavRevision();
