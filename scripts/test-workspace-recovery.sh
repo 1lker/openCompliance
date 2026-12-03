@@ -250,7 +250,7 @@ def run(scratch):
         sql(source, fixture)
         require(sql(source, "SELECT string_agg(version::text, ',' ORDER BY version) FROM _sqlx_migrations WHERE success;")
                 == "1,2,3,4,5,6,7,9", "Historical release did not produce the expected migration history")
-        status, body = request("/api/checks", headers={"Cookie": f"oc_loopback_session={OLD_SESSION}"})
+        status, body = request("/api/check-summaries", headers={"Cookie": f"oc_loopback_session={OLD_SESSION}"})
         require(status == 200 and {item["id"] for item in json.loads(body)["checks"]} == {check, "private-check"},
                 "Historical release could not read its fixture evidence before backup")
         compose(source, "stop", "app")
@@ -382,7 +382,7 @@ CREATE OR REPLACE FUNCTION public.recovery_guard(integer) RETURNS boolean LANGUA
         require(sql(target, "SELECT generation FROM oidc_session_policy WHERE fingerprint IS NULL;") == "6",
                 "Explicit preview did not advance the restored policy")
         recovery("restore", target, backup, "Stop the app service before restoring")
-        require(request("/api/checks", headers={"Cookie": f"oc_loopback_session={OLD_SESSION}"})[0] == 401,
+        require(request("/api/check-summaries", headers={"Cookie": f"oc_loopback_session={OLD_SESSION}"})[0] == 401,
                 "A historical preview session regained access")
         require(request("/api/session", method="POST", data={"code": OLD_CODE})[0] == 401,
                 "A historical preview access code regained access")
@@ -392,11 +392,13 @@ CREATE OR REPLACE FUNCTION public.recovery_guard(integer) RETURNS boolean LANGUA
         code = compose(target, "exec", "-T", "app", "open-compliance-api", "issue-access", WORKSPACE, "owner", "operator").decode().strip()
         require(len(code) == 64 and all(c in "0123456789abcdef" for c in code), "Operator CLI did not issue a fixture code")
         operator = sign_in(code)
-        status, body = request("/api/checks", cookie_jar=operator)
+        status, body = request("/api/check-summaries", cookie_jar=operator)
         require(status == 200, "Operator could not read restored checks")
         evidence = json.loads(body)
         require({entry["id"] for entry in evidence["checks"]} == {check, "private-check"}, "Restored check scope drifted")
-        restored = next(entry for entry in evidence["checks"] if entry["id"] == check)
+        status, body = request(f"/api/checks/{check}", cookie_jar=operator)
+        require(status == 200, "Operator could not read the restored check")
+        restored = json.loads(body)["check"]
         require(restored["checkedAt"] == CHECKED_AT and restored["observations"][0]["recordedAt"] == REVIEWED_AT,
                 "Upgraded API lost historical timestamp precision")
 
@@ -405,7 +407,7 @@ CREATE OR REPLACE FUNCTION public.recovery_guard(integer) RETURNS boolean LANGUA
         sql(target, "INSERT INTO access_codes (digest, workspace_id, member_id) VALUES "
                     f"(decode('{token_digest(reviewer_code)}', 'hex'), '{WORKSPACE}', 'reviewer');")
         reviewer = sign_in(reviewer_code)
-        status, body = request("/api/checks", cookie_jar=reviewer)
+        status, body = request("/api/check-summaries", cookie_jar=reviewer)
         require(status == 200 and [entry["id"] for entry in json.loads(body)["checks"]] == [check],
                 "Restored reviewer grant did not preserve access scope")
         status, archive_bytes = request(f"/api/checks/{check}/bundle", method="POST", data={"workspaceId": WORKSPACE}, cookie_jar=reviewer)
