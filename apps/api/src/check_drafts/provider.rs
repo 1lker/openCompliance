@@ -1,4 +1,4 @@
-use std::{env, net::IpAddr};
+use std::{env, net::IpAddr, time::Duration};
 
 use reqwest::{Client, Url, redirect::Policy};
 use serde::{Deserialize, Serialize};
@@ -8,6 +8,7 @@ use crate::oidc_provider::{CONNECT_TIMEOUT, MAX_RESPONSE_BYTES, REQUEST_TIMEOUT}
 const URL_VARIABLE: &str = "OPEN_COMPLIANCE_DRAFT_MODEL_URL";
 const MODEL_VARIABLE: &str = "OPEN_COMPLIANCE_DRAFT_MODEL";
 const TOKEN_VARIABLE: &str = "OPEN_COMPLIANCE_DRAFT_MODEL_TOKEN";
+const TIMEOUT_VARIABLE: &str = "OPEN_COMPLIANCE_DRAFT_MODEL_TIMEOUT_SECONDS";
 
 /// Answers a prompt in tests without a network.
 #[cfg(test)]
@@ -29,6 +30,15 @@ pub(crate) struct HttpProvider {
     endpoint: Url,
     model: String,
     token: Option<String>,
+}
+
+/// The operator's model provider configuration, read from the environment.
+struct Settings<'a> {
+    url: &'a str,
+    model: &'a str,
+    token: Option<String>,
+    /// Longest time one model call may take, connection included.
+    timeout: Duration,
 }
 
 #[derive(Debug)]
@@ -83,11 +93,16 @@ impl Provider {
         let url = env::var(URL_VARIABLE).ok();
         let model = env::var(MODEL_VARIABLE).ok();
         let token = env::var(TOKEN_VARIABLE).ok();
+        let timeout = env::var(TIMEOUT_VARIABLE).ok();
         match (url, model) {
-            (None, None) if token.is_none() => Ok(None),
-            (Some(url), Some(model)) => {
-                HttpProvider::new(&url, &model, token).map(|provider| Some(Self::Http(provider)))
-            }
+            (None, None) if token.is_none() && timeout.is_none() => Ok(None),
+            (Some(url), Some(model)) => HttpProvider::new(Settings {
+                url: &url,
+                model: &model,
+                token,
+                timeout: request_timeout(timeout.as_deref())?,
+            })
+            .map(|provider| Some(Self::Http(provider))),
             _ => Err(ConfigurationError),
         }
     }
@@ -101,8 +116,27 @@ impl Provider {
     }
 }
 
+/// Whole seconds a model call may take; unset means the sign-in client's request limit.
+fn request_timeout(value: Option<&str>) -> Result<Duration, ConfigurationError> {
+    let Some(value) = value else {
+        return Ok(REQUEST_TIMEOUT);
+    };
+    value
+        .parse::<u64>()
+        .ok()
+        .filter(|seconds| *seconds > 0)
+        .map(Duration::from_secs)
+        .ok_or(ConfigurationError)
+}
+
 impl HttpProvider {
-    fn new(url: &str, model: &str, token: Option<String>) -> Result<Self, ConfigurationError> {
+    fn new(settings: Settings<'_>) -> Result<Self, ConfigurationError> {
+        let Settings {
+            url,
+            model,
+            token,
+            timeout,
+        } = settings;
         let base = Url::parse(url).map_err(|_| ConfigurationError)?;
         let loopback = match base.host() {
             Some(url::Host::Ipv4(address)) => IpAddr::V4(address).is_loopback(),
@@ -136,7 +170,7 @@ impl HttpProvider {
             .no_proxy()
             .redirect(Policy::none())
             .connect_timeout(CONNECT_TIMEOUT)
-            .timeout(REQUEST_TIMEOUT)
+            .timeout(timeout)
             .build()
             .map_err(|_| ConfigurationError)?;
         Ok(Self {
@@ -209,34 +243,75 @@ fn transport_error(error: reqwest::Error) -> Error {
 
 #[cfg(test)]
 mod tests {
-    use super::HttpProvider;
+    use std::time::{Duration, Instant};
+
+    use super::{Error, HttpProvider, REQUEST_TIMEOUT, Settings, request_timeout};
+
+    fn provider(url: &str, model: &str, token: Option<&str>) -> Result<HttpProvider, ()> {
+        HttpProvider::new(Settings {
+            url,
+            model,
+            token: token.map(str::to_owned),
+            timeout: REQUEST_TIMEOUT,
+        })
+        .map_err(|_| ())
+    }
 
     #[test]
     fn accepts_loopback_http_and_remote_https_only() {
-        assert!(HttpProvider::new("http://127.0.0.1:11434/v1", "llama3.1", None).is_ok());
-        assert!(HttpProvider::new("http://localhost:11434/v1", "llama3.1", None).is_ok());
-        assert!(
-            HttpProvider::new(
-                "https://models.example.test/v1",
-                "model",
-                Some("token".into())
-            )
-            .is_ok()
-        );
-        assert!(HttpProvider::new("http://models.example.test/v1", "model", None).is_err());
-        assert!(
-            HttpProvider::new("https://user:secret@models.example.test/v1", "model", None).is_err()
-        );
-        assert!(HttpProvider::new("https://models.example.test/v1", " ", None).is_err());
-        assert!(HttpProvider::new("file:///tmp/model", "model", None).is_err());
+        assert!(provider("http://127.0.0.1:11434/v1", "llama3.1", None).is_ok());
+        assert!(provider("http://localhost:11434/v1", "llama3.1", None).is_ok());
+        assert!(provider("https://models.example.test/v1", "model", Some("token")).is_ok());
+        assert!(provider("http://models.example.test/v1", "model", None).is_err());
+        assert!(provider("https://user:secret@models.example.test/v1", "model", None).is_err());
+        assert!(provider("https://models.example.test/v1", " ", None).is_err());
+        assert!(provider("file:///tmp/model", "model", None).is_err());
     }
 
     #[test]
     fn appends_the_chat_completions_path() {
-        let provider = HttpProvider::new("http://127.0.0.1:11434/v1/", "llama3.1", None).unwrap();
+        let provider = provider("http://127.0.0.1:11434/v1/", "llama3.1", None).unwrap();
         assert_eq!(
             provider.endpoint.as_str(),
             "http://127.0.0.1:11434/v1/chat/completions"
         );
+    }
+
+    #[test]
+    fn model_timeout_defaults_to_the_sign_in_limit_and_refuses_unusable_values() {
+        assert_eq!(request_timeout(None).unwrap(), REQUEST_TIMEOUT);
+        assert_eq!(
+            request_timeout(Some("45")).unwrap(),
+            Duration::from_secs(45)
+        );
+        for value in ["", "0", "-5", "1.5", "ten", " 30"] {
+            assert!(request_timeout(Some(value)).is_err(), "{value:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_model_that_never_answers_times_out_at_the_configured_limit() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/v1", listener.local_addr().unwrap());
+        let held = tokio::spawn(async move {
+            let (socket, _) = listener.accept().await.unwrap();
+            std::future::pending::<()>().await;
+            drop(socket);
+        });
+        let timeout = request_timeout(Some("1")).unwrap();
+        let provider = HttpProvider::new(Settings {
+            url: &url,
+            model: "llama3.1",
+            token: None,
+            timeout,
+        })
+        .unwrap();
+        let started = Instant::now();
+        assert_eq!(
+            provider.complete("system", "prompt").await.unwrap_err(),
+            Error::Timeout
+        );
+        assert!(started.elapsed() < REQUEST_TIMEOUT);
+        held.abort();
     }
 }
