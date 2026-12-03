@@ -62,7 +62,10 @@ impl TryFrom<String> for AccessEndReason {
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AccessEnded {
-    engagement_title: String,
+    /// Title of the engagement, only when the reviewer could open it: it was released to them
+    /// and they were not removed from its team.
+    #[schema(required = true)]
+    engagement_title: Option<String>,
     /// UTC date the access ended.
     ended_on: NaiveDate,
     #[sqlx(try_from = "String")]
@@ -131,7 +134,7 @@ pub(crate) async fn explanation(
     member: &str,
 ) -> Result<Option<AccessEnded>, sqlx::Error> {
     sqlx::query_as::<_, AccessEnded>(&format!(
-        "SELECT e.title AS engagement_title,
+        "SELECT CASE WHEN e.released_at IS NOT NULL AND r.removed_at IS NULL THEN e.title END AS engagement_title,
                 CASE WHEN r.removed_at IS NOT NULL THEN 'removed'
                      WHEN e.completed_at IS NOT NULL THEN 'completed'
                      WHEN e.revoked_at IS NOT NULL THEN 'revoked'

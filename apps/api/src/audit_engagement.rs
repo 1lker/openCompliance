@@ -112,6 +112,7 @@ const ENGAGEMENT_FIELDS: &str = "
             WHERE r.workspace_id = e.workspace_id AND r.engagement_id = e.id
         ) THEN 'reviewer_removed'
         WHEN e.released_at IS NULL THEN 'draft'
+        WHEN e.access_starts_on > (now() AT TIME ZONE 'UTC')::date THEN 'access_scheduled'
         WHEN EXISTS (
             SELECT 1 FROM audit_engagement_feedback f
             WHERE f.workspace_id = e.workspace_id AND f.engagement_id = e.id
@@ -349,13 +350,6 @@ pub(crate) async fn create(
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.actor.validate(&member)?;
     validate(&mut input)?;
-    team::check_window(
-        &mut tx,
-        input.access_starts_on,
-        input.access_ends_on,
-        maximum.map(|Extension(window)| window),
-    )
-    .await?;
     let statement_id = input
         .applicability_statement_id
         .as_deref()
@@ -401,6 +395,14 @@ pub(crate) async fn create(
         tx.commit().await.map_err(access::unavailable)?;
         return Ok((StatusCode::OK, Json(existing)));
     };
+    // Only a new engagement is held to today's date: a retry returns the one already saved.
+    team::check_window(
+        &mut tx,
+        input.access_starts_on,
+        input.access_ends_on,
+        maximum.map(|Extension(window)| window),
+    )
+    .await?;
     let engagement = engagement_in_scope(&mut tx, &member, &created, true).await?;
     if let Some(reviewer) = &input.reviewer_member_id {
         team::require_reviewer_member(&mut tx, &member.workspace_id, reviewer).await?;

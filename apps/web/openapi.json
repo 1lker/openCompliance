@@ -2022,6 +2022,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "The engagement is completed (the team is locked until it is reopened) or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -14955,7 +14965,11 @@
             "description": "UTC date the access ended."
           },
           "engagementTitle": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Title of the engagement, only when the reviewer could open it: it was released to them\nand they were not removed from its team."
           },
           "invitedByDisplayName": {
             "type": [
@@ -15045,6 +15059,21 @@
           "controlRevision"
         ],
         "properties": {
+          "accessChangeReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Reason recorded with an extension of audit team access or a reopening."
+          },
+          "accessEndsOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "New last UTC date of audit team access, for an extension."
+          },
           "actorMemberId": {
             "type": [
               "string",
@@ -15063,6 +15092,13 @@
               "string",
               "null"
             ]
+          },
+          "auditEngagementTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Title of the audit engagement the event is about."
           },
           "auditItemId": {
             "type": [
@@ -15151,6 +15187,13 @@
           "recordedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "reviewerDisplayName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Display name of the reviewer an audit team invitation or removal is about."
           },
           "role": {
             "oneOf": [
@@ -18839,9 +18882,10 @@
       },
       "EngagementState": {
         "type": "string",
-        "description": "Where an engagement stands for its audit team. Checked in this order: completed, access\nended (revoked or past its last access date), reviewer removed (no reviewer left after a\nremoval), draft (not released), in review (feedback recorded) and released.",
+        "description": "Where an engagement stands for its audit team. Checked in this order: completed, access\nended (revoked or past its last access date), reviewer removed (no reviewer left after a\nremoval), draft (not released), access scheduled (released, but its first access date is\nstill ahead), in review (feedback recorded) and released.",
         "enum": [
           "draft",
+          "access_scheduled",
           "released",
           "in_review",
           "completed",

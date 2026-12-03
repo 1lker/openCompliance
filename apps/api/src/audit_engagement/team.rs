@@ -34,11 +34,13 @@ pub(crate) use window::{MaxAccessWindow, configure};
 
 /// Where an engagement stands for its audit team. Checked in this order: completed, access
 /// ended (revoked or past its last access date), reviewer removed (no reviewer left after a
-/// removal), draft (not released), in review (feedback recorded) and released.
+/// removal), draft (not released), access scheduled (released, but its first access date is
+/// still ahead), in review (feedback recorded) and released.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum EngagementState {
     Draft,
+    AccessScheduled,
     Released,
     InReview,
     Completed,
@@ -52,6 +54,7 @@ impl TryFrom<String> for EngagementState {
     fn try_from(value: String) -> Result<Self, Self::Error> {
         match value.as_str() {
             "draft" => Ok(Self::Draft),
+            "access_scheduled" => Ok(Self::AccessScheduled),
             "released" => Ok(Self::Released),
             "in_review" => Ok(Self::InReview),
             "completed" => Ok(Self::Completed),
@@ -425,7 +428,8 @@ pub(crate) async fn invite(
         (status = 400, description = "Invalid input", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
-        (status = 404, description = "Only operators remove reviewers; the engagement or reviewer is unavailable in this scope", body = ApiError)
+        (status = 404, description = "Only operators remove reviewers; the engagement or reviewer is unavailable in this scope", body = ApiError),
+        (status = 409, description = "The engagement is completed (the team is locked until it is reopened) or revoked", body = ApiError)
     )
 )]
 pub(crate) async fn remove(
@@ -440,7 +444,8 @@ pub(crate) async fn remove(
     if !valid_id(&reviewer_id) {
         return Err(not_found());
     }
-    engagement_in_scope(&mut tx, &member, &id, true).await?;
+    let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
+    require_changeable(&engagement)?;
     let removed = sqlx::query(
         "UPDATE audit_engagement_reviewers SET removed_at = statement_timestamp(), removed_by_member_id = $4
          WHERE workspace_id = $1 AND engagement_id = $2 AND member_id = $3 AND removed_at IS NULL",

@@ -394,6 +394,14 @@ async fn invited_audit_team_reviews_released_selections_until_completion() {
         (status, locked["error"].clone()),
         (StatusCode::CONFLICT, json!("engagement_completed"))
     );
+    let remove_mina = format!("{ENGAGEMENTS}/{id}/reviewers/mina/remove");
+    let (status, locked) = team
+        .post(&team.operator, &remove_mina, "operator", json!({}))
+        .await;
+    assert_eq!(
+        (status, locked["error"].clone()),
+        (StatusCode::CONFLICT, json!("engagement_completed"))
+    );
 
     // Reopening needs a reason and is recorded with it.
     let reopen = format!("{ENGAGEMENTS}/{id}/reopen");
@@ -414,6 +422,10 @@ async fn invited_audit_team_reviews_released_selections_until_completion() {
         .await;
     assert_eq!(status, StatusCode::OK, "{reopened}");
     assert_eq!(reopened["state"], "in_review");
+    let (status, removed) = team
+        .post(&team.operator, &remove_mina, "operator", json!({}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{removed}");
     assert_eq!(
         team.events(&id).await,
         [
@@ -426,7 +438,38 @@ async fn invited_audit_team_reviews_released_selections_until_completion() {
             "audit_feedback_recorded",
             "audit_engagement_completed",
             "audit_engagement_reopened",
+            "audit_reviewer_removed",
         ]
+    );
+
+    // Activity names the engagement by its title, the reviewer by name and keeps the reason.
+    let (status, activity) = call(&team.app, "/api/workspace/activity", &team.operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    let recorded = |kind: &str| {
+        activity["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|event| event["kind"] == kind && event["auditEngagementId"] == id.as_str())
+            .unwrap_or_else(|| panic!("{kind} missing: {activity}"))
+            .clone()
+    };
+    let reopening = recorded("audit_engagement_reopened");
+    assert_eq!(
+        reopening["auditEngagementTitle"],
+        "Northwind SOC 2 fieldwork"
+    );
+    assert_eq!(
+        reopening["accessChangeReason"],
+        "The auditor asked for one more sample."
+    );
+    assert_eq!(
+        recorded("audit_reviewer_removed")["reviewerDisplayName"],
+        "Mina Kaya"
+    );
+    assert_eq!(
+        recorded("audit_engagement_released")["auditEngagementTitle"],
+        "Northwind SOC 2 fieldwork"
     );
 }
 
@@ -740,6 +783,23 @@ async fn extensions_need_a_reason_and_stay_within_the_configured_maximum() {
             .await
             .contains(&"audit_access_extended".to_owned())
     );
+    let (status, activity) = call(&team.app, "/api/workspace/activity", &team.operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    let extension = activity["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|event| event["kind"] == "audit_access_extended")
+        .unwrap();
+    assert_eq!(
+        extension["accessChangeReason"],
+        "Fieldwork moved by two weeks."
+    );
+    assert_eq!(extension["accessEndsOn"], "3000-01-31");
+    assert_eq!(
+        extension["auditEngagementTitle"],
+        "Northwind SOC 2 fieldwork"
+    );
 
     // A deployment maximum bounds new windows and extensions alike.
     let bounded = team.app.clone().layer(Extension(MaxAccessWindow::days(31)));
@@ -904,4 +964,252 @@ async fn migration_keeps_an_existing_reviewer_access_exactly() {
         .execute(&base)
         .await
         .unwrap();
+}
+
+/// A reviewer on several engagements loses each one on its own: a removal, a completion, a window
+/// that has not started or has passed, or an engagement never released hides that engagement while
+/// the current one stays open. The account-wide access-ended check never fires here, so these
+/// answers come from the per-engagement scope alone.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn each_engagement_closes_on_its_own_while_another_stays_current() {
+    let team = Team::new().await;
+    let auditor = team.reviewer("auditor", "Priya Shah").await;
+    let selection = team.check("approval").await;
+    let one = std::slice::from_ref(&selection);
+    let current = team.create("current", Some("auditor"), one).await;
+    let removed = team.create("removed", Some("auditor"), one).await;
+    let completed = team.create("completed", Some("auditor"), one).await;
+    let ended = team.create("ended", Some("auditor"), one).await;
+    let unreleased = team.create("unreleased", Some("auditor"), one).await;
+    let (status, scheduled) = team
+        .post(
+            &team.operator,
+            ENGAGEMENTS,
+            "operator",
+            json!({
+                "requestId": "scheduled", "title": "Northwind ISO 27001 surveillance",
+                "periodFrom": "2026-01-01", "periodUntil": "2026-02-01",
+                "accessStartsOn": "2999-01-04", "accessEndsOn": "2999-03-31",
+                "reviewerMemberId": "auditor", "selections": [selection],
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{scheduled}");
+    let scheduled = scheduled["id"].as_str().unwrap().to_owned();
+    for id in [&current, &removed, &completed, &ended, &scheduled] {
+        team.release(id).await;
+    }
+    for id in [&current, &removed, &completed, &ended, &scheduled] {
+        assert_eq!(
+            call(&team.app, &format!("{ENGAGEMENTS}/{id}"), &auditor, None)
+                .await
+                .0,
+            if *id == scheduled {
+                StatusCode::NOT_FOUND
+            } else {
+                StatusCode::OK
+            },
+            "{id} before the changes"
+        );
+    }
+
+    let (status, body) = team
+        .post(
+            &team.operator,
+            &format!("{ENGAGEMENTS}/{removed}/reviewers/auditor/remove"),
+            "operator",
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = team
+        .post(
+            &team.operator,
+            &format!("{ENGAGEMENTS}/{completed}/complete"),
+            "operator",
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    sqlx::query(
+        "UPDATE audit_engagements SET access_ends_on = (now() AT TIME ZONE 'UTC')::date - 1
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&team.workspace)
+    .bind(&ended)
+    .execute(&team.pool)
+    .await
+    .unwrap();
+
+    // The current engagement keeps the reviewer signed in and working.
+    assert_eq!(session(&team, &auditor).await.0, StatusCode::OK);
+    assert_eq!(
+        call(
+            &team.app,
+            &format!("{ENGAGEMENTS}/{current}"),
+            &auditor,
+            None
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    assert!(team.listed(&auditor, &current).await.is_some());
+    let hidden = call(&team.app, &format!("{ENGAGEMENTS}/missing"), &auditor, None).await;
+    for (label, id) in [
+        ("removed", &removed),
+        ("completed", &completed),
+        ("ended", &ended),
+        ("not started", &scheduled),
+        ("unreleased", &unreleased),
+    ] {
+        assert_eq!(
+            call(&team.app, &format!("{ENGAGEMENTS}/{id}"), &auditor, None).await,
+            hidden,
+            "{label}"
+        );
+        assert_eq!(
+            call(&team.app, &revision_path(id, &selection), &auditor, None).await,
+            hidden,
+            "{label} selection"
+        );
+        assert_eq!(
+            team.disposition(&auditor, "auditor", id, &selection)
+                .await
+                .0,
+            StatusCode::NOT_FOUND,
+            "{label} disposition"
+        );
+        assert!(team.listed(&auditor, id).await.is_none(), "{label} listed");
+    }
+    assert_eq!(
+        team.disposition(&auditor, "auditor", &current, &selection)
+            .await
+            .0,
+        StatusCode::CREATED
+    );
+
+    // The operator sees a released engagement whose window is still ahead as scheduled.
+    let row = team.listed(&team.operator, &scheduled).await.unwrap();
+    assert_eq!(row["state"], "access_scheduled");
+    assert_eq!(row["accessStartsOn"], "2999-01-04");
+}
+
+/// The explanation at sign-in names an engagement only when the reviewer could open it.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_access_ended_explanation_never_names_an_engagement_the_reviewer_could_not_open() {
+    let team = Team::new().await;
+    team.reviewer("drafted", "Mina Kaya").await;
+    team.reviewer("removed", "Daniel Okafor").await;
+    let selection = team.check("approval").await;
+    let draft = team
+        .create(
+            "confidential",
+            Some("drafted"),
+            std::slice::from_ref(&selection),
+        )
+        .await;
+    let (status, body) = team
+        .post(
+            &team.operator,
+            &format!("{ENGAGEMENTS}/{draft}/revoke"),
+            "operator",
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let refusal = refused_sign_in(&team, "drafted").await;
+    assert_eq!(refusal["accessEnded"]["reason"], "revoked");
+    assert_eq!(refusal["accessEnded"]["engagementTitle"], Value::Null);
+
+    let released = team
+        .create(
+            "released",
+            Some("removed"),
+            std::slice::from_ref(&selection),
+        )
+        .await;
+    team.release(&released).await;
+    let (status, body) = team
+        .post(
+            &team.operator,
+            &format!("{ENGAGEMENTS}/{released}/reviewers/removed/remove"),
+            "operator",
+            json!({}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let refusal = refused_sign_in(&team, "removed").await;
+    assert_eq!(refusal["accessEnded"]["reason"], "removed");
+    assert_eq!(refusal["accessEnded"]["engagementTitle"], Value::Null);
+    assert_eq!(refusal["accessEnded"]["invitedByDisplayName"], "Ilker Yoru");
+}
+
+/// The digest the server keeps for a create request, computed the way `create` computes it.
+fn create_digest(body: &Value) -> Vec<u8> {
+    let mut input: CreateAuditEngagement = serde_json::from_value(body.clone()).unwrap();
+    assert!(validate(&mut input).is_ok());
+    Sha256::digest(serde_json::to_vec(&input).unwrap()).to_vec()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_create_retry_returns_the_saved_engagement_after_its_end_date_has_passed() {
+    let team = Team::new().await;
+    let selection = team.check("approval").await;
+    let today: NaiveDate = sqlx::query_scalar("SELECT (now() AT TIME ZONE 'UTC')::date")
+        .fetch_one(&team.pool)
+        .await
+        .unwrap();
+    let body = |ends: NaiveDate| {
+        team.body(
+            "operator",
+            json!({
+                "requestId": "slow-network", "title": "Northwind SOC 2 fieldwork",
+                "periodFrom": "2026-01-01", "periodUntil": "2026-02-01",
+                "accessStartsOn": (ends - chrono::Days::new(30)).to_string(), "accessEndsOn": ends.to_string(),
+                "selections": [selection],
+            }),
+        )
+    };
+    let (status, created) = call(&team.app, ENGAGEMENTS, &team.operator, Some(body(today))).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let id = created["id"].as_str().unwrap();
+
+    // The same request arrives again after its last access date: the stored request now ends
+    // yesterday, as it would once the clock has moved past it.
+    let yesterday = today.pred_opt().unwrap();
+    sqlx::query(
+        "UPDATE audit_engagements SET access_starts_on = $3, access_ends_on = $4, request_digest = $5
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&team.workspace)
+    .bind(id)
+    .bind(yesterday - chrono::Days::new(30))
+    .bind(yesterday)
+    .bind(create_digest(&body(yesterday)))
+    .execute(&team.pool)
+    .await
+    .unwrap();
+    let (status, replayed) = call(
+        &team.app,
+        ENGAGEMENTS,
+        &team.operator,
+        Some(body(yesterday)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{replayed}");
+    assert_eq!(replayed["id"], id);
+    assert_eq!(replayed["state"], "access_ended");
+
+    // A new request with that window is still refused.
+    let mut fresh = body(yesterday);
+    fresh["requestId"] = json!("new-request");
+    let (status, refused) = call(&team.app, ENGAGEMENTS, &team.operator, Some(fresh)).await;
+    assert_eq!(
+        (status, refused["error"].clone()),
+        (StatusCode::BAD_REQUEST, json!("invalid_access_window"))
+    );
 }

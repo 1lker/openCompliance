@@ -2225,7 +2225,11 @@ export interface components {
              * @description UTC date the access ended.
              */
             endedOn: string;
-            engagementTitle: string;
+            /**
+             * @description Title of the engagement, only when the reviewer could open it: it was released to them
+             *     and they were not removed from its team.
+             */
+            engagementTitle: string | null;
             /** @description Who invited the reviewer, when their profile has a name. */
             invitedByDisplayName: string | null;
             reason: components["schemas"]["AccessEndReason"];
@@ -2249,10 +2253,19 @@ export interface components {
             recordedByMemberId: string;
         };
         ActivityEvent: {
+            /** @description Reason recorded with an extension of audit team access or a reopening. */
+            accessChangeReason?: string | null;
+            /**
+             * Format: date
+             * @description New last UTC date of audit team access, for an extension.
+             */
+            accessEndsOn?: string | null;
             /** @description Operator who made a membership change from the app. */
             actorMemberId?: string | null;
             applicabilityStatementId?: string | null;
             auditEngagementId: string | null;
+            /** @description Title of the audit engagement the event is about. */
+            auditEngagementTitle?: string | null;
             auditItemId: string | null;
             checkId: string | null;
             controlId: string | null;
@@ -2274,6 +2287,8 @@ export interface components {
             previousRole?: null | components["schemas"]["Role"];
             /** Format: date-time */
             recordedAt: string;
+            /** @description Display name of the reviewer an audit team invitation or removal is about. */
+            reviewerDisplayName?: string | null;
             role?: null | components["schemas"]["Role"];
         };
         ActivityPage: {
@@ -3282,10 +3297,11 @@ export interface components {
         /**
          * @description Where an engagement stands for its audit team. Checked in this order: completed, access
          *     ended (revoked or past its last access date), reviewer removed (no reviewer left after a
-         *     removal), draft (not released), in review (feedback recorded) and released.
+         *     removal), draft (not released), access scheduled (released, but its first access date is
+         *     still ahead), in review (feedback recorded) and released.
          * @enum {string}
          */
-        EngagementState: "draft" | "released" | "in_review" | "completed" | "access_ended" | "reviewer_removed";
+        EngagementState: "draft" | "access_scheduled" | "released" | "in_review" | "completed" | "access_ended" | "reviewer_removed";
         /** @description Requirement codes of one framework pack edition. */
         EntryMapping: {
             edition: string;
@@ -7316,6 +7332,15 @@ export interface operations {
             };
             /** @description Only operators remove reviewers; the engagement or reviewer is unavailable in this scope */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The engagement is completed (the team is locked until it is reopened) or revoked */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
