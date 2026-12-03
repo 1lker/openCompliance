@@ -12568,7 +12568,25 @@
           {
             "name": "checkId",
             "in": "query",
-            "description": "Only the task of this failed check",
+            "description": "Only the tasks of this check's subject: its rule and target for a connector check",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sourceKind",
+            "in": "query",
+            "description": "Only the tasks of this source kind; requires sourceId",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SourceKind"
+            }
+          },
+          {
+            "name": "sourceId",
+            "in": "query",
+            "description": "Only the tasks of this source's subject",
             "required": false,
             "schema": {
               "type": "string"
@@ -12645,7 +12663,7 @@
         },
         "responses": {
           "200": {
-            "description": "RemediationTask assigned, reassigned or replayed for the same request",
+            "description": "Task of the source's subject opened, reassigned, returned or replayed for the same request",
             "content": {
               "application/json": {
                 "schema": {
@@ -12685,7 +12703,7 @@
             }
           },
           "404": {
-            "description": "Check unavailable in this workspace",
+            "description": "Source unavailable in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -12695,7 +12713,7 @@
             }
           },
           "409": {
-            "description": "Check not failed, due date fixed, task closed or request reused",
+            "description": "Source not failing or already fixed, due date fixed, or request reused",
             "content": {
               "application/json": {
                 "schema": {
@@ -12987,12 +13005,12 @@
         }
       }
     },
-    "/api/remediations/{id}/proof": {
+    "/api/remediations/{id}/fix": {
       "post": {
         "tags": [
           "remediation_tasks"
         ],
-        "operationId": "recordRemediationProof",
+        "operationId": "recordRemediationFix",
         "parameters": [
           {
             "name": "id",
@@ -13008,7 +13026,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RecordRemediationProof"
+                "$ref": "#/components/schemas/RecordRemediationFix"
               }
             }
           },
@@ -13016,7 +13034,7 @@
         },
         "responses": {
           "200": {
-            "description": "RemediationTask closed by a later complete passing check",
+            "description": "Task closed with the evidence document of the fix",
             "content": {
               "application/json": {
                 "schema": {
@@ -13056,7 +13074,7 @@
             }
           },
           "404": {
-            "description": "RemediationTask or check unavailable in this workspace",
+            "description": "Task or document version unavailable in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -13066,7 +13084,7 @@
             }
           },
           "409": {
-            "description": "Proof is not a later complete passing run of the same subject, or conflicts",
+            "description": "The source closes only by a later complete passing run, or the task closed with other evidence",
             "content": {
               "application/json": {
                 "schema": {
@@ -13076,7 +13094,7 @@
             }
           },
           "500": {
-            "description": "Proof could not be recorded",
+            "description": "Fix could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -13958,7 +13976,7 @@
           {
             "name": "prefix",
             "in": "query",
-            "description": "Literal member ID prefix, up to 64 characters",
+            "description": "Literal prefix of the member ID or, ignoring case, of the display name; up to 64 characters",
             "required": false,
             "schema": {
               "type": "string"
@@ -13976,7 +13994,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 member IDs from the active operator workspace, in ascending order",
+            "description": "Up to 30 members of the active operator workspace with their display names, in ascending member ID order",
             "content": {
               "application/json": {
                 "schema": {
@@ -14999,14 +15017,12 @@
           "workspaceId",
           "memberId",
           "requestId",
-          "checkId",
+          "sourceKind",
+          "sourceId",
           "ownerMemberId",
           "dueOn"
         ],
         "properties": {
-          "checkId": {
-            "type": "string"
-          },
           "dueOn": {
             "type": "string",
             "format": "date",
@@ -15020,6 +15036,13 @@
           },
           "requestId": {
             "type": "string"
+          },
+          "sourceId": {
+            "type": "string",
+            "description": "The failed check, the check with the noted exception, or the finding."
+          },
+          "sourceKind": {
+            "$ref": "#/components/schemas/SourceKind"
           },
           "workspaceId": {
             "type": "string"
@@ -15087,6 +15110,22 @@
             "type": "string"
           },
           "title": {
+            "type": "string"
+          }
+        }
+      },
+      "AssignmentMember": {
+        "type": "object",
+        "description": "A member offered in the picker, by display name (empty when the member has not set one).",
+        "required": [
+          "memberId",
+          "displayName"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "memberId": {
             "type": "string"
           }
         }
@@ -15405,6 +15444,24 @@
               "null"
             ],
             "description": "UTC date or timestamp that makes the record need attention, when one applies."
+          },
+          "sourceId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The check or finding a remediation task was opened from."
+          },
+          "sourceKind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SourceKind",
+                "description": "Source kind of a remediation task."
+              }
+            ]
           }
         }
       },
@@ -16268,6 +16325,13 @@
             ],
             "description": "Risk this exception accepts, when one was named."
           },
+          "riskTitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Current title of that risk."
+          },
           "state": {
             "$ref": "#/components/schemas/ExceptionState"
           },
@@ -16492,6 +16556,13 @@
           "internal",
           "confidential",
           "restricted"
+        ]
+      },
+      "ClosedBy": {
+        "type": "string",
+        "enum": [
+          "run",
+          "evidence"
         ]
       },
       "CollectionCadence": {
@@ -18682,7 +18753,8 @@
           "checkId",
           "evidenceRevisionDigest",
           "eligible",
-          "exception"
+          "exception",
+          "earlier"
         ],
         "properties": {
           "access": {
@@ -18690,6 +18762,13 @@
           },
           "checkId": {
             "type": "string"
+          },
+          "earlier": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckException"
+            },
+            "description": "Earlier exceptions of the check, newest first: the renewal chain of `exception`."
           },
           "eligible": {
             "type": "boolean",
@@ -18891,6 +18970,26 @@
           },
           "workspaceId": {
             "type": "string"
+          }
+        }
+      },
+      "FixDocument": {
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -20553,6 +20652,7 @@
         "required": [
           "access",
           "memberIds",
+          "members",
           "nextAfter"
         ],
         "properties": {
@@ -20564,6 +20664,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssignmentMember"
+            },
+            "description": "The same members in the same order, with their display names."
           },
           "nextAfter": {
             "type": [
@@ -22283,7 +22390,8 @@
           "createdByMemberId",
           "revision",
           "revisedAt",
-          "revisedByMemberId"
+          "revisedByMemberId",
+          "exceptions"
         ],
         "properties": {
           "createdAt": {
@@ -22292,6 +22400,13 @@
           },
           "createdByMemberId": {
             "type": "string"
+          },
+          "exceptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskException"
+            },
+            "description": "Check exceptions that name this risk as the one they accept, newest first."
           },
           "id": {
             "type": "string"
@@ -22419,22 +22534,6 @@
             "items": {
               "$ref": "#/components/schemas/ProgramRisk"
             }
-          }
-        }
-      },
-      "ProofCandidate": {
-        "type": "object",
-        "required": [
-          "checkId",
-          "checkedAt"
-        ],
-        "properties": {
-          "checkId": {
-            "type": "string"
-          },
-          "checkedAt": {
-            "type": "string",
-            "format": "date-time"
           }
         }
       },
@@ -22844,20 +22943,25 @@
         },
         "additionalProperties": false
       },
-      "RecordRemediationProof": {
+      "RecordRemediationFix": {
         "type": "object",
         "required": [
           "workspaceId",
           "memberId",
-          "proofCheckId"
+          "documentId",
+          "documentVersion"
         ],
         "properties": {
+          "documentId": {
+            "type": "string",
+            "description": "Evidence document of the fix."
+          },
+          "documentVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
           "memberId": {
             "type": "string"
-          },
-          "proofCheckId": {
-            "type": "string",
-            "description": "A later complete, passing check of the same rule and target."
           },
           "workspaceId": {
             "type": "string"
@@ -23102,6 +23206,42 @@
         },
         "additionalProperties": false
       },
+      "RemediationHistoryEntry": {
+        "type": "object",
+        "required": [
+          "kind",
+          "recordedAt"
+        ],
+        "properties": {
+          "actor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RemediationPerson"
+              }
+            ]
+          },
+          "kind": {
+            "$ref": "#/components/schemas/HistoryKind"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RemediationPerson"
+              }
+            ]
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "RemediationPerson": {
         "type": "object",
         "description": "A member by name; `active` is false once they left the workspace or its operator role.",
@@ -23154,21 +23294,32 @@
         "type": "object",
         "required": [
           "id",
-          "provider",
-          "checkId",
-          "checkTitle",
-          "targetName",
+          "sourceKind",
+          "sourceId",
+          "title",
           "failedAt",
           "unowned",
           "overdue",
-          "status"
+          "status",
+          "history"
         ],
         "properties": {
           "checkId": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The check to open for this task, when the source is a check."
           },
-          "checkTitle": {
-            "type": "string"
+          "closedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ClosedBy"
+              }
+            ]
           },
           "dueOn": {
             "type": [
@@ -23181,6 +23332,23 @@
           "failedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "fixDocument": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FixDocument"
+              }
+            ]
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemediationHistoryEntry"
+            },
+            "description": "Assignments, owner changes and recorded closures, oldest first."
           },
           "id": {
             "type": "string"
@@ -23199,17 +23367,6 @@
               }
             ]
           },
-          "proofCandidate": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/ProofCandidate",
-                "description": "Newest later complete passing run of the same rule and target, while the task is open."
-              }
-            ]
-          },
           "proofCheckId": {
             "type": [
               "string",
@@ -23224,13 +23381,30 @@
             "format": "date-time"
           },
           "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`github` for GitHub checks; otherwise the connector; absent for findings."
+          },
+          "sourceId": {
             "type": "string",
-            "description": "`github` for GitHub scheduled checks and GitHub connector checks; otherwise the connector."
+            "description": "The record the task was opened from: a check or a finding."
+          },
+          "sourceKind": {
+            "$ref": "#/components/schemas/SourceKind"
           },
           "status": {
-            "$ref": "#/components/schemas/RemediationTaskStatus"
+            "$ref": "#/components/schemas/RemediationTaskStatus",
+            "description": "Verified once a later complete passing run of the subject exists (automated sources)\nor an operator recorded the fix with evidence (other sources)."
           },
           "targetName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
             "type": "string"
           },
           "unowned": {
@@ -23249,7 +23423,8 @@
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/RemediationPerson"
+                "$ref": "#/components/schemas/RemediationPerson",
+                "description": "The operator who recorded the closure; absent when a run closed the task."
               }
             ]
           }
@@ -24017,6 +24192,34 @@
             "items": {
               "$ref": "#/components/schemas/Control"
             }
+          }
+        }
+      },
+      "RiskException": {
+        "type": "object",
+        "required": [
+          "id",
+          "checkId",
+          "checkTitle",
+          "state",
+          "expiresAt"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "checkTitle": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ExceptionState"
           }
         }
       },
@@ -25020,6 +25223,16 @@
         "type": "string",
         "enum": [
           "complete"
+        ]
+      },
+      "SourceKind": {
+        "type": "string",
+        "description": "The record a task is opened from. Other modules open tasks for their own findings by adding\na kind here (and to the `remediation_tasks_source` constraint) and calling [`open`].",
+        "enum": [
+          "github_scheduled_check",
+          "connector_check",
+          "review_disposition",
+          "external_finding"
         ]
       },
       "StartLogin": {

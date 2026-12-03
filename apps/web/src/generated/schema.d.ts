@@ -1892,7 +1892,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/remediations/{id}/proof": {
+    "/api/remediations/{id}/fix": {
         parameters: {
             query?: never;
             header?: never;
@@ -1901,7 +1901,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["recordRemediationProof"];
+        post: operations["recordRemediationFix"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2285,7 +2285,6 @@ export interface components {
             workspaceId: string;
         };
         AssignRemediationTask: {
-            checkId: string;
             /**
              * Format: date
              * @description Day the fix is due (UTC). Fixed when the task is first recorded.
@@ -2294,6 +2293,9 @@ export interface components {
             memberId: string;
             ownerMemberId: string;
             requestId: string;
+            /** @description The failed check, the check with the noted exception, or the finding. */
+            sourceId: string;
+            sourceKind: components["schemas"]["SourceKind"];
             workspaceId: string;
         };
         AssignRequest: {
@@ -2313,6 +2315,11 @@ export interface components {
             revision: number;
             revisionDigest: string;
             title: string;
+        };
+        /** @description A member offered in the picker, by display name (empty when the member has not set one). */
+        AssignmentMember: {
+            displayName: string;
+            memberId: string;
         };
         AttachEvidence: {
             checkId: string;
@@ -2404,6 +2411,9 @@ export interface components {
             scopeEntries: components["schemas"]["AttentionScopeEntry"][];
             /** @description UTC date or timestamp that makes the record need attention, when one applies. */
             since: string | null;
+            /** @description The check or finding a remediation task was opened from. */
+            sourceId?: string | null;
+            sourceKind?: null | components["schemas"]["SourceKind"];
         };
         AttentionScopeEntry: {
             id: string;
@@ -2617,6 +2627,8 @@ export interface components {
             renewsExceptionId?: string | null;
             /** @description Risk this exception accepts, when one was named. */
             riskId?: string | null;
+            /** @description Current title of that risk. */
+            riskTitle?: string | null;
             state: components["schemas"]["ExceptionState"];
             verifiedRetest?: null | components["schemas"]["VerifiedRetest"];
         };
@@ -2664,6 +2676,8 @@ export interface components {
         };
         /** @enum {string} */
         Classification: "internal" | "confidential" | "restricted";
+        /** @enum {string} */
+        ClosedBy: "run" | "evidence";
         CollectionCadence: {
             /** Format: int32 */
             intervalHours: number;
@@ -3269,6 +3283,8 @@ export interface components {
         ExceptionResponse: {
             access: components["schemas"]["Member"];
             checkId: string;
+            /** @description Earlier exceptions of the check, newest first: the renewal chain of `exception`. */
+            earlier: components["schemas"]["CheckException"][];
             /** @description Whether this is the current eligible failed GitHub check revision. */
             eligible: boolean;
             evidenceRevisionDigest: string;
@@ -3319,6 +3335,12 @@ export interface components {
             memberId: string;
             requestId: string;
             workspaceId: string;
+        };
+        FixDocument: {
+            id: string;
+            title: string;
+            /** Format: int32 */
+            version: number;
         };
         FollowUpRequest: {
             assigneeMemberId: string;
@@ -3745,6 +3767,8 @@ export interface components {
         MemberPage: {
             access: components["schemas"]["Member"];
             memberIds: string[];
+            /** @description The same members in the same order, with their display names. */
+            members: components["schemas"]["AssignmentMember"][];
             nextAfter: string | null;
         };
         MemberRow: {
@@ -4227,6 +4251,8 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             createdByMemberId: string;
+            /** @description Check exceptions that name this risk as the one they accept, newest first. */
+            exceptions: components["schemas"]["RiskException"][];
             id: string;
             impact: null | components["schemas"]["RiskLevel"];
             likelihood: null | components["schemas"]["RiskLevel"];
@@ -4255,11 +4281,6 @@ export interface components {
             access: components["schemas"]["Member"];
             nextBefore: string | null;
             revisions: components["schemas"]["ProgramRisk"][];
-        };
-        ProofCandidate: {
-            checkId: string;
-            /** Format: date-time */
-            checkedAt: string;
         };
         ProposeException: {
             compensatingControl?: null | components["schemas"]["CompensatingControlInput"];
@@ -4379,10 +4400,12 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
-        RecordRemediationProof: {
+        RecordRemediationFix: {
+            /** @description Evidence document of the fix. */
+            documentId: string;
+            /** Format: int32 */
+            documentVersion: number;
             memberId: string;
-            /** @description A later complete, passing check of the same rule and target. */
-            proofCheckId: string;
             workspaceId: string;
         };
         RecordReport: components["schemas"]["FindingRequestBinding"] & {
@@ -4449,6 +4472,13 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        RemediationHistoryEntry: {
+            actor?: null | components["schemas"]["RemediationPerson"];
+            kind: components["schemas"]["HistoryKind"];
+            owner?: null | components["schemas"]["RemediationPerson"];
+            /** Format: date-time */
+            recordedAt: string;
+        };
         /** @description A member by name; `active` is false once they left the workspace or its operator role. */
         RemediationPerson: {
             active: boolean;
@@ -4462,8 +4492,9 @@ export interface components {
             workspaceId: string;
         };
         RemediationTask: {
-            checkId: string;
-            checkTitle: string;
+            /** @description The check to open for this task, when the source is a check. */
+            checkId?: string | null;
+            closedBy?: null | components["schemas"]["ClosedBy"];
             /**
              * Format: date
              * @description Fixed when the task is first recorded; absent on GitHub tasks recorded before due dates.
@@ -4471,17 +4502,27 @@ export interface components {
             dueOn?: string | null;
             /** Format: date-time */
             failedAt: string;
+            fixDocument?: null | components["schemas"]["FixDocument"];
+            /** @description Assignments, owner changes and recorded closures, oldest first. */
+            history: components["schemas"]["RemediationHistoryEntry"][];
             id: string;
             overdue: boolean;
             owner?: null | components["schemas"]["RemediationPerson"];
-            proofCandidate?: null | components["schemas"]["ProofCandidate"];
             proofCheckId?: string | null;
             /** Format: date-time */
             proofCheckedAt?: string | null;
-            /** @description `github` for GitHub scheduled checks and GitHub connector checks; otherwise the connector. */
-            provider: string;
+            /** @description `github` for GitHub checks; otherwise the connector; absent for findings. */
+            provider?: string | null;
+            /** @description The record the task was opened from: a check or a finding. */
+            sourceId: string;
+            sourceKind: components["schemas"]["SourceKind"];
+            /**
+             * @description Verified once a later complete passing run of the subject exists (automated sources)
+             *     or an operator recorded the fix with evidence (other sources).
+             */
             status: components["schemas"]["RemediationTaskStatus"];
-            targetName: string;
+            targetName?: string | null;
+            title: string;
             unowned: boolean;
             /** Format: date-time */
             verifiedAt?: string | null;
@@ -4680,6 +4721,14 @@ export interface components {
             access: components["schemas"]["Member"];
             nextBefore: string | null;
             revisions: components["schemas"]["Control"][];
+        };
+        RiskException: {
+            checkId: string;
+            checkTitle: string;
+            /** Format: date-time */
+            expiresAt: string;
+            id: string;
+            state: components["schemas"]["ExceptionState"];
         };
         /** @enum {string} */
         RiskLevel: "low" | "medium" | "high";
@@ -4987,6 +5036,12 @@ export interface components {
         SignInMethod: "accessCode" | "oidc";
         /** @enum {string} */
         SourceCoverage: "complete";
+        /**
+         * @description The record a task is opened from. Other modules open tasks for their own findings by adding
+         *     a kind here (and to the `remediation_tasks_source` constraint) and calling [`open`].
+         * @enum {string}
+         */
+        SourceKind: "github_scheduled_check" | "connector_check" | "review_disposition" | "external_finding";
         StartLogin: {
             workspaceId: string;
         };
@@ -15489,8 +15544,12 @@ export interface operations {
             query?: {
                 /** @description Return tasks before this task ID */
                 before?: string;
-                /** @description Only the task of this failed check */
+                /** @description Only the tasks of this check's subject: its rule and target for a connector check */
                 checkId?: string;
+                /** @description Only the tasks of this source kind; requires sourceId */
+                sourceKind?: components["schemas"]["SourceKind"];
+                /** @description Only the tasks of this source's subject */
+                sourceId?: string;
             };
             header?: never;
             path?: never;
@@ -15558,7 +15617,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description RemediationTask assigned, reassigned or replayed for the same request */
+            /** @description Task of the source's subject opened, reassigned, returned or replayed for the same request */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -15594,7 +15653,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Check unavailable in this workspace */
+            /** @description Source unavailable in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -15603,7 +15662,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Check not failed, due date fixed, task closed or request reused */
+            /** @description Source not failing or already fixed, due date fixed, or request reused */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -15850,7 +15909,7 @@ export interface operations {
             };
         };
     };
-    recordRemediationProof: {
+    recordRemediationFix: {
         parameters: {
             query?: never;
             header?: never;
@@ -15862,11 +15921,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RecordRemediationProof"];
+                "application/json": components["schemas"]["RecordRemediationFix"];
             };
         };
         responses: {
-            /** @description RemediationTask closed by a later complete passing check */
+            /** @description Task closed with the evidence document of the fix */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -15902,7 +15961,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description RemediationTask or check unavailable in this workspace */
+            /** @description Task or document version unavailable in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -15911,7 +15970,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Proof is not a later complete passing run of the same subject, or conflicts */
+            /** @description The source closes only by a later complete passing run, or the task closed with other evidence */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -15920,7 +15979,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Proof could not be recorded */
+            /** @description Fix could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -16673,7 +16732,7 @@ export interface operations {
                 memberId: string;
                 /** @description Role to include in the assignment picker */
                 role: components["schemas"]["Role"];
-                /** @description Literal member ID prefix, up to 64 characters */
+                /** @description Literal prefix of the member ID or, ignoring case, of the display name; up to 64 characters */
                 prefix?: string;
                 /** @description Copy nextAfter from the preceding page using the same role and prefix */
                 after?: string;
@@ -16684,7 +16743,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 member IDs from the active operator workspace, in ascending order */
+            /** @description Up to 30 members of the active operator workspace with their display names, in ascending member ID order */
             200: {
                 headers: {
                     [name: string]: unknown;
