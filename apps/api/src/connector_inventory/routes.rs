@@ -239,7 +239,7 @@ pub(crate) async fn validate(
     if provider == Provider::Github
         && let Some(connection) = github_connection(&state, &member.workspace_id)
     {
-        github::reload_unreadable_key(&mut *tx, connection)
+        github::reload_unreadable_key(&mut tx, connection)
             .await
             .map_err(access::unavailable)?;
     }
