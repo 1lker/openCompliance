@@ -2,25 +2,50 @@ import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Text } from "@astryxdesign/core/Text";
+import { useToast } from "@astryxdesign/core/Toast";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import AddMemberDialog from "./AddMemberDialog";
 import ChangeRoleDialog from "./ChangeRoleDialog";
-import MemberTable, { type MemberAction } from "./MemberTable";
+import MemberTable, { memberName, type MemberAction } from "./MemberTable";
 import OneTimeCodeDialog from "./OneTimeCodeDialog";
-import type { MemberChange, MemberRole, MemberRow, OneTimeCode } from "./transport";
-import { isFailure, useMembers, type MutationFailure } from "./useMembers";
+import { memberRoles, type MemberRole, type MemberRow, type OneTimeCode } from "./transport";
+import { isFailure, useMembers } from "./useMembers";
 import "./members.css";
 
 export const ADD_MEMBER_BUTTON_ID = "add-member";
+const NARROW_QUERY = "(width < 48rem)";
 
 type Task =
   | { kind: "role"; member: MemberRow & { role: MemberRole } }
-  | { kind: "deactivate"; member: MemberRow }
-  | { kind: "code"; member: MemberRow; code: OneTimeCode };
+  | { kind: "deactivate"; member: MemberRow; error?: string }
+  | { kind: "code"; member: MemberRow; code: OneTimeCode; returnTo: FocusTarget };
+
+/** Where keyboard focus goes once a dialog closes: a row's action menu, the add button or the page heading. */
+type FocusTarget = { kind: "menu"; memberId: string } | { kind: "add" } | { kind: "heading" };
+
+function focusElement(target: FocusTarget) {
+  if (target.kind === "add") return document.getElementById(ADD_MEMBER_BUTTON_ID);
+  if (target.kind === "menu") {
+    const menu = document.querySelector<HTMLElement>(`button[data-member-actions="${CSS.escape(target.memberId)}"]`);
+    if (menu) return menu;
+  }
+  const heading = document.querySelector<HTMLElement>("main h1");
+  if (heading && !heading.hasAttribute("tabindex")) heading.tabIndex = -1;
+  return heading;
+}
+
+/** After a deactivation the row loses its menu, so focus moves to the next row that still has one. */
+function nextMenuTarget(members: readonly MemberRow[], memberId: string): FocusTarget {
+  const index = members.findIndex((row) => row.memberId === memberId);
+  const candidates = [...members.slice(index + 1), ...members.slice(0, Math.max(index, 0)).reverse()];
+  const next = candidates.find((row) => row.role !== null);
+  return next ? { kind: "menu", memberId: next.memberId } : { kind: "heading" };
+}
 
 export default function MembersView({ access, addRequest, onAccessChange }: {
   access: WorkspaceAccess;
@@ -28,33 +53,38 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
   onAccessChange: (error?: ApiError) => void;
 }) {
   const vm = useMembers(access, onAccessChange);
+  const showToast = useToast();
+  const isNarrow = useMediaQuery(NARROW_QUERY);
   const [adding, setAdding] = useState(false);
+  const [addError, setAddError] = useState("");
   const [task, setTask] = useState<Task>();
+  const [roleError, setRoleError] = useState("");
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [focusTarget, setFocusTarget] = useState<FocusTarget>();
   const seenRequest = useRef(addRequest);
+  const members = vm.directory?.members;
 
   useEffect(() => {
     if (addRequest === seenRequest.current) return;
     seenRequest.current = addRequest;
-    setError("");
+    setAddError("");
     setAdding(true);
   }, [addRequest]);
 
-  function settle(result: MemberChange | MutationFailure, done: string, member: MemberRow) {
-    if (isFailure(result)) {
-      setError(result.message);
-      return false;
-    }
-    setError("");
-    setNotice(done);
-    if (member.memberId === access.memberId) onAccessChange();
-    return true;
+  useEffect(() => {
+    if (!focusTarget || task || adding) return;
+    focusElement(focusTarget)?.focus();
+    setFocusTarget(undefined);
+  }, [focusTarget, task, adding, members]);
+
+  function closeTask(target: FocusTarget) {
+    setTask(undefined);
+    setRoleError("");
+    setFocusTarget(target);
   }
 
   function act(member: MemberRow, action: MemberAction) {
     setError("");
-    setNotice("");
     if (action === "role" && member.role) setTask({ kind: "role", member: { ...member, role: member.role } });
     else if (action === "deactivate") setTask({ kind: "deactivate", member });
     else if (action === "code") void reissue(member);
@@ -62,8 +92,49 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
 
   async function reissue(member: MemberRow) {
     const result = await vm.reissue(member.memberId);
-    if (!isFailure(result) && result.accessCode) setTask({ kind: "code", member: result.member, code: result.accessCode });
-    else if (isFailure(result)) setError(result.message);
+    if (isFailure(result)) {
+      setError(result.message);
+      return;
+    }
+    if (result.accessCode) {
+      setTask({ kind: "code", member: result.member, code: result.accessCode, returnTo: { kind: "menu", memberId: member.memberId } });
+    }
+  }
+
+  async function changeRole(member: MemberRow & { role: MemberRole }, role: MemberRole) {
+    const result = await vm.changeRole(member.memberId, role);
+    if (isFailure(result)) {
+      setRoleError(result.message);
+      return;
+    }
+    showToast({ body: `${memberName(member)} is now ${role === "operator" ? "an" : "a"} ${memberRoles[role].toLowerCase()}.` });
+    closeTask({ kind: "menu", memberId: member.memberId });
+    if (member.memberId === access.memberId) onAccessChange();
+  }
+
+  async function deactivate(member: MemberRow) {
+    const result = await vm.deactivate(member.memberId);
+    if (isFailure(result)) {
+      if (result.message) setTask({ kind: "deactivate", member, error: result.message });
+      return;
+    }
+    showToast({ body: `${memberName(member)} was deactivated.` });
+    closeTask(nextMenuTarget(members ?? [], member.memberId));
+  }
+
+  async function add(input: Parameters<typeof vm.add>[0]) {
+    const result = await vm.add(input);
+    if (isFailure(result)) {
+      setAddError(result.message);
+      return;
+    }
+    setAdding(false);
+    showToast({ body: `${memberName(result.member)} was added.` });
+    if (result.accessCode) {
+      setTask({ kind: "code", member: result.member, code: result.accessCode, returnTo: { kind: "add" } });
+    } else {
+      setFocusTarget({ kind: "menu", memberId: result.member.memberId });
+    }
   }
 
   if (vm.status === "unavailable") {
@@ -76,12 +147,10 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
     return <Banner status="error" role="alert" title="Could not load members" endContent={<Button label="Retry" onClick={vm.retry} />} />;
   }
   const { directory } = vm;
-  const name = (member: MemberRow) => member.displayName ?? member.memberId;
 
   return (
     <VStack gap={4}>
-      {notice && <Text as="p" role="status">{notice}</Text>}
-      {error && !adding && task?.kind !== "role" && <Banner status="error" role="alert" title={error} />}
+      {error && <Banner status="error" role="alert" title={error} />}
       {vm.status === "error" && (
         <Banner status="warning" role="status" title="Could not refresh members. Showing the last loaded list."
           endContent={<Button label="Retry" onClick={vm.retry} />} />
@@ -89,7 +158,7 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
       {directory.members.length ? (
         <VStack as="section" aria-label="Workspace members" gap={3}>
           <MemberTable members={directory.members} method={directory.signInMethod} selfId={access.memberId}
-            isDisabled={vm.busy} onAction={act} />
+            isNarrow={isNarrow} onAction={act} />
           {vm.paging === "error" && <Text as="p" role="alert">Could not load more members.</Text>}
           {directory.nextAfter && (
             <VStack hAlign="start">
@@ -100,38 +169,31 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
         </VStack>
       ) : (
         <EmptyState title="No members yet" headingLevel={2}
-          description="Add the people who operate, review, test or take part in this workspace." />
+          description="Use Add member to give operators, reviewers, testers and participants access to this workspace." />
       )}
 
-      <AddMemberDialog isOpen={adding} method={directory.signInMethod} busy={vm.busy} error={adding ? error : ""}
-        onClose={() => { setAdding(false); setError(""); document.getElementById(ADD_MEMBER_BUTTON_ID)?.focus(); }}
-        onSubmit={(input) => void vm.add(input).then((result) => {
-          if (isFailure(result)) { setError(result.message); return; }
-          setAdding(false);
-          setNotice(`${result.member.displayName ?? result.member.memberId} was added.`);
-          if (result.accessCode) setTask({ kind: "code", member: result.member, code: result.accessCode });
-          else document.getElementById(ADD_MEMBER_BUTTON_ID)?.focus();
-        })} />
+      <AddMemberDialog isOpen={adding} method={directory.signInMethod} busy={vm.busy} error={addError}
+        onClose={() => { setAdding(false); setAddError(""); setFocusTarget({ kind: "add" }); }}
+        onSubmit={(input) => void add(input)} />
 
       {task?.kind === "role" && (
-        <ChangeRoleDialog member={task.member} busy={vm.busy} error={error}
-          onClose={() => { setTask(undefined); setError(""); }}
-          onSubmit={(role) => void vm.changeRole(task.member.memberId, role).then((result) => {
-            if (settle(result, `${name(task.member)} is now ${role === "operator" ? "an" : "a"} ${role}.`, task.member)) setTask(undefined);
-          })} />
+        <ChangeRoleDialog member={task.member} busy={vm.busy} error={roleError}
+          onClose={() => closeTask({ kind: "menu", memberId: task.member.memberId })}
+          onSubmit={(role) => void changeRole(task.member, role)} />
       )}
       {task?.kind === "deactivate" && (
-        <AlertDialog isOpen onOpenChange={(open) => { if (!open && !vm.busy) setTask(undefined); }}
-          title={`Deactivate ${name(task.member)}?`}
-          description={`${name(task.member)} is signed out now. Their sign-in code, linked identity, review grants, audit engagement access and assignments end. Records they made stay attributed to ${task.member.memberId}.`}
-          actionLabel="Deactivate member" isActionLoading={vm.busy}
-          onAction={() => void vm.deactivate(task.member.memberId).then((result) => {
-            settle(result, `${name(task.member)} was deactivated.`, task.member);
-            setTask(undefined);
-          })} />
+        <AlertDialog isOpen
+          onOpenChange={(open) => { if (!open && !vm.busy) closeTask({ kind: "menu", memberId: task.member.memberId }); }}
+          title={`Deactivate ${memberName(task.member)}?`}
+          description={[
+            task.error,
+            `${memberName(task.member)} is signed out now. Their sign-in code, linked identity, review grants, audit engagement access and assignments end. Records they made stay attributed to them.`,
+          ].filter(Boolean).join(" ")}
+          actionLabel={task.error ? "Retry deactivation" : "Deactivate member"} isActionLoading={vm.busy}
+          onAction={() => void deactivate(task.member)} />
       )}
       {task?.kind === "code" && (
-        <OneTimeCodeDialog member={task.member} code={task.code} onClose={() => setTask(undefined)} />
+        <OneTimeCodeDialog member={task.member} code={task.code} onClose={() => closeTask(task.returnTo)} />
       )}
     </VStack>
   );

@@ -30,9 +30,21 @@ export default function AddMemberDialog({ isOpen, method, busy, error, onSubmit,
   useEffect(() => {
     if (focusInvalid) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [focusInvalid]);
+  useEffect(() => {
+    if (!isOpen) return;
+    setDraft(emptyDraft);
+    setErrors({});
+  }, [isOpen]);
   const update = (field: keyof MemberDraft) => (value: string | null) => {
     setDraft((current) => ({ ...current, [field]: value ?? undefined }));
     setErrors((current) => ({ ...current, [field]: undefined }));
+  };
+
+  const check = (field: keyof MemberDraft) => () => {
+    const value = draft[field];
+    if (!value?.trim()) return;
+    const message = validateDraft(draft, method).errors?.[field];
+    if (message) setErrors((current) => ({ ...current, [field]: message }));
   };
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -48,10 +60,7 @@ export default function AddMemberDialog({ isOpen, method, busy, error, onSubmit,
   }
 
   function close() {
-    if (busy) return;
-    setDraft(emptyDraft);
-    setErrors({});
-    onClose();
+    if (!busy) onClose();
   }
 
   return (
@@ -65,18 +74,18 @@ export default function AddMemberDialog({ isOpen, method, busy, error, onSubmit,
       />
       <form ref={form} noValidate onSubmit={submit}>
         <VStack gap={4} padding={4}>
-          <TextInput label="Display name" value={draft.displayName} onChange={update("displayName")} isRequired
+          <TextInput label="Display name" value={draft.displayName} onChange={update("displayName")} onBlur={check("displayName")} isRequired
             isDisabled={busy} autoComplete="off" status={fieldStatus(errors.displayName)} />
-          <TextInput label="Member ID" value={draft.memberId} onChange={update("memberId")} isRequired
+          <TextInput label="Member ID" value={draft.memberId} onChange={update("memberId")} onBlur={check("memberId")} isRequired
             description="Lowercase letters, digits, hyphens and underscores. It cannot be changed later."
             isDisabled={busy} autoComplete="off" autoCapitalize="none" hasSpellCheck={false}
             status={fieldStatus(errors.memberId)} />
-          <TextInput label="Contact email" type="email" value={draft.contactEmail} onChange={update("contactEmail")}
+          <TextInput label="Contact email" type="email" value={draft.contactEmail} onChange={update("contactEmail")} onBlur={check("contactEmail")}
             isOptional isDisabled={busy} autoComplete="off" inputMode="email" status={fieldStatus(errors.contactEmail)} />
           <Selector label="Role" options={roleOptions} value={draft.role} onChange={update("role")} isRequired
             isDisabled={busy} width="100%" status={fieldStatus(errors.role)} />
           {method === "oidc" && (
-            <TextInput label="Identity provider subject" value={draft.oidcSubject} onChange={update("oidcSubject")}
+            <TextInput label="Identity provider subject" value={draft.oidcSubject} onChange={update("oidcSubject")} onBlur={check("oidcSubject")}
               isRequired isDisabled={busy} autoComplete="off" autoCapitalize="none" hasSpellCheck={false}
               description="The stable subject identifier your identity provider sends for this person."
               status={fieldStatus(errors.oidcSubject)} />

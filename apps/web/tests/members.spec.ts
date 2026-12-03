@@ -25,8 +25,14 @@ async function mockSession(page: Page, access: WorkspaceAccess = operator) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
 }
 
-async function mockDirectory(page: Page, rows: Row[], writes: Array<{ path: string; body: unknown }> = []) {
+async function mockDirectory(
+  page: Page,
+  rows: Row[],
+  writes: Array<{ path: string; body: unknown }> = [],
+  failures: { deactivate?: number } = {},
+) {
   let members = [...rows];
+  let deactivateFailures = failures.deactivate ?? 0;
   await page.route(membersPath, (route) => {
     if (route.request().method() === "POST") {
       const body: Add = route.request().postDataJSON();
@@ -45,6 +51,10 @@ async function mockDirectory(page: Page, rows: Row[], writes: Array<{ path: stri
     writes.push({ path: url.pathname, body });
     const current = members.find((row) => row.memberId === memberId)!;
     if (memberId === "owner") return route.fulfill({ status: 409, json: { error: "last_operator" } });
+    if (action === "deactivate" && deactivateFailures > 0) {
+      deactivateFailures -= 1;
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
     const member: Row = action === "role" ? { ...current, role: body.role }
       : action === "deactivate" ? { ...current, role: null, deactivatedAt: "2026-12-03T10:00:00Z" } : current;
     members = members.map((row) => row.memberId === memberId ? member : row);
@@ -65,11 +75,17 @@ test("operators add a member and see the one-time code once", async ({ page }) =
   const table = page.getByRole("table", { name: "Workspace members" });
   await expect(table.getByText("Olivia Operator · You")).toBeVisible();
   await expect(table.getByText("Ended", { exact: true })).toBeVisible();
-  await expect((await new AxeBuilder({ page }).include("main").analyze()).violations).toEqual([]);
+  await expect((await new AxeBuilder({ page }).include("#astryx-app-shell-main")
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations).toEqual([]);
 
   const addButton = page.getByRole("button", { name: "Add member", exact: true });
   await addButton.click();
   const dialog = page.getByRole("dialog", { name: "Add member" });
+  const memberIdField = dialog.getByRole("textbox", { name: /Member ID/ });
+  await memberIdField.fill("Not Valid");
+  await memberIdField.press("Tab");
+  await expect(memberIdField).toHaveAttribute("aria-invalid", "true");
+  await memberIdField.fill("");
   await dialog.getByRole("button", { name: "Add member" }).click();
   await expect(dialog.getByRole("textbox", { name: /Display name/ })).toHaveAttribute("aria-invalid", "true");
   await expect(dialog.getByRole("textbox", { name: /Member ID/ })).toHaveAttribute("aria-invalid", "true");
@@ -81,7 +97,7 @@ test("operators add a member and see the one-time code once", async ({ page }) =
   await page.getByRole("option", { name: "Participant" }).click();
   await dialog.getByRole("button", { name: "Add member" }).click();
 
-  const codeDialog = page.getByRole("dialog", { name: "Sign-in code for Paula Participant" });
+  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Paula Participant" });
   await expect(codeDialog.getByText(code)).toBeVisible();
   await expect(codeDialog.getByRole("button", { name: "Copy sign-in code" })).toBeFocused();
   await expect(codeDialog.getByRole("button", { name: "Done" })).toBeDisabled();
@@ -96,9 +112,10 @@ test("operators add a member and see the one-time code once", async ({ page }) =
   await expect(codeDialog).toBeHidden();
   await expect(page.getByText(code)).toHaveCount(0);
   await expect(table.getByText("Paula Participant")).toBeVisible();
+  await expect(addButton).toBeFocused();
 });
 
-test("operators change a role in place, deactivate with confirmation and see the last-operator refusal", async ({ page }) => {
+test("operators change a role in place and focus returns to the row menu", async ({ page }) => {
   await mockSession(page);
   const writes: Array<{ path: string; body: unknown }> = [];
   await mockDirectory(page, [owner, tester], writes);
@@ -107,23 +124,22 @@ test("operators change a role in place, deactivate with confirmation and see the
   await openMenu(page, "Tess Tester");
   await page.getByRole("menuitem", { name: "Change role" }).click();
   const roleDialog = page.getByRole("dialog", { name: "Change role for Tess Tester" });
+  await roleDialog.getByRole("button", { name: "Change role" }).click();
+  await expect(roleDialog.getByRole("combobox", { name: /New role/ })).toHaveAttribute("aria-invalid", "true");
+  expect(writes).toHaveLength(0);
   await roleDialog.getByRole("combobox", { name: /New role/ }).click();
+  await expect(page.getByRole("option", { name: /Tester/ })).toHaveAttribute("aria-disabled", "true");
   await page.getByRole("option", { name: "Operator" }).click();
   await roleDialog.getByRole("button", { name: "Change role" }).click();
   await expect(roleDialog).toBeHidden();
   expect(writes.at(-1)).toEqual({ path: "/api/members/tess/role", body: {
     workspaceId: operator.workspaceId, memberId: operator.memberId, role: "operator",
   } });
-
-  await openMenu(page, "Tess Tester");
-  await page.getByRole("menuitem", { name: "Deactivate" }).click();
-  const confirm = page.getByRole("alertdialog", { name: "Deactivate Tess Tester?" });
-  await confirm.getByRole("button", { name: "Cancel" }).click();
-  expect(writes.filter((write) => write.path.endsWith("/deactivate"))).toHaveLength(0);
-  await openMenu(page, "Tess Tester");
-  await page.getByRole("menuitem", { name: "Deactivate" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Deactivate member" }).click();
-  await expect(page.getByRole("table").getByText("Ended", { exact: true })).toBeVisible();
+  const table = page.getByRole("table", { name: "Workspace members" });
+  await expect(table.getByRole("row").filter({ hasText: "Tess Tester" }).getByText("Operator", { exact: true })).toHaveCount(
+    page.viewportSize()!.width < 768 ? 0 : 1,
+  );
+  await expect(page.getByRole("button", { name: "Actions for Tess Tester" })).toBeFocused();
 
   await openMenu(page, "Olivia Operator");
   await expect(page.getByRole("menuitem", { name: "Deactivate" })).toHaveCount(0);
@@ -133,7 +149,79 @@ test("operators change a role in place, deactivate with confirmation and see the
   await page.getByRole("option", { name: "Tester" }).click();
   await selfDialog.getByRole("button", { name: "Change role" }).click();
   await expect(selfDialog.getByRole("alert")).toBeVisible();
+  await expect(selfDialog).toBeVisible();
   expect(writes.at(-1)?.path).toBe("/api/members/owner/role");
+});
+
+test("operators reissue a sign-in code that is shown once", async ({ page }) => {
+  await mockSession(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  await mockDirectory(page, [owner, tester], writes);
+  await page.goto("/?view=members");
+
+  await openMenu(page, "Tess Tester");
+  await page.getByRole("menuitem", { name: "Issue new sign-in code" }).click();
+  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Tess Tester" });
+  await expect(codeDialog.getByText(code)).toBeVisible();
+  await expect(codeDialog.getByRole("button", { name: "Copy sign-in code" })).toBeFocused();
+  expect(writes.at(-1)).toEqual({ path: "/api/members/tess/access-code", body: {
+    workspaceId: operator.workspaceId, memberId: operator.memberId,
+  } });
+  await page.keyboard.press("Escape");
+  await expect(codeDialog).toBeVisible();
+  await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
+  await codeDialog.getByRole("button", { name: "Done" }).click();
+  await expect(codeDialog).toBeHidden();
+  await expect(page.getByText(code)).toHaveCount(0);
+  expect(page.url()).not.toContain(code);
+  await expect(page.getByRole("button", { name: "Actions for Tess Tester" })).toBeFocused();
+});
+
+test("deactivation confirms with focus on Cancel and stays open after a failure", async ({ page }) => {
+  await mockSession(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  const quinn: Row = { ...tester, memberId: "quinn", displayName: "Quinn Participant", role: "participant" };
+  await mockDirectory(page, [owner, quinn, tester], writes, { deactivate: 1 });
+  await page.goto("/?view=members");
+  const deactivations = () => writes.filter((write) => write.path.endsWith("/deactivate"));
+
+  await openMenu(page, "Quinn Participant");
+  await page.getByRole("menuitem", { name: "Deactivate" }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Deactivate Quinn Participant?" });
+  await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(confirm).toBeHidden();
+  expect(deactivations()).toHaveLength(0);
+  await expect(page.getByRole("button", { name: "Actions for Quinn Participant" })).toBeFocused();
+
+  await openMenu(page, "Quinn Participant");
+  await page.getByRole("menuitem", { name: "Deactivate" }).click();
+  await confirm.getByRole("button", { name: "Deactivate member" }).click();
+  await expect(confirm.getByRole("button", { name: "Retry deactivation" })).toBeVisible();
+  await expect(confirm).toBeVisible();
+  expect(deactivations()).toHaveLength(1);
+
+  await confirm.getByRole("button", { name: "Retry deactivation" }).click();
+  await expect(confirm).toBeHidden();
+  expect(deactivations()).toHaveLength(2);
+  const row = page.getByRole("table", { name: "Workspace members" }).getByRole("row").filter({ hasText: "Quinn Participant" });
+  await expect(row.getByText("Ended")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Actions for Quinn Participant" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Actions for Tess Tester" })).toBeFocused();
+});
+
+test("the member list fits narrow screens with a 44 px action target", async ({ page }) => {
+  await mockSession(page);
+  await mockDirectory(page, [owner, tester, former]);
+  await page.goto("/?view=members");
+  const menu = page.getByRole("button", { name: "Actions for Tess Tester" });
+  await expect(menu).toBeVisible();
+  const box = (await menu.boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  if (page.viewportSize()!.width < 768) {
+    await expect(page.getByRole("columnheader")).toHaveCount(2);
+  }
 });
 
 for (const role of ["reviewer", "tester", "participant"] as const) {

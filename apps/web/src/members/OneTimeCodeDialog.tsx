@@ -9,7 +9,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import type { MemberRow, OneTimeCode } from "./transport";
 
@@ -20,7 +20,8 @@ export default function OneTimeCodeDialog({ member, code, onClose }: {
   const [stored, setStored] = useState(false);
   const copyButton = useRef<HTMLButtonElement>(null);
   const name = member.displayName ?? member.memberId;
-  useLayoutEffect(() => { copyButton.current?.focus(); }, []);
+  // Runs after the dialog's own opening focus, which this component's passive effect follows.
+  useEffect(() => { copyButton.current?.focus(); }, []);
 
   return (
     <Dialog isOpen onOpenChange={() => undefined} purpose="required" width="min(40rem, 100%)">

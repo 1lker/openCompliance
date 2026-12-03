@@ -17,6 +17,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   "applicability-statements": "Sign in to view applicability statements",
   policies: "Sign in to view policies",
   "assigned-policies": "Sign in to view assigned policies",
+  members: "Sign in to manage members",
   activity: "Sign in to view activity",
 };
 

@@ -289,7 +289,7 @@ function WorkspaceApp({
         )}
         onNavigate={navigate}
         actions={access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
-          <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" onClick={() => setMemberAddRequest((count) => count + 1)} />
+          <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
         ) : access && view === "evidence" && !focusedException && selected && !hideProtectedContent && access.role !== "tester" ? (
           <EvidenceExportAction
             key={`${sessionKey}:${selected.id}`}

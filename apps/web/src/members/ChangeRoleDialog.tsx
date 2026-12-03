@@ -8,8 +8,6 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useState, type FormEvent } from "react";
 import { memberRoles, type MemberRole, type MemberRow } from "./transport";
 
-const roleOptions = Object.entries(memberRoles).map(([value, label]) => ({ value, label }));
-
 export default function ChangeRoleDialog({ member, busy, error, onSubmit, onClose }: {
   member: MemberRow & { role: MemberRole };
   busy: boolean;
@@ -17,15 +15,18 @@ export default function ChangeRoleDialog({ member, busy, error, onSubmit, onClos
   onSubmit: (role: MemberRole) => void;
   onClose: () => void;
 }) {
-  const [role, setRole] = useState<MemberRole>(member.role);
+  const [role, setRole] = useState<MemberRole>();
   const [validation, setValidation] = useState("");
   const name = member.displayName ?? member.memberId;
+  const options = Object.entries(memberRoles).map(([value, label]) => (
+    value === member.role ? { value, label, description: "Current role", disabled: true } : { value, label }
+  ));
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    if (role === member.role) {
-      setValidation(`Choose a role other than ${memberRoles[member.role]}.`);
+    if (!role || role === member.role) {
+      setValidation("Choose the new role.");
       return;
     }
     onSubmit(role);
@@ -37,7 +38,7 @@ export default function ChangeRoleDialog({ member, busy, error, onSubmit, onClos
         onOpenChange={(open) => { if (!open && !busy) onClose(); }} />
       <form noValidate onSubmit={submit}>
         <VStack gap={4} padding={4}>
-          <Selector label="New role" options={roleOptions} value={role} width="100%" isRequired isDisabled={busy}
+          <Selector label="New role" options={options} value={role} width="100%" isRequired isDisabled={busy}
             onChange={(value) => { if (value && value in memberRoles) setRole(value as MemberRole); setValidation(""); }}
             status={validation ? { type: "error", message: validation } : undefined} />
           <Text as="p" type="supporting">
