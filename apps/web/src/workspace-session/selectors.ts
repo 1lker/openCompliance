@@ -11,6 +11,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "controls"
     || requestedView === "program-scope"
     || requestedView === "risk-register"
+    || requestedView === "vendors"
     || requestedView === "applicability-statements"
     || requestedView === "policies"
     || requestedView === "assigned-policies"
@@ -32,8 +33,8 @@ export function isCheckView(view: WorkspaceView): view is "overview" | "evidence
 
 export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedView, "overview" | "evidence"> {
   return view === "engagements" || view === "findings" || view === "controls" || view === "activity" || view === "members"
-    || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies"
-    || view === "assigned-policies" || view === "frameworks" || view === "my-work" || view === "google-workspace"
+    || view === "program-scope" || view === "risk-register" || view === "vendors" || view === "applicability-statements"
+    || view === "policies" || view === "assigned-policies" || view === "frameworks" || view === "my-work" || view === "google-workspace"
     || view === "setup-check";
 }
 
@@ -78,6 +79,7 @@ export function isRoleRestricted(
   if (access.role === "participant") return view !== "assigned-policies" || access.workspaceId === "demo";
   if (view === "assigned-policies") return true;
   if (view === "google-workspace") return access.role !== "operator";
+  if (view === "vendors") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   return (
     ((view === "controls" || view === "activity" || view === "members" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check")
       && (access.role !== "operator" || access.workspaceId === "demo"))
@@ -136,6 +138,7 @@ export function resolveInternalNavigationTarget(
     && requested !== "controls"
     && requested !== "program-scope"
     && requested !== "risk-register"
+    && requested !== "vendors"
     && requested !== "applicability-statements"
     && requested !== "policies"
     && requested !== "assigned-policies"

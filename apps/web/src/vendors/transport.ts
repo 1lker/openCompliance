@@ -1,0 +1,139 @@
+import { ApiError, type WorkspaceAccess } from "../api";
+import type { components } from "../generated/schema";
+import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
+
+export type Vendor = components["schemas"]["Vendor"];
+export type VendorPage = components["schemas"]["VendorPage"];
+export type VendorDetail = components["schemas"]["VendorDetail"];
+export type VendorReview = components["schemas"]["VendorReview"];
+export type Tiering = components["schemas"]["Tiering"];
+export type DataShared = components["schemas"]["DataShared"];
+export type ProcessingRole = components["schemas"]["ProcessingRole"];
+export type VendorStatus = components["schemas"]["VendorStatus"];
+export type VendorTier = components["schemas"]["Tier"];
+export type VendorChange = components["schemas"]["VendorChange"];
+export type DataDisposition = components["schemas"]["DataDisposition"];
+export type ReviewDecision = components["schemas"]["VendorReviewDecision"];
+export type VendorFields = components["schemas"]["VendorFields"];
+export type VendorView = "all" | "subprocessors";
+
+export const dataSharedLabels: Record<DataShared, string> = {
+  none: "No company data",
+  internal: "Internal data",
+  personal: "Personal data",
+  special_category: "Special categories of personal data",
+};
+
+export const processingRoleLabels: Record<ProcessingRole, string> = {
+  none: "Not a processor",
+  processor: "Processor",
+  subprocessor: "Subprocessor",
+};
+
+export const tierLabels: Record<VendorTier, string> = { low: "Low", medium: "Medium", high: "High" };
+
+export const decisionLabels: Record<ReviewDecision, string> = {
+  continue: "Continue",
+  continue_with_conditions: "Continue with conditions",
+  end_relationship: "End the relationship",
+};
+
+export const dispositionLabels: Record<DataDisposition, string> = {
+  returned: "Data returned",
+  deleted: "Data deleted",
+};
+
+export const changeLabels: Record<VendorChange, string> = {
+  created: "Proposed",
+  edited: "Details changed",
+  tiered: "Tier questions answered",
+  approved: "Approved",
+  in_use: "Marked in use",
+  reviewed: "Review recorded",
+  ended: "Offboarded",
+};
+
+/** API failure with the server's reason code, such as dpa_reference_required. */
+export class VendorApiError extends ApiError {
+  constructor(status: number, readonly reason?: string) {
+    super(status);
+    this.name = "VendorApiError";
+  }
+}
+
+async function readJson<T>(response: Response): Promise<T> {
+  if (response.ok) return await response.json() as T;
+  let reason: string | undefined;
+  try {
+    const body: unknown = await response.json();
+    if (typeof body === "object" && body !== null && "error" in body && typeof body.error === "string") reason = body.error;
+  } catch {
+    reason = undefined;
+  }
+  throw new VendorApiError(response.status, reason);
+}
+
+function timed(signal: AbortSignal): AbortSignal {
+  return AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
+}
+
+export interface VendorQuery {
+  view: VendorView;
+  search: string;
+}
+
+export async function listVendors(query: VendorQuery, before: string | null, signal: AbortSignal): Promise<VendorPage> {
+  const params = new URLSearchParams();
+  if (query.view !== "all") params.set("view", query.view);
+  if (query.search.trim()) params.set("search", query.search.trim());
+  if (before) params.set("before", before);
+  const suffix = params.size > 0 ? `?${params}` : "";
+  return readJson(await fetch(`/api/vendors${suffix}`, { cache: "no-store", signal: timed(signal) }));
+}
+
+export async function loadVendor(id: string, signal: AbortSignal): Promise<VendorDetail> {
+  return readJson(await fetch(`/api/vendors/${encodeURIComponent(id)}`, { cache: "no-store", signal: timed(signal) }));
+}
+
+/** The write actions on one vendor, each a new revision. */
+export type VendorAction = "revisions" | "tier" | "approval" | "use" | "offboarding" | "reviews";
+
+async function post<T>(path: string, body: Record<string, unknown>, signal: AbortSignal): Promise<T> {
+  return readJson(await fetch(path, {
+    method: "POST",
+    cache: "no-store",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+    signal: timed(signal),
+  }));
+}
+
+export function createVendor(access: WorkspaceAccess, requestId: string, fields: VendorFields, signal: AbortSignal) {
+  return post<components["schemas"]["VendorResponse"]>("/api/vendors", {
+    workspaceId: access.workspaceId, memberId: access.memberId, requestId, ...fields,
+  }, signal);
+}
+
+export function changeVendor(
+  access: WorkspaceAccess,
+  vendor: Vendor,
+  action: VendorAction,
+  requestId: string,
+  body: Record<string, unknown>,
+  signal: AbortSignal,
+) {
+  return post<{ vendor: Vendor }>(`/api/vendors/${encodeURIComponent(vendor.id)}/${action}`, {
+    workspaceId: access.workspaceId, memberId: access.memberId, requestId, expectedRevision: vendor.revision, ...body,
+  }, signal);
+}
+
+/** Words for the server's refusal reasons that a person can act on. */
+export const reasonMessages: Record<string, string> = {
+  dpa_reference_required: "This vendor receives personal data. Add the data processing agreement reference, or record why there is none.",
+  revision_changed: "The vendor changed since you opened it. Reload it and try again.",
+  vendor_ended: "This vendor has been offboarded and can no longer change.",
+  vendor_not_proposed: "This vendor already has an approval decision.",
+  approval_required: "Approve the vendor before marking it in use.",
+  tier_required: "Answer the tier questions before recording a review.",
+  vendor_access_denied: "Your role cannot change vendors.",
+};

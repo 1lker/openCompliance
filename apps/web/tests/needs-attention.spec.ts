@@ -51,6 +51,10 @@ function attention(groups: Partial<NeedsAttention["groups"]> = {}): NeedsAttenti
       scopeEvidenceGaps: emptyGroup,
       policyReviews: emptyGroup,
       auditorFollowUps: emptyGroup,
+      vendorReviewsOverdue: emptyGroup,
+      vendorReviewsDueSoon: emptyGroup,
+      vendorCertificatesExpired: emptyGroup,
+      vendorCertificatesExpiring: emptyGroup,
       ...groups,
     },
   };
@@ -236,4 +240,20 @@ test("reveals nothing to other roles", async ({ page }) => {
   await page.waitForLoadState("networkidle");
   await expect(section(page)).toHaveCount(0);
   expect(requested).toBe(false);
+});
+
+test("lists overdue vendor reviews and expiring vendor certificates with links to the vendor", async ({ page }) => {
+  const vendorRow = (since: string) => row({ recordKind: "vendor", id: "9", label: "Ledger Payroll", since, revision: null });
+  await routeWorkspace(page, async () => ({ status: 200, json: attention({
+    vendorReviewsOverdue: { total: 1, partial: false, rows: [vendorRow("2026-11-01")] },
+    vendorCertificatesExpiring: { total: 1, partial: false, rows: [vendorRow("2026-12-20")] },
+  }) }));
+  await page.goto("/");
+  const attentionSection = section(page);
+  await expect(attentionSection.getByRole("heading", { name: "Vendor reviews overdue", level: 3 })).toBeVisible();
+  await expect(attentionSection.getByRole("heading", { name: "Vendor certificates expiring soon", level: 3 })).toBeVisible();
+  const links = attentionSection.getByRole("link", { name: /Ledger Payroll/ });
+  await expect(links).toHaveCount(2);
+  await expect(links.first()).toHaveAttribute("href", "/?view=vendors&vendor=9");
+  await expect(attentionSection.locator('time[datetime="2026-11-01"]')).toHaveCount(1);
 });

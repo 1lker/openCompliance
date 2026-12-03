@@ -89,3 +89,15 @@ export function SetupCheckIcon(props: SVGProps<SVGSVGElement>) {
     </NavIcon>
   );
 }
+
+/** A building with a door: an outside organisation the team depends on. */
+export function VendorsIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <path d="M4 21V5l8-2v18" />
+      <path d="M12 9h8v12" />
+      <path d="M3 21h18" />
+      <path d="M8 8v.01M8 12v.01M8 16v.01M16 13v.01M16 17v.01" />
+    </NavIcon>
+  );
+}
