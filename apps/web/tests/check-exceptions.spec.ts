@@ -355,6 +355,76 @@ test("drops a held compensating control catalogue when the operator becomes a re
   expect(catalogReads).toBe(1);
 });
 
+test("a rejected catalogue cancels a held proposal without losing its exact retry key", async ({ page }) => {
+  await mockWorkspace(page, () => operator);
+  const writes: unknown[] = [];
+  let holdProbe = false;
+  let releaseCatalogue!: () => void;
+  let releaseSave!: () => void;
+  let releaseProbe!: () => void;
+  const heldCatalogue = new Promise<void>((resolve) => { releaseCatalogue = resolve; });
+  const heldSave = new Promise<void>((resolve) => { releaseSave = resolve; });
+  const heldProbe = new Promise<void>((resolve) => { releaseProbe = resolve; });
+  let finishSave!: () => void;
+  const saveStopped = new Promise<void>((resolve) => { finishSave = resolve; });
+
+  await page.route("**/api/session", async (request) => {
+    if (holdProbe) await heldProbe;
+    return request.fulfill({ json: operator });
+  });
+  await page.route(controlsPath, async (request) => {
+    await heldCatalogue;
+    return request.fulfill({ json: { access: { ...operator, memberId: "different-operator" }, controls: [compensating], nextBefore: null } });
+  });
+  await page.route(readPath, async (request) => {
+    if (request.request().method() === "GET") return request.fulfill({ json: envelope(operator, null) });
+    writes.push(request.request().postDataJSON());
+    if (writes.length > 1) return request.fulfill({ status: 200, json: envelope(operator, proposal) });
+    try {
+      await heldSave;
+      await request.fulfill({ status: 201, json: envelope(operator, proposal) });
+    } catch {
+      // The scope recheck can cancel this possibly committed request.
+    } finally {
+      finishSave();
+    }
+  });
+
+  await page.goto(route);
+  const form = await enterProposal(page);
+  const catalogueStarted = page.waitForRequest(controlsPath);
+  await form.getByRole("button", { name: "Choose compensating control" }).click();
+  await catalogueStarted;
+  const saveStarted = page.waitForRequest((request) => request.method() === "POST" && readPath.test(request.url()));
+  await form.getByRole("button", { name: "Submit exception proposal" }).click();
+  await saveStarted;
+  try {
+    holdProbe = true;
+    const probeStarted = page.waitForRequest("**/api/session");
+    releaseCatalogue();
+    await probeStarted;
+    const section = governance(page);
+    await expect(section.getByRole("alert").filter({ hasText: "Exception access unavailable" })).toBeVisible();
+    releaseSave();
+    await saveStopped;
+    await expect(section.getByRole("button", { name: "Retry exception" })).toBeDisabled();
+    await expect(section.getByText("Exception proposal recorded.", { exact: true })).toHaveCount(0);
+    await expect(section.getByText(proposal.ownerMemberId, { exact: true })).toHaveCount(0);
+    await expect(currentResult(page)).toBeVisible();
+  } finally {
+    releaseCatalogue();
+    releaseSave();
+    holdProbe = false;
+    releaseProbe();
+  }
+  await governance(page).getByRole("button", { name: "Retry exception" }).click();
+  const retried = await enterProposal(page);
+  await retried.getByRole("button", { name: "Submit exception proposal" }).click();
+  await expect(governance(page).getByText("Exception proposal recorded.", { exact: true })).toBeVisible();
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toEqual(writes[0]);
+});
+
 test("reads the server state at UTC expiry and still allows explicit retry", async ({ page }) => {
   await page.clock.install({ time: new Date("2026-12-03T13:16:00Z") });
   await mockWorkspace(page, () => reviewer);

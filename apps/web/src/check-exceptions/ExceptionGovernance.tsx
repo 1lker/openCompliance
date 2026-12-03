@@ -93,7 +93,8 @@ export default function ExceptionGovernance({
       )}
       {vm.status === "unavailable" && (
         <Banner status="warning" role="alert" title="Exception access unavailable"
-          endContent={<Button label="Retry exception" variant="secondary" className="exception-action" onClick={() => void vm.reload()} />} />
+          endContent={<Button label="Retry exception" variant="secondary" className="exception-action"
+            isDisabled={vm.rechecking} onClick={() => void vm.reload()} />} />
       )}
       {vm.conflict && (
         <Banner status="warning" role="alert"

@@ -18,11 +18,13 @@ export function useCheckException(
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "unavailable">("loading");
   const [formOpen, setFormOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [rechecking, setRechecking] = useState(false);
   const [error, setError] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [conflict, setConflict] = useState<"revision" | "proposal">();
   const lifetime = useRef<AbortController | null>(null);
-  const pending = useRef(false);
+  const pending = useRef<AbortController | null>(null);
+  const scopeProbe = useRef<AbortSignal | null>(null);
   const requests = useRef(new Map<string, string>());
   const accessActions = useRef({ revalidateSession, onCheckUnavailable });
   accessActions.current = { revalidateSession, onCheckUnavailable };
@@ -30,14 +32,27 @@ export function useCheckException(
   const rejectScope = useCallback(async (failure: unknown, signal: AbortSignal) => {
     if (!(failure instanceof ExceptionScopeError)
       && !(failure instanceof ApiError && [401, 403, 404].includes(failure.status))) return false;
-    if (signal.aborted) return true;
+    const scopeSignal = lifetime.current?.signal;
+    if (signal.aborted || !scopeSignal || scopeSignal.aborted || scopeProbe.current) return true;
+    pending.current?.abort();
+    pending.current = null;
     setData(undefined);
     setFormOpen(false);
+    setSaving(false);
     setConfirmation("");
     setStatus("unavailable");
     if (failure instanceof ApiError && failure.status === 404) accessActions.current.onCheckUnavailable();
     else if (failure instanceof ApiError || failure.recheckSession) {
-      await accessActions.current.revalidateSession(failure instanceof ApiError ? failure : undefined, signal);
+      scopeProbe.current = scopeSignal;
+      setRechecking(true);
+      try {
+        await accessActions.current.revalidateSession(failure instanceof ApiError ? failure : undefined, scopeSignal);
+      } finally {
+        if (scopeProbe.current === scopeSignal) {
+          scopeProbe.current = null;
+          if (!scopeSignal.aborted) setRechecking(false);
+        }
+      }
     }
     return true;
   }, []);
@@ -46,10 +61,18 @@ export function useCheckException(
     if (signal) void rejectScope(failure ?? new ExceptionScopeError(true), signal);
   }, [rejectScope]);
 
+  const beginOperation = useCallback(() => {
+    const scopeSignal = lifetime.current?.signal;
+    if (!scopeSignal || scopeSignal.aborted || pending.current || scopeProbe.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    return { controller, signal: AbortSignal.any([scopeSignal, controller.signal]) };
+  }, []);
+
   const reload = useCallback(async () => {
-    const signal = lifetime.current?.signal;
-    if (!signal || signal.aborted || pending.current) return;
-    pending.current = true;
+    const operation = beginOperation();
+    if (!operation) return;
+    const { controller, signal } = operation;
     setStatus("loading");
     try {
       const result = await loadCheckException(scope, bounded(signal));
@@ -61,14 +84,15 @@ export function useCheckException(
     } catch (failure) {
       if (!signal.aborted && !(await rejectScope(failure, signal))) setStatus("error");
     } finally {
-      if (!signal.aborted) pending.current = false;
+      if (pending.current === controller) pending.current = null;
     }
-  }, [scope, rejectScope]);
+  }, [scope, beginOperation, rejectScope]);
 
   useLayoutEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
-    pending.current = false;
+    pending.current = null;
+    scopeProbe.current = null;
     void reload();
     return () => controller.abort();
   }, [reload]);
@@ -90,10 +114,10 @@ export function useCheckException(
     && scope.access.memberId !== proposal.proposedByMemberId && !conflict;
 
   async function save(input: ExceptionDraft) {
-    const signal = lifetime.current?.signal;
-    if (!signal || signal.aborted || pending.current || !formOpen
-      || (input.kind === "proposal" ? !canPropose : !canDecide || proposal?.id !== input.exceptionId)) return;
-    pending.current = true;
+    if (!formOpen || (input.kind === "proposal" ? !canPropose : !canDecide || proposal?.id !== input.exceptionId)) return;
+    const operation = beginOperation();
+    if (!operation) return;
+    const { controller, signal } = operation;
     setSaving(true);
     setError("");
     const key = JSON.stringify(input);
@@ -123,15 +147,15 @@ export function useCheckException(
         setError("Could not save the exception update. Try again.");
       }
     } finally {
-      if (!signal.aborted) {
-        pending.current = false;
-        setSaving(false);
+      if (pending.current === controller) {
+        pending.current = null;
+        if (!signal.aborted) setSaving(false);
       }
     }
   }
 
   return {
-    data, status, formOpen, saving, error, confirmation, conflict, canPropose, canDecide, reload, save,
+    data, status, formOpen, saving, rechecking, error, confirmation, conflict, canPropose, canDecide, reload, save,
     openForm: () => { setError(""); setConfirmation(""); setFormOpen(true); },
     closeForm: () => { if (!pending.current) setFormOpen(false); },
     ownerAccessError,
