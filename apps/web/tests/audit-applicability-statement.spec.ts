@@ -67,13 +67,13 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   });
 
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "New engagement" }).click();
-  const form = page.getByRole("region", { name: "Create audit engagement" });
+  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(engagement.title);
-  await form.getByRole("combobox", { name: "Reviewer member ID" }).click();
-  await page.getByRole("option", { name: reviewer.memberId, exact: true }).click();
-  await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
-  await form.getByLabel("Period end (UTC, exclusive)").fill(engagement.periodUntil);
+  await form.getByLabel("Audit period start").fill(engagement.periodFrom);
+  await form.getByLabel("Audit period end").fill(engagement.periodUntil);
+  await form.getByLabel("Access starts").fill("2026-12-01");
+  await form.getByLabel("Access ends").fill("2027-12-31");
   const submit = form.getByRole("button", { name: "Create engagement", exact: true });
   await expect(submit).toBeDisabled();
   expect(cursors).toEqual([]);
@@ -97,7 +97,7 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[0]).toEqual({
     workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.stringMatching(/^eng-/),
-    title: engagement.title, reviewerMemberId: reviewer.memberId, periodFrom: engagement.periodFrom, periodUntil: engagement.periodUntil,
+    title: engagement.title, accessStartsOn: "2026-12-01", accessEndsOn: "2027-12-31", periodFrom: engagement.periodFrom, periodUntil: engagement.periodUntil,
     selections: [], applicabilityStatementId: statement.id,
   });
   expect(cursors.filter((cursor) => cursor !== null)).toEqual(["17"]);

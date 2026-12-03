@@ -180,13 +180,13 @@ test("the create form selects a pinned version inside the period and sends it as
   }));
 
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "New engagement", exact: true }).click();
-  const form = page.getByRole("region", { name: "Create audit engagement", exact: true });
+  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(engagement.title);
-  await form.getByRole("combobox", { name: "Reviewer member ID" }).click();
-  await page.getByRole("option", { name: reviewer.memberId, exact: true }).click();
-  await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
-  await form.getByLabel("Period end (UTC, exclusive)").fill(engagement.periodUntil);
+  await form.getByLabel("Audit period start").fill(engagement.periodFrom);
+  await form.getByLabel("Audit period end").fill(engagement.periodUntil);
+  await form.getByLabel("Access starts").fill("2026-12-01");
+  await form.getByLabel("Access ends").fill("2027-12-31");
   const picker = form.getByRole("region", { name: "Documents", exact: true });
   expect(controlsReads).toBe(0);
   await picker.getByRole("button", { name: "Browse documents" }).click();
@@ -295,10 +295,12 @@ test("the create form reaches controls and pinned documents beyond the first pag
     route.fulfill({ json: { access: operator, engagements: [], nextAfter: null } }));
 
   await page.goto("/?view=engagements");
-  await page.getByRole("button", { name: "New engagement", exact: true }).click();
-  const form = page.getByRole("region", { name: "Create audit engagement", exact: true });
-  await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
-  await form.getByLabel("Period end (UTC, exclusive)").fill(engagement.periodUntil);
+  await page.getByRole("button", { name: "Create engagement", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Create audit engagement" });
+  await form.getByLabel("Audit period start").fill(engagement.periodFrom);
+  await form.getByLabel("Audit period end").fill(engagement.periodUntil);
+  await form.getByLabel("Access starts").fill("2026-12-01");
+  await form.getByLabel("Access ends").fill("2027-12-31");
   const picker = form.getByRole("region", { name: "Documents", exact: true });
   await picker.getByRole("button", { name: "Browse documents" }).click();
   await picker.getByRole("button", { name: "Load older controls" }).click();
