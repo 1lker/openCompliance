@@ -13,6 +13,7 @@ import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
 import ExternalFindings from "./ExternalFindings";
 import GitHubConnection from "./GitHubConnection";
 import GitHubSchedule from "./GitHubSchedule";
+import { OverviewRemediationSection } from "./remediation";
 import Roadmap from "./Roadmap";
 import { isProtectedView } from "./workspace-session/selectors";
 import { useWorkspaceSession } from "./workspace-session/useWorkspaceSession";
@@ -179,11 +180,15 @@ function WorkspaceApp({
           <EmptyState title="No checks yet" description="Recorded check results will appear here." headingLevel={2} />
         )}
         {view === "overview" && access?.role === "operator" && (
-          <GitHubSchedule
-            key={JSON.stringify([access.workspaceId, access.memberId])}
-            access={access}
-            onAccessChange={onAccessChange}
-          />
+          <>
+            <GitHubSchedule key={`schedule:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
+            <OverviewRemediationSection
+              key={`remediation:${sessionKey}`}
+              access={access}
+              checks={checks}
+              onAccessChange={onAccessChange}
+            />
+          </>
         )}
       </>
     );

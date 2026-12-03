@@ -63,6 +63,7 @@ export default function EvidenceWorkspace({
       />
       <CheckDetail
         check={check}
+        checks={checks}
         access={access}
         confirmedReview404={confirmedReview404}
         headingRef={headingRef}

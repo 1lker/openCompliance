@@ -11,10 +11,12 @@ import { VStack } from "@astryxdesign/core/VStack";
 import type { Ref } from "react";
 import type { ApiError, Check, WorkspaceAccess } from "../api";
 import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from "../AuditorReview";
+import { EvidenceRemediationWorkflow } from "../remediation";
 import { CheckResult, CheckTimestamp } from "../WorkspaceOverview";
 
 export function CheckDetail({
   check,
+  checks,
   access,
   confirmedReview404,
   headingRef,
@@ -24,6 +26,7 @@ export function CheckDetail({
   onAccessChange,
 }: {
   check: Check;
+  checks: Check[];
   access?: WorkspaceAccess;
   confirmedReview404?: ConfirmedReview404;
   headingRef: Ref<HTMLHeadingElement>;
@@ -96,6 +99,16 @@ export function CheckDetail({
           <Text as="p" color="secondary">No observations were recorded for this check.</Text>
         )}
       </VStack>
+
+      {canReviewCheck && access && onAccessChange && check.status === "failed" && (
+        <EvidenceRemediationWorkflow
+          key={JSON.stringify([access.workspaceId, access.memberId, access.role, check.id])}
+          check={check}
+          checks={checks}
+          access={access}
+          onAccessChange={onAccessChange}
+        />
+      )}
 
       {canReviewCheck && onAccessChange && onEvidenceSynced && onReviewNotFound && (
         <>
