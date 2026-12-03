@@ -357,13 +357,12 @@ async fn check_exceptions_retain_failed_receipts_and_require_an_independent_acti
 }
 
 #[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+#[ignore = "requires OPEN_COMPLIANCE_EXAMPLE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn bundled_failed_example_requires_explicit_example_mode_for_exception_actions() {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
-    )
-    .await
-    .unwrap();
+    let pool =
+        PgPool::connect(&std::env::var("OPEN_COMPLIANCE_EXAMPLE_TEST_DATABASE_URL").unwrap())
+            .await
+            .unwrap();
     sqlx::migrate!().run(&pool).await.unwrap();
     crate::approval_example::seed(&pool, None).await.unwrap();
     let workspace = crate::approval_example::WORKSPACE;

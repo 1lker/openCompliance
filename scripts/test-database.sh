@@ -7,11 +7,11 @@
 #                        postgres://user:password@127.0.0.1:5432/postgres
 #   database-name-prefix defaults to oc_test; the script owns <prefix>_main,
 #                        <prefix>_deploy, <prefix>_oidc, <prefix>_google,
-#                        <prefix>_policy, <prefix>_capture_policy and <prefix>_verify_policy.
+#                        <prefix>_policy, <prefix>_capture_policy, <prefix>_verify_policy and <prefix>_example.
 #
 # <prefix>_main is created once and reused, so a second run proves the tests
-# do not depend on an empty database. The other six tests change the
-# deployment-wide sign-in policy or demand a blank database, so each gets its own
+# do not depend on an empty database. The other seven tests change the
+# deployment-wide sign-in policy, seed the fixed bundled example or demand a blank database, so each gets its own
 # freshly created database on every run.
 # Set PSQL to a different client command when psql is not on the PATH.
 set -eu
@@ -54,6 +54,7 @@ recreate "${prefix}_google"
 recreate "${prefix}_policy"
 recreate "${prefix}_capture_policy"
 recreate "${prefix}_verify_policy"
+recreate "${prefix}_example"
 
 OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL="$server_url/$main" \
 OPEN_COMPLIANCE_DEPLOYMENT_TEST_DATABASE_URL="$server_url/${prefix}_deploy" \
@@ -62,4 +63,5 @@ OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL="$server_url/${prefix}_google" \
 OPEN_COMPLIANCE_SIGNED_POLICY_TEST_DATABASE_URL="$server_url/${prefix}_policy" \
 OPEN_COMPLIANCE_CAPTURE_POLICY_TEST_DATABASE_URL="$server_url/${prefix}_capture_policy" \
 OPEN_COMPLIANCE_VERIFY_POLICY_TEST_DATABASE_URL="$server_url/${prefix}_verify_policy" \
+OPEN_COMPLIANCE_EXAMPLE_TEST_DATABASE_URL="$server_url/${prefix}_example" \
     cargo test --locked --workspace -- --include-ignored
