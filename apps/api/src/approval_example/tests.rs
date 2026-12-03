@@ -339,3 +339,248 @@ async fn every_example_role_starts_with_assigned_content() {
     .await;
     assert_eq!(assigned["assignments"].as_array().unwrap().len(), 1);
 }
+
+async fn operator(app: &Router) -> String {
+    session_cookie(&switch_to(app, None, roster::OPERATOR).await)
+}
+
+fn member_write(actor: &str, extra: Value) -> Value {
+    let mut body = json!({
+        "workspaceId": WORKSPACE,
+        "memberId": actor,
+        "requestId": access::random_token().unwrap(),
+    });
+    body.as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+    body
+}
+
+async fn member_call(app: &Router, cookie: &str, path: &str, body: Value) -> (StatusCode, Value) {
+    let response = send(app, "POST", path, Some(cookie), Some(body)).await;
+    let status = response.status();
+    (status, json_body(response).await)
+}
+
+async fn workspace_count(pool: &PgPool, table: &str) -> i64 {
+    sqlx::query_scalar(&format!(
+        "SELECT count(*) FROM {table} WHERE workspace_id = $1"
+    ))
+    .bind(WORKSPACE)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+async fn stored_role(pool: &PgPool, member: &str) -> Option<Role> {
+    sqlx::query_scalar(
+        "SELECT role FROM workspace_members WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(WORKSPACE)
+    .bind(member)
+    .fetch_optional(pool)
+    .await
+    .unwrap()
+}
+
+async fn add_member(app: &Router, cookie: &str, role: &str) -> String {
+    let member = format!("analyst-{}", &access::random_token().unwrap()[..12]);
+    let (status, added) = member_call(
+        app,
+        cookie,
+        "/api/members",
+        member_write(
+            roster::OPERATOR,
+            json!({ "newMemberId": member, "displayName": "Amara Nwosu", "role": role }),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{added}");
+    assert_eq!(added["member"]["exampleRoster"], false);
+    member
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn member_management_refuses_example_roster_members() {
+    let (pool, _turn) = example_pool().await;
+    let app = crate::app(state(&pool, true), Path::new("unused"));
+    let cookie = operator(&app).await;
+
+    let listed = json_body(send(&app, "GET", "/api/members", Some(&cookie), None).await).await;
+    for member in roster::ROSTER {
+        let row = listed["members"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["memberId"] == member.member_id)
+            .unwrap();
+        assert_eq!(row["exampleRoster"], true, "{}", member.member_id);
+        assert_eq!(row["displayName"], member.display_name);
+    }
+
+    let events = workspace_count(&pool, "access_events").await;
+    let codes = workspace_count(&pool, "access_codes").await;
+    let requests = workspace_count(&pool, "workspace_member_requests").await;
+    for member in roster::ROSTER {
+        let other_role = if member.role == Role::Reviewer {
+            "tester"
+        } else {
+            "reviewer"
+        };
+        let writes = [
+            ("role", json!({ "role": other_role })),
+            ("deactivate", json!({})),
+            ("access-code", json!({})),
+        ];
+        for (action, extra) in writes {
+            let (status, body) = member_call(
+                &app,
+                &cookie,
+                &format!("/api/members/{}/{action}", member.member_id),
+                member_write(roster::OPERATOR, extra),
+            )
+            .await;
+            assert_eq!(
+                status,
+                StatusCode::CONFLICT,
+                "{action} {}",
+                member.member_id
+            );
+            assert_eq!(body["error"], "example_roster_member");
+        }
+        assert!(stored_role(&pool, member.member_id).await == Some(member.role));
+    }
+    assert_eq!(workspace_count(&pool, "access_events").await, events);
+    assert_eq!(workspace_count(&pool, "access_codes").await, codes);
+    assert_eq!(
+        workspace_count(&pool, "workspace_member_requests").await,
+        requests
+    );
+    assert_eq!(
+        send(&app, "GET", "/api/session", Some(&cookie), None)
+            .await
+            .status(),
+        StatusCode::OK,
+        "the operator keeps its session"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn members_added_in_the_example_stay_manageable() {
+    let (pool, _turn) = example_pool().await;
+    let app = crate::app(state(&pool, true), Path::new("unused"));
+    let cookie = operator(&app).await;
+    let member = add_member(&app, &cookie, "reviewer").await;
+
+    let (status, changed) = member_call(
+        &app,
+        &cookie,
+        &format!("/api/members/{member}/role"),
+        member_write(roster::OPERATOR, json!({ "role": "tester" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{changed}");
+    assert!(stored_role(&pool, &member).await == Some(Role::Tester));
+
+    let (status, reissued) = member_call(
+        &app,
+        &cookie,
+        &format!("/api/members/{member}/access-code"),
+        member_write(roster::OPERATOR, json!({})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reissued}");
+    assert!(reissued["accessCode"]["code"].is_string());
+
+    let (status, ended) = member_call(
+        &app,
+        &cookie,
+        &format!("/api/members/{member}/deactivate"),
+        member_write(roster::OPERATOR, json!({})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{ended}");
+    assert!(stored_role(&pool, &member).await == None);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn restart_seeding_restores_the_roster_and_keeps_removed_members_removed() {
+    let (pool, _turn) = example_pool().await;
+    let app = crate::app(state(&pool, true), Path::new("unused"));
+    let cookie = operator(&app).await;
+    let removed = add_member(&app, &cookie, "participant").await;
+    let (status, _) = member_call(
+        &app,
+        &cookie,
+        &format!("/api/members/{removed}/deactivate"),
+        member_write(roster::OPERATOR, json!({})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    sqlx::query(
+        "UPDATE workspace_members SET role = 'reviewer' WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(WORKSPACE)
+    .bind(roster::OPERATOR)
+    .execute(&pool)
+    .await
+    .unwrap();
+    super::seed(&pool, None).await.unwrap();
+    assert!(stored_role(&pool, roster::OPERATOR).await == Some(Role::Operator));
+
+    let mut connection = pool.acquire().await.unwrap();
+    crate::members::store::end_access(&mut connection, WORKSPACE, roster::OPERATOR, None)
+        .await
+        .unwrap();
+    drop(connection);
+    super::seed(&pool, None).await.unwrap();
+    super::seed(&pool, None).await.unwrap();
+
+    let roster_ids: Vec<&str> = roster::ROSTER
+        .iter()
+        .map(|member| member.member_id)
+        .collect();
+    let roster_rows: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM workspace_members m
+         JOIN workspace_member_profiles p USING (workspace_id, member_id)
+         WHERE m.workspace_id = $1 AND m.member_id = ANY($2) AND p.deactivated_at IS NULL",
+    )
+    .bind(WORKSPACE)
+    .bind(&roster_ids)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(roster_rows, 4);
+    for member in roster::ROSTER {
+        assert!(stored_role(&pool, member.member_id).await == Some(member.role));
+        let name: Option<String> = sqlx::query_scalar(
+            "SELECT display_name FROM workspace_member_profiles WHERE workspace_id = $1 AND member_id = $2",
+        )
+        .bind(WORKSPACE)
+        .bind(member.member_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(name.as_deref(), Some(member.display_name));
+    }
+
+    assert!(stored_role(&pool, &removed).await == None);
+    let (profiles, deactivated, added): (i64, i64, i64) = sqlx::query_as(
+        "SELECT
+             (SELECT count(*) FROM workspace_member_profiles WHERE workspace_id = $1 AND member_id = $2),
+             (SELECT count(*) FROM workspace_member_profiles
+              WHERE workspace_id = $1 AND member_id = $2 AND deactivated_at IS NOT NULL),
+             (SELECT count(*) FROM access_events
+              WHERE workspace_id = $1 AND member_id = $2 AND kind = 'member_added')",
+    )
+    .bind(WORKSPACE)
+    .bind(&removed)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((profiles, deactivated, added), (1, 1, 1));
+}

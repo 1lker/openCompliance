@@ -5,7 +5,10 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use super::WORKSPACE;
-use crate::access::{self, Role};
+use crate::{
+    access::{self, AccessPolicy, Role},
+    members::{store, types::MemberError},
+};
 
 /// A synthetic member that the example role switch may enter.
 #[derive(Clone, Copy, Serialize, ToSchema)]
@@ -52,10 +55,34 @@ pub(crate) fn find(member_id: &str) -> Option<RosterMember> {
         .find(|member| member.member_id == member_id)
 }
 
-/// Adds every roster member to the example workspace with its fixed role.
+/// Roster members are part of the example itself, so member management may not change
+/// their role, sign-in code or membership.
+pub(crate) fn is_roster_member(policy: &AccessPolicy, workspace: &str, member_id: &str) -> bool {
+    policy.approval_example && workspace == WORKSPACE && find(member_id).is_some()
+}
+
+/// Puts every roster member in the example workspace with its fixed role and name. A roster
+/// member whose role differs loses that membership first; other members are left as they are.
 pub(crate) async fn ensure(connection: &mut PgConnection) -> Result<(), Box<dyn Error>> {
+    store::lock_workspace(connection, WORKSPACE).await?;
     for member in ROSTER {
+        match store::locked_role(connection, WORKSPACE, member.member_id).await {
+            Ok(role) if role != member.role => {
+                store::end_access(connection, WORKSPACE, member.member_id, None).await?;
+            }
+            Ok(_) | Err(MemberError::NotFound) => {}
+            Err(error) => return Err(error.into()),
+        }
         access::grant(connection, WORKSPACE, member.member_id, member.role, None).await?;
+        store::save_profile(
+            connection,
+            WORKSPACE,
+            member.member_id,
+            member.display_name,
+            None,
+            None,
+        )
+        .await?;
     }
     Ok(())
 }
