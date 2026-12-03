@@ -419,6 +419,109 @@ async fn editing_the_category_records_a_revision_and_earlier_revisions_keep_thei
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn every_revision_keeps_its_own_category_and_its_own_evidence_schedule() {
+    let (pool, app) = setup().await;
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let (status, created) = call(
+        &app,
+        CONTROLS,
+        Some(&operator),
+        Some(definition(
+            &workspace,
+            "created",
+            "Quarterly access review",
+            json!({
+                "evidenceCategory": "recurring_manual_evidence",
+                "evidenceCadence": "periodic_manual", "evidenceInterval": "quarterly",
+                "evidenceGraceDays": 10
+            }),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let id = created["control"]["id"].as_str().unwrap().to_owned();
+    let revisions = format!("{CONTROLS}/{id}/revisions");
+    for (request, expected, extra) in [
+        (
+            "to-policy",
+            1,
+            json!({"evidenceCategory": "policy", "evidenceCadence": "one_time_design"}),
+        ),
+        (
+            "to-automated",
+            2,
+            json!({
+                "evidenceCategory": AUTOMATED, "automatedRule": GITHUB_RULE,
+                "evidenceCadence": "continuous_automated"
+            }),
+        ),
+    ] {
+        let mut body = definition(&workspace, request, "Quarterly access review", extra);
+        body["expectedRevision"] = json!(expected);
+        let (status, revised) = call(&app, &revisions, Some(&operator), Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{revised}");
+    }
+    let (_, history) = call(&app, &revisions, Some(&operator), None).await;
+    let history: Vec<(i64, Value, Value, Value, Value, Value)> = history["revisions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|revision| {
+            (
+                revision["revision"].as_i64().unwrap(),
+                revision["evidenceCategory"].clone(),
+                revision["automatedRule"].clone(),
+                revision["evidenceCadence"].clone(),
+                revision["evidenceInterval"].clone(),
+                revision["evidenceGraceDays"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        history,
+        vec![
+            (
+                3,
+                json!(AUTOMATED),
+                json!(GITHUB_RULE),
+                json!("continuous_automated"),
+                Value::Null,
+                Value::Null
+            ),
+            (
+                2,
+                json!("policy"),
+                Value::Null,
+                json!("one_time_design"),
+                Value::Null,
+                Value::Null
+            ),
+            (
+                1,
+                json!("recurring_manual_evidence"),
+                Value::Null,
+                json!("periodic_manual"),
+                json!("quarterly"),
+                json!(10)
+            ),
+        ]
+    );
+    // The register reads the current revision of both, and filters on the category alone.
+    let (current, _) = register(&app, &operator, None).await;
+    assert_eq!(current[0]["evidenceCadence"], "continuous_automated");
+    assert_eq!(register(&app, &operator, Some(AUTOMATED)).await.0.len(), 1);
+    assert_eq!(
+        register(&app, &operator, Some("recurring_manual_evidence"))
+            .await
+            .0
+            .len(),
+        0
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn controls_adopted_before_the_change_take_category_and_rule_from_their_snapshot() {
     let base = PgPool::connect(
         &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
@@ -487,7 +590,8 @@ async fn controls_adopted_before_the_change_take_category_and_rule_from_their_sn
          WHERE adoption.workspace_id='legacy' AND adoption.request_id='a2' AND control.request_id='c3';
          INSERT INTO program_control_revisions (workspace_id,control_id,revision,definition,revised_by_member_id,request_id)
          SELECT 'legacy',id,2,jsonb_build_object('title','Adopted automated, edited','objective','o','scope','s',
-                'ownerMemberId','operator','applicability','applicable','nextReviewOn','2027-04-01'),'operator','r1'
+                'ownerMemberId','operator','applicability','applicable','nextReviewOn','2027-04-01',
+                'evidenceCadence','periodic_manual','evidenceInterval','quarterly'),'operator','r1'
          FROM program_controls WHERE workspace_id='legacy' AND request_id='c1';",
         automated = snapshot(AUTOMATED, Some(GOOGLE_RULE)),
         record = snapshot("record", None),
@@ -528,6 +632,9 @@ async fn controls_adopted_before_the_change_take_category_and_rule_from_their_sn
     assert_eq!(revised.0["evidenceCategory"], AUTOMATED);
     assert_eq!(revised.0["automatedRule"], GOOGLE_RULE);
     assert_eq!(revised.0["title"], "Adopted automated, edited");
+    // The schedule the revision already carried is untouched.
+    assert_eq!(revised.0["evidenceCadence"], "periodic_manual");
+    assert_eq!(revised.0["evidenceInterval"], "quarterly");
     let app = crate::app(
         AppState {
             pool: pool.clone(),
@@ -540,26 +647,28 @@ async fn controls_adopted_before_the_change_take_category_and_rule_from_their_sn
     );
     let operator = sign_in(&pool, &app, "legacy", "operator", Role::Operator).await;
     let (shown, _) = register(&app, &operator, None).await;
-    let shown: Vec<(String, Value, Value)> = shown
+    let shown: Vec<(String, Value, Value, Value)> = shown
         .iter()
         .map(|control| {
             (
                 control["title"].as_str().unwrap().to_owned(),
                 control["evidenceCategory"].clone(),
                 control["automatedRule"].clone(),
+                control["evidenceCadence"].clone(),
             )
         })
         .collect();
     assert_eq!(
         shown,
         vec![
-            ("Written by hand".into(), Value::Null, Value::Null),
-            ("Imported".into(), Value::Null, Value::Null),
-            ("Adopted record".into(), json!("record"), Value::Null),
+            ("Written by hand".into(), Value::Null, Value::Null, Value::Null),
+            ("Imported".into(), Value::Null, Value::Null, Value::Null),
+            ("Adopted record".into(), json!("record"), Value::Null, Value::Null),
             (
                 "Adopted automated, edited".into(),
                 json!(AUTOMATED),
-                json!(GOOGLE_RULE)
+                json!(GOOGLE_RULE),
+                json!("periodic_manual")
             ),
         ]
     );
