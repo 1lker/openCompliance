@@ -54,7 +54,10 @@ use sqlx::{
     postgres::{PgConnectOptions, PgPoolOptions},
 };
 use tokio::net::TcpListener;
-use tower_http::{services::ServeDir, set_header::SetResponseHeaderLayer};
+use tower_http::{
+    services::{ServeDir, ServeFile},
+    set_header::SetResponseHeaderLayer,
+};
 use utoipa::{OpenApi, ToSchema};
 
 use access::{AccessPolicy, Role};
@@ -978,7 +981,10 @@ fn app(state: AppState, web_dist: &Path) -> Router {
 
     Router::new()
         .nest("/api", api)
-        .fallback_service(ServeDir::new(web_dist))
+        .nest_service("/assets", ServeDir::new(web_dist.join("assets")))
+        .fallback_service(
+            ServeDir::new(web_dist).fallback(ServeFile::new(web_dist.join("index.html"))),
+        )
 }
 
 #[utoipa::path(
@@ -1383,6 +1389,13 @@ mod tests {
 
         for (path, status, content_type, body) in [
             ("/", StatusCode::OK, Some("text/html"), "workspace"),
+            ("/controls", StatusCode::OK, Some("text/html"), "workspace"),
+            (
+                "/audit-engagements",
+                StatusCode::OK,
+                Some("text/html"),
+                "workspace",
+            ),
             ("/assets/missing.js", StatusCode::NOT_FOUND, None, ""),
             (
                 "/api",
