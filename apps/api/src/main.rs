@@ -22,6 +22,7 @@ mod github_transport;
 mod github_window_store;
 mod google_routes;
 mod members;
+mod my_work;
 mod oidc_provider;
 mod oidc_routes;
 mod oidc_store;
@@ -194,7 +195,8 @@ pub(crate) struct AppState {
         framework_packs::packs::set_activation,
         framework_packs::gaps::requirements,
         framework_packs::gaps::map,
-        framework_packs::gaps::for_control
+        framework_packs::gaps::for_control,
+        my_work::list
     ),
     components(schemas(Health, ApiError)),
     info(title = "Open Compliance API")
@@ -287,6 +289,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let command = access_command(&arguments)?;
     let prowler = if command.is_none() {
         control_register::prowler::configure()?
+    } else {
+        None
+    };
+    let due_soon = if command.is_none() {
+        my_work::configure()?
     } else {
         None
     };
@@ -421,6 +428,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     if let Some(scope) = prowler {
         router = router.layer(Extension(scope));
+    }
+    if let Some(window) = due_soon {
+        router = router.layer(Extension(window));
     }
     let result = axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
@@ -1002,6 +1012,7 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             "/framework-packs/controls/{id}/requirements",
             get(framework_packs::gaps::for_control),
         )
+        .route("/my-work", get(my_work::list))
         .fallback(api_not_found)
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
