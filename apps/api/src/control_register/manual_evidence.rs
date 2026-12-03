@@ -24,7 +24,8 @@ use crate::{
     valid_id,
 };
 
-const EVIDENCE_FIELDS: &str = "id::text AS id, control_revision, title, document_reference,
+pub(crate) const EVIDENCE_FIELDS: &str =
+    "id::text AS id, control_revision, title, document_reference,
     document_digest, evidence_on, recorded_at, submitted_by_member_id";
 
 #[derive(Deserialize, ToSchema)]
@@ -73,7 +74,7 @@ impl RecordManualEvidence {
 
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-struct ManualEvidence {
+pub(crate) struct ManualEvidence {
     id: String,
     control_revision: i32,
     title: String,
