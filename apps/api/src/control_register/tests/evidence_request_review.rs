@@ -26,6 +26,15 @@ async fn review_pins_submitted_custody_and_creates_one_follow_up_on_the_original
     let successor = sign_in(&pool, &app, &workspace, "successor", Role::Operator).await;
     let auditor = sign_in(&pool, &app, &workspace, "auditor", Role::Reviewer).await;
     let foreign = sign_in(&pool, &app, &foreign_workspace, "operator", Role::Operator).await;
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
+         VALUES ($1, 'operator', 'Priya Shah')
+         ON CONFLICT (workspace_id, member_id) DO UPDATE SET display_name = excluded.display_name",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
     let mut definition = json!({"workspaceId":workspace,"memberId":"operator","requestId":"control",
         "title":"Original verification control","objective":"Review production deployments.","scope":"Original scope",
         "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2030-03-01"});
@@ -149,15 +158,6 @@ async fn review_pins_submitted_custody_and_creates_one_follow_up_on_the_original
     assert_eq!(parent["review"]["manualEvidenceId"], evidence_id);
     assert_eq!(parent["review"]["reviewedByMemberId"], "operator");
     // Requester, submitter and reviewer come with their names; a member who left says so.
-    sqlx::query(
-        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
-         VALUES ($1, 'operator', 'Priya Shah')
-         ON CONFLICT (workspace_id, member_id) DO UPDATE SET display_name = excluded.display_name",
-    )
-    .bind(&workspace)
-    .execute(&pool)
-    .await
-    .unwrap();
     let (status, named) = call(&app, &parent_path, Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK, "{named}");
     let priya = json!({"id":"operator","displayName":"Priya Shah","active":true});
