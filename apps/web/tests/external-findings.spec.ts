@@ -87,6 +87,15 @@ async function setupCommonRoutes(page: Page, access: WorkspaceAccess) {
   await page.route(authPath, (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(sessionPath, (route) => route.fulfill({ json: access }));
   await page.route(checksPath, (route) => route.fulfill({ json: { access, checks: [] } }));
+  await page.route("**/api/workspace/members*", (route) => {
+    const role = new URL(route.request().url()).searchParams.get("role");
+    const memberIds = role === "tester"
+      ? ["tester-1", "tester-2", "tester-missing"]
+      : role === "operator"
+        ? ["operator-1", "operator-2"]
+        : [];
+    return route.fulfill({ json: { access, memberIds, nextAfter: null } });
+  });
 }
 
 async function expectAccessible(page: Page) {
@@ -255,8 +264,10 @@ test("operator lists findings with cursor pagination, creates with stable reques
 
   await page.getByLabel(/Title/i).fill("Verbose error banner");
   await page.getByRole("textbox", { name: /Scope/i }).fill(createdFinding.scope);
-  await page.getByLabel(/Tester member ID/i).fill("tester-missing");
-  await page.getByLabel(/Remediation owner member ID/i).fill("operator-2");
+  await page.getByRole("combobox", { name: /Tester member ID/i }).click();
+  await page.getByRole("option", { name: "tester-missing", exact: true }).click();
+  await page.getByRole("combobox", { name: /Remediation owner member ID/i }).click();
+  await page.getByRole("option", { name: "operator-2", exact: true }).click();
 
   // First attempt fails 503 -> retry with identical inputs reuses requestId.
   await page.getByRole("button", { name: "Create finding", exact: true }).click();
@@ -270,7 +281,8 @@ test("operator lists findings with cursor pagination, creates with stable reques
 
   // Editing inputs rotates requestId.
   await page.getByLabel(/Title/i).fill(createdFinding.title);
-  await page.getByLabel(/Tester member ID/i).fill("tester-1");
+  await page.getByRole("combobox", { name: /Tester member ID/i }).click();
+  await page.getByRole("option", { name: "tester-1", exact: true }).click();
   await page.getByRole("button", { name: "Create finding", exact: true }).click();
 
   // Form must retire immediately on 201 BEFORE GET refresh settles!

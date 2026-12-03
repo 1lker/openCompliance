@@ -6,39 +6,49 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { FormEvent } from "react";
+import type { ApiError, WorkspaceAccess } from "../api";
+import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
 import type { CreateFindingValidation } from "./helpers";
 
 export interface CreateFindingFormProps {
+  access: WorkspaceAccess;
   title: string;
   onTitleChange: (value: string) => void;
   scope: string;
   onScopeChange: (value: string) => void;
   testerId: string;
   onTesterIdChange: (value: string) => void;
+  onReturnedTesterIdsChange: (ids: ReadonlySet<string>) => void;
   ownerId: string;
   onOwnerIdChange: (value: string) => void;
+  onReturnedOwnerIdsChange: (ids: ReadonlySet<string>) => void;
   submitted: boolean;
   busy: boolean;
   error: string;
   validation: CreateFindingValidation;
+  onAuthFailure: (error?: ApiError) => void;
   onSubmit: () => Promise<void>;
   onCancel: () => void;
 }
 
 /** Operator form to assign a scoped external finding to a tester and remediation owner. */
 export function CreateFindingForm({
+  access,
   title,
   onTitleChange,
   scope,
   onScopeChange,
   testerId,
   onTesterIdChange,
+  onReturnedTesterIdsChange,
   ownerId,
   onOwnerIdChange,
+  onReturnedOwnerIdsChange,
   submitted,
   busy,
   error,
   validation,
+  onAuthFailure,
   onSubmit,
   onCancel,
 }: CreateFindingFormProps) {
@@ -73,30 +83,32 @@ export function CreateFindingForm({
             status={submitted && validation.scopeError ? { type: "error", message: validation.scopeError } : undefined}
           />
           <HStack gap={4} wrap="wrap">
-            <TextInput
+            <AssignmentMemberSelector
+              access={access}
+              role="tester"
               label="Tester member ID"
               value={testerId}
               onChange={onTesterIdChange}
+              onReturnedIdsChange={onReturnedTesterIdsChange}
+              onAuthFailure={onAuthFailure}
               isRequired
               isDisabled={busy}
-              autoCapitalize="none"
-              hasAutoCorrect={false}
-              hasSpellCheck={false}
               width="min(100%, 20rem)"
-              description="Provisioned tester ID (lowercase letters, digits, - or _)."
+              description="Provisioned tester in this workspace."
               status={submitted && validation.testerError ? { type: "error", message: validation.testerError } : undefined}
             />
-            <TextInput
+            <AssignmentMemberSelector
+              access={access}
+              role="operator"
               label="Remediation owner member ID"
               value={ownerId}
               onChange={onOwnerIdChange}
+              onReturnedIdsChange={onReturnedOwnerIdsChange}
+              onAuthFailure={onAuthFailure}
               isRequired
               isDisabled={busy}
-              autoCapitalize="none"
-              hasAutoCorrect={false}
-              hasSpellCheck={false}
               width="min(100%, 20rem)"
-              description="Provisioned operator ID (lowercase letters, digits, - or _)."
+              description="Provisioned operator in this workspace."
               status={submitted && validation.ownerError ? { type: "error", message: validation.ownerError } : undefined}
             />
           </HStack>

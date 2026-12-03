@@ -110,6 +110,16 @@ test("operator creates engagement with period checks, stable requestId retry, im
   let listCalls = 0;
 
   await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
+  await page.route("**/api/workspace/members*", (route) => {
+    const role = new URL(route.request().url()).searchParams.get("role");
+    return route.fulfill({
+      json: {
+        access: operatorAccess,
+        memberIds: role === "reviewer" ? ["auditor"] : [],
+        nextAfter: null,
+      },
+    });
+  });
   await page.route("**/api/checks", (route) => route.fulfill({
     json: { checks: [sampleCheck, outsideCheck], access: operatorAccess },
   }));
@@ -246,8 +256,10 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await expect(page.getByRole("heading", { name: "Create audit engagement" })).toBeFocused();
 
   await page.getByLabel("Engagement title").fill("January sample");
-  await page.getByRole("button", { name: "Use auditor" }).click();
-  await expect(page.getByLabel("Reviewer member ID")).toHaveValue("auditor");
+  const reviewerSelector = page.getByRole("combobox", { name: /Reviewer member ID/ });
+  await reviewerSelector.click();
+  await page.getByRole("option", { name: "auditor", exact: true }).click();
+  await expect(reviewerSelector).toContainText("auditor");
   await page.getByLabel("Period start (UTC, inclusive)").fill("2026-01-10");
   await page.getByLabel("Period end (UTC, exclusive)").fill("2026-01-20");
 

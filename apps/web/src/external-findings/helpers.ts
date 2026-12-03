@@ -243,6 +243,8 @@ export function validateCreateFinding(
   scope: string,
   testerId: string,
   ownerId: string,
+  returnedTesterIds?: ReadonlySet<string>,
+  returnedOwnerIds?: ReadonlySet<string>,
 ): CreateFindingValidation {
   const normalizedTitle = title.trim();
   const normalizedScope = scope.trim();
@@ -260,10 +262,12 @@ export function validateCreateFinding(
       ? "Scope must be 2,000 characters or fewer."
       : undefined;
   const testerError = !isValidId(normalizedTesterId)
-    ? "Use 1 to 64 lowercase letters, digits, hyphens, or underscores."
+    || (returnedTesterIds !== undefined && !returnedTesterIds.has(normalizedTesterId))
+    ? "Select a provisioned tester from the workspace members list."
     : undefined;
   const ownerError = !isValidId(normalizedOwnerId)
-    ? "Use 1 to 64 lowercase letters, digits, hyphens, or underscores."
+    || (returnedOwnerIds !== undefined && !returnedOwnerIds.has(normalizedOwnerId))
+    ? "Select a provisioned remediation owner from the workspace members list."
     : undefined;
 
   return {
