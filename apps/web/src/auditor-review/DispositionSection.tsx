@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { HStack } from "@astryxdesign/core/HStack";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -87,9 +86,7 @@ export function DispositionSection({
           description={
             <>
               The prior disposition applies to revision{" "}
-              <Code size="inherit" className="auditor-digest">
-                {review.currentDisposition.evidenceRevisionDigest}
-              </Code>
+              <Identifier value={review.currentDisposition.evidenceRevisionDigest} label="revision fingerprint" />
               . Review the current evidence before recording a disposition for this revision.
             </>
           }
