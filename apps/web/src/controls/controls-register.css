@@ -67,3 +67,41 @@
     grid-template-columns: minmax(0, 1fr) minmax(9rem, 12rem);
   }
 }
+
+.controls-detail-heading {
+  flex: 1 1 16rem;
+  min-inline-size: 0;
+}
+
+.control-state {
+  overflow-wrap: anywhere;
+}
+
+.control-state > :first-child {
+  vertical-align: text-bottom;
+}
+
+.control-state-attention {
+  color: var(--color-text-warning);
+}
+
+.control-state-attention time {
+  color: inherit;
+}
+
+@media (width < 64rem) {
+  .evidence-page:has(.controls-layout-solo) > .workspace-page-header {
+    display: none;
+  }
+}
+
+.controls-detail .controls-summary > dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  column-gap: var(--spacing-5);
+  row-gap: var(--spacing-3);
+}
+
+.controls-detail .controls-summary .controls-summary-wide {
+  grid-column: 1 / -1;
+}

@@ -351,7 +351,7 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
       <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
         <Heading level={requestId ? 2 : 3} id="evidence-requests-heading" ref={heading} tabIndex={-1}>{requestId ? "Evidence request" : "Evidence requests"}</Heading>
         {!requestId && !linked && !needsReload && action?.kind !== "create" && (
-          <Button ref={createButton} label="Request evidence" variant="primary" isDisabled={!canAct || Boolean(action)}
+          <Button ref={createButton} label="Request evidence" variant="secondary" isDisabled={!canAct || Boolean(action)}
             onClick={() => open({ kind: "create" })} />
         )}
       </HStack>

@@ -1,4 +1,3 @@
-import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
@@ -7,10 +6,10 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { type ReactNode, type RefObject, useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import MemberName from "../identifiers/MemberName";
 import ControlScopeAssignments from "../program-scope/ControlScopeAssignments";
 import ControlEvidence from "./ControlEvidence";
 import ControlEvidenceRequests from "./ControlEvidenceRequests";
-import { ControlFields } from "./ControlFields";
 import ControlFrameworkReferences from "./ControlFrameworkReferences";
 import ControlHistory from "./ControlHistory";
 import ControlManualEvidence from "./ControlManualEvidence";
@@ -61,6 +60,7 @@ export default function ControlDetailSection({
   control,
   openedFromRevision,
   headingRef,
+  headingLevel = 2,
   banner,
   backAction,
   editAction,
@@ -74,6 +74,7 @@ export default function ControlDetailSection({
   control: Control;
   openedFromRevision?: number;
   headingRef?: RefObject<HTMLHeadingElement | null>;
+  headingLevel?: 1 | 2;
   banner?: ReactNode;
   backAction?: ReactNode;
   editAction?: ReactNode;
@@ -92,17 +93,20 @@ export default function ControlDetailSection({
   return (
     <VStack as="section" aria-labelledby="control-detail-heading" gap={4} className="controls-detail">
       {backAction}
-      <VStack gap={1}>
-        <HStack gap={3} wrap="wrap" justify="between" vAlign="center">
-          <Heading level={2} id="control-detail-heading" tabIndex={-1} ref={headingRef}>{control.title}</Heading>
+      <VStack gap={2}>
+        <HStack gap={3} wrap="wrap" justify="between" vAlign="start" className="controls-detail-title">
+          <VStack gap={1} className="controls-detail-heading">
+            <Heading level={headingLevel} id="control-detail-heading" tabIndex={-1} ref={headingRef}>{control.title}</Heading>
+            <Text as="p" type="supporting" color="secondary">
+              <span>Revision {control.revision}</span> · Recorded by <MemberName memberId={control.revisedByMemberId} /> · <CheckTimestamp value={control.revisedAt} compact />
+            </Text>
+          </VStack>
           {editAction}
         </HStack>
-        <Text as="p" color="secondary">Revision {control.revision}</Text>
-        <Text as="p" type="supporting" color="secondary">Recorded by <Code>{control.revisedByMemberId}</Code> · <CheckTimestamp value={control.revisedAt} compact /></Text>
+        <Text as="p" color="secondary" style={{ whiteSpace: "pre-wrap" }}>{control.objective}</Text>
       </VStack>
       {banner}
       <ControlSummary control={control} summary={summary} />
-      <ControlFields control={control} fields="definition" />
       <TabList value={tab} onChange={(value) => setTab(value as ControlDetailTab)} role="tablist" hasDivider>
         <Tab value="evidence" label="Evidence" panelId="control-detail-evidence" />
         <Tab value="mappings" label="Mappings" panelId="control-detail-mappings" />

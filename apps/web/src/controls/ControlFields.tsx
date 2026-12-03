@@ -1,6 +1,7 @@
-import { Code } from "@astryxdesign/core/Code";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
+import { CalendarDate } from "../WorkspaceOverview";
+import MemberName from "../identifiers/MemberName";
 import type { Control } from "./transport";
 
 export function applicabilityLabel(control: Control) {
@@ -8,7 +9,7 @@ export function applicabilityLabel(control: Control) {
 }
 
 export function ControlOwner({ control }: { control: Control }) {
-  return <span><Code>{control.ownerMemberId}</Code>{!control.ownerActive && " (inactive)"}</span>;
+  return <MemberName memberId={control.ownerMemberId} active={control.ownerActive} />;
 }
 
 export function ControlFields({ control, fields = "all" }: { control: Control; fields?: "all" | "definition" }) {
@@ -24,7 +25,7 @@ export function ControlFields({ control, fields = "all" }: { control: Control; f
           <Text as="span" style={{ whiteSpace: "pre-wrap" }}>{control.applicabilityRationale}</Text>
         </MetadataListItem>
       )}
-      {all && <MetadataListItem label="Next review"><time dateTime={control.nextReviewOn}>{control.nextReviewOn}</time></MetadataListItem>}
+      {all && <MetadataListItem label="Next review"><CalendarDate value={control.nextReviewOn} /></MetadataListItem>}
     </MetadataList>
   );
 }

@@ -55,6 +55,7 @@ function isControl(value: unknown): value is Control {
   return isRecord(value) && isId(value.id) && typeof value.title === "string"
     && typeof value.objective === "string" && typeof value.scope === "string"
     && isValidMemberId(value.ownerMemberId) && typeof value.ownerActive === "boolean"
+    && typeof value.reviewOverdue === "boolean" && typeof value.hasEvidence === "boolean"
     && (value.applicability === "applicable" || value.applicability === "excluded")
     && (value.applicabilityRationale == null || typeof value.applicabilityRationale === "string")
     && isControlDate(value.nextReviewOn) && isValidMemberId(value.createdByMemberId)

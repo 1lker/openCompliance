@@ -3,6 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Drawer } from "@astryxdesign/core/Drawer";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Spinner } from "@astryxdesign/core/Spinner";
@@ -16,6 +17,7 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import ControlDefinitionForm from "./ControlDefinitionForm";
 import ControlDetailSection, { type ControlDetailTab, useStaleControlPins } from "./ControlDetailSection";
 import { applicabilityLabel, ControlOwner } from "./ControlFields";
+import { EvidenceState, ReviewDate } from "./ControlStates";
 import "./controls-register.css";
 import { controlsRegisterHref } from "./FocusedControl";
 import type { Control } from "./transport";
@@ -183,7 +185,7 @@ export default function ControlRegister({
         title={`Revision ${receiptRefresh.receipt.revision} was saved`}
         description={failed ? "Could not load the current revision. Retry to continue." : "Loading the current revision."}
         endContent={failed ? (
-          <Button label="Retry loading current revision" onClick={() => loadSavedControl(receiptRefresh.receipt)} />
+          <Button label="Retry" onClick={() => loadSavedControl(receiptRefresh.receipt)} />
         ) : undefined}
       />
     );
@@ -194,7 +196,7 @@ export default function ControlRegister({
   const stacked = compact || (wide && detailOpen);
   const showList = wide || !detailOpen;
   const backAction = !wide && detailOpen ? (
-    <VStack hAlign="start"><Button label="Back to controls" variant="ghost" icon="arrowLeft" onClick={closeDetail} /></VStack>
+    <VStack hAlign="start"><Button label="Back to controls" variant="ghost" icon={<Icon icon="chevronLeft" />} onClick={closeDetail} /></VStack>
   ) : undefined;
 
   const titleColumn: TableColumn<Control> = {
@@ -220,23 +222,30 @@ export default function ControlRegister({
           {control.title}
         </Link>
         {stacked && (
-          <Text as="span" type="supporting" color="secondary">
-            <ControlOwner control={control} /> · {applicabilityLabel(control)} · Review <time dateTime={control.nextReviewOn}>{control.nextReviewOn}</time>
-          </Text>
+          <VStack gap={0.5} hAlign="start">
+            <Text as="span" type="supporting" color="secondary">
+              <ControlOwner control={control} /> · {applicabilityLabel(control)}
+            </Text>
+            <HStack as="span" gap={2} wrap="wrap" vAlign="center">
+              <Text as="span" type="supporting" color="secondary"><EvidenceState control={control} /></Text>
+              <Text as="span" type="supporting" color="secondary">Review <ReviewDate control={control} /></Text>
+            </HStack>
+          </VStack>
         )}
       </VStack>
     ),
   };
   const columns: TableColumn<Control>[] = stacked ? [titleColumn] : [
     titleColumn,
-    { key: "owner", header: "Owner", width: proportional(1, { minWidth: 120 }), renderCell: (control) => <ControlOwner control={control} /> },
-    { key: "applicability", header: "Applicability", width: pixel(112), renderCell: applicabilityLabel },
+    { key: "owner", header: "Owner", width: proportional(1, { minWidth: 140 }), renderCell: (control) => <ControlOwner control={control} /> },
+    { key: "evidence", header: "Evidence", width: proportional(1, { minWidth: 150 }), renderCell: (control) => <EvidenceState control={control} /> },
+    { key: "applicability", header: "Applicability", width: pixel(124), renderCell: applicabilityLabel },
     {
       key: "nextReviewOn",
       header: "Next review",
       sortable: true,
-      width: pixel(124),
-      renderCell: (control) => <time dateTime={control.nextReviewOn}>{control.nextReviewOn}</time>,
+      width: proportional(1, { minWidth: 190 }),
+      renderCell: (control) => <ReviewDate control={control} />,
     },
   ];
 
@@ -254,6 +263,11 @@ export default function ControlRegister({
               width="100%"
             />
           </div>
+          <Text as="p" type="supporting" color="secondary" role="status" hasTabularNumbers>
+            {sortedData.length === controls.length
+              ? `${controls.length} ${controls.length === 1 ? "control" : "controls"}${state.nextBefore ? " loaded" : ""}`
+              : `${sortedData.length} of ${controls.length} controls`}
+          </Text>
           {sortedData.length ? (
             <Table
               aria-label="Control definitions"
@@ -275,7 +289,7 @@ export default function ControlRegister({
           {state.nextBefore && (
             <VStack hAlign="start">
               <Button
-                label={paging === "error" ? "Retry loading older controls" : "Load older controls"}
+                label={paging === "error" ? "Retry" : "Load older controls"}
                 variant="secondary"
                 isLoading={paging === "loading"}
                 onClick={() => void loadOlder()}
@@ -294,6 +308,7 @@ export default function ControlRegister({
       access={access}
       control={selected}
       headingRef={detailHeading}
+      headingLevel={wide ? 2 : 1}
       backAction={backAction}
       tab={tab}
       setTab={setTab}
@@ -304,7 +319,7 @@ export default function ControlRegister({
         <Button
           ref={editControl}
           label="Edit control"
-          variant="secondary"
+          variant="primary"
           isDisabled={Boolean(form)}
           onClick={() => { setAnnouncement(""); setForm(selected); }}
         />
@@ -324,12 +339,19 @@ export default function ControlRegister({
 
   return (
     <VStack gap={5} style={{ overflowWrap: "anywhere" }}>
-      <HStack as="header" gap={3} wrap="wrap" justify="between" vAlign="center" className="controls-header">
-        <Text as="p" color="secondary">Control definitions, their owners and review dates, with the evidence recorded for each revision.</Text>
-        <Button ref={newControl} label="New control" variant="primary" onClick={() => { setAnnouncement(""); setForm("new"); }} />
-      </HStack>
+      {showList && (
+        <HStack as="header" gap={3} wrap="wrap" justify="between" vAlign="center" className="controls-header">
+          <Text as="p" color="secondary">Control definitions, their owners and review dates, with the evidence recorded for each revision.</Text>
+          <Button
+            ref={newControl}
+            label="New control"
+            variant={detail && wide ? "secondary" : "primary"}
+            onClick={() => { setAnnouncement(""); setForm("new"); }}
+          />
+        </HStack>
+      )}
       {announcement && <Text as="p" role="status">{announcement}</Text>}
-      <div className={detail && wide ? "controls-layout controls-layout-split" : "controls-layout"}>
+      <div className={detail && wide ? "controls-layout controls-layout-split" : detail ? "controls-layout controls-layout-solo" : "controls-layout"}>
         {showList && list}
         {detail}
       </div>

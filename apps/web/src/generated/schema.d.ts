@@ -1722,8 +1722,12 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             createdByMemberId: string;
+            /** @description Manual evidence or a pinned check receipt is recorded on this revision. */
+            hasEvidence: boolean;
             id: string;
             ownerActive: boolean;
+            /** @description The recorded next review date is before today in UTC, on the database clock. */
+            reviewOverdue: boolean;
             /** Format: date-time */
             revisedAt: string;
             revisedByMemberId: string;
