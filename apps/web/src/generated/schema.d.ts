@@ -1364,6 +1364,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/scope/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getProgramScopeEntry"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/scope/{id}/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getProgramScopeCoverage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/scope/{id}/open-work": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listProgramScopeOpenWork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/scope/{id}/periods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reenterProgramScopeEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/scope/{id}/retirement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["retireProgramScopeEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/scope/{id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listProgramScopeEntryRevisions"];
+        put?: never;
+        post: operations["appendProgramScopeEntryRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/remediations/github": {
         parameters: {
             query?: never;
@@ -2076,6 +2172,11 @@ export interface components {
         };
         CreateScopeEntry: {
             description: string;
+            /**
+             * Format: date
+             * @description First UTC day in scope. Defaults to the day the entry is recorded.
+             */
+            inScopeFrom?: string | null;
             kind: components["schemas"]["ScopeKind"];
             memberId: string;
             name: string;
@@ -2651,6 +2752,15 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
         };
+        OpenEvidenceRequest: {
+            assigneeMemberId: string;
+            controlId: string;
+            controlTitle: string;
+            /** Format: date */
+            dueOn: string;
+            id: string;
+            prompt: string;
+        };
         /** @description Every write names the session it expects and carries a request ID. */
         OperatorRequest: {
             memberId: string;
@@ -3012,6 +3122,20 @@ export interface components {
         RecordedEvidenceStatus: "current" | "earlier_only" | "none";
         /** @enum {string} */
         RecordedScopeStatus: "not_configured" | "unverified" | "recorded";
+        ReenterScopeEntry: {
+            /** @description The latest, retired period this new period follows. */
+            expectedPeriodId: string;
+            /**
+             * Format: date
+             * @description First UTC day back in scope; on or after the previous retirement day.
+             */
+            inScopeFrom: string;
+            memberId: string;
+            /** @description Up to 2,000 characters after trimming. */
+            reason: string;
+            requestId: string;
+            workspaceId: string;
+        };
         RemediationResponse: {
             memberId: string;
             nextBefore?: string | null;
@@ -3062,6 +3186,20 @@ export interface components {
         RequirementState: "no_control" | "mapped" | "section";
         ResolveFollowUpRequest: components["schemas"]["Binding"] & {
             resolutionNote?: string | null;
+        };
+        RetireScopeEntry: {
+            memberId: string;
+            /** @description The open in-scope period this retirement closes. */
+            periodId: string;
+            /** @description Up to 2,000 characters after trimming. */
+            reason: string;
+            requestId: string;
+            /**
+             * Format: date
+             * @description First UTC day the entry is out of scope. A future day takes effect on that day.
+             */
+            retiredOn: string;
+            workspaceId: string;
         };
         /** @enum {string} */
         ReviewDecision: "accepted" | "follow_up_requested";
@@ -3144,6 +3282,15 @@ export interface components {
             /** @description Up to 160 characters after trimming. */
             title: string;
             treatment?: null | components["schemas"]["RiskTreatment"];
+            workspaceId: string;
+        };
+        ReviseScopeEntry: {
+            description: string;
+            /** Format: int32 */
+            expectedRevision: number;
+            memberId: string;
+            name: string;
+            requestId: string;
             workspaceId: string;
         };
         RevisionPage: {
@@ -3241,6 +3388,16 @@ export interface components {
             /** Format: int64 */
             passed: number;
         };
+        ScopeCoverage: {
+            access: components["schemas"]["Member"];
+            /** Format: date */
+            from: string;
+            /** @description True when the entry is in scope on at least one day of the period. */
+            inScope: boolean;
+            scopeEntryId: string;
+            /** Format: date */
+            until: string;
+        };
         ScopeEntry: {
             /** Format: date-time */
             createdAt: string;
@@ -3250,14 +3407,34 @@ export interface components {
             kind: components["schemas"]["ScopeKind"];
             name: string;
         };
+        ScopeEntryDetail: {
+            access: components["schemas"]["Member"];
+            entry: components["schemas"]["ScopeRegisterEntry"];
+            /** @description Up to 30 in-scope periods, newest first. */
+            periods: components["schemas"]["ScopePeriod"][];
+        };
         ScopeEntryPage: {
             access: components["schemas"]["Member"];
-            entries: components["schemas"]["ScopeEntry"][];
+            entries: components["schemas"]["ScopeRegisterEntry"][];
             nextBefore: string | null;
         };
         ScopeEntryResponse: {
             access: components["schemas"]["Member"];
-            entry: components["schemas"]["ScopeEntry"];
+            entry: components["schemas"]["ScopeRegisterEntry"];
+        };
+        ScopeEntryRevision: {
+            description: string;
+            name: string;
+            /** Format: date-time */
+            revisedAt: string;
+            revisedByMemberId: string;
+            /** Format: int32 */
+            revision: number;
+        };
+        ScopeEntryRevisionPage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            revisions: components["schemas"]["ScopeEntryRevision"][];
         };
         ScopeEvidenceControl: {
             /** @description Recorded outcomes of check receipts pinned to this exact control revision. */
@@ -3298,6 +3475,65 @@ export interface components {
         };
         /** @enum {string} */
         ScopeKind: "system" | "entity" | "environment";
+        ScopeOpenWork: {
+            access: components["schemas"]["Member"];
+            /** @description Up to 30 open requests, earliest due first. */
+            evidenceRequests: components["schemas"]["OpenEvidenceRequest"][];
+            /**
+             * Format: int64
+             * @description All open requests on controls whose current revision is assigned to this entry.
+             */
+            openEvidenceRequests: number;
+        };
+        ScopePeriod: {
+            /** Format: date-time */
+            enteredAt: string;
+            enteredByMemberId: string;
+            entryReason: string | null;
+            id: string;
+            /** Format: date */
+            inScopeFrom: string;
+            /** Format: date-time */
+            retiredAt: string | null;
+            retiredByMemberId: string | null;
+            /** Format: date */
+            retiredOn: string | null;
+            retirementReason: string | null;
+        };
+        ScopeRegisterEntry: components["schemas"]["ScopeEntry"] & {
+            /**
+             * Format: date
+             * @description First UTC day of the latest in-scope period.
+             */
+            inScopeFrom: string;
+            latestPeriodId: string;
+            /**
+             * Format: int64
+             * @description Controls whose current revision is assigned to this entry.
+             */
+            linkedControls: number;
+            /**
+             * Format: int64
+             * @description Risks whose current assessment names this entry.
+             */
+            linkedRisks: number;
+            /**
+             * Format: date
+             * @description First UTC day out of scope for the latest period, when a retirement is recorded.
+             */
+            retiredOn: string | null;
+            /** Format: date-time */
+            revisedAt: string;
+            revisedByMemberId: string;
+            /** Format: int32 */
+            revision: number;
+            status: components["schemas"]["ScopeStatus"];
+        };
+        /**
+         * @description Where an entry stands on the current UTC day, from its in-scope periods.
+         * @enum {string}
+         */
+        ScopeStatus: "pending" | "active" | "retiring" | "retired";
         SelectedCheck: components["schemas"]["Receipt"] & {
             checkId: string;
         };
@@ -10814,8 +11050,10 @@ export interface operations {
     listProgramScope: {
         parameters: {
             query?: {
-                /** @description Use nextBefore from the preceding page */
+                /** @description Use nextBefore from the preceding page. */
                 before?: string;
+                /** @description Active by default. */
+                status?: "active" | "retired";
             };
             header?: never;
             path?: never;
@@ -10823,7 +11061,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 scope entries in the active operator workspace, newest first */
+            /** @description Up to 30 active or retired scope entries in the active operator workspace, newest first */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -10832,7 +11070,7 @@ export interface operations {
                     "application/json": components["schemas"]["ScopeEntryPage"];
                 };
             };
-            /** @description Invalid page cursor */
+            /** @description Invalid page cursor or status filter */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10892,7 +11130,7 @@ export interface operations {
                     "application/json": components["schemas"]["ScopeEntryResponse"];
                 };
             };
-            /** @description Scope entry recorded */
+            /** @description Scope entry recorded with its first in-scope period */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -10947,6 +11185,520 @@ export interface operations {
                 };
             };
             /** @description The scope entry could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getProgramScopeEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scope entry ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current definition, status and in-scope periods of one entry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeEntryDetail"];
+                };
+            };
+            /** @description Invalid scope entry ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope entry unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope entry could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getProgramScopeCoverage: {
+        parameters: {
+            query: {
+                /** @description First UTC day of the period, inclusive. */
+                from: string;
+                /** @description Last UTC day of the period, inclusive. */
+                until: string;
+            };
+            header?: never;
+            path: {
+                /** @description Scope entry ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether the entry was in scope during the period */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeCoverage"];
+                };
+            };
+            /** @description Invalid entry ID or period */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope entry unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope coverage could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listProgramScopeOpenWork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scope entry ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Open evidence requests on controls currently assigned to the entry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeOpenWork"];
+                };
+            };
+            /** @description Invalid scope entry ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope entry unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Open work could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reenterProgramScopeEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scope entry ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReenterScopeEntry"];
+            };
+        };
+        responses: {
+            /** @description The original period for an identical request by this operator */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeEntryResponse"];
+                };
+            };
+            /** @description A new in-scope period recorded after the retirement gap */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeEntryResponse"];
+                };
+            };
+            /** @description Missing reason, invalid date, or a start before the previous retirement day */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope entry unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The latest period changed, the entry is still in scope, or the request ID belongs to a different period */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The period could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    retireProgramScopeEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scope entry ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetireScopeEntry"];
+            };
+        };
+        responses: {
+            /** @description The original retirement for an identical request by this operator */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeEntryResponse"];
+                };
+            };
+            /** @description Retirement recorded on the open in-scope period */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeEntryResponse"];
+                };
+            };
+            /** @description Missing reason, invalid date, or a retirement day before the period starts */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope entry or period unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The period changed or the request ID belongs to a different retirement */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The retirement could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listProgramScopeEntryRevisions: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding history page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Scope entry ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 immutable name and description revisions, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeEntryRevisionPage"];
+                };
+            };
+            /** @description Invalid entry ID or revision cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope entry unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope entry revisions could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    appendProgramScopeEntryRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scope entry ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviseScopeEntry"];
+            };
+        };
+        responses: {
+            /** @description The original revision for an identical request by this operator */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeEntryResponse"];
+                };
+            };
+            /** @description New name and description recorded as a revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeEntryResponse"];
+                };
+            };
+            /** @description Invalid revision, name, description or request ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope entry unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Expected revision is stale or request ID belongs to a different revision */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The revision could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;

@@ -119,6 +119,13 @@ pub(crate) struct AppState {
         control_register::framework_references::attach,
         control_register::program_scope::list,
         control_register::program_scope::create,
+        control_register::program_scope::detail,
+        control_register::program_scope::revisions::list,
+        control_register::program_scope::revisions::append,
+        control_register::program_scope::periods::retire,
+        control_register::program_scope::periods::reenter,
+        control_register::program_scope::periods::coverage,
+        control_register::program_scope::periods::open_work,
         control_register::program_risks::list,
         control_register::program_risks::create,
         control_register::program_risks::revisions::list,
@@ -800,7 +807,41 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             "/program/scope",
             get(control_register::program_scope::list)
                 .post(control_register::program_scope::create)
-                .layer(DefaultBodyLimit::max(16 * 1024)),
+                .layer(DefaultBodyLimit::max(
+                    control_register::program_scope::BODY_LIMIT,
+                )),
+        )
+        .route(
+            "/program/scope/{id}",
+            get(control_register::program_scope::detail),
+        )
+        .route(
+            "/program/scope/{id}/revisions",
+            get(control_register::program_scope::revisions::list)
+                .post(control_register::program_scope::revisions::append)
+                .layer(DefaultBodyLimit::max(
+                    control_register::program_scope::BODY_LIMIT,
+                )),
+        )
+        .route(
+            "/program/scope/{id}/retirement",
+            post(control_register::program_scope::periods::retire).layer(DefaultBodyLimit::max(
+                control_register::program_scope::BODY_LIMIT,
+            )),
+        )
+        .route(
+            "/program/scope/{id}/periods",
+            post(control_register::program_scope::periods::reenter).layer(DefaultBodyLimit::max(
+                control_register::program_scope::BODY_LIMIT,
+            )),
+        )
+        .route(
+            "/program/scope/{id}/coverage",
+            get(control_register::program_scope::periods::coverage),
+        )
+        .route(
+            "/program/scope/{id}/open-work",
+            get(control_register::program_scope::periods::open_work),
         )
         .route(
             "/controls/{id}/prowler-evidence",

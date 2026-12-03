@@ -6,8 +6,15 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { CheckTimestamp } from "../WorkspaceOverview";
 
-export function ScopeRecordTime({ member, timestamp, label }: { member: string; timestamp: string; label: string }) {
-  return <Text type="supporting">{label} <Code>{member}</Code> on <CheckTimestamp value={timestamp} /></Text>;
+/** Who recorded something and when; `plain` shows the member ID as ordinary text instead of a code chip. */
+export function ScopeRecordTime({ member, timestamp, label, compact = false, plain = false }: {
+  member: string; timestamp: string; label: string; compact?: boolean; plain?: boolean;
+}) {
+  return (
+    <Text type="supporting">
+      {label} {plain ? member : <Code>{member}</Code>} on <CheckTimestamp value={timestamp} compact={compact} />
+    </Text>
+  );
 }
 
 export function ScopePageActions({
