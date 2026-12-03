@@ -90,7 +90,9 @@ test("the list shows the server's governing date and keeps digests on one line",
   const requests: Array<Record<string, unknown>> = [];
   await setUp(page, requests);
   await openForm(page);
-  await expect(page.getByText("Merged 2025-11-02 · outside period")).toBeVisible();
+  await expect(page.getByText("Merged 2 Nov 2025 · outside period")).toBeVisible();
+  await expect(page.locator('time[datetime="2025-11-02"]').first()).toHaveText("2 Nov 2025");
+  await expect(page.getByText("2025-11-02")).toHaveCount(0);
   await expect(page.getByText("Unavailable", { exact: true })).toBeVisible();
   expect(requests.length).toBeGreaterThan(0);
 
@@ -117,7 +119,7 @@ test("a refused submit marks the row, summarises once and keeps the operator's i
   await expect(banner).toBeVisible();
   const row = page.locator("[data-refused-row]");
   await expect(row).toHaveCount(1);
-  await expect(row.getByText("Merged 2025-11-02 · outside period")).toBeVisible();
+  await expect(row.getByText("Merged 2 Nov 2025 · outside period")).toBeVisible();
   await expect(row.getByText("Refused on submit")).toBeVisible();
   await expect(page.getByLabel("Engagement title")).toHaveValue("January sample");
 
@@ -153,7 +155,7 @@ test("a failed period check shows the failure with retry, keeps earlier answers 
   const previewSwitch: PreviewSwitch = { fail: false };
   await setUp(page, [], previewSwitch);
   await openForm(page);
-  const candidate = page.getByText("Merged 2025-11-02 · outside period");
+  const candidate = page.getByText("Merged 2 Nov 2025 · outside period");
   await expect(candidate).toBeVisible();
 
   previewSwitch.fail = true;
@@ -168,15 +170,16 @@ test("a failed period check shows the failure with retry, keeps earlier answers 
   previewSwitch.fail = false;
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(failure).toHaveCount(0);
-  await expect(selected.getByText("Merged 2025-11-02 · outside period")).toBeVisible();
+  await expect(selected.getByText("Merged 2 Nov 2025 · outside period")).toBeVisible();
   await expect(selected.getByText("Period check failed")).toHaveCount(0);
 });
 
 test("an engagement shows the server's period state next to its access state", async ({ page }) => {
-  // The period ends in 2099 by the calendar; only the server's answer can make it "ended".
+  // By the browser's clock all three periods are running; only the server's answer can say otherwise.
+  await page.clock.setFixedTime(new Date("2026-02-15T10:00:00Z"));
   const engagement = {
     id: "eng-ended", workspaceId: "alpha", title: "Quarterly review", reviewerMemberId: "auditor",
-    periodFrom: "2026-01-01", periodUntil: "2099-01-01", periodState: "ended",
+    periodFrom: "2026-01-01", periodUntil: "2026-04-01", periodState: "ended",
     createdByMemberId: "operator", createdAt: "2026-01-02T09:00:00Z", revokedAt: null, revokedByMemberId: null,
   };
   const upcoming = { ...engagement, id: "eng-upcoming", title: "Planned review", periodState: "not_started" };

@@ -273,8 +273,8 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await page.getByLabel("Period end (UTC, exclusive)").fill("2026-01-20");
 
   // Checks picker indicates period coverage and resolves exact digest from /api/checks/{id}/review
-  await expect(page.getByText("Checked 2026-01-12 · in period")).toBeVisible();
-  await expect(page.getByText("Checked 2026-01-25 · outside period")).toBeVisible();
+  await expect(page.getByText("Checked 12 Jan 2026 · in period")).toBeVisible();
+  await expect(page.getByText("Checked 25 Jan 2026 · outside period")).toBeVisible();
   await page.getByRole("button", { name: "Select Production change approval" }).click();
   await expect(page.getByLabel("Selected evidence items").getByText(digestA)).toBeVisible();
 

@@ -323,7 +323,7 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   // First page contains only out-of-period boundary records (exclusive end + UTC offset crossing end).
   // The server is asked about each result by exact control revision and answers with its UTC date.
   await expect(choices.getByText("None of the loaded Prowler results for this control fall within the selected UTC period.")).toBeVisible();
-  await expect(choices.getByText("Observed 2026-02-01 · outside period", { exact: true })).toHaveCount(2);
+  await expect(choices.getByText("Observed 1 Feb 2026 · outside period", { exact: true })).toHaveCount(2);
   await expect(choices.getByRole("button", { name: "Review Prowler result 402" })).toBeDisabled();
   await expect(choices.getByRole("button", { name: "Review Prowler result 403" })).toBeDisabled();
   expect(periodRequests.flatMap((request) => request.records as unknown[])).toEqual(expect.arrayContaining([
@@ -368,8 +368,8 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   const submit = form.getByRole("button", { name: "Create engagement", exact: true });
   const selectedItems = form.locator('[aria-label="Selected evidence items"]');
   await form.getByLabel("Period start (UTC, inclusive)").fill("2026-01-02");
-  await expect(selectedItems.getByText("Observed 2026-01-01 · outside period", { exact: true })).toBeVisible();
-  await expect(selectedItems.getByText("Observed 2026-01-25 · in period", { exact: true })).toBeVisible();
+  await expect(selectedItems.getByText("Observed 1 Jan 2026 · outside period", { exact: true })).toBeVisible();
+  await expect(selectedItems.getByText("Observed 25 Jan 2026 · in period", { exact: true })).toBeVisible();
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "1 selected record cannot be included." })).toBeVisible();
   const refusedRow = form.locator("[data-refused-row]");
@@ -381,7 +381,7 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   expect(refusedWrites).toHaveLength(1);
   expect(refusedWrites[0]?.prowlerEvidenceSelections).toHaveLength(2);
   await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
-  await expect(selectedItems.getByText("Observed 2026-01-01 · in period", { exact: true })).toBeVisible();
+  await expect(selectedItems.getByText("Observed 1 Jan 2026 · in period", { exact: true })).toBeVisible();
   await expect(submit).toBeEnabled();
 
   // First attempt fails transiently; unrelated panel/source toggles preserve selections & requestId.
