@@ -76,7 +76,7 @@ enum Issuer {
     Healthy {
         acr: Option<&'static [&'static str]>,
     },
-    WrongIssuer,
+    ClaimsAnotherName,
     NoDiscoveryDocument,
     BrokenKeySet,
 }
@@ -94,7 +94,7 @@ async fn issuer(mode: Issuer) -> (Server, String) {
                     match mode {
                         Issuer::NoDiscoveryDocument => StatusCode::NOT_FOUND.into_response(),
                         _ => {
-                            let claimed = if matches!(mode, Issuer::WrongIssuer) {
+                            let claimed = if matches!(mode, Issuer::ClaimsAnotherName) {
                                 format!("{base}/other")
                             } else {
                                 base.clone()
@@ -154,7 +154,7 @@ async fn a_wrong_issuer_fails_with_the_issuer_discovery_reason() {
     let unreachable = format!("http://{}/realms/fixture", closed_address().await);
     let mut cases = vec![unreachable];
     for mode in [
-        Issuer::WrongIssuer,
+        Issuer::ClaimsAnotherName,
         Issuer::NoDiscoveryDocument,
         Issuer::BrokenKeySet,
     ] {
@@ -612,10 +612,11 @@ async fn an_evidence_directory_the_service_user_cannot_write_fails() {
         // Running as a user that ignores directory permissions: nothing to assert.
         return;
     }
-    assert_eq!(
-        (probe.id, probe.status),
-        (ProbeId::EvidenceDirectory, Status::Failed),
-        "{probe:?}"
+    assert_probe(
+        &probe,
+        ProbeId::EvidenceDirectory,
+        Status::Failed,
+        "directory_not_writable",
     );
 }
 
