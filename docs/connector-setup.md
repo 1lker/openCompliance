@@ -59,7 +59,7 @@ The control evidence endpoint accepts the original UTF-8 report text containing 
 Keep the authenticated attachment response from the import and the original report in a private directory. Mount them read-only in an app image that includes the verifier.
 
 ```sh
-docker run --rm --network none --read-only \
+docker run --rm --network none --read-only --user "$(id -u):$(id -g)" \
   --mount "type=bind,source=$PWD/attachment.json,target=/attachment.json,readonly" \
   --mount "type=bind,source=$PWD/report.json,target=/report.json,readonly" \
   "$app_image" verify-prowler-evidence /attachment.json /report.json
