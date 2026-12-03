@@ -562,3 +562,253 @@ async fn denied_events(pool: &PgPool, workspace: &str) -> i64 {
     .await
     .unwrap()
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_failed_version_write_removes_its_object_unless_a_version_names_it() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let store = EvidenceStore::open(root.path().to_path_buf()).unwrap();
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: Some(store.clone()),
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app =
+        crate::app(state, FilePath::new("unused")).layer(Extension(DocumentLimits::default()));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let _ = sign_in(&pool, &app, &workspace, "accountable", Role::Operator).await;
+
+    let stored = b"%PDF-1.7 synthetic stored document".to_vec();
+    let unstored = b"%PDF-1.7 synthetic document whose write fails".to_vec();
+    let (status, created) = upload(
+        &app,
+        &new_document(&workspace, "stored", "Stored", &digest(&stored)),
+        &operator,
+        "application/pdf",
+        stored.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let id = created["document"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(object_count(root.path()), 1);
+
+    // The version row insert fails in the first round and the commit fails in the second.
+    let marker = &workspace[..16];
+    sqlx::query(&format!(
+        "CREATE FUNCTION refuse_version_{marker}() RETURNS trigger LANGUAGE plpgsql AS
+         $$ BEGIN RAISE EXCEPTION 'version refused'; END $$"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (round, trigger) in [
+        (
+            "insert",
+            format!("CREATE TRIGGER refuse_{marker} BEFORE INSERT"),
+        ),
+        (
+            "commit",
+            format!("CREATE CONSTRAINT TRIGGER refuse_{marker} AFTER INSERT"),
+        ),
+    ] {
+        let deferred = if round == "commit" {
+            "DEFERRABLE INITIALLY DEFERRED"
+        } else {
+            ""
+        };
+        sqlx::query(&format!(
+            "{trigger} ON evidence_document_versions {deferred} FOR EACH ROW
+             WHEN (NEW.workspace_id = '{workspace}') EXECUTE FUNCTION refuse_version_{marker}()"
+        ))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let request = format!("fails-{round}");
+        let (status, _) = upload(
+            &app,
+            &new_document(&workspace, &request, "Refused", &digest(&unstored)),
+            &operator,
+            "application/pdf",
+            unstored.clone(),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "{round} document"
+        );
+        let (status, _) = upload(
+            &app,
+            &new_version(&workspace, &id, &request, &digest(&unstored)),
+            &operator,
+            "application/pdf",
+            unstored.clone(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{round} version");
+        assert!(
+            store
+                .read(&evidence_store::sha256(&unstored))
+                .await
+                .is_err(),
+            "{round}: the object of a failed write stays behind"
+        );
+        assert_eq!(object_count(root.path()), 1, "{round}");
+
+        // An object a stored version names survives a failed write of the same bytes.
+        let (status, _) = upload(
+            &app,
+            &new_document(
+                &workspace,
+                &format!("same-{round}"),
+                "Again",
+                &digest(&stored),
+            ),
+            &operator,
+            "application/pdf",
+            stored.clone(),
+        )
+        .await;
+        assert_eq!(
+            status,
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "{round} same bytes"
+        );
+        assert_eq!(
+            store.read(&evidence_store::sha256(&stored)).await.unwrap(),
+            stored,
+            "{round}"
+        );
+        let response = get(
+            &app,
+            &format!("{DOCUMENTS}/{id}/versions/1/download"),
+            Some(&operator),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK, "{round}");
+
+        sqlx::query(&format!(
+            "DROP TRIGGER refuse_{marker} ON evidence_document_versions"
+        ))
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    sqlx::query(&format!("DROP FUNCTION refuse_version_{marker}()"))
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM evidence_document_versions WHERE workspace_id=$1"
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        1
+    );
+
+    // The refused requests left nothing behind, so the same request IDs store the file now.
+    let (status, created) = upload(
+        &app,
+        &new_document(&workspace, "fails-insert", "Refused", &digest(&unstored)),
+        &operator,
+        "application/pdf",
+        unstored.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(object_count(root.path()), 2);
+}
+
+fn earlier_upload(bytes: &[u8]) -> Upload {
+    let version = DocumentVersion {
+        version: 1,
+        digest: digest(bytes),
+        size_bytes: bytes.len() as i64,
+        content_type: "application/pdf".into(),
+        file_name: "access review.pdf".into(),
+        uploaded_by_member_id: "operator".into(),
+        uploaded_at: Utc::now(),
+    };
+    Upload {
+        document: Document {
+            id: "1".into(),
+            title: "Access review".into(),
+            classification: Classification::Confidential,
+            owner_member_id: "accountable".into(),
+            created_by_member_id: "operator".into(),
+            created_at: Utc::now(),
+            version_count: 1,
+            current_version: version.clone(),
+        },
+        version,
+    }
+}
+
+fn replayed(bytes: &[u8]) -> Received {
+    Received {
+        digest: evidence_store::sha256(bytes),
+        content_type: "application/pdf".into(),
+        file_name: "access review.pdf".into(),
+        bytes: Bytes::copy_from_slice(bytes),
+    }
+}
+
+fn replay_request(classification: Classification, owner: &str) -> NewDocument {
+    NewDocument {
+        workspace_id: "northwind".into(),
+        member_id: "operator".into(),
+        request_id: "upload-1".into(),
+        title: "Access review".into(),
+        classification,
+        owner_member_id: owner.into(),
+        file_name: "access review.pdf".into(),
+        sha256: digest(b"%PDF-1.7 synthetic"),
+    }
+}
+
+#[test]
+fn a_document_replay_must_match_title_classification_owner_version_and_file() {
+    let bytes = b"%PDF-1.7 synthetic access review";
+    let same = |upload: &Upload, title: &str, input: &NewDocument, file: &[u8]| {
+        same_document_upload(upload, title, input, &replayed(file))
+    };
+    let request = replay_request(Classification::Confidential, "accountable");
+    let earlier = earlier_upload(bytes);
+    assert!(same(&earlier, "Access review", &request, bytes));
+    assert!(!same(&earlier, "Other title", &request, bytes));
+    assert!(!same(
+        &earlier,
+        "Access review",
+        &replay_request(Classification::Restricted, "accountable"),
+        bytes
+    ));
+    assert!(!same(
+        &earlier,
+        "Access review",
+        &replay_request(Classification::Confidential, "operator"),
+        bytes
+    ));
+    assert!(!same(
+        &earlier,
+        "Access review",
+        &request,
+        b"%PDF-1.7 other"
+    ));
+    let mut later = earlier_upload(bytes);
+    later.version.version = 2;
+    assert!(!same(&later, "Access review", &request, bytes));
+}

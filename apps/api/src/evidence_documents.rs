@@ -9,7 +9,7 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, PgConnection, Postgres, Transaction};
+use sqlx::{FromRow, PgConnection, PgPool, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use crate::{
@@ -329,15 +329,11 @@ pub(crate) async fn upload(
         &input.request_id,
     )?;
     let title = text(&input.title, TITLE_LIMIT)?;
-    let store = storage(&state)?;
+    storage(&state)?;
     let received = receive(&limits, &headers, &input.file_name, &input.sha256, body).await?;
 
     if let Some(upload) = upload_by_request(&mut tx, &member, &input.request_id).await? {
-        let same = upload.document.title == title
-            && upload.document.classification == input.classification
-            && upload.document.owner_member_id == input.owner_member_id
-            && upload.version.version == 1
-            && received.matches(&upload.version);
+        let same = same_document_upload(&upload, &title, &input, &received);
         return finish(tx, member, upload, same, StatusCode::OK).await;
     }
     access::require_workspace_role(
@@ -366,14 +362,10 @@ pub(crate) async fn upload(
         let upload = upload_by_request(&mut tx, &member, &input.request_id)
             .await?
             .ok_or_else(|| api_error(StatusCode::CONFLICT, "request_id_reused"))?;
-        let same = upload.document.title == title && received.matches(&upload.version);
+        let same = same_document_upload(&upload, &title, &input, &received);
         return finish(tx, member, upload, same, StatusCode::OK).await;
     };
-    store_version(&mut tx, store, &member, id, 1, &input.request_id, received).await?;
-    let upload = upload_by_request(&mut tx, &member, &input.request_id)
-        .await?
-        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
-    finish(tx, member, upload, true, StatusCode::CREATED).await
+    store_and_finish(&state, tx, member, id, 1, &input.request_id, received).await
 }
 
 #[utoipa::path(
@@ -419,7 +411,7 @@ pub(crate) async fn upload_version(
         &input.member_id,
         &input.request_id,
     )?;
-    let store = storage(&state)?;
+    storage(&state)?;
     let received = receive(&limits, &headers, &input.file_name, &input.sha256, body).await?;
 
     if let Some(upload) = upload_by_request(&mut tx, &member, &input.request_id).await? {
@@ -435,20 +427,7 @@ pub(crate) async fn upload_version(
     .fetch_one(&mut *tx)
     .await
     .map_err(access::unavailable)?;
-    store_version(
-        &mut tx,
-        store,
-        &member,
-        id,
-        version,
-        &input.request_id,
-        received,
-    )
-    .await?;
-    let upload = upload_by_request(&mut tx, &member, &input.request_id)
-        .await?
-        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
-    finish(tx, member, upload, true, StatusCode::CREATED).await
+    store_and_finish(&state, tx, member, id, version, &input.request_id, received).await
 }
 
 #[utoipa::path(
@@ -760,6 +739,71 @@ impl Received {
         version.digest.trim_start_matches(DIGEST_PREFIX) == self.digest
             && version.content_type == self.content_type
             && version.file_name == self.file_name
+    }
+}
+
+/// Whether an earlier document upload with this request ID carries the same title,
+/// classification, owner and file as the request being replayed.
+fn same_document_upload(
+    upload: &Upload,
+    title: &str,
+    input: &NewDocument,
+    received: &Received,
+) -> bool {
+    upload.document.title == title
+        && upload.document.classification == input.classification
+        && upload.document.owner_member_id == input.owner_member_id
+        && upload.version.version == 1
+        && received.matches(&upload.version)
+}
+
+/// Stores the version and commits. When the request fails after its object was written, the
+/// object is removed again unless a stored version or capture still names it.
+async fn store_and_finish(
+    state: &AppState,
+    mut tx: Transaction<'static, Postgres>,
+    member: Member,
+    document: i64,
+    version: i32,
+    request_id: &str,
+    received: Received,
+) -> Result<(StatusCode, Json<DocumentUpload>), ApiFailure> {
+    let store = storage(state)?;
+    let digest = received.digest.clone();
+    let outcome = async {
+        store_version(
+            &mut tx, store, &member, document, version, request_id, received,
+        )
+        .await?;
+        let upload = upload_by_request(&mut tx, &member, request_id)
+            .await?
+            .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+        finish(tx, member, upload, true, StatusCode::CREATED).await
+    }
+    .await;
+    if outcome.is_err() {
+        discard_unreferenced(&state.pool, store, &digest).await;
+    }
+    outcome
+}
+
+/// Removes an object no version row or capture names. A failed check keeps the object.
+async fn discard_unreferenced(pool: &PgPool, store: &EvidenceStore, digest: &str) {
+    let referenced = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT 1 FROM evidence_document_versions WHERE content_digest = $1)
+             OR EXISTS (SELECT 1 FROM github_change_captures WHERE artifact_digest = $1)",
+    )
+    .bind(digest)
+    .fetch_one(pool)
+    .await;
+    match referenced {
+        Ok(false) => {
+            if store.remove(digest).await.is_err() {
+                tracing::error!("An unreferenced evidence document object could not be removed");
+            }
+        }
+        Ok(true) => {}
+        Err(_) => tracing::error!("Evidence document object references could not be checked"),
     }
 }
 
