@@ -289,9 +289,21 @@ async fn control_pin_keeps_version_one_and_notes_a_newer_version() {
     let (status, _) = call(&f.app, &f.pins(&f.control), &f.operator, Some(reused)).await;
     assert_eq!(status, StatusCode::CONFLICT);
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
-    for cookie in [&f.auditor, &f.participant, &f.tester] {
+    for (cookie, member) in [
+        (&f.auditor, "auditor"),
+        (&f.participant, "participant"),
+        (&f.tester, "tester"),
+    ] {
         assert_eq!(
             call(&f.app, &f.pins(&f.control), cookie, None).await,
+            hidden
+        );
+        let attempt = json!({
+            "workspaceId":f.workspace, "memberId":member, "requestId":"pin-refused", "expectedRevision":1,
+            "documentId":f.document, "version":2, "evidenceOn":"2026-01-12",
+        });
+        assert_eq!(
+            call(&f.app, &f.pins(&f.control), cookie, Some(attempt)).await,
             hidden
         );
     }
@@ -354,6 +366,16 @@ async fn withdrawn_access_denies_download_and_lists_who_and_when() {
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
     assert_eq!(
         call(&f.app, &f.withdraw(1), &f.auditor, Some(f.actor("auditor"))).await,
+        hidden
+    );
+    assert_eq!(
+        call(
+            &f.app,
+            &f.withdraw(1),
+            &f.outsider,
+            Some(f.actor("outsider"))
+        )
+        .await,
         hidden
     );
     assert_eq!(
