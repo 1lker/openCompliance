@@ -510,7 +510,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
     await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
     await page.route("**/api/connectors/google-workspace/latest", (route) =>
-      route.fulfill({ json: { latest: completePassedRun } }),
+      route.fulfill({ json: googleLatestReply(completePassedRun, "verified") }),
     );
     const reads = await routeInventory(page, operatorAccess, () => [item]);
     const start = page.getByRole("button", { name: "Start collection", exact: true });
