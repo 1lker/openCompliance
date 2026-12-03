@@ -178,6 +178,10 @@ Every member opens **My work** from the navigation to see only the work assigned
 
 Set `OPEN_COMPLIANCE_DUE_SOON_DAYS` to a whole number of days greater than zero to show dated work that falls within that many days under **Due soon**. When it is unset, dated work that is not overdue is listed as upcoming. An invalid value stops the server at startup and fails `check-deployment`.
 
+## Vendor register
+
+Operators keep vendors under **Vendors**: tier, approval, reviews of exact evidence document versions and certificates, findings linked to risks, a subprocessor list and offboarding with history. Overdue and due-soon vendor reviews and expiring or expired certificates appear in Needs attention. Reviewers read only the vendors selected in their audit engagement. [Vendor register](docs/vendor-register.md)
+
 ## Starter controls
 
 Operators open **Add starter controls** on the Frameworks screen to create controls from the shipped starter library, mapped to the active frameworks, or to import their own control list as CSV or JSON. The server validates the shipped library at startup and refuses to start when it is invalid. When a framework is activated after adoption, the same drawer offers the library entries not adopted yet and, for controls already adopted, the new framework's mappings as an update the operator applies as a new revision.
