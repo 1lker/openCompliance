@@ -54,6 +54,19 @@ prowler aws --checks s3_account_level_public_access_blocks -M json-ocsf
 
 The control evidence endpoint accepts the original UTF-8 report text containing one result for the configured account. An operator can state whether collection was complete or partial, or leave coverage unknown. The attachment retains the scanner verdict, observation time, source SHA-256, and exact control revision. Observations older than 24 hours are labeled stale at import and remain available in history. Keep the original file separately if auditors need it. Open Compliance stores a bounded projection of the report and has no AWS credential or scanner process for this import. The reported verdict and collection claim are retained as submitted evidence, independent of control readiness or auditor disposition.
 
+### Verify the reported result offline
+
+Keep the authenticated attachment response from the import and the original report in a private directory. Mount them read-only in an app image that includes the verifier.
+
+```sh
+docker run --rm --network none --read-only --user "$(id -u):$(id -g)" \
+  --mount "type=bind,source=$PWD/attachment.json,target=/attachment.json,readonly" \
+  --mount "type=bind,source=$PWD/report.json,target=/report.json,readonly" \
+  "$app_image" verify-prowler-evidence /attachment.json /report.json
+```
+
+Exit 0 confirms the exact report digest and the scanner-derived account, resource, timestamp, check, version and verdict. A verified report may record a failed check. Obtain the attachment response through a trusted channel to establish its origin. Operator identity, control assignment and collection completeness come from the workspace record and require separate review.
+
 ## Google Workspace setup
 
 The on-demand Google Workspace connector collects Directory 2-Step Verification evidence for the configured roster. Configure the client and server-side secret using the on-demand consent settings below.

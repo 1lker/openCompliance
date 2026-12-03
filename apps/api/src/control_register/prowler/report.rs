@@ -5,7 +5,7 @@ use utoipa::ToSchema;
 
 pub(super) const SCANNER_VERSION: &str = "5.53.0";
 pub(super) const CHECK_ID: &str = "s3_account_level_public_access_blocks";
-const MAX_REPORT_BYTES: usize = 256 * 1024;
+pub(super) const MAX_REPORT_BYTES: usize = 256 * 1024;
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum ReportError {
@@ -17,7 +17,7 @@ pub(super) enum ReportError {
     Suppressed,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, sqlx::Type, ToSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 pub(super) enum ReportedVerdict {

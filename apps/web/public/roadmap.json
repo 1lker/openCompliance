@@ -178,7 +178,8 @@
           "title": "Open the evidence pinned to a control",
           "description": "Open the exact check receipt saved to a control revision after the check changes. Retain the original result and its access restrictions.",
           "status": "in_progress",
-          "pullRequest": 92
+          "pullRequest": 92,
+          "relatedPullRequests": [96]
         },
         {
           "id": "readiness-dashboard",
@@ -227,7 +228,8 @@
           "title": "Import scoped scanner findings",
           "description": "Attach one versioned Prowler AWS report to an exact control revision. Retain the source digest, observed account, and reported outcome separately from coverage and readiness.",
           "status": "in_progress",
-          "pullRequest": 94
+          "pullRequest": 94,
+          "relatedPullRequests": [97]
         },
         {
           "id": "cloud-connectors",
