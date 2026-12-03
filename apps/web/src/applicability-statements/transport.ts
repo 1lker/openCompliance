@@ -1,5 +1,6 @@
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
+import { normalizeFrameworkCitation } from "../controls/frameworkReferenceTransport";
 import { isRevisionNumber } from "../controls/controlChoices";
 import { ControlScopeError, requestControlResponse, type Control } from "../controls/transport";
 import type { paths } from "../generated/schema";
@@ -46,9 +47,25 @@ export function decodeStatement(value: unknown): Statement {
   return { id, title, createdAt, createdByMemberId, entryCount };
 }
 
+function decodeCitations(value: unknown) {
+  if (!Array.isArray(value) || value.length > 30) throw new ControlScopeError();
+  let previous = 0n;
+  return value.map((raw: unknown) => {
+    const fields = record(raw);
+    const { id, framework, edition, referenceCode } = fields;
+    const citation = typeof edition === "string" && typeof referenceCode === "string"
+      ? normalizeFrameworkCitation(framework, edition, referenceCode) : undefined;
+    if (Object.keys(fields).length !== 4 || !isProgramRecordId(id) || BigInt(id) <= previous
+      || !citation || citation.edition !== edition || citation.referenceCode !== referenceCode) throw new ControlScopeError();
+    previous = BigInt(id);
+    return { id, ...citation };
+  });
+}
+
 function decodeEntry(value: unknown): StatementEntry & { id: string } {
   const {
     controlId, controlRevision, controlTitle, controlScope, applicability, controlApplicabilityRationale, rationale, implementationStatus,
+    frameworkCitations,
   } = record(value);
   if (!isProgramRecordId(controlId) || !isRevisionNumber(controlRevision) || !validText(controlTitle, 160) || !validText(controlScope, 2000)
     || (applicability !== "applicable" && applicability !== "excluded")
@@ -57,6 +74,7 @@ function decodeEntry(value: unknown): StatementEntry & { id: string } {
     throw new ControlScopeError();
   }
   return {
+    ...(frameworkCitations === undefined ? {} : { frameworkCitations: decodeCitations(frameworkCitations) }),
     id: controlId, controlId, controlRevision, controlTitle, controlScope, applicability, controlApplicabilityRationale, rationale, implementationStatus,
   };
 }
@@ -70,6 +88,7 @@ function sameEntry(actual: StatementEntry, known: StatementEntry) {
   return actual.controlRevision === known.controlRevision && actual.controlTitle === known.controlTitle
     && actual.controlScope === known.controlScope && actual.applicability === known.applicability
     && actual.controlApplicabilityRationale === known.controlApplicabilityRationale
+    && JSON.stringify(actual.frameworkCitations) === JSON.stringify(known.frameworkCitations)
     && actual.rationale === known.rationale && actual.implementationStatus === known.implementationStatus;
 }
 
@@ -91,20 +110,22 @@ export function verifyStatementExport(text: string, selected: Statement, known: 
   for (const token of text.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?/g)) {
     if (token[1] !== undefined) fieldCount += 1;
   }
-  if (fieldCount !== 8 + entries.length * 8) throw new ControlScopeError();
+  let expectedFieldCount = 8;
 
   const remaining = new Map(known.map((entry) => [entry.controlId, entry]));
   let before: bigint | undefined;
   for (const raw of entries) {
-    if (Object.keys(record(raw)).length !== 8) throw new ControlScopeError();
     const entry = decodeEntry(raw);
+    const entryFields = entry.frameworkCitations ? 9 : 8;
+    if (Object.keys(record(raw)).length !== entryFields) throw new ControlScopeError();
+    expectedFieldCount += entryFields + (entry.frameworkCitations?.length ?? 0) * 4;
     const id = BigInt(entry.controlId);
     const observed = remaining.get(entry.controlId);
     if ((before !== undefined && id >= before) || (observed && !sameEntry(entry, observed))) throw new ControlScopeError();
     remaining.delete(entry.controlId);
     before = id;
   }
-  if (remaining.size > 0) throw new ControlScopeError();
+  if (fieldCount !== expectedFieldCount || remaining.size > 0) throw new ControlScopeError();
 }
 
 export function normalizeStatement(rawTitle: string, selected: readonly DraftEntry[]): { value: StatementInput } | { error: string } {

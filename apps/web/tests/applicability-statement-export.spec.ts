@@ -17,6 +17,8 @@ const records: Entry[] = Array.from({ length: 31 }, (_, index) => ({
   controlScope: 'Datacenter "A": Montréal\nServers in scope.', applicability: "applicable", controlApplicabilityRationale: null,
   rationale: null, implementationStatus: null,
 }));
+records[0]!.frameworkCitations = [{ id: "19", framework: "soc2", edition: "2017", referenceCode: "CC6.1" }];
+records[1]!.frameworkCitations = [];
 const statementsPath = "**/api/program/applicability-statements";
 const exportPath = "**/api/program/applicability-statements/48/export";
 const expectedName = `applicability-statement-${statement.id}.json`;
@@ -83,6 +85,8 @@ test("refuses a wrong attachment, header, incomplete or altered entries, and hid
     { headers: attachment, body: JSON.stringify({ ...json, entries: [
       { ...records[0], controlScope: "Unrelated control scope" }, ...records.slice(1),
     ] }) },
+    { headers: attachment, body: bytes.replace('"CC6.1"', '"CC6.2"') },
+    { headers: attachment, body: bytes.replace('"referenceCode": "CC6.1"', '"referenceCode": "CC6.2", "referenceCode": "CC6.1"') },
     { headers: attachment, body: bytes.replace('"formatVersion": 1', '"formatVersion": 400, "formatVersion": 1') },
   ] as const;
   let attempt = 0;

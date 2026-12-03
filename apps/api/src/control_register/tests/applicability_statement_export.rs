@@ -69,6 +69,17 @@ async fn statement_export_is_complete_byte_stable_private_and_audited() {
                 '2027-03-01','operator','export-fixture-' || n FROM generate_series(1,250) n RETURNING id",
     ).bind(&workspace).bind("\u{10437}").fetch_all(&pool).await.unwrap();
     fixture_ids.sort_unstable();
+    let original_id = original_control.parse::<i64>().unwrap();
+    let seed_citation = "INSERT INTO control_framework_references
+        (workspace_id,control_id,control_revision,framework,edition,reference_code,mapped_by_member_id)
+        VALUES ($1,$2,1,'soc2','2017',$3,'operator') RETURNING id::text";
+    let mapped_id: String = sqlx::query_scalar(seed_citation)
+        .bind(&workspace)
+        .bind(original_id)
+        .bind("CC6.1")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
     let historical = json!({"controlId":original_control,"controlRevision":1,"rationale":"Reviewed prior applicability.",
         "implementationStatus":"in_progress"});
     let entries: Vec<_> = std::iter::once(historical.clone()).chain(fixture_ids.iter().take(92).map(|id| json!({
@@ -80,6 +91,24 @@ async fn statement_export_is_complete_byte_stable_private_and_audited() {
     assert_eq!(status, StatusCode::CREATED, "{created}");
     let statement = &created["statement"];
     let id = statement["id"].as_str().unwrap();
+    // Simulate a pre-migration entry and subsequently map its control.
+    sqlx::query(
+        "UPDATE applicability_statement_entries SET framework_citations=NULL
+            WHERE workspace_id=$1 AND statement_id=$2 AND control_id=$3",
+    )
+    .bind(&workspace)
+    .bind(id.parse::<i64>().unwrap())
+    .bind(fixture_ids[0])
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(seed_citation)
+        .bind(&workspace)
+        .bind(fixture_ids[0])
+        .bind("LEGACY")
+        .execute(&pool)
+        .await
+        .unwrap();
     let detail = format!("{STATEMENTS}/{id}");
     let export = format!("{detail}/export");
     let binding = json!({"workspaceId":workspace,"memberId":"operator"});
@@ -193,6 +222,14 @@ async fn statement_export_is_complete_byte_stable_private_and_audited() {
     }
     assert_eq!(listed.len(), 93);
     assert_eq!(
+        listed.last().unwrap()["frameworkCitations"],
+        json!([{
+            "id":mapped_id,"framework":"soc2","edition":"2017","referenceCode":"CC6.1"
+        }])
+    );
+    assert!(listed[91].get("frameworkCitations").is_none());
+    assert_eq!(listed[90]["frameworkCitations"], json!([]));
+    assert_eq!(
         snapshot,
         json!({"formatVersion":1,"statement":statement,"entries":listed})
     );
@@ -233,6 +270,19 @@ async fn statement_export_is_complete_byte_stable_private_and_audited() {
         activity_before["events"].as_array().unwrap()
     );
 
+    sqlx::query(seed_citation)
+        .bind(&workspace)
+        .bind(original_id)
+        .bind("CC6.2")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        call(&app, STATEMENTS, Some(&operator), Some(body.clone()))
+            .await
+            .0,
+        StatusCode::OK
+    );
     definition["requestId"] = json!("control-edit");
     definition["expectedRevision"] = json!(1);
     definition["title"] = json!("Later release review");
@@ -299,4 +349,21 @@ async fn statement_export_is_complete_byte_stable_private_and_audited() {
     let count: i64=sqlx::query_scalar("SELECT count(*) FROM access_events WHERE workspace_id=$1 AND kind='applicability_statement_exported'")
         .bind(&workspace).fetch_one(&pool).await.unwrap();
     assert_eq!(count, 3);
+    // A new request exceeding the per-entry bound rolls back the entire statement.
+    sqlx::query("INSERT INTO control_framework_references
+        (workspace_id,control_id,control_revision,framework,edition,reference_code,mapped_by_member_id)
+        SELECT $1,$2,1,'soc2','2017','LIMIT-' || n,'operator' FROM generate_series(1,31) n")
+        .bind(&workspace).bind(fixture_ids[1]).execute(&pool).await.unwrap();
+    let over_limit = json!({"workspaceId":workspace,"memberId":"operator","requestId":"citation-limit",
+        "title":"Too many citations","entries":[{"controlId": fixture_ids[1].to_string(),"controlRevision":1}]});
+    assert_eq!(
+        call(&app, STATEMENTS, Some(&operator), Some(over_limit)).await,
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!({"error":"statement_too_many_framework_citations"})
+        )
+    );
+    let partial: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM program_applicability_statements WHERE workspace_id=$1 AND request_id='citation-limit')")
+        .bind(&workspace).fetch_one(&pool).await.unwrap();
+    assert!(!partial);
 }

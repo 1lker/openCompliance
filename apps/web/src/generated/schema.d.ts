@@ -2798,8 +2798,16 @@ export interface components {
             controlRevision: number;
             controlScope: string;
             controlTitle: string;
+            /** @description Absent when this historical entry predates citation snapshots. */
+            frameworkCitations?: components["schemas"]["StatementFrameworkCitation"][];
             implementationStatus: null | components["schemas"]["ImplementationStatus"];
             rationale: string | null;
+        };
+        StatementFrameworkCitation: {
+            edition: string;
+            framework: components["schemas"]["Framework"];
+            id: string;
+            referenceCode: string;
         };
         StatementHeader: {
             /** Format: date-time */
@@ -7910,6 +7918,15 @@ export interface operations {
             };
             /** @description Request ID belongs to a different statement */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A selected revision exceeds 30 framework citations */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

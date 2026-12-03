@@ -72,6 +72,11 @@ async fn statements_retain_explicit_control_history_and_bounded_private_pages() 
     .await;
     assert_eq!(status, StatusCode::CREATED, "{current}");
 
+    // A live mapping on revision 3 does not belong to the selected revision 2.
+    sqlx::query("INSERT INTO control_framework_references
+        (workspace_id,control_id,control_revision,framework,edition,reference_code,mapped_by_member_id)
+        VALUES ($1,$2,3,'soc2','2017','CC6.1','operator')")
+        .bind(&workspace).bind(control_id.parse::<i64>().unwrap()).execute(&pool).await.unwrap();
     let mut control_ids = sqlx::query_scalar::<_,i64>(
         "INSERT INTO program_controls (workspace_id,title,objective,scope,owner_member_id,applicability,
              next_review_on,created_by_member_id,request_id)
@@ -225,7 +230,7 @@ async fn statements_retain_explicit_control_history_and_bounded_private_pages() 
     assert_eq!(ids, expected);
     assert_eq!(
         found.last().unwrap(),
-        &json!({"controlId":control_id,"controlRevision":2,
+        &json!({"controlId":control_id,"controlRevision":2,"frameworkCitations":[],
         "controlTitle":historical["control"]["title"],"controlScope":historical["control"]["scope"],
         "applicability":"excluded","controlApplicabilityRationale":historical["control"]["applicabilityRationale"],
         "rationale":"Confirm scope with the release owner.","implementationStatus":"in_progress"})
