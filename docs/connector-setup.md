@@ -109,7 +109,7 @@ A signed-in workspace operator can download a specific run with a same-origin PO
 With the exported file and the pinned digest, replay the rule with networking disabled and a read-only mount.
 
 ```sh
-docker run --rm --network none --read-only \
+docker run --rm --network none --read-only --user "$(id -u):$(id -g)" \
   --mount "type=bind,source=$PWD/google-directory-run.json,target=/run.json,readonly" \
   open-compliance-verifier verify-google-directory /run.json "$expected_digest"
 ```
