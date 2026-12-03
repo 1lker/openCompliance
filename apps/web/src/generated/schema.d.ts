@@ -1082,6 +1082,7 @@ export interface components {
             check: components["schemas"]["Check"];
         };
         CheckException: {
+            compensatingControl?: null | components["schemas"]["CompensatingControl"];
             decision: null | components["schemas"]["ExceptionDecision"];
             /** Format: date-time */
             expiresAt: string;
@@ -1130,6 +1131,17 @@ export interface components {
              */
             checkpoint: string | null;
             lastWindow: null | components["schemas"]["CoverageWindow"];
+        };
+        CompensatingControl: {
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            controlTitle: string;
+        };
+        CompensatingControlInput: {
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
         };
         ConnectionStatus: {
             configured: boolean;
@@ -1523,6 +1535,7 @@ export interface components {
             revisions: components["schemas"]["ProgramRisk"][];
         };
         ProposeException: {
+            compensatingControl?: null | components["schemas"]["CompensatingControlInput"];
             evidenceRevisionDigest: string;
             /** Format: date-time */
             expiresAt: string;
@@ -2992,7 +3005,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReviewErrorBody"];
                 };
             };
-            /** @description Check or owner unavailable in scope */
+            /** @description Check, owner or selected control revision unavailable in scope */
             404: {
                 headers: {
                     [name: string]: unknown;
