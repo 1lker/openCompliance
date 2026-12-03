@@ -701,7 +701,10 @@ async fn slow_uploads_hold_no_database_connection() {
         (
             "report file",
             &tester,
-            upload_path(&workspace, &finding, "tester", "slow", ""),
+            format!(
+                "{FINDINGS}/{finding}/report-files?workspaceId={workspace}&memberId=tester\
+                 &fileName=report.pdf&requestId=slow"
+            ),
         ),
         ("document", &operator, format!("{document}&requestId=slow")),
         (
