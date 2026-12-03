@@ -1,5 +1,8 @@
-/** Search values as they appear in the URL: one string, or several when a key repeats. */
-export type UrlSearch = Record<string, string | string[]>;
+/** One search value as it appears in the URL: a string, or several when the key repeats. */
+export type UrlSearchValue = string | string[];
+
+/** Search values as they appear in the URL. */
+export type UrlSearch = Record<string, UrlSearchValue>;
 
 /**
  * Reads the URL search with plain `URLSearchParams` semantics. Values stay strings
@@ -30,16 +33,18 @@ export function stringifyUrlSearch(search: Record<string, unknown>): string {
 }
 
 /**
- * Builds a route's `validateSearch`: keeps only the parameters the view reads, each
- * as an optional string. Screens apply their own stricter checks to the values.
+ * Builds a route's `validateSearch`: types the parameters the view reads. A repeated
+ * parameter keeps every value, because the router writes the validated search back to
+ * the URL on first load and an ambiguous link must stay ambiguous for the screen to
+ * reject it. Screens apply their own stricter checks to the values.
  */
 export function searchParams<const Key extends string>(...keys: Key[]) {
-  return (search: Record<string, unknown>): Partial<Record<Key, string>> => {
-    const result: Partial<Record<Key, string>> = {};
+  return (search: Record<string, unknown>): Partial<Record<Key, UrlSearchValue>> => {
+    const result: Partial<Record<Key, UrlSearchValue>> = {};
     for (const key of keys) {
       const value = search[key];
-      const first = Array.isArray(value) ? value[0] : value;
-      if (typeof first === "string") result[key] = first;
+      if (typeof value === "string") result[key] = value;
+      else if (Array.isArray(value) && value.every((entry) => typeof entry === "string")) result[key] = value;
     }
     return result;
   };
