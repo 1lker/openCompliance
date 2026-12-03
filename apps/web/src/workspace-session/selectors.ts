@@ -10,6 +10,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "findings"
     || requestedView === "controls"
     || requestedView === "program-scope"
+    || requestedView === "risk-register"
     || requestedView === "activity"
     || requestedView === "roadmap"
     || requestedView === "github"
@@ -22,7 +23,8 @@ export function isCheckView(view: WorkspaceView): view is "overview" | "evidence
 }
 
 export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedView, "overview" | "evidence"> {
-  return view === "engagements" || view === "findings" || view === "controls" || view === "activity" || view === "program-scope";
+  return view === "engagements" || view === "findings" || view === "controls" || view === "activity"
+    || view === "program-scope" || view === "risk-register";
 }
 
 export function isProtectedView(view: WorkspaceView): view is ProtectedView {
@@ -63,7 +65,8 @@ export function isRoleRestricted(
 ): boolean {
   if (!access) return false;
   return (
-    ((view === "controls" || view === "activity" || view === "program-scope") && (access.role !== "operator" || access.workspaceId === "demo"))
+    ((view === "controls" || view === "activity" || view === "program-scope" || view === "risk-register")
+      && (access.role !== "operator" || access.workspaceId === "demo"))
     || (access.role === "tester"
       && (view === "overview" || view === "evidence" || view === "engagements" || view === "github"))
     || (access.role === "reviewer" && (view === "findings" || view === "github"))
@@ -118,6 +121,7 @@ export function resolveInternalNavigationTarget(
     && requested !== "findings"
     && requested !== "controls"
     && requested !== "program-scope"
+    && requested !== "risk-register"
     && requested !== "activity"
     && requested !== "roadmap"
     && requested !== "github"

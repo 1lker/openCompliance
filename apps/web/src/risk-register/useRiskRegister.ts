@@ -1,0 +1,130 @@
+import { useCallback, useRef, useState } from "react";
+import { ApiError, type WorkspaceAccess } from "../api";
+import { ControlApiError } from "../controls/transport";
+import { bounded, useScopeRecords } from "../program-scope/useScopeRecords";
+import { createRisk, listRiskRevisions, listRisks, reviseRisk, type Risk, type RiskDefinition } from "./transport";
+
+type Receipt = { risk: Risk; confirmation: string; state: "loading" | "error" };
+
+function riskPin(risk: Risk) {
+  return `${risk.id}:${risk.revision}`;
+}
+
+export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
+  const read = useCallback((before: string | null, signal: AbortSignal) => listRisks(access, before, signal), [access]);
+  const accessFailure = useCallback((failure: unknown) => {
+    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
+  }, [onAccessChange]);
+  const records = useScopeRecords(read, accessFailure);
+  const [form, setForm] = useState<"new" | Risk>();
+  const [historyId, setHistoryId] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [confirmation, setConfirmation] = useState("");
+  const [error, setError] = useState("");
+  const [receipt, setReceipt] = useState<Receipt>();
+  const pending = useRef(false);
+  const requests = useRef(new Map<string, string>());
+  const stale = useRef(new Set<string>());
+  const initial = form === "new" ? undefined : form;
+  const conflict = initial ? stale.current.has(riskPin(initial)) : false;
+  const history = records.page?.items.find(({ id }) => id === historyId);
+
+  async function act(run: (signal: AbortSignal) => Promise<unknown>, onFailure: (failure: unknown) => void) {
+    const signal = records.mutationSignal();
+    if (!signal || signal.aborted || pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await run(signal);
+    } catch (failure) {
+      if (!signal.aborted && !records.rejectScope(failure)) onFailure(failure);
+    } finally {
+      if (!signal.aborted) {
+        pending.current = false;
+        setBusy(false);
+      }
+    }
+  }
+
+  async function readLatest(reference: Risk, minimum: number, signal: AbortSignal) {
+    const { revisions } = await listRiskRevisions(access, reference, null, bounded(signal));
+    const latest = revisions[0];
+    if (!latest || latest.revision < minimum) throw new Error("Current risk revision unavailable");
+    return latest;
+  }
+
+  async function confirmReceipt(saved: Receipt, signal: AbortSignal) {
+    setReceipt({ ...saved, state: "loading" });
+    try {
+      const current = records.page?.items.find(({ id }) => id === saved.risk.id);
+      const minimum = Math.max(saved.risk.revision, current?.revision ?? 0);
+      const latest = await readLatest(saved.risk, minimum, signal);
+      if (signal.aborted) return;
+      records.remember(latest);
+      setConfirmation(saved.confirmation);
+      setReceipt(undefined);
+    } catch (failure) {
+      if (!signal.aborted && !records.rejectScope(failure)) setReceipt({ ...saved, state: "error" });
+    }
+  }
+
+  function save(input: RiskDefinition) {
+    if (!form || conflict || receipt) return;
+    const key = JSON.stringify([initial ? riskPin(initial) : null, input]);
+    return act(async (signal) => {
+      let requestId = requests.current.get(key);
+      if (!requestId) {
+        requestId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+        requests.current.set(key, requestId);
+      }
+      const result = initial
+        ? await reviseRisk(access, initial, input, requestId, bounded(signal))
+        : await createRisk(access, input, requestId, bounded(signal));
+      if (signal.aborted) return;
+      requests.current.delete(key);
+      const message = initial ? "Risk reassessment saved." : "Risk saved.";
+      setForm(undefined);
+      if (result.status === 200) {
+        await confirmReceipt({ risk: result.risk, confirmation: message, state: "loading" }, signal);
+      } else {
+        records.remember(result.risk);
+        setConfirmation(message);
+      }
+    }, (failure) => {
+      if (failure instanceof ControlApiError && failure.code === "request_id_reused") {
+        requests.current.delete(key);
+        setError("This request conflicts with an existing risk. Try saving again.");
+      } else if (initial && failure instanceof ControlApiError && failure.status === 409 && failure.code === "revision_changed") {
+        stale.current.add(riskPin(initial));
+        setError("Load the latest revision to replace this draft before reassessing the risk.");
+      } else {
+        setError("Could not save the risk. Try again.");
+      }
+    });
+  }
+
+  function reload() {
+    if (!conflict || !initial) return;
+    return act(async (signal) => {
+      const latest = await readLatest(initial, initial.revision + 1, signal);
+      if (signal.aborted) return;
+      records.remember(latest);
+      stale.current.delete(riskPin(initial));
+      setForm(latest);
+    }, () => setError("Could not load the latest risk revision. Try again."));
+  }
+
+  return {
+    records, form, initial, history, busy, confirmation, error, conflict, receipt, save, reload,
+    retryReceipt: () => { if (receipt) void act((signal) => confirmReceipt(receipt, signal), () => undefined); },
+    openForm: (risk: "new" | Risk) => {
+      setHistoryId(undefined);
+      setConfirmation("");
+      setError("");
+      setForm(risk);
+    },
+    closeForm: () => setForm(undefined),
+    toggleHistory: (id: string) => setHistoryId((current) => current === id ? undefined : id),
+  };
+}

@@ -17,6 +17,7 @@ import GitHubConnection from "./GitHubConnection";
 import GitHubSchedule from "./GitHubSchedule";
 import ProgramScope from "./program-scope/ProgramScope";
 import { OverviewRemediationSection } from "./remediation";
+import RiskRegister from "./risk-register/RiskRegister";
 import Roadmap from "./Roadmap";
 import { isProtectedView, isReadyWorkspaceState } from "./workspace-session/selectors";
 import { useWorkspaceSession } from "./workspace-session/useWorkspaceSession";
@@ -169,6 +170,12 @@ function WorkspaceApp({
       <WorkspacePending view="program-scope" />
     ) : (
       <ProgramScope key={sessionKey} access={access} onAccessChange={onAccessChange} />
+    );
+  } else if (view === "risk-register" && access?.role === "operator") {
+    content = verifyingNavigation ? (
+      <WorkspacePending view="risk-register" />
+    ) : (
+      <RiskRegister key={sessionKey} access={access} onAccessChange={onAccessChange} />
     );
   } else if (view === "evidence" && requestedId !== null && !requested) {
     content = (
