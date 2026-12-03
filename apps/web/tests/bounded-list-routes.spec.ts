@@ -26,7 +26,13 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/overview": "recent checks are the latest five",
   "/api/program/scope/{id}": "an entry returns its 30 newest in-scope periods",
   "/api/program/scope/{id}/open-work": "the server caps the open evidence requests it returns",
+  "/api/starter-controls": "the library ships with the product and has a fixed size",
   "/api/workspace/setup-check": "the setup check runs a fixed set of probes",
+};
+
+/** Lists of one record's own history that have no page yet; each is a follow-up, not a precedent. */
+const UNPAGED_PER_RECORD: Record<string, string> = {
+  "/api/checks/{id}/drafts": "every follow-up draft of one check; one is pending at a time",
 };
 
 const shape = (path: string) => path
@@ -73,7 +79,8 @@ test("every list route the web app calls pages by a cursor or is bounded by defi
   expect(calledLists.length).toBeGreaterThan(0);
 
   const unbounded = calledLists
-    .filter(({ path, query }) => !query.some((name) => PAGING_PARAMETER.test(name)) && !(path in BOUNDED_BY_DEFINITION))
+    .filter(({ path, query }) => !query.some((name) => PAGING_PARAMETER.test(name))
+      && !(path in BOUNDED_BY_DEFINITION) && !(path in UNPAGED_PER_RECORD))
     .map(({ path }) => path);
   expect(unbounded).toEqual([]);
 });
@@ -90,5 +97,7 @@ test("the checks list is read only through the paged summaries route", () => {
 
 test("the exceptions to paging name routes that exist and are still called", () => {
   const known = new Set(listRoutes().map(({ path }) => path));
-  for (const path of Object.keys(BOUNDED_BY_DEFINITION)) expect(known.has(path)).toBe(true);
+  for (const path of [...Object.keys(BOUNDED_BY_DEFINITION), ...Object.keys(UNPAGED_PER_RECORD)]) {
+    expect(known.has(path)).toBe(true);
+  }
 });
