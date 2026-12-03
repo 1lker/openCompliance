@@ -104,6 +104,9 @@ test("operator releases, invites with a one-time code shown once, removes a revi
   await expect(detail.getByText("Engagement completed")).toBeVisible();
   await expect(detail.getByRole("button", { name: "Invite reviewer" })).toHaveCount(0);
   await expect(detail.getByRole("button", { name: /Actions for/ })).toHaveCount(0);
+  // Focus went back to the menu button, whose tooltip fades in after a delay; scan the settled page.
+  await detail.getByRole("heading", { name: "FY2026 SOC 2 Type II" }).click();
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
   await expectAccessible(page);
 });
 
