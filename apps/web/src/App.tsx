@@ -15,6 +15,7 @@ import FocusedControl, { parseControlsRoute } from "./controls/FocusedControl";
 import FocusedEvidenceRequest from "./controls/FocusedEvidenceRequest";
 import EvidenceWorkspace from "./evidence/EvidenceWorkspace";
 import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
+import ExceptionReadiness from "./exception-readiness/ExceptionReadiness";
 import ExternalFindings from "./ExternalFindings";
 import RecordedGitHubCoverage from "./github-connection/RecordedGitHubCoverage";
 import GitHubConnection from "./GitHubConnection";
@@ -256,6 +257,7 @@ function WorkspaceApp({
               <>
                 <OverdueEvidenceRequests key={`overdue:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
                 <ScopedControlEvidence key={`scoped-evidence:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
+                <ExceptionReadiness key={`exception-readiness:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
                 <RecordedGitHubCoverage key={`coverage:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
               </>
             )}
