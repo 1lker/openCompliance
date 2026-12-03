@@ -5,12 +5,16 @@ import { StatusDot, type StatusDotVariant } from "@astryxdesign/core/StatusDot";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { VStack } from "@astryxdesign/core/VStack";
+import { Fragment } from "react";
 import { DateText } from "../ui/DateText";
-import { Identifier } from "../ui/Identifier";
 import type { OcIconName } from "../ui/icons";
 import "../ui/icons";
-import { providerLabels, resourceLabels, type Connector, type ConnectorHealth } from "./transport";
+import { DisconnectedBy } from "./CollectionNotice";
+import {
+  providerLabels, resourceLabels, type Connector, type ConnectorHealth, type SecretProblem,
+} from "./transport";
 
 export type ConnectorAction = "validate" | "scope" | "rotate" | "disconnect" | "reconnect";
 
@@ -23,6 +27,12 @@ const healthForms: Record<ConnectorHealth, HealthForm> = {
   degraded: { label: "Needs attention", detail: "Degraded: rate limited or partial", variant: "warning", icon: "oc:needsAttention" },
   failing: { label: "Needs attention", detail: "Failing: access refused or unreachable", variant: "warning", icon: "warning" },
   disconnected: { label: "Not connected", detail: "Disconnected", variant: "neutral", icon: "oc:notConnected" },
+};
+
+const secretProblemTexts: Record<SecretProblem, string> = {
+  unreadable: "The secret file cannot be read.",
+  refused: "The secret reference is not a regular file inside the secret directory.",
+  invalid_key: "The secret file holds no valid private key.",
 };
 
 export function HealthText({ health }: { health: ConnectorHealth }) {
@@ -55,16 +65,49 @@ function RunTimes({ connector }: { connector: Connector }) {
   );
 }
 
-function ConnectorIdentity({ connector, isNarrow }: { connector: Connector; isNarrow: boolean }) {
+function GitHubRepositories({ connector }: { connector: Connector }) {
+  const { collectedResource } = connector;
+  const collected = (resource: string) =>
+    collectedResource?.selected === true && collectedResource.resource.toLowerCase() === resource.toLowerCase();
   return (
-    <VStack gap={0.5} style={{ minWidth: 0 }}>
-      <Text weight="semibold">{providerLabels[connector.provider]}</Text>
-      <Text type="supporting">{resourceLabels[connector.provider]}</Text>
-      <VStack gap={0.5} as="ul" className="connectors-resources">
+    <VStack gap={3}>
+      <VStack gap={3} as="ul">
         {connector.resources.map((resource) => (
-          <li key={resource}><Text><Code size="inherit" className="connectors-resource">{resource}</Code></Text></li>
+          <li key={resource}>
+            <Text>
+              <Code size="inherit">{resource}</Code>
+              {collectedResource && <> <Text type="supporting">{collected(resource) ? "Collected" : "Validated only"}</Text></>}
+            </Text>
+          </li>
         ))}
       </VStack>
+      {collectedResource?.selected === false && (
+        <Text type="supporting">
+          <Code size="inherit">{collectedResource.resource}</Code> is the configured
+          repository and is not selected, so no run is scheduled.
+        </Text>
+      )}
+    </VStack>
+  );
+}
+
+/** Google Workspace keeps immutable Directory IDs only, so the row counts them instead of printing them. */
+function GoogleSelection({ connector }: { connector: Connector }) {
+  const users = Math.max(connector.resources.length - 1, 0);
+  return (
+    <VStack gap={0.5}>
+      {connector.resources.length > 0 && <Text>Customer account</Text>}
+      <Text>{users === 0 ? "No users selected" : users === 1 ? "1 selected user" : `${users} selected users`}</Text>
+    </VStack>
+  );
+}
+
+function ConnectorIdentity({ connector, isNarrow }: { connector: Connector; isNarrow: boolean }) {
+  return (
+    <VStack gap={0.5}>
+      <Text weight="semibold">{providerLabels[connector.provider]}</Text>
+      <Text type="supporting">{resourceLabels[connector.provider]}</Text>
+      {connector.provider === "github" ? <GitHubRepositories connector={connector} /> : <GoogleSelection connector={connector} />}
       {isNarrow && (
         <VStack gap={1}>
           <HealthCell connector={connector} />
@@ -80,24 +123,35 @@ function HealthCell({ connector }: { connector: Connector }) {
   return (
     <VStack gap={0.5}>
       <HealthText health={connector.health} />
-      {connector.disconnected && (
-        <Text type="supporting">
-          By {connector.disconnected.by.displayName || "a former member"}, <DateText value={connector.disconnected.at} withTime />
-        </Text>
-      )}
+      {connector.disconnected && <Text type="supporting"><DisconnectedBy connector={connector} /></Text>}
+      {connector.secretProblem && <Text type="supporting">{secretProblemTexts[connector.secretProblem]}</Text>}
       {connector.lastRunCoverage === "incomplete" && <Text type="supporting">Last run incomplete</Text>}
     </VStack>
+  );
+}
+
+/** The file name stays whole, and wraps after its separators; only the directory in front of it is shortened. */
+function shortenReference(reference: string) {
+  const slash = reference.lastIndexOf("/");
+  const parts = reference.slice(slash + 1).split(/(?<=[_.-])/);
+  return (
+    <>
+      {slash === -1 ? null : "…/"}
+      {parts.map((part, index) => <Fragment key={index}>{index > 0 && <wbr />}{part}</Fragment>)}
+    </>
   );
 }
 
 function SecretCell({ connector }: { connector: Connector }) {
   const { secretReference, previousSecretReference } = connector;
   return (
-    <VStack gap={0.5} style={{ minWidth: 0 }}>
+    <VStack gap={0.5}>
       {secretReference.source === "setting" ? (
-        <Text>Setting <Code size="inherit" className="connectors-resource">{secretReference.reference}</Code></Text>
+        <Text>Setting <Code size="inherit">{secretReference.reference}</Code></Text>
       ) : (
-        <Identifier value={secretReference.reference} label="secret reference" />
+        <Tooltip content={secretReference.reference}>
+          <Text><Code size="inherit">{shortenReference(secretReference.reference)}</Code></Text>
+        </Tooltip>
       )}
       {previousSecretReference && (
         <Text type="supporting">Previous reference kept until the next complete run</Text>
@@ -139,7 +193,6 @@ export default function ConnectorTable({ connectors, isNarrow, onAction }: {
     width: pixel(72),
     renderCell: (connector) => (
       <MoreMenu
-        data-connector-actions={connector.provider}
         label={`Actions for ${providerLabels[connector.provider]}`}
         size="lg"
         alignment="end"
@@ -160,7 +213,7 @@ export default function ConnectorTable({ connectors, isNarrow, onAction }: {
     actions,
   ];
   return (
-    <VStack className="connectors-table-frame">
+    <VStack isScrollable maxWidth="100%">
       <Table aria-label="Connectors" data={connectors} idKey="provider" density="compact" verticalAlign="top"
         columns={columns} />
     </VStack>

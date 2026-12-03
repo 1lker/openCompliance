@@ -23,6 +23,8 @@ const github: Connector = {
   lastCompleteRunAt: "2026-12-03T06:00:00Z",
   lastRunCoverage: "complete",
   nextRunAt: "2026-12-04T06:00:00Z",
+  collectedResource: { resource: "northwind/payments-api", selected: true },
+  secretProblem: null,
   actions: { validate: true, changeScope: true, rotateSecret: true },
 };
 
@@ -30,7 +32,7 @@ const google: Connector = {
   provider: "google_workspace",
   collection: "connected",
   health: "degraded",
-  resources: ["C01abc", "112233"],
+  resources: ["C01abc", "112233", "445566"],
   secretReference: { source: "file", reference: "/run/secrets/google_workspace_client_secret" },
   previousSecretReference: null,
   rotatedAt: null,
@@ -39,6 +41,8 @@ const google: Connector = {
   lastCompleteRunAt: "2026-11-28T10:00:00Z",
   lastRunCoverage: "incomplete",
   nextRunAt: null,
+  collectedResource: null,
+  secretProblem: null,
   actions: { validate: false, changeScope: false, rotateSecret: false },
 };
 
@@ -81,10 +85,58 @@ test("lists every enabled connector with its selection, health and last complete
   const table = page.getByRole("table", { name: "Connectors" });
   await expect(table.getByRole("row")).toHaveCount(3);
   await expect(table).toContainText("northwind/payments-api");
-  await expect(table).toContainText("C01abc");
   await expect(page.getByText("2 connectors")).toBeVisible();
   expect(reads()).toBe(1);
   await expectAccessible(page);
+});
+
+test("counts the Google Workspace selection instead of printing Directory IDs, and shortens only the secret directory", async ({ page }) => {
+  await openInventory(page, [github, google]);
+  const row = page.getByRole("row").filter({ hasText: "Google Workspace" });
+  await expect(row).toContainText("2 selected users");
+  for (const id of google.resources) await expect(row).not.toContainText(id);
+  await expect(row.getByRole("button", { name: /^Copy/ })).toHaveCount(0);
+  await expect(row.locator("code")).toHaveText(["…/google_workspace_client_secret"]);
+  await row.locator("code").hover();
+  await expect(page.getByRole("tooltip")).toHaveText(google.secretReference.reference);
+  await expectAccessible(page);
+});
+
+test("marks the repository runs collect and shows no next run when the configured one is not selected", async ({ page }) => {
+  await openInventory(page, [{
+    ...github,
+    resources: ["northwind/web-portal", "northwind/docs"],
+    collectedResource: { resource: "northwind/payments-api", selected: false },
+    nextRunAt: null,
+  }, google]);
+  const row = page.getByRole("row").filter({ hasText: "GitHub" });
+  await expect(row.getByText("Validated only", { exact: true })).toHaveCount(2);
+  await expect(row.getByText("Collected", { exact: true })).toHaveCount(0);
+  await expect(row.locator("code").filter({ hasText: "northwind/payments-api" })).toHaveCount(1);
+  await expect(row.getByText(/^Next run/).locator("time")).toHaveCount(0);
+  await expectAccessible(page);
+});
+
+test("marks the one selected repository that runs collect", async ({ page }) => {
+  await openInventory(page, [github]);
+  const row = page.getByRole("row").filter({ hasText: "GitHub" });
+  await expect(row.getByText("Collected", { exact: true })).toHaveCount(1);
+  await expect(row.getByText("Validated only", { exact: true })).toHaveCount(1);
+  await expect(row.getByText(/^Collected/).locator("xpath=..")).toContainText("northwind/payments-api");
+  await expect(row.getByText(/^Next run/).locator("time")).toHaveCount(1);
+});
+
+test("names each secret problem in the row", async ({ page }) => {
+  await mockSession(page, operator);
+  let connectors: Connector[] = [];
+  await page.route(inventoryPath, (route) => route.fulfill({ json: { access: operator, connectors } }));
+  const rows: string[] = [];
+  for (const secretProblem of [null, "unreadable", "refused", "invalid_key"] as const) {
+    connectors = [{ ...github, health: "failing", secretProblem }];
+    await page.goto("/?view=connectors");
+    rows.push(await page.getByRole("row").filter({ hasText: "GitHub" }).innerText());
+  }
+  expect(new Set(rows).size).toBe(4);
 });
 
 test("validate reports the repository the credential lost and the one it still reaches", async ({ page }) => {

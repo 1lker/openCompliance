@@ -7,7 +7,8 @@ import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useState, type FormEvent } from "react";
+import { VStack } from "@astryxdesign/core/VStack";
+import { useEffect, useState, type SyntheticEvent } from "react";
 import { parseRepositories, providerLabels, type Connector } from "./transport";
 
 export type DrawerTask = "scope" | "rotate";
@@ -36,7 +37,7 @@ export default function ConnectorDrawer({ task, connector, busy, error, onScope,
     setText(isScope ? connector.resources.join("\n") : "");
   }, [task, connector.provider]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: SyntheticEvent) {
     event.preventDefault();
     if (!valid || busy) return;
     if (isScope && resources) onScope(resources);
@@ -50,7 +51,7 @@ export default function ConnectorDrawer({ task, connector, busy, error, onScope,
 
   return (
     <Drawer isOpen onOpenChange={close} label={title} purpose="form" experimental={{ isFullWidthOnMobile: true }}>
-      <form onSubmit={submit} noValidate className="connectors-drawer-form">
+      <VStack as="form" height="100%" onSubmit={submit}>
         <Layout
           header={
             <DrawerHeader
@@ -86,7 +87,7 @@ export default function ConnectorDrawer({ task, connector, busy, error, onScope,
             </LayoutFooter>
           }
         />
-      </form>
+      </VStack>
     </Drawer>
   );
 }

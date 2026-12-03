@@ -20,7 +20,6 @@ import {
   providerLabels, type Connector, type ConnectorProvider, type ResourceCheck, type ResourceProblem, type Validation,
 } from "./transport";
 import { isFailure, useConnectorInventory, type Failure } from "./useConnectorInventory";
-import "./connectors.css";
 
 export const VALIDATE_CONNECTORS_BUTTON_ID = "validate-connectors";
 const NARROW_QUERY = "(width < 48rem)";
@@ -40,14 +39,14 @@ type Result = { provider: ConnectorProvider; resources: ResourceCheck[] };
 
 function ValidationResult({ result }: { result: Result }) {
   return (
-    <VStack gap={2} as="section" aria-labelledby="connector-validation" className="connectors-validation">
+    <VStack gap={2} as="section" aria-labelledby="connector-validation">
       <Heading level={2} id="connector-validation">{providerLabels[result.provider]} validation</Heading>
-      <VStack gap={1} as="ul" className="connectors-resources">
+      <VStack gap={1} as="ul">
         {result.resources.map((check) => (
           <li key={check.resource}>
             <HStack gap={1.5} vAlign="center" wrap="wrap">
               <Icon icon={check.reachable ? "check" : "warning"} size="sm" color={check.reachable ? "secondary" : "warning"} />
-              <Text><Code size="inherit" className="connectors-resource">{check.resource}</Code></Text>
+              <Text><Code size="inherit">{check.resource}</Code></Text>
               <Text type="supporting">{check.reachable ? "Reachable" : problemLabels[check.problem ?? "unreachable"]}</Text>
               {check.missingPermissions.length > 0 && (
                 <Text type="supporting">Needs {check.missingPermissions.join(", ")}</Text>

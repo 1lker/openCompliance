@@ -10,7 +10,10 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ApiError } from "./api";
+import { ApiError, isRecord, type WorkspaceAccess } from "./api";
+import { collectionBlock, CollectionNotice, collectionRefusals } from "./connectors/CollectionNotice";
+import { loadInventory, type Connector } from "./connectors/transport";
+import { ControlApiError } from "./controls/transport";
 import { EvidenceSignIn } from "./EvidenceAccess";
 import ConnectionVerification from "./github-connection/ConnectionVerification";
 import GitHubWindow from "./GitHubWindow";
@@ -27,7 +30,7 @@ type Connection = ConfiguredConnection | (ConnectionScope & { configured: false 
 type AccessFailure = "sign_in" | "denied";
 type State =
   | { kind: "loading" | "error" | AccessFailure }
-  | { kind: "ready"; connection: Connection; signal: AbortSignal };
+  | { kind: "ready"; connection: Connection; connector: Connector | undefined; signal: AbortSignal };
 
 function accessFailure(error: unknown): AccessFailure | undefined {
   if (error instanceof ApiError && error.status === 401) return "sign_in";
@@ -36,8 +39,26 @@ function accessFailure(error: unknown): AccessFailure | undefined {
 
 async function connectorRequest(path: string, options: RequestInit): Promise<unknown> {
   const response = await fetch(path, { ...options, cache: "no-store" });
-  if (!response.ok) throw new ApiError(response.status);
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => undefined);
+    throw new ControlApiError(response.status, isRecord(body) && typeof body.error === "string" ? body.error : undefined);
+  }
   return response.json();
+}
+
+/** When the inventory cannot be read, the last known state stays and the server still refuses what it must. */
+async function loadGitHubConnector(
+  scope: ConnectionScope,
+  signal: AbortSignal,
+  lastKnown: Connector | undefined,
+): Promise<Connector | undefined> {
+  const access: WorkspaceAccess = { ...scope, role: "operator" };
+  try {
+    return (await loadInventory(access, signal)).find((item) => item.provider === "github");
+  } catch (error) {
+    if (accessFailure(error)) throw error;
+    return lastKnown;
+  }
 }
 
 async function loadConnection(signal: AbortSignal): Promise<Connection> {
@@ -57,19 +78,32 @@ async function loadConnection(signal: AbortSignal): Promise<Connection> {
   return { ...scope, configured: true, repository: payload.repository };
 }
 
+function sameConnector(previous: Connector | undefined, next: Connector | undefined) {
+  const facts = (connector: Connector | undefined) =>
+    JSON.stringify([connector?.collection, connector?.disconnected, connector?.collectedResource]);
+  return facts(previous) === facts(next);
+}
+
 function sameConnection(previous: Connection | undefined, next: Connection) {
   return previous?.workspaceId === next.workspaceId && previous.memberId === next.memberId
     && previous.configured === next.configured
     && (!previous.configured || (next.configured && previous.repository === next.repository));
 }
 
+function captureError(failure: unknown) {
+  const code = failure instanceof ControlApiError ? failure.code : undefined;
+  return (code && collectionRefusals.get(code)) || "Could not record this pull request. Try again.";
+}
+
 function CapturePullRequest({
   connection,
   signal,
+  blocked,
   onAccessFailure,
 }: {
   connection: ConfiguredConnection;
   signal: AbortSignal;
+  blocked: boolean;
   onAccessFailure: (error: unknown) => boolean;
 }) {
   const [number, setNumber] = useState("");
@@ -82,7 +116,7 @@ function CapturePullRequest({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (signal.aborted || submitting.current || !valid) return;
+    if (signal.aborted || submitting.current || !valid || blocked) return;
     submitting.current = true;
     setBusy(true);
     setError("");
@@ -101,7 +135,7 @@ function CapturePullRequest({
       window.location.assign(evidenceHref(payload.checkId));
     } catch (failure) {
       if (signal.aborted) return;
-      if (!onAccessFailure(failure)) setError("Could not record this pull request. Try again.");
+      if (!onAccessFailure(failure)) setError(captureError(failure));
       submitting.current = false;
       setBusy(false);
     }
@@ -122,7 +156,7 @@ function CapturePullRequest({
           onChange={setNumber}
         />
         {error && <Text as="p" role="alert">{error}</Text>}
-        <Button type="submit" label="Record pull request" isLoading={busy} isDisabled={!valid} />
+        <Button type="submit" label="Record pull request" isLoading={busy} isDisabled={!valid || blocked} />
       </VStack>
     </form>
   );
@@ -151,6 +185,7 @@ export default function GitHubConnection() {
     const controller = new AbortController();
     lifetime.current = controller;
     let current: Connection | undefined;
+    let currentConnector: Connector | undefined;
     let capture: AbortController | undefined;
     let checking = false;
 
@@ -161,13 +196,28 @@ export default function GitHubConnection() {
         const connection = await loadConnection(
           AbortSignal.any([controller.signal, AbortSignal.timeout(5_000)]),
         );
-        if (controller.signal.aborted || sameConnection(current, connection)) return;
+        const unchanged = sameConnection(current, connection);
+        const connector = connection.configured
+          ? await loadGitHubConnector(
+            connection,
+            AbortSignal.any([controller.signal, AbortSignal.timeout(5_000)]),
+            unchanged ? currentConnector : undefined,
+          )
+          : undefined;
+        if (controller.signal.aborted) return;
+        if (unchanged && sameConnector(currentConnector, connector)) return;
+        currentConnector = connector;
+        if (unchanged) {
+          setState((state) => (state.kind === "ready" ? { ...state, connector } : state));
+          return;
+        }
         capture?.abort();
         capture = new AbortController();
         current = connection;
         setState({
           kind: "ready",
           connection,
+          connector,
           signal: AbortSignal.any([controller.signal, capture.signal]),
         });
       } catch (error) {
@@ -218,7 +268,8 @@ export default function GitHubConnection() {
           endContent={<Button label="Retry" onClick={refresh} />}
         />
       );
-    case "ready":
+    case "ready": {
+      const blocked = collectionBlock(state.connector) !== undefined;
       return state.connection.configured
         ? (
           <VStack
@@ -227,6 +278,7 @@ export default function GitHubConnection() {
             maxWidth="26rem"
             style={{ overflowWrap: "anywhere" }}
           >
+            {state.connector && <CollectionNotice connector={state.connector} />}
             <MetadataList label={{ position: "top" }}>
               <MetadataListItem label="Repository">
                 <Code>{state.connection.repository}</Code>
@@ -242,6 +294,7 @@ export default function GitHubConnection() {
             <CapturePullRequest
               connection={state.connection}
               signal={state.signal}
+              blocked={blocked}
               onAccessFailure={handleAccessFailure}
             />
             <Divider />
@@ -249,6 +302,7 @@ export default function GitHubConnection() {
               workspaceId={state.connection.workspaceId}
               memberId={state.connection.memberId}
               signal={state.signal}
+              blocked={blocked}
               onAccessFailure={handleAccessFailure}
             />
           </VStack>
@@ -260,5 +314,6 @@ export default function GitHubConnection() {
             headingLevel={2}
           />
         );
+    }
   }
 }

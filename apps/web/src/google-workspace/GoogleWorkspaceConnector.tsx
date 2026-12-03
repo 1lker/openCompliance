@@ -7,6 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useId, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { collectionBlock, CollectionNotice } from "../connectors/CollectionNotice";
 import { DateText } from "../ui/DateText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import GoogleDirectoryRunSection from "./GoogleDirectoryRunSection";
@@ -31,6 +32,7 @@ export default function GoogleWorkspaceConnector({
   const canStartConsent =
     viewState.kind === "ready" && viewState.oidc && consentState.kind !== "unconfigured";
   const startingConsent = consentState.kind === "starting";
+  const blocked = viewState.kind === "ready" && collectionBlock(viewState.connector) !== undefined;
 
   useEffect(() => {
     onHeaderAction(
@@ -39,12 +41,12 @@ export default function GoogleWorkspaceConnector({
           label="Start collection"
           variant="primary"
           isLoading={startingConsent}
-          isDisabled={startingConsent}
+          isDisabled={startingConsent || blocked}
           onClick={() => void startConsent()}
         />
       ) : null,
     );
-  }, [canStartConsent, startingConsent, startConsent, onHeaderAction]);
+  }, [canStartConsent, startingConsent, blocked, startConsent, onHeaderAction]);
 
   useEffect(() => () => onHeaderAction(null), [onHeaderAction]);
 
@@ -104,6 +106,7 @@ export default function GoogleWorkspaceConnector({
         Checks that every selected Google Workspace super-admin has 2-Step Verification enforced.
       </Text>
       <HStack><Button label="Manage connectors" variant="secondary" href={views.connectors.href} /></HStack>
+      {viewState.connector && <CollectionNotice connector={viewState.connector} />}
 
       {viewState.refreshFailed && (
         <Banner

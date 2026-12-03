@@ -7,6 +7,7 @@ export type ConnectorProvider = components["schemas"]["ConnectorProvider"];
 export type ConnectorHealth = components["schemas"]["ConnectorInventoryHealth"];
 export type ResourceCheck = components["schemas"]["ConnectorResourceCheck"];
 export type ResourceProblem = components["schemas"]["ConnectorResourceProblem"];
+export type SecretProblem = components["schemas"]["ConnectorSecretProblem"];
 export type Validation = { connector: Connector; resources: ResourceCheck[] };
 
 export const INVENTORY_PATH = "/api/connectors/inventory";
@@ -23,6 +24,7 @@ export const resourceLabels: Record<ConnectorProvider, string> = {
 };
 
 const healthStates: readonly ConnectorHealth[] = ["unchecked", "healthy", "degraded", "failing", "disconnected"];
+const secretProblems: readonly SecretProblem[] = ["unreadable", "refused", "invalid_key"];
 
 function isTime(value: unknown): value is string | null {
   return value === null || (typeof value === "string" && Number.isFinite(Date.parse(value)));
@@ -39,6 +41,9 @@ function isConnector(value: unknown): value is Connector {
     && (value.previousSecretReference === null || typeof value.previousSecretReference === "string")
     && isTime(value.rotatedAt) && isTime(value.lastAttemptAt) && isTime(value.lastCompleteRunAt)
     && isTime(value.nextRunAt)
+    && (value.collectedResource === null || (isRecord(value.collectedResource)
+      && typeof value.collectedResource.resource === "string" && typeof value.collectedResource.selected === "boolean"))
+    && (value.secretProblem === null || secretProblems.includes(value.secretProblem as SecretProblem))
     && (value.lastRunCoverage === null || value.lastRunCoverage === "complete" || value.lastRunCoverage === "incomplete")
     && (value.disconnected === null || (isRecord(value.disconnected) && isTime(value.disconnected.at)
       && isRecord(value.disconnected.by) && typeof value.disconnected.by.id === "string"

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, loadAuthentication, type WorkspaceAccess } from "../api";
+import { loadInventory, type Connector } from "../connectors/transport";
 import {
   exportGoogleDirectoryRun,
   GoogleExportIntegrityError,
@@ -20,6 +21,20 @@ const REVALIDATE_INTERVAL_MS = 15_000;
 
 function isAuthError(error: unknown): error is ApiError {
   return error instanceof ApiError && (error.status === 401 || error.status === 403);
+}
+
+/** When the inventory cannot be read, the last known state stays and the server still refuses what it must. */
+async function loadGoogleConnector(
+  access: WorkspaceAccess,
+  signal: AbortSignal,
+  lastKnown: Connector | undefined,
+): Promise<Connector | undefined> {
+  try {
+    return (await loadInventory(access, signal)).find((item) => item.provider === "google_workspace");
+  } catch (failure) {
+    if (isAuthError(failure)) throw failure;
+    return lastKnown;
+  }
 }
 
 function triggerBrowserDownload(blob: Blob, filename: string) {
@@ -73,6 +88,7 @@ export function useGoogleWorkspaceConnector(
     const controller = new AbortController();
     lifetimeRef.current = controller;
     let checking = false;
+    let lastConnector: Connector | undefined;
 
     async function revalidate() {
       if (
@@ -89,15 +105,18 @@ export function useGoogleWorkspaceConnector(
         AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       ]);
       try {
-        const [oidc, latestResult] = await Promise.all([
+        const [oidc, latestResult, connector] = await Promise.all([
           loadAuthentication(boundedSignal),
           loadLatestGoogleWorkspaceRun(access, boundedSignal),
+          loadGoogleConnector(access, boundedSignal, lastConnector),
         ]);
         if (controller.signal.aborted) return;
+        lastConnector = connector;
         const loadedAt = new Date().toISOString();
         setViewState({
           kind: "ready",
           oidc,
+          connector,
           latest: latestResult.latest,
           loadedAt,
           refreshFailed: false,
