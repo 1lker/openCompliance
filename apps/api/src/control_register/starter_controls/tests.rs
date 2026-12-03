@@ -50,7 +50,7 @@ async fn activate(app: &Router, cookie: &str, workspace: &str, pack: &str) {
 fn adoption(workspace: &str, request: &str, packs: &[(&str, &str)], entries: &[&str]) -> Value {
     json!({
         "workspaceId": workspace, "memberId": "operator", "requestId": request,
-        "libraryVersion": library::shipped().version,
+        "libraryVersion": shipped().version,
         "packs": packs.iter().map(|(framework, edition)| json!({"framework": framework, "edition": edition})).collect::<Vec<_>>(),
         "entryIds": entries, "ownerMemberId": "operator"
     })
@@ -58,7 +58,7 @@ fn adoption(workspace: &str, request: &str, packs: &[(&str, &str)], entries: &[&
 
 /// Library entries that map to at least one of the packs.
 fn offered(packs: &[(&str, &str)]) -> Vec<&'static str> {
-    library::shipped()
+    shipped()
         .entries
         .iter()
         .filter(|entry| {
@@ -85,6 +85,10 @@ fn ok<T>(result: Result<T, crate::ApiFailure>) -> T {
         Ok(value) => value,
         Err((status, _)) => panic!("{status}"),
     }
+}
+
+fn shipped() -> &'static library::Library {
+    ok(library::shipped())
 }
 
 async fn count(pool: &PgPool, table: &str, workspace: &str) -> i64 {
@@ -136,7 +140,7 @@ async fn starter_adoption_creates_mapped_controls_once_and_records_not_adopted()
             "/api/starter-controls/controls/1/library-update".into(),
             Some(
                 json!({"workspaceId":workspace,"memberId":"operator","requestId":"denied",
-                "expectedRevision":1,"libraryVersion":1,"fields":[]}),
+                "expectedRevision":1,"libraryVersion":1,"fields":["title"],"requirements":[]}),
             ),
         ),
     ];
@@ -193,10 +197,7 @@ async fn starter_adoption_creates_mapped_controls_once_and_records_not_adopted()
     assert_eq!(status, StatusCode::CREATED, "{created}");
     let adopted = created["adoption"]["created"].as_array().unwrap();
     assert_eq!(adopted.len(), selected.len());
-    assert_eq!(
-        created["adoption"]["libraryVersion"],
-        library::shipped().version
-    );
+    assert_eq!(created["adoption"]["libraryVersion"], shipped().version);
     assert_eq!(
         count(&pool, "program_controls", &workspace).await,
         selected.len() as i64
@@ -457,7 +458,11 @@ async fn control_list_import_reports_rows_and_creates_nothing_on_error() {
     assert_eq!(
         problems(&body),
         [
-            ("invalid_review_interval".to_owned(), Some(3), None),
+            (
+                "invalid_review_interval".to_owned(),
+                Some(3),
+                Some("fortnightly".to_owned())
+            ),
             (
                 "unknown_requirement".to_owned(),
                 Some(4),
@@ -508,7 +513,7 @@ async fn control_list_import_reports_rows_and_creates_nothing_on_error() {
 
     let good = json!({"formatVersion":1,"controls":[
         {"title":"Backups","objective":"Back up production data","scope":"Production","reviewInterval":"quarterly","requirements":["CC7.5"]},
-        {"title":"Access review","objective":"Review access","scope":"All systems","reviewInterval":"half_yearly"}
+        {"title":"Access review","objective":"Review access","scope":"All systems","reviewInterval":"Half-yearly"}
     ]})
     .to_string();
     let (status, created) = call(
@@ -588,10 +593,10 @@ async fn a_newer_library_never_overwrites_operator_edits() {
     assert_eq!(status, StatusCode::OK, "{same}");
     assert_eq!(same["changes"], json!([]));
     assert_eq!(same["entryId"], "change-approval");
-    assert_eq!(same["adoptedVersion"], library::shipped().version);
+    assert_eq!(same["adoptedVersion"], shipped().version);
 
     // A synthetic version 2 changes the title and objective and maps one more requirement.
-    let mut v2 = library::shipped().clone();
+    let mut v2 = shipped().clone();
     v2.version += 1;
     let entry = v2
         .entries
@@ -638,7 +643,8 @@ async fn a_newer_library_never_overwrites_operator_edits() {
     let input = |request: &str, expected: i32| -> updates::ApplyLibraryUpdate {
         serde_json::from_value(json!({
             "workspaceId": workspace, "memberId": "operator", "requestId": request,
-            "expectedRevision": expected, "libraryVersion": 2, "fields": ["title"]
+            "expectedRevision": expected, "libraryVersion": 2, "fields": ["title"],
+            "requirements": [{"framework":"aicpa-soc2-security","edition":"2017","identifier":"CC7.1"}]
         }))
         .unwrap()
     };
@@ -685,4 +691,309 @@ async fn a_newer_library_never_overwrites_operator_edits() {
     tx.rollback().await.unwrap();
     assert_eq!(after["adoptedVersion"], 2);
     assert_eq!(after["changes"], json!([]));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn identical_concurrent_imports_create_once_and_replay() {
+    let (pool, app) = setup().await;
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let rows: String = (1..=50)
+        .map(|row| format!("Control {row},Objective {row},Production,quarterly\n"))
+        .collect();
+    let request = json!({"workspaceId":workspace,"memberId":"operator","requestId":"same",
+        "ownerMemberId":"operator","format":"csv","content":rows});
+    let (first, second) = tokio::join!(
+        call(&app, IMPORTS, Some(&operator), Some(request.clone())),
+        call(&app, IMPORTS, Some(&operator), Some(request.clone())),
+    );
+    let mut statuses = [first.0, second.0];
+    statuses.sort();
+    assert_eq!(
+        statuses,
+        [StatusCode::OK, StatusCode::CREATED],
+        "{} {}",
+        first.1,
+        second.1
+    );
+    assert_eq!(first.1["adoption"], second.1["adoption"]);
+    assert_eq!(count(&pool, "program_controls", &workspace).await, 50);
+    assert_eq!(count(&pool, "control_adoptions", &workspace).await, 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn starter_writes_refuse_other_workspaces_wrong_owners_and_oversized_imports() {
+    let (pool, app) = setup().await;
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+    let foreign = sign_in(&pool, &app, &foreign_workspace, "operator", Role::Operator).await;
+    activate(&app, &operator, &workspace, SOC2).await;
+    let soc2 = [("aicpa-soc2-security", "2017")];
+    let (status, created) = call(
+        &app,
+        ADOPTIONS,
+        Some(&operator),
+        Some(adoption(&workspace, "adopt", &soc2, &["change-approval"])),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let control = created["adoption"]["created"][0]["controlId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    let import = |member_workspace: &str, request: &str, owner: &str| {
+        json!({"workspaceId":member_workspace,"memberId":"operator","requestId":request,
+            "ownerMemberId":owner,"format":"csv","content":"Backups,Back up data,Production,monthly"})
+    };
+
+    // Another workspace's operator cannot import into or update this workspace's controls, and
+    // their own writes cannot reach this workspace's control.
+    assert_eq!(
+        call(
+            &app,
+            IMPORTS,
+            Some(&foreign),
+            Some(import(&workspace, "foreign", "operator"))
+        )
+        .await,
+        hidden
+    );
+    let update_path = format!("/api/starter-controls/controls/{control}/library-update");
+    let update = |member_workspace: &str| {
+        json!({"workspaceId":member_workspace,"memberId":"operator","requestId":"foreign",
+            "expectedRevision":1,"libraryVersion":shipped().version,"fields":["title"],"requirements":[]})
+    };
+    assert_eq!(
+        call(&app, &update_path, Some(&foreign), Some(update(&workspace))).await,
+        hidden
+    );
+    assert_eq!(
+        call(
+            &app,
+            &update_path,
+            Some(&foreign),
+            Some(update(&foreign_workspace))
+        )
+        .await,
+        hidden
+    );
+    // The owner of imported controls must be an operator of this workspace.
+    for owner in ["reviewer", "nobody"] {
+        assert_eq!(
+            call(
+                &app,
+                IMPORTS,
+                Some(&operator),
+                Some(import(&workspace, &format!("owner-{owner}"), owner))
+            )
+            .await,
+            hidden
+        );
+    }
+    // An import larger than the server accepts is refused before anything is read.
+    let oversized = "x".repeat(3 * 1024 * 1024);
+    let (status, _) = call(
+        &app,
+        IMPORTS,
+        Some(&operator),
+        Some(import(&workspace, "oversized", &oversized)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(count(&pool, "program_controls", &workspace).await, 1);
+    assert_eq!(
+        count(&pool, "program_controls", &foreign_workspace).await,
+        0
+    );
+    assert_eq!(count(&pool, "control_adoptions", &workspace).await, 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_framework_activated_after_adoption_is_offered_for_new_and_adopted_controls() {
+    let (pool, app) = setup().await;
+    let workspace = access::random_token().unwrap();
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    activate(&app, &operator, &workspace, SOC2).await;
+    let soc2 = [("aicpa-soc2-security", "2017")];
+    let iso = [("iso-iec-27001", "2022")];
+    let (status, created) = call(
+        &app,
+        ADOPTIONS,
+        Some(&operator),
+        Some(adoption(&workspace, "adopt-soc2", &soc2, &offered(&soc2))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let (_, before) = call(&app, LIBRARY, Some(&operator), None).await;
+    assert_eq!(before["mappingUpdates"], json!([]));
+
+    activate(&app, &operator, &workspace, ISO).await;
+    let (status, library) = call(&app, LIBRARY, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{library}");
+    // Entries not adopted yet that map to ISO are offered as new controls.
+    let available: Vec<&str> = library["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|entry| entry["status"] == "available")
+        .map(|entry| entry["id"].as_str().unwrap())
+        .filter(|id| offered(&iso).contains(id))
+        .collect();
+    assert!(!available.is_empty());
+    // Controls already adopted get their ISO mappings as a proposed update; nothing changed yet.
+    let updates = library["mappingUpdates"].as_array().unwrap().clone();
+    assert!(!updates.is_empty());
+    assert!(updates.iter().all(|update| {
+        update["currentRevision"] == 1
+            && update["requirements"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|requirement| requirement["framework"] == "iso-iec-27001")
+    }));
+    let (_, gaps) = call(&app, &format!("{ISO}/requirements"), Some(&operator), None).await;
+    assert_ne!(gaps["counts"]["noControl"], 0);
+
+    let apply = |update: &Value, request: &str, requirements: Value| {
+        json!({"workspaceId":workspace,"memberId":"operator","requestId":request,
+            "expectedRevision":update["currentRevision"],"libraryVersion":shipped().version,
+            "fields":[],"requirements":requirements})
+    };
+    let path = |update: &Value| {
+        format!(
+            "/api/starter-controls/controls/{}/library-update",
+            update["controlId"].as_str().unwrap()
+        )
+    };
+    let first = updates
+        .iter()
+        .find(|update| update["requirements"].as_array().unwrap().len() > 1)
+        .unwrap();
+    // An empty selection writes nothing; a requirement the update does not offer is refused.
+    assert_eq!(
+        call(
+            &app,
+            &path(first),
+            Some(&operator),
+            Some(apply(first, "empty", json!([])))
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    let foreign_code =
+        json!([{"framework":"iso-iec-27001","edition":"2022","identifier":"A.8.99"}]);
+    assert_eq!(
+        call(
+            &app,
+            &path(first),
+            Some(&operator),
+            Some(apply(first, "unknown", foreign_code))
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    for update in &updates {
+        let request = format!("map-{}", update["controlId"].as_str().unwrap());
+        let (status, applied) = call(
+            &app,
+            &path(update),
+            Some(&operator),
+            Some(apply(update, &request, update["requirements"].clone())),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{applied}");
+        assert_eq!(applied["revision"], 2);
+    }
+    // The same request ID replays; with a different choice it is refused, not reported as done.
+    let replayed = format!("map-{}", first["controlId"].as_str().unwrap());
+    let (status, _) = call(
+        &app,
+        &path(first),
+        Some(&operator),
+        Some(apply(first, &replayed, first["requirements"].clone())),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let fewer = json!([first["requirements"][0]]);
+    assert_eq!(
+        call(
+            &app,
+            &path(first),
+            Some(&operator),
+            Some(apply(first, &replayed, fewer))
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
+    );
+    // Text stays as adopted; the update is a new revision.
+    let id: i64 = first["controlId"].as_str().unwrap().parse().unwrap();
+    let (revision, title): (i32, String) = sqlx::query_as(
+        "SELECT revision, definition->>'title' FROM program_control_revisions
+         WHERE workspace_id = $1 AND control_id = $2 ORDER BY revision DESC LIMIT 1",
+    )
+    .bind(&workspace)
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(revision, 2);
+    assert_eq!(title, first["title"].as_str().unwrap());
+
+    let (status, created) = call(
+        &app,
+        ADOPTIONS,
+        Some(&operator),
+        Some(adoption(&workspace, "adopt-iso", &iso, &available)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let (_, gaps) = call(&app, &format!("{ISO}/requirements"), Some(&operator), None).await;
+    assert_eq!(gaps["counts"]["noControl"], 0, "{}", gaps["counts"]);
+    let (_, after) = call(&app, LIBRARY, Some(&operator), None).await;
+    assert_eq!(after["mappingUpdates"], json!([]));
+
+    // Taking only part of an offer declines the rest; it is not offered again.
+    activate(
+        &app,
+        &operator,
+        &workspace,
+        "/api/framework-packs/shipped/eu-gdpr/2016-679",
+    )
+    .await;
+    let (_, gdpr) = call(&app, LIBRARY, Some(&operator), None).await;
+    let partial = gdpr["mappingUpdates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|update| update["requirements"].as_array().unwrap().len() > 1)
+        .unwrap()
+        .clone();
+    let (status, applied) = call(
+        &app,
+        &path(&partial),
+        Some(&operator),
+        Some(apply(
+            &partial,
+            "partial",
+            json!([partial["requirements"][0]]),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{applied}");
+    let (_, later) = call(&app, LIBRARY, Some(&operator), None).await;
+    assert!(
+        later["mappingUpdates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|update| update["controlId"] != partial["controlId"])
+    );
 }

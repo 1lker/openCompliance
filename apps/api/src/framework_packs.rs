@@ -18,6 +18,13 @@ pub(crate) mod format;
 pub(crate) mod gaps;
 pub(crate) mod packs;
 
+/// SQL: the requirement aliased `r` is a section, a heading over child requirements that
+/// controls cannot be mapped to.
+pub(crate) const REQUIREMENT_IS_SECTION: &str = "EXISTS (
+             SELECT 1 FROM framework_pack_requirements child
+             WHERE (child.workspace_id, child.pack_id, child.parent_identifier) = (r.workspace_id, r.pack_id, r.identifier)
+         )";
+
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "framework_pack_origin", rename_all = "snake_case")]

@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use utoipa::ToSchema;
 
-use super::{Origin, PackPath, WriteBinding, active_pack, packs};
+use super::{Origin, PackPath, REQUIREMENT_IS_SECTION, WriteBinding, active_pack, packs};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
@@ -402,13 +402,10 @@ pub(crate) async fn map(
         ));
     }
 
-    let requirement = sqlx::query_as::<_, (i64, bool)>(
-        "SELECT r.id, EXISTS (
-             SELECT 1 FROM framework_pack_requirements child
-             WHERE (child.workspace_id, child.pack_id, child.parent_identifier) = (r.workspace_id, r.pack_id, r.identifier)
-         ) FROM framework_pack_requirements r
-         WHERE r.workspace_id = $1 AND r.pack_id = $2 AND r.identifier = $3",
-    )
+    let requirement = sqlx::query_as::<_, (i64, bool)>(&format!(
+        "SELECT r.id, {REQUIREMENT_IS_SECTION} FROM framework_pack_requirements r
+         WHERE r.workspace_id = $1 AND r.pack_id = $2 AND r.identifier = $3"
+    ))
     .bind(&member.workspace_id)
     .bind(pack.id)
     .bind(&input.requirement_identifier)

@@ -15,6 +15,7 @@ use utoipa::ToSchema;
 use super::{
     ActivePack, PackRef, active_packs, create_control, definition, library, lock_workspace,
     map_requirements, request_digest, require_owner, today,
+    updates::{MappingUpdate, mapping_updates},
 };
 use crate::{
     ApiError, ApiFailure, AppState,
@@ -66,6 +67,9 @@ pub(crate) struct StarterLibrary {
     /// Shipped packs the library maps to.
     packs: Vec<LibraryPack>,
     entries: Vec<OfferedEntry>,
+    /// Adopted controls the library maps to requirements of frameworks activated after
+    /// adoption; each is applied as a new revision through the library update.
+    mapping_updates: Vec<MappingUpdate>,
 }
 
 #[derive(FromRow)]
@@ -109,9 +113,10 @@ pub(crate) async fn list(
     headers: HeaderMap,
 ) -> Result<Json<StarterLibrary>, ApiFailure> {
     let (mut tx, member) = operator(&state, &headers, false).await?;
-    let library = library::shipped();
+    let library = library::shipped()?;
     let active = active_packs(&mut tx, &member).await?;
     let decisions = decisions(&mut tx, &member).await?;
+    let mapping_updates = mapping_updates(&mut tx, &member, library, &active).await?;
     tx.commit().await.map_err(access::unavailable)?;
     let referenced: BTreeSet<(&str, &str)> = library
         .entries
@@ -158,6 +163,7 @@ pub(crate) async fn list(
         note: library.note.clone(),
         packs,
         entries,
+        mapping_updates,
     }))
 }
 
@@ -356,7 +362,7 @@ pub(crate) async fn adopt(
         ));
     }
 
-    let library = library::shipped();
+    let library = library::shipped()?;
     if input.library_version != library.version {
         return Err(api_error(StatusCode::CONFLICT, "library_changed"));
     }

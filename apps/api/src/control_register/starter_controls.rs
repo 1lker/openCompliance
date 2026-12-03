@@ -12,12 +12,20 @@ use crate::{
     ApiFailure,
     access::{self, Member, Role},
     api_error,
+    framework_packs::REQUIREMENT_IS_SECTION,
 };
 
 pub(crate) mod adoption;
 pub(crate) mod import;
 pub(crate) mod library;
 pub(crate) mod updates;
+
+/// Startup checks for starter controls: the shipped library must be valid, and the import size
+/// setting, when present, must be usable.
+pub(crate) fn configure() -> std::io::Result<Option<import::ImportBodyLimit>> {
+    library::require_valid()?;
+    import::configure()
+}
 
 /// A framework pack edition named in a request.
 #[derive(Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
@@ -152,14 +160,11 @@ async fn map_requirements(
     }
     // Every code must name a requirement controls can be mapped to (not a section) in the
     // workspace's copy of the pack; mappings that already exist are kept.
-    let mappable = sqlx::query_scalar::<_, i64>(
+    let mappable = sqlx::query_scalar::<_, i64>(&format!(
         "SELECT count(*) FROM framework_pack_requirements r
          WHERE r.workspace_id = $1 AND r.pack_id = $2 AND r.identifier = ANY($3)
-           AND NOT EXISTS (
-               SELECT 1 FROM framework_pack_requirements child
-               WHERE (child.workspace_id, child.pack_id, child.parent_identifier) = (r.workspace_id, r.pack_id, r.identifier)
-           )",
-    )
+           AND NOT {REQUIREMENT_IS_SECTION}"
+    ))
     .bind(&member.workspace_id)
     .bind(pack.id)
     .bind(codes)

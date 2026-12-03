@@ -3,16 +3,19 @@
 
 use std::{
     collections::{HashMap, HashSet},
+    io,
     sync::OnceLock,
 };
 
+use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use open_compliance_api::google_workspace;
 
 use crate::{
-    control_register::text,
+    ApiFailure, api_error,
+    control_register::{TEXT_MAX, TITLE_MAX, text},
     framework_packs::{catalogue, format::ValidPack},
     github_approval,
 };
@@ -20,8 +23,6 @@ use crate::{
 const SHIPPED: &str = include_str!("../../../starter-controls/library.json");
 const FORMAT_VERSION: u32 = 1;
 const ENTRY_ID_MAX: usize = 64;
-const TITLE_MAX: usize = 160;
-const TEXT_MAX: usize = 2000;
 
 /// Automated rules the product ships, by the identifier their check results carry.
 fn shipped_rules() -> [&'static str; 2] {
@@ -115,25 +116,34 @@ impl Library {
     }
 }
 
-/// The library shipped with this build, validated once. A shipped library that fails
-/// validation is a build defect caught by the unit tests, and is served without entries.
-pub(crate) fn shipped() -> &'static Library {
-    static LIBRARY: OnceLock<Library> = OnceLock::new();
-    LIBRARY.get_or_init(|| match parse(SHIPPED) {
-        Ok(library) => library,
-        Err(problems) => {
-            tracing::error!(
-                ?problems,
-                "Shipped starter control library failed validation"
-            );
-            Library {
-                format_version: FORMAT_VERSION,
-                version: 1,
-                name: String::new(),
-                note: String::new(),
-                entries: Vec::new(),
-            }
-        }
+/// The library shipped with this build, parsed and validated once.
+fn loaded() -> &'static Result<Library, Vec<String>> {
+    static LIBRARY: OnceLock<Result<Library, Vec<String>>> = OnceLock::new();
+    LIBRARY.get_or_init(|| parse(SHIPPED))
+}
+
+/// Validates the shipped library before the server starts, so an invalid library stops
+/// startup instead of serving an empty or partial set.
+pub(crate) fn require_valid() -> io::Result<()> {
+    startup_check(loaded())
+}
+
+fn startup_check(loaded: &Result<Library, Vec<String>>) -> io::Result<()> {
+    match loaded {
+        Ok(_) => Ok(()),
+        Err(problems) => Err(io::Error::other(format!(
+            "The shipped starter control library failed validation: {}",
+            problems.join("; ")
+        ))),
+    }
+}
+
+/// The shipped library. The server refuses to start when it is invalid, so this only fails in
+/// a process that skipped the startup check.
+pub(crate) fn shipped() -> Result<&'static Library, ApiFailure> {
+    loaded().as_ref().map_err(|_| {
+        tracing::error!("Shipped starter control library failed validation");
+        api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable")
     })
 }
 
@@ -275,7 +285,7 @@ mod tests {
     #[test]
     fn shipped_library_maps_only_to_shipped_requirements() {
         let library = parse(SHIPPED).unwrap();
-        assert_eq!(&library, shipped());
+        assert_eq!(Ok(&library), loaded().as_ref());
         assert!(library.entries.len() >= 60);
         let mut report = Vec::new();
         for pack in catalogue::all() {
@@ -303,8 +313,17 @@ mod tests {
     }
 
     #[test]
+    fn an_invalid_library_stops_startup() {
+        assert!(require_valid().is_ok());
+        let mut broken: serde_json::Value = serde_json::from_str(SHIPPED).unwrap();
+        broken["entries"][0]["mappings"][0]["requirements"][0] = "CC99.9".into();
+        assert!(startup_check(&parse(&broken.to_string())).is_err());
+        assert!(startup_check(&parse("{}")).is_err());
+    }
+
+    #[test]
     fn automated_entries_name_the_shipped_rules() {
-        let library = shipped();
+        let library = parse(SHIPPED).unwrap();
         let named: HashSet<&str> = library
             .entries
             .iter()

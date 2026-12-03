@@ -348,6 +348,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     } else {
         None
     };
+    let control_import = if command.is_none() {
+        control_register::starter_controls::configure()?
+    } else {
+        None
+    };
     let evidence_store = if command.is_none() {
         configured_evidence_store()?
     } else {
@@ -486,6 +491,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     if let Some(window) = due_soon {
         router = router.layer(Extension(window));
+    }
+    if let Some(limit) = control_import {
+        router = router.layer(Extension(limit));
     }
     let result = axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
@@ -844,7 +852,7 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             "/controls/{id}/revisions",
             get(control_register::revisions::list)
                 .post(control_register::revisions::append)
-                .layer(DefaultBodyLimit::max(32 * 1024)),
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/controls/{id}/evidence-links",
@@ -1087,7 +1095,7 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             "/controls",
             get(control_register::list)
                 .post(control_register::create)
-                .layer(DefaultBodyLimit::max(32 * 1024)),
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route("/checks", get(list_checks))
         .route("/check-summaries", get(list_check_summaries))
@@ -1151,16 +1159,22 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         )
         .route(
             "/starter-controls/adoptions",
-            post(control_register::starter_controls::adoption::adopt),
+            post(control_register::starter_controls::adoption::adopt)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/starter-controls/imports",
-            post(control_register::starter_controls::import::import),
+            post(control_register::starter_controls::import::import)
+                .layer(DefaultBodyLimit::disable())
+                .layer(axum::middleware::from_fn(
+                    control_register::starter_controls::import::limit_body,
+                )),
         )
         .route(
             "/starter-controls/controls/{id}/library-update",
             get(control_register::starter_controls::updates::read)
-                .post(control_register::starter_controls::updates::apply_update),
+                .post(control_register::starter_controls::updates::apply_update)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .fallback(api_not_found)
         .layer(SetResponseHeaderLayer::overriding(

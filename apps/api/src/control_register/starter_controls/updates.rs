@@ -1,5 +1,8 @@
-//! Newer library versions never change an adopted control by themselves: the operator reads the
-//! difference and applies the parts they want as a new revision.
+//! Newer library versions and frameworks activated after adoption never change an adopted
+//! control by themselves: the operator reads the difference and applies the parts they want as a
+//! new revision.
+
+use std::collections::{HashMap, HashSet};
 
 use axum::{
     Json,
@@ -10,13 +13,13 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use serde::{Deserialize, Serialize};
-use sqlx::{PgConnection, types::Json as DbJson};
+use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    active_packs,
+    ActivePack, active_packs,
     library::{self, Library, LibraryEntry},
-    map_requirements, require_owner,
+    map_requirements, request_digest, require_owner,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
@@ -30,7 +33,7 @@ use crate::{
     framework_packs::{Origin, WriteBinding},
 };
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum UpdateField {
     Title,
@@ -72,14 +75,46 @@ pub(crate) struct FieldChange {
     edited: bool,
 }
 
+/// A requirement of a shipped framework pack edition, by code.
+#[derive(Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct RequirementRef {
+    framework: String,
+    edition: String,
+    identifier: String,
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AddedRequirement {
     framework: String,
     edition: String,
     identifier: String,
-    /// Only requirements of active packs are mapped when the update is applied.
+    /// Only requirements of active packs can be mapped when the update is applied.
     pack_active: bool,
+}
+
+impl AddedRequirement {
+    fn reference(&self) -> RequirementRef {
+        RequirementRef {
+            framework: self.framework.clone(),
+            edition: self.edition.clone(),
+            identifier: self.identifier.clone(),
+        }
+    }
+}
+
+/// An adopted control the library maps to requirements of active frameworks that the control
+/// is not mapped to yet, with no text change to review.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MappingUpdate {
+    control_id: String,
+    entry_id: String,
+    /// The control's current title.
+    title: String,
+    current_revision: i32,
+    requirements: Vec<RequirementRef>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -98,34 +133,202 @@ pub(crate) struct LibraryUpdate {
     added_requirements: Vec<AddedRequirement>,
 }
 
-struct Baseline {
+#[derive(FromRow)]
+struct AdoptedRow {
+    control_id: i64,
+    /// Library version the control was adopted from or last updated to.
     version: i32,
-    entry: LibraryEntry,
+    /// The entry text at that version.
+    entry: DbJson<LibraryEntry>,
+    revision: i32,
+    title: String,
 }
 
-/// The library version and entry text the control was adopted from or last updated to.
-async fn baseline(
+/// Controls adopted from the library with their baseline, current revision and title; one
+/// control when `control_id` is given.
+async fn adopted(
     connection: &mut PgConnection,
     member: &Member,
-    control_id: i64,
-) -> Result<Baseline, ApiFailure> {
-    let row = sqlx::query_as::<_, (i32, DbJson<LibraryEntry>)>(
-        "(SELECT u.library_version, u.library_entry FROM starter_control_updates u
-          WHERE u.workspace_id = $1 AND u.control_id = $2 ORDER BY u.id DESC LIMIT 1)
-         UNION ALL
-         (SELECT a.library_version, e.library_entry
-          FROM control_adoption_entries e
-          JOIN control_adoptions a ON (a.workspace_id, a.id) = (e.workspace_id, e.adoption_id)
-          WHERE e.workspace_id = $1 AND e.control_id = $2 AND e.library_entry IS NOT NULL)
-         LIMIT 1",
-    )
+    control_id: Option<i64>,
+) -> Result<Vec<AdoptedRow>, ApiFailure> {
+    sqlx::query_as::<_, AdoptedRow>(&format!(
+        "SELECT e.control_id, COALESCE(u.library_version, a.library_version) AS version,
+                COALESCE(u.library_entry, e.library_entry) AS entry,
+                COALESCE(latest.revision, 1) AS revision,
+                COALESCE(latest.definition->>'title', c.title) AS title
+         FROM control_adoption_entries e
+         JOIN control_adoptions a ON (a.workspace_id, a.id) = (e.workspace_id, e.adoption_id)
+         JOIN program_controls c ON (c.workspace_id, c.id) = (e.workspace_id, e.control_id)
+         {LATEST_CONTROL_REVISION}
+         LEFT JOIN LATERAL (
+             SELECT library_version, library_entry FROM starter_control_updates u
+             WHERE (u.workspace_id, u.control_id) = (e.workspace_id, e.control_id)
+             ORDER BY u.id DESC LIMIT 1
+         ) u ON TRUE
+         WHERE e.workspace_id = $1 AND e.library_entry IS NOT NULL
+           AND ($2::bigint IS NULL OR e.control_id = $2)
+         ORDER BY e.control_id"
+    ))
     .bind(&member.workspace_id)
     .bind(control_id)
-    .fetch_optional(connection)
+    .fetch_all(connection)
+    .await
+    .map_err(access::unavailable)
+}
+
+/// Requirements of shipped packs each control is mapped to, at any revision.
+async fn mapped(
+    connection: &mut PgConnection,
+    member: &Member,
+    controls: &[i64],
+) -> Result<HashMap<i64, HashSet<RequirementRef>>, ApiFailure> {
+    let rows = sqlx::query_as::<_, (i64, String, String, String)>(
+        "SELECT m.control_id, p.framework, p.edition, r.identifier
+         FROM framework_requirement_mappings m
+         JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
+         JOIN framework_packs p ON (p.workspace_id, p.id) = (r.workspace_id, r.pack_id)
+         WHERE m.workspace_id = $1 AND m.control_id = ANY($2) AND p.origin = 'shipped'",
+    )
+    .bind(&member.workspace_id)
+    .bind(controls)
+    .fetch_all(connection)
     .await
     .map_err(access::unavailable)?;
-    let (version, DbJson(entry)) = row.ok_or_else(not_found)?;
-    Ok(Baseline { version, entry })
+    let mut by_control: HashMap<i64, HashSet<RequirementRef>> = HashMap::new();
+    for (control, framework, edition, identifier) in rows {
+        by_control
+            .entry(control)
+            .or_default()
+            .insert(RequirementRef {
+                framework,
+                edition,
+                identifier,
+            });
+    }
+    Ok(by_control)
+}
+
+/// Requirement mappings the operator declined in earlier updates of each control.
+async fn declined(
+    connection: &mut PgConnection,
+    member: &Member,
+    controls: &[i64],
+) -> Result<HashMap<i64, HashSet<RequirementRef>>, ApiFailure> {
+    let rows = sqlx::query_as::<_, (i64, DbJson<Vec<RequirementRef>>)>(
+        "SELECT control_id, declined_requirements FROM starter_control_updates
+         WHERE workspace_id = $1 AND control_id = ANY($2)",
+    )
+    .bind(&member.workspace_id)
+    .bind(controls)
+    .fetch_all(connection)
+    .await
+    .map_err(access::unavailable)?;
+    let mut by_control: HashMap<i64, HashSet<RequirementRef>> = HashMap::new();
+    for (control, DbJson(requirements)) in rows {
+        by_control.entry(control).or_default().extend(requirements);
+    }
+    Ok(by_control)
+}
+
+/// The library entry an update would move the control to: the newer version's entry, or the
+/// baseline itself while the library has not moved on. `None` when the entry was withdrawn.
+fn target<'a>(library: &'a Library, row: &'a AdoptedRow) -> Option<&'a LibraryEntry> {
+    let DbJson(baseline) = &row.entry;
+    match library.version.cmp(&row.version) {
+        std::cmp::Ordering::Greater => library.entry(&baseline.id),
+        std::cmp::Ordering::Equal => Some(baseline),
+        std::cmp::Ordering::Less => None,
+    }
+}
+
+/// Mappings an update offers: requirements of active packs in `target` that the control is not
+/// mapped to and the operator has not declined, and, from a newer version, requirements it adds
+/// in packs that are not active, for information.
+fn added_requirements(
+    baseline: &LibraryEntry,
+    target: &LibraryEntry,
+    newer: bool,
+    active: &[ActivePack],
+    mapped: Option<&HashSet<RequirementRef>>,
+    declined: Option<&HashSet<RequirementRef>>,
+) -> Vec<AddedRequirement> {
+    let mut added = Vec::new();
+    for mapping in &target.mappings {
+        let pack_active = active.iter().any(|pack| {
+            pack.origin == Origin::Shipped
+                && pack.framework == mapping.framework
+                && pack.edition == mapping.edition
+        });
+        let before = baseline.codes(&mapping.framework, &mapping.edition);
+        for code in &mapping.requirements {
+            let requirement = AddedRequirement {
+                framework: mapping.framework.clone(),
+                edition: mapping.edition.clone(),
+                identifier: code.clone(),
+                pack_active,
+            };
+            let reference = requirement.reference();
+            let offered = if pack_active {
+                !mapped.is_some_and(|set| set.contains(&reference))
+                    && !declined.is_some_and(|set| set.contains(&reference))
+            } else {
+                newer && !before.contains(code)
+            };
+            if offered {
+                added.push(requirement);
+            }
+        }
+    }
+    added
+}
+
+/// Adopted controls that can take mappings to active frameworks without a text change, for the
+/// starter flow to offer after a framework is activated.
+pub(super) async fn mapping_updates(
+    connection: &mut PgConnection,
+    member: &Member,
+    library: &Library,
+    active: &[ActivePack],
+) -> Result<Vec<MappingUpdate>, ApiFailure> {
+    let rows = adopted(connection, member, None).await?;
+    let ids: Vec<i64> = rows.iter().map(|row| row.control_id).collect();
+    let mapped = mapped(connection, member, &ids).await?;
+    let declined = declined(connection, member, &ids).await?;
+    let mut updates = Vec::new();
+    for row in &rows {
+        let DbJson(baseline) = &row.entry;
+        let Some(entry) = target(library, row) else {
+            continue;
+        };
+        if UpdateField::ALL
+            .iter()
+            .any(|field| field.of_entry(baseline) != field.of_entry(entry))
+        {
+            continue;
+        }
+        let requirements: Vec<RequirementRef> = added_requirements(
+            baseline,
+            entry,
+            library.version > row.version,
+            active,
+            mapped.get(&row.control_id),
+            declined.get(&row.control_id),
+        )
+        .iter()
+        .filter(|added| added.pack_active)
+        .map(AddedRequirement::reference)
+        .collect();
+        if !requirements.is_empty() {
+            updates.push(MappingUpdate {
+                control_id: row.control_id.to_string(),
+                entry_id: baseline.id.clone(),
+                title: row.title.clone(),
+                current_revision: row.revision,
+                requirements,
+            });
+        }
+    }
+    Ok(updates)
 }
 
 /// The control's current definition and revision number.
@@ -150,7 +353,7 @@ async fn current(
     Ok((definition, revision))
 }
 
-/// Compares an adopted control with `library`. Reads only.
+/// Compares an adopted control with `library` and the active frameworks. Reads only.
 pub(crate) async fn difference(
     connection: &mut PgConnection,
     member: Member,
@@ -158,59 +361,56 @@ pub(crate) async fn difference(
     library: &Library,
 ) -> Result<LibraryUpdate, ApiFailure> {
     require_control(connection, &member, control_id, false).await?;
-    let baseline = baseline(connection, &member, control_id).await?;
+    let row = adopted(connection, &member, Some(control_id))
+        .await?
+        .into_iter()
+        .next()
+        .ok_or_else(not_found)?;
     let (mut definition, current_revision) = current(connection, &member, control_id).await?;
-    let newer = library
-        .entry(&baseline.entry.id)
-        .filter(|_| library.version > baseline.version);
+    let DbJson(baseline) = &row.entry;
+    let newer = library.version > row.version;
     let mut changes = Vec::new();
-    let mut added_requirements = Vec::new();
-    if let Some(entry) = newer {
-        for field in UpdateField::ALL {
-            let adopted = field.of_entry(&baseline.entry);
-            let updated = field.of_entry(entry);
-            if adopted != updated {
-                let current = field.of_control(&mut definition).clone();
-                changes.push(FieldChange {
-                    field,
-                    adopted: adopted.to_owned(),
-                    library: updated.to_owned(),
-                    edited: current != adopted,
-                    current,
-                });
-            }
-        }
-        let active = active_packs(connection, &member).await?;
-        for mapping in &entry.mappings {
-            let before = baseline.entry.codes(&mapping.framework, &mapping.edition);
-            let pack_active = active.iter().any(|pack| {
-                pack.origin == Origin::Shipped
-                    && pack.framework == mapping.framework
-                    && pack.edition == mapping.edition
-            });
-            for code in &mapping.requirements {
-                if !before.contains(code) {
-                    added_requirements.push(AddedRequirement {
-                        framework: mapping.framework.clone(),
-                        edition: mapping.edition.clone(),
-                        identifier: code.clone(),
-                        pack_active,
+    let mut added = Vec::new();
+    if let Some(entry) = target(library, &row) {
+        if newer {
+            for field in UpdateField::ALL {
+                let adopted = field.of_entry(baseline);
+                let updated = field.of_entry(entry);
+                if adopted != updated {
+                    let current = field.of_control(&mut definition).clone();
+                    changes.push(FieldChange {
+                        field,
+                        adopted: adopted.to_owned(),
+                        library: updated.to_owned(),
+                        edited: current != adopted,
+                        current,
                     });
                 }
             }
         }
+        let active = active_packs(connection, &member).await?;
+        let ids = [control_id];
+        let mapped = mapped(connection, &member, &ids).await?;
+        let declined = declined(connection, &member, &ids).await?;
+        added = added_requirements(
+            baseline,
+            entry,
+            newer,
+            &active,
+            mapped.get(&control_id),
+            declined.get(&control_id),
+        );
     }
     Ok(LibraryUpdate {
         access: member,
         control_id: control_id.to_string(),
-        entry_id: baseline.entry.id.clone(),
-        adopted_version: baseline.version,
+        entry_id: baseline.id.clone(),
+        adopted_version: row.version,
         library_version: library.version,
         current_revision,
-        entry_withdrawn: library.version > baseline.version
-            && library.entry(&baseline.entry.id).is_none(),
+        entry_withdrawn: newer && library.entry(&baseline.id).is_none(),
         changes,
-        added_requirements,
+        added_requirements: added,
     })
 }
 
@@ -219,7 +419,7 @@ pub(crate) async fn difference(
     operation_id = "readStarterControlLibraryUpdate",
     params(("id" = String, Path, description = "Control ID")),
     responses(
-        (status = 200, description = "What a newer library version would change in this adopted control; empty when the control follows the current version", body = LibraryUpdate),
+        (status = 200, description = "What a newer library version or a framework activated after adoption would add to this adopted control; empty when there is nothing to apply", body = LibraryUpdate),
         (status = 400, description = "Invalid control ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Control unavailable in this scope or not adopted from the library", body = ApiError),
@@ -234,7 +434,7 @@ pub(crate) async fn read(
     let (mut tx, member) = operator(&state, &headers, false).await?;
     let Path(id) = path.map_err(|_| not_found())?;
     let id = positive_id(&id)?;
-    let update = difference(&mut tx, member, id, library::shipped()).await?;
+    let update = difference(&mut tx, member, id, library::shipped()?).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(update))
 }
@@ -249,6 +449,9 @@ pub(crate) struct ApplyLibraryUpdate {
     library_version: i32,
     /// Changed fields to take from the library; every other field keeps the control's text.
     fields: Vec<UpdateField>,
+    /// Offered requirements of active frameworks to map. The other offered requirements are
+    /// recorded as declined and not offered again.
+    requirements: Vec<RequirementRef>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -267,28 +470,39 @@ pub(crate) async fn apply(
     member: Member,
     control_id: i64,
     library: &Library,
-    input: ApplyLibraryUpdate,
+    mut input: ApplyLibraryUpdate,
 ) -> Result<(StatusCode, AppliedLibraryUpdate), ApiFailure> {
     input.binding.authorize(&member)?;
-    let request_id = &input.binding.request_id;
-    if input.expected_revision < 1 {
+    let request_id = std::mem::take(&mut input.binding.request_id);
+    input.fields.sort();
+    input.requirements.sort();
+    if input.expected_revision < 1
+        || (input.fields.is_empty() && input.requirements.is_empty())
+        || input.fields.windows(2).any(|pair| pair[0] == pair[1])
+        || input.requirements.windows(2).any(|pair| pair[0] == pair[1])
+    {
         return Err(invalid());
     }
+    let digest = request_digest(&(
+        control_id,
+        input.library_version,
+        input.expected_revision,
+        &input.fields,
+        &input.requirements,
+    ));
     require_control(connection, &member, control_id, true).await?;
-    let replay = sqlx::query_as::<_, (i64, i32, i32)>(
-        "SELECT control_id, library_version, control_revision FROM starter_control_updates
+    let replay = sqlx::query_as::<_, (String, i32, i32)>(
+        "SELECT request_digest, library_version, control_revision FROM starter_control_updates
          WHERE workspace_id = $1 AND recorded_by_member_id = $2 AND request_id = $3",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
-    .bind(request_id)
+    .bind(&request_id)
     .fetch_optional(&mut *connection)
     .await
     .map_err(access::unavailable)?;
-    if let Some((recorded_control, version, revision)) = replay {
-        if (recorded_control, version, revision - 1)
-            != (control_id, input.library_version, input.expected_revision)
-        {
+    if let Some((recorded, version, revision)) = replay {
+        if recorded != digest {
             return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
         }
         return Ok((
@@ -315,9 +529,16 @@ pub(crate) async fn apply(
         library,
     )
     .await?;
+    let offered: Vec<RequirementRef> = update
+        .added_requirements
+        .iter()
+        .filter(|added| added.pack_active)
+        .map(AddedRequirement::reference)
+        .collect();
     let entry = library
         .entry(&update.entry_id)
-        .filter(|_| library.version > update.adopted_version)
+        .filter(|_| library.version >= update.adopted_version)
+        .filter(|_| !update.changes.is_empty() || !offered.is_empty())
         .ok_or_else(|| api_error(StatusCode::CONFLICT, "no_library_update"))?;
     if update.current_revision != input.expected_revision {
         return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
@@ -326,6 +547,10 @@ pub(crate) async fn apply(
         .fields
         .iter()
         .any(|field| !update.changes.iter().any(|change| change.field == *field))
+        || input
+            .requirements
+            .iter()
+            .any(|requirement| !offered.contains(requirement))
     {
         return Err(invalid());
     }
@@ -345,7 +570,7 @@ pub(crate) async fn apply(
         control_id,
         revision,
         &definition,
-        request_id,
+        &request_id,
     )
     .await?;
     record_activity(
@@ -359,29 +584,36 @@ pub(crate) async fn apply(
     let active = active_packs(connection, &member).await?;
     let prefix = format!("library-update:{control_id}:{revision}");
     for pack in active.iter().filter(|pack| pack.origin == Origin::Shipped) {
-        let codes: Vec<String> = update
-            .added_requirements
+        let codes: Vec<String> = input
+            .requirements
             .iter()
-            .filter(|added| added.framework == pack.framework && added.edition == pack.edition)
-            .map(|added| added.identifier.clone())
+            .filter(|chosen| chosen.framework == pack.framework && chosen.edition == pack.edition)
+            .map(|chosen| chosen.identifier.clone())
             .collect();
         map_requirements(
             connection, &member, control_id, revision, pack, &codes, &prefix,
         )
         .await?;
     }
+    let declined: Vec<&RequirementRef> = offered
+        .iter()
+        .filter(|requirement| !input.requirements.contains(requirement))
+        .collect();
     sqlx::query(
         "INSERT INTO starter_control_updates
-            (workspace_id, control_id, library_version, library_entry, control_revision, recorded_by_member_id, request_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            (workspace_id, control_id, library_version, library_entry, control_revision,
+             declined_requirements, request_digest, recorded_by_member_id, request_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
     )
     .bind(&member.workspace_id)
     .bind(control_id)
     .bind(library.version)
     .bind(DbJson(entry))
     .bind(revision)
+    .bind(DbJson(declined))
+    .bind(&digest)
     .bind(&member.member_id)
-    .bind(request_id)
+    .bind(&request_id)
     .execute(connection)
     .await
     .map_err(access::unavailable)?;
@@ -403,8 +635,8 @@ pub(crate) async fn apply(
     request_body = ApplyLibraryUpdate,
     responses(
         (status = 200, description = "The update already applied for this request ID", body = AppliedLibraryUpdate),
-        (status = 201, description = "Chosen library changes recorded as a new control revision; other fields keep the operator's text", body = AppliedLibraryUpdate),
-        (status = 400, description = "Invalid input or a field the library did not change", body = ApiError),
+        (status = 201, description = "Chosen library changes and mappings recorded as a new control revision; other fields keep the operator's text", body = AppliedLibraryUpdate),
+        (status = 400, description = "Invalid input, an empty selection, or a field or requirement the update does not offer", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or session binding refused", body = ApiError),
         (status = 404, description = "Control unavailable in this scope or not adopted from the library", body = ApiError),
@@ -422,7 +654,7 @@ pub(crate) async fn apply_update(
     let Path(id) = path.map_err(|_| not_found())?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
-    let (status, applied) = apply(&mut tx, member, id, library::shipped(), input).await?;
+    let (status, applied) = apply(&mut tx, member, id, library::shipped()?, input).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok((status, Json(applied)))
 }

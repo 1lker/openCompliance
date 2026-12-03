@@ -1,11 +1,13 @@
 //! Importing an existing control list from CSV or JSON, all or nothing.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, io};
 
 use axum::{
-    Json,
-    extract::{State, rejection::JsonRejection},
+    Extension, Json,
+    body::{Body, to_bytes},
+    extract::{Request, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
+    middleware::Next,
     response::{IntoResponse, Response},
 };
 use serde::{Deserialize, Serialize};
@@ -16,22 +18,26 @@ use super::{
     adoption::{AdoptionResponse, by_request, read},
     create_control, definition,
     library::ReviewInterval,
-    map_requirements, request_digest, require_owner, today,
+    lock_workspace, map_requirements, request_digest, require_owner, today,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
-    control_register::{invalid, operator, text},
+    control_register::{TEXT_MAX, TITLE_MAX, invalid, operator, text},
     framework_packs::{
-        WriteBinding,
+        REQUIREMENT_IS_SECTION, WriteBinding,
         format::{PackProblem, ProblemCode, csv_rows},
     },
+    oidc_routes::setting,
 };
 
 const FORMAT_VERSION: u32 = 1;
-const TITLE_MAX: usize = 160;
-const TEXT_MAX: usize = 2000;
+/// Setting for the largest control list import request, in bytes.
+const BODY_LIMIT_SETTING: &str = "OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES";
+/// Import request limit when the setting is unset: axum's default request body limit, which
+/// applied to imports before the setting existed.
+const DEFAULT_BODY_LIMIT: usize = 2 * 1024 * 1024;
 const CSV_HEADER: [&str; 5] = [
     "title",
     "objective",
@@ -39,6 +45,46 @@ const CSV_HEADER: [&str; 5] = [
     "review_interval",
     "requirements",
 ];
+
+/// The largest control list import request this server accepts, in bytes.
+#[derive(Clone, Copy)]
+pub(crate) struct ImportBodyLimit(usize);
+
+pub(crate) fn configure() -> io::Result<Option<ImportBodyLimit>> {
+    setting(BODY_LIMIT_SETTING)
+        .map(|value| {
+            value
+                .parse::<usize>()
+                .ok()
+                .filter(|bytes| *bytes > 0)
+                .map(ImportBodyLimit)
+                .ok_or_else(|| {
+                    io::Error::other(format!(
+                        "{BODY_LIMIT_SETTING} must be a whole number of bytes greater than zero"
+                    ))
+                })
+        })
+        .transpose()
+}
+
+/// Refuses an import request larger than the configured limit before the handler reads it.
+pub(crate) async fn limit_body(
+    limit: Option<Extension<ImportBodyLimit>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let limit = limit.map_or(DEFAULT_BODY_LIMIT, |Extension(ImportBodyLimit(bytes))| {
+        bytes
+    });
+    let (parts, body) = request.into_parts();
+    match to_bytes(body, limit).await {
+        Ok(bytes) => {
+            next.run(Request::from_parts(parts, Body::from(bytes)))
+                .await
+        }
+        Err(_) => api_error(StatusCode::PAYLOAD_TOO_LARGE, "import_too_large").into_response(),
+    }
+}
 
 #[derive(Deserialize, ToSchema)]
 #[serde(tag = "format", rename_all = "snake_case")]
@@ -205,13 +251,16 @@ fn validate(
         let objective = field(&row.objective, TEXT_MAX, ProblemCode::InvalidObjective);
         let scope = field(&row.scope, TEXT_MAX, ProblemCode::InvalidScope);
         let interval = serde_json::from_value::<ReviewInterval>(serde_json::Value::String(
-            row.review_interval.trim().to_ascii_lowercase(),
+            row.review_interval
+                .trim()
+                .to_ascii_lowercase()
+                .replace(['-', ' '], "_"),
         ));
         if interval.is_err() {
             problems.push(PackProblem::new(
                 ProblemCode::InvalidReviewInterval,
                 Some(line),
-                None,
+                Some(row.review_interval.trim()),
             ));
         }
         let mut mappings: Vec<(usize, Vec<String>)> = Vec::new();
@@ -262,6 +311,7 @@ fn validate(
         (status = 403, description = "Origin or session binding refused", body = ApiError),
         (status = 404, description = "Starter controls or the owner unavailable in this scope", body = ApiError),
         (status = 409, description = "Request ID reused for a different import", body = ApiError),
+        (status = 413, description = "The import is larger than this server accepts", body = ApiError),
         (status = 422, description = "The list failed validation; nothing was created", body = InvalidControlList),
         (status = 500, description = "The import could not be recorded", body = ApiError)
     )
@@ -276,6 +326,7 @@ pub(crate) async fn import(
     input.binding.authorize(&member)?;
     let request_id = &input.binding.request_id;
     let digest = request_digest(&(&input.owner_member_id, input.source.digest_input()));
+    lock_workspace(&mut tx, &member).await?;
     if let Some((id, recorded)) = by_request(&mut tx, &member, request_id).await? {
         if recorded != digest {
             return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
@@ -381,14 +432,10 @@ async fn mappable_requirements(
     packs: &[ActivePack],
 ) -> Result<HashMap<String, Vec<usize>>, ApiFailure> {
     let ids: Vec<i64> = packs.iter().map(|pack| pack.id).collect();
-    let rows = sqlx::query_as::<_, (i64, String)>(
+    let rows = sqlx::query_as::<_, (i64, String)>(&format!(
         "SELECT r.pack_id, r.identifier FROM framework_pack_requirements r
-         WHERE r.workspace_id = $1 AND r.pack_id = ANY($2)
-           AND NOT EXISTS (
-               SELECT 1 FROM framework_pack_requirements child
-               WHERE (child.workspace_id, child.pack_id, child.parent_identifier) = (r.workspace_id, r.pack_id, r.identifier)
-           )",
-    )
+         WHERE r.workspace_id = $1 AND r.pack_id = ANY($2) AND NOT {REQUIREMENT_IS_SECTION}"
+    ))
     .bind(&member.workspace_id)
     .bind(&ids)
     .fetch_all(connection)

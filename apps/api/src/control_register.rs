@@ -18,6 +18,12 @@ use crate::{
 };
 
 pub(crate) const PAGE_SIZE: usize = 30;
+/// Longest control title, in characters.
+pub(crate) const TITLE_MAX: usize = 160;
+/// Longest control objective, scope or rationale, in characters.
+pub(crate) const TEXT_MAX: usize = 2000;
+/// Largest JSON body a control write accepts.
+pub(crate) const BODY_LIMIT: usize = 32 * 1024;
 const CONTROL_FIELDS: &str = "SELECT c.id::text AS id, c.created_by_member_id, c.created_at,
            snapshot.definition, snapshot.revision, snapshot.revised_by_member_id, snapshot.revised_at,
            EXISTS (
@@ -127,14 +133,14 @@ struct ControlDefinition {
 
 impl ControlDefinition {
     fn normalize(&mut self) -> Result<(), ApiFailure> {
-        self.title = text(&self.title, 160)?;
-        self.objective = text(&self.objective, 2000)?;
-        self.scope = text(&self.scope, 2000)?;
+        self.title = text(&self.title, TITLE_MAX)?;
+        self.objective = text(&self.objective, TEXT_MAX)?;
+        self.scope = text(&self.scope, TEXT_MAX)?;
         self.applicability_rationale = self
             .applicability_rationale
             .as_deref()
             .filter(|reason| !reason.trim().is_empty())
-            .map(|reason| text(reason, 2000))
+            .map(|reason| text(reason, TEXT_MAX))
             .transpose()?;
         if self.applicability == Applicability::Excluded && self.applicability_rationale.is_none() {
             return Err(api_error(

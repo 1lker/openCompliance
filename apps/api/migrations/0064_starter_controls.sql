@@ -44,7 +44,8 @@ CREATE UNIQUE INDEX control_adoption_entries_adopted
     ON control_adoption_entries (workspace_id, library_entry_id)
     WHERE library_entry_id IS NOT NULL AND control_id IS NOT NULL;
 
--- Library versions an operator applied to an adopted control; the newest is its baseline.
+-- Library updates an operator applied to an adopted control, from a newer library version or
+-- from a framework activated after adoption; the newest is its baseline.
 CREATE TABLE starter_control_updates (
     workspace_id text NOT NULL,
     control_id bigint NOT NULL,
@@ -52,6 +53,10 @@ CREATE TABLE starter_control_updates (
     library_version integer NOT NULL CHECK (library_version > 0),
     library_entry jsonb NOT NULL CHECK (jsonb_typeof(library_entry) = 'object'),
     control_revision integer NOT NULL CHECK (control_revision >= 2),
+    -- Offered requirement mappings the operator did not take; they are not offered again.
+    declined_requirements jsonb NOT NULL CHECK (jsonb_typeof(declined_requirements) = 'array'),
+    -- Digest of the chosen fields and requirements, so a replayed request ID can be compared.
+    request_digest text NOT NULL CHECK (request_digest ~ '^[0-9a-f]{64}$'),
     recorded_by_member_id text NOT NULL,
     recorded_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     request_id text NOT NULL,
