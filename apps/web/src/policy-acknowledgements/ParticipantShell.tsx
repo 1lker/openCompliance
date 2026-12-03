@@ -1,17 +1,25 @@
 import { AppShell } from "@astryxdesign/core/AppShell";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Text } from "@astryxdesign/core/Text";
 import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { MouseEvent, ReactNode } from "react";
+import type { WorkspaceAccess } from "../api";
+import ExampleWorkspaceTag from "../example-roles/ExampleWorkspaceTag";
+import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { PageHeader } from "../ui/PageHeader";
 import { views } from "../workspace-nav";
 
 const participantViews = ["my-work", "assigned-policies"] as const;
 
-export default function ParticipantShell({ appearanceMenu, signOutControl, view, description, onNavigate, children }: {
-  appearanceMenu: ReactNode; signOutControl: ReactNode; view: (typeof participantViews)[number];
-  description?: string; onNavigate: (event: MouseEvent) => void; children: ReactNode;
+export default function ParticipantShell({
+  access, appearanceMenu, signOutControl, roleSwitchMenu, view, description, onNavigate, children,
+}: {
+  access: WorkspaceAccess; appearanceMenu: ReactNode; signOutControl: ReactNode; roleSwitchMenu?: ReactNode;
+  view: (typeof participantViews)[number]; description?: string; onNavigate: (event: MouseEvent) => void;
+  children: ReactNode;
 }) {
+  const { isExampleWorkspace, displayName } = useExampleIdentity(access);
   return (
     <div className="workspace-app" onClick={onNavigate}>
       <AppShell variant="section" mobileNav={false} topNav={(
@@ -23,10 +31,18 @@ export default function ParticipantShell({ appearanceMenu, signOutControl, view,
               ))}
             </HStack>
           )}
-          endContent={<HStack gap={2} wrap="wrap" vAlign="center">{appearanceMenu}{signOutControl}</HStack>} />
+          endContent={<HStack gap={2} wrap="wrap" vAlign="center" className="participant-top-actions">{isExampleWorkspace && roleSwitchMenu}{appearanceMenu}{signOutControl}</HStack>} />
       )}>
         <VStack gap={4} className="evidence-page evidence-page-editorial" style={{ overflowWrap: "anywhere" }}>
-          <PageHeader title={views[view].label} description={description} />
+          <VStack gap={1}>
+            <PageHeader title={views[view].label} description={description} />
+            {isExampleWorkspace && (
+              <HStack gap={2} wrap="wrap" vAlign="center">
+                {displayName && <Text type="supporting">{displayName}</Text>}
+                <ExampleWorkspaceTag />
+              </HStack>
+            )}
+          </VStack>
           {children}
         </VStack>
       </AppShell>

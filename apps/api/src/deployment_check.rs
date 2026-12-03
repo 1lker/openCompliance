@@ -80,9 +80,7 @@ impl Report {
         matches!(self.access, Access::Valid)
             && matches!(
                 self.authentication,
-                Authentication::Preview
-                    | Authentication::OidcConfigured
-                    | Authentication::ApprovalExample
+                Authentication::Preview | Authentication::OidcConfigured
             )
             && self.github.valid()
             && self.prowler.valid()

@@ -307,6 +307,18 @@ pub(crate) async fn require_same_operator(
     Ok(())
 }
 
+/// `require_same_operator` for a transaction that writes: it also holds the sign-in
+/// policy, as every other writer does.
+pub(crate) async fn require_same_operator_for_write(
+    transaction: &mut Transaction<'_, Postgres>,
+    policy: &AccessPolicy,
+    headers: &HeaderMap,
+    expected: &Member,
+) -> Result<(), ApiFailure> {
+    require_same_operator(transaction, policy, headers, expected).await?;
+    access::require_current_sign_in(transaction, policy).await
+}
+
 pub(crate) fn source_status(error: SourceError) -> (StatusCode, &'static str) {
     match error {
         SourceError::RateLimited => (StatusCode::TOO_MANY_REQUESTS, "source_rate_limited"),
@@ -456,7 +468,7 @@ pub(crate) async fn capture(
 
     // The upstream request runs without a DB lock. Recheck the same session when storing.
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    require_same_operator(&mut tx, &state.access, &headers, &member).await?;
+    require_same_operator_for_write(&mut tx, &state.access, &headers, &member).await?;
     let stored = github_store::store_capture(
         &mut tx,
         state.evidence_store.as_ref(),
@@ -511,7 +523,6 @@ pub(crate) async fn capture_window(
         return Err(api_error(StatusCode::BAD_REQUEST, "invalid_request"));
     }
     if payload.from >= payload.until
-        || payload.until > Utc::now()
         || !payload.from.timestamp_subsec_nanos().is_multiple_of(1_000)
         || !payload.until.timestamp_subsec_nanos().is_multiple_of(1_000)
     {
@@ -527,6 +538,15 @@ pub(crate) async fn capture_window(
         .is_some_and(|expected| expected != member.member_id)
     {
         return Err(denied());
+    }
+    if !github_window_store::has_ended(&state.pool, payload.until)
+        .await
+        .map_err(access::unavailable)?
+    {
+        return Err(api_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_collection_window",
+        ));
     }
     let connection = connection_for(&state, &member, &payload.workspace_id)?;
     let repository = connection.repository();
@@ -552,7 +572,7 @@ pub(crate) async fn capture_window(
         .map_err(source_error)?;
 
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    require_same_operator(&mut tx, &state.access, &headers, &member).await?;
+    require_same_operator_for_write(&mut tx, &state.access, &headers, &member).await?;
     if backfill
         .as_ref()
         .is_some_and(|run| prepared.repository_id != run.repository_id)
@@ -585,7 +605,7 @@ pub(crate) async fn capture_window(
     .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
     .map_err(source_error)?;
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    require_same_operator(&mut tx, &state.access, &headers, &member).await?;
+    require_same_operator_for_write(&mut tx, &state.access, &headers, &member).await?;
     let outcome = github_window_store::record(
         &mut tx,
         state.evidence_store.as_ref(),

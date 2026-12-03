@@ -6,6 +6,7 @@ import {
   Briefcase,
   Bug,
   CalendarOff,
+  CircleAlert,
   CircleDashed,
   CircleDot,
   CircleSlash,
@@ -18,12 +19,14 @@ import {
   House,
   ListChecks,
   PencilLine,
+  Plug,
   Replace,
   Settings,
   ShieldAlert,
   ShieldCheck,
   Stamp,
   Undo2,
+  Unplug,
   UserX,
 } from "lucide-react";
 
@@ -60,6 +63,9 @@ const ocIcons = {
   "oc:retired": <Archive {...iconProps} />,
   "oc:withdrawn": <Undo2 {...iconProps} />,
   "oc:periodEnded": <CalendarOff {...iconProps} />,
+  "oc:connected": <Plug {...iconProps} />,
+  "oc:notConnected": <Unplug {...iconProps} />,
+  "oc:needsAttention": <CircleAlert {...iconProps} />,
 } as const;
 
 export type OcIconName = keyof typeof ocIcons;

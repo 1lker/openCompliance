@@ -17,6 +17,7 @@ function overviewFor(access: WorkspaceAccess): Overview {
     passed: 1,
     failed: 0,
     insufficientEvidence: 0,
+    tenantCount: 0,
     repositoryCount: 1,
     latestCheckedAt: "2026-12-03T09:00:00Z",
     recentChecks: [
