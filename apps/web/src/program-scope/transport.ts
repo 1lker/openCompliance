@@ -179,7 +179,7 @@ export function listScopeEntries(access: WorkspaceAccess, before: string | null,
 /** The register view of entries, active or retired, with status and in-scope dates. */
 export function listScopeRegister(access: WorkspaceAccess, before: string | null, signal: AbortSignal, filter: ScopeFilter) {
   const path = filter === "active" ? entriesPath : `${entriesPath}?${new URLSearchParams({ status: filter })}`;
-  const separator = filter === "active" ? "" : "&";
+  const separator = filter === "active" ? "?" : "&";
   return listProgramRecords(path, "entries", decodeRegisterEntry, access, before, signal, requestControlResponse, separator);
 }
 
