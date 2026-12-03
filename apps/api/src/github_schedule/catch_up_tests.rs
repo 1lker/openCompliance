@@ -178,7 +178,7 @@ fn now() -> DateTime<Utc> {
 
 async fn harness(merged: Vec<DateTime<Utc>>) -> Harness {
     let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_CAPTURE_POLICY_TEST_DATABASE_URL").unwrap(),
+        &std::env::var("OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL").unwrap(),
     )
     .await
     .unwrap();
@@ -337,7 +337,7 @@ fn merges(start: DateTime<Utc>, count: i64, spacing: TimeDelta) -> Vec<DateTime<
 }
 
 #[tokio::test]
-#[ignore = "requires openssl and OPEN_COMPLIANCE_CAPTURE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
 async fn a_busy_interval_of_180_pull_requests_ends_complete_without_operator_action() {
     // The slot fell due an hour ago; its next regular run is 23 hours away.
     let start = now() - TimeDelta::hours(25);
@@ -381,7 +381,7 @@ async fn a_busy_interval_of_180_pull_requests_ends_complete_without_operator_act
 }
 
 #[tokio::test]
-#[ignore = "requires openssl and OPEN_COMPLIANCE_CAPTURE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
 async fn a_five_day_outage_catches_up_within_one_interval_and_coverage_returns_to_current() {
     let start = now() - TimeDelta::days(7);
     let test = harness(merges(start, 59, TimeDelta::minutes(168))).await;
@@ -440,7 +440,7 @@ async fn a_five_day_outage_catches_up_within_one_interval_and_coverage_returns_t
 }
 
 #[tokio::test]
-#[ignore = "requires openssl and OPEN_COMPLIANCE_CAPTURE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
 async fn a_sixty_second_rate_limit_resumes_after_the_wait_without_duplicate_captures() {
     // The slot fell due an hour ago; its next regular run is 23 hours away.
     let start = now() - TimeDelta::hours(25);
@@ -534,7 +534,7 @@ async fn oidc_session(test: &Harness, member: &str, role: Role, check: Option<&s
 }
 
 #[tokio::test]
-#[ignore = "requires openssl and OPEN_COMPLIANCE_CAPTURE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
 async fn a_window_too_large_at_the_smallest_size_stays_incomplete_and_only_an_operator_backfills() {
     let start = now() - TimeDelta::days(2);
     let due = start + TimeDelta::hours(24);
@@ -590,7 +590,7 @@ async fn a_window_too_large_at_the_smallest_size_stays_incomplete_and_only_an_op
 }
 
 #[tokio::test]
-#[ignore = "requires openssl and OPEN_COMPLIANCE_CAPTURE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
 async fn a_worker_whose_claim_moved_on_cannot_record_a_split_window() {
     let start = now() - TimeDelta::days(2);
     let due = start + TimeDelta::hours(24);
