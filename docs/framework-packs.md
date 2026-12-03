@@ -39,7 +39,7 @@ Packs carry identifiers and short titles written for this project only. They do 
 
 Validation rejects the whole pack and names each problem with its identifier and its position: the 1-based requirement position for JSON, the file line for CSV. Problems include a duplicate identifier, a missing parent, a parent cycle, an empty title and a malformed CSV row.
 
-A requirement that is the parent of another is a section. Sections group requirements, are not counted and cannot be mapped; every other requirement is either `No control` or `Mapped`.
+A requirement that is the parent of another is a section. Sections group requirements, are not counted and cannot be mapped; every other requirement is either `No control` or `Mapped`. The framework list and the framework header show the same requirement count.
 
 ## Custom packs
 

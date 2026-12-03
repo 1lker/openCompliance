@@ -89,6 +89,23 @@ pub(crate) struct ValidPack {
     pub(crate) digest: String,
 }
 
+impl ValidPack {
+    /// Requirements users can map controls to: every entry that is not a section (a parent of another entry).
+    pub(crate) fn requirement_count(&self) -> i64 {
+        let parents: HashSet<&str> = self
+            .file
+            .requirements
+            .iter()
+            .filter_map(|requirement| requirement.parent.as_deref())
+            .collect();
+        self.file
+            .requirements
+            .iter()
+            .filter(|requirement| !parents.contains(requirement.identifier.as_str()))
+            .count() as i64
+    }
+}
+
 pub(crate) fn parse_json(text: &str) -> Result<ValidPack, Vec<PackProblem>> {
     let file: PackFile = serde_json::from_str(text).map_err(|error| {
         vec![PackProblem::new(

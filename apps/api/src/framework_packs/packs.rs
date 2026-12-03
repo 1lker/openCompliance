@@ -30,7 +30,11 @@ const SUMMARY: &str =
     "SELECT p.id, p.origin, p.framework, p.edition, p.name, p.source_note, p.licence_note,
            p.recorded_by_member_id, p.recorded_at,
            (SELECT count(*) FROM framework_pack_requirements r
-            WHERE (r.workspace_id, r.pack_id) = (p.workspace_id, p.id)) AS requirement_count,
+            WHERE (r.workspace_id, r.pack_id) = (p.workspace_id, p.id)
+              AND NOT EXISTS (
+                  SELECT 1 FROM framework_pack_requirements child
+                  WHERE (child.workspace_id, child.pack_id, child.parent_identifier) = (r.workspace_id, r.pack_id, r.identifier)
+              )) AS requirement_count,
            latest.active AS activation_active,
            latest.recorded_by_member_id AS activation_member_id,
            latest.recorded_at AS activation_recorded_at
@@ -134,7 +138,7 @@ fn unrecorded(pack: &ValidPack) -> PackSummary {
         name: pack.file.name.clone(),
         source_note: pack.file.source_note.clone(),
         licence_note: pack.file.licence_note.clone(),
-        requirement_count: pack.file.requirements.len() as i64,
+        requirement_count: pack.requirement_count(),
         active: false,
         activation: None,
         recorded: None,

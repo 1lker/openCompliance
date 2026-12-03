@@ -217,6 +217,8 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
     assert_eq!(annex.len(), 93);
     assert!(annex.iter().all(|item| item["state"] == "no_control"));
     assert_eq!(view["counts"], json!({"noControl":100,"mapped":0}));
+    // The catalogue counts requirements, not sections, so it agrees with the gap view.
+    assert_eq!(view["pack"]["requirementCount"], 100);
     assert!(view.to_string().find('%').is_none());
     assert_eq!(
         view["unmappedCitations"],
@@ -371,7 +373,7 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
     assert_eq!(status, StatusCode::CREATED, "{imported}");
     assert_eq!(imported["pack"]["origin"], "custom");
     assert_eq!(imported["pack"]["active"], true);
-    assert_eq!(imported["pack"]["requirementCount"], 30);
+    assert_eq!(imported["pack"]["requirementCount"], 29);
     let (status, again) = call(
         &app,
         &format!("{PACKS}/imports"),
@@ -392,6 +394,7 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(custom_view["pack"]["origin"], "custom");
     assert_eq!(custom_view["counts"], json!({"noControl":29,"mapped":0}));
+    assert_eq!(custom_view["pack"]["requirementCount"], 29);
     let (_, list) = call(&app, PACKS, Some(&operator), None).await;
     assert_eq!(
         list["packs"]
