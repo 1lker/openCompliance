@@ -6,3 +6,4 @@
 - Track connector health, source coverage, check result, and reviewer disposition separately. Incomplete evidence must never pass a check by default. See the [connector and check plan](docs/connector-and-check-plan.md).
 - Update the published roadmap when scope or progress changes. Mark work complete after its acceptance checks and required review.
 - Every pull request needs an independent review of its current head before merge.
+- Name the [DESIGN.md](DESIGN.md) pattern you used in the pull request description.
