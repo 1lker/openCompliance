@@ -502,7 +502,7 @@ async fn members_added_in_the_example_stay_manageable() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{ended}");
-    assert!(stored_role(&pool, &member).await == None);
+    assert!(stored_role(&pool, &member).await.is_none());
 }
 
 #[tokio::test]
@@ -568,7 +568,7 @@ async fn restart_seeding_restores_the_roster_and_keeps_removed_members_removed()
         assert_eq!(name.as_deref(), Some(member.display_name));
     }
 
-    assert!(stored_role(&pool, &removed).await == None);
+    assert!(stored_role(&pool, &removed).await.is_none());
     let (profiles, deactivated, added): (i64, i64, i64) = sqlx::query_as(
         "SELECT
              (SELECT count(*) FROM workspace_member_profiles WHERE workspace_id = $1 AND member_id = $2),
