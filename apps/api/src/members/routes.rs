@@ -13,14 +13,16 @@ use super::{
     replay::{self, Request},
     store,
     types::{
-        AddMember, ChangeRole, MemberChange, MemberDirectory, MemberError, OneTimeCode,
+        AddMember, ChangeRole, MemberChange, MemberDirectory, MemberError, MemberRow, OneTimeCode,
         OperatorRequest, SignInMethod, SignInSetup, ValidAdd,
     },
 };
 use crate::{
     ApiError, ApiFailure, AppState,
-    access::{self, Member},
-    api_error, assignment_members, valid_id,
+    access::{self, AccessPolicy, Member},
+    api_error,
+    approval_example::roster,
+    assignment_members, valid_id,
 };
 
 #[derive(Deserialize)]
@@ -41,6 +43,23 @@ fn target(member_id: &str) -> Result<&str, ApiFailure> {
         .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))
 }
 
+/// Example roster members stay as the example defines them.
+fn changeable<'a>(
+    policy: &AccessPolicy,
+    actor: &Member,
+    member: &'a str,
+) -> Result<&'a str, ApiFailure> {
+    if roster::is_roster_member(policy, &actor.workspace_id, member) {
+        return Err(MemberError::ExampleRosterMember.into());
+    }
+    Ok(member)
+}
+
+fn mark_roster(policy: &AccessPolicy, workspace: &str, mut member: MemberRow) -> MemberRow {
+    member.example_roster = roster::is_roster_member(policy, workspace, &member.member_id);
+    member
+}
+
 fn sign_in_method(state: &AppState) -> SignInMethod {
     if state.access.oidc.is_some() {
         SignInMethod::Oidc
@@ -50,12 +69,17 @@ fn sign_in_method(state: &AppState) -> SignInMethod {
 }
 
 async fn finish(
+    state: &AppState,
     mut tx: Transaction<'static, Postgres>,
     actor: Member,
     member: &str,
     code: Option<store::IssuedCode>,
 ) -> Result<Json<MemberChange>, ApiFailure> {
-    let member = store::row(&mut tx, &actor.workspace_id, member).await?;
+    let member = mark_roster(
+        &state.access,
+        &actor.workspace_id,
+        store::row(&mut tx, &actor.workspace_id, member).await?,
+    );
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(MemberChange {
         access: actor,
@@ -105,6 +129,10 @@ pub(crate) async fn list(
     } else {
         None
     };
+    let members = members
+        .into_iter()
+        .map(|member| mark_roster(&state.access, &actor.workspace_id, member))
+        .collect();
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(MemberDirectory {
         access: actor,
@@ -166,7 +194,7 @@ pub(crate) async fn add(
         replay::record(&mut tx, &actor, &request_id, &request).await?;
         code
     };
-    finish(tx, actor, &input.member_id, code).await
+    finish(&state, tx, actor, &input.member_id, code).await
 }
 
 #[utoipa::path(
@@ -179,7 +207,7 @@ pub(crate) async fn add(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Only operators manage members, or the request origin or session binding is wrong", body = ApiError),
         (status = 404, description = "Member unavailable in this scope", body = ApiError),
-        (status = 409, description = "The workspace signs in with OIDC, or the request ID was used for a different request", body = ApiError),
+        (status = 409, description = "The workspace signs in with OIDC, the member belongs to the example roster, or the request ID was used for a different request", body = ApiError),
         (status = 500, description = "Code could not be issued", body = ApiError)
     )
 )]
@@ -191,7 +219,7 @@ pub(crate) async fn reissue_code(
 ) -> Result<Json<MemberChange>, ApiFailure> {
     let (mut tx, actor) = access::member_manager(&state, &headers, true).await?;
     let request_id = body(payload)?.check(&actor)?;
-    let member = target(&member_id)?;
+    let member = changeable(&state.access, &actor, target(&member_id)?)?;
     if state.access.oidc.is_some() {
         return Err(MemberError::SignInMethodUnavailable.into());
     }
@@ -210,7 +238,7 @@ pub(crate) async fn reissue_code(
         replay::record(&mut tx, &actor, &request_id, &request).await?;
         Some(code)
     };
-    finish(tx, actor, member, code).await
+    finish(&state, tx, actor, member, code).await
 }
 
 #[utoipa::path(
@@ -223,7 +251,7 @@ pub(crate) async fn reissue_code(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Only operators manage members, or the request origin or session binding is wrong", body = ApiError),
         (status = 404, description = "Member unavailable in this scope", body = ApiError),
-        (status = 409, description = "Role unchanged, the workspace would have no operator, or the request ID was used for a different request", body = ApiError),
+        (status = 409, description = "Role unchanged, the workspace would have no operator, the member belongs to the example roster, or the request ID was used for a different request", body = ApiError),
         (status = 500, description = "Role could not be changed", body = ApiError)
     )
 )]
@@ -246,7 +274,7 @@ pub(crate) async fn change_role(
         request_id,
     }
     .check(&actor)?;
-    let member = target(&member_id)?;
+    let member = changeable(&state.access, &actor, target(&member_id)?)?;
     let request = Request::ChangeRole {
         member_id: member,
         role,
@@ -255,7 +283,7 @@ pub(crate) async fn change_role(
         store::change_role(&mut tx, &actor.workspace_id, member, role, &actor.member_id).await?;
         replay::record(&mut tx, &actor, &request_id, &request).await?;
     }
-    finish(tx, actor, member, None).await
+    finish(&state, tx, actor, member, None).await
 }
 
 #[utoipa::path(
@@ -268,7 +296,7 @@ pub(crate) async fn change_role(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Only operators manage members, or the request origin or session binding is wrong", body = ApiError),
         (status = 404, description = "Member unavailable in this scope", body = ApiError),
-        (status = 409, description = "The workspace would have no operator, or the request ID was used for a different request", body = ApiError),
+        (status = 409, description = "The workspace would have no operator, the member belongs to the example roster, or the request ID was used for a different request", body = ApiError),
         (status = 500, description = "Member could not be deactivated", body = ApiError)
     )
 )]
@@ -280,11 +308,11 @@ pub(crate) async fn deactivate(
 ) -> Result<Json<MemberChange>, ApiFailure> {
     let (mut tx, actor) = access::member_manager(&state, &headers, true).await?;
     let request_id = body(payload)?.check(&actor)?;
-    let member = target(&member_id)?;
+    let member = changeable(&state.access, &actor, target(&member_id)?)?;
     let request = Request::Deactivate { member_id: member };
     if !replay::is_replay(&mut tx, &actor, &request_id, &request).await? {
         store::deactivate(&mut tx, &actor.workspace_id, member, &actor.member_id).await?;
         replay::record(&mut tx, &actor, &request_id, &request).await?;
     }
-    finish(tx, actor, member, None).await
+    finish(&state, tx, actor, member, None).await
 }

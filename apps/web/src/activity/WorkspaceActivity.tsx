@@ -10,7 +10,15 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { controlEventLabels } from "./controlEventLabels";
-import { auditStatementRead, checkExceptionEventLabels, documentEventLabels, policyEventLabels, statementExported, type ActivityEvent } from "./transport";
+import {
+  auditStatementRead,
+  checkExceptionEventLabels,
+  documentEventLabels,
+  exampleRoleSwitched,
+  policyEventLabels,
+  statementExported,
+  type ActivityEvent,
+} from "./transport";
 import { useWorkspaceActivity } from "./useWorkspaceActivity";
 
 const labels = new Map([
@@ -52,6 +60,7 @@ const labels = new Map([
   ["review_read", "Check review viewed"],
   ["signed_in", "Signed in"],
   ["signed_out", "Signed out"],
+  [exampleRoleSwitched, "Example role switched"],
 ]);
 
 const targets = [
@@ -84,7 +93,8 @@ function ActivityRow({ event }: { event: ActivityEvent }) {
         <VStack gap={1}>
           <HStack gap={3} wrap="wrap">
             <Text type="supporting"><CheckTimestamp value={event.recordedAt} /></Text>
-            <ActivityId label="Member" value={event.memberId} />
+            {event.previousMemberId !== null && <ActivityId label="From member" value={event.previousMemberId} />}
+            <ActivityId label={event.previousMemberId !== null ? "To member" : "Member"} value={event.memberId} />
           </HStack>
           {targets.some(([, field]) => event[field] !== null) && (
             <HStack gap={3} wrap="wrap">

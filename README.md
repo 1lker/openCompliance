@@ -90,14 +90,30 @@ The example runs the same versioned approval check used by the GitHub connector.
 ```sh
 docker compose -p open-compliance-approval-example \
   -f compose.yaml -f compose.approval-example.yaml up --build -d
+```
+
+Open [the example on port 3002](http://127.0.0.1:3002/). The sign-in page lists the synthetic example roster, one member per role. Choose a role to enter the workspace as that member. The account area shows the member's name; the roster names are synthetic:
+
+- **Operator**, Priya Shah (`example-operator`) opens on Overview. Choose Evidence in the navigation to inspect the three synthetic records. Pull request #101 passes because the independent approval covers the final commit. #102 fails because the approval covers an older commit. #103 has insufficient evidence because the dismissal history is missing. The evidence view and its downloads label these records as synthetic.
+- **Reviewer**, Daniel Okafor (`example-reviewer`) opens on Audit engagements with an engagement that pins the three records and one open follow-up.
+- **Tester**, Lena Fischer (`example-tester`) opens on External findings with an assigned synthetic finding.
+- **Participant**, Marco Alvarez (`example-participant`) opens on Assigned policies with a published policy awaiting acknowledgement.
+
+Use **Switch role** in the account area at the bottom of the sidebar to change role. Each switch ends the current session, starts a session for the chosen roster member and is recorded in Activity. The switch can enter only these four members. It exists only when `APPROVAL_EXAMPLE=true`, which refuses to start with OIDC or other provider settings, and `check-deployment` reports such a deployment as not ready for production.
+
+The four roster members belong to the example: Members shows them without actions, and the API refuses to change their role, reissue their code or deactivate them (409 `example_roster_member`). Members you add yourself can be changed and removed as usual. Each start restores the roster's names and roles and leaves the members you added or removed as they are.
+
+The example does not check which address it listens on inside the container, and anyone who can reach its port can enter as the operator. The compose file publishes the port on 127.0.0.1 only; keep it that way and never publish the example port on another interface.
+
+To sign in with an access code instead, issue one inside the container:
+
+```sh
 docker compose -p open-compliance-approval-example \
   -f compose.yaml -f compose.approval-example.yaml exec -T app \
   open-compliance-api issue-access approval-example owner operator
 ```
 
-Open [the example on port 3002](http://127.0.0.1:3002/) and enter the printed access code. The workspace opens on Overview. Choose Evidence in the navigation to inspect the three synthetic records. Pull request #101 passes because the independent approval covers the final commit. #102 fails because the approval covers an older commit. #103 has insufficient evidence because the dismissal history is missing. The evidence view and its downloads label these records as synthetic.
-
-Run `scripts/test-approval-example.sh` to verify the example in Chromium and WebKit with a fresh Docker database.
+Run `scripts/test-approval-example.sh` to verify the example, including all four roles, in Chromium and WebKit with a fresh Docker database.
 
 ### Verify an evidence bundle offline
 
@@ -215,6 +231,14 @@ pnpm --dir apps/web test
 ```
 
 To include real evidence from the demo stack on port 3001, run `OPEN_COMPLIANCE_BASE_URL=http://127.0.0.1:3001 OPEN_COMPLIANCE_DEMO=1 pnpm --dir apps/web test`.
+
+The specs count every network read, and the Vite dev server runs each effect twice under React Strict Mode, so they only pass against a production build, which is what Compose serves in CI. `pnpm --dir apps/web test` builds and previews it for you. To run against your own port, preview the build and point the tests at it.
+
+```sh
+pnpm --dir apps/web exec vite build
+pnpm --dir apps/web exec vite preview --host 127.0.0.1 --port 4780 --strictPort &
+OPEN_COMPLIANCE_BASE_URL=http://127.0.0.1:4780 pnpm --dir apps/web test
+```
 
 ### CI budget
 

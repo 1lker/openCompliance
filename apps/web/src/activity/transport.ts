@@ -10,6 +10,7 @@ export type ActivityEvent = components["schemas"]["ActivityEvent"] & {
   policyRevision: number | null;
   documentId: string | null;
   documentVersion: number | null;
+  previousMemberId: string | null;
 };
 export const statementExported = "applicability_statement_exported";
 export const auditStatementRead = "audit_applicability_statement_read";
@@ -32,6 +33,8 @@ export const documentEventLabels = new Map([
   ["document_downloaded", "Document downloaded"],
   ["document_access_denied", "Document access refused"],
 ]);
+
+export const exampleRoleSwitched = "example_role_switched";
 
 export class ActivityScopeError extends Error {}
 
@@ -86,17 +89,28 @@ function decodeDocumentTarget(kind: string, { documentId, documentVersion }: Rec
   throw new Error("Invalid activity document target");
 }
 
+function isMemberId(value: unknown): value is string {
+  return typeof value === "string" && /^[a-z0-9_-]{1,64}$/.test(value);
+}
+
+function decodePreviousMember(kind: string, { previousMemberId }: Record<string, unknown>): string | null {
+  if (previousMemberId === undefined || previousMemberId === null) return null;
+  if (kind === exampleRoleSwitched && isMemberId(previousMemberId)) return previousMemberId;
+  throw new Error("Invalid activity previous member");
+}
+
 function decodeEvent(value: unknown): ActivityEvent {
   if (!isRecord(value)) throw new Error("Invalid activity event");
   const { id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, applicabilityStatementId } = value;
   if (!isPositiveId(id) || typeof recordedAt !== "string" || !Number.isFinite(Date.parse(recordedAt))
-    || typeof kind !== "string" || typeof memberId !== "string" || !/^[a-z0-9_-]{1,64}$/.test(memberId)
+    || typeof kind !== "string" || !isMemberId(memberId)
     || !isTargetId(checkId) || !isTargetId(externalFindingId) || !isTargetId(auditEngagementId) || !isTargetId(auditItemId)) {
     throw new Error("Invalid activity event");
   }
   const control = decodeControlTarget(kind, value);
   const policy = decodePolicyTarget(kind, value);
   const document = decodeDocumentTarget(kind, value);
+  const previousMemberId = decodePreviousMember(kind, value);
   const otherTargets = [checkId, externalFindingId, auditEngagementId, auditItemId];
   if (control.controlId !== null && otherTargets.some((target) => target !== null)) {
     throw new Error("Invalid activity control target");
@@ -119,6 +133,7 @@ function decodeEvent(value: unknown): ActivityEvent {
   return {
     id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, ...control, ...policy, ...document,
     applicabilityStatementId: typeof applicabilityStatementId === "string" ? applicabilityStatementId : null,
+    previousMemberId,
   };
 }
 

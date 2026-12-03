@@ -308,6 +308,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/checks/{id}/connector-record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["exportConnectorCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/checks/{id}/exceptions": {
         parameters: {
             query?: never;
@@ -836,30 +852,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/documents": {
+    "/api/example/roster": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["listEvidenceDocuments"];
-        put?: never;
-        post: operations["uploadEvidenceDocument"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/documents/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getEvidenceDocument"];
+        get: operations["getExampleRoster"];
         put?: never;
         post?: never;
         delete?: never;
@@ -868,7 +868,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/documents/{id}/versions": {
+    "/api/example/session": {
         parameters: {
             query?: never;
             header?: never;
@@ -877,23 +877,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["uploadEvidenceDocumentVersion"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/documents/{id}/versions/{version}/download": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["downloadEvidenceDocumentVersion"];
-        put?: never;
-        post?: never;
+        post: operations["switchExampleRole"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1300,6 +1284,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/policies/review-due": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listProgramPoliciesDueForReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/policies/{id}": {
         parameters: {
             query?: never;
@@ -1310,6 +1310,70 @@ export interface paths {
         get: operations["getProgramPolicy"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policies/{id}/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["compareProgramPolicyRevisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policies/{id}/governance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["updateProgramPolicyGovernance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policies/{id}/periodic-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordProgramPolicyReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policies/{id}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["retireProgramPolicy"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1348,6 +1412,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/policies/{id}/revisions/{revision}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["exportProgramPolicyRevision"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/policies/{id}/revisions/{revision}/publish": {
         parameters: {
             query?: never;
@@ -1374,6 +1454,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["reviewProgramPolicyRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/policies/{id}/revisions/{revision}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["submitProgramPolicyRevision"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1710,9 +1806,6 @@ export interface components {
             controlId: string | null;
             /** Format: int32 */
             controlRevision: number | null;
-            documentId?: string | null;
-            /** Format: int32 */
-            documentVersion?: number | null;
             externalFindingId: string | null;
             id: string;
             kind: string;
@@ -1721,6 +1814,8 @@ export interface components {
             policyId?: string | null;
             /** Format: int32 */
             policyRevision?: number | null;
+            /** @description Member whose session an example role switch ended. */
+            previousMemberId?: string | null;
             previousRole?: null | components["schemas"]["Role"];
             /** Format: date-time */
             recordedAt: string;
@@ -2009,6 +2104,7 @@ export interface components {
             observations: components["schemas"]["Observation"][];
             repository: string;
             rule: string;
+            source?: null | components["schemas"]["CheckSource"];
             status: components["schemas"]["CheckStatus"];
             title: string;
         };
@@ -2046,8 +2142,15 @@ export interface components {
             role: components["schemas"]["Role"];
             workspaceId: string;
         };
+        CheckSource: {
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            health: null | components["schemas"]["ConnectorHealth"];
+            provider: components["schemas"]["ConnectorProvider"];
+            targetName: string;
+        };
         /** @enum {string} */
-        CheckStatus: "passed" | "failed" | "insufficient_evidence";
+        CheckStatus: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
         CheckSummaries: {
             access?: null | components["schemas"]["Member"];
             checks: components["schemas"]["CheckSummary"][];
@@ -2057,6 +2160,7 @@ export interface components {
             /** Format: date-time */
             checkedAt: string;
             id: string;
+            provider?: null | components["schemas"]["ConnectorProvider"];
             repository: string;
             status: components["schemas"]["CheckStatus"];
             title: string;
@@ -2065,8 +2169,6 @@ export interface components {
             access?: null | components["schemas"]["Member"];
             checks: components["schemas"]["Check"][];
         };
-        /** @enum {string} */
-        Classification: "internal" | "confidential" | "restricted";
         CollectionCadence: {
             /** Format: int32 */
             intervalHours: number;
@@ -2104,6 +2206,21 @@ export interface components {
             reachability: components["schemas"]["Reachability"];
             workspaceId: string;
         };
+        ConnectorCheckExportV1: {
+            checkId: string;
+            format: string;
+            /** @description The recorded rule, target, collection run, coverage, outcome and observations. */
+            record: Record<string, never>;
+            workspaceId: string;
+        };
+        /** @enum {string} */
+        ConnectorCoverage: "complete" | "partial" | "unknown";
+        /** @enum {string} */
+        ConnectorCoverageReason: "missing_permission" | "pagination_gap" | "rate_limit" | "source_unavailable" | "out_of_licence";
+        /** @enum {string} */
+        ConnectorHealth: "not_configured" | "configured" | "verified" | "degraded" | "revoked";
+        /** @enum {string} */
+        ConnectorProvider: "github" | "google_workspace";
         Control: components["schemas"]["ControlDefinition"] & {
             /** Format: date-time */
             createdAt: string;
@@ -2295,60 +2412,6 @@ export interface components {
             /** Format: int32 */
             revisionNumber: number;
         };
-        Document: {
-            classification: components["schemas"]["Classification"];
-            /** Format: date-time */
-            createdAt: string;
-            createdByMemberId: string;
-            currentVersion: components["schemas"]["DocumentVersion"];
-            id: string;
-            ownerMemberId: string;
-            title: string;
-            /** Format: int32 */
-            versionCount: number;
-        };
-        DocumentDetail: {
-            access: components["schemas"]["Member"];
-            document: components["schemas"]["Document"];
-            limits: components["schemas"]["DocumentLimits"];
-            nextBefore: string | null;
-            /** @description Newest first. */
-            versions: components["schemas"]["DocumentVersion"][];
-        };
-        /** @description Upload limits read once at startup. The size limit never exceeds the evidence store bound. */
-        DocumentLimits: {
-            contentTypes: string[];
-            maxBytes: number;
-        };
-        DocumentPage: {
-            access: components["schemas"]["Member"];
-            documents: components["schemas"]["Document"][];
-            limits: components["schemas"]["DocumentLimits"];
-            nextBefore: string | null;
-            /**
-             * Format: int64
-             * @description Documents matching the search and filter across all pages.
-             */
-            total: number;
-        };
-        DocumentUpload: {
-            access: components["schemas"]["Member"];
-            document: components["schemas"]["Document"];
-            version: components["schemas"]["DocumentVersion"];
-        };
-        DocumentVersion: {
-            contentType: string;
-            /** @description SHA-256 the server computed over the stored bytes, prefixed with sha256:. */
-            digest: string;
-            fileName: string;
-            /** Format: int64 */
-            sizeBytes: number;
-            /** Format: date-time */
-            uploadedAt: string;
-            uploadedByMemberId: string;
-            /** Format: int32 */
-            version: number;
-        };
         EngagementActor: {
             memberId: string;
             workspaceId: string;
@@ -2426,6 +2489,10 @@ export interface components {
             /** Format: date-time */
             submittedAt: string;
             submittedByMemberId: string;
+        };
+        ExampleRoster: {
+            members: components["schemas"]["RosterMember"][];
+            workspaceId: string;
         };
         ExceptionDecision: {
             /** Format: date-time */
@@ -2661,6 +2728,8 @@ export interface components {
         /** @enum {string} */
         GoogleDirectorySourceError: "configuration" | "authentication" | "scope_denied" | "rate_limited" | "unavailable" | "invalid_response";
         GoogleLatestRun: {
+            /** @description Connection health, recorded separately from every check outcome. */
+            health: components["schemas"]["ConnectorHealth"];
             latest: null | components["schemas"]["GoogleRecordedRun"];
         };
         GoogleReceipt: {
@@ -2672,12 +2741,16 @@ export interface components {
             sourceError: null | components["schemas"]["GoogleDirectorySourceError"];
         };
         GoogleRecordedRun: {
+            /** @description Evidence check recorded for this run; absent until a stored receipt is replayed. */
+            checkId: string | null;
             id: string;
             receipt: components["schemas"]["GoogleReceipt"];
             /** Format: date-time */
             recordedAt: string;
         };
         GoogleRun: {
+            /** @description Evidence check recorded for this run. */
+            checkId: string;
             id: string;
             receipt: components["schemas"]["GoogleReceipt"];
         };
@@ -2878,6 +2951,8 @@ export interface components {
             /** Format: date-time */
             deactivatedAt: string | null;
             displayName: string | null;
+            /** @description A member of the example roster: role, sign-in code and membership cannot be changed. */
+            exampleRoster: boolean;
             identityLinked: boolean;
             /** Format: date-time */
             lastSignedInAt: string | null;
@@ -2970,8 +3045,16 @@ export interface components {
             /** Format: int64 */
             passed: number;
             recentChecks: components["schemas"]["CheckSummary"][];
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Distinct repositories among checks whose source is not a Google Workspace tenant.
+             */
             repositoryCount: number;
+            /**
+             * Format: int64
+             * @description Distinct Google Workspace tenants among checks.
+             */
+            tenantCount: number;
             /** Format: int64 */
             total: number;
         };
@@ -3091,21 +3174,47 @@ export interface components {
             access: components["schemas"]["Member"];
             assignment: components["schemas"]["PolicyAcknowledgementAssignment"];
         };
+        PolicyChange: {
+            class: components["schemas"]["PolicyChangeClass"];
+            reason: string | null;
+        };
+        /** @enum {string} */
+        PolicyChangeClass: "material" | "minor";
+        PolicyComparison: {
+            access: components["schemas"]["Member"];
+            changes: components["schemas"]["PolicyTextChange"][];
+            from: components["schemas"]["PolicyRevision"];
+            to: components["schemas"]["PolicyRevision"];
+        };
         PolicyDetail: {
             access: components["schemas"]["Member"];
             currentRevision: components["schemas"]["PolicyRevision"];
+            inForceRevision: null | components["schemas"]["PolicyRevision"];
             lastPublishedRevision: null | components["schemas"]["PolicyRevision"];
             policy: components["schemas"]["PolicySummary"];
         };
+        /**
+         * @description Computed by the server from reviews, publications and effective dates.
+         * @enum {string}
+         */
+        PolicyLifecycleState: "draft" | "in_review" | "changes_requested" | "approved" | "in_force" | "superseded" | "retired";
         PolicyPage: {
             access: components["schemas"]["Member"];
             nextBefore: string | null;
             policies: components["schemas"]["PolicySummary"][];
         };
         PolicyPublication: {
+            /** @description False for revisions published before approvals recorded effective dates and independence. */
+            approvalRecorded: boolean;
+            /** Format: date */
+            effectiveFrom: string;
+            /** Format: date */
+            nextReviewOn: string | null;
             /** Format: date-time */
             publishedAt: string;
             publishedByMemberId: string;
+            /** Format: int32 */
+            supersedesRevision: number | null;
         };
         PolicyReview: {
             decision: components["schemas"]["PolicyReviewDecision"];
@@ -3113,10 +3222,13 @@ export interface components {
             /** Format: date-time */
             reviewedAt: string;
             reviewedByMemberId: string;
+            /** @description True when the author approved their own revision without an independent approver. */
+            singleOperator: boolean;
         };
         /** @enum {string} */
         PolicyReviewDecision: "approved" | "changes_requested";
         PolicyRevision: {
+            change: null | components["schemas"]["PolicyChange"];
             content: string;
             /** Format: date-time */
             createdAt: string;
@@ -3126,6 +3238,8 @@ export interface components {
             review: null | components["schemas"]["PolicyReview"];
             /** Format: int32 */
             revision: number;
+            state: components["schemas"]["PolicyLifecycleState"];
+            submission: null | components["schemas"]["PolicySubmission"];
             title: string;
         };
         PolicyRevisionPage: {
@@ -3137,22 +3251,49 @@ export interface components {
             access: components["schemas"]["Member"];
             revision: components["schemas"]["PolicyRevision"];
         };
-        /** @enum {string} */
-        PolicyRevisionState: "draft" | "approved" | "changes_requested" | "published";
+        PolicySubmission: {
+            /** Format: date-time */
+            submittedAt: string;
+            submittedByMemberId: string;
+        };
         PolicySummary: {
             /** Format: date-time */
             createdAt: string;
             createdByMemberId: string;
             /** Format: int32 */
             currentRevision: number;
-            currentState: components["schemas"]["PolicyRevisionState"];
+            currentState: components["schemas"]["PolicyLifecycleState"];
+            /** Format: date */
+            effectiveFrom: string | null;
             id: string;
+            /** Format: int32 */
+            inForceRevision: number | null;
             /** Format: date-time */
             lastPublishedAt: string | null;
             /** Format: int32 */
             latestPublishedRevision: number | null;
+            /** Format: date */
+            nextReviewOn: string | null;
+            ownerMemberId: string;
+            /** Format: date-time */
+            retiredAt: string | null;
+            /** @description True from the day after the next review date (UTC) while a revision is in force. */
+            reviewDue: boolean;
+            /** Format: int32 */
+            reviewIntervalMonths: number | null;
             title: string;
         };
+        PolicySummaryResponse: {
+            access: components["schemas"]["Member"];
+            policy: components["schemas"]["PolicySummary"];
+        };
+        PolicyTextChange: {
+            kind: components["schemas"]["PolicyTextChangeKind"];
+            /** @description Consecutive lines with the same kind, joined with line breaks. */
+            text: string;
+        };
+        /** @enum {string} */
+        PolicyTextChangeKind: "unchanged" | "added" | "removed";
         PreviewRequirement: {
             identifier: string;
             parent: string | null;
@@ -3239,7 +3380,17 @@ export interface components {
             prowlerEvidenceId: string;
         };
         PublishPolicy: {
+            /**
+             * Format: date
+             * @description UTC date from which the revision is in force; defaults to today.
+             */
+            effectiveFrom?: string | null;
             memberId: string;
+            /**
+             * Format: date
+             * @description Defaults to the effective date plus the policy review interval, when one is set.
+             */
+            nextReviewOn?: string | null;
             requestId: string;
             workspaceId: string;
         };
@@ -3280,6 +3431,22 @@ export interface components {
             governingDateKind?: null | components["schemas"]["GoverningDateKind"];
             record: components["schemas"]["PeriodRecord"];
             status: components["schemas"]["PeriodStatus"];
+        };
+        RecordPolicyReview: {
+            /**
+             * Format: int32
+             * @description The revision in force that was reviewed without change.
+             */
+            expectedRevision: number;
+            memberId: string;
+            /**
+             * Format: date
+             * @description A future UTC date.
+             */
+            nextReviewOn: string;
+            note: string;
+            requestId: string;
+            workspaceId: string;
         };
         RecordReport: components["schemas"]["FindingRequestBinding"] & {
             /** Format: date */
@@ -3396,6 +3563,11 @@ export interface components {
         ResolveFollowUpRequest: components["schemas"]["Binding"] & {
             resolutionNote?: string | null;
         };
+        RetirePolicy: {
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
         RetireScopeEntry: {
             memberId: string;
             /** @description The open in-scope period this retirement closes. */
@@ -3454,9 +3626,21 @@ export interface components {
         ReviewMutationResponse: components["schemas"]["ReviewResponse"] | components["schemas"]["ReplayAcknowledgement"];
         ReviewPolicy: {
             decision: components["schemas"]["PolicyReviewDecision"];
+            /**
+             * Format: date
+             * @description UTC date from which an approved revision is in force; today or later.
+             */
+            effectiveFrom?: string | null;
             memberId: string;
+            /**
+             * Format: date
+             * @description Defaults to the effective date plus the policy review interval, when one is set.
+             */
+            nextReviewOn?: string | null;
             reason: string;
             requestId: string;
+            /** @description Approve your own revision without an independent approver. The revision keeps this mark. */
+            singleOperator?: boolean;
             workspaceId: string;
         };
         ReviewResponse: components["schemas"]["CheckReview"] & {
@@ -3467,6 +3651,9 @@ export interface components {
             expectedRevision: number;
         };
         RevisePolicy: {
+            /** @description Material changes require re-acknowledgement; minor changes need a reason. */
+            changeClass: components["schemas"]["PolicyChangeClass"];
+            changeReason?: string | null;
             /** @description Plain text, up to 16,000 Unicode characters. */
             content: string;
             /** Format: int32 */
@@ -3523,6 +3710,13 @@ export interface components {
         RiskTreatmentStrategy: "mitigate" | "accept" | "avoid" | "transfer";
         /** @enum {string} */
         Role: "operator" | "reviewer" | "tester" | "participant";
+        /** @description A synthetic member that the example role switch may enter. */
+        RosterMember: {
+            /** @description The name people see for this member; the member ID stays internal. */
+            displayName: string;
+            memberId: string;
+            role: components["schemas"]["Role"];
+        };
         ScheduleRequest: {
             enabled: boolean;
             /** Format: int32 */
@@ -3841,6 +4035,14 @@ export interface components {
             submission: components["schemas"]["SubmissionInput"];
             workspaceId: string;
         };
+        SubmitPolicy: {
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
+        SwitchRole: {
+            memberId: string;
+        };
         Task: {
             /** Format: date-time */
             assignedAt: string;
@@ -3887,6 +4089,17 @@ export interface components {
             referenceCode: string;
             /** @description The pack requirement whose identifier matches the citation, if any. */
             requirementIdentifier: string | null;
+        };
+        UpdatePolicyGovernance: {
+            memberId: string;
+            /** @description An operator in the same workspace. */
+            ownerMemberId: string;
+            /**
+             * Format: int32
+             * @description Months between reviews; used for the next review date when an approval does not give one.
+             */
+            reviewIntervalMonths?: number | null;
+            workspaceId: string;
         };
         VerifiedProof: {
             checkId: string;
@@ -5216,6 +5429,80 @@ export interface operations {
             };
             /** @description Bundle could not be prepared */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportConnectorCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Check identifier within the session workspace */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportRequest"];
+            };
+        };
+        responses: {
+            /** @description Portable connector check record with X-Content-SHA256 integrity pin */
+            200: {
+                headers: {
+                    /** @description SHA-256 of the complete download, prefixed by sha256: */
+                    "X-Content-SHA256"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorCheckExportV1"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No connector record for this check in the session scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Stored record cannot be replayed */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8325,461 +8612,25 @@ export interface operations {
             };
         };
     };
-    listEvidenceDocuments: {
-        parameters: {
-            query?: {
-                /** @description Use nextBefore from the preceding page */
-                before?: string;
-                /** @description Text the document title contains, ignoring case */
-                search?: string;
-                /** @description Only documents with this classification */
-                classification?: components["schemas"]["Classification"];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Up to 30 private evidence documents, newest first, with their current version */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DocumentPage"];
-                };
-            };
-            /** @description Invalid page cursor */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Sign-in required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description This role cannot open private documents; the attempt is recorded */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Documents unavailable in this scope */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Documents could not be read */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    uploadEvidenceDocument: {
-        parameters: {
-            query: {
-                /** @description Active workspace */
-                workspaceId: string;
-                /** @description Signed-in member */
-                memberId: string;
-                /** @description Idempotency key for this upload */
-                requestId: string;
-                /** @description Document title */
-                title: string;
-                /** @description Document classification */
-                classification: components["schemas"]["Classification"];
-                /** @description Operator who owns the document */
-                ownerMemberId: string;
-                /** @description Original file name */
-                fileName: string;
-                /** @description SHA-256 of the file computed by the client, prefixed with sha256: */
-                sha256: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description The original file bytes. Content-Type must be on the allow-list, and the file name extension and leading bytes must match it. */
-        requestBody: {
-            content: {
-                "application/octet-stream": number[];
-            };
-        };
-        responses: {
-            /** @description Original upload for the exact request */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DocumentUpload"];
-                };
-            };
-            /** @description Document and its first version stored */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DocumentUpload"];
-                };
-            };
-            /** @description Invalid metadata, a file name with control or bidirectional characters, an empty file, or the declared hash does not match the bytes */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Sign-in required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Origin, session binding or role refused; a role refusal is recorded */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Documents or the requested owner are unavailable in this scope */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Request ID already belongs to a different upload */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description File exceeds the configured size limit */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description File type is not on the allow-list, or the file name or leading bytes do not match it */
-            415: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Document could not be stored */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Private document storage is not configured */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    getEvidenceDocument: {
-        parameters: {
-            query?: {
-                /** @description Use nextBefore to read older versions */
-                before?: string;
-            };
-            header?: never;
-            path: {
-                /** @description Document ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Document with up to 30 of its versions, newest first */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DocumentDetail"];
-                };
-            };
-            /** @description Invalid document ID or version cursor */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Sign-in required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description This role cannot open the document; the attempt is recorded */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Document not found in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Document could not be read */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    uploadEvidenceDocumentVersion: {
-        parameters: {
-            query: {
-                /** @description Active workspace */
-                workspaceId: string;
-                /** @description Signed-in member */
-                memberId: string;
-                /** @description Idempotency key for this upload */
-                requestId: string;
-                /** @description Original file name */
-                fileName: string;
-                /** @description SHA-256 of the file computed by the client, prefixed with sha256: */
-                sha256: string;
-            };
-            header?: never;
-            path: {
-                /** @description Document ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        /** @description The original file bytes. Content-Type must be on the allow-list, and the file name extension and leading bytes must match it. */
-        requestBody: {
-            content: {
-                "application/octet-stream": number[];
-            };
-        };
-        responses: {
-            /** @description Original version for the exact request */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DocumentUpload"];
-                };
-            };
-            /** @description New immutable version stored; earlier versions are unchanged */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DocumentUpload"];
-                };
-            };
-            /** @description Invalid metadata, a file name with control or bidirectional characters, an empty file, or the declared hash does not match the bytes */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Sign-in required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Origin, session binding or role refused; a role refusal is recorded */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Document not found in this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Request ID already belongs to a different upload */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description File exceeds the configured size limit */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description File type is not on the allow-list, or the file name or leading bytes do not match it */
-            415: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Version could not be stored */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Private document storage is not configured */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    downloadEvidenceDocumentVersion: {
+    getExampleRoster: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                /** @description Document ID */
-                id: string;
-                /** @description Version number */
-                version: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description The stored bytes as an attachment, never rendered inline */
+            /** @description Synthetic members of the example workspace, one per role */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/octet-stream": number[];
+                    "application/json": components["schemas"]["ExampleRoster"];
                 };
             };
-            /** @description Invalid document ID or version */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Sign-in required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description This role cannot download the document; the attempt is recorded */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Document version not found in this workspace */
+            /** @description Only the approval example offers a role switch */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8788,8 +8639,30 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Stored bytes are missing or no longer match their hash */
-            500: {
+        };
+    };
+    switchExampleRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchRole"];
+            };
+        };
+        responses: {
+            /** @description The previous session ended and a session for the chosen roster member was issued */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8797,8 +8670,26 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Private document storage is not configured */
-            503: {
+            /** @description Request origin is not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The member is not in the example roster or the switch is unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The session could not be switched */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9848,7 +9739,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The workspace signs in with OIDC, or the request ID was used for a different request */
+            /** @description The workspace signs in with OIDC, the member belongs to the example roster, or the request ID was used for a different request */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9929,7 +9820,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The workspace would have no operator, or the request ID was used for a different request */
+            /** @description The workspace would have no operator, the member belongs to the example roster, or the request ID was used for a different request */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10010,7 +9901,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Role unchanged, the workspace would have no operator, or the request ID was used for a different request */
+            /** @description Role unchanged, the workspace would have no operator, the member belongs to the example roster, or the request ID was used for a different request */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10807,6 +10698,65 @@ export interface operations {
             };
         };
     };
+    listProgramPoliciesDueForReview: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 in-force policies past their next review date (UTC) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyPage"];
+                };
+            };
+            /** @description Invalid cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policies unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policies could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getProgramPolicy: {
         parameters: {
             query?: never;
@@ -10856,6 +10806,330 @@ export interface operations {
                 };
             };
             /** @description Policy could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    compareProgramPolicyRevisions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+                /** @description Earlier revision number. */
+                from: string;
+                /** @description Later revision number. */
+                to: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Line changes between two revisions of one policy */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyComparison"];
+                };
+            };
+            /** @description Invalid policy ID or revision numbers */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy or revision unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Revisions could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateProgramPolicyGovernance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePolicyGovernance"];
+            };
+        };
+        responses: {
+            /** @description Policy owner and review interval saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicySummaryResponse"];
+                };
+            };
+            /** @description Invalid owner or interval */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Retired policy */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy governance could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordProgramPolicyReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordPolicyReview"];
+            };
+        };
+        responses: {
+            /** @description Original review for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicySummaryResponse"];
+                };
+            };
+            /** @description Review without change recorded; no new revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicySummaryResponse"];
+                };
+            };
+            /** @description Invalid review */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Revision no longer in force, retired policy or conflicting retry */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Review could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    retireProgramPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetirePolicy"];
+            };
+        };
+        responses: {
+            /** @description Original retirement for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicySummaryResponse"];
+                };
+            };
+            /** @description Policy retired; no revision stays in force */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicySummaryResponse"];
+                };
+            };
+            /** @description Invalid retirement */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy already retired */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Retirement could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -11174,6 +11448,76 @@ export interface operations {
             };
         };
     };
+    exportProgramPolicyRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+                /** @description Approved revision */
+                revision: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Markdown document with the policy text and its approval record */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/markdown": string;
+                };
+            };
+            /** @description Invalid policy ID or revision */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy or revision unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Revision not approved */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Revision could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     publishProgramPolicyRevision: {
         parameters: {
             query?: never;
@@ -11348,6 +11692,98 @@ export interface operations {
                 };
             };
             /** @description Policy review could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    submitProgramPolicyRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Policy ID */
+                id: string;
+                /** @description Exact current draft revision */
+                revision: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitPolicy"];
+            };
+        };
+        responses: {
+            /** @description Original submission for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyRevisionResponse"];
+                };
+            };
+            /** @description Draft revision submitted for review */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyRevisionResponse"];
+                };
+            };
+            /** @description Invalid submission */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Policy unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Stale revision, revision past draft, retired policy or conflicting retry */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Submission could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;
