@@ -565,6 +565,82 @@ async fn denied_events(pool: &PgPool, workspace: &str) -> i64 {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_participant_is_refused_and_recorded_on_a_router_without_upload_limits() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        FilePath::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let participant = sign_in(&pool, &app, &workspace, "participant", Role::Participant).await;
+
+    let response = get(&app, DOCUMENTS, Some(&participant)).await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    assert!(!response.headers().contains_key(header::CONTENT_DISPOSITION));
+    assert_eq!(json_of(response).await.1["error"], "document_access_denied");
+    assert_eq!(denied_events(&pool, &workspace).await, 1);
+    let refusal = sqlx::query_as::<_, (String, Option<i64>, Option<i32>)>(
+        "SELECT member_id, document_id, document_version FROM access_events
+         WHERE workspace_id=$1 AND kind='document_access_denied'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(refusal, ("participant".to_owned(), None, None));
+
+    let bytes = b"%PDF-1.7 synthetic refused upload".to_vec();
+    let (status, body) = upload(
+        &app,
+        &new_document(&workspace, "refused", "Refused", &digest(&bytes)),
+        &participant,
+        "application/pdf",
+        bytes.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"], "document_access_denied");
+    assert_eq!(denied_events(&pool, &workspace).await, 2);
+
+    // Routes that name a document report an unknown one as missing, never as a server fault.
+    let (status, _) = json_of(get(&app, &format!("{DOCUMENTS}/1"), Some(&participant)).await).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let download = format!("{DOCUMENTS}/1/versions/1/download");
+    let (status, _) = json_of(get(&app, &download, Some(&participant)).await).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = upload(
+        &app,
+        &new_version(&workspace, "1", "refused-version", &digest(&bytes)),
+        &participant,
+        "application/pdf",
+        bytes,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(denied_events(&pool, &workspace).await, 2);
+
+    // Without configured limits an operator is served the documented defaults.
+    let (status, page) = json_of(get(&app, DOCUMENTS, Some(&operator)).await).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["limits"]["maxBytes"], MAX_OBJECT_BYTES);
+    assert_eq!(page["documents"], json!([]));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_failed_version_write_removes_its_object_unless_a_version_names_it() {
     let pool = PgPool::connect(
         &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),

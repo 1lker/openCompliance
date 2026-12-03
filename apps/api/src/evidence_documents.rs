@@ -170,11 +170,12 @@ struct Received {
 )]
 pub(crate) async fn list(
     State(state): State<AppState>,
-    Extension(limits): Extension<DocumentLimits>,
+    limits: Option<Extension<DocumentLimits>>,
     headers: HeaderMap,
     query: Result<Query<ListQuery>, QueryRejection>,
 ) -> Result<Json<DocumentPage>, ApiFailure> {
     let (mut tx, member) = documents_operator(&state, &headers, false, None).await?;
+    let limits = configured(limits);
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let search = query
@@ -248,13 +249,14 @@ pub(crate) async fn list(
 )]
 pub(crate) async fn detail(
     State(state): State<AppState>,
-    Extension(limits): Extension<DocumentLimits>,
+    limits: Option<Extension<DocumentLimits>>,
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<PageQuery>, QueryRejection>,
 ) -> Result<Json<DocumentDetail>, ApiFailure> {
     let id = positive_id(&id)?;
     let (mut tx, member) = documents_operator(&state, &headers, false, Some(id)).await?;
+    let limits = configured(limits);
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let document = workspace_document(&mut tx, &member, id, false).await?;
@@ -315,12 +317,13 @@ pub(crate) async fn detail(
 )]
 pub(crate) async fn upload(
     State(state): State<AppState>,
-    Extension(limits): Extension<DocumentLimits>,
+    limits: Option<Extension<DocumentLimits>>,
     headers: HeaderMap,
     query: Result<Query<NewDocument>, QueryRejection>,
     body: Body,
 ) -> Result<(StatusCode, Json<DocumentUpload>), ApiFailure> {
     let (mut tx, member) = documents_operator(&state, &headers, true, None).await?;
+    let limits = configured(limits);
     let Query(input) = query.map_err(|_| invalid())?;
     bind_request(
         &member,
@@ -395,7 +398,7 @@ pub(crate) async fn upload(
 )]
 pub(crate) async fn upload_version(
     State(state): State<AppState>,
-    Extension(limits): Extension<DocumentLimits>,
+    limits: Option<Extension<DocumentLimits>>,
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<NewVersion>, QueryRejection>,
@@ -403,6 +406,7 @@ pub(crate) async fn upload_version(
 ) -> Result<(StatusCode, Json<DocumentUpload>), ApiFailure> {
     let id = positive_id(&id)?;
     let (mut tx, member) = documents_operator(&state, &headers, true, Some(id)).await?;
+    let limits = configured(limits);
     workspace_document(&mut tx, &member, id, true).await?;
     let Query(input) = query.map_err(|_| invalid())?;
     bind_request(
@@ -555,6 +559,12 @@ async fn workspace_document(
     .await
     .map_err(access::unavailable)?
     .ok_or_else(not_found)
+}
+
+/// The upload limits the router carries, resolved only after the caller is authorized. A router
+/// built without them serves the documented defaults, so a refusal never depends on them.
+fn configured(limits: Option<Extension<DocumentLimits>>) -> DocumentLimits {
+    limits.map_or_else(DocumentLimits::default, |Extension(limits)| limits)
 }
 
 /// Signed-in operator outside the demo workspace. Any other role is refused with 403 and
