@@ -1,0 +1,116 @@
+import type { WorkspaceAccess } from "../api";
+import { isValidMemberId } from "../assignment-members/transport";
+import { isRevisionNumber } from "../controls/controlChoices";
+import { ControlScopeError, requestControlResponse, type Control } from "../controls/transport";
+import type { paths } from "../generated/schema";
+import { isProgramRecordId, listProgramRecords, trimProgramText } from "../program-scope/transport";
+
+type Collection = paths["/api/program/applicability-statements"];
+type Detail = paths["/api/program/applicability-statements/{id}"];
+type Create = Collection["post"]["requestBody"]["content"]["application/json"];
+export type Statement = Collection["get"]["responses"][200]["content"]["application/json"]["statements"][number];
+export type StatementEntry = Detail["get"]["responses"][200]["content"]["application/json"]["entries"][number];
+export type StatementInput = Pick<Create, "title" | "entries">;
+type Implementation = NonNullable<StatementEntry["implementationStatus"]>;
+export type DraftEntry = { control: Control; rationale: string; implementationStatus: Implementation | null };
+export const statementLimit = 250;
+export const implementationLabels: Record<Implementation, string> = {
+  not_implemented: "Not implemented", in_progress: "In progress", implemented: "Implemented",
+};
+export const applicabilityLabels: Record<StatementEntry["applicability"], string> = {
+  applicable: "Applicable", excluded: "Excluded",
+};
+const statementsPath = "/api/program/applicability-statements";
+
+export function isImplementation(value: unknown): value is Implementation {
+  return typeof value === "string" && Object.hasOwn(implementationLabels, value);
+}
+
+function validText(value: unknown, max: number): value is string {
+  return typeof value === "string" && value.length > 0 && value === trimProgramText(value)
+    && !value.includes("\0") && [...value].length <= max;
+}
+
+function record(value: unknown): Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new ControlScopeError();
+  return value as Record<string, unknown>;
+}
+
+function decodeStatement(value: unknown): Statement {
+  const { id, title, createdAt, createdByMemberId, entryCount } = record(value);
+  if (!isProgramRecordId(id) || !validText(title, 160) || !isValidMemberId(createdByMemberId)
+    || typeof createdAt !== "string" || !Number.isFinite(Date.parse(createdAt))
+    || typeof entryCount !== "number" || !Number.isInteger(entryCount) || entryCount < 1 || entryCount > statementLimit) {
+    throw new ControlScopeError();
+  }
+  return { id, title, createdAt, createdByMemberId, entryCount };
+}
+
+function decodeEntry(value: unknown): StatementEntry & { id: string } {
+  const {
+    controlId, controlRevision, controlTitle, controlScope, applicability, controlApplicabilityRationale, rationale, implementationStatus,
+  } = record(value);
+  if (!isProgramRecordId(controlId) || !isRevisionNumber(controlRevision) || !validText(controlTitle, 160) || !validText(controlScope, 2000)
+    || (applicability !== "applicable" && applicability !== "excluded")
+    || (controlApplicabilityRationale !== null && !validText(controlApplicabilityRationale, 2000))
+    || (rationale !== null && !validText(rationale, 1000)) || (implementationStatus !== null && !isImplementation(implementationStatus))) {
+    throw new ControlScopeError();
+  }
+  return {
+    id: controlId, controlId, controlRevision, controlTitle, controlScope, applicability, controlApplicabilityRationale, rationale, implementationStatus,
+  };
+}
+
+export function normalizeStatement(rawTitle: string, selected: readonly DraftEntry[]): { value: StatementInput } | { error: string } {
+  const title = trimProgramText(rawTitle);
+  if (!validText(title, 160)) return { error: "Enter a title of up to 160 characters." };
+  if (!selected.length || selected.length > statementLimit) return { error: "Select between 1 and 250 control revisions." };
+  const entries = selected.map(({ control, rationale, implementationStatus }) => ({
+    controlId: control.id, controlRevision: control.revision, rationale: trimProgramText(rationale) || null, implementationStatus,
+  }));
+  if (entries.some(({ rationale }) => rationale !== null && !validText(rationale, 1000))) {
+    return { error: "Keep each statement rationale to 1,000 characters or fewer." };
+  }
+  entries.sort((left, right) => Number(BigInt(left.controlId) - BigInt(right.controlId)));
+  return { value: { title, entries } };
+}
+
+export function listStatements(access: WorkspaceAccess, before: string | null, signal: AbortSignal) {
+  return listProgramRecords(statementsPath, "statements", decodeStatement, access, before, signal);
+}
+
+export async function listStatementControls(
+  access: WorkspaceAccess, selected: Statement, before: string | null, acceptedBefore: number, signal: AbortSignal,
+) {
+  const query = before === null ? "" : `?${new URLSearchParams({ before })}`;
+  const { payload, status } = await requestControlResponse(`${statementsPath}/${encodeURIComponent(selected.id)}${query}`, access, { signal });
+  const actual = decodeStatement(payload.statement);
+  const { entries, nextBefore } = payload;
+  if (status !== 200 || actual.id !== selected.id || actual.title !== selected.title || actual.createdAt !== selected.createdAt
+    || actual.createdByMemberId !== selected.createdByMemberId || actual.entryCount !== selected.entryCount
+    || !Array.isArray(entries) || entries.length > 30) {
+    throw new ControlScopeError();
+  }
+  const total = acceptedBefore + entries.length;
+  if (nextBefore === null ? total !== selected.entryCount : total >= selected.entryCount) throw new ControlScopeError();
+  const items = entries.map(decodeEntry);
+  let bound = before === null ? null : BigInt(before);
+  for (const item of items) {
+    const id = BigInt(item.controlId);
+    if (bound !== null && id >= bound) throw new ControlScopeError();
+    bound = id;
+  }
+  if (nextBefore !== null && (!isProgramRecordId(nextBefore) || nextBefore !== items.at(-1)?.controlId)) throw new ControlScopeError();
+  return { items, nextBefore };
+}
+
+export async function createStatement(access: WorkspaceAccess, input: StatementInput, requestId: string, signal: AbortSignal) {
+  const body: Create = { ...input, requestId, workspaceId: access.workspaceId, memberId: access.memberId };
+  const { payload, status } = await requestControlResponse(statementsPath, access, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,
+  });
+  const statement = decodeStatement(payload.statement);
+  if ((status !== 200 && status !== 201) || statement.createdByMemberId !== access.memberId
+    || statement.title !== input.title || statement.entryCount !== input.entries.length) throw new ControlScopeError();
+  return statement;
+}

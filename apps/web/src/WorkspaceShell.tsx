@@ -33,6 +33,7 @@ export const views = {
   controls: { label: "Controls", href: "/?view=controls" },
   "program-scope": { label: "Program scope", href: "/?view=program-scope" },
   "risk-register": { label: "Risk register", href: "/?view=risk-register" },
+  "applicability-statements": { label: "Applicability", href: "/?view=applicability-statements" },
   activity: { label: "Activity", href: "/?view=activity" },
   roadmap: { label: "Roadmap", href: "/?view=roadmap" },
 } as const;
@@ -46,12 +47,13 @@ const viewIcons: Record<(typeof views)[ViewKey]["label"], IconName> = {
   Controls: "wrench",
   "Program scope": "funnel",
   "Risk register": "warning",
+  Applicability: "viewColumns",
   Activity: "clock",
   Roadmap: "calendar",
 };
 const publicViewKeys: readonly ViewKey[] = ["overview", "evidence", "roadmap"];
 const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> = {
-  operator: ["overview", "evidence", "engagements", "findings", "controls", "program-scope", "risk-register", "activity", "roadmap"],
+  operator: ["overview", "evidence", "engagements", "findings", "controls", "program-scope", "risk-register", "applicability-statements", "activity", "roadmap"],
   reviewer: ["overview", "evidence", "engagements", "roadmap"],
   tester: ["findings", "roadmap"],
 };
@@ -399,7 +401,11 @@ export default function WorkspaceShell({
       topNav={access ? signedInCompactTopNav : publicTopNav}
     >
       <VStack gap={access ? 5 : 6} className={pageWidthClass}>
-        <WorkspacePageHeader title={view === "github" ? "GitHub connection" : views[view].label} actions={actions} />
+        <WorkspacePageHeader
+          title={view === "github" ? "GitHub connection"
+            : view === "applicability-statements" ? "Statement of Applicability" : views[view].label}
+          actions={actions}
+        />
         {!access && <Divider />}
         {children}
       </VStack>
