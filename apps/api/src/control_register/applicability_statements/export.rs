@@ -61,14 +61,18 @@ pub(crate) async fn download(
         return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
     }
     let statement = read_header(&mut tx, &member, id).await?;
-    if statement.entry_count as usize > MAX_ENTRIES {
+    let entry_count = statement.entry_count as usize;
+    if entry_count == 0 {
+        return Err(unavailable());
+    }
+    if entry_count > MAX_ENTRIES {
         return Err(too_large());
     }
     let entries = read_entries(&mut tx, &member, id, None, (MAX_ENTRIES + 1) as i64).await?;
     if entries.len() > MAX_ENTRIES {
         return Err(too_large());
     }
-    if entries.len() != statement.entry_count as usize {
+    if entries.len() != entry_count {
         return Err(unavailable());
     }
     let bytes = serde_json::to_vec(&ApplicabilityStatementExport {

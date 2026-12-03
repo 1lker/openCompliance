@@ -279,6 +279,23 @@ async fn statement_export_is_complete_byte_stable_private_and_audited() {
         serde_json::from_slice::<Value>(&error).unwrap(),
         json!({"error":"applicability_statement_too_large"})
     );
+    let empty_id: i64 = sqlx::query_scalar(
+        "INSERT INTO program_applicability_statements (workspace_id,title,created_by_member_id,request_id)
+         VALUES ($1,'Synthetic empty header','operator','orphaned-statement') RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let empty_path = format!("{STATEMENTS}/{empty_id}/export");
+    let (status, headers, error) =
+        download(&app, &empty_path, Some(&operator), ORIGIN, &binding).await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(!headers.contains_key(header::CONTENT_DISPOSITION));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&error).unwrap(),
+        json!({"error":"applicability_statement_unavailable"})
+    );
     let count: i64=sqlx::query_scalar("SELECT count(*) FROM access_events WHERE workspace_id=$1 AND kind='applicability_statement_exported'")
         .bind(&workspace).fetch_one(&pool).await.unwrap();
     assert_eq!(count, 3);
