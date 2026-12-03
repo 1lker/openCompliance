@@ -17,6 +17,7 @@ import sys
 import tarfile
 import tempfile
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -214,12 +215,16 @@ def run(scratch):
                 "documentReference": f"fixture-{number}.pdf", "documentDigest": f"sha256:{str(number) * 64}",
             }, 201))
         selection = {"kind": "report", "findingId": finding["id"], "reportId": reports[0]["id"]}
+        access_starts = datetime.now(timezone.utc).date()
         engagement = json_request("/api/audit-engagements", operator, {
             **owner, "requestId": "recovery-engagement", "title": "Recovery audit",
             "reviewerMemberId": actor["memberId"], "periodFrom": "2026-01-01", "periodUntil": "2027-01-01",
+            "accessStartsOn": access_starts.isoformat(),
+            "accessEndsOn": (access_starts + timedelta(days=30)).isoformat(),
             "selections": [{"kind": "check", "checkId": check, "evidenceRevisionDigest": revision}, selection],
         }, 201)
         path = f"/api/audit-engagements/{engagement['id']}"
+        json_request(f"{path}/release", operator, owner)
         follow_up = json_request(f"{path}/feedback", auditor, {
             **actor, "requestId": "recovery-follow-up", "action": "follow_up",
             "selection": selection, "prompt": "Confirm the report reference.",
