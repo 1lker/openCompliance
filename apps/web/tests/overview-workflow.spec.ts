@@ -84,7 +84,7 @@ test.describe("Workflow navigation and path derivations", () => {
       { title: "Monitoring & evidence", keys: ["overview", "evidence", "github"] },
       {
         title: "Controls & governance",
-        keys: ["controls", "program-scope", "risk-register", "applicability-statements", "policies"],
+        keys: ["controls", "program-scope", "risk-register", "applicability-statements", "policies", "frameworks"],
       },
       { title: "Audits & review", keys: ["engagements", "findings", "members", "activity", "roadmap"] },
     ]);
