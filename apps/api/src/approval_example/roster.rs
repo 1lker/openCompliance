@@ -12,6 +12,8 @@ use crate::access::{self, Role};
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RosterMember {
     pub(crate) member_id: &'static str,
+    /// The name people see for this member; the member ID stays internal.
+    pub(crate) display_name: &'static str,
     pub(crate) role: Role,
 }
 
@@ -24,18 +26,22 @@ pub(crate) const PARTICIPANT: &str = "example-participant";
 pub(crate) const ROSTER: [RosterMember; 4] = [
     RosterMember {
         member_id: OPERATOR,
+        display_name: "Priya Shah",
         role: Role::Operator,
     },
     RosterMember {
         member_id: REVIEWER,
+        display_name: "Daniel Okafor",
         role: Role::Reviewer,
     },
     RosterMember {
         member_id: TESTER,
+        display_name: "Lena Fischer",
         role: Role::Tester,
     },
     RosterMember {
         member_id: PARTICIPANT,
+        display_name: "Marco Alvarez",
         role: Role::Participant,
     },
 ];

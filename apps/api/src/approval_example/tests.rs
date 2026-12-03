@@ -155,6 +155,11 @@ async fn switch_enters_only_roster_members_and_ends_the_previous_session() {
     let listed = json_body(roster_response).await;
     assert_eq!(listed["workspaceId"], WORKSPACE);
     assert_eq!(listed["members"].as_array().unwrap().len(), 4);
+    for member in listed["members"].as_array().unwrap() {
+        let name = member["displayName"].as_str().unwrap();
+        assert!(!name.is_empty());
+        assert_ne!(name, member["memberId"].as_str().unwrap());
+    }
 
     let real_operator = signed_in(&app, &pool, WORKSPACE, "real-operator", Role::Operator).await;
     let outsider = access::random_token().unwrap();
