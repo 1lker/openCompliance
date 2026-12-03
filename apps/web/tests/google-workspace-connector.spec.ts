@@ -148,6 +148,7 @@ function buildOverview(access: WorkspaceAccess, checks: readonly Check[] = [samp
     failed: checks.filter((entry) => entry.status === "failed").length,
     insufficientEvidence: checks.filter((entry) => entry.status === "insufficient_evidence").length,
     repositoryCount: new Set(checks.map((entry) => entry.repository)).size,
+    tenantCount: 0,
     latestCheckedAt: checks[0]?.checkedAt ?? null,
     recentChecks: checks.slice(0, 5).map(({ id, title, repository, checkedAt, status }) => ({
       id,

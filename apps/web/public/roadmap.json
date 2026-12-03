@@ -248,7 +248,8 @@
           "id": "connector-extensions",
           "title": "Connector extension contract",
           "description": "Document normalized observations, permission requirements, test fixtures, and versioned compatibility for community integrations.",
-          "status": "planned"
+          "status": "in_progress",
+          "pullRequest": 131
         }
       ]
     },

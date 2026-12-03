@@ -7,6 +7,7 @@ use sqlx::{Acquire, PgConnection, Postgres, Transaction, types::Json};
 
 use crate::{
     access::DEMO_WORKSPACE,
+    connector_contract,
     evidence_store::EvidenceStore,
     github_approval::{self, ApprovalSnapshot, Evaluation, Outcome, ReviewDecision, ReviewState},
     github_transport::{Capture, Repository, SourceError},
@@ -165,6 +166,18 @@ struct Observation {
     source: &'static str,
 }
 
+impl Observation {
+    fn into_contract(self) -> connector_contract::Observation {
+        connector_contract::Observation {
+            key: self.id,
+            label: self.label.to_owned(),
+            detail: self.detail,
+            source: self.source.to_owned(),
+            observed_at: self.recorded_at,
+        }
+    }
+}
+
 /// Save a capture in the workspace already authorized by the caller.
 pub(crate) async fn store_capture(
     transaction: &mut Transaction<'_, Postgres>,
@@ -253,11 +266,12 @@ async fn store(
     let encoded = serde_json::to_string(&document).map_err(|_| StoreError::Serialization)?;
     let (check_id, identity) = capture_identity(document)?;
     let outcome = record.evaluation.outcome;
-    let status = match outcome {
-        Outcome::Passed => "passed",
-        Outcome::Failed => "failed",
-        Outcome::InsufficientEvidence => "insufficient_evidence",
-    };
+    let coverage = connector_contract::github::coverage(
+        &record.snapshot,
+        record.review_failure,
+        record.dismissal_failure,
+    );
+    let status = connector_contract::github::outcome(&coverage, outcome).as_str();
     let (title, description) = if source.is_some() {
         (
             format!("Synthetic change approval #{number}"),
@@ -309,6 +323,7 @@ async fn store(
         .execute(&mut *write)
         .await?;
 
+        let facts = observations(&record, recorded_at);
         sqlx::query(
             "INSERT INTO observations (workspace_id, id, check_id, label, detail, recorded_at, source)
              SELECT $1, $2 || ':' || facts.id, $2, facts.label, facts.detail, facts.recorded_at, facts.source
@@ -317,9 +332,24 @@ async fn store(
         )
         .bind(workspace)
         .bind(&check_id)
-        .bind(Json(observations(&record, recorded_at)))
+        .bind(Json(&facts))
         .execute(&mut *write)
         .await?;
+
+        let result = connector_contract::github::result(
+            connector_contract::github::collection(
+                record.repository_id,
+                &record.repository,
+                number,
+                coverage,
+                recorded_at,
+            ),
+            outcome,
+            facts.into_iter().map(Observation::into_contract).collect(),
+        );
+        connector_contract::store::record_capture(&mut write, workspace, &check_id, &result)
+            .await
+            .map_err(|_| StoreError::Database)?;
     } else {
         let existing: CaptureLocation = sqlx::query_as(
             "SELECT record, artifact_digest FROM github_change_captures
