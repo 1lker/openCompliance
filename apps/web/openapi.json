@@ -10075,6 +10075,56 @@
           }
         }
       }
+    },
+    "/api/workspace/setup-check": {
+      "get": {
+        "tags": [
+          "setup_check"
+        ],
+        "operationId": "getSetupCheck",
+        "responses": {
+          "200": {
+            "description": "Live results for sign-in, this workspace's connectors, the HTTPS endpoint, evidence storage and the database clock",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupCheck"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The setup check is only available to operators of a private workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The session could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -14657,6 +14707,16 @@
           }
         }
       },
+      "NextStep": {
+        "type": "string",
+        "description": "What the operator should do next to reach a first check result.",
+        "enum": [
+          "fix_failed_probes",
+          "open_github_connection",
+          "enable_connector",
+          "open_evidence"
+        ]
+      },
       "Observation": {
         "type": "object",
         "required": [
@@ -15462,6 +15522,74 @@
             "type": "string"
           }
         }
+      },
+      "Probe": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "code"
+        ],
+        "properties": {
+          "clockSkewSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Database clock minus this host's clock."
+          },
+          "code": {
+            "type": "string",
+            "description": "Stable machine-readable reason for the status."
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the served certificate stops being valid."
+          },
+          "freeMebibytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Free space on the volume holding the evidence directory.",
+            "minimum": 0
+          },
+          "hint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The next step to fix or understand the result."
+          },
+          "id": {
+            "$ref": "#/components/schemas/ProbeId"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          }
+        }
+      },
+      "ProbeId": {
+        "type": "string",
+        "enum": [
+          "oidc_discovery",
+          "oidc_acr",
+          "github_app",
+          "github_workspace",
+          "google_client",
+          "google_workspace",
+          "prowler_workspace",
+          "tls_certificate",
+          "evidence_directory",
+          "clock_skew",
+          "active_operator"
+        ]
       },
       "ProblemCode": {
         "type": "string",
@@ -17305,6 +17433,38 @@
           }
         ]
       },
+      "SetupCheck": {
+        "type": "object",
+        "required": [
+          "access",
+          "checkedAt",
+          "ready",
+          "probes",
+          "nextStep"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "nextStep": {
+            "$ref": "#/components/schemas/NextStep"
+          },
+          "probes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Probe"
+            }
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "False when any probe failed. Warnings and skipped probes do not fail the check."
+          }
+        }
+      },
       "SignIn": {
         "type": "object",
         "required": [
@@ -17566,6 +17726,15 @@
             "$ref": "#/components/schemas/StatementHeader"
           }
         }
+      },
+      "Status": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "warning",
+          "failed",
+          "skipped"
+        ]
       },
       "SubmissionInput": {
         "oneOf": [
