@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{os::unix::fs::PermissionsExt, path::Path};
 
 use axum::{
     Router,
@@ -711,4 +711,215 @@ async fn control_evidence_links_are_scoped_idempotent_and_pin_both_revisions() {
     let (_, review_state) = call(&app, &review_path, Some(&reviewer), None).await;
     assert_eq!(review_state["disposition"], "pending_review");
     assert_eq!(review_state["followUps"], json!([]));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn manual_evidence_is_scoped_metadata_and_replays_its_original_control_revision() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let artifact_dir = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(artifact_dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    let evidence_store =
+        crate::evidence_store::EvidenceStore::open(artifact_dir.path().to_owned()).unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: Some(evidence_store),
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let peer = sign_in(&pool, &app, &workspace, "peer", Role::Operator).await;
+    let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+    let tester = sign_in(&pool, &app, &workspace, "tester", Role::Tester).await;
+    let foreign = sign_in(&pool, &app, &other_workspace, "operator", Role::Operator).await;
+    sqlx::query(
+        "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+         VALUES ($1,'visible','Unrelated check','Synthetic','fixture/manual','2025-06-14T00:00:00Z','failed','Fixture')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO review_grants (workspace_id,member_id,check_id) VALUES ($1,'reviewer','visible')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let definition = json!({
+        "workspaceId":workspace,"memberId":"operator","requestId":"manual-control",
+        "title":"Access certification","objective":"Review privileged access.",
+        "scope":"Production","ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2027-02-01"
+    });
+    let (status, control) = call(&app, CONTROLS, Some(&operator), Some(definition.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{control}");
+    let id = control["control"]["id"].as_str().unwrap();
+    let path = format!("{CONTROLS}/{id}/manual-evidence");
+    let body = json!({
+        "workspaceId":workspace,"memberId":"operator","requestId":"record-1","expectedRevision":1,
+        "title":"Custodian report","documentReference":"CUSTODIAN_2025-06.pdf",
+        "documentDigest":format!("sha256:{}", "a".repeat(64)),"evidenceOn":"2025-06-14",
+    });
+    let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    assert_eq!(
+        call(&app, "/api/checks/visible", Some(&reviewer), None)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    for cookie in [&reviewer, &tester, &foreign] {
+        assert_eq!(call(&app, &path, Some(cookie), None).await, hidden);
+    }
+    for (cookie, actor, ws) in [
+        (&reviewer, "reviewer", &workspace),
+        (&tester, "tester", &workspace),
+        (&foreign, "operator", &other_workspace),
+    ] {
+        let mut denied = body.clone();
+        denied["memberId"] = json!(actor);
+        denied["workspaceId"] = json!(ws);
+        assert_eq!(call(&app, &path, Some(cookie), Some(denied)).await, hidden);
+    }
+    let mut stale_actor = body.clone();
+    stale_actor["memberId"] = json!("peer");
+    assert_eq!(
+        call(&app, &path, Some(&operator), Some(stale_actor)).await,
+        (
+            StatusCode::FORBIDDEN,
+            json!({"error":"session_binding_mismatch"})
+        )
+    );
+    for (field, value) in [
+        (
+            "documentReference",
+            json!("https://custodian.invalid/report.pdf"),
+        ),
+        (
+            "documentDigest",
+            json!(format!("sha256:{}", "B".repeat(64))),
+        ),
+        ("bytes", json!("AA==")),
+    ] {
+        let mut invalid = body.clone();
+        invalid[field] = value;
+        assert_eq!(
+            call(&app, &path, Some(&operator), Some(invalid)).await,
+            (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"}))
+        );
+    }
+    let (_, empty) = call(&app, &path, Some(&operator), None).await;
+    assert_eq!(empty["evidence"], json!([]));
+    assert!(empty["nextBefore"].is_null());
+
+    let (left, right) = tokio::join!(
+        call(&app, &path, Some(&operator), Some(body.clone())),
+        call(&app, &path, Some(&operator), Some(body.clone())),
+    );
+    let (created, duplicate) = if left.0 == StatusCode::CREATED {
+        (left, right)
+    } else {
+        (right, left)
+    };
+    assert_eq!(created.0, StatusCode::CREATED, "{}", created.1);
+    assert_eq!(duplicate, (StatusCode::OK, created.1.clone()));
+    let first = &created.1["evidence"];
+    assert_eq!(first["controlRevision"], 1);
+    assert_eq!(first["evidenceOn"], "2025-06-14");
+    assert_eq!(first["documentDigest"], body["documentDigest"]);
+    assert_eq!(first["submittedByMemberId"], "operator");
+    let recorded = first["recordedAt"]
+        .as_str()
+        .unwrap()
+        .parse::<DateTime<Utc>>()
+        .unwrap();
+    assert_ne!(
+        recorded.date_naive().to_string(),
+        first["evidenceOn"].as_str().unwrap()
+    );
+    assert!(first.get("result").is_none() && first.get("status").is_none());
+
+    let mut edit = definition;
+    edit["requestId"] = json!("revise-manual-control");
+    edit["expectedRevision"] = json!(1);
+    edit["scope"] = json!("Expanded production");
+    let revision_path = format!("{CONTROLS}/{id}/revisions");
+    let (status, revised) = call(&app, &revision_path, Some(&operator), Some(edit)).await;
+    assert_eq!(status, StatusCode::CREATED, "{revised}");
+    assert_eq!(revised["control"]["revision"], 2);
+    assert_eq!(
+        call(&app, &path, Some(&operator), Some(body.clone())).await,
+        (StatusCode::OK, created.1.clone())
+    );
+    let mut changed = body.clone();
+    changed["expectedRevision"] = json!(2);
+    assert_eq!(
+        call(&app, &path, Some(&operator), Some(changed)).await,
+        (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
+    );
+    let mut stale = body.clone();
+    stale["requestId"] = json!("stale-revision");
+    assert_eq!(
+        call(&app, &path, Some(&operator), Some(stale)).await,
+        (StatusCode::CONFLICT, json!({"error":"revision_changed"}))
+    );
+
+    let mut another = body;
+    another["memberId"] = json!("peer");
+    another["expectedRevision"] = json!(2);
+    another["title"] = json!("Second custodian report");
+    let (status, second) = call(&app, &path, Some(&peer), Some(another)).await;
+    assert_eq!(status, StatusCode::CREATED, "{second}");
+    assert_eq!(second["evidence"]["controlRevision"], 2);
+    assert_eq!(second["evidence"]["submittedByMemberId"], "peer");
+    let (_, history) = call(&app, &path, Some(&operator), None).await;
+    assert_eq!(history["evidence"], json!([second["evidence"], first]));
+    let cursor = second["evidence"]["id"].as_str().unwrap();
+    let (_, older) = call(
+        &app,
+        &format!("{path}?before={cursor}"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(older["evidence"], json!([first]));
+    assert!(older["nextBefore"].is_null());
+    assert_eq!(call(&app, &path, Some(&reviewer), None).await, hidden);
+
+    let (check_count, outcome, grants, automated_links, receipts): (i64, String, i64, i64, i64) =
+        sqlx::query_as(
+            "SELECT (SELECT count(*) FROM checks WHERE workspace_id=$1),
+                    (SELECT status::text FROM checks WHERE workspace_id=$1 AND id='visible'),
+                    (SELECT count(*) FROM review_grants WHERE workspace_id=$1),
+                    (SELECT count(*) FROM control_evidence_links WHERE workspace_id=$1),
+                    (SELECT count(*) FROM review_evidence_receipts WHERE workspace_id=$1)",
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        (
+            check_count,
+            outcome.as_str(),
+            grants,
+            automated_links,
+            receipts
+        ),
+        (1, "failed", 1, 0, 0)
+    );
+    let objects = artifact_dir.path().join("objects");
+    assert!(!objects.exists() || std::fs::read_dir(objects).unwrap().next().is_none());
 }

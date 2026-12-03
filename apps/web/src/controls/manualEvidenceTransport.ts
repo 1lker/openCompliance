@@ -1,0 +1,76 @@
+import type { WorkspaceAccess } from "../api";
+import { isValidMemberId } from "../assignment-members/transport";
+import type { paths } from "../generated/schema";
+import { ControlScopeError, isControlDate, requestControlPayload } from "./transport";
+
+type Endpoint = paths["/api/controls/{id}/manual-evidence"];
+type RecordEvidence = Endpoint["post"]["requestBody"]["content"]["application/json"];
+type EvidencePage = Endpoint["get"]["responses"][200]["content"]["application/json"];
+export type ManualEvidence = EvidencePage["evidence"][number];
+export type EvidenceMetadata = Pick<RecordEvidence, "title" | "evidenceOn" | "documentReference" | "documentDigest">;
+
+const reference = /^[A-Za-z0-9._-]{1,160}$/;
+const digest = /^sha256:[a-f0-9]{64}$/;
+const recordId = /^[1-9][0-9]*$/;
+
+function isEvidence(value: unknown): value is ManualEvidence {
+  if (typeof value !== "object" || value === null) return false;
+  const evidence = value as Record<string, unknown>;
+  return typeof evidence.id === "string" && recordId.test(evidence.id)
+    && typeof evidence.controlRevision === "number" && Number.isSafeInteger(evidence.controlRevision)
+    && evidence.controlRevision > 0 && typeof evidence.title === "string"
+    && typeof evidence.documentReference === "string" && reference.test(evidence.documentReference)
+    && typeof evidence.documentDigest === "string" && digest.test(evidence.documentDigest)
+    && isControlDate(evidence.evidenceOn)
+    && typeof evidence.recordedAt === "string" && Number.isFinite(Date.parse(evidence.recordedAt))
+    && isValidMemberId(evidence.submittedByMemberId);
+}
+
+export function validateEvidenceMetadata(metadata: EvidenceMetadata) {
+  if (!metadata.title || metadata.title.includes("\0") || [...metadata.title].length > 160) {
+    return "Enter a title of up to 160 characters.";
+  }
+  if (!isControlDate(metadata.evidenceOn)) return "Enter a valid evidence date.";
+  if (!reference.test(metadata.documentReference)) {
+    return "Enter a document reference of up to 160 letters, digits, periods, underscores, or hyphens.";
+  }
+  if (!digest.test(metadata.documentDigest)) return "Enter 64 hexadecimal characters, optionally prefixed with sha256:.";
+}
+
+function evidencePath(controlId: string) {
+  return `/api/controls/${encodeURIComponent(controlId)}/manual-evidence`;
+}
+
+export async function listManualEvidence(
+  access: WorkspaceAccess, controlId: string, before: string | null, signal: AbortSignal,
+): Promise<EvidencePage> {
+  const query = before ? `?${new URLSearchParams({ before })}` : "";
+  const { evidence, nextBefore } = await requestControlPayload(evidencePath(controlId) + query, access, { signal });
+  if (!Array.isArray(evidence) || !evidence.every(isEvidence)
+    || (nextBefore !== null && (typeof nextBefore !== "string" || !recordId.test(nextBefore)))) {
+    throw new Error("Invalid manual evidence page");
+  }
+  return { access, evidence, nextBefore };
+}
+
+export async function recordManualEvidence(
+  access: WorkspaceAccess,
+  controlId: string,
+  expectedRevision: number,
+  metadata: EvidenceMetadata,
+  requestId: string,
+  signal: AbortSignal,
+): Promise<void> {
+  const body: RecordEvidence = { ...metadata, expectedRevision, requestId, workspaceId: access.workspaceId, memberId: access.memberId };
+  const { evidence } = await requestControlPayload(evidencePath(controlId), access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!isEvidence(evidence) || evidence.submittedByMemberId !== access.memberId || evidence.controlRevision !== expectedRevision
+    || evidence.title !== metadata.title || evidence.evidenceOn !== metadata.evidenceOn
+    || evidence.documentReference !== metadata.documentReference || evidence.documentDigest !== metadata.documentDigest) {
+    throw new ControlScopeError();
+  }
+}

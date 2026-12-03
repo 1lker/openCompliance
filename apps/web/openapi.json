@@ -2597,6 +2597,195 @@
         }
       }
     },
+    "/api/controls/{id}/manual-evidence": {
+      "get": {
+        "tags": [
+          "control_register::manual_evidence"
+        ],
+        "operationId": "listManualControlEvidence",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 manual evidence records across control revisions, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualEvidencePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID or page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Manual evidence could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "control_register::manual_evidence"
+        ],
+        "operationId": "recordManualControlEvidence",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordManualEvidence"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original manual evidence record for the exact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualEvidenceResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Custodian document metadata recorded for the current control revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManualEvidenceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID, date or document metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Expected control revision is stale or the request ID conflicts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Manual evidence could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/controls/{id}/revisions": {
       "get": {
         "tags": [
@@ -5353,6 +5542,88 @@
           "verified"
         ]
       },
+      "ManualEvidence": {
+        "type": "object",
+        "required": [
+          "id",
+          "controlRevision",
+          "title",
+          "documentReference",
+          "documentDigest",
+          "evidenceOn",
+          "recordedAt",
+          "submittedByMemberId"
+        ],
+        "properties": {
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "documentDigest": {
+            "type": "string"
+          },
+          "documentReference": {
+            "type": "string"
+          },
+          "evidenceOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "submittedByMemberId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ManualEvidencePage": {
+        "type": "object",
+        "required": [
+          "access",
+          "evidence",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManualEvidence"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ManualEvidenceResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "evidence"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/ManualEvidence"
+          }
+        }
+      },
       "Member": {
         "type": "object",
         "required": [
@@ -5536,6 +5807,50 @@
             }
           }
         ]
+      },
+      "RecordManualEvidence": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "expectedRevision",
+          "title",
+          "documentReference",
+          "documentDigest",
+          "evidenceOn"
+        ],
+        "properties": {
+          "documentDigest": {
+            "type": "string",
+            "description": "Submitter-provided SHA-256 of the exact document bytes, prefixed with sha256:."
+          },
+          "documentReference": {
+            "type": "string",
+            "description": "Opaque reference assigned by the document custodian."
+          },
+          "evidenceOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "RecordReport": {
         "allOf": [

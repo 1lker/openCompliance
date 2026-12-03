@@ -14,6 +14,7 @@ import ControlDefinitionForm from "./ControlDefinitionForm";
 import ControlEvidence from "./ControlEvidence";
 import { applicabilityLabel, ControlFields, ControlOwner } from "./ControlFields";
 import ControlHistory from "./ControlHistory";
+import ControlManualEvidence from "./ControlManualEvidence";
 import type { Control } from "./transport";
 import { useControlRegister } from "./useControlRegister";
 
@@ -30,6 +31,8 @@ export default function ControlRegister({
   const [selectedId, setSelectedId] = useState<string>();
   const [showHistory, setShowHistory] = useState(false);
   const [showEvidence, setShowEvidence] = useState(false);
+  const [showManualEvidence, setShowManualEvidence] = useState(false);
+  const [staleManualPins, setStaleManualPins] = useState<Set<string>>(() => new Set());
   const [announcement, setAnnouncement] = useState("");
   const newControl = useRef<HTMLButtonElement>(null);
   const editControl = useRef<HTMLButtonElement>(null);
@@ -37,12 +40,14 @@ export default function ControlRegister({
   const pendingFocus = useRef<"new" | "edit" | "detail" | undefined>(undefined);
   const editing = form === "new" ? undefined : form;
   const selected = state.kind === "ready" ? state.controls.find(({ id }) => id === selectedId) : undefined;
+  const selectedPin = selected && `${selected.id}:${selected.revision}`;
 
   function openDetail(control: Control) {
     if (control.id !== selectedId) {
       if (editing) setForm(undefined);
       setShowHistory(false);
       setShowEvidence(false);
+      setShowManualEvidence(false);
     }
     setSelectedId(control.id);
     if (control.id === selectedId && detailHeading.current) {
@@ -50,6 +55,12 @@ export default function ControlRegister({
     } else {
       pendingFocus.current = "detail";
     }
+  }
+
+  async function reloadSelectedControl(signal: AbortSignal) {
+    if (!selected) return;
+    const latest = await loadLatest(selected, signal);
+    if (latest && !signal.aborted) detailHeading.current?.focus();
   }
 
   function loadSavedControl(receipt: Control) {
@@ -203,6 +214,13 @@ export default function ControlRegister({
                 aria-controls={showEvidence ? "control-evidence" : undefined}
                 onClick={() => setShowEvidence((visible) => !visible)}
               />
+              <Button
+                label={showManualEvidence ? "Hide manual evidence" : "View manual evidence"}
+                variant="ghost"
+                aria-expanded={showManualEvidence}
+                aria-controls={showManualEvidence ? "control-manual-evidence" : undefined}
+                onClick={() => setShowManualEvidence((visible) => !visible)}
+              />
             </HStack>
             {showHistory && (
               <ControlHistory
@@ -218,10 +236,18 @@ export default function ControlRegister({
                 access={access}
                 control={selected}
                 onAccessError={handleHistoryError}
-                onReloadControl={async (signal) => {
-                  const latest = await loadLatest(selected, signal);
-                  if (latest && !signal.aborted) detailHeading.current?.focus();
-                }}
+                onReloadControl={reloadSelectedControl}
+              />
+            )}
+            {showManualEvidence && selectedPin && (
+              <ControlManualEvidence
+                key={`manual:${selectedPin}`}
+                access={access}
+                control={selected}
+                needsReload={staleManualPins.has(selectedPin)}
+                onAccessError={handleHistoryError}
+                onReloadControl={reloadSelectedControl}
+                onStaleControl={() => setStaleManualPins((pins) => new Set([...pins, selectedPin]))}
               />
             )}
           </VStack>

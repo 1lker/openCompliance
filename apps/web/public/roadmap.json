@@ -248,7 +248,9 @@
           "id": "manual-evidence",
           "title": "Manual evidence and control reviews",
           "description": "Assign manual checks and record submitted evidence, the review criteria, and the reviewer decision.",
-          "status": "planned"
+          "status": "in_progress",
+          "pullRequest": 54,
+          "relatedPullRequests": [55]
         },
         {
           "id": "exception-governance",
