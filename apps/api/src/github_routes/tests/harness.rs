@@ -45,7 +45,7 @@ pub(super) async fn signed_in_operator(
 
 /// A pool whose database clock is shifted by `offset` (a Postgres interval, for example
 /// `'-1 hour'`). Only connections of this pool see the shifted `statement_timestamp()`.
-pub(super) async fn skewed_pool(variable: &str, offset: &str) -> sqlx::PgPool {
+pub(crate) async fn skewed_pool(variable: &str, offset: &str) -> sqlx::PgPool {
     let admin = scratch_pool(variable).await;
     sqlx::query("CREATE SCHEMA IF NOT EXISTS clock_skew")
         .execute(&admin)

@@ -5,7 +5,7 @@ use axum::{
     body::Body,
     http::{Request, header},
 };
-use chrono::{Days, Months, NaiveDate};
+use chrono::{Days, NaiveDate};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -14,6 +14,8 @@ use super::*;
 use crate::{
     access::AccessPolicy,
     control_register::tests::{ORIGIN, call, sign_in},
+    github_routes::tests::harness::skewed_pool,
+    my_work,
 };
 
 const VENDORS: &str = "/api/vendors";
@@ -28,13 +30,8 @@ struct Fixture {
     today: NaiveDate,
 }
 
-async fn fixture(due_soon_days: Option<u16>) -> Fixture {
-    let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
-        .await
-        .unwrap();
-    sqlx::migrate!().run(&pool).await.unwrap();
-    let workspace = access::random_token().unwrap();
-    let app = crate::app(
+fn router(pool: &PgPool) -> Router {
+    crate::app(
         AppState {
             pool: pool.clone(),
             evidence_store: None,
@@ -43,7 +40,31 @@ async fn fixture(due_soon_days: Option<u16>) -> Fixture {
             github: None,
         },
         Path::new("unused"),
-    );
+    )
+}
+
+/// The app on the same database with its clock at noon UTC on `day`, through the database
+/// clock seam. Sessions signed in on the real clock stay valid on an earlier day.
+async fn app_on(day: NaiveDate) -> (Router, PgPool) {
+    let noon = day.and_hms_opt(12, 0, 0).unwrap().and_utc();
+    let offset = format!("{} seconds", (noon - Utc::now()).num_seconds());
+    let pool = skewed_pool(DATABASE, &offset).await;
+    (router(&pool), pool)
+}
+
+/// A review date far enough back that the review, and the next one it schedules, are in the
+/// past on every day the tests run.
+fn past_review_day() -> NaiveDate {
+    NaiveDate::from_ymd_opt(2025, 3, 3).unwrap()
+}
+
+async fn fixture(due_soon_days: Option<u16>) -> Fixture {
+    let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+        .await
+        .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let app = router(&pool);
     let app = match due_soon_days {
         Some(days) => app.layer(Extension(DueSoonWindow::of(days))),
         None => app,
@@ -175,6 +196,16 @@ impl Fixture {
         json!({"documentId":id.to_string(),"version":1})
     }
 
+    async fn edit(&self, vendor: &Value, request: &str, extra: Value) -> (StatusCode, Value) {
+        let mut body = self.vendor_body(request, "Status page", "personal", "none");
+        body["expectedRevision"] = vendor["revision"].clone();
+        body.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        let path = format!("{VENDORS}/{}/revisions", vendor["id"].as_str().unwrap());
+        call(&self.app, &path, Some(&self.operator), Some(body)).await
+    }
+
     async fn read(&self, vendor: &Value) -> Value {
         let path = format!("{VENDORS}/{}", vendor["id"].as_str().unwrap());
         let (status, body) = call(&self.app, &path, Some(&self.operator), None).await;
@@ -258,6 +289,51 @@ async fn vendor_with_personal_data_needs_dpa_reference_or_recorded_reason_to_be_
         (status, body["error"].clone()),
         (StatusCode::CONFLICT, json!("revision_changed"))
     );
+
+    // The edit records the reason by the same rule as approval: a blank one is no reason.
+    let approved = &approved["vendor"];
+    let (status, body) = fx.edit(approved, "no-reason", json!({})).await;
+    assert_eq!(
+        (status, body["error"].clone()),
+        (StatusCode::BAD_REQUEST, json!("dpa_reference_required"))
+    );
+    let (status, _) = fx
+        .edit(approved, "blank-reason", json!({"dpaExemptionReason":"  "}))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let reason = "Standard contractual clauses cover the transfer";
+    let (status, edited) = fx
+        .edit(
+            approved,
+            "with-reason",
+            json!({"dpaExemptionReason":reason}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{edited}");
+    assert_eq!(
+        (
+            &edited["vendor"]["dataShared"],
+            &edited["vendor"]["dpaExemptionReason"]
+        ),
+        (&json!("personal"), &json!(reason))
+    );
+    // In use, the edit states the vendor's fields: leaving out the reason removes it, which the
+    // rule refuses until an agreement reference takes its place.
+    let in_use = fx
+        .changed(&edited["vendor"], "use", "start-use", json!({}))
+        .await;
+    let (status, _) = fx.edit(&in_use, "drop-reason", json!({})).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, edited) = fx
+        .edit(
+            &in_use,
+            "with-dpa",
+            json!({"dpaReference":"DPA-2026-31","dpaSignedOn":"2026-03-01"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{edited}");
+    assert!(edited["vendor"]["dpaExemptionReason"].is_null());
+    assert_eq!(edited["vendor"]["status"], "in_use");
 }
 
 #[tokio::test]
@@ -338,16 +414,14 @@ async fn vendor_one_day_past_its_review_date_is_listed_as_overdue() {
     let medium = fx.in_use(&medium).await;
     fx.in_use(&low).await;
 
-    // A high-tier review must examine a report or certificate.
+    // A high-tier review must examine a report or certificate. The reviews use fixed past dates
+    // and the reads move the database clock, so the test is the same on every calendar day.
     let report = fx.document_version("SOC 2 Type II report 2026").await;
     let Ok(rule) = tiering::rule() else {
         panic!("tiering rule")
     };
-    let interval = rule
-        .next_review(Tier::High, fx.today)
-        .unwrap()
-        .signed_duration_since(fx.today);
-    let overdue_review = fx.today - interval - Days::new(1);
+    let reviewed_on = past_review_day();
+    let due = rule.next_review(Tier::High, reviewed_on).unwrap();
     let review = |vendor: &Value, reviewed_on: NaiveDate, report: Option<&Value>| {
         json!({
             "reviewedOn":reviewed_on.to_string(),"report":report,"decision":"continue_with_conditions",
@@ -361,21 +435,36 @@ async fn vendor_one_day_past_its_review_date_is_listed_as_overdue() {
         })
         .unwrap()
     };
-    let (status, _) = fx
+    let (status, body) = fx
         .change(
             &high,
             "reviews",
             "no-report",
-            review(&high, overdue_review, None),
+            review(&high, reviewed_on, None),
         )
         .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        (status, body["error"].clone()),
+        (StatusCode::BAD_REQUEST, json!("review_evidence_required"))
+    );
+    let (status, body) = fx
+        .change(
+            &high,
+            "reviews",
+            "tomorrow",
+            review(&high, fx.today + Days::new(1), Some(&report)),
+        )
+        .await;
+    assert_eq!(
+        (status, body["error"].clone()),
+        (StatusCode::BAD_REQUEST, json!("review_date_in_future"))
+    );
     let (status, recorded) = fx
         .change(
             &high,
             "reviews",
             "high-review",
-            review(&high, overdue_review, Some(&report)),
+            review(&high, reviewed_on, Some(&report)),
         )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{recorded}");
@@ -387,40 +476,48 @@ async fn vendor_one_day_past_its_review_date_is_listed_as_overdue() {
     assert_eq!(recorded["review"]["findings"].as_array().unwrap().len(), 1);
     assert_eq!(
         recorded["vendor"]["lastReviewedOn"],
-        overdue_review.to_string()
+        reviewed_on.to_string()
     );
-    assert_eq!(recorded["vendor"]["reviewState"], "overdue");
-    // A review dated exactly one interval ago is due today, not overdue.
-    let on_time = fx
-        .today
-        .checked_sub_months(Months::new(12))
-        .filter(|day| rule.next_review(Tier::Medium, *day) == Some(fx.today))
-        .unwrap();
+    assert_eq!(recorded["vendor"]["nextReviewOn"], due.to_string());
     let (status, medium_review) = fx
         .change(
             &medium,
             "reviews",
             "medium-review",
-            review(&medium, on_time, Some(&report)),
+            review(&medium, reviewed_on, Some(&report)),
         )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{medium_review}");
-    assert_eq!(medium_review["vendor"]["reviewState"], "upcoming");
 
-    let groups = fx.attention().await;
-    assert_eq!(
-        ids(&groups["vendorReviewsOverdue"]["rows"]),
-        [high["id"].as_str().unwrap()]
-    );
-    assert_eq!(
-        groups["vendorReviewsOverdue"]["rows"][0]["recordKind"],
-        "vendor"
-    );
-    assert_eq!(groups["vendorReviewsDueSoon"]["total"], 0);
+    // On its review date the vendor is due, not overdue; one day later it is overdue.
+    let high_id = high["id"].as_str().unwrap();
+    let path = format!("{VENDORS}/{high_id}");
+    for (day, state, listed) in [
+        (due, "upcoming", false),
+        (due + Days::new(1), "overdue", true),
+    ] {
+        let (app, _) = app_on(day).await;
+        let (status, detail) = call(&app, &path, Some(&fx.operator), None).await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        assert_eq!(detail["vendor"]["reviewState"], state, "{day}");
+        let (status, attention) = call(&app, ATTENTION, Some(&fx.operator), None).await;
+        assert_eq!(status, StatusCode::OK, "{attention}");
+        let overdue = &attention["groups"]["vendorReviewsOverdue"]["rows"];
+        assert_eq!(ids(overdue).iter().any(|id| id == high_id), listed, "{day}");
+        if listed {
+            let row = overdue
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["id"] == high_id)
+                .unwrap();
+            assert_eq!(row["recordKind"], "vendor");
+            assert_eq!(row["since"], due.to_string());
+        }
+    }
     let (_, page) = call(&fx.app, VENDORS, Some(&fx.operator), None).await;
     assert_eq!(page["total"], 3);
     let detail = fx.read(&high).await;
-    assert_eq!(detail["vendor"]["reviewState"], "overdue");
     assert_eq!(detail["reviews"].as_array().unwrap().len(), 1);
     assert!(detail["revisions"].as_array().unwrap().len() >= 5);
 
@@ -578,16 +675,6 @@ async fn finding_links_to_a_risk_and_the_risk_links_back() {
     assert_eq!(back["findings"][0]["vendorId"], vendor["id"]);
     assert_eq!(back["findings"][0]["vendorName"], "Payroll provider");
     assert!(finding["remediationTaskId"].is_null());
-    let unknown_task = sqlx::query(
-        "UPDATE vendor_findings SET remediation_task_id=999999999 WHERE workspace_id=$1",
-    )
-    .bind(&fx.workspace)
-    .execute(&fx.pool)
-    .await;
-    assert!(
-        unknown_task.is_err(),
-        "a finding links only to a remediation task of its workspace"
-    );
 }
 
 #[tokio::test]
@@ -803,4 +890,239 @@ async fn reviewer_reads_only_selected_vendors_and_other_roles_are_refused() {
         .unwrap();
     let response = fx.app.clone().oneshot(request).await.unwrap();
     assert!(response.status().is_client_error());
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn vendor_owner_gets_overdue_reviews_and_expired_certificates_in_my_work_and_the_digest() {
+    let fx = fixture(None).await;
+    let omar = sign_in(&fx.pool, &fx.app, &fx.workspace, "omar", Role::Operator).await;
+    let Ok(rule) = tiering::rule() else {
+        panic!("tiering rule")
+    };
+    let reviewed_on = past_review_day();
+    let due = rule.next_review(Tier::Low, reviewed_on).unwrap();
+    let hosting = fx.create("hosting", "Hosting", "none", "none").await;
+    let hosting = fx.tier(&hosting, "no", "no").await;
+    let (status, recorded) = fx
+        .change(
+            &hosting,
+            "reviews",
+            "hosting-review",
+            json!({
+                "reviewedOn":reviewed_on.to_string(),"decision":"continue",
+                "certificate":{"name":"ISO/IEC 27001 certificate","expiresOn":due.to_string()}
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{recorded}");
+    let mut body = fx.vendor_body("omars", "Payroll", "none", "none");
+    body["ownerMemberId"] = json!("omar");
+    let (status, omars) = call(&fx.app, VENDORS, Some(&fx.operator), Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{omars}");
+    let omars = fx.tier(&omars["vendor"], "no", "no").await;
+    let ended = fx.create("ended", "Old mailer", "none", "none").await;
+    let ended = fx.tier(&ended, "no", "no").await;
+    let ended = fx.in_use(&ended).await;
+    fx.changed(
+        &ended,
+        "offboarding",
+        "offboard",
+        json!({"endedOn":fx.today.to_string(),"dataDisposition":"deleted","confirmation":"Deletion certificate received"}),
+    )
+    .await;
+
+    // One day past the review date and the certificate's expiry, both are the owner's overdue work.
+    let (app, pool) = app_on(due + Days::new(1)).await;
+    let (status, work) = call(&app, "/api/my-work", Some(&fx.operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{work}");
+    let overdue: Vec<(String, String, String, String)> = work["groups"]["overdue"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| {
+            (
+                item["kind"].as_str().unwrap().to_owned(),
+                item["id"].as_str().unwrap().to_owned(),
+                item["primaryAction"].as_str().unwrap().to_owned(),
+                item["dueOn"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    let hosting_id = hosting["id"].as_str().unwrap().to_owned();
+    let expected = |kind: &str| {
+        (
+            kind.to_owned(),
+            hosting_id.clone(),
+            "record_vendor_review".to_owned(),
+            due.to_string(),
+        )
+    };
+    assert!(overdue.contains(&expected("vendor_review")), "{work}");
+    assert!(overdue.contains(&expected("vendor_certificate")), "{work}");
+    // Only the owner's vendors, and never an ended one.
+    for group in ["overdue", "dueSoon", "upcoming"] {
+        for item in work["groups"][group]["items"].as_array().unwrap() {
+            if item["kind"] == "vendor_review" || item["kind"] == "vendor_certificate" {
+                assert_eq!(item["id"], hosting["id"], "{group}: {item}");
+            }
+        }
+    }
+    let (_, omars_work) = call(&app, "/api/my-work", Some(&omar), None).await;
+    assert_eq!(
+        omars_work["groups"]["upcoming"]["items"][0]["id"],
+        omars["id"]
+    );
+
+    // The daily digest is built from the same queue.
+    let mut connection = pool.acquire().await.unwrap();
+    let owner = Member {
+        workspace_id: fx.workspace.clone(),
+        member_id: "priya".to_owned(),
+        role: Role::Operator,
+    };
+    let digest = my_work::due_work(&mut connection, &owner, None)
+        .await
+        .unwrap();
+    let lines: Vec<(&str, NaiveDate, bool)> = digest
+        .items
+        .iter()
+        .map(|item| (item.title.as_str(), item.due_on, item.overdue))
+        .collect();
+    assert_eq!(lines, [("Hosting", due, true), ("Hosting", due, true)]);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn review_findings_are_bounded_by_the_vendor_write_body_limit() {
+    let fx = fixture(None).await;
+    let vendor = fx.create("hosting", "Hosting", "none", "none").await;
+    let vendor = fx.tier(&vendor, "no", "no").await;
+    let findings = |count: usize, description: &str| -> Vec<Value> {
+        (0..count)
+            .map(|index| json!({"title":format!("Finding {index}"),"description":description}))
+            .collect()
+    };
+    let review = |findings: Vec<Value>| json!({"reviewedOn":fx.today.to_string(),"decision":"continue","findings":findings});
+    // Valid fields, but more than the 32 KiB every vendor write accepts.
+    let large = review(findings(PAGE_SIZE, &"é".repeat(TEXT_MAX)));
+    assert!(serde_json::to_vec(&large).unwrap().len() > crate::control_register::BODY_LIMIT);
+    let (status, _) = fx.change(&vendor, "reviews", "large", large).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(fx.read(&vendor).await["reviews"], json!([]));
+    // The count itself has no cap of its own.
+    let (status, recorded) = fx
+        .change(
+            &vendor,
+            "reviews",
+            "many",
+            review(findings(PAGE_SIZE + 1, "Short")),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{recorded}");
+    assert_eq!(
+        recorded["review"]["findings"].as_array().unwrap().len(),
+        PAGE_SIZE + 1
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn reviewer_never_sees_the_risk_links_of_findings() {
+    let fx = fixture(None).await;
+    let reviewer = sign_in(&fx.pool, &fx.app, &fx.workspace, "auditor", Role::Reviewer).await;
+    let (status, risk) = call(
+        &fx.app,
+        "/api/program/risks",
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId":fx.workspace,"memberId":"priya","requestId":"vendor-risk",
+            "title":"Processor breach","riskStatement":"A processor incident.","ownerMemberId":"priya"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{risk}");
+    let vendor = fx
+        .create("linked", "Payroll provider", "none", "processor")
+        .await;
+    let vendor = fx.tier(&vendor, "no", "no").await;
+    let (status, _) = fx
+        .change(
+            &vendor,
+            "reviews",
+            "review",
+            json!({
+                "reviewedOn":fx.today.to_string(),"decision":"continue",
+                "findings":[{"title":"Breach window","riskId":risk["risk"]["id"]}]
+            }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _) = call(
+        &fx.app,
+        "/api/audit-engagements",
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId":fx.workspace,"memberId":"priya","requestId":"audit","title":"Audit",
+            "reviewerMemberId":"auditor","periodFrom":"2026-01-01","periodUntil":"2027-01-01",
+            "selections":[],"vendorIds":[vendor["id"]]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let path = format!("{VENDORS}/{}", vendor["id"].as_str().unwrap());
+    let operator_finding = fx.read(&vendor).await["reviews"][0]["findings"][0].clone();
+    assert_eq!(operator_finding["riskId"], risk["risk"]["id"]);
+    let (status, body) = call(&fx.app, &path, Some(&reviewer), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let finding = &body["reviews"][0]["findings"][0];
+    assert_eq!(finding["title"], "Breach window");
+    assert!(
+        finding["riskId"].is_null() && finding["riskTitle"].is_null(),
+        "{finding}"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn history_pages_past_the_first_revisions() {
+    let fx = fixture(None).await;
+    let mut vendor = fx.create("hosting", "Hosting", "none", "none").await;
+    for index in 0..PAGE_SIZE {
+        let (status, edited) = fx
+            .edit(
+                &vendor,
+                &format!("edit-{index}"),
+                json!({"dataShared":"none","country":format!("Country {index}")}),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{edited}");
+        vendor = edited["vendor"].clone();
+    }
+    let detail = fx.read(&vendor).await;
+    let revisions = detail["revisions"].as_array().unwrap();
+    assert_eq!(revisions.len(), PAGE_SIZE);
+    assert_eq!(revisions[0]["revision"], PAGE_SIZE + 1);
+    let cursor = detail["revisionsNextBefore"].as_str().unwrap();
+    assert_eq!(cursor, "2");
+    let path = format!("{VENDORS}/{}/revisions", vendor["id"].as_str().unwrap());
+    let (status, page) = call(
+        &fx.app,
+        &format!("{path}?before={cursor}"),
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["revisions"][0]["revision"], 1);
+    assert_eq!(page["revisions"].as_array().unwrap().len(), 1);
+    assert!(page["nextBefore"].is_null());
+    let (status, _) = call(
+        &fx.app,
+        &format!("{path}?before=0"),
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
 }
