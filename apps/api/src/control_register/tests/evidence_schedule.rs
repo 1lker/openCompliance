@@ -96,6 +96,16 @@ impl Fixture {
         .fetch_one(&self.pool)
         .await
         .unwrap();
+        // The schedule has been in force for a year, so its periods reach into the past.
+        sqlx::query(
+            "UPDATE program_controls SET created_at=statement_timestamp()-interval '1 year'
+             WHERE workspace_id=$1 AND id=$2",
+        )
+        .bind(&self.workspace)
+        .bind(id)
+        .execute(&self.pool)
+        .await
+        .unwrap();
         self.link(id, 1).await;
         id
     }
@@ -183,10 +193,7 @@ impl Fixture {
 
     async fn request_rows(&self, control: i64) -> i64 {
         sqlx::query_scalar(
-            "SELECT count(*) FROM control_evidence_requests request
-             JOIN control_evidence_request_periods period
-               ON (period.workspace_id,period.control_id,period.evidence_request_id)=(request.workspace_id,request.control_id,request.id)
-             WHERE request.workspace_id=$1 AND request.control_id=$2",
+            "SELECT count(*) FROM control_evidence_requests WHERE workspace_id=$1 AND control_id=$2",
         )
         .bind(&self.workspace)
         .bind(control)
@@ -230,13 +237,7 @@ async fn quarterly_control_shows_the_skipped_quarter_as_a_gap_and_goes_stale_aft
         .await;
     for control in [open, passed] {
         fixture.evidence(control, q1.1, Some(q1)).await;
-        fixture
-            .evidence(
-                control,
-                q3.1.checked_add_days(Days::new(1)).unwrap(),
-                Some(q3),
-            )
-            .await;
+        fixture.evidence(control, q3.1, Some(q3)).await;
     }
 
     let periods = fixture.periods(passed, &format!("?from={}", q1.0)).await;
@@ -405,14 +406,14 @@ async fn the_scheduler_asks_once_per_period_even_when_it_runs_twice() {
         .await
         .unwrap();
     assert_eq!(fixture.request_rows(control).await, 1);
-    assert!(first.unwrap() + second.unwrap() + third >= 1);
+    assert_eq!(first.unwrap() + second.unwrap() + third, 1);
     let current = fixture.period("monthly", fixture.today).await;
     let periods = fixture.periods(control, "").await;
     let request = &periods["periods"][0]["request"];
     assert_eq!(periods["periods"][0]["start"], current.0.to_string());
     assert_eq!(request["assignee"]["id"], "owner");
     assert_eq!(request["reassignedFrom"], Value::Null);
-    assert_eq!(request["dueOn"], current.0.to_string());
+    assert_eq!(request["dueOn"], fixture.today.to_string());
 }
 
 #[tokio::test]
@@ -607,7 +608,7 @@ async fn monthly_control_across_two_intervals_lists_the_submitted_period_and_the
         Some(json!({
             "workspaceId":fixture.workspace,"memberId":"owner","requestId":"monthly-submission",
             "submission":{"kind":"record","title":"Backup restore test","documentReference":"backup-restore",
-                "documentDigest":format!("sha256:{}","c".repeat(64)),"evidenceOn":fixture.today}
+                "documentDigest":format!("sha256:{}","c".repeat(64)),"evidenceOn":last_period.1}
         })),
     )
     .await;
@@ -742,4 +743,321 @@ async fn period_requests_reject_overlaps_other_roles_and_other_workspaces_and_re
         (StatusCode::CONFLICT, json!({"error":"period_overlaps"}))
     );
     assert_eq!(fixture.request_rows(control).await, 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_old_activity_date_never_covers_a_later_period_through_either_route() {
+    let fixture = fixture().await;
+    let current = fixture.period("monthly", fixture.today).await;
+    let old = NaiveDate::from_ymd_opt(2020, 1, 15).unwrap();
+    let outside = (
+        StatusCode::BAD_REQUEST,
+        json!({"error":"evidence_date_outside_period"}),
+    );
+
+    // A scheduled request for the current month, answered with an activity from 2020.
+    let requested = fixture
+        .control(
+            "old-submission",
+            "periodic_manual",
+            Some("monthly"),
+            None,
+            None,
+        )
+        .await;
+    job::run_for(&fixture.pool, None, Some(&fixture.workspace))
+        .await
+        .unwrap();
+    let owner = sign_in(
+        &fixture.pool,
+        &fixture.app,
+        &fixture.workspace,
+        "owner",
+        Role::Operator,
+    )
+    .await;
+    let request: String = sqlx::query_scalar(
+        "SELECT evidence_request_id::text FROM control_evidence_request_periods
+         WHERE workspace_id=$1 AND control_id=$2 AND period_start=$3",
+    )
+    .bind(&fixture.workspace)
+    .bind(requested)
+    .bind(current.0)
+    .fetch_one(&fixture.pool)
+    .await
+    .unwrap();
+    let submit = |request_id: &str, evidence_on: NaiveDate| {
+        json!({"workspaceId":fixture.workspace,"memberId":"owner","requestId":request_id,
+            "submission":{"kind":"record","title":"Backup restore test","documentReference":"backup-restore",
+                "documentDigest":format!("sha256:{}","c".repeat(64)),"evidenceOn":evidence_on}})
+    };
+    let path = format!("{CONTROLS}/{requested}/evidence-requests/{request}/submit");
+    assert_eq!(
+        call(
+            &fixture.app,
+            &path,
+            Some(&owner),
+            Some(submit("old-file", old))
+        )
+        .await,
+        outside
+    );
+    let row = fixture.row(requested).await;
+    assert_eq!(row["freshness"]["state"], "never_provided", "{row}");
+    assert_eq!(row["evidenced"], false);
+    let periods = fixture.periods(requested, "").await;
+    assert_eq!(periods["periods"][0]["state"], "open", "{periods}");
+    assert_eq!(periods["periods"][0]["request"]["submitted"], false);
+    let (status, body) = call(
+        &fixture.app,
+        &path,
+        Some(&owner),
+        Some(submit("in-period", fixture.today)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(
+        fixture.row(requested).await["freshness"]["state"],
+        "current"
+    );
+
+    // Manual evidence that claims the current month for an activity from 2020.
+    let recorded = fixture
+        .control("old-covers", "periodic_manual", Some("monthly"), None, None)
+        .await;
+    let manual = |request_id: &str, evidence_on: NaiveDate| {
+        json!({"workspaceId":fixture.workspace,"memberId":"operator","requestId":request_id,
+            "expectedRevision":1,"title":"Access review","documentReference":"access-review",
+            "documentDigest":format!("sha256:{}","d".repeat(64)),"evidenceOn":evidence_on,
+            "coversFrom":current.0,"coversTo":current.1})
+    };
+    let path = format!("{CONTROLS}/{recorded}/manual-evidence");
+    assert_eq!(
+        call(
+            &fixture.app,
+            &path,
+            Some(&fixture.operator),
+            Some(manual("old-covers", old))
+        )
+        .await,
+        outside
+    );
+    let row = fixture.row(recorded).await;
+    assert_eq!(row["freshness"]["state"], "never_provided", "{row}");
+    assert_eq!(row["evidenced"], false);
+    let (status, body) = call(
+        &fixture.app,
+        &path,
+        Some(&fixture.operator),
+        Some(manual("in-period", fixture.today)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(fixture.row(recorded).await["freshness"]["state"], "current");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_stale_control_is_not_counted_as_evidenced_in_readiness_or_needs_attention() {
+    let fixture = fixture().await;
+    let stale = fixture
+        .control("stale", "periodic_manual", Some("monthly"), None, None)
+        .await;
+    fixture
+        .evidence(stale, previous(fixture.today, 2), None)
+        .await;
+    let fresh = fixture
+        .control("fresh", "periodic_manual", Some("monthly"), None, None)
+        .await;
+    fixture.evidence(fresh, fixture.today, None).await;
+
+    let readiness = fixture.readiness().await;
+    let row = |id: i64| {
+        readiness["controls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == id.to_string())
+            .cloned()
+            .unwrap()
+    };
+    let stale_row = row(stale);
+    assert_eq!(stale_row["freshness"]["state"], "stale", "{stale_row}");
+    assert_eq!(stale_row["evidenceStatus"], "stale");
+    assert_eq!(stale_row["evidenced"], false);
+    assert_eq!(stale_row["owner"]["id"], "owner");
+    assert_eq!(row(fresh)["evidenceStatus"], "current");
+    let counts = &readiness["counts"];
+    assert_eq!(counts["currentEvidence"], 1, "{counts}");
+    assert_eq!(counts["staleEvidence"], 1);
+    assert_eq!(counts["freshness"]["evidenced"], 1);
+
+    let (status, attention) = call(
+        &fixture.app,
+        "/api/workspace/readiness/needs-attention",
+        Some(&fixture.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{attention}");
+    let gaps = &attention["groups"]["scopeEvidenceGaps"];
+    assert_eq!(gaps["total"], 1, "{gaps}");
+    assert_eq!(gaps["rows"][0]["id"], stale.to_string());
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn periods_start_with_the_schedule_and_keep_their_cut_after_the_interval_changes() {
+    let fixture = fixture().await;
+    let control = fixture
+        .control("late-schedule", "one_time_design", None, None, None)
+        .await;
+    let revision = |request: &str, expected: i32, interval: &str| {
+        json!({
+            "workspaceId":fixture.workspace,"memberId":"operator","requestId":request,"expectedRevision":expected,
+            "title":"late-schedule","objective":"Review who can reach production","scope":"Payments platform",
+            "ownerMemberId":"owner","applicability":"applicable","nextReviewOn":"2028-01-01",
+            "evidenceCadence":"periodic_manual","evidenceInterval":interval
+        })
+    };
+    let path = format!("{CONTROLS}/{control}/revisions");
+    let (status, body) = call(
+        &fixture.app,
+        &path,
+        Some(&fixture.operator),
+        Some(revision("to-monthly", 1, "monthly")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let current = fixture.period("monthly", fixture.today).await;
+    let listed = |periods: &Value| -> Vec<(String, String, bool)> {
+        periods["periods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|period| {
+                (
+                    period["start"].as_str().unwrap().to_owned(),
+                    period["end"].as_str().unwrap().to_owned(),
+                    period["request"].is_object(),
+                )
+            })
+            .collect()
+    };
+    // The control existed for a year without a schedule: no gaps before the schedule.
+    assert_eq!(
+        listed(&fixture.periods(control, "").await),
+        [(current.0.to_string(), current.1.to_string(), false)]
+    );
+    assert_eq!(
+        job::run_for(&fixture.pool, None, Some(&fixture.workspace))
+            .await
+            .unwrap(),
+        1
+    );
+
+    let (status, body) = call(
+        &fixture.app,
+        &path,
+        Some(&fixture.operator),
+        Some(revision("to-yearly", 2, "yearly")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    // The month already under way keeps its monthly cut and its request; the yearly interval
+    // starts with the next period.
+    assert_eq!(
+        listed(&fixture.periods(control, "").await),
+        [(current.0.to_string(), current.1.to_string(), true)]
+    );
+    assert_eq!(
+        job::run_for(&fixture.pool, None, Some(&fixture.workspace))
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(fixture.request_rows(control).await, 1);
+    // Next year the yearly interval takes over.
+    let next_year = fixture
+        .period("yearly", current.1.checked_add_days(Days::new(1)).unwrap())
+        .await;
+    let ahead: Vec<(NaiveDate, NaiveDate)> = sqlx::query_as(
+        "SELECT lower(period),upper(period)-1 FROM control_evidence_schedule_periods($1,$2,$3) period",
+    )
+    .bind(&fixture.workspace)
+    .bind(control)
+    .bind(next_year.1)
+    .fetch_all(&fixture.pool)
+    .await
+    .unwrap();
+    assert_eq!(ahead, [current, next_year]);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_scheduled_request_is_not_overdue_on_the_day_it_is_made() {
+    let fixture = fixture().await;
+    let control = fixture
+        .control("mid-period", "periodic_manual", Some("monthly"), None, None)
+        .await;
+    assert_eq!(
+        job::run_for(&fixture.pool, None, Some(&fixture.workspace))
+            .await
+            .unwrap(),
+        1
+    );
+    let owner = sign_in(
+        &fixture.pool,
+        &fixture.app,
+        &fixture.workspace,
+        "owner",
+        Role::Operator,
+    )
+    .await;
+    let (status, work) = call(&fixture.app, "/api/my-work", Some(&owner), None).await;
+    assert_eq!(status, StatusCode::OK, "{work}");
+    assert_eq!(work["groups"]["overdue"]["total"], 0, "{work}");
+    let request = &fixture.periods(control, "").await["periods"][0]["request"];
+    assert_eq!(request["dueOn"], fixture.today.to_string());
+    assert_eq!(request["overdue"], false);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_database_refuses_overlapping_periods_for_one_control() {
+    let fixture = fixture().await;
+    let control = fixture
+        .control("overlap", "periodic_manual", Some("monthly"), None, None)
+        .await;
+    job::run_for(&fixture.pool, None, Some(&fixture.workspace))
+        .await
+        .unwrap();
+    let year = fixture.period("yearly", fixture.today).await;
+    let error = sqlx::query(
+        "WITH request AS (
+            INSERT INTO control_evidence_requests
+                (workspace_id,control_id,control_revision,assignee_member_id,prompt,due_on,
+                 requested_by_member_id,request_id)
+            VALUES ($1,$2,1,'owner','Yearly review',$3,'operator','yearly') RETURNING id
+         )
+         INSERT INTO control_evidence_request_periods
+             (workspace_id,control_id,evidence_request_id,period_start,period_end)
+         SELECT $1,$2,id,$3,$4 FROM request",
+    )
+    .bind(&fixture.workspace)
+    .bind(control)
+    .bind(year.0)
+    .bind(year.1)
+    .execute(&fixture.pool)
+    .await
+    .unwrap_err();
+    assert_eq!(
+        error
+            .as_database_error()
+            .and_then(|error| error.code())
+            .as_deref(),
+        Some("23P01"),
+        "{error}"
+    );
 }

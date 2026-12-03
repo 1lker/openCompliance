@@ -268,7 +268,7 @@ async fn classifies_exact_scope_revisions_and_pages_without_disclosing_evidence(
     assert_eq!(
         page["counts"],
         json!({
-            "currentEvidence":2,"earlierEvidenceOnly":1,"noEvidence":32,"earlierScopeOnly":1,
+            "currentEvidence":2,"staleEvidence":0,"earlierEvidenceOnly":1,"noEvidence":32,"earlierScopeOnly":1,
             "currentCheckOutcomes":{"passed":1,"failed":1,"insufficientEvidence":1},
             "freshness":{"current":2,"dueSoon":0,"stale":0,"neverProvided":33,"evidenced":1,"checkNotPassing":1}
         })
