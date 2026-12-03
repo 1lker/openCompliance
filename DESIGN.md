@@ -128,7 +128,7 @@ Use for what an auditor, tester or participant sees after sign-in.
 - 1440 px: a single reading column with a sidebar only when the role has more than one view. 360 px: the same column; actions full width.
 - States: skeleton of the list; failure keeps the last list with `Retry`; denied never applies to a role's own start screen. Empty says what will arrive and who sends it (`Your compliance team assigns policies here`) and offers `Sign out`; expired access shows a warning `Banner` naming the end date and the inviting operator.
 - Focus: after sign-in focus lands on the page heading; completing an item returns focus to the next open item.
-- Reference: none yet (current reviewer and participant screens are empty dead ends); first built by IAN-63.
+- Reference: none yet (current reviewer and participant screens are empty dead ends); first built by IAN-128.
 
 ### 7. Status vocabulary
 
@@ -147,7 +147,7 @@ Every status is a word plus an icon, readable in greyscale. Neutral by default; 
 - 1440 and 360 px: the same form at both sizes; a status never truncates and wraps under the title on narrow rows.
 - States: while loading, reserve the status width with a `Skeleton`; unknown or denied facts read `Not available`, never a guessed state; a failed refresh keeps the last status with its load time.
 - Focus: statuses are text, not controls; a `StatusDot` tooltip is reachable from its labelled row, never the only place the meaning appears.
-- Reference: check result badges in `apps/web/src/evidence/`; the other four families: none yet as written here, first built by IAN-58 (health) and IAN-62 (lifecycle).
+- Reference: check result badges in `apps/web/src/evidence/`; the other four families: none yet as written here, first built by IAN-124 (one badge set), IAN-58 (health) and IAN-62 (lifecycle).
 
 ### 8. Time states and timestamps
 
