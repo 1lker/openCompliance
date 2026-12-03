@@ -2057,7 +2057,7 @@
         },
         "responses": {
           "200": {
-            "description": "The configured GitHub repository is reachable with the required read scopes",
+            "description": "GitHub repository reachability and recorded collection coverage for the verified scope",
             "content": {
               "application/json": {
                 "schema": {
@@ -2117,7 +2117,7 @@
             }
           },
           "500": {
-            "description": "The current session could not be checked",
+            "description": "The current session or recorded coverage could not be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -3988,6 +3988,34 @@
           }
         }
       },
+      "CollectionCoverage": {
+        "type": "object",
+        "required": [
+          "checkpoint",
+          "lastWindow"
+        ],
+        "properties": {
+          "checkpoint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Exclusive end of the last complete collection window, when recorded."
+          },
+          "lastWindow": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CoverageWindow",
+                "description": "Latest recorded collection attempt, including an incomplete attempt."
+              }
+            ]
+          }
+        }
+      },
       "ConnectionStatus": {
         "type": "object",
         "required": [
@@ -4018,9 +4046,13 @@
         "required": [
           "workspaceId",
           "memberId",
-          "reachability"
+          "reachability",
+          "coverage"
         ],
         "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/CollectionCoverage"
+          },
           "memberId": {
             "type": "string"
           },
@@ -4029,6 +4061,39 @@
           },
           "workspaceId": {
             "type": "string"
+          }
+        }
+      },
+      "CoverageWindow": {
+        "type": "object",
+        "required": [
+          "from",
+          "until",
+          "recordedAt",
+          "complete",
+          "reason"
+        ],
+        "properties": {
+          "complete": {
+            "type": "boolean"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

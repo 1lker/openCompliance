@@ -754,6 +754,14 @@ export interface components {
             access?: null | components["schemas"]["Member"];
             checks: components["schemas"]["Check"][];
         };
+        CollectionCoverage: {
+            /**
+             * Format: date-time
+             * @description Exclusive end of the last complete collection window, when recorded.
+             */
+            checkpoint: string | null;
+            lastWindow: null | components["schemas"]["CoverageWindow"];
+        };
         ConnectionStatus: {
             configured: boolean;
             memberId: string;
@@ -761,9 +769,20 @@ export interface components {
             workspaceId: string;
         };
         ConnectionVerification: {
+            coverage: components["schemas"]["CollectionCoverage"];
             memberId: string;
             reachability: components["schemas"]["Reachability"];
             workspaceId: string;
+        };
+        CoverageWindow: {
+            complete: boolean;
+            /** Format: date-time */
+            from: string;
+            reason: string | null;
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: date-time */
+            until: string;
         };
         CreateAuditEngagement: components["schemas"]["EngagementActor"] & {
             /**
@@ -2754,7 +2773,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The configured GitHub repository is reachable with the required read scopes */
+            /** @description GitHub repository reachability and recorded collection coverage for the verified scope */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -2808,7 +2827,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The current session could not be checked */
+            /** @description The current session or recorded coverage could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

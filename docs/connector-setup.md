@@ -20,7 +20,7 @@ The check compares the commit reviewed by an independent actor with the final he
 
 ### Verify repository access
 
-A signed-in operator can send a same-origin `POST /api/connectors/github/verify` with their `workspaceId` and `memberId`. The app requests read-only Pull requests and Metadata permissions, then uses the token to confirm the configured repository is the only accessible repository in its scope. A reachable result describes the connection. This request leaves evidence and collection checkpoints in place. [GitHub installation tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app) · [Installation repositories](https://docs.github.com/en/rest/apps/installations#list-repositories-accessible-to-the-app-installation)
+A signed-in operator can send a same-origin `POST /api/connectors/github/verify` with their `workspaceId` and `memberId`. The app requests read-only Pull requests and Metadata permissions, then uses the token to confirm the configured repository is the only accessible repository in its scope. The response reports reachability separately from recorded collection coverage. The coverage includes the last complete checkpoint and the most recent recorded window, which can be incomplete. A scope with no recorded attempts returns an empty history. This request leaves evidence and collection checkpoints in place. [GitHub installation tokens](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-an-installation-access-token-for-a-github-app) · [Installation repositories](https://docs.github.com/en/rest/apps/installations#list-repositories-accessible-to-the-app-installation)
 
 ### Collect a date window
 
