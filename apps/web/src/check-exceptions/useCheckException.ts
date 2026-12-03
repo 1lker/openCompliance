@@ -13,6 +13,7 @@ export function useCheckException(
   scope: ExceptionScope,
   revalidateSession: (error?: ApiError, signal?: AbortSignal) => Promise<boolean>,
   onCheckUnavailable: () => void,
+  historical: boolean,
 ) {
   const [data, setData] = useState<Awaited<ReturnType<typeof loadCheckException>>>();
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "unavailable">("loading");
@@ -108,19 +109,23 @@ export function useCheckException(
     return () => window.clearTimeout(timer);
   }, [proposal, clockOffset, status, saving, conflict, reload]);
 
-  const canPropose = status === "ready" && data?.eligible && !proposal && scope.access.role === "operator" && !conflict;
-  const canDecide = status === "ready" && data?.eligible && proposal?.state === "pending"
+  const canPropose = !historical && status === "ready" && data?.eligible && !proposal && scope.access.role === "operator" && !conflict;
+  const canDecide = !historical && status === "ready" && data?.eligible && proposal?.state === "pending"
     && scope.access.role === "reviewer" && scope.access.memberId !== proposal.ownerMemberId
     && scope.access.memberId !== proposal.proposedByMemberId && !conflict;
+  const canLinkRetest = status === "ready" && !!proposal && !proposal.verifiedRetest && scope.access.role === "operator" && !conflict;
 
   async function save(input: ExceptionDraft) {
-    if (!formOpen || (input.kind === "proposal" ? !canPropose : !canDecide || proposal?.id !== input.exceptionId)) return;
+    if (!formOpen) return;
+    if (input.kind === "proposal" && !canPropose) return;
+    if (input.kind === "decision" && (!canDecide || proposal?.id !== input.exceptionId)) return;
+    if (input.kind === "retest" && (!canLinkRetest || proposal?.id !== input.exception.id)) return;
     const operation = beginOperation();
     if (!operation) return;
     const { controller, signal } = operation;
     setSaving(true);
     setError("");
-    const key = JSON.stringify(input);
+    const key = input.kind === "retest" ? JSON.stringify(["retest", input.exception.id, input.remediation.id]) : JSON.stringify(input);
     const requestId = requests.current.get(key) ?? createReviewRequestId();
     requests.current.set(key, requestId);
     try {
@@ -129,22 +134,25 @@ export function useCheckException(
       requests.current.delete(key);
       setData(result);
       setFormOpen(false);
-      setConfirmation(input.kind === "proposal" ? "Exception proposal recorded." : "Exception decision recorded.");
-      if (!result.eligible) setConflict("revision");
+      setConfirmation(input.kind === "retest" ? "Verified retest linked."
+        : input.kind === "proposal" ? "Exception proposal recorded." : "Exception decision recorded.");
+      if (input.kind !== "retest" && !result.eligible) setConflict("revision");
     } catch (failure) {
       if (signal.aborted || await rejectScope(failure, signal)) return;
       if (failure instanceof ExceptionApiError && failure.status === 409) {
         if (failure.code === "request_id_reused") {
           requests.current.delete(key);
           setError("This request conflicts with a previous submission. Try again.");
+        } else if (input.kind === "retest" && (failure.code === "remediation_not_verified" || failure.code === "invalid_retest_proof")) {
+          setError("This scheduled retest could not be linked to the saved exception.");
         } else {
           setFormOpen(false);
-          setConflict(failure.code === "revision_changed" || failure.code === "exception_not_eligible" ? "revision" : "proposal");
+          setConflict(!historical && (failure.code === "revision_changed" || failure.code === "exception_not_eligible") ? "revision" : "proposal");
         }
       } else if (failure instanceof ExceptionApiError && failure.code === "invalid_expiry") {
         setError("Enter a future UTC expiry.");
       } else {
-        setError("Could not save the exception update. Try again.");
+        setError(input.kind === "retest" ? "Could not link the verified retest. Try again." : "Could not save the exception update. Try again.");
       }
     } finally {
       if (pending.current === controller) {
@@ -155,7 +163,7 @@ export function useCheckException(
   }
 
   return {
-    data, status, formOpen, saving, rechecking, error, confirmation, conflict, canPropose, canDecide, reload, save,
+    data, status, formOpen, saving, rechecking, error, confirmation, conflict, canPropose, canDecide, canLinkRetest, reload, save,
     openForm: () => { setError(""); setConfirmation(""); setFormOpen(true); },
     closeForm: () => { if (!pending.current) setFormOpen(false); },
     ownerAccessError,

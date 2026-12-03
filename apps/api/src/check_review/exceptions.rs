@@ -11,6 +11,8 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
+pub(crate) mod retest;
+
 use super::{
     CheckLock, EvidenceRevision, ReviewErrorBody, ReviewFailure, authorize, authorize_member,
     database_error, evidence_revision, invalid, not_found, require_check, store as reviews,
@@ -67,6 +69,20 @@ struct CompensatingControlInput {
     control_revision: i32,
 }
 
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct VerifiedRetest {
+    remediation_id: String,
+    proof_run_id: String,
+    proof_check_id: String,
+    proof_evidence_revision_digest: String,
+    observed_at: DateTime<Utc>,
+    verified_at: DateTime<Utc>,
+    verified_by_member_id: String,
+    linked_at: DateTime<Utc>,
+    linked_by_member_id: String,
+}
+
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct CheckException {
@@ -85,6 +101,9 @@ struct CheckException {
     #[sqlx(json)]
     #[serde(skip_serializing_if = "Option::is_none")]
     compensating_control: Option<CompensatingControl>,
+    #[sqlx(json)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    verified_retest: Option<VerifiedRetest>,
 }
 
 const EXCEPTION_SELECT: &str = "SELECT p.id::text AS id, p.evidence_revision_digest, p.owner_member_id,
@@ -98,12 +117,21 @@ const EXCEPTION_SELECT: &str = "SELECT p.id::text AS id, p.evidence_revision_dig
        CASE WHEN p.compensating_control_id IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
             'controlId',p.compensating_control_id::text,'controlRevision',p.compensating_control_revision,
             'controlTitle',CASE WHEN p.compensating_control_revision=1 THEN control.title ELSE revision.definition->>'title' END
-       ) END AS compensating_control
+       ) END AS compensating_control,
+       CASE WHEN retest.exception_id IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
+            'remediationId',retest.remediation_id::text,'proofRunId',retest.proof_run_id::text,
+            'proofCheckId',retest.proof_check_id,'proofEvidenceRevisionDigest',retest.proof_evidence_revision_digest,
+            'observedAt',run.recorded_at,'verifiedAt',task.verified_at,'verifiedByMemberId',task.verified_by,
+            'linkedAt',retest.linked_at,'linkedByMemberId',retest.linked_by_member_id
+       ) END AS verified_retest
      FROM check_exception_proposals p
      LEFT JOIN check_exception_decisions d ON (d.workspace_id,d.check_id,d.exception_id)=(p.workspace_id,p.check_id,p.id)
      LEFT JOIN program_controls control ON (control.workspace_id,control.id)=(p.workspace_id,p.compensating_control_id)
      LEFT JOIN program_control_revisions revision
        ON (revision.workspace_id,revision.control_id,revision.revision)=(p.workspace_id,p.compensating_control_id,p.later_control_revision)
+     LEFT JOIN check_exception_retests retest ON (retest.workspace_id,retest.check_id,retest.exception_id)=(p.workspace_id,p.check_id,p.id)
+     LEFT JOIN github_remediations task ON (task.workspace_id,task.id)=(retest.workspace_id,retest.remediation_id)
+     LEFT JOIN github_scheduled_check_runs run ON (run.workspace_id,run.id)=(retest.workspace_id,retest.proof_run_id)
      WHERE p.workspace_id=$1 AND p.check_id=$2";
 
 #[derive(Deserialize)]
@@ -483,7 +511,7 @@ fn validate(
 
 fn eligible(state: &AppState, member: &Member, revision: &EvidenceRevision) -> bool {
     revision.capture.as_ref().is_some_and(|capture| {
-        capture.failed_change_approval
+        capture.change_approval_outcome == Some(crate::github_approval::Outcome::Failed)
             && (!capture.synthetic_example
                 || (state.access.approval_example
                     && member.workspace_id == crate::approval_example::WORKSPACE))

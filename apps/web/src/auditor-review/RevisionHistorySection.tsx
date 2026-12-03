@@ -9,16 +9,19 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import type { ReactNode } from "react";
 import { CheckResult, CheckTimestamp } from "../WorkspaceOverview";
 import { ReviewDispositionBadge } from "./ReviewBadges";
 import type { DispositionRevision, SnapshotState } from "./types";
 
 function HistoricalSnapshotPanel({
   snapshot,
+  supplement,
   onClose,
   onRetry,
 }: {
   snapshot: SnapshotState;
+  supplement?: ReactNode;
   onClose: () => void;
   onRetry: (digest: string) => void;
 }) {
@@ -109,6 +112,7 @@ function HistoricalSnapshotPanel({
                 <Text as="p" color="secondary">No observations were recorded in this snapshot.</Text>
               )}
             </VStack>
+            {supplement}
           </VStack>
         )}
       </VStack>
@@ -119,6 +123,7 @@ function HistoricalSnapshotPanel({
 export function RevisionHistorySection({
   history,
   snapshot,
+  snapshotSupplement,
   inspectedDigest,
   onToggleSnapshot,
   onCloseSnapshot,
@@ -126,6 +131,7 @@ export function RevisionHistorySection({
 }: {
   history: DispositionRevision[];
   snapshot?: SnapshotState;
+  snapshotSupplement?: ReactNode;
   inspectedDigest?: string;
   onToggleSnapshot: (digest: string, trigger: HTMLButtonElement | null) => void;
   onCloseSnapshot: () => void;
@@ -205,6 +211,7 @@ export function RevisionHistorySection({
       {snapshot && (
         <HistoricalSnapshotPanel
           snapshot={snapshot}
+          supplement={snapshotSupplement}
           onClose={onCloseSnapshot}
           onRetry={onRetrySnapshot}
         />

@@ -33,7 +33,7 @@ For a failed GitHub change-approval check, an operator can propose an exception 
 
 An operator may select one current or historical control revision as a compensating control when proposing an exception. The selection stays with that proposal, and reviewers see its saved title and revision through the existing check grant.
 
-The check retains its original outcome, observations, and review history. Remediation and later passing proof remain separate records.
+The check retains its original outcome, observations, and review history. Remediation and later passing proof remain separate records. An operator can link one already verified scheduled remediation retest for the same immutable failed capture. The link preserves the original failed receipt and seals the current exact passing receipt at link time. The verifier and original verification time remain visible alongside the link author and time. A reviewer with the failed-check grant sees the saved proof summary. The passing check retains its own access rules.
 
 ### Manual control evidence
 

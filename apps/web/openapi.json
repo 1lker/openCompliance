@@ -1556,6 +1556,126 @@
         }
       }
     },
+    "/api/checks/{id}/exceptions/{exception_id}/retest": {
+      "post": {
+        "tags": [
+          "check_review::exceptions::retest"
+        ],
+        "operationId": "linkCheckExceptionRetest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Workspace check ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exception_id",
+            "in": "path",
+            "description": "Exception ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkVerifiedRetest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original retest link for an exact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExceptionResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Recorded remediation proof and its exact passing receipt linked to the failed exception receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExceptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid retest binding",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, actor or operator role refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Check, exception or matching remediation unavailable in scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Unverified task, incompatible proof or conflicting retest request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Retest or pinned evidence unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/checks/{id}/export": {
       "post": {
         "tags": [],
@@ -2166,7 +2286,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Evidence snapshot retained for a recorded review or exception",
+            "description": "Evidence snapshot retained for a recorded review, exception or retest",
             "content": {
               "application/json": {
                 "schema": {
@@ -6942,6 +7062,16 @@
           },
           "state": {
             "$ref": "#/components/schemas/ExceptionState"
+          },
+          "verifiedRetest": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VerifiedRetest"
+              }
+            ]
           }
         }
       },
@@ -8337,6 +8467,34 @@
             "format": "int32"
           },
           "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LinkVerifiedRetest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "evidenceRevisionDigest",
+          "remediationId"
+        ],
+        "properties": {
+          "evidenceRevisionDigest": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "remediationId": {
+            "type": "string"
+          },
+          "requestId": {
             "type": "string"
           },
           "workspaceId": {
@@ -10077,6 +10235,52 @@
             "format": "date-time"
           },
           "verifiedBy": {
+            "type": "string"
+          }
+        }
+      },
+      "VerifiedRetest": {
+        "type": "object",
+        "required": [
+          "remediationId",
+          "proofRunId",
+          "proofCheckId",
+          "proofEvidenceRevisionDigest",
+          "observedAt",
+          "verifiedAt",
+          "verifiedByMemberId",
+          "linkedAt",
+          "linkedByMemberId"
+        ],
+        "properties": {
+          "linkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "linkedByMemberId": {
+            "type": "string"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "proofCheckId": {
+            "type": "string"
+          },
+          "proofEvidenceRevisionDigest": {
+            "type": "string"
+          },
+          "proofRunId": {
+            "type": "string"
+          },
+          "remediationId": {
+            "type": "string"
+          },
+          "verifiedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "verifiedByMemberId": {
             "type": "string"
           }
         }

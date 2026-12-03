@@ -187,7 +187,7 @@ pub(crate) async fn read(
     operation_id = "getReviewedEvidenceRevision",
     params(("id" = String, Path, description = "Workspace check ID"), ("digest" = String, Path, description = "Recorded SHA-256 revision")),
     responses(
-        (status = 200, description = "Evidence snapshot retained for a recorded review or exception", body = Receipt),
+        (status = 200, description = "Evidence snapshot retained for a recorded review, exception or retest", body = Receipt),
         (status = 400, description = "Invalid digest", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Check or revision unavailable in this scope", body = ApiError),
@@ -208,6 +208,8 @@ pub(crate) async fn read_revision(
              SELECT 1 FROM review_mutation_requests WHERE workspace_id=$1 AND check_id=$2 AND evidence_revision_digest=$3
          ) OR EXISTS (
              SELECT 1 FROM check_exception_proposals WHERE workspace_id=$1 AND check_id=$2 AND evidence_revision_digest=$3
+         ) OR EXISTS (
+             SELECT 1 FROM check_exception_retests WHERE workspace_id=$1 AND proof_check_id=$2 AND proof_evidence_revision_digest=$3
          )",
     )
     .bind(&member.workspace_id)
