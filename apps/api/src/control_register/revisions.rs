@@ -11,8 +11,8 @@ use sqlx::{PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    CONTROL_FIELDS, Control, ControlActivity, ControlQuery, ControlResponse, CreateControl,
-    ORIGINAL_DEFINITION, PAGE_SIZE, finish_write, invalid, not_found, operator, positive_id,
+    Control, ControlActivity, ControlQuery, ControlResponse, CreateControl, ORIGINAL_DEFINITION,
+    PAGE_SIZE, control_fields, finish_write, invalid, not_found, operator, positive_id,
     record_activity,
 };
 use crate::{
@@ -67,8 +67,9 @@ pub(crate) async fn list(
         .map(|value| i32::try_from(positive_id(value)?).map_err(|_| invalid()))
         .transpose()?;
     require_control(&mut tx, &member, id, false).await?;
+    let fields = control_fields();
     let mut revisions = sqlx::query_as::<_, Control>(&format!(
-        "{CONTROL_FIELDS}
+        "{fields}
          FROM program_controls c
          CROSS JOIN LATERAL (
              (SELECT r.definition, r.revision, r.revised_by_member_id, r.revised_at
@@ -222,8 +223,9 @@ async fn by_revision_request(
     id: i64,
     request_id: &str,
 ) -> Result<Option<Control>, ApiFailure> {
+    let fields = control_fields();
     sqlx::query_as(&format!(
-        "{CONTROL_FIELDS}
+        "{fields}
          FROM program_controls c
          JOIN program_control_revisions snapshot
            ON (snapshot.workspace_id,snapshot.control_id) = (c.workspace_id,c.id)

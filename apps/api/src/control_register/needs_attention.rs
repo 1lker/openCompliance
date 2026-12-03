@@ -4,7 +4,9 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, types::Json as DbJson};
 use utoipa::ToSchema;
 
-use super::{LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, evidence_on, operator};
+use super::{
+    LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, TODAY_UTC, evidence_on, operator,
+};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
@@ -255,7 +257,7 @@ pub(crate) async fn list(
     );
     let snapshot = sqlx::query_as::<_, Snapshot>(&format!(
         "WITH today AS (
-             SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date AS day
+             SELECT {TODAY_UTC} AS day
          ), current_controls AS MATERIALIZED (
              SELECT id,revision,definition->>'title' AS title,definition->>'ownerMemberId' AS owner_member_id,
                     (definition->>'nextReviewOn')::date AS next_review_on,

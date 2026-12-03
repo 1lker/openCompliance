@@ -18,14 +18,8 @@ use crate::{
 };
 
 const PAGE_SIZE: usize = 30;
-const CONTROL_FIELDS: &str = "SELECT c.id::text AS id, c.created_by_member_id, c.created_at,
-           snapshot.definition, snapshot.revision, snapshot.revised_by_member_id, snapshot.revised_at,
-           EXISTS (
-               SELECT 1 FROM workspace_members owner
-               WHERE owner.workspace_id = c.workspace_id
-                 AND owner.member_id = snapshot.definition->>'ownerMemberId'
-                 AND owner.role = 'operator'
-           ) AS owner_active";
+/// SQL expression: today's date in UTC on the database clock.
+const TODAY_UTC: &str = "(statement_timestamp() AT TIME ZONE 'UTC')::date";
 
 const ORIGINAL_DEFINITION: &str = "jsonb_build_object(
     'title', c.title, 'objective', c.objective, 'scope', c.scope, 'ownerMemberId', c.owner_member_id,
@@ -66,6 +60,23 @@ fn evidence_on(workspace: &str, control: &str, revision: &str) -> String {
         "({} OR {})",
         manual_evidence_on(workspace, control, revision),
         check_evidence_on(workspace, control, revision)
+    )
+}
+
+/// SELECT list for a control snapshot aliased `snapshot` over `program_controls c`.
+fn control_fields() -> String {
+    let has_evidence = evidence_on("c.workspace_id", "c.id", "snapshot.revision");
+    format!(
+        "SELECT c.id::text AS id, c.created_by_member_id, c.created_at,
+           snapshot.definition, snapshot.revision, snapshot.revised_by_member_id, snapshot.revised_at,
+           EXISTS (
+               SELECT 1 FROM workspace_members owner
+               WHERE owner.workspace_id = c.workspace_id
+                 AND owner.member_id = snapshot.definition->>'ownerMemberId'
+                 AND owner.role = 'operator'
+           ) AS owner_active,
+           (snapshot.definition->>'nextReviewOn')::date < {TODAY_UTC} AS review_overdue,
+           {has_evidence} AS has_evidence"
     )
 }
 
@@ -165,6 +176,10 @@ struct Control {
     revised_by_member_id: String,
     revised_at: DateTime<Utc>,
     owner_active: bool,
+    /// The recorded next review date is before today in UTC, on the database clock.
+    review_overdue: bool,
+    /// Manual evidence or a pinned check receipt is recorded on this revision.
+    has_evidence: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -206,8 +221,9 @@ pub(crate) async fn list(
     let (mut tx, member) = operator(&state, &headers, false).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
+    let fields = control_fields();
     let mut controls = sqlx::query_as::<_, Control>(&format!(
-        "{CONTROL_FIELDS}
+        "{fields}
          FROM (
              SELECT * FROM program_controls
              WHERE workspace_id = $1 AND ($2::bigint IS NULL OR id < $2)
@@ -381,8 +397,9 @@ async fn by_request(
     member: &Member,
     request_id: &str,
 ) -> Result<Option<Control>, ApiFailure> {
+    let fields = control_fields();
     sqlx::query_as(&format!(
-        "{CONTROL_FIELDS}
+        "{fields}
          FROM program_controls c
          CROSS JOIN LATERAL (
              SELECT {ORIGINAL_DEFINITION} AS definition, 1 AS revision,
