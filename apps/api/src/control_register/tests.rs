@@ -12,10 +12,16 @@ use tower::ServiceExt;
 use super::*;
 use crate::access::AccessPolicy;
 
-const ORIGIN: &str = "http://127.0.0.1:3000";
+pub(crate) const ORIGIN: &str = "http://127.0.0.1:3000";
 const CONTROLS: &str = "/api/controls";
 
-async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, member: &str, role: Role) -> String {
+pub(crate) async fn sign_in(
+    pool: &PgPool,
+    app: &Router,
+    workspace: &str,
+    member: &str,
+    role: Role,
+) -> String {
     let code = access::issue_code(pool, workspace, member, role, None)
         .await
         .unwrap();
@@ -40,7 +46,7 @@ async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, member: &str, rol
         .to_owned()
 }
 
-async fn call(
+pub(crate) async fn call(
     app: &Router,
     path: &str,
     cookie: Option<&str>,

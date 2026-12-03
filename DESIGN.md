@@ -262,7 +262,7 @@ Use to show a framework's requirements, the controls mapped to them, and require
 
 - States: tree skeleton; a framework with no pack activated shows the activation step (pattern 3); shared denied and failure.
 - Focus: arrow keys move through the tree, Right and Left expand and collapse, Enter opens the detail; the selected requirement is in the URL; Back returns focus to its node.
-- Reference: none yet; first built by IAN-92.
+- Reference: `apps/web/src/framework-packs/` (header strip with the counts and the primary `Map control`, `Map control` also on the requirement being read, `Map` on each unmapped citation).
 
 ### 15. Calendar-period evidence view
 

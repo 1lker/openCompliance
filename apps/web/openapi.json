@@ -5587,6 +5587,712 @@
         }
       }
     },
+    "/api/framework-packs": {
+      "get": {
+        "tags": [
+          "framework_packs::packs"
+        ],
+        "operationId": "listFrameworkPacks",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Shipped and custom framework packs with their activation state in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Framework packs unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Framework packs could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/framework-packs/controls/{id}/requirements": {
+      "get": {
+        "tags": [
+          "framework_packs::gaps"
+        ],
+        "operationId": "listControlFrameworkRequirements",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 pack requirements mapped to the control, newest mapping first, including packs now inactive",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlRequirementPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID or page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Mappings could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/framework-packs/imports": {
+      "post": {
+        "tags": [
+          "framework_packs::packs"
+        ],
+        "operationId": "importFrameworkPack",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportPack"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The identical custom pack is already recorded; nothing changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Custom pack recorded and activated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Framework packs unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused, or this framework edition already holds different requirements",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The pack failed validation; nothing was imported",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidPack"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The pack could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/framework-packs/imports/preview": {
+      "post": {
+        "tags": [
+          "framework_packs::packs"
+        ],
+        "operationId": "previewFrameworkPackImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportPack"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Validation result; nothing is stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Framework packs unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The preview could not be prepared",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/framework-packs/{origin}/{framework}/{edition}/activation": {
+      "post": {
+        "tags": [
+          "framework_packs::packs"
+        ],
+        "operationId": "setFrameworkPackActivation",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "shipped or custom",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Origin"
+            }
+          },
+          {
+            "name": "framework",
+            "in": "path",
+            "description": "Pack framework identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "description": "Pack edition",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetActivation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Activation state after the request; mappings are kept when a pack is deactivated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pack unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID already used for a different change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The activation could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/framework-packs/{origin}/{framework}/{edition}/mappings": {
+      "post": {
+        "tags": [
+          "framework_packs::gaps"
+        ],
+        "operationId": "mapControlToFrameworkRequirement",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "shipped or custom",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Origin"
+            }
+          },
+          {
+            "name": "framework",
+            "in": "path",
+            "description": "Pack framework identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "description": "Pack edition",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MapControl"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The control was already mapped to this requirement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MappingResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Mapping recorded against the control's current revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MappingResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pack, requirement or control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Pack inactive, requirement is a section, or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The mapping could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/framework-packs/{origin}/{framework}/{edition}/requirements": {
+      "get": {
+        "tags": [
+          "framework_packs::gaps"
+        ],
+        "operationId": "listFrameworkPackRequirements",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "shipped or custom",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Origin"
+            }
+          },
+          {
+            "name": "framework",
+            "in": "path",
+            "description": "Pack framework identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "description": "Pack edition",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Only requirements in this state",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/RequirementState"
+            }
+          },
+          {
+            "name": "section",
+            "in": "query",
+            "description": "Only this requirement and its descendants",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Requirement tree with mapped controls and a No control state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GapView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pack unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The pack is not active in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Requirements could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [],
@@ -9397,6 +10103,26 @@
         },
         "additionalProperties": false
       },
+      "Activation": {
+        "type": "object",
+        "required": [
+          "active",
+          "recordedByMemberId",
+          "recordedAt"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedByMemberId": {
+            "type": "string"
+          }
+        }
+      },
       "ActivityEvent": {
         "type": "object",
         "required": [
@@ -11188,6 +11914,80 @@
           }
         }
       },
+      "ControlRequirement": {
+        "type": "object",
+        "required": [
+          "origin",
+          "framework",
+          "edition",
+          "packName",
+          "packActive",
+          "requirementIdentifier",
+          "requirementTitle",
+          "controlRevision",
+          "mappedByMemberId",
+          "mappedAt"
+        ],
+        "properties": {
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "edition": {
+            "type": "string"
+          },
+          "framework": {
+            "type": "string"
+          },
+          "mappedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "mappedByMemberId": {
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "packActive": {
+            "type": "boolean"
+          },
+          "packName": {
+            "type": "string"
+          },
+          "requirementIdentifier": {
+            "type": "string"
+          },
+          "requirementTitle": {
+            "type": "string"
+          }
+        }
+      },
+      "ControlRequirementPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "requirements",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ControlRequirement"
+            }
+          }
+        }
+      },
       "ControlResponse": {
         "type": "object",
         "required": [
@@ -12550,6 +13350,41 @@
           "stale"
         ]
       },
+      "GapView": {
+        "type": "object",
+        "required": [
+          "access",
+          "pack",
+          "counts",
+          "requirements",
+          "unmappedCitations"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/StateCounts",
+            "description": "Counts over the whole pack, independent of the filters."
+          },
+          "pack": {
+            "$ref": "#/components/schemas/PackSummary"
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Requirement"
+            },
+            "description": "Requirements in pack order after filters; sections are kept for context."
+          },
+          "unmappedCitations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnmappedCitation"
+            }
+          }
+        }
+      },
       "GitHubCollectionWindow": {
         "type": "object",
         "required": [
@@ -13146,6 +13981,148 @@
           "implemented"
         ]
       },
+      "ImportPack": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WriteBinding"
+          },
+          {
+            "$ref": "#/components/schemas/ImportSource"
+          }
+        ]
+      },
+      "ImportPreview": {
+        "type": "object",
+        "required": [
+          "access",
+          "problems",
+          "framework",
+          "edition",
+          "name",
+          "requirements",
+          "unchanged"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "edition": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "framework": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PackProblem"
+            },
+            "description": "Problems in file order; an empty list means the pack can be imported."
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PreviewRequirement"
+            }
+          },
+          "unchanged": {
+            "type": "boolean",
+            "description": "True when this workspace already holds the identical custom pack."
+          }
+        }
+      },
+      "ImportSource": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A pack file in the documented JSON format.",
+            "required": [
+              "content",
+              "format"
+            ],
+            "properties": {
+              "content": {
+                "type": "string"
+              },
+              "format": {
+                "type": "string",
+                "enum": [
+                  "json"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Rows of identifier, title, parent; an optional header row is skipped.",
+            "required": [
+              "content",
+              "framework",
+              "name",
+              "edition",
+              "sourceNote",
+              "licenceNote",
+              "format"
+            ],
+            "properties": {
+              "content": {
+                "type": "string"
+              },
+              "edition": {
+                "type": "string"
+              },
+              "format": {
+                "type": "string",
+                "enum": [
+                  "csv"
+                ]
+              },
+              "framework": {
+                "type": "string"
+              },
+              "licenceNote": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "sourceNote": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "InvalidPack": {
+        "type": "object",
+        "required": [
+          "error",
+          "problems"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PackProblem"
+            }
+          }
+        }
+      },
       "LinkTreatmentControl": {
         "type": "object",
         "required": [
@@ -13386,6 +14363,114 @@
             }
           }
         ]
+      },
+      "MapControl": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WriteBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "requirementIdentifier",
+              "controlId"
+            ],
+            "properties": {
+              "controlId": {
+                "type": "string"
+              },
+              "requirementIdentifier": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "MappedControl": {
+        "type": "object",
+        "required": [
+          "controlId",
+          "title",
+          "ownerMemberId",
+          "applicability",
+          "controlRevision",
+          "mappedByMemberId",
+          "mappedAt"
+        ],
+        "properties": {
+          "applicability": {
+            "type": "string"
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Control revision that was current when the mapping was recorded."
+          },
+          "mappedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "mappedByMemberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "Mapping": {
+        "type": "object",
+        "required": [
+          "id",
+          "requirementIdentifier",
+          "controlId",
+          "controlRevision",
+          "mappedByMemberId",
+          "mappedAt"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mappedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "mappedByMemberId": {
+            "type": "string"
+          },
+          "requirementIdentifier": {
+            "type": "string"
+          }
+        }
+      },
+      "MappingResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "mapping"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "mapping": {
+            "$ref": "#/components/schemas/Mapping"
+          }
+        }
       },
       "Member": {
         "type": "object",
@@ -13641,6 +14726,13 @@
         },
         "additionalProperties": false
       },
+      "Origin": {
+        "type": "string",
+        "enum": [
+          "shipped",
+          "custom"
+        ]
+      },
       "Outcome": {
         "type": "string",
         "enum": [
@@ -13824,6 +14916,138 @@
           "total": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "PackList": {
+        "type": "object",
+        "required": [
+          "access",
+          "packs",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "packs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PackSummary"
+            },
+            "description": "Shipped packs first (on the first page only), then custom packs, newest first."
+          }
+        }
+      },
+      "PackProblem": {
+        "type": "object",
+        "description": "One validation problem. `line` is the 1-based CSV line when the pack came from CSV,\notherwise the 1-based requirement position.",
+        "required": [
+          "code",
+          "line",
+          "identifier"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ProblemCode"
+          },
+          "identifier": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "line": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          }
+        }
+      },
+      "PackResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "pack"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "pack": {
+            "$ref": "#/components/schemas/PackSummary"
+          }
+        }
+      },
+      "PackSummary": {
+        "type": "object",
+        "required": [
+          "origin",
+          "framework",
+          "edition",
+          "name",
+          "sourceNote",
+          "licenceNote",
+          "requirementCount",
+          "active",
+          "activation",
+          "recorded"
+        ],
+        "properties": {
+          "activation": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Activation",
+                "description": "Latest activation change in this workspace, if the pack was ever activated."
+              }
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "edition": {
+            "type": "string"
+          },
+          "framework": {
+            "type": "string"
+          },
+          "licenceNote": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "recorded": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Recorded",
+                "description": "When this workspace recorded the pack: the import for custom packs, the first activation for shipped ones."
+              }
+            ]
+          },
+          "requirementCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sourceNote": {
+            "type": "string"
           }
         }
       },
@@ -14216,6 +15440,49 @@
             "type": "string"
           }
         }
+      },
+      "PreviewRequirement": {
+        "type": "object",
+        "required": [
+          "identifier",
+          "title",
+          "parent"
+        ],
+        "properties": {
+          "identifier": {
+            "type": "string"
+          },
+          "parent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ProblemCode": {
+        "type": "string",
+        "enum": [
+          "malformed_file",
+          "unsupported_format_version",
+          "invalid_framework",
+          "invalid_edition",
+          "invalid_name",
+          "invalid_note",
+          "unknown_legacy_framework",
+          "no_requirements",
+          "invalid_identifier",
+          "duplicate_identifier",
+          "empty_title",
+          "invalid_title",
+          "invalid_description",
+          "missing_parent",
+          "parent_cycle",
+          "malformed_row"
+        ]
       },
       "ProgramRisk": {
         "type": "object",
@@ -14716,6 +15983,22 @@
           }
         ]
       },
+      "Recorded": {
+        "type": "object",
+        "required": [
+          "recordedByMemberId",
+          "recordedAt"
+        ],
+        "properties": {
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedByMemberId": {
+            "type": "string"
+          }
+        }
+      },
       "RecordedCollectionCoverage": {
         "type": "object",
         "required": [
@@ -15006,6 +16289,54 @@
         "enum": [
           "pass",
           "fail"
+        ]
+      },
+      "Requirement": {
+        "type": "object",
+        "required": [
+          "identifier",
+          "title",
+          "parent",
+          "description",
+          "state",
+          "controls"
+        ],
+        "properties": {
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MappedControl"
+            }
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "parent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/RequirementState"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "RequirementState": {
+        "type": "string",
+        "enum": [
+          "no_control",
+          "mapped",
+          "section"
         ]
       },
       "ResolveFollowUpRequest": {
@@ -15956,6 +17287,24 @@
           }
         }
       },
+      "SetActivation": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WriteBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "active"
+            ],
+            "properties": {
+              "active": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
+      },
       "SignIn": {
         "type": "object",
         "required": [
@@ -15988,6 +17337,23 @@
         "properties": {
           "workspaceId": {
             "type": "string"
+          }
+        }
+      },
+      "StateCounts": {
+        "type": "object",
+        "required": [
+          "noControl",
+          "mapped"
+        ],
+        "properties": {
+          "mapped": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "noControl": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -16419,6 +17785,38 @@
           }
         }
       },
+      "UnmappedCitation": {
+        "type": "object",
+        "description": "A free-text citation on a control that is not yet mapped to this pack.",
+        "required": [
+          "controlId",
+          "controlTitle",
+          "edition",
+          "referenceCode",
+          "requirementIdentifier"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlTitle": {
+            "type": "string"
+          },
+          "edition": {
+            "type": "string"
+          },
+          "referenceCode": {
+            "type": "string"
+          },
+          "requirementIdentifier": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The pack requirement whose identifier matches the citation, if any."
+          }
+        }
+      },
       "VerifiedProof": {
         "type": "object",
         "required": [
@@ -16635,6 +18033,26 @@
             }
           }
         ]
+      },
+      "WriteBinding": {
+        "type": "object",
+        "description": "Request binding shared by every pack write.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
       }
     }
   }

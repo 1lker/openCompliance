@@ -9,6 +9,7 @@ mod control_register;
 mod deployment_check;
 mod evidence_store;
 mod external_findings;
+mod framework_packs;
 mod github_approval;
 mod github_remediation;
 mod github_remediation_store;
@@ -186,7 +187,14 @@ pub(crate) struct AppState {
         audit_engagement::feedback::list,
         audit_engagement::feedback::thread,
         audit_engagement::feedback::record,
-        audit_engagement::handoff::export
+        audit_engagement::handoff::export,
+        framework_packs::packs::list,
+        framework_packs::packs::preview,
+        framework_packs::packs::import,
+        framework_packs::packs::set_activation,
+        framework_packs::gaps::requirements,
+        framework_packs::gaps::map,
+        framework_packs::gaps::for_control
     ),
     components(schemas(Health, ApiError)),
     info(title = "Open Compliance API")
@@ -968,6 +976,31 @@ fn app(state: AppState, web_dist: &Path) -> Router {
                 .post(access::sign_in)
                 .delete(access::sign_out)
                 .layer(DefaultBodyLimit::max(1024)),
+        )
+        .route("/framework-packs", get(framework_packs::packs::list))
+        .route(
+            "/framework-packs/imports/preview",
+            post(framework_packs::packs::preview),
+        )
+        .route(
+            "/framework-packs/imports",
+            post(framework_packs::packs::import),
+        )
+        .route(
+            "/framework-packs/{origin}/{framework}/{edition}/activation",
+            post(framework_packs::packs::set_activation).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/framework-packs/{origin}/{framework}/{edition}/requirements",
+            get(framework_packs::gaps::requirements),
+        )
+        .route(
+            "/framework-packs/{origin}/{framework}/{edition}/mappings",
+            post(framework_packs::gaps::map).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/framework-packs/controls/{id}/requirements",
+            get(framework_packs::gaps::for_control),
         )
         .fallback(api_not_found)
         .layer(SetResponseHeaderLayer::overriding(
