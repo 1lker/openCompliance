@@ -1,0 +1,273 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiError, loadAuthentication, type WorkspaceAccess } from "../api";
+import {
+  exportGoogleDirectoryRun,
+  GoogleExportIntegrityError,
+  GooglePayloadError,
+  loadLatestGoogleWorkspaceRun,
+  startGoogleWorkspaceConsent,
+} from "./transport";
+import type {
+  GoogleConsentState,
+  GoogleExportState,
+  GoogleWorkspaceViewState,
+  NarrowedGoogleRecordedRun,
+} from "./types";
+
+const REQUEST_TIMEOUT_MS = 10_000;
+const EXPORT_TIMEOUT_MS = 20_000;
+const REVALIDATE_INTERVAL_MS = 15_000;
+
+function isAuthError(error: unknown): error is ApiError {
+  return error instanceof ApiError && (error.status === 401 || error.status === 403);
+}
+
+function triggerBrowserDownload(blob: Blob, filename: string) {
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    const anchor = document.createElement("a");
+    anchor.href = objectUrl;
+    anchor.download = filename;
+    anchor.click();
+  } finally {
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1_000);
+  }
+}
+
+export function useGoogleWorkspaceConnector(
+  access: WorkspaceAccess,
+  onAccessChange: (error?: ApiError) => void,
+) {
+  const isDemo = access.workspaceId === "demo";
+  const [viewState, setViewState] = useState<GoogleWorkspaceViewState>(() =>
+    isDemo ? { kind: "demo_disabled" } : { kind: "loading" },
+  );
+  const [consentState, setConsentState] = useState<GoogleConsentState>({ kind: "idle" });
+  const [exportState, setExportState] = useState<GoogleExportState>({ kind: "idle" });
+  const [attempt, setAttempt] = useState(0);
+
+  const lifetimeRef = useRef<AbortController | null>(null);
+  const consentControllerRef = useRef<AbortController | null>(null);
+  const exportControllerRef = useRef<AbortController | null>(null);
+  const onAccessChangeRef = useRef(onAccessChange);
+  onAccessChangeRef.current = onAccessChange;
+
+  const cancelMutations = useCallback(() => {
+    consentControllerRef.current?.abort();
+    consentControllerRef.current = null;
+    exportControllerRef.current?.abort();
+    exportControllerRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    cancelMutations();
+    setConsentState({ kind: "idle" });
+    setExportState({ kind: "idle" });
+    if (access.workspaceId === "demo") {
+      lifetimeRef.current?.abort();
+      lifetimeRef.current = null;
+      setViewState({ kind: "demo_disabled" });
+      return;
+    }
+
+    const controller = new AbortController();
+    lifetimeRef.current = controller;
+    let checking = false;
+
+    async function revalidate() {
+      if (
+        controller.signal.aborted
+        || checking
+        || consentControllerRef.current !== null
+        || exportControllerRef.current !== null
+      ) {
+        return;
+      }
+      checking = true;
+      const boundedSignal = AbortSignal.any([
+        controller.signal,
+        AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      ]);
+      try {
+        const [oidc, latestResult] = await Promise.all([
+          loadAuthentication(boundedSignal),
+          loadLatestGoogleWorkspaceRun(access, boundedSignal),
+        ]);
+        if (controller.signal.aborted) return;
+        const loadedAt = new Date().toISOString();
+        setViewState({
+          kind: "ready",
+          oidc,
+          latest: latestResult.latest,
+          loadedAt,
+          refreshFailed: false,
+        });
+        setExportState((current) => {
+          if (current.kind === "idle") return current;
+          if (!latestResult.latest || current.runId !== latestResult.latest.id) {
+            return { kind: "idle" };
+          }
+          return current;
+        });
+      } catch (failure) {
+        if (controller.signal.aborted) return;
+        if (isAuthError(failure)) {
+          controller.abort();
+          cancelMutations();
+          onAccessChangeRef.current(failure);
+          return;
+        }
+        if (failure instanceof ApiError && failure.status === 404) {
+          cancelMutations();
+          setConsentState({ kind: "idle" });
+          setExportState({ kind: "idle" });
+          setViewState({ kind: "scope_unavailable" });
+          return;
+        }
+        if (failure instanceof GooglePayloadError) {
+          cancelMutations();
+          setExportState({ kind: "idle" });
+          setViewState({ kind: "error" });
+          return;
+        }
+        setViewState((current) =>
+          current.kind === "ready" ? { ...current, refreshFailed: true } : { kind: "error" },
+        );
+      } finally {
+        checking = false;
+      }
+    }
+
+    const onFocus = () => void revalidate();
+    const onVisibilityChange = () => {
+      if (!document.hidden) onFocus();
+    };
+    const interval = window.setInterval(onFocus, REVALIDATE_INTERVAL_MS);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    onFocus();
+
+    return () => {
+      controller.abort();
+      if (lifetimeRef.current === controller) lifetimeRef.current = null;
+      cancelMutations();
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [access, attempt, cancelMutations]);
+
+  const refresh = useCallback(() => {
+    if (access.workspaceId === "demo") return;
+    setViewState((current) => (current.kind === "ready" ? current : { kind: "loading" }));
+    setAttempt((value) => value + 1);
+  }, [access.workspaceId]);
+
+  const startConsent = useCallback(async () => {
+    const lifetime = lifetimeRef.current;
+    if (
+      !lifetime
+      || lifetime.signal.aborted
+      || consentControllerRef.current !== null
+      || viewState.kind !== "ready"
+      || !viewState.oidc
+    ) {
+      return;
+    }
+    const controller = new AbortController();
+    consentControllerRef.current = controller;
+    setConsentState({ kind: "starting" });
+    const signal = AbortSignal.any([
+      lifetime.signal,
+      controller.signal,
+      AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    ]);
+
+    try {
+      const { authorizationUrl } = await startGoogleWorkspaceConsent(access, signal);
+      if (signal.aborted) return;
+      window.location.assign(authorizationUrl);
+    } catch (failure) {
+      if (lifetime.signal.aborted || controller.signal.aborted) return;
+      if (isAuthError(failure)) {
+        lifetime.abort();
+        cancelMutations();
+        onAccessChangeRef.current(failure);
+        return;
+      }
+      if (failure instanceof ApiError && failure.status === 404) {
+        setConsentState({ kind: "unconfigured" });
+        return;
+      }
+      setConsentState({ kind: "error" });
+    } finally {
+      if (consentControllerRef.current === controller) {
+        consentControllerRef.current = null;
+      }
+    }
+  }, [access, cancelMutations, viewState]);
+
+  const exportRun = useCallback(
+    async (targetRun: NarrowedGoogleRecordedRun) => {
+      const lifetime = lifetimeRef.current;
+      if (!lifetime || lifetime.signal.aborted || exportControllerRef.current !== null) {
+        return;
+      }
+      const controller = new AbortController();
+      exportControllerRef.current = controller;
+      setExportState({ kind: "exporting", runId: targetRun.id });
+      const signal = AbortSignal.any([
+        lifetime.signal,
+        controller.signal,
+        AbortSignal.timeout(EXPORT_TIMEOUT_MS),
+      ]);
+
+      try {
+        const verified = await exportGoogleDirectoryRun(access, targetRun, signal);
+        if (signal.aborted) return;
+        triggerBrowserDownload(verified.blob, verified.filename);
+        setExportState({
+          kind: "verified",
+          runId: verified.runId,
+          sha256: verified.sha256,
+          filename: verified.filename,
+        });
+      } catch (failure) {
+        if (lifetime.signal.aborted || controller.signal.aborted) return;
+        if (isAuthError(failure)) {
+          lifetime.abort();
+          cancelMutations();
+          onAccessChangeRef.current(failure);
+          return;
+        }
+        if (failure instanceof ApiError && failure.status === 404) {
+          setExportState({ kind: "error", runId: targetRun.id, errorKind: "outside_scope" });
+          return;
+        }
+        if (failure instanceof ApiError && failure.status === 422) {
+          setExportState({ kind: "error", runId: targetRun.id, errorKind: "unexportable" });
+          return;
+        }
+        if (failure instanceof GoogleExportIntegrityError) {
+          setExportState({ kind: "error", runId: targetRun.id, errorKind: "integrity_failed" });
+          return;
+        }
+        setExportState({ kind: "error", runId: targetRun.id, errorKind: "request_failed" });
+      } finally {
+        if (exportControllerRef.current === controller) {
+          exportControllerRef.current = null;
+        }
+      }
+    },
+    [access, cancelMutations],
+  );
+
+  return {
+    viewState,
+    consentState,
+    exportState,
+    refresh,
+    startConsent,
+    exportRun,
+  };
+}

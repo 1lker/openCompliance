@@ -13,8 +13,8 @@ import {
   isExternalReport,
   isMember,
   isNonEmptyString,
-  isProwlerEvidenceInPeriod,
   isRecord,
+  isRecordPeriod,
   isRole,
   isValidSha256,
   prowlerRecordKey,
@@ -36,6 +36,7 @@ import {
   type ExternalFindingDetails,
   type ExternalFindingPage,
   type ManualEvidenceSelection,
+  type RecordPeriod,
   type ReviewResponse,
   type WriteAuditFeedback,
 } from "./types";
@@ -49,15 +50,19 @@ function isManualSelection(value: unknown): value is ManualEvidenceSelection {
 
 async function parseErrorResponse(response: Response): Promise<EngagementApiError> {
   let code: string | undefined;
+  let refused: RecordPeriod[] = [];
   try {
     const body: unknown = await response.json();
     if (isRecord(body) && typeof body.error === "string") {
       code = body.error;
     }
+    if (isRecord(body) && Array.isArray(body.refused)) {
+      refused = body.refused.filter(isRecordPeriod);
+    }
   } catch {
     // Response may have no JSON body.
   }
-  return new EngagementApiError(response.status, code);
+  return new EngagementApiError(response.status, code, refused);
 }
 
 async function fetchJson(path: string, init: RequestInit): Promise<unknown> {
@@ -133,7 +138,6 @@ export async function getAuditEngagement(
   const githubWindowSample = payload.githubWindowSample == null ? undefined : decodeSavedWindowSample(
     payload.githubWindowSample, payload.selections, payload.engagement.periodFrom, payload.engagement.periodUntil,
   );
-  const { periodFrom, periodUntil } = payload.engagement;
   const selectedProwler = payload.prowlerEvidence;
   if (selectedProwler !== undefined && !Array.isArray(selectedProwler)) throw new ControlScopeError();
   if (payload.selections.length + (payload.manualEvidenceSelections?.length ?? 0) + (selectedProwler?.length ?? 0)
@@ -142,7 +146,6 @@ export async function getAuditEngagement(
   const prowlerEvidence = selectedProwler?.map((item: unknown) => {
     if (!isRecord(item) || !isProgramRecordId(item.controlId)) throw new ControlScopeError();
     const evidence = decodeProwlerEvidence(item.evidence);
-    if (!isProwlerEvidenceInPeriod(evidence.observedAt, periodFrom, periodUntil)) throw new ControlScopeError();
     const key = prowlerRecordKey(item.controlId, evidence.id);
     if (seenProwler.has(key)) throw new ControlScopeError();
     seenProwler.add(key);

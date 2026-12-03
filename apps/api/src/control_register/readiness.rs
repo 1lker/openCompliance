@@ -122,7 +122,8 @@ pub(crate) async fn list(
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let snapshot = sqlx::query_as::<_, Snapshot>(&format!(
         "WITH scope AS (
-            SELECT workspace_id,id,kind,name FROM program_scope_entries WHERE workspace_id=$1 AND id=$2
+            SELECT workspace_id,id,kind,name FROM program_scope_current_entries
+            WHERE workspace_id=$1 AND id=$2 AND program_scope_entry_active(workspace_id,id)
          ), scoped_links AS NOT MATERIALIZED (
             SELECT link.workspace_id,link.control_id,link.control_revision
             FROM control_scope_links link
