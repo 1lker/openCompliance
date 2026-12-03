@@ -1,4 +1,4 @@
-import type { WorkspaceAccess } from "../api";
+import { isRecord, type WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
@@ -31,10 +31,6 @@ export const CONTACT_EMAIL_MAX_CHARS = 254;
 export const OIDC_SUBJECT_MAX_BYTES = 255;
 
 const membersPath = "/api/members";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function isOptionalTimestamp(value: unknown): value is string | null {
   return value === null || (typeof value === "string" && Number.isFinite(Date.parse(value)));
@@ -92,20 +88,21 @@ function memberPath(memberId: string, action: "access-code" | "role" | "deactiva
   return `${membersPath}/${encodeURIComponent(memberId)}/${action}`;
 }
 
-export async function addMember(access: WorkspaceAccess, input: NewMember, signal: AbortSignal) {
-  const body: Omit<AddMemberBody, "workspaceId" | "memberId"> = input;
+export async function addMember(access: WorkspaceAccess, input: NewMember, requestId: string, signal: AbortSignal) {
+  const body: Omit<AddMemberBody, "workspaceId" | "memberId"> = { ...input, requestId };
   return decodeChange(await post(access, membersPath, body, signal), input.newMemberId);
 }
 
-export async function reissueCode(access: WorkspaceAccess, memberId: string, signal: AbortSignal) {
-  return decodeChange(await post(access, memberPath(memberId, "access-code"), {}, signal), memberId);
+export async function reissueCode(access: WorkspaceAccess, memberId: string, requestId: string, signal: AbortSignal) {
+  return decodeChange(await post(access, memberPath(memberId, "access-code"), { requestId }, signal), memberId);
 }
 
-export async function changeRole(access: WorkspaceAccess, memberId: string, role: MemberRole, signal: AbortSignal) {
-  const body: Pick<ChangeRoleBody, "role"> = { role };
+export async function changeRole(access: WorkspaceAccess, memberId: string, role: MemberRole, requestId: string,
+  signal: AbortSignal) {
+  const body: Pick<ChangeRoleBody, "role" | "requestId"> = { role, requestId };
   return decodeChange(await post(access, memberPath(memberId, "role"), body, signal), memberId);
 }
 
-export async function deactivateMember(access: WorkspaceAccess, memberId: string, signal: AbortSignal) {
-  return decodeChange(await post(access, memberPath(memberId, "deactivate"), {}, signal), memberId);
+export async function deactivateMember(access: WorkspaceAccess, memberId: string, requestId: string, signal: AbortSignal) {
+  return decodeChange(await post(access, memberPath(memberId, "deactivate"), { requestId }, signal), memberId);
 }

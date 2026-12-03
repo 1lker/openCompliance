@@ -19,6 +19,7 @@ const former: Row = {
   deactivatedAt: "2026-12-01T08:00:00Z", lastSignedInAt: "2026-11-30T10:00:00Z",
 };
 const code = "a".repeat(64);
+const requestId = expect.stringMatching(/^[a-z0-9_-]{1,64}$/);
 
 async function mockSession(page: Page, access: WorkspaceAccess = operator) {
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
@@ -29,10 +30,11 @@ async function mockDirectory(
   page: Page,
   rows: Row[],
   writes: Array<{ path: string; body: unknown }> = [],
-  failures: { deactivate?: number } = {},
+  failures: { deactivate?: number; vanished?: string } = {},
 ) {
   let members = [...rows];
   let deactivateFailures = failures.deactivate ?? 0;
+  let vanished = failures.vanished;
   await page.route(membersPath, (route) => {
     if (route.request().method() === "POST") {
       const body: Add = route.request().postDataJSON();
@@ -51,6 +53,12 @@ async function mockDirectory(
     writes.push({ path: url.pathname, body });
     const current = members.find((row) => row.memberId === memberId)!;
     if (memberId === "owner") return route.fulfill({ status: 409, json: { error: "last_operator" } });
+    if (memberId === vanished) {
+      vanished = undefined;
+      members = members.map((row) => row.memberId === memberId
+        ? { ...row, role: null, deactivatedAt: "2026-12-03T09:30:00Z" } : row);
+      return route.fulfill({ status: 404, json: { error: "not_found" } });
+    }
     if (action === "deactivate" && deactivateFailures > 0) {
       deactivateFailures -= 1;
       return route.fulfill({ status: 500, json: { error: "internal_error" } });
@@ -105,7 +113,7 @@ test("operators add a member and see the one-time code once", async ({ page }) =
   await expect(codeDialog).toBeVisible();
   expect(writes[0]).toEqual({ path: "/api/members", body: {
     workspaceId: operator.workspaceId, memberId: operator.memberId, newMemberId: "paula",
-    displayName: "Paula Participant", contactEmail: null, role: "participant", oidcSubject: null,
+    displayName: "Paula Participant", contactEmail: null, role: "participant", oidcSubject: null, requestId,
   } });
   await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
   await codeDialog.getByRole("button", { name: "Done" }).click();
@@ -133,7 +141,7 @@ test("operators change a role in place and focus returns to the row menu", async
   await roleDialog.getByRole("button", { name: "Change role" }).click();
   await expect(roleDialog).toBeHidden();
   expect(writes.at(-1)).toEqual({ path: "/api/members/tess/role", body: {
-    workspaceId: operator.workspaceId, memberId: operator.memberId, role: "operator",
+    workspaceId: operator.workspaceId, memberId: operator.memberId, role: "operator", requestId,
   } });
   const table = page.getByRole("table", { name: "Workspace members" });
   await expect(table.getByRole("row").filter({ hasText: "Tess Tester" }).getByText("Operator", { exact: true })).toHaveCount(
@@ -165,7 +173,7 @@ test("operators reissue a sign-in code that is shown once", async ({ page }) => 
   await expect(codeDialog.getByText(code)).toBeVisible();
   await expect(codeDialog.getByRole("button", { name: "Copy sign-in code" })).toBeFocused();
   expect(writes.at(-1)).toEqual({ path: "/api/members/tess/access-code", body: {
-    workspaceId: operator.workspaceId, memberId: operator.memberId,
+    workspaceId: operator.workspaceId, memberId: operator.memberId, requestId,
   } });
   await page.keyboard.press("Escape");
   await expect(codeDialog).toBeVisible();
@@ -204,10 +212,48 @@ test("deactivation confirms with focus on Cancel and stays open after a failure"
   await confirm.getByRole("button", { name: "Retry deactivation" }).click();
   await expect(confirm).toBeHidden();
   expect(deactivations()).toHaveLength(2);
+  const [first, retry] = deactivations().map((write) => (write.body as { requestId: string }).requestId);
+  expect(retry).toBe(first);
   const row = page.getByRole("table", { name: "Workspace members" }).getByRole("row").filter({ hasText: "Quinn Participant" });
   await expect(row.getByText("Ended")).toBeVisible();
   await expect(page.getByRole("button", { name: "Actions for Quinn Participant" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Actions for Tess Tester" })).toBeFocused();
+});
+
+test("a member another operator already changed reloads the list and says so", async ({ page }) => {
+  await mockSession(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  const quinn: Row = { ...tester, memberId: "quinn", displayName: "Quinn Participant", role: "participant" };
+  await mockDirectory(page, [owner, quinn, tester], writes, { vanished: "quinn" });
+  let reads = 0;
+  page.on("request", (request) => {
+    if (request.method() === "GET" && membersPath.test(request.url())) reads += 1;
+  });
+  await page.goto("/?view=members");
+  const table = page.getByRole("table", { name: "Workspace members" });
+  await expect(table).toBeVisible();
+  const readsBefore = reads;
+
+  await openMenu(page, "Quinn Participant");
+  await page.getByRole("menuitem", { name: "Deactivate" }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Deactivate Quinn Participant?" });
+  await confirm.getByRole("button", { name: "Deactivate member" }).click();
+
+  await expect(page.getByLabel("Notifications").getByText("This member was changed by another operator")).toBeVisible();
+  await expect(confirm).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Members unavailable" })).toHaveCount(0);
+  await expect(table).toBeVisible();
+  await expect(table.getByRole("row").filter({ hasText: "Quinn Participant" }).getByText("Ended")).toBeVisible();
+  await expect(table.getByText("Tess Tester")).toBeVisible();
+  expect(reads).toBe(readsBefore + 1);
+});
+
+test("a member list that cannot be found keeps the Members view unavailable", async ({ page }) => {
+  await mockSession(page);
+  await page.route(membersPath, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.goto("/?view=members");
+  await expect(page.getByRole("heading", { name: "Members unavailable" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Workspace members" })).toHaveCount(0);
 });
 
 test("the member list fits narrow screens with a 44 px action target", async ({ page }) => {

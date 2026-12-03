@@ -14,7 +14,7 @@ import ChangeRoleDialog from "./ChangeRoleDialog";
 import MemberTable, { memberName, type MemberAction } from "./MemberTable";
 import OneTimeCodeDialog from "./OneTimeCodeDialog";
 import { memberRoles, type MemberRole, type MemberRow, type OneTimeCode } from "./transport";
-import { isFailure, useMembers } from "./useMembers";
+import { isFailure, MEMBER_CHANGED, useMembers, type MutationFailure } from "./useMembers";
 import "./members.css";
 
 export const ADD_MEMBER_BUTTON_ID = "add-member";
@@ -90,10 +90,18 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
     else if (action === "code") void reissue(member);
   }
 
+  /** The list has already reloaded; the open dialog closes and a toast says why the action did not apply. */
+  function memberChanged(result: MutationFailure, close: () => void) {
+    if (result.code !== MEMBER_CHANGED) return false;
+    close();
+    showToast({ body: result.message });
+    return true;
+  }
+
   async function reissue(member: MemberRow) {
     const result = await vm.reissue(member.memberId);
     if (isFailure(result)) {
-      setError(result.message);
+      if (!memberChanged(result, () => setFocusTarget({ kind: "heading" }))) setError(result.message);
       return;
     }
     if (result.accessCode) {
@@ -104,7 +112,7 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
   async function changeRole(member: MemberRow & { role: MemberRole }, role: MemberRole) {
     const result = await vm.changeRole(member.memberId, role);
     if (isFailure(result)) {
-      setRoleError(result.message);
+      if (!memberChanged(result, () => closeTask({ kind: "heading" }))) setRoleError(result.message);
       return;
     }
     showToast({ body: `${memberName(member)} is now ${role === "operator" ? "an" : "a"} ${memberRoles[role].toLowerCase()}.` });
@@ -115,6 +123,7 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
   async function deactivate(member: MemberRow) {
     const result = await vm.deactivate(member.memberId);
     if (isFailure(result)) {
+      if (memberChanged(result, () => closeTask({ kind: "heading" }))) return;
       if (result.message) setTask({ kind: "deactivate", member, error: result.message });
       return;
     }
@@ -125,7 +134,7 @@ export default function MembersView({ access, addRequest, onAccessChange }: {
   async function add(input: Parameters<typeof vm.add>[0]) {
     const result = await vm.add(input);
     if (isFailure(result)) {
-      setAddError(result.message);
+      if (!memberChanged(result, () => { setAdding(false); setFocusTarget({ kind: "add" }); })) setAddError(result.message);
       return;
     }
     setAdding(false);
