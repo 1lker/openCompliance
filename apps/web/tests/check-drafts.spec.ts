@@ -3,6 +3,7 @@ import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import type { CheckDraft, CheckDraftState } from "../src/check-drafts/transport";
 import { scanAccessibility } from "./support/accessibility";
+import { routeChecks } from "./support/checkRoutes";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "daniel-okafor", role: "reviewer" } satisfies WorkspaceAccess;
@@ -45,7 +46,7 @@ async function workspace(page: Page, access: WorkspaceAccess, initial: Omit<Chec
   const calls: string[] = [];
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-  await page.route("**/api/checks", (route) => route.fulfill({ json: { access, checks: [check] } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access, checks: [check] } }));
   await page.route(`**/api/checks/${check.id}/review`, (route) => {
     const response: ReviewResponse = {
       ...access, checkId: check.id, evidenceRevisionDigest: digest, evidence: check,

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import type { WorkspaceAccess } from "../src/api";
+import { routeChecks } from "./support/checkRoutes";
 
 const access: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
 const asOf = "2026-12-03T09:00:00Z";
@@ -49,7 +50,7 @@ async function mockWorkspace(page: Page, coverage: () => Coverage | null, enable
       },
     }),
   );
-  await page.route("**/api/checks", (route) => route.fulfill({ json: { checks: [], access } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { checks: [], access } }));
   await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
   await page.route("**/api/connectors/github/coverage", (route) => {
     const lag = coverage();

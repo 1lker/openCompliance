@@ -48,7 +48,7 @@ jobs:
           EOF
           curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:3000/api/health
           curl --fail --silent --show-error http://127.0.0.1:3000/ | grep -F '<title>Open Compliance</title>'
-          test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3000/api/checks)" = 401
+          test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3000/api/check-summaries)" = 401
       - name: Test evidence in Chromium and WebKit
         run: |
           pnpm --dir apps/web exec playwright install --with-deps chromium webkit

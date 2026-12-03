@@ -19,6 +19,7 @@ import FocusedEvidenceRequest from "./controls/FocusedEvidenceRequest";
 import EvidenceWorkspace from "./evidence/EvidenceWorkspace";
 import FocusedCheckException from "./evidence/FocusedCheckException";
 import { parseExceptionTarget } from "./evidence/exceptionRoute";
+import { parseEvidenceRoute } from "./evidence/route";
 import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
 import MembersView, { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
 import ExampleRoleMenu from "./example-roles/ExampleRoleMenu";
@@ -81,9 +82,11 @@ function WorkspaceApp({
     verifyingNavigation,
     hideProtectedContent,
     checks,
-    requestedId,
+    nextCursor,
     requested,
     selected,
+    openingId,
+    unavailable,
     confirmedReview404,
     restoreSelectionFocus,
     clearSelectionFocus,
@@ -338,7 +341,7 @@ function WorkspaceApp({
       <FocusedCheckException key={`${sessionKey}:${search}`} access={access} target={parseExceptionTarget(search)}
         onAccessChange={onAccessChange} />
     );
-  } else if (view === "evidence" && requestedId !== null && !requested) {
+  } else if (view === "evidence" && unavailable) {
     content = (
       <EmptyState
         title="Check unavailable"
@@ -347,13 +350,16 @@ function WorkspaceApp({
         actions={<Link href={views.evidence.href} hasUnderline>Back to checks</Link>}
       />
     );
-  } else if (view === "evidence" && selected) {
+  } else if (view === "evidence" && (selected || openingId !== null)) {
     content = (
       <>
         {documentsAvailable && <EvidenceSections current="checks" />}
         <EvidenceWorkspace
           checks={checks}
+          cursor={parseEvidenceRoute(search).cursor}
+          nextCursor={nextCursor}
           check={selected}
+          openingId={openingId ?? undefined}
           access={access}
           confirmedReview404={confirmedReview404}
           openDetail={requested !== undefined}

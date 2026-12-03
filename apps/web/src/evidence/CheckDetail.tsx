@@ -8,7 +8,7 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useState, type Ref } from "react";
-import type { ApiError, Check, WorkspaceAccess } from "../api";
+import type { ApiError, Check, CheckSummary, WorkspaceAccess } from "../api";
 import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from "../AuditorReview";
 import { FollowUpDraft } from "../check-drafts/FollowUpDraft";
 import { EvidenceRemediationWorkflow } from "../remediation";
@@ -29,7 +29,7 @@ export function CheckDetail({
   onAccessChange,
 }: {
   check: Check;
-  checks: Check[];
+  checks: readonly CheckSummary[];
   access?: WorkspaceAccess;
   confirmedReview404?: ConfirmedReview404;
   headingRef: Ref<HTMLHeadingElement>;

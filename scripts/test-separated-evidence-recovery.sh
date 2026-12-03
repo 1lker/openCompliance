@@ -182,7 +182,7 @@ def run(scratch):
         return jar
 
     def checks(project, jar):
-        status, payload = request(project, "/api/checks", cookie_jar=jar)
+        status, payload = request(project, "/api/check-summaries", cookie_jar=jar)
         require(status == 200, f"Signed-in evidence read failed (HTTP {status})")
         return json.loads(payload)["checks"]
 

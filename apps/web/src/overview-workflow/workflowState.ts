@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { Overview } from "../api";
 import { type CoverageLag, formatBehind, RUN_REASONS } from "../collection-coverage/coverageText";
-import type { ScopeCheckOutcomes } from "../scoped-control-evidence/transport";
+import type { FreshnessCounts, ScopeCheckOutcomes } from "../scoped-control-evidence/transport";
 import { formatDateTime } from "../ui/format";
 
 export function evidenceHref(checkId: string) {
@@ -45,10 +45,13 @@ export type ScopedControlsSnapshot =
       phase: "ready";
       scopeName: string;
       currentEvidence: number;
+      /** Controls whose evidence on the current revision is stale; absent from older releases. */
+      staleEvidence?: number;
       earlierEvidenceOnly: number;
       noEvidence: number;
       earlierScopeOnly: number;
       currentCheckOutcomes?: ScopeCheckOutcomes;
+      freshness?: FreshnessCounts;
       firstCheckGapHref?: string;
       firstGapHref?: string;
       firstLinkedHref?: string;
@@ -666,6 +669,7 @@ function deriveControlsStage({
 
   const totalScoped =
     scopedControls.currentEvidence +
+    (scopedControls.staleEvidence ?? 0) +
     scopedControls.earlierEvidenceOnly +
     scopedControls.noEvidence;
 
@@ -716,6 +720,21 @@ function deriveControlsStage({
     };
   }
 
+  const freshness = scopedControls.freshness;
+  if (freshness && freshness.stale > 0) {
+    return {
+      id: "controls",
+      title: "Linked controls & scope",
+      statusLabel: "Stale evidence",
+      statusTone: "warning",
+      statusIcon: "warning",
+      readiness: "gap",
+      summary: `${freshness.stale} of ${totalScoped} ${totalScoped === 1 ? "control" : "controls"} in ${scopedControls.scopeName} ${freshness.stale === 1 ? "has" : "have"} no evidence for the current period.${freshness.dueSoon > 0 ? ` ${freshness.dueSoon} due soon.` : ""}`,
+      actionLabel: "Inspect scoped evidence",
+      actionHref: "#scoped-control-evidence-heading",
+    };
+  }
+
   if (scopedControls.earlierScopeOnly > 0) {
     return {
       id: "controls",
@@ -753,7 +772,7 @@ function deriveControlsStage({
     statusTone: "neutral",
     statusIcon: "check",
     readiness: "ready",
-    summary: `${scopedControls.currentEvidence} scoped ${scopedControls.currentEvidence === 1 ? "control has" : "controls have"} current-revision evidence in ${scopedControls.scopeName}. ${outcomes.passed} pinned ${outcomes.passed === 1 ? "check passed" : "checks passed"}.`,
+    summary: `${scopedControls.currentEvidence} scoped ${scopedControls.currentEvidence === 1 ? "control has" : "controls have"} current-revision evidence in ${scopedControls.scopeName}. ${outcomes.passed} pinned ${outcomes.passed === 1 ? "check passed" : "checks passed"}.${freshness && freshness.dueSoon > 0 ? ` ${freshness.dueSoon} due soon.` : ""}`,
     actionLabel: "Inspect linked control",
     actionHref: scopedControls.firstLinkedHref ?? "/?view=controls",
   };

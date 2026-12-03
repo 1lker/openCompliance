@@ -65,9 +65,32 @@ async fn get(app: &Router, path: &str, cookie: Option<&str>) -> (StatusCode, Val
     (status, serde_json::from_slice(&bytes).unwrap())
 }
 
+/// Every authorized summary, read page by page the way the web client does.
+async fn all_summaries(app: &Router, cookie: Option<&str>) -> Value {
+    let mut path = "/api/check-summaries?limit=2".to_owned();
+    let mut checks = Vec::new();
+    let mut access = Value::Null;
+    loop {
+        let (status, page) = get(app, &path, cookie).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        if access.is_null() {
+            access = page["access"].clone();
+        }
+        checks.extend(page["checks"].as_array().unwrap().iter().cloned());
+        if page["nextCursor"].is_null() {
+            break;
+        }
+        path = next_summary_page(&page["nextCursor"]);
+    }
+    let mut paged = json!({ "checks": checks });
+    if !access.is_null() {
+        paged["access"] = access;
+    }
+    paged
+}
+
 async fn matches_checks(app: &Router, cookie: Option<&str>) -> Value {
-    let (status, legacy) = get(app, "/api/checks", cookie).await;
-    assert_eq!(status, StatusCode::OK, "{legacy}");
+    let legacy = all_summaries(app, cookie).await;
     let (status, summary) = get(app, "/api/overview", cookie).await;
     assert_eq!(status, StatusCode::OK, "{summary}");
 
@@ -186,7 +209,7 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
     sqlx::query("INSERT INTO review_grants (workspace_id, member_id, check_id) VALUES ($1, 'auditor', 'older')")
         .bind(&workspace).execute(&pool).await.unwrap();
 
-    for path in ["/api/checks", "/api/overview"] {
+    for path in ["/api/check-summaries", "/api/overview"] {
         assert_eq!(
             get(&app, path, None).await,
             (
@@ -207,7 +230,7 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
         ["recent-a", "recent-b", "third", "fourth", "fifth"]
     );
     assert_eq!(
-        get(&app, "/api/checks", Some(&operator)).await.1["checks"][0]["observations"][0]["id"],
+        get(&app, "/api/checks/recent-a", Some(&operator)).await.1["check"]["observations"][0]["id"],
         "private-fact"
     );
 
@@ -435,8 +458,8 @@ async fn check_pages_and_deep_links_use_current_grants_and_exact_cursor_order() 
     let (status, detail) = get(&app, deep_path, Some(&operator)).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
     assert_eq!(detail["access"], first["access"]);
-    let (_, full) = get(&app, "/api/checks", Some(&operator)).await;
-    assert_eq!(detail["check"], full["checks"][4]);
+    assert_eq!(detail["check"]["id"], "deep");
+    assert_eq!(detail["check"]["title"], "deep");
     let observation_ids: Vec<_> = detail["check"]["observations"]
         .as_array()
         .unwrap()
@@ -509,4 +532,283 @@ async fn check_pages_and_deep_links_use_current_grants_and_exact_cursor_order() 
     assert_eq!(status, StatusCode::OK, "{public_check}");
     assert_eq!(public_check["check"]["id"], "demo-change-104");
     assert!(public_check.get("access").is_none());
+}
+
+async fn seed_many(pool: &PgPool, workspace: &str, count: i32) {
+    sqlx::query(
+        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+         SELECT $1, 'bulk-' || lpad(n::text, 4, '0'), 'Bulk check ' || n,
+                'Private fixture', 'fixture/' || CASE WHEN n % 2 = 0 THEN 'Payments-API' ELSE 'mobile' END,
+                '2026-02-01T00:00:00Z'::timestamptz - make_interval(mins => n), 'passed'::check_status, 'Fixture'
+         FROM generate_series(1, $2) AS n",
+    )
+    .bind(workspace)
+    .bind(count)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn check_list_is_bounded_by_the_page_size_and_has_no_unbounded_route() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    seed_many(&pool, &workspace, 150).await;
+
+    let (status, first) = get(&app, "/api/check-summaries", Some(&operator)).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    assert_eq!(
+        summary_ids(&first).len(),
+        usize::from(super::DEFAULT_PAGE_SIZE)
+    );
+    assert_eq!(summary_ids(&first)[0], "bulk-0001");
+    assert!(first["nextCursor"]["id"].is_string());
+
+    let (status, widest) = get(
+        &app,
+        &format!("/api/check-summaries?limit={}", super::MAX_PAGE_SIZE),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{widest}");
+    assert_eq!(
+        summary_ids(&widest).len(),
+        usize::from(super::MAX_PAGE_SIZE)
+    );
+    assert!(widest["nextCursor"].is_object());
+
+    let mut seen = BTreeSet::new();
+    let mut page = first;
+    loop {
+        for id in summary_ids(&page) {
+            assert!(seen.insert(id.to_owned()), "{id} was served twice");
+        }
+        if page["nextCursor"].is_null() {
+            break;
+        }
+        let query = url::form_urlencoded::Serializer::new(String::new())
+            .append_pair(
+                "afterCheckedAt",
+                page["nextCursor"]["checkedAt"].as_str().unwrap(),
+            )
+            .append_pair("afterId", page["nextCursor"]["id"].as_str().unwrap())
+            .finish();
+        page = get(
+            &app,
+            &format!("/api/check-summaries?{query}"),
+            Some(&operator),
+        )
+        .await
+        .1;
+    }
+    assert_eq!(seen.len(), 150);
+
+    for path in ["/api/checks", "/api/checks?limit=1"] {
+        assert_eq!(
+            get(&app, path, Some(&operator)).await,
+            (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn check_search_pages_within_the_scope_and_ignores_case() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    seed_many(&pool, &workspace, 40).await;
+    sign_in(
+        &app,
+        &pool,
+        &foreign_workspace,
+        "operator",
+        Role::Operator,
+        None,
+    )
+    .await;
+    let reviewer = sign_in(
+        &app,
+        &pool,
+        &workspace,
+        "auditor",
+        Role::Reviewer,
+        Some("bulk-0004"),
+    )
+    .await;
+    sqlx::query(
+        "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+         VALUES ($1, 'bulk-0004', 'Bulk check 4', 'Foreign fixture', 'fixture/Payments-API', '2027-01-01', 'failed', 'Fixture'),
+                ($1, 'other-owner', 'Other workspace payments', 'Foreign fixture', 'other/payments-api', '2027-01-01', 'failed', 'Fixture')",
+    )
+    .bind(&foreign_workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let search = |text: &str, extra: &str| {
+        let query = url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("search", text)
+            .finish();
+        format!("/api/check-summaries?{query}{extra}")
+    };
+    let (status, mobile) = get(&app, &search("MOBILE", "&limit=100"), Some(&operator)).await;
+    assert_eq!(status, StatusCode::OK, "{mobile}");
+    assert_eq!(summary_ids(&mobile).len(), 20);
+    assert!(mobile["nextCursor"].is_null());
+
+    let (_, first) = get(&app, &search("payments-api", "&limit=5"), Some(&operator)).await;
+    assert_eq!(
+        summary_ids(&first),
+        [
+            "bulk-0002",
+            "bulk-0004",
+            "bulk-0006",
+            "bulk-0008",
+            "bulk-0010"
+        ]
+    );
+    let cursor = &first["nextCursor"];
+    let (_, second) = get(
+        &app,
+        &search(
+            "payments-api",
+            &format!(
+                "&limit=5&afterCheckedAt={}&afterId={}",
+                url::form_urlencoded::byte_serialize(
+                    cursor["checkedAt"].as_str().unwrap().as_bytes()
+                )
+                .collect::<String>(),
+                cursor["id"].as_str().unwrap()
+            ),
+        ),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(
+        summary_ids(&second),
+        [
+            "bulk-0012",
+            "bulk-0014",
+            "bulk-0016",
+            "bulk-0018",
+            "bulk-0020"
+        ]
+    );
+
+    let (_, by_title) = get(&app, &search("check 17", ""), Some(&operator)).await;
+    assert_eq!(summary_ids(&by_title), ["bulk-0017"]);
+    let (_, none) = get(&app, &search("%", ""), Some(&operator)).await;
+    assert!(summary_ids(&none).is_empty());
+    let (_, padded) = get(&app, &search("  MOBILE\t", "&limit=100"), Some(&operator)).await;
+    assert_eq!(summary_ids(&padded), summary_ids(&mobile));
+    let (_, blank) = get(&app, &search("  ", ""), Some(&operator)).await;
+    assert_eq!(
+        summary_ids(&blank).len(),
+        usize::from(super::DEFAULT_PAGE_SIZE)
+    );
+    assert_eq!(
+        get(&app, &search("bad\0text", ""), Some(&operator)).await,
+        (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"}))
+    );
+
+    let (_, scoped) = get(&app, &search("bulk", ""), Some(&reviewer)).await;
+    assert_eq!(summary_ids(&scoped), ["bulk-0004"]);
+    let (_, hidden) = get(&app, &search("mobile", ""), Some(&reviewer)).await;
+    assert!(summary_ids(&hidden).is_empty());
+}
+
+async fn evidence_read_events(pool: &PgPool, workspace: &str, member: &str) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE workspace_id = $1 AND member_id = $2 AND kind = 'evidence_read'",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn only_the_first_unfiltered_page_and_an_opened_check_record_evidence_viewed() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    seed_many(&pool, &workspace, 60).await;
+    assert_eq!(evidence_read_events(&pool, &workspace, "operator").await, 0);
+
+    let (status, first) = get(&app, "/api/check-summaries", Some(&operator)).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    assert_eq!(evidence_read_events(&pool, &workspace, "operator").await, 1);
+
+    let cursor = &first["nextCursor"];
+    let paged = format!(
+        "/api/check-summaries?afterCheckedAt={}&afterId={}",
+        url::form_urlencoded::byte_serialize(cursor["checkedAt"].as_str().unwrap().as_bytes())
+            .collect::<String>(),
+        cursor["id"].as_str().unwrap()
+    );
+    for path in [
+        paged.as_str(),
+        "/api/check-summaries?search=mobile",
+        "/api/check-summaries?limit=7&search=%20payments%20",
+    ] {
+        let (status, body) = get(&app, path, Some(&operator)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let (status, blank) = get(&app, "/api/check-summaries?search=%20%20", Some(&operator)).await;
+    assert_eq!(status, StatusCode::OK, "{blank}");
+    assert_eq!(
+        evidence_read_events(&pool, &workspace, "operator").await,
+        2,
+        "a blank search is the unfiltered list; a cursor page and a search leave no event"
+    );
+
+    let (status, _) = get(&app, "/api/checks/bulk-0001", Some(&operator)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(evidence_read_events(&pool, &workspace, "operator").await, 3);
 }

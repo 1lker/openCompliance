@@ -31,12 +31,27 @@ const CONTROL_FIELDS: &str = "SELECT c.id::text AS id, c.created_by_member_id, c
                WHERE owner.workspace_id = c.workspace_id
                  AND owner.member_id = snapshot.definition->>'ownerMemberId'
                  AND owner.role = 'operator'
-           ) AS owner_active";
+           ) AS owner_active,
+           jsonb_build_object(
+               'id', snapshot.definition->>'ownerMemberId',
+               'displayName', COALESCE((
+                   SELECT profile.display_name FROM workspace_member_profiles profile
+                   WHERE (profile.workspace_id, profile.member_id) = (c.workspace_id, snapshot.definition->>'ownerMemberId')
+               ), ''),
+               'active', EXISTS (
+                   SELECT 1 FROM workspace_members owner
+                   WHERE owner.workspace_id = c.workspace_id
+                     AND owner.member_id = snapshot.definition->>'ownerMemberId'
+                     AND owner.role = 'operator'
+               )
+           ) AS owner";
 
 pub(crate) const ORIGINAL_DEFINITION: &str = "jsonb_build_object(
     'title', c.title, 'objective', c.objective, 'scope', c.scope, 'ownerMemberId', c.owner_member_id,
     'applicability', c.applicability, 'applicabilityRationale', c.applicability_rationale,
-    'nextReviewOn', c.next_review_on
+    'nextReviewOn', c.next_review_on,
+    'evidenceCadence', c.evidence_cadence, 'evidenceInterval', c.evidence_interval,
+    'evidenceGraceDays', c.evidence_grace_days, 'evidenceAssigneeMemberId', c.evidence_assignee_member_id
 )";
 
 pub(crate) const LATEST_CONTROL_REVISION: &str = "LEFT JOIN LATERAL (
@@ -100,6 +115,7 @@ pub(crate) mod applicability_statements;
 pub(crate) mod document_pins;
 pub(crate) mod evidence_links;
 pub(crate) mod evidence_requests;
+pub(crate) mod evidence_schedule;
 pub(crate) mod framework_references;
 pub(crate) mod manual_evidence;
 pub(crate) mod needs_attention;
@@ -130,6 +146,8 @@ struct ControlDefinition {
     applicability: Applicability,
     applicability_rationale: Option<String>,
     next_review_on: NaiveDate,
+    #[serde(flatten)]
+    evidence: evidence_schedule::EvidenceSchedule,
 }
 
 impl ControlDefinition {
@@ -152,7 +170,7 @@ impl ControlDefinition {
         if !valid_id(&self.owner_member_id) || !(1..=9999).contains(&self.next_review_on.year()) {
             return Err(invalid());
         }
-        Ok(())
+        self.evidence.validate()
     }
 }
 
@@ -194,6 +212,9 @@ struct Control {
     revised_by_member_id: String,
     revised_at: DateTime<Utc>,
     owner_active: bool,
+    /// The owner by display name.
+    #[sqlx(json)]
+    owner: evidence_schedule::periods::PersonRef,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -332,11 +353,16 @@ async fn insert_control(
     definition: &ControlDefinition,
     request_id: &str,
 ) -> Result<Option<i64>, ApiFailure> {
+    definition
+        .evidence
+        .require_assignee(&mut *connection, &member.workspace_id)
+        .await?;
     sqlx::query_scalar::<_, i64>(
         "INSERT INTO program_controls
             (workspace_id, title, objective, scope, owner_member_id, applicability,
-             applicability_rationale, next_review_on, created_by_member_id, request_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+             applicability_rationale, next_review_on, created_by_member_id, request_id,
+             evidence_cadence, evidence_interval, evidence_grace_days, evidence_assignee_member_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
          ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING RETURNING id",
     )
     .bind(&member.workspace_id)
@@ -349,6 +375,10 @@ async fn insert_control(
     .bind(definition.next_review_on)
     .bind(&member.member_id)
     .bind(request_id)
+    .bind(definition.evidence.cadence())
+    .bind(definition.evidence.interval())
+    .bind(definition.evidence.grace_days())
+    .bind(definition.evidence.assignee())
     .fetch_optional(connection)
     .await
     .map_err(access::unavailable)
