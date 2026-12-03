@@ -23,6 +23,7 @@ import GitHubConnection from "./GitHubConnection";
 import OperatorOverviewWorkflow from "./overview-workflow/OperatorOverviewWorkflow";
 import PolicyLibrary from "./policies/PolicyLibrary";
 import FrameworkPacks from "./framework-packs/FrameworkPacks";
+import { frameworkHeaderAction } from "./framework-packs/PackImportAction";
 import AssignedPolicies from "./policy-acknowledgements/AssignedPolicies";
 import ParticipantShell from "./policy-acknowledgements/ParticipantShell";
 import ProgramScope from "./program-scope/ProgramScope";
@@ -306,7 +307,9 @@ function WorkspaceApp({
             bundleAvailable={selected.bundleAvailable === true}
             onEnd={endSession}
           />
-        ) : undefined}
+        ) : access?.role === "operator" && view === "frameworks" && !verifyingNavigation && !hideProtectedContent
+          ? frameworkHeaderAction(search, { access, onNavigateSearch, onAccessChange })
+          : undefined}
       >
         {signOutState.error && (
           <Banner status="error" role="alert" title={signOutState.error} />

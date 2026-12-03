@@ -1,19 +1,21 @@
-import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { CheckTimestamp } from "../WorkspaceOverview";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import GapView from "./GapView";
-import ImportPackDrawer from "./ImportPackDrawer";
+import { ActiveSince, OriginLabel, PackStatus, packHref } from "./pack-display";
 import { listPacks, newRequestId, packKey, parsePackKey, setActivation, type PackSummary } from "./transport";
-import { useFrameworkResource } from "./useFrameworkPacks";
+import { useFrameworkResource, useIsNarrow } from "./useFrameworkPacks";
 import "./framework-packs.css";
 
 type Props = {
@@ -23,16 +25,7 @@ type Props = {
   onAccessChange: (error?: ApiError) => void;
 };
 
-export function packHref(pack: PackSummary | ReturnType<typeof parsePackKey>, requirement?: string) {
-  const params = new URLSearchParams({ view: "frameworks" });
-  if (pack) params.set("pack", packKey(pack));
-  if (requirement) params.set("requirement", requirement);
-  return `/?${params}`;
-}
-
-export function OriginLabel({ pack }: { pack: Pick<PackSummary, "origin"> }) {
-  return pack.origin === "custom" ? <Badge variant="neutral" label="Custom" /> : <Text type="supporting">Official identifiers</Text>;
-}
+type StateFilter = "all" | "active" | "inactive";
 
 export default function FrameworkPacks({ access, search, onNavigateSearch, onAccessChange }: Props) {
   const params = new URLSearchParams(search);
@@ -46,13 +39,19 @@ export default function FrameworkPacks({ access, search, onNavigateSearch, onAcc
   return <PackCatalogue access={access} onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />;
 }
 
+function resultCount(shown: number, total: number) {
+  const noun = total === 1 ? "framework" : "frameworks";
+  return shown === total ? `${total} ${noun}` : `${shown} of ${total} ${noun}`;
+}
+
 function PackCatalogue({ access, onNavigateSearch, onAccessChange }: Omit<Props, "search">) {
   const read = useCallback((signal: AbortSignal) => listPacks(access, signal), [access]);
   const packs = useFrameworkResource(read, onAccessChange);
-  const [importOpen, setImportOpen] = useState(false);
+  const narrow = useIsNarrow();
+  const [query, setQuery] = useState("");
+  const [stateFilter, setStateFilter] = useState<StateFilter>("all");
   const [busyKey, setBusyKey] = useState<string>();
   const [actionError, setActionError] = useState("");
-  const importButton = useRef<HTMLButtonElement>(null);
   const requests = useRef(new Map<string, string>());
 
   async function toggle(pack: PackSummary) {
@@ -85,50 +84,74 @@ function PackCatalogue({ access, onNavigateSearch, onAccessChange }: Omit<Props,
         endContent={<Button label="Retry" variant="secondary" onClick={() => void packs.load()} />} />
     ) : <WorkspacePending view="frameworks" />;
   }
-  const rows = packs.data.value.map((pack) => ({ ...pack, key: packKey(pack) }));
+
+  const all = packs.data.value;
+  const needle = query.trim().toLowerCase();
+  const rows = all
+    .filter((pack) => stateFilter === "all" || (stateFilter === "active") === pack.active)
+    .filter((pack) => !needle || `${pack.name} ${pack.edition}`.toLowerCase().includes(needle))
+    .map((pack) => ({ ...pack, key: packKey(pack) }));
+  const clearFilters = () => { setQuery(""); setStateFilter("all"); };
+
+  const nameCell = (pack: PackSummary) => (
+    <VStack gap={1}>
+      {pack.active ? <Link href={packHref(pack)} hasUnderline>{pack.name}</Link> : <Text weight="semibold">{pack.name}</Text>}
+      <OriginLabel pack={pack} />
+      {narrow && <Text type="supporting">{pack.edition} edition · {pack.requirementCount} requirements</Text>}
+      {narrow && <PackStatus pack={pack} />}
+    </VStack>
+  );
+  const actionCell = (pack: PackSummary) => (
+    <Button label={pack.active ? "Deactivate" : "Activate"} aria-label={`${pack.active ? "Deactivate" : "Activate"} ${pack.name}`}
+      variant="secondary" size="sm" isLoading={busyKey === packKey(pack)} isDisabled={busyKey !== undefined}
+      onClick={() => void toggle(pack)} />
+  );
+  const columns = narrow
+    ? [
+      { key: "name", header: "Framework", renderCell: nameCell },
+      { key: "action", header: "Action", renderCell: actionCell },
+    ]
+    : [
+      { key: "name", header: "Framework", renderCell: nameCell },
+      { key: "edition", header: "Edition", renderCell: (pack: PackSummary) => <Text>{pack.edition}</Text> },
+      { key: "requirementCount", header: "Requirements", renderCell: (pack: PackSummary) => <Text className="framework-count">{pack.requirementCount}</Text> },
+      {
+        key: "active", header: "Status",
+        renderCell: (pack: PackSummary) => (
+          <VStack gap={1}>
+            <PackStatus pack={pack} />
+            <ActiveSince pack={pack} />
+          </VStack>
+        ),
+      },
+      { key: "action", header: "Action", renderCell: actionCell },
+    ];
 
   return (
     <VStack gap={4} className="framework-packs">
-      <HStack gap={3} wrap="wrap" hAlign="between" vAlign="center" className="framework-packs-header">
-        <Text type="supporting">Activate a framework to see which requirements have no control.</Text>
-        <Button ref={importButton} label="Import custom pack" onClick={() => setImportOpen(true)} />
-      </HStack>
+      <Text type="supporting">Activate a framework to see which requirements have no control.</Text>
       {packs.status === "error" && (
         <Banner status="error" role="alert" title="Could not refresh frameworks."
-          description={`Showing results loaded ${packs.data.loadedAt.toISOString().slice(0, 16).replace("T", " ")} UTC.`}
+          description={<>Showing results loaded <CheckTimestamp value={packs.data.loadedAt.toISOString()} compact />.</>}
           endContent={<Button label="Retry" variant="secondary" onClick={() => void packs.load()} />} />
       )}
       {actionError && <Banner status="error" role="alert" title={actionError} />}
+      <HStack gap={3} wrap="wrap" vAlign="end" className="framework-filters">
+        <TextInput label="Search frameworks" value={query} onChange={setQuery} />
+        <SegmentedControl label="Framework status" value={stateFilter} onChange={(value) => setStateFilter(value as StateFilter)}>
+          <SegmentedControlItem value="all" label="All" />
+          <SegmentedControlItem value="active" label="Active" />
+          <SegmentedControlItem value="inactive" label="Not active" />
+        </SegmentedControl>
+        <Text type="supporting" role="status" className="framework-result-count">{resultCount(rows.length, all.length)}</Text>
+      </HStack>
       <Table
         data={rows}
         idKey="key"
-        columns={[
-          {
-            key: "name", header: "Framework",
-            renderCell: (pack) => (
-              <VStack gap={1}>
-                {pack.active ? <Link href={packHref(pack)} hasUnderline>{pack.name}</Link> : <Text weight="semibold">{pack.name}</Text>}
-                <OriginLabel pack={pack} />
-              </VStack>
-            ),
-          },
-          { key: "edition", header: "Edition", renderCell: (pack) => <Text className="framework-mono">{pack.edition}</Text> },
-          { key: "requirementCount", header: "Requirements", renderCell: (pack) => <Text className="framework-count">{pack.requirementCount}</Text> },
-          { key: "active", header: "State", renderCell: (pack) => <Text>{pack.active ? "Active" : "Not active"}</Text> },
-          {
-            key: "action", header: "Action",
-            renderCell: (pack) => (
-              <Button label={pack.active ? `Deactivate ${pack.name}` : `Activate ${pack.name}`}
-                variant={pack.active ? "ghost" : "secondary"} size="sm" isLoading={busyKey === packKey(pack)}
-                isDisabled={busyKey !== undefined} onClick={() => void toggle(pack)} />
-            ),
-          },
-        ]}
+        columns={columns}
+        emptyState={<EmptyState title="No frameworks match" isCompact
+          actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />} />}
       />
-      <ImportPackDrawer access={access} isOpen={importOpen}
-        onClose={() => { setImportOpen(false); importButton.current?.focus(); }}
-        onImported={(pack) => { setImportOpen(false); onNavigateSearch(packHref(pack).slice(1)); }}
-        onScopeFailure={packs.rejectScope} />
     </VStack>
   );
 }

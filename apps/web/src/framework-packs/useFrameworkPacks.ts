@@ -5,6 +5,27 @@ import { bounded } from "../program-scope/useScopeRecords";
 
 export type LoadStatus = "loading" | "ready" | "error" | "unavailable";
 
+/** A failure that means the workspace no longer allows this view, not a temporary fault. */
+export function isScopeFailure(failure: unknown) {
+  return failure instanceof ControlScopeError
+    || (failure instanceof ApiError && [401, 403, 404].includes(failure.status));
+}
+
+const narrowQuery = "(max-width: 767px)";
+
+/** True below the width where the register table stacks its secondary columns under the name. */
+export function useIsNarrow() {
+  const [narrow, setNarrow] = useState(() => window.matchMedia(narrowQuery).matches);
+  useLayoutEffect(() => {
+    const media = window.matchMedia(narrowQuery);
+    const update = () => setNarrow(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  return narrow;
+}
+
 /** Loads one framework-pack resource, keeping the last good result and its load time through a failed refresh. */
 export function useFrameworkResource<T>(
   read: (signal: AbortSignal) => Promise<T>,
@@ -16,8 +37,7 @@ export function useFrameworkResource<T>(
   const lifetime = useRef<AbortController | null>(null);
 
   const rejectScope = useCallback((failure: unknown) => {
-    if (!(failure instanceof ControlScopeError)
-      && !(failure instanceof ApiError && [401, 403, 404].includes(failure.status))) return false;
+    if (!isScopeFailure(failure)) return false;
     lifetime.current?.abort();
     setData(undefined);
     setStatus("unavailable");

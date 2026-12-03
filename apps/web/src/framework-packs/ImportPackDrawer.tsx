@@ -2,13 +2,14 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
 import { FileInput } from "@astryxdesign/core/FileInput";
+import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { bounded } from "../program-scope/useScopeRecords";
@@ -98,52 +99,62 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
   return (
     <Drawer isOpen={isOpen} onOpenChange={(open) => { if (!open) onClose(); }} label="Import custom pack" purpose="form"
       width="36rem" experimental={{ isFullWidthOnMobile: true }}>
-      <VStack gap={4}>
-        <DrawerHeader title="Import custom pack" subtitle="Custom packs are labelled custom and are never shown as an official edition."
-          onOpenChange={(open) => { if (!open) onClose(); }} />
-        {error && <Banner status="error" role="alert" title={error} />}
-        <RadioList label="File format" value={format} orientation="horizontal"
-          onChange={(value) => { setFormat(value === "json" ? "json" : "csv"); changed(); }}>
-          <RadioListItem value="csv" label="CSV" />
-          <RadioListItem value="json" label="Pack file (JSON)" />
-        </RadioList>
-        <FileInput label="File" value={file} accept={format === "csv" ? ".csv,text/csv" : ".json,application/json"}
-          description={format === "csv" ? "Columns: identifier, title, parent. A header row is optional." : "The documented framework pack format."}
-          onChange={(value) => { setFile(Array.isArray(value) ? value[0] ?? null : value); changed(); }} isRequired />
-        {format === "csv" && (
-          <VStack gap={3}>
-            <TextInput label="Framework identifier" description="Lowercase letters, digits and . _ -" value={framework}
-              onChange={(value) => { setFramework(value); changed(); }} isRequired />
-            <TextInput label="Framework name" value={name} onChange={(value) => { setName(value); changed(); }} isRequired />
-            <TextInput label="Edition" description="Lowercase letters, digits and . _ -" value={edition}
-              onChange={(value) => { setEdition(value); changed(); }} isRequired />
-            <TextArea label="Source note" value={sourceNote} onChange={(value) => { setSourceNote(value); changed(); }} isRequired />
-            <TextArea label="Licence note" value={licenceNote} onChange={(value) => { setLicenceNote(value); changed(); }} isRequired />
-          </VStack>
+      <Layout
+        header={<DrawerHeader title="Import custom pack" subtitle="Custom packs are labelled custom and are never shown as an official edition."
+          onOpenChange={(open) => { if (!open) onClose(); }} />}
+        content={(
+          <LayoutContent>
+            <FormLayout defaultOptionality="required">
+              {error && <Banner status="error" role="alert" title={error} />}
+              <RadioList label="File format" value={format} orientation="horizontal"
+                onChange={(value) => { setFormat(value === "json" ? "json" : "csv"); changed(); }}>
+                <RadioListItem value="csv" label="CSV" />
+                <RadioListItem value="json" label="Pack file (JSON)" />
+              </RadioList>
+              <FileInput label="File" value={file} accept={format === "csv" ? ".csv,text/csv" : ".json,application/json"}
+                description={format === "csv" ? "Columns: identifier, title, parent. A header row is optional." : "The documented framework pack format."}
+                onChange={(value) => { setFile(Array.isArray(value) ? value[0] ?? null : value); changed(); }} />
+              {format === "csv" && (
+                <>
+                  <TextInput label="Framework identifier" description="Lowercase letters, digits and . _ -" value={framework}
+                    onChange={(value) => { setFramework(value); changed(); }} />
+                  <TextInput label="Framework name" value={name} onChange={(value) => { setName(value); changed(); }} />
+                  <TextInput label="Edition" description="Lowercase letters, digits and . _ -" value={edition}
+                    onChange={(value) => { setEdition(value); changed(); }} />
+                  <TextArea label="Source note" value={sourceNote} onChange={(value) => { setSourceNote(value); changed(); }} />
+                  <TextArea label="Licence note" value={licenceNote} onChange={(value) => { setLicenceNote(value); changed(); }} />
+                </>
+              )}
+              {preview && preview.problems.length > 0 && (
+                <Banner status="error" role="alert" title={`${preview.problems.length} problems found. Nothing was imported.`} collapsible={false}>
+                  <List aria-label="Problems" hasDividers>
+                    {preview.problems.map((problem, index) => (
+                      <ListItem key={index} label={problemText[problem.code]}
+                        description={[problem.line ? `Line ${problem.line}` : "", problem.identifier ?? ""].filter(Boolean).join(" · ")} />
+                    ))}
+                  </List>
+                </Banner>
+              )}
+              {valid && (
+                <Text as="p" role="status">
+                  {preview.unchanged ? "This workspace already holds this exact pack. Importing changes nothing."
+                    : `${preview.requirements.length} requirements ready to import as ${preview.name} (${preview.edition}).`}
+                </Text>
+              )}
+            </FormLayout>
+          </LayoutContent>
         )}
-        {preview && preview.problems.length > 0 && (
-          <Banner status="error" role="alert" title={`${preview.problems.length} problems found. Nothing was imported.`} collapsible={false}>
-            <List aria-label="Problems" hasDividers>
-              {preview.problems.map((problem, index) => (
-                <ListItem key={index} label={problemText[problem.code]}
-                  description={[problem.line ? `Line ${problem.line}` : "", problem.identifier ?? ""].filter(Boolean).join(" · ")} />
-              ))}
-            </List>
-          </Banner>
+        footer={(
+          <LayoutFooter hasDivider>
+            <HStack gap={2} wrap="wrap" vAlign="center">
+              {valid ? <Button label="Import and activate" variant="primary" isLoading={busy} isDisabled={busy} onClick={() => void run("import")} />
+                : <Button label="Check file" variant="primary" isLoading={busy} isDisabled={busy || missing !== ""} onClick={() => void run("check")} />}
+              <Button label="Cancel" variant="ghost" isDisabled={busy} onClick={onClose} />
+              {missing && <Text type="supporting">{missing}</Text>}
+            </HStack>
+          </LayoutFooter>
         )}
-        {valid && (
-          <Text as="p" role="status">
-            {preview.unchanged ? "This workspace already holds this exact pack. Importing changes nothing."
-              : `${preview.requirements.length} requirements ready to import as ${preview.name} (${preview.edition}).`}
-          </Text>
-        )}
-        <HStack gap={2} wrap="wrap" vAlign="center">
-          {valid ? <Button label="Import and activate" isLoading={busy} isDisabled={busy} onClick={() => void run("import")} />
-            : <Button label="Check file" isLoading={busy} isDisabled={busy || missing !== ""} onClick={() => void run("check")} />}
-          <Button label="Cancel" variant="ghost" isDisabled={busy} onClick={onClose} />
-          {missing && <Text type="supporting">{missing}</Text>}
-        </HStack>
-      </VStack>
+      />
     </Drawer>
   );
 }
