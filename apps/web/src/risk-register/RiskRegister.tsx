@@ -5,7 +5,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
@@ -13,6 +13,7 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import RiskForm from "./RiskForm";
 import RiskHistory from "./RiskHistory";
 import RiskSnapshot from "./RiskSnapshot";
+import TreatmentControls from "./TreatmentControls";
 import type { Risk } from "./transport";
 import { useRiskRegister } from "./useRiskRegister";
 
@@ -27,6 +28,8 @@ export default function RiskRegister({ access, onAccessChange }: {
   const wasReceipt = useRef(false);
   const formOpen = vm.form !== undefined;
   const receiving = vm.receipt !== undefined;
+  const [treatmentId, setTreatmentId] = useState<string>();
+  const [staleTreatmentPins, setStaleTreatmentPins] = useState<Set<string>>(() => new Set());
   const loading = records.status === "loading";
   const cursor = records.page?.nextBefore ?? null;
 
@@ -41,6 +44,7 @@ export default function RiskRegister({ access, onAccessChange }: {
 
   function edit(risk: "new" | Risk, id: string) {
     openerId.current = id;
+    setTreatmentId(undefined);
     vm.openForm(risk);
   }
 
@@ -80,6 +84,8 @@ export default function RiskRegister({ access, onAccessChange }: {
         <List aria-label="Recorded risks" hasDividers>
           {records.page.items.map((risk) => {
             const historyOpen = vm.history?.id === risk.id;
+            const treatmentOpen = treatmentId === risk.id;
+            const treatmentPin = `${risk.id}:${risk.revision}`;
             const editId = `reassess-risk-${risk.id}`;
             return (
               <ListItem key={risk.id} label={<Text weight="semibold">{risk.title}</Text>} description={(
@@ -91,8 +97,19 @@ export default function RiskRegister({ access, onAccessChange }: {
                       onClick={() => edit(risk, editId)} />
                     <Button label={historyOpen ? "Hide risk history" : "View risk history"} variant="ghost"
                       aria-expanded={historyOpen} aria-controls={historyOpen ? "risk-history" : undefined}
-                      isDisabled={formOpen || loading} onClick={() => vm.toggleHistory(risk.id)} />
+                      isDisabled={formOpen || loading} onClick={() => { setTreatmentId(undefined); vm.toggleHistory(risk.id); }} />
+                    <Button label={treatmentOpen ? "Hide treatment controls" : "View treatment controls"} variant="ghost"
+                      aria-expanded={treatmentOpen} aria-controls={treatmentOpen ? "risk-treatment-controls" : undefined}
+                      isDisabled={formOpen || loading} onClick={() => {
+                        if (vm.history) vm.toggleHistory(vm.history.id);
+                        setTreatmentId(treatmentOpen ? undefined : risk.id);
+                      }} />
                   </HStack>
+                  {treatmentOpen && (
+                    <TreatmentControls key={treatmentPin} access={access} risk={risk} needsReload={staleTreatmentPins.has(treatmentPin)}
+                      onAccessError={records.rejectScope} onStaleRisk={() => setStaleTreatmentPins((previous) => new Set([...previous, treatmentPin]))}
+                      onReloadRisk={(signal) => vm.reloadRisk(risk, signal)} />
+                  )}
                 </VStack>
               )} />
             );
