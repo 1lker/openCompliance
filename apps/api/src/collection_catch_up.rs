@@ -18,7 +18,7 @@ use crate::oidc_routes::setting;
 /// Smallest window a split may produce, in whole seconds.
 pub(crate) const SMALLEST_WINDOW_SETTING: &str =
     "OPEN_COMPLIANCE_COLLECTION_SMALLEST_WINDOW_SECONDS";
-/// Shortest wait after a rate limit, also used when the source names no wait.
+/// Wait after a rate-limited response that names none.
 pub(crate) const BACKOFF_MIN_SETTING: &str = "OPEN_COMPLIANCE_COLLECTION_BACKOFF_MIN_SECONDS";
 /// Longest rate-limit wait slept inside one run; a longer wait ends the run.
 pub(crate) const BACKOFF_MAX_SETTING: &str = "OPEN_COMPLIANCE_COLLECTION_BACKOFF_MAX_SECONDS";
@@ -224,9 +224,7 @@ pub(crate) async fn catch_up<C: WindowCollector>(
                 None => return stop(start, reason, Resume::Interval),
             },
             Step::RateLimited { wait, reason } => {
-                let wait = wait
-                    .unwrap_or(settings.backoff_min)
-                    .max(settings.backoff_min);
+                let wait = wait.unwrap_or(settings.backoff_min);
                 if wait > settings.backoff_max || !budget.fits(wait) {
                     return stop(start, reason, Resume::After(wait));
                 }
@@ -405,16 +403,22 @@ mod tests {
         assert_eq!(result.reached, at(1));
         assert_eq!(result.resume, Resume::Interval);
         assert_eq!(crowded.recorded, vec![(at(0), at(1))]);
+        let smallest = TimeDelta::from_std(settings.smallest_window).unwrap();
+        assert!(
+            crowded
+                .attempted
+                .iter()
+                .all(|(from, until)| *until - *from >= smallest)
+        );
     }
 
     #[tokio::test]
     async fn waits_out_a_rate_limit_inside_the_budget_and_resumes_early_beyond_it() {
-        let settings = CatchUpSettings {
-            backoff_min: Duration::ZERO,
-            ..CatchUpSettings::defaults(&LIMITS)
-        };
+        // At the defaults a short wait GitHub names is waited out; the fallback applies
+        // only when it names none.
+        let settings = CatchUpSettings::defaults(&LIMITS);
         let limited = || Step::RateLimited {
-            wait: Some(Duration::ZERO),
+            wait: Some(Duration::from_millis(50)),
             reason: "limited",
         };
         let mut brief = source(1, 50, vec![limited()]);
