@@ -129,7 +129,18 @@ Any check recorded through the connector contract can be downloaded with a same-
 
 ## Credential management
 
-The planned operator panel will guide setup and support connection tests, rotation, disconnection, and audit events. It will expose nonsecret settings such as OAuth client ID and selected resources. It will reference a server-managed secret by name, keep secret values out of evidence and browser responses, and verify access with the connector's first scoped read. Reviewer access will remain separate from connector administration.
+Operators manage enabled connectors on the **Connectors** screen (`/?view=connectors`, API `/api/connectors/inventory`). It lists each provider with its selected resources, where its secret is read from, its connection health, the last attempt, the last complete run and the next scheduled run. Environment settings stay the bootstrap: a connector nobody has changed uses them unchanged, and the setup check keeps reading them.
+
+| Setting | Purpose |
+| --- | --- |
+| `OPEN_COMPLIANCE_CONNECTOR_SECRET_DIRECTORY` | Absolute path of the directory every runtime secret reference must resolve inside, for example `/run/secrets` in Docker Compose. Without it, rotation on the Connectors screen is unavailable and the `*_FILE` settings stay the only source. |
+
+- **Validate** makes a dry read: GitHub mints a repository-scoped token for each selected repository and reports which are reachable and which read permissions are missing. The result is recorded as connection health.
+- **Change scope** sets the GitHub repositories the connector may read. Scheduled collection runs only while the configured repository is selected.
+- **Rotate secret** takes a file name or a path inside the secret directory, never the secret itself. A reference with `..`, a path or link outside the directory, or anything but a regular file is refused. The new key passes a dry read against every selected repository first, the next run uses it without a restart, and the replaced reference is kept until a run with the new one completes. GitHub Apps accept two private keys at once, so delete the old key in GitHub only after the screen no longer lists a previous reference.
+- **Disconnect** stops every new run, scheduled or manual, and records who disconnected and when. Earlier runs, checks and receipts stay readable and exportable. **Reconnect** resumes collection with the recorded selection and reference.
+- Health is its own state (healthy, degraded, failing, disconnected), separate from source coverage and check results. Every change is an Activity event; secret values never appear in responses, logs, Activity or the database.
+- Google Workspace appears with its customer, selected users and client secret file; its scope and secret still come from the deployment settings.
 
 Support local deployment with operator-managed secret files or service environment injection. Docker Compose deployments can use the same documented key names with their preferred secret manager. Credential rotation must revalidate the scope and preserve evidence from previous runs.
 
