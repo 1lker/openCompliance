@@ -31,6 +31,7 @@ function row(overrides: Partial<NeedsAttention["groups"]["overdueReviews"]["rows
     label: "Production change approval",
     ownerMemberId: "ops-lead",
     ownerActive: true,
+    ownerName: "Priya Shah",
     since: null,
     checkId: null,
     evidenceRevisionDigest: null,
@@ -47,6 +48,7 @@ function attention(groups: Partial<NeedsAttention["groups"]> = {}): NeedsAttenti
     groups: {
       overdueReviews: emptyGroup,
       expiredExceptions: emptyGroup,
+      overdueRemediations: emptyGroup,
       missingOwners: emptyGroup,
       scopeEvidenceGaps: emptyGroup,
       policyReviews: emptyGroup,
@@ -87,8 +89,8 @@ const populated = attention({
     total: 3,
     partial: false,
     rows: [
-      row({ id: "702", label: longTitle, ownerMemberId: longOwner, ownerActive: false }),
-      row({ id: "703", label: "Access review", ownerMemberId: longOwner, ownerActive: false }),
+      row({ id: "702", label: longTitle, ownerMemberId: longOwner, ownerName: "Daniel Okafor", ownerActive: false }),
+      row({ id: "703", label: "Access review", ownerMemberId: longOwner, ownerName: "Daniel Okafor", ownerActive: false }),
       row({ recordKind: "risk", id: "12", label: "Delayed settlement", ownerMemberId: null, ownerActive: false, revision: 1 }),
     ],
   },

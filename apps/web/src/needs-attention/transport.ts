@@ -25,6 +25,7 @@ const recordKinds: readonly AttentionRow["recordKind"][] = [
 export const attentionGroupKeys: readonly AttentionGroupKey[] = [
   "overdueReviews",
   "expiredExceptions",
+  "overdueRemediations",
   "missingOwners",
   "scopeEvidenceGaps",
   "policyReviews",
@@ -57,9 +58,10 @@ function decodeScopeEntries(value: unknown): AttentionRow["scopeEntries"] {
 
 function decodeRow(value: unknown): AttentionRow {
   if (!isRecord(value)) throw new ControlScopeError();
-  const { recordKind, id, label, ownerMemberId, ownerActive, since, checkId, evidenceRevisionDigest, revision } = value;
+  const { recordKind, id, label, ownerMemberId, ownerActive, ownerName, since, checkId, evidenceRevisionDigest, revision } = value;
   if (!recordKinds.includes(recordKind as AttentionRow["recordKind"]) || !isProgramRecordId(id) || !isText(label)
     || (ownerMemberId !== null && !isValidMemberId(ownerMemberId)) || typeof ownerActive !== "boolean"
+    || (ownerName !== null && typeof ownerName !== "string")
     || (since !== null && !isTime(since)) || (checkId !== null && !isCheckId(checkId))
     || (evidenceRevisionDigest !== null && (typeof evidenceRevisionDigest !== "string" || !digestPattern.test(evidenceRevisionDigest)))
     || (revision !== null && (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1))) {
@@ -71,6 +73,7 @@ function decodeRow(value: unknown): AttentionRow {
     label,
     ownerMemberId,
     ownerActive,
+    ownerName,
     since,
     checkId,
     evidenceRevisionDigest,

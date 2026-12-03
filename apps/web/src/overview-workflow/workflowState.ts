@@ -77,6 +77,10 @@ export type NeedsAttentionSnapshot =
       /** Applicable controls without current-revision evidence in any program scope entry. */
       scopeEvidenceGaps: number;
       firstScopeGapHref?: string;
+      /** Approved exceptions past expiry while their check still fails. */
+      expiredExceptions?: number;
+      /** Open remediation tasks past their due date. */
+      overdueRemediations?: number;
     };
 
 export type WorkflowStageTone = "neutral" | "warning" | "error";
@@ -105,6 +109,21 @@ export interface WorkflowDerivationInput {
   exceptions: ExceptionsSnapshot;
   remediation: RemediationSnapshot;
   needsAttention?: NeedsAttentionSnapshot;
+}
+
+function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+/** Expired exceptions and overdue remediation tasks, as the server counted them in Needs attention. */
+function attentionNotes(needsAttention: NeedsAttentionSnapshot | undefined): string[] {
+  if (needsAttention?.phase !== "ready") return [];
+  const notes: string[] = [];
+  const expired = needsAttention.expiredExceptions ?? 0;
+  const overdue = needsAttention.overdueRemediations ?? 0;
+  if (expired > 0) notes.push(`${plural(expired, "exception", "exceptions")} expired while failing`);
+  if (overdue > 0) notes.push(plural(overdue, "remediation task overdue", "remediation tasks overdue"));
+  return notes;
 }
 
 function deriveSourceStage({
@@ -399,9 +418,10 @@ function deriveChecksStage({
   overview,
   exceptions,
   remediation,
+  needsAttention,
 }: Pick<
   WorkflowDerivationInput,
-  "isDemoWorkspace" | "overview" | "exceptions" | "remediation"
+  "isDemoWorkspace" | "overview" | "exceptions" | "remediation" | "needsAttention"
 >): OperatorWorkflowStage {
   if (!overview) {
     return {
@@ -433,7 +453,7 @@ function deriveChecksStage({
     };
   }
 
-  const openNotes: string[] = [];
+  const openNotes: string[] = attentionNotes(needsAttention);
   if (remediation.phase === "ready" && remediation.openTasks > 0) {
     openNotes.push(
       `${remediation.openTasks} open ${remediation.openTasks === 1 ? "remediation" : "remediations"}`,
@@ -478,6 +498,21 @@ function deriveChecksStage({
       summary: `${insufficient} of ${total} recorded ${total === 1 ? "check" : "checks"} evaluated as insufficient evidence.`,
       actionLabel: firstIncomplete ? "Inspect incomplete check" : "Review incomplete checks",
       actionHref: firstIncomplete ? evidenceHref(firstIncomplete.id) : "/?view=evidence",
+    };
+  }
+
+  const attentionOnly = attentionNotes(needsAttention);
+  if (attentionOnly.length > 0) {
+    return {
+      id: "checks",
+      title: "Check results & evidence",
+      statusLabel: "Needs attention",
+      statusTone: "warning",
+      statusIcon: "warning",
+      readiness: "gap",
+      summary: `${attentionOnly.join(" · ")}.`,
+      actionLabel: "Review failed checks",
+      actionHref: "/?view=evidence",
     };
   }
 
