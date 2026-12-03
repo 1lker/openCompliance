@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
-import { ASTRYX_CREDIT } from "../src/about/credits";
+import { ASTRYX_CREDIT, OPEN_COMPLIANCE_LICENSE } from "../src/about/credits";
 import { scanAccessibility } from "./support/accessibility";
 
 type Notifications = components["schemas"]["Notifications"];
@@ -107,6 +107,8 @@ test.describe("About", () => {
     for (const name of ASTRYX_CREDIT.packages) await expect(dialog.getByText(name, { exact: true })).toBeVisible();
     await expect(dialog.getByText("MIT", { exact: true })).toBeVisible();
     await expect(dialog.getByRole("link", { name: /Astryx license/ })).toHaveAttribute("href", ASTRYX_CREDIT.licenseText);
+    await expect(dialog.getByText(OPEN_COMPLIANCE_LICENSE.license, { exact: true })).toBeVisible();
+    await expect(dialog.getByRole("link", { name: /Open Compliance license/ })).toHaveAttribute("href", OPEN_COMPLIANCE_LICENSE.licenseText);
 
     const layout = await page.evaluate(() => ({
       clientWidth: document.documentElement.clientWidth,
@@ -126,6 +128,19 @@ test.describe("About", () => {
     expect(response.ok()).toBe(true);
     expect(await response.text()).toContain("MIT License");
   });
+
+  test("serves Open Compliance's own license text, the same as the repository's LICENSE", async ({ request, baseURL }) => {
+    const response = await request.get(new URL(OPEN_COMPLIANCE_LICENSE.licenseText, baseURL).toString());
+    expect(response.ok()).toBe(true);
+    expect(await response.text()).toBe(readFileSync(new URL("../../../LICENSE", import.meta.url), "utf8"));
+  });
+});
+
+test("Open Compliance's license matches the one its manifests declare", () => {
+  const web = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { license: string };
+  expect(web.license).toBe(OPEN_COMPLIANCE_LICENSE.license);
+  const api = readFileSync(new URL("../../api/Cargo.toml", import.meta.url), "utf8");
+  expect(api).toContain(`license = "${OPEN_COMPLIANCE_LICENSE.license}"`);
 });
 
 test("the credit matches the license and homepage Astryx declares", () => {

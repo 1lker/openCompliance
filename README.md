@@ -268,6 +268,10 @@ The watcher refreshes the snapshot every minute. Docker mounts a read-only feed 
 
 The interface is built on [Astryx](https://github.com/meta/astryx), an open-source design system by Meta Open Source, through `@astryxdesign/core` and `@astryxdesign/theme-neutral`. Astryx is MIT licensed, and its license text ships with the app at `/licenses/astryx.txt`. Its documentation is at [astryx.atmeta.com/storybook](https://astryx.atmeta.com/storybook/). Open Compliance has one design language of its own on top of it; [DESIGN.md](DESIGN.md) is the guide. The same credit is in the app under `About` in the account area.
 
+## License
+
+Open Compliance is licensed under the [Apache License 2.0](LICENSE). The app serves the same text at `/licenses/open-compliance.txt` and names the license under `About`.
+
 ## Contribute
 
 Get an independent review on each pull request before merging.
