@@ -624,6 +624,21 @@ test("holds Ready to scope and Coverage current while loading, unavailable, or m
   await expect(workflow.getByText("Passed", { exact: true })).toBeVisible();
   await expect(workflow.getByText("Current evidence", { exact: true })).toBeVisible();
   await expect(workflow.getByText("Ready to scope", { exact: true })).toBeVisible();
+
+  let releaseRefresh!: () => void;
+  const refreshGate = new Promise<void>((resolve) => { releaseRefresh = resolve; });
+  await page.route("**/api/connectors/github/coverage", async (route) => {
+    await refreshGate;
+    await route.fallback();
+  });
+  try {
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(workflow.getByText("Loading coverage", { exact: true })).toBeVisible();
+    await expect(workflow.getByText("Ready to scope", { exact: true })).toHaveCount(0);
+  } finally {
+    releaseRefresh();
+  }
+  await expect(workflow.getByText("Ready to scope", { exact: true })).toBeVisible();
   await expectNoOverflowAndAccessible(page);
 });
 

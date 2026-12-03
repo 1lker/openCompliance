@@ -196,7 +196,7 @@ export default function RecordedGitHubCoverage({
       onSnapshot({ phase: "error" });
       return;
     }
-    if (coverage) {
+    if (state.kind === "ready" && coverage) {
       onSnapshot({
         phase: "ready",
         scopeStatus: coverage.scopeStatus,

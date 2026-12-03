@@ -531,8 +531,8 @@ function deriveChecksStage({
       statusIcon: "warning",
       readiness: "unavailable",
       summary: "GitHub remediation tasks could not be loaded.",
-      actionLabel: "Review remediations",
-      actionHref: "#github-remediations-heading",
+      actionLabel: "Browse check evidence",
+      actionHref: "/?view=evidence",
     };
   }
 
