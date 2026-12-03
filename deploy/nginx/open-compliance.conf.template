@@ -38,18 +38,25 @@ http {
 
         client_max_body_size 3m;
 
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $open_compliance_authority;
+        proxy_set_header X-Forwarded-Host $open_compliance_authority;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Port "";
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header Forwarded "";
+        proxy_request_buffering off;
+        proxy_buffering off;
+
         location / {
             proxy_pass http://open_compliance_app;
-            proxy_http_version 1.1;
-            proxy_set_header Connection "";
-            proxy_set_header Host $open_compliance_authority;
-            proxy_set_header X-Forwarded-Host $open_compliance_authority;
-            proxy_set_header X-Forwarded-Proto https;
-            proxy_set_header X-Forwarded-Port "";
-            proxy_set_header X-Forwarded-For $remote_addr;
-            proxy_set_header Forwarded "";
-            proxy_request_buffering off;
-            proxy_buffering off;
+        }
+
+        location = /api/oidc/callback {
+            # Upstream errors can include the callback's authorization code and state.
+            error_log /dev/null;
+            proxy_pass http://open_compliance_app;
         }
     }
 }
