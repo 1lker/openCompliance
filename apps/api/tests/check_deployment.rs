@@ -149,6 +149,20 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
         !has_ledger,
         "fixture must start with a disposable blank database"
     );
+    let approval_example = |authentication, expected_exit| {
+        for settings in [
+            &[("APPROVAL_EXAMPLE", "true")][..],
+            &[
+                ("APPROVAL_EXAMPLE", "true"),
+                ("OPEN_COMPLIANCE_AUTH_MODE", "preview"),
+            ][..],
+        ] {
+            let (exit, report) = check(Some(&url), settings);
+            assert_eq!(report["database"], "current");
+            assert_eq!(report["authentication"], authentication);
+            assert_eq!(exit, expected_exit);
+        }
+    };
     let before = schema(&pool).await;
     read("empty", 1);
     assert_eq!(schema(&pool).await, before);
@@ -168,6 +182,7 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     let applied = ledger(&pool).await;
     let applied_schema = schema(&pool).await;
     read("current", 0);
+    approval_example("approval_example", 0);
     assert_eq!(ledger(&pool).await, applied);
     assert_eq!(schema(&pool).await, applied_schema);
     let untouched: (i64, i64) = sqlx::query_as(
@@ -186,6 +201,7 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     assert_eq!(exit, 1);
     assert_eq!(active_oidc["database"], "current");
     assert_eq!(active_oidc["authentication"], "invalid");
+    approval_example("invalid", 1);
     let (exit, explicit_preview) = check(Some(&url), &[("OPEN_COMPLIANCE_AUTH_MODE", "preview")]);
     assert_eq!(exit, 0);
     assert_eq!(explicit_preview["authentication"], "preview");
@@ -212,11 +228,19 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     assert_eq!(exit, 1);
     assert_eq!(previous_oidc["database"], "current");
     assert_eq!(previous_oidc["authentication"], "invalid");
-    let generation: i64 = sqlx::query_scalar("SELECT generation FROM oidc_session_policy")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(generation, 2);
+    approval_example("invalid", 1);
+    let retained: (Option<Vec<u8>>, i64, bool, i64) = sqlx::query_as(
+        "SELECT fingerprint,generation,
+                EXISTS (SELECT 1 FROM workspaces WHERE id='approval-example'),
+                (SELECT count(*) FROM checks)
+         FROM oidc_session_policy",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(retained, (None, 2, false, 0));
+    assert_eq!(ledger(&pool).await, applied);
+    assert_eq!(schema(&pool).await, applied_schema);
 
     sqlx::query("ALTER TABLE _sqlx_migrations RENAME TO saved_migrations")
         .execute(&pool)

@@ -37,7 +37,7 @@ docker compose run --rm --no-deps app check-deployment
 
 The command prints one JSON object containing only status labels. It exits 0 when the local settings pass and the application's migrations are current. Exit 1 includes a database state of `unavailable`, `empty`, `pending`, or `incompatible` if the migration ledger cannot be read, has no app schema, has a matching applied prefix, or conflicts with this binary. The check reads the ledger in a read-only transaction. It runs before migrations and seeding.
 
-Origin, sign-in, and optional connector settings use the same local validators as startup. For implicit preview sign-in on a current database, the check also reads the saved authentication policy. The evidence store check validates its directory configuration. Provider discovery, live connection verification, artifact reference checks, and validation of every database object are outside this check.
+Origin, sign-in, and optional connector settings use the same local validators as startup. On a current database, implicit preview sign-in and the approval example also check the saved authentication policy. The example requires a database that has never used shared sign-in. The evidence store check validates its directory configuration. Provider discovery, live connection verification, artifact reference checks, and validation of every database object are outside this check.
 
 ### Run the change approval example
 

@@ -90,7 +90,7 @@ pub(crate) async fn inspect() -> Report {
                 Access::Valid,
                 Authentication::ApprovalExample,
                 OptionalConfiguration::Disabled,
-                false,
+                true,
             ),
             Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
                 Ok(mode) => {
