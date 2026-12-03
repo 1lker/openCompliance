@@ -7,13 +7,14 @@ import type { ReactNode } from "react";
 import "./login.css";
 import "./workspace-feedback.css";
 
-type WorkspaceView = "overview" | "evidence" | "engagements" | "findings" | "roadmap" | "github";
+type WorkspaceView = "overview" | "evidence" | "engagements" | "findings" | "controls" | "roadmap" | "github";
 
 const labels: Record<WorkspaceView, string> = {
   overview: "Loading workspace overview",
   evidence: "Loading evidence",
   engagements: "Loading audit engagements",
   findings: "Loading external findings",
+  controls: "Loading controls",
   roadmap: "Loading roadmap",
   github: "Loading GitHub connection",
 };
@@ -274,6 +275,7 @@ const layout = {
   evidence: EvidencePending,
   engagements: EngagementsPending,
   findings: FindingsPending,
+  controls: FindingsPending,
   roadmap: RoadmapPending,
   github: ConnectionPending,
 };

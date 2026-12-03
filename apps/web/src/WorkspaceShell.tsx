@@ -29,6 +29,7 @@ export const views = {
   evidence: { label: "Evidence", href: "/?view=evidence" },
   engagements: { label: "Audit engagements", href: "/?view=engagements" },
   findings: { label: "External findings", href: "/?view=findings" },
+  controls: { label: "Controls", href: "/?view=controls" },
   roadmap: { label: "Roadmap", href: "/?view=roadmap" },
 } as const;
 type ViewKey = keyof typeof views;
@@ -38,11 +39,12 @@ const viewIcons: Record<(typeof views)[ViewKey]["label"], IconName> = {
   Evidence: "copy",
   "Audit engagements": "checkDouble",
   "External findings": "search",
+  Controls: "wrench",
   Roadmap: "calendar",
 };
 const publicViewKeys: readonly ViewKey[] = ["overview", "evidence", "roadmap"];
 const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> = {
-  operator: ["overview", "evidence", "engagements", "findings", "roadmap"],
+  operator: ["overview", "evidence", "engagements", "findings", "controls", "roadmap"],
   reviewer: ["overview", "evidence", "engagements", "roadmap"],
   tester: ["findings", "roadmap"],
 };
@@ -280,7 +282,9 @@ export default function WorkspaceShell({
       href: views[key].href,
       isSelected: view === key,
     }));
-  const sideNavLinks = access ? mapLinks(roleViewKeys[access.role]) : [];
+  const sideNavLinks = access
+    ? mapLinks(roleViewKeys[access.role].filter((key) => key !== "controls" || access.workspaceId !== "demo"))
+    : [];
   const publicLinks = mapLinks(publicViewKeys);
   const roleLabel = access ? roleLabels[access.role] : undefined;
   const headingHref = access?.role === "tester" ? views.findings.href : "/";

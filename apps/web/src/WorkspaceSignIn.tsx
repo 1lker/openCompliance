@@ -5,13 +5,14 @@ import type { ReactNode } from "react";
 import { EvidenceSignIn } from "./EvidenceAccess";
 import "./login.css";
 
-type SignInView = "overview" | "evidence" | "engagements" | "findings";
+type SignInView = "overview" | "evidence" | "engagements" | "findings" | "controls";
 
 const signInHeadings: Record<SignInView, string> = {
   overview: "Sign in to Open Compliance",
   evidence: "Sign in to view evidence",
   engagements: "Sign in to view audit engagements",
   findings: "Sign in to view external findings",
+  controls: "Sign in to view controls",
 };
 
 export default function WorkspaceSignIn({
