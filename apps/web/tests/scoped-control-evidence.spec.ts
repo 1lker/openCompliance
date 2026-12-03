@@ -234,7 +234,7 @@ test("picks an exact saved scope including duplicate names and distinguishes evi
 
   await page.goto("/");
   const section = panel(page);
-  await expect(section).toContainText("Evidence presence does not establish a passing check result or reviewer disposition.");
+  await expect(section).toContainText("Check results and review decisions are recorded separately.");
   await expect(section).toContainText(`${primaryScope.name} · System · Scope ${primaryScope.id}`);
   await expect(section.locator(`time[datetime="${asOf}"]`)).toBeVisible();
 

@@ -29,7 +29,7 @@ export function parseControlsRoute(search: string): ControlsRoute {
   const keys = [...params.keys()];
   const hasSingleView = params.getAll("view").length === 1;
 
-  if (keys.every((k) => k === "view") && hasSingleView) {
+  if (!params.has("control") && !params.has("request") && !params.has("revision")) {
     return { kind: "catalogue" };
   }
 

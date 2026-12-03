@@ -83,7 +83,7 @@ export default function ScopedControlEvidence({
         Control evidence by program scope
       </Heading>
       <Text as="p" type="supporting" color="secondary">
-        Recorded manual custody or linked check evidence by control revision. Evidence presence does not establish a passing check result or reviewer disposition.
+        Recorded manual custody or linked check evidence by control revision. Check results and review decisions are recorded separately.
       </Text>
       <HStack gap={3} wrap="wrap" vAlign="center">
         <Link href="/?view=program-scope" hasUnderline>
