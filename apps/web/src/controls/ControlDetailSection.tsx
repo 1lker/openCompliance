@@ -8,6 +8,7 @@ import type { WorkspaceAccess } from "../api";
 import ControlScopeAssignments from "../program-scope/ControlScopeAssignments";
 import ControlDocumentPins from "./ControlDocumentPins";
 import ControlEvidence from "./ControlEvidence";
+import ControlEvidencePeriods from "./ControlEvidencePeriods";
 import ControlEvidenceRequests from "./ControlEvidenceRequests";
 import ControlAutomatedRule from "./ControlAutomatedRule";
 import { ControlFields } from "./ControlFields";
@@ -107,6 +108,9 @@ export default function ControlDetailSection({
       <ControlFields control={control} />
       {control.automatedRule && (
         <ControlAutomatedRule key={control.automatedRule} access={access} rule={control.automatedRule} onAccessError={onAccessError} />
+      )}
+      {control.evidenceCadence === "periodic_manual" && (
+        <ControlEvidencePeriods key={`periods:${pin}`} access={access} control={control} onAccessError={onAccessError} />
       )}
       <HStack gap={2} wrap="wrap">
         {editAction}

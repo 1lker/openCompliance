@@ -1,8 +1,10 @@
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { DateInput } from "@astryxdesign/core/DateInput";
-import { Heading } from "@astryxdesign/core/Heading";
+import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Layout, LayoutContent } from "@astryxdesign/core/Layout";
+import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
@@ -16,8 +18,50 @@ import { isValidMemberId } from "../assignment-members/transport";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { versionLabel } from "../test-catalog/display";
 import { readCatalog } from "../test-catalog/transport";
+import { INTERVAL_LABELS } from "./ControlFields";
 import { categoryOptions, isEvidenceCategory, type EvidenceCategory } from "./evidenceCategory";
+import type { EvidenceCadence, EvidenceInterval } from "./evidencePeriodsTransport";
 import { ControlApiError, isControlDate, type Control, type ControlDefinition, type ControlWriteResult } from "./transport";
+
+const NO_SCHEDULE = "none";
+/** The API refuses a grace window as long as the shortest period of the chosen interval. */
+const GRACE_TOO_LONG = "evidence_grace_too_long";
+
+const CADENCE_OPTIONS: { value: EvidenceCadence | typeof NO_SCHEDULE; label: string; description: string }[] = [
+  { value: NO_SCHEDULE, label: "No schedule", description: "Any evidence on the current revision counts" },
+  { value: "continuous_automated", label: "Continuous automated check", description: "Pinned check results are the evidence" },
+  { value: "periodic_manual", label: "Periodic manual evidence", description: "Someone provides evidence every period" },
+  { value: "event_driven", label: "Event-driven record", description: "Evidence is recorded when the event happens" },
+  { value: "one_time_design", label: "One-time design evidence", description: "Current until the control changes" },
+];
+
+const INTERVAL_OPTIONS = (Object.entries(INTERVAL_LABELS) as [EvidenceInterval, string][])
+  .map(([value, label]) => ({ value, label }));
+
+function isCadence(value: string): value is EvidenceCadence {
+  return CADENCE_OPTIONS.some((option) => option.value === value && value !== NO_SCHEDULE);
+}
+
+function isInterval(value: string): value is EvidenceInterval {
+  return value in INTERVAL_LABELS;
+}
+
+/** Schedule fields of a definition; a control without a schedule sends none of them. */
+function evidenceSchedule(
+  cadence: EvidenceCadence | null,
+  interval: EvidenceInterval | null,
+  graceDays: number | null,
+  assigneeMemberId: string,
+): Partial<Pick<ControlDefinition, "evidenceCadence" | "evidenceInterval" | "evidenceGraceDays" | "evidenceAssigneeMemberId">> {
+  if (!cadence) return {};
+  if (cadence !== "periodic_manual") return { evidenceCadence: cadence };
+  return {
+    evidenceCadence: cadence,
+    evidenceInterval: interval,
+    ...(graceDays === null ? {} : { evidenceGraceDays: graceDays }),
+    ...(assigneeMemberId ? { evidenceAssigneeMemberId: assigneeMemberId } : {}),
+  };
+}
 
 function validText(value: string, limit: number) {
   return !value.includes("\0") && [...value].length <= limit;
@@ -98,6 +142,11 @@ export default function ControlDefinitionForm({
   const [reviewDate, setReviewDate] = useState(initial?.nextReviewOn as ISODateString | undefined);
   const [category, setCategory] = useState<EvidenceCategory | null>(initial?.evidenceCategory ?? null);
   const [rule, setRule] = useState<string | null>(initial?.automatedRule ?? null);
+  const [cadence, setCadence] = useState<EvidenceCadence | null>(initial?.evidenceCadence ?? null);
+  const [interval, setEvidenceInterval] = useState<EvidenceInterval | null>(initial?.evidenceInterval ?? null);
+  const [graceDays, setGraceDays] = useState<number | null>(initial?.evidenceGraceDays ?? null);
+  const [graceTooLong, setGraceTooLong] = useState(false);
+  const [assigneeMemberId, setAssigneeMemberId] = useState(initial?.evidenceAssigneeMemberId ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
@@ -126,6 +175,7 @@ export default function ControlDefinitionForm({
       nextReviewOn: reviewDate ?? "",
       evidenceCategory: category ?? undefined,
       automatedRule: category === "automated_rule" ? rule ?? undefined : undefined,
+      ...evidenceSchedule(cadence, interval, graceDays, assigneeMemberId),
     } satisfies ControlDefinition;
     if (!definition.title || !validText(definition.title, 160)) {
       setError("Enter a title of up to 160 characters.");
@@ -159,6 +209,14 @@ export default function ControlDefinitionForm({
       setError("Choose the automated test that checks this control.");
       return;
     }
+    if (cadence === "periodic_manual" && !interval) {
+      setError("Choose how often evidence is collected.");
+      return;
+    }
+    if (definition.evidenceGraceDays != null && (!Number.isInteger(definition.evidenceGraceDays) || definition.evidenceGraceDays < 0)) {
+      setError("Enter the grace window as a whole number of days.");
+      return;
+    }
 
     const key = JSON.stringify(definition);
     if (prior.current?.key !== key) {
@@ -175,6 +233,8 @@ export default function ControlDefinitionForm({
       if (signal.aborted) return;
       if (initial && failure instanceof ControlApiError && failure.status === 409 && failure.code === "revision_changed") {
         setConflict(true);
+      } else if (failure instanceof ControlApiError && failure.code === GRACE_TOO_LONG) {
+        setGraceTooLong(true);
       } else {
         setError(createFailure(failure, rule));
       }
@@ -200,11 +260,16 @@ export default function ControlDefinitionForm({
     }
   }
 
+  const heading = initial ? "Edit control definition" : "New control definition";
   return (
-    <VStack as="section" aria-labelledby="control-form-heading" gap={3}>
-      <Heading level={2} id="control-form-heading">{initial ? "Edit control definition" : "New control definition"}</Heading>
+    <Drawer isOpen onOpenChange={(open) => { if (!open && !busy) onCancel(); }} label={heading} purpose="form" side="end"
+      experimental={{ isFullWidthOnMobile: true }}>
+      <Layout
+        header={<DrawerHeader title={heading} hasDivider onOpenChange={busy ? undefined : () => onCancel()} />}
+        content={(
+          <LayoutContent>
       <form noValidate onSubmit={(event) => void submit(event)}>
-        <VStack gap={4} maxWidth="42rem">
+        <VStack gap={4}>
           <TextInput label="Title" value={title} onChange={setTitle} hasAutoFocus isRequired isDisabled={locked} />
           <TextArea label="Objective" value={objective} onChange={setObjective} rows={3} isRequired isDisabled={locked} />
           <TextArea label="Scope" value={scope} onChange={setScope} rows={3} isRequired isDisabled={locked} />
@@ -239,7 +304,7 @@ export default function ControlDefinitionForm({
           <DateInput label="Next review date" presentation="native" value={reviewDate} onChange={setReviewDate} isRequired isDisabled={locked} />
           <Selector
             label="Evidence category"
-            description="How this control is evidenced."
+            description="The kind of evidence this control relies on."
             options={categoryOptions}
             value={category}
             placeholder="No category"
@@ -254,6 +319,55 @@ export default function ControlDefinitionForm({
           />
           {category === "automated_rule" && (
             <AutomatedRuleField access={access} value={rule} onChange={setRule} onAccessChange={onAccessChange} isDisabled={locked} />
+          )}
+          <Selector
+            label="Evidence collection"
+            description="How this control is evidenced. Changing it records a new revision."
+            value={cadence ?? NO_SCHEDULE}
+            onChange={(value) => setCadence(value && isCadence(value) ? value : null)}
+            options={CADENCE_OPTIONS}
+            width="100%"
+            isDisabled={locked}
+          />
+          {cadence === "periodic_manual" && (
+            <>
+              <Selector
+                label="Collection interval"
+                description="Calendar months, quarters, half years or years."
+                value={interval ?? undefined}
+                onChange={(value) => setEvidenceInterval(value && isInterval(value) ? value : null)}
+                options={INTERVAL_OPTIONS}
+                width="100%"
+                isRequired
+                isDisabled={locked}
+              />
+              <NumberInput
+                label="Grace window"
+                description="Days after a period starts while the previous period's evidence still counts. Leave empty for none."
+                units="days"
+                value={graceDays ?? undefined}
+                onChange={(days) => {
+                  setGraceDays(days);
+                  setGraceTooLong(false);
+                }}
+                status={graceTooLong ? { type: "error", message: "Use fewer days than one collection period." } : undefined}
+                hasClear
+                min={0}
+                isIntegerOnly
+                isOptional
+                isDisabled={locked}
+              />
+              <AssignmentMemberSelector
+                access={access}
+                role="operator"
+                label="Evidence assignee"
+                description="Asked for each period's evidence. The control owner is asked when empty."
+                value={assigneeMemberId}
+                onChange={setAssigneeMemberId}
+                onAuthFailure={(failure) => onAccessChange(failure?.status === 404 ? undefined : failure)}
+                isDisabled={locked}
+              />
+            </>
           )}
           {conflict && (
             <Text as="p" role="alert">
@@ -271,6 +385,9 @@ export default function ControlDefinitionForm({
           </HStack>
         </VStack>
       </form>
-    </VStack>
+          </LayoutContent>
+        )}
+      />
+    </Drawer>
   );
 }

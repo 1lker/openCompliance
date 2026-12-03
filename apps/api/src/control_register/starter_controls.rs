@@ -9,6 +9,7 @@ use utoipa::ToSchema;
 
 use super::{
     Applicability, ControlActivity, ControlDefinition, evidence_basis::EvidenceBasis,
+    evidence_schedule::EvidenceSchedule,
     insert_control, record_activity,
 };
 use crate::{
@@ -100,6 +101,7 @@ fn definition(
         next_review_on: today
             .checked_add_months(Months::new(interval.months()))
             .ok_or_else(super::invalid)?,
+        evidence: EvidenceSchedule::default(),
         evidence_basis,
     };
     definition.normalize()?;
