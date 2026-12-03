@@ -27,7 +27,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         (
             1,
             json!({
-                "access":"valid","authentication":"preview","github":"disabled",
+                "access":"valid","authentication":"preview","github":"disabled","googleWorkspace":"disabled",
                 "prowler":"disabled","evidenceStore":"disabled","database":"unavailable"
             })
         )
@@ -49,7 +49,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
     assert_eq!(
         invalid,
         json!({
-            "access":"invalid","authentication":"not_checked","github":"not_checked",
+            "access":"invalid","authentication":"not_checked","github":"not_checked","googleWorkspace":"not_checked",
             "prowler":"disabled","evidenceStore":"invalid","database":"unavailable"
         })
     );
@@ -86,7 +86,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
     assert_eq!(
         check(None, &oidc).1,
         json!({
-            "access":"valid","authentication":"oidc_configured","github":"disabled",
+            "access":"valid","authentication":"oidc_configured","github":"disabled","googleWorkspace":"disabled",
             "prowler":"disabled","evidenceStore":"configured","database":"unavailable"
         })
     );
@@ -112,6 +112,20 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         "configured"
     );
 
+    let mut partial = oidc.to_vec();
+    partial.push(("OPEN_COMPLIANCE_GOOGLE_WORKSPACE", "example"));
+    assert_eq!(check(None, &partial).1["googleWorkspace"], "invalid");
+    assert_eq!(
+        check(
+            None,
+            &[
+                ("APPROVAL_EXAMPLE", "true"),
+                ("OPEN_COMPLIANCE_GOOGLE_WORKSPACE", "example")
+            ]
+        )
+        .1["access"],
+        "invalid"
+    );
     let mut bad_connector = oidc.to_vec();
     bad_connector.push((
         "OPEN_COMPLIANCE_GITHUB_REPOSITORY",
