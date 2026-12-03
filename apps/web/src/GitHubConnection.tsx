@@ -11,6 +11,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "./api";
 import { EvidenceSignIn } from "./EvidenceAccess";
+import ConnectionVerification from "./github-connection/ConnectionVerification";
 import GitHubWindow from "./GitHubWindow";
 import { evidenceHref } from "./WorkspaceOverview";
 import { WorkspacePending } from "./WorkspaceFeedback";
@@ -229,6 +230,12 @@ export default function GitHubConnection() {
                 <Code>{state.connection.repository}</Code>
               </MetadataListItem>
             </MetadataList>
+            <ConnectionVerification
+              scope={state.connection}
+              signal={state.signal}
+              onAccessFailure={handleAccessFailure}
+            />
+            <Divider />
             <CapturePullRequest
               connection={state.connection}
               signal={state.signal}
