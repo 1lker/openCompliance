@@ -11,12 +11,12 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import type { ProwlerEvidence } from "../controls/prowlerEvidenceTransport";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import {
-  PeriodAnswerBadge,
   ProwlerCoverageBadge,
   ProwlerFreshnessBadge,
   ProwlerPinnedBadge,
   ProwlerVerdictBadge,
 } from "./EngagementBadges";
+import { PeriodAnswerText, PeriodCheckFailure, reviewBlockedReason } from "./EngagementStates";
 import { prowlerRecordKey } from "./helpers";
 import ProwlerEvidenceMetadata from "./ProwlerEvidenceMetadata";
 import type { PeriodRecord, PinnedProwlerCandidate } from "./types";
@@ -173,6 +173,8 @@ export function ProwlerEvidenceChoices({
               description="Enter a period start before the exclusive period end to evaluate observed UTC dates."
             />
           )}
+
+          {preview.failed && <PeriodCheckFailure onRetry={preview.retry} />}
 
           {atLimit && (
             <Banner
@@ -369,7 +371,7 @@ export function ProwlerEvidenceChoices({
                           <ProwlerVerdictBadge verdict={item.reportedVerdict} />
                           <ProwlerCoverageBadge coverage={item.reportedCoverage} />
                           <ProwlerFreshnessBadge freshness={item.freshnessAtImport} />
-                          {periodValid && <PeriodAnswerBadge answer={answerOf(recordsState.control.id, item)} />}
+                          {periodValid && <PeriodAnswerText answer={answerOf(recordsState.control.id, item)} failed={preview.failed} />}
                           {pinnedItem && <ProwlerPinnedBadge />}
                         </HStack>
                         <Text type="supporting" color="secondary">
@@ -406,6 +408,9 @@ export function ProwlerEvidenceChoices({
                               : undefined
                           }
                           isDisabled={!canPinCandidate(recordsState.control.id, item)}
+                          tooltip={periodValid && !disabled && !atLimit
+                            ? reviewBlockedReason(answerOf(recordsState.control.id, item), preview.failed)
+                            : undefined}
                           onClick={() =>
                             setInspect({
                               controlId: recordsState.control.id,
@@ -471,6 +476,7 @@ export function ProwlerEvidenceChoices({
             controlTitle={activeInspect.controlTitle}
             evidence={activeInspect.evidence}
             periodAnswer={periodValid ? activeAnswer ?? null : undefined}
+            periodFailed={preview.failed}
             showDisclaimer
           />
           {activeAnswer?.status === "outside_period" && (

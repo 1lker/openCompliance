@@ -8,7 +8,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useMemo, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { ManualEvidence } from "../controls/manualEvidenceTransport";
-import { PeriodAnswerBadge } from "./EngagementBadges";
+import { PeriodAnswerText, PeriodCheckFailure, reviewBlockedReason } from "./EngagementStates";
 import ManualEvidenceMetadata from "./ManualEvidenceMetadata";
 import type { SelectedManualEvidence } from "./types";
 import { useManualEvidenceCandidates } from "./useManualEvidenceCandidates";
@@ -50,6 +50,7 @@ export default function ManualEvidencePicker({
 
   return (
     <VStack as="section" aria-label="Manual evidence choices" gap={3} className="engagements-subpanel">
+      {preview.failed && <PeriodCheckFailure onRetry={preview.retry} />}
       {candidates.loadingControls && <Spinner label="Loading controls" />}
       {candidates.controlsError && (
         <Banner status="error" role="alert" title={candidates.controlsError}
@@ -87,10 +88,11 @@ export default function ManualEvidencePicker({
         <HStack key={item.id} gap={2} wrap="wrap" justify="between" className="engagements-picker-row">
           <VStack gap={1}>
             <Text weight="semibold">{item.title}</Text>
-            {preview.periodValid && <PeriodAnswerBadge answer={answerOf(item)} />}
+            {preview.periodValid && <PeriodAnswerText answer={answerOf(item)} failed={preview.failed} />}
           </VStack>
           <Button label={`Review ${item.title}`} variant="secondary" className="engagements-touch-action"
-            isDisabled={!canPin(item)} onClick={() => setInspect(item)} />
+            isDisabled={!canPin(item)} onClick={() => setInspect(item)}
+            tooltip={preview.periodValid && !disabled ? reviewBlockedReason(answerOf(item), preview.failed) : undefined} />
         </HStack>
       ))}
       {candidates.records?.nextBefore && !candidates.recordsError && control && (

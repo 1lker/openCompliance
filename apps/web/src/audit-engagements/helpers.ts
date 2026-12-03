@@ -11,10 +11,13 @@ import type {
   ExternalReport,
   ParsedEngagementParams,
   PeriodRecord,
+  PeriodState,
+  PinnedProwlerCandidate,
   ProwlerEvidenceSelection,
   RecordPeriod,
   RecordedDisposition,
   ReportOutcome,
+  SelectedManualEvidence,
 } from "./types";
 
 const VALID_ID_PATTERN = /^[a-z0-9_-]{1,64}$/;
@@ -102,8 +105,31 @@ export function periodKey(record: PeriodRecord): string {
   }
 }
 
+/** The record a selected check revision or external report puts to the period check. */
+export function selectionRecord(selection: AuditSelection): PeriodRecord {
+  return selection.kind === "check"
+    ? { kind: "check", checkId: selection.checkId, evidenceRevisionDigest: selection.evidenceRevisionDigest }
+    : { kind: "report", findingId: selection.findingId, reportId: selection.reportId };
+}
+
+export function manualRecord({ selection }: SelectedManualEvidence): PeriodRecord {
+  return { kind: "manual_evidence", controlId: selection.controlId, manualEvidenceId: selection.manualEvidenceId };
+}
+
+export function prowlerRecord({ selection }: PinnedProwlerCandidate): PeriodRecord {
+  return {
+    kind: "prowler",
+    controlId: selection.controlId,
+    controlRevision: selection.controlRevision,
+    prowlerEvidenceId: selection.prowlerEvidenceId,
+  };
+}
+
+const PERIOD_STATES: ReadonlySet<unknown> = new Set<PeriodState>(["not_started", "in_progress", "ended"]);
+
 export function isAuditEngagement(value: unknown): value is AuditEngagement {
   return isRecord(value)
+    && PERIOD_STATES.has(value.periodState)
     && isNonEmptyString(value.id)
     && isNonEmptyString(value.workspaceId)
     && isNonEmptyString(value.title)

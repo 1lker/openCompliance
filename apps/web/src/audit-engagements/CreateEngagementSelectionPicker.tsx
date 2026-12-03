@@ -15,21 +15,23 @@ import type { ApiError, Check } from "../api";
 import { CheckResult } from "../WorkspaceOverview";
 import { DigestCell } from "./DigestCell";
 import {
-  PeriodAnswerBadge,
   ProwlerCoverageBadge,
   ProwlerFreshnessBadge,
   ProwlerVerdictBadge,
   REPORT_OUTCOMES,
-  RefusedBadge,
   ReportOutcomeBadge,
 } from "./EngagementBadges";
+import { PeriodAnswerText, PeriodCheckFailure, RefusedMarker } from "./EngagementStates";
 import {
   formatSelectionLabel,
   isValidSha256,
+  manualRecord,
   periodKey,
+  prowlerRecord,
   prowlerSelectionKey,
   selectionKey,
   selectionMatches,
+  selectionRecord,
 } from "./helpers";
 import type {
   AuditSelection,
@@ -42,25 +44,6 @@ import type {
 } from "./types";
 import { usePeriodPreview } from "./usePeriodPreview";
 
-function selectionRecord(selection: AuditSelection): PeriodRecord {
-  return selection.kind === "check"
-    ? { kind: "check", checkId: selection.checkId, evidenceRevisionDigest: selection.evidenceRevisionDigest }
-    : { kind: "report", findingId: selection.findingId, reportId: selection.reportId };
-}
-
-function manualRecord({ selection }: SelectedManualEvidence): PeriodRecord {
-  return { kind: "manual_evidence", controlId: selection.controlId, manualEvidenceId: selection.manualEvidenceId };
-}
-
-function prowlerRecord({ selection }: PinnedProwlerCandidate): PeriodRecord {
-  return {
-    kind: "prowler",
-    controlId: selection.controlId,
-    controlRevision: selection.controlRevision,
-    prowlerEvidenceId: selection.prowlerEvidenceId,
-  };
-}
-
 /**
  * One selected record. The remove control sits under the details so a narrow screen gives the
  * digest and period answer the full row width; a refused row is a focus target for the form banner.
@@ -69,6 +52,7 @@ function SelectedRow({
   label,
   detail,
   answer,
+  failed,
   removeLabel,
   isDisabled,
   onRemove,
@@ -76,6 +60,7 @@ function SelectedRow({
   label: ReactNode;
   detail: ReactNode;
   answer?: { answer?: RecordPeriod; refused?: RecordPeriod };
+  failed: boolean;
   removeLabel: string;
   isDisabled: boolean;
   onRemove: () => void;
@@ -93,7 +78,7 @@ function SelectedRow({
           data-refused-row={refused ? "" : undefined}
         >
           {detail}
-          {answer && <RowPeriod answer={answer.answer} refused={refused} />}
+          {answer && <RowPeriod answer={answer.answer} refused={refused} failed={failed} />}
           <Button label={removeLabel} variant="secondary" size="sm" isDisabled={isDisabled} onClick={onRemove} />
         </VStack>
       )}
@@ -102,11 +87,11 @@ function SelectedRow({
 }
 
 /** Period answer and refusal marker shown on a row, with the server's wording of both. */
-function RowPeriod({ answer, refused }: { answer?: RecordPeriod; refused?: RecordPeriod }) {
+function RowPeriod({ answer, refused, failed }: { answer?: RecordPeriod; refused?: RecordPeriod; failed: boolean }) {
   return (
     <HStack gap={2} wrap="wrap" vAlign="center" className="engagements-period-line">
-      <PeriodAnswerBadge answer={refused ?? answer} />
-      {refused && <RefusedBadge />}
+      <PeriodAnswerText answer={refused ?? answer} failed={failed} />
+      {refused && <RefusedMarker />}
     </HStack>
   );
 }
@@ -230,6 +215,8 @@ export function CreateEngagementSelectionPicker({
         </SegmentedControl>
       </HStack>
 
+      {preview.failed && <PeriodCheckFailure onRetry={preview.retry} />}
+
       {pickerSource === "checks" && (
         <VStack gap={3} className="engagements-subpanel">
           <Text type="supporting" color="secondary">
@@ -257,7 +244,7 @@ export function CreateEngagementSelectionPicker({
                         <bdi>{check.id}</bdi>
                       </Code>
                       <CheckResult status={check.status} />
-                      {preview.periodValid && <PeriodAnswerBadge answer={answer} />}
+                      {preview.periodValid && <PeriodAnswerText answer={answer} failed={preview.failed} />}
                     </HStack>
                     {resolvedDigest && <DigestCell value={resolvedDigest} label={`digest of ${check.title}`} />}
                   </VStack>
@@ -336,8 +323,9 @@ export function CreateEngagementSelectionPicker({
                             <HStack gap={1.5} wrap="wrap" vAlign="center">
                               <ReportOutcomeBadge outcome={report.outcome} />
                               {preview.periodValid && (
-                                <PeriodAnswerBadge
+                                <PeriodAnswerText
                                   answer={answerFor({ kind: "report", findingId: finding.id, reportId: report.id })}
+                                  failed={preview.failed}
                                 />
                               )}
                             </HStack>
@@ -452,6 +440,7 @@ export function CreateEngagementSelectionPicker({
                     </Code>
                   )}
                   answer={preview.periodValid ? { answer: answerFor(record), refused: refusalFor(record) } : undefined}
+                  failed={preview.failed}
                   removeLabel={`Remove ${formatSelectionLabel(selection)}`}
                   isDisabled={submitting}
                   onRemove={() => onRemoveSelection(selection)}
@@ -466,6 +455,7 @@ export function CreateEngagementSelectionPicker({
                   label={item.evidence.title}
                   detail={<Text as="span" type="supporting" color="secondary">Manual evidence · Control {item.selection.controlId}</Text>}
                   answer={preview.periodValid ? { answer: answerFor(record), refused: refusalFor(record) } : undefined}
+                  failed={preview.failed}
                   removeLabel={`Remove ${item.evidence.title}`}
                   isDisabled={submitting}
                   onRemove={() => onRemoveManualEvidence(item)}
@@ -495,6 +485,7 @@ export function CreateEngagementSelectionPicker({
                     </VStack>
                   )}
                   answer={preview.periodValid ? { answer: answerFor(record), refused: refusalFor(record) } : undefined}
+                  failed={preview.failed}
                   removeLabel={`Remove Prowler result ${item.selection.prowlerEvidenceId}`}
                   isDisabled={submitting}
                   onRemove={() => onRemoveProwlerEvidence(item)}

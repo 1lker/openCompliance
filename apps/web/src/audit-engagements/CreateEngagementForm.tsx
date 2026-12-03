@@ -26,9 +26,12 @@ import {
   isValidId,
   isValidIsoDate,
   isValidTitle,
+  manualRecord,
   periodKey,
+  prowlerRecord,
   prowlerRecordKey,
   selectionMatches,
+  selectionRecord,
 } from "./helpers";
 import { createAuditEngagement } from "./transport";
 import {
@@ -189,10 +192,21 @@ export function CreateEngagementForm({
     && returnedReviewerIds.has(normalizedReviewer);
   const titleValid = isValidTitle(normalizedTitle);
   const selectionCount = countSelections(pinned);
-  // A refusal answers the period that was submitted; once the period changes the rows show the new answers.
+  // A refusal answers the period that was submitted and applies to the records still selected: once the
+  // period changes the rows show the new answers, and a removed record no longer counts as refused.
+  const selectedRecordKeys = useMemo(
+    () => new Set([
+      ...canonicalSelections.map(selectionRecord),
+      ...manualEvidence.map(manualRecord),
+      ...prowlerEvidence.map(prowlerRecord),
+    ].map(periodKey)),
+    [canonicalSelections, manualEvidence, prowlerEvidence],
+  );
   const refused = useMemo(
-    () => refusal?.period === `${periodFrom}/${periodUntil}` ? refusal.records : [],
-    [periodFrom, periodUntil, refusal],
+    () => refusal?.period === `${periodFrom}/${periodUntil}`
+      ? refusal.records.filter((entry) => selectedRecordKeys.has(periodKey(entry.record)))
+      : [],
+    [periodFrom, periodUntil, refusal, selectedRecordKeys],
   );
   const refusals = useMemo(
     () => new Map(refused.map((entry) => [periodKey(entry.record), entry])),

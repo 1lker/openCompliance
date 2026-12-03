@@ -28,6 +28,7 @@ export function usePeriodPreview({
   const periodValid = isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil) && periodFrom < periodUntil;
   const [answers, setAnswers] = useState<Answers>({ period, byKey: new Map() });
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const wanted = useMemo(
     () => JSON.stringify(records.map((record) => [periodKey(record), record])),
     [records],
@@ -64,11 +65,14 @@ export function usePeriodPreview({
     })();
     return () => controller.abort();
   // `answers` is read only to skip records already answered for this period.
-  }, [period, periodValid, wanted]);
+  }, [period, periodValid, wanted, attempt]);
 
   return {
     periodValid,
+    /** The last request failed. Answers received earlier stay available. */
     failed,
+    /** Ask again for the records that still have no answer. */
+    retry: () => setAttempt((count) => count + 1),
     answerFor: (record: PeriodRecord): RecordPeriod | undefined => current?.get(periodKey(record)),
   };
 }

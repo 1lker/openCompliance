@@ -53,6 +53,7 @@ export type ReportOutcome = components["schemas"]["ReportOutcome"];
 export type PeriodRecord = components["schemas"]["PeriodRecord"];
 export type RecordPeriod = components["schemas"]["RecordPeriod"];
 export type PeriodStatus = components["schemas"]["PeriodStatus"];
+export type PeriodState = components["schemas"]["PeriodState"];
 export type GoverningDateKind = components["schemas"]["GoverningDateKind"];
 export type PeriodPreviewRequest = components["schemas"]["PeriodPreviewRequest"];
 export type ReviewResponse =

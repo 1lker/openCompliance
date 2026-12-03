@@ -38,6 +38,7 @@ const engagement: AuditEngagement = {
   createdByMemberId: "operator",
   periodFrom: "2026-01-01",
   periodUntil: "2026-02-01",
+  periodState: "ended",
   createdAt: "2026-02-02T09:30:00Z",
 };
 

@@ -7,7 +7,7 @@ const operator = { workspaceId: "alpha", memberId: "operator", role: "operator" 
 const reviewer = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" } as const;
 const engagement = {
   id: "audit-1", workspaceId: "alpha", title: "Access review assessment", reviewerMemberId: "auditor",
-  createdByMemberId: "operator", periodFrom: "2026-11-01", periodUntil: "2026-12-01", createdAt: "2026-12-02T12:00:00Z",
+  createdByMemberId: "operator", periodFrom: "2026-11-01", periodUntil: "2026-12-01", periodState: "ended", createdAt: "2026-12-02T12:00:00Z",
 } satisfies components["schemas"]["AuditEngagement"];
 const control = {
   id: "12", title: "Quarterly access review", objective: "Confirm timely review", scope: "Production",
@@ -176,4 +176,45 @@ test("assigned reviewer opens a manual feedback thread and inspects its exact cu
   await expect(mismatch).toBeVisible();
   await expect(pinned.getByText(evidence.documentReference, { exact: true })).toHaveCount(0);
   expect(reads).toEqual(["23", "24", "23", "23"]);
+});
+
+test("a failed period check keeps Review disabled with a retry, then enables it", async ({ page }) => {
+  await mockWorkspace(page, operator);
+  await mockPeriodPreview(page, { "23": { date: evidence.evidenceOn, kind: "evidence_dated" } });
+  let previewFails = true;
+  await page.route("**/api/audit-engagements/period-preview", (route) => previewFails
+    ? route.fulfill({ status: 500, json: { error: "evidence_unavailable" } })
+    : route.fallback());
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({
+    json: { access: operator, memberIds: [reviewer.memberId], nextAfter: null },
+  }));
+  await page.route("**/api/controls", (route) => route.fulfill({
+    json: { access: operator, controls: [control], nextBefore: null },
+  }));
+  await page.route("**/api/controls/12/manual-evidence*", (route) => route.fulfill({
+    json: { access: operator, evidence: [evidence], nextBefore: null },
+  }));
+  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+    json: { access: operator, engagements: [], nextAfter: null },
+  }));
+
+  await page.goto("/?view=engagements");
+  await page.getByRole("button", { name: "New engagement", exact: true }).click();
+  const form = page.getByRole("region", { name: "Create audit engagement", exact: true });
+  await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
+  await form.getByLabel("Period end (UTC, exclusive)").fill(engagement.periodUntil);
+  await form.getByRole("radio", { name: "Manual evidence", exact: true }).click();
+  const choices = form.getByRole("region", { name: "Manual evidence choices", exact: true });
+  await choices.getByRole("button", { name: `Browse manual evidence for ${control.title}` }).click();
+
+  const review = choices.getByRole("button", { name: `Review ${evidence.title}` });
+  await expect(review).toBeDisabled();
+  await expect(choices.getByRole("alert").filter({ hasText: "The period check could not be completed" })).toBeVisible();
+  await expect(choices.getByText("Period check failed", { exact: true })).toBeVisible();
+  await expect(choices.getByText("Checking period")).toHaveCount(0);
+
+  previewFails = false;
+  await choices.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(review).toBeEnabled();
+  await expect(choices.getByRole("alert")).toHaveCount(0);
 });
