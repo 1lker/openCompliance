@@ -89,6 +89,83 @@ pub(crate) struct EvidenceLinkPage {
     next_before: Option<String>,
 }
 
+#[derive(FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct LinkedControlRevision {
+    id: String,
+    control_id: String,
+    control_revision: i32,
+    control_title: String,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LinkedControlPage {
+    access: Member,
+    links: Vec<LinkedControlRevision>,
+    #[schema(required = true)]
+    next_before: Option<String>,
+}
+
+#[utoipa::path(
+    get, path = "/api/checks/{id}/review/revisions/{digest}/control-links", operation_id = "listReceiptControlLinks",
+    params(("id" = String, Path, description = "Workspace check ID"),
+           ("digest" = String, Path, description = "Exact evidence revision digest"),
+           ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page")),
+    responses(
+        (status = 200, description = "Up to 30 control revisions explicitly linked to this evidence revision, newest links first", body = LinkedControlPage),
+        (status = 400, description = "Invalid digest or page cursor", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 404, description = "Check unavailable in this scope", body = ApiError),
+        (status = 500, description = "Control links could not be read", body = ApiError)
+    )
+)]
+pub(crate) async fn for_receipt(
+    State(state): State<AppState>,
+    Path((id, digest)): Path<(String, String)>,
+    headers: HeaderMap,
+    query: Result<Query<ControlQuery>, QueryRejection>,
+) -> Result<Json<LinkedControlPage>, ReviewFailure> {
+    let (mut tx, member) = operator(&state, &headers, false).await?;
+    check_review::require_check(&mut tx, &member, &id, check_review::CheckLock::Read).await?;
+    if !check_review::valid_revision(&digest) {
+        return Err(invalid().into());
+    }
+    let Query(query) = query.map_err(|_| invalid())?;
+    let before = query.before.as_deref().map(positive_id).transpose()?;
+    let mut links = sqlx::query_as::<_, LinkedControlRevision>(
+        "SELECT l.id::text AS id, l.control_id::text AS control_id, l.control_revision,
+                CASE WHEN l.control_revision=1 THEN c.title ELSE r.definition->>'title' END AS control_title
+         FROM control_evidence_links l
+         JOIN program_controls c ON (c.workspace_id,c.id)=(l.workspace_id,l.control_id)
+         LEFT JOIN program_control_revisions r ON (r.workspace_id,r.control_id,r.revision)
+                                               =(l.workspace_id,l.control_id,l.control_revision)
+         WHERE l.workspace_id=$1 AND l.check_id=$2 AND l.evidence_revision_digest=$3
+           AND ($4::bigint IS NULL OR l.id < $4)
+         ORDER BY l.id DESC LIMIT $5",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(digest)
+    .bind(before)
+    .bind((PAGE_SIZE + 1) as i64)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let next_before = if links.len() > PAGE_SIZE {
+        links.truncate(PAGE_SIZE);
+        links.last().map(|link| link.id.clone())
+    } else {
+        None
+    };
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(LinkedControlPage {
+        access: member,
+        links,
+        next_before,
+    }))
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct PinnedCheck {

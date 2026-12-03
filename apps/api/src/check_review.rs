@@ -558,13 +558,13 @@ async fn authorize_member(
     Ok((tx, member))
 }
 
-enum CheckLock {
+pub(crate) enum CheckLock {
     None,
     Read,
     Write,
 }
 
-async fn require_check(
+pub(crate) async fn require_check(
     connection: &mut sqlx::PgConnection,
     member: &Member,
     id: &str,

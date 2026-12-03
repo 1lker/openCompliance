@@ -2601,6 +2601,95 @@
         }
       }
     },
+    "/api/checks/{id}/review/revisions/{digest}/control-links": {
+      "get": {
+        "tags": [
+          "control_register::evidence_links"
+        ],
+        "operationId": "listReceiptControlLinks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Workspace check ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "digest",
+            "in": "path",
+            "description": "Exact evidence revision digest",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 control revisions explicitly linked to this evidence revision, newest links first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkedControlPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid digest or page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Check unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Control links could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/connectors/github": {
       "get": {
         "tags": [
@@ -11792,6 +11881,55 @@
           }
         },
         "additionalProperties": false
+      },
+      "LinkedControlPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "links",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkedControlRevision"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "LinkedControlRevision": {
+        "type": "object",
+        "required": [
+          "id",
+          "controlId",
+          "controlRevision",
+          "controlTitle"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "controlTitle": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        }
       },
       "ManualEvidence": {
         "type": "object",

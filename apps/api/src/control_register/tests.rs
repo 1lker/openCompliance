@@ -675,6 +675,7 @@ async fn control_evidence_links_are_scoped_idempotent_and_pin_both_revisions() {
     update["expectedRevision"] = json!(1);
     update["requestId"] = json!("control-edit");
     update["scope"] = json!("Expanded production");
+    update["title"] = json!("Updated change approval");
     let revisions = format!("{CONTROLS}/{id}/revisions");
     let (status, updated_control) = call(&app, &revisions, Some(&operator), Some(update)).await;
     assert_eq!(status, StatusCode::CREATED, "{updated_control}");
@@ -718,6 +719,68 @@ async fn control_evidence_links_are_scoped_idempotent_and_pin_both_revisions() {
     assert_eq!(current["link"]["checkTitle"], "New check");
     assert_eq!(current["link"]["checkedAt"], "2026-01-02T00:00:00Z");
     assert_eq!(current["link"]["result"], "passed");
+
+    let reverse = format!("{archived_path}/control-links");
+    let (status, original) = call(&app, &reverse, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{original}");
+    assert_eq!(
+        original["links"],
+        json!([{
+            "id": retained["id"], "controlId": id, "controlRevision": 1, "controlTitle": "Change approval"
+        }])
+    );
+    assert!(original["nextBefore"].is_null());
+    let (status, newer) = call(
+        &app,
+        &format!("{unlinked_path}/control-links"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        newer["links"],
+        json!([{
+            "id": current["link"]["id"], "controlId": id, "controlRevision": 2, "controlTitle": "Updated change approval"
+        }])
+    );
+    assert_eq!(call(&app, &reverse, Some(&reviewer), None).await, hidden);
+    assert_eq!(
+        call(
+            &app,
+            &reverse.replace(&check_id, "foreign-only"),
+            Some(&operator),
+            None
+        )
+        .await,
+        hidden
+    );
+    for (url, actor) in [
+        (reverse.clone(), &foreign),
+        (
+            reverse.replace(original_digest, &format!("sha256:{}", "0".repeat(64))),
+            &operator,
+        ),
+        (reverse.replace(&check_id, "unrelated-fixture"), &operator),
+        (
+            format!("{reverse}?before={}", retained["id"].as_str().unwrap()),
+            &operator,
+        ),
+    ] {
+        let (status, page) = call(&app, &url, Some(actor), None).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        assert_eq!(page["links"], json!([]));
+        assert!(page["nextBefore"].is_null());
+    }
+    for url in [
+        reverse.replace(original_digest, "invalid"),
+        format!("{reverse}?before=-1"),
+    ] {
+        assert_eq!(
+            call(&app, &url, Some(&operator), None).await.0,
+            StatusCode::BAD_REQUEST
+        );
+    }
 
     let (_, history) = call(&app, &path, Some(&operator), None).await;
     assert_eq!(history["links"], json!([current["link"], retained]));

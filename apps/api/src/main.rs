@@ -103,6 +103,7 @@ pub(crate) struct AppState {
         control_register::create,
         control_register::revisions::list,
         control_register::revisions::append,
+        control_register::evidence_links::for_receipt,
         control_register::evidence_links::list,
         control_register::evidence_links::attach,
         control_register::framework_references::list,
@@ -622,6 +623,10 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/checks/{id}/review/revisions/{digest}",
             get(check_review::read_revision),
+        )
+        .route(
+            "/checks/{id}/review/revisions/{digest}/control-links",
+            get(control_register::evidence_links::for_receipt),
         )
         .route(
             "/checks/{id}/review/disposition",
