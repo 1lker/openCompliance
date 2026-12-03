@@ -1,0 +1,242 @@
+use axum::{
+    Json,
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
+    http::{HeaderMap, StatusCode},
+};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::FromRow;
+use utoipa::ToSchema;
+
+use super::{
+    ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id,
+    revisions::{current_revision, require_control},
+    text,
+};
+use crate::{
+    ApiError, ApiFailure, AppState,
+    access::{self, Member},
+    api_error,
+    evidence_store::validate_digest,
+    valid_id,
+};
+
+const EVIDENCE_FIELDS: &str = "id::text AS id, control_revision, title, document_reference,
+    document_digest, evidence_on, recorded_at, submitted_by_member_id";
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct RecordManualEvidence {
+    workspace_id: String,
+    member_id: String,
+    request_id: String,
+    expected_revision: i32,
+    title: String,
+    /// Opaque reference assigned by the document custodian.
+    document_reference: String,
+    /// Submitter-provided SHA-256 of the exact document bytes, prefixed with sha256:.
+    document_digest: String,
+    evidence_on: NaiveDate,
+}
+
+impl RecordManualEvidence {
+    fn validate(&mut self, member: &Member) -> Result<(), ApiFailure> {
+        if self.workspace_id != member.workspace_id {
+            return Err(not_found());
+        }
+        if self.member_id != member.member_id {
+            return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+        }
+        self.title = text(&self.title, 160)?;
+        let reference = &self.document_reference;
+        if !valid_id(&self.request_id)
+            || self.expected_revision < 1
+            || reference.is_empty()
+            || reference.len() > 160
+            || !reference
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
+            || self
+                .document_digest
+                .strip_prefix("sha256:")
+                .is_none_or(|digest| validate_digest(digest).is_err())
+            || !(1..=9999).contains(&self.evidence_on.year())
+        {
+            return Err(invalid());
+        }
+        Ok(())
+    }
+}
+
+#[derive(FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct ManualEvidence {
+    id: String,
+    control_revision: i32,
+    title: String,
+    document_reference: String,
+    document_digest: String,
+    evidence_on: NaiveDate,
+    recorded_at: DateTime<Utc>,
+    submitted_by_member_id: String,
+}
+
+impl ManualEvidence {
+    fn matches(&self, input: &RecordManualEvidence) -> bool {
+        self.control_revision == input.expected_revision
+            && self.title == input.title
+            && self.document_reference == input.document_reference
+            && self.document_digest == input.document_digest
+            && self.evidence_on == input.evidence_on
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct ManualEvidenceResponse {
+    access: Member,
+    evidence: ManualEvidence,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ManualEvidencePage {
+    access: Member,
+    evidence: Vec<ManualEvidence>,
+    #[schema(required = true)]
+    next_before: Option<String>,
+}
+
+#[utoipa::path(
+    get, path = "/api/controls/{id}/manual-evidence", operation_id = "listManualControlEvidence",
+    params(
+        ("id" = String, Path, description = "Control ID"),
+        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page")
+    ),
+    responses(
+        (status = 200, description = "Up to 30 manual evidence records across control revisions, newest first", body = ManualEvidencePage),
+        (status = 400, description = "Invalid control ID or page cursor", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 404, description = "Control unavailable in this scope", body = ApiError),
+        (status = 500, description = "Manual evidence could not be read", body = ApiError)
+    )
+)]
+pub(crate) async fn list(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    query: Result<Query<ControlQuery>, QueryRejection>,
+) -> Result<Json<ManualEvidencePage>, ApiFailure> {
+    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let id = positive_id(&id)?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    let before = query.before.as_deref().map(positive_id).transpose()?;
+    require_control(&mut tx, &member, id, false).await?;
+    let mut evidence = sqlx::query_as::<_, ManualEvidence>(&format!(
+        "SELECT {EVIDENCE_FIELDS} FROM control_manual_evidence
+         WHERE workspace_id=$1 AND control_id=$2 AND ($3::bigint IS NULL OR id < $3)
+         ORDER BY control_manual_evidence.id DESC LIMIT $4"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(before)
+    .bind((PAGE_SIZE + 1) as i64)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let next_before = if evidence.len() > PAGE_SIZE {
+        evidence.truncate(PAGE_SIZE);
+        evidence.last().map(|item| item.id.clone())
+    } else {
+        None
+    };
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(ManualEvidencePage {
+        access: member,
+        evidence,
+        next_before,
+    }))
+}
+
+#[utoipa::path(
+    post, path = "/api/controls/{id}/manual-evidence", operation_id = "recordManualControlEvidence",
+    params(("id" = String, Path, description = "Control ID")), request_body = RecordManualEvidence,
+    responses(
+        (status = 200, description = "Original manual evidence record for the exact request", body = ManualEvidenceResponse),
+        (status = 201, description = "Custodian document metadata recorded for the current control revision", body = ManualEvidenceResponse),
+        (status = 400, description = "Invalid control ID, date or document metadata", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin or session binding refused", body = ApiError),
+        (status = 404, description = "Control unavailable in this scope", body = ApiError),
+        (status = 409, description = "Expected control revision is stale or the request ID conflicts", body = ApiError),
+        (status = 500, description = "Manual evidence could not be recorded", body = ApiError)
+    )
+)]
+pub(crate) async fn record(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<RecordManualEvidence>, JsonRejection>,
+) -> Result<(StatusCode, Json<ManualEvidenceResponse>), ApiFailure> {
+    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let id = positive_id(&id)?;
+    let Json(mut input) = payload.map_err(|_| invalid())?;
+    input.validate(&member)?;
+    require_control(&mut tx, &member, id, true).await?;
+    let saved = sqlx::query_as::<_, ManualEvidence>(&format!(
+        "SELECT {EVIDENCE_FIELDS} FROM control_manual_evidence
+         WHERE workspace_id=$1 AND control_id=$2 AND submitted_by_member_id=$3 AND request_id=$4"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(&member.member_id)
+    .bind(&input.request_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    if let Some(evidence) = saved {
+        if !evidence.matches(&input) {
+            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+        }
+        tx.commit().await.map_err(access::unavailable)?;
+        return Ok((
+            StatusCode::OK,
+            Json(ManualEvidenceResponse {
+                access: member,
+                evidence,
+            }),
+        ));
+    }
+    if current_revision(&mut tx, &member, id).await? != input.expected_revision {
+        return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
+    }
+    let evidence = sqlx::query_as(&format!(
+        "INSERT INTO control_manual_evidence
+             (workspace_id,control_id,control_revision,title,document_reference,document_digest,
+              evidence_on,submitted_by_member_id,request_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+         RETURNING {EVIDENCE_FIELDS}"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(input.expected_revision)
+    .bind(&input.title)
+    .bind(&input.document_reference)
+    .bind(&input.document_digest)
+    .bind(input.evidence_on)
+    .bind(&member.member_id)
+    .bind(&input.request_id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok((
+        StatusCode::CREATED,
+        Json(ManualEvidenceResponse {
+            access: member,
+            evidence,
+        }),
+    ))
+}
