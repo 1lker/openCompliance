@@ -485,7 +485,7 @@ async fn unreadable_evidence_is_a_server_error_never_a_refusal() {
         &app,
         PREVIEW,
         &operator,
-        Some(preview(&[healthy_record.clone()])),
+        Some(preview(std::slice::from_ref(&healthy_record))),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{answer}");
