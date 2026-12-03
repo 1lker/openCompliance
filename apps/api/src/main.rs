@@ -121,6 +121,7 @@ pub(crate) struct AppState {
         check_review::exceptions::read,
         check_review::exceptions::propose,
         check_review::exceptions::decide,
+        check_review::exceptions::retest::link,
         check_review::read_revision,
         check_review::disposition,
         check_review::request_follow_up,
@@ -507,6 +508,10 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/checks/{id}/exceptions/{exception_id}/decision",
             post(check_review::exceptions::decide).layer(DefaultBodyLimit::max(32 * 1024)),
+        )
+        .route(
+            "/checks/{id}/exceptions/{exception_id}/retest",
+            post(check_review::exceptions::retest::link).layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(
             "/checks/{id}/review/revisions/{digest}",

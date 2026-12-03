@@ -492,3 +492,5 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
     .unwrap();
     assert_eq!(total, 31);
 }
+
+mod exception_retest;

@@ -276,6 +276,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/checks/{id}/exceptions/{exception_id}/retest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["linkCheckExceptionRetest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/checks/{id}/export": {
         parameters: {
             query?: never;
@@ -1093,6 +1109,7 @@ export interface components {
             proposedByMemberId: string;
             reason: string;
             state: components["schemas"]["ExceptionState"];
+            verifiedRetest?: null | components["schemas"]["VerifiedRetest"];
         };
         CheckReview: {
             checkId: string;
@@ -1437,6 +1454,13 @@ export interface components {
             /** Format: int32 */
             expectedRiskRevision: number;
             memberId: string;
+            workspaceId: string;
+        };
+        LinkVerifiedRetest: {
+            evidenceRevisionDigest: string;
+            memberId: string;
+            remediationId: string;
+            requestId: string;
             workspaceId: string;
         };
         ManualEvidence: {
@@ -1868,6 +1892,20 @@ export interface components {
             /** Format: date-time */
             verifiedAt: string;
             verifiedBy: string;
+        };
+        VerifiedRetest: {
+            /** Format: date-time */
+            linkedAt: string;
+            linkedByMemberId: string;
+            /** Format: date-time */
+            observedAt: string;
+            proofCheckId: string;
+            proofEvidenceRevisionDigest: string;
+            proofRunId: string;
+            remediationId: string;
+            /** Format: date-time */
+            verifiedAt: string;
+            verifiedByMemberId: string;
         };
         VerifyConnectionRequest: {
             memberId: string;
@@ -3117,6 +3155,98 @@ export interface operations {
             };
         };
     };
+    linkCheckExceptionRetest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace check ID */
+                id: string;
+                /** @description Exception ID */
+                exception_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkVerifiedRetest"];
+            };
+        };
+        responses: {
+            /** @description Original retest link for an exact request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExceptionResponse"];
+                };
+            };
+            /** @description Recorded remediation proof and its exact passing receipt linked to the failed exception receipt */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExceptionResponse"];
+                };
+            };
+            /** @description Invalid retest binding */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Origin, actor or operator role refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Check, exception or matching remediation unavailable in scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Unverified task, incompatible proof or conflicting retest request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Retest or pinned evidence unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+        };
+    };
     export_check: {
         parameters: {
             query?: never;
@@ -3590,7 +3720,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Evidence snapshot retained for a recorded review or exception */
+            /** @description Evidence snapshot retained for a recorded review, exception or retest */
             200: {
                 headers: {
                     [name: string]: unknown;
