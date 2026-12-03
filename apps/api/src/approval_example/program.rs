@@ -1,8 +1,12 @@
 //! The approval example's compliance program: SOC 2 active with the starter set adopted,
 //! program scope, two treated risks, check evidence on the change approval control, reviewer
-//! dispositions with an answered follow-up, a recorded penetration test report, an overdue
-//! access review and an open evidence request. Written through the product's own routes, like
-//! the role content, so every invariant and activity event applies.
+//! dispositions with an answered follow-up, a recorded penetration test report, an applicability
+//! statement, an overdue access review and an open evidence request. Written through the
+//! product's own routes, like the role content, so every invariant and activity event applies.
+//!
+//! The example database persists and invites the same actions the program makes, so each step
+//! treats what the workspace already holds as done: an activation, an adopted or revised
+//! control, a recorded report or a resolved follow-up from earlier use is kept as it is.
 
 use std::{collections::HashMap, error::Error, io};
 
@@ -59,6 +63,7 @@ pub(super) async fn seed(
     let first_day = first_day(&state.pool).await?;
     let controls = adopt(app, operator).await?;
     let change_control = control(&controls, text::CHANGE_APPROVAL_ENTRY)?;
+    let change_revision = current_revision(app, operator, change_control).await?;
     let access_control = control(&controls, text::ACCESS_REVIEW_ENTRY)?;
     let access_revision = overdue_review(app, operator, access_control, first_day).await?;
 
@@ -70,7 +75,7 @@ pub(super) async fn seed(
         operator,
         &text::UNAPPROVED_CHANGE,
         &[&service, &production],
-        (change_control, 1),
+        (change_control, change_revision),
     )
     .await?;
     risk(
@@ -88,14 +93,22 @@ pub(super) async fn seed(
             &format!("/api/controls/{change_control}/scope-links"),
             json!({
                 "workspaceId": WORKSPACE, "memberId": operator.member_id,
-                "scopeEntryId": entry, "expectedRevision": 1,
+                "scopeEntryId": entry, "expectedRevision": change_revision,
             }),
         )
         .await?;
     }
 
-    engagement_feedback(app, state, operator, reviewer, change_control).await?;
+    engagement_feedback(
+        app,
+        state,
+        operator,
+        reviewer,
+        (change_control, change_revision),
+    )
+    .await?;
     finding_report(app, state, tester, first_day).await?;
+    applicability_statement(app, operator, &controls).await?;
 
     // Evidence requests may not be due before today, so this one is due on the day the program
     // is completed, normally its first day, and is overdue from the next.
@@ -109,7 +122,8 @@ pub(super) async fn seed(
         json!({
             "workspaceId": WORKSPACE, "memberId": operator.member_id,
             "requestId": text::EVIDENCE_REQUEST, "assigneeMemberId": roster::OPERATOR,
-            "dueOn": today, "prompt": text::EVIDENCE_REQUEST_PROMPT, "expectedRevision": 1,
+            "dueOn": today, "prompt": text::EVIDENCE_REQUEST_PROMPT,
+            "expectedRevision": change_revision,
         }),
     )
     .await?;
@@ -155,21 +169,7 @@ pub(super) async fn seed_document(
         .find(|entry| entry["id"] == text::ACCESS_REVIEW_ENTRY)
         .and_then(|entry| entry["controlId"].as_str())
         .ok_or_else(|| io::Error::other("the access review control was not adopted"))?;
-    let revisions = request(
-        app,
-        operator,
-        Method::GET,
-        &format!("/api/controls/{control}/revisions"),
-        None,
-    )
-    .await?;
-    let revision = revisions["revisions"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|revision| revision["revision"].as_i64())
-        .max()
-        .ok_or_else(|| io::Error::other("the access review control has no revision"))?;
+    let revision = current_revision(app, operator, control).await?;
 
     let bytes = text::DOCUMENT_CONTENT.as_bytes();
     let mut location = Url::parse(text::DOCUMENT_UPLOAD_URL)?;
@@ -217,18 +217,57 @@ pub(super) async fn seed_document(
     Ok(())
 }
 
-/// The example's clock: the UTC day its framework was first activated, on the database clock.
-/// Dates in the program count from this day, so a restart repeats the same requests.
-pub(super) async fn first_day(pool: &PgPool) -> Result<NaiveDate, sqlx::Error> {
-    sqlx::query_scalar(
-        "SELECT (recorded_at AT TIME ZONE 'UTC')::date FROM framework_pack_activations
-         WHERE workspace_id = $1 AND recorded_by_member_id = $2 AND request_id = $3",
+/// The example's clock: the UTC day its framework was first activated, by the example or by the
+/// operator before it, on the database clock. Dates in the program count from this day, so a
+/// restart repeats the same requests.
+pub(super) async fn first_day(pool: &PgPool) -> Result<NaiveDate, Box<dyn Error>> {
+    let day: Option<NaiveDate> = sqlx::query_scalar(
+        "SELECT (min(activation.recorded_at) AT TIME ZONE 'UTC')::date
+         FROM framework_pack_activations activation
+         JOIN framework_packs pack ON (pack.workspace_id, pack.id) = (activation.workspace_id, activation.pack_id)
+         WHERE activation.workspace_id = $1 AND pack.origin = 'shipped'
+           AND pack.framework = $2 AND pack.edition = $3",
     )
     .bind(WORKSPACE)
-    .bind(roster::OPERATOR)
-    .bind(text::ACTIVATION_REQUEST)
+    .bind(text::FRAMEWORK)
+    .bind(text::EDITION)
     .fetch_one(pool)
-    .await
+    .await?;
+    day.ok_or_else(|| io::Error::other("the example framework was never activated").into())
+}
+
+/// The control's revisions, as the revision history lists them.
+async fn revisions(
+    app: &Router,
+    operator: &Actor,
+    control: &str,
+) -> Result<Vec<Value>, Box<dyn Error>> {
+    let history = request(
+        app,
+        operator,
+        Method::GET,
+        &format!("/api/controls/{control}/revisions"),
+        None,
+    )
+    .await?;
+    Ok(history["revisions"].as_array().cloned().unwrap_or_default())
+}
+
+fn latest(revisions: &[Value]) -> Result<i64, io::Error> {
+    revisions
+        .iter()
+        .filter_map(|revision| revision["revision"].as_i64())
+        .max()
+        .ok_or_else(|| io::Error::other("the control has no revision"))
+}
+
+/// The control's latest revision.
+async fn current_revision(
+    app: &Router,
+    operator: &Actor,
+    control: &str,
+) -> Result<i64, Box<dyn Error>> {
+    Ok(latest(&revisions(app, operator, control).await?)?)
 }
 
 fn days_before(day: NaiveDate, days: u64) -> Result<NaiveDate, io::Error> {
@@ -236,8 +275,8 @@ fn days_before(day: NaiveDate, days: u64) -> Result<NaiveDate, io::Error> {
         .ok_or_else(|| io::Error::other("the example program date is out of range"))
 }
 
-/// Adopts every starter entry the framework maps to, owned by the operator, and returns the
-/// created control of each entry.
+/// Adopts every starter entry the framework maps to that is not adopted yet, owned by the
+/// operator, and returns the control of each adopted entry.
 async fn adopt(app: &Router, operator: &Actor) -> Result<HashMap<String, String>, Box<dyn Error>> {
     let library = request(app, operator, Method::GET, "/api/starter-controls", None).await?;
     let mapped = |entry: &&Value| {
@@ -252,24 +291,27 @@ async fn adopt(app: &Router, operator: &Actor) -> Result<HashMap<String, String>
         .ok_or_else(|| io::Error::other("the starter library has no entries"))?
         .iter()
         .filter(mapped)
+        .filter(|entry| entry["controlId"].is_null())
         .filter_map(|entry| entry["id"].as_str())
         .collect();
-    send(
-        app,
-        operator,
-        "/api/starter-controls/adoptions",
-        write(
+    if !entries.is_empty() {
+        send(
+            app,
             operator,
-            text::ADOPTION_REQUEST,
-            json!({
-                "libraryVersion": library["version"],
-                "packs": [{ "framework": text::FRAMEWORK, "edition": text::EDITION }],
-                "entryIds": entries,
-                "ownerMemberId": roster::OPERATOR,
-            }),
-        ),
-    )
-    .await?;
+            "/api/starter-controls/adoptions",
+            write(
+                operator,
+                text::ADOPTION_REQUEST,
+                json!({
+                    "libraryVersion": library["version"],
+                    "packs": [{ "framework": text::FRAMEWORK, "edition": text::EDITION }],
+                    "entryIds": entries,
+                    "ownerMemberId": roster::OPERATOR,
+                }),
+            ),
+        )
+        .await?;
+    }
     let adopted = request(app, operator, Method::GET, "/api/starter-controls", None).await?;
     Ok(adopted["entries"]
         .as_array()
@@ -285,19 +327,21 @@ async fn adopt(app: &Router, operator: &Actor) -> Result<HashMap<String, String>
 }
 
 /// Revises the control's original definition so its next review falls before the program's
-/// first day, and returns the new revision.
+/// first day, and returns its revision. A control that already has a later revision, made by
+/// the operator or by an earlier start, is left as it is.
 async fn overdue_review(
     app: &Router,
     operator: &Actor,
     control: &str,
     first_day: NaiveDate,
 ) -> Result<i64, Box<dyn Error>> {
-    let path = format!("/api/controls/{control}/revisions");
-    let revisions = request(app, operator, Method::GET, &path, None).await?;
-    let original = revisions["revisions"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let history = revisions(app, operator, control).await?;
+    let current = latest(&history)?;
+    if current > 1 {
+        return Ok(current);
+    }
+    let original = history
+        .iter()
         .find(|revision| revision["revision"] == 1)
         .ok_or_else(|| io::Error::other("the adopted control has no first revision"))?;
     let definition: serde_json::Map<String, Value> = text::DEFINITION_FIELDS
@@ -311,7 +355,13 @@ async fn overdue_review(
     );
     body["nextReviewOn"] = json!(days_before(first_day, text::REVIEW_OVERDUE_DAYS)?);
     body["expectedRevision"] = json!(1);
-    let revised = send(app, operator, &path, body).await?;
+    let revised = send(
+        app,
+        operator,
+        &format!("/api/controls/{control}/revisions"),
+        body,
+    )
+    .await?;
     revised["control"]["revision"]
         .as_i64()
         .ok_or_else(|| io::Error::other("the revised control has no revision").into())
@@ -370,13 +420,14 @@ async fn risk(
 }
 
 /// Pins every engagement check to the change approval control, records the reviewer's
-/// disposition on each check without an open follow-up, and answers the follow-up.
+/// disposition on each check without an open follow-up, and answers the follow-up. A check the
+/// reviewer already decided and a follow-up already answered or resolved are left as they are.
 async fn engagement_feedback(
     app: &Router,
     state: &AppState,
     operator: &Actor,
     reviewer: &Actor,
-    change_control: &str,
+    (change_control, change_revision): (&str, i64),
 ) -> Result<(), Box<dyn Error>> {
     let (engagement, follow_up, follow_up_check) = sqlx::query_as::<_, (String, String, String)>(
         "SELECT e.id, f.id::text, f.check_id FROM audit_engagements e
@@ -391,6 +442,15 @@ async fn engagement_feedback(
     .bind(text::FOLLOW_UP_REQUEST)
     .bind(text::ENGAGEMENT_REQUEST)
     .fetch_one(&state.pool)
+    .await?;
+    let decided: Vec<String> = sqlx::query_scalar(
+        "SELECT check_id FROM audit_engagement_feedback
+         WHERE workspace_id = $1 AND engagement_id = $2 AND kind = 'disposition'
+           AND check_id IS NOT NULL",
+    )
+    .bind(WORKSPACE)
+    .bind(&engagement)
+    .fetch_all(&state.pool)
     .await?;
     let detail = request(
         app,
@@ -417,11 +477,11 @@ async fn engagement_feedback(
             json!({
                 "workspaceId": WORKSPACE, "memberId": operator.member_id, "checkId": check,
                 "evidenceRevisionDigest": string(selection, "evidenceRevisionDigest")?,
-                "expectedRevision": 1,
+                "expectedRevision": change_revision,
             }),
         )
         .await?;
-        if check == follow_up_check {
+        if check == follow_up_check || decided.iter().any(|decided| decided == check) {
             continue;
         }
         let recorded = request(
@@ -453,36 +513,53 @@ async fn engagement_feedback(
         )
         .await?;
     }
-    send(
-        app,
-        operator,
-        &feedback,
-        write(
-            operator,
-            text::FOLLOW_UP_ANSWER_REQUEST,
-            json!({ "action": "response", "followUpId": follow_up, "note": text::FOLLOW_UP_ANSWER }),
-        ),
+    let handled: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM audit_engagement_feedback
+                        WHERE workspace_id = $1 AND engagement_id = $2
+                          AND follow_up_id = $3::bigint AND kind IN ('response', 'resolution'))",
     )
+    .bind(WORKSPACE)
+    .bind(&engagement)
+    .bind(&follow_up)
+    .fetch_one(&state.pool)
     .await?;
+    if !handled {
+        send(
+            app,
+            operator,
+            &feedback,
+            write(
+                operator,
+                text::FOLLOW_UP_ANSWER_REQUEST,
+                json!({ "action": "response", "followUpId": follow_up, "note": text::FOLLOW_UP_ANSWER }),
+            ),
+        )
+        .await?;
+    }
     Ok(())
 }
 
-/// The tester's original report on the example finding.
+/// The tester's original report on the example finding, unless the finding has a report already.
 async fn finding_report(
     app: &Router,
     state: &AppState,
     tester: &Actor,
     first_day: NaiveDate,
 ) -> Result<(), Box<dyn Error>> {
-    let finding: String = sqlx::query_scalar(
-        "SELECT id FROM external_findings
-         WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3",
+    let (finding, reported): (String, bool) = sqlx::query_as(
+        "SELECT finding.id, EXISTS (SELECT 1 FROM external_finding_reports report
+                                    WHERE (report.workspace_id, report.finding_id) = (finding.workspace_id, finding.id))
+         FROM external_findings finding
+         WHERE finding.workspace_id = $1 AND finding.created_by_member_id = $2 AND finding.request_id = $3",
     )
     .bind(WORKSPACE)
     .bind(roster::OPERATOR)
     .bind(text::FINDING_REQUEST)
     .fetch_one(&state.pool)
     .await?;
+    if reported {
+        return Ok(());
+    }
     send(
         app,
         tester,
@@ -500,6 +577,37 @@ async fn finding_report(
                 "outcome": "finding_confirmed",
                 "summary": text::REPORT_SUMMARY,
             }),
+        ),
+    )
+    .await?;
+    Ok(())
+}
+
+/// One statement over a few of the adopted controls, each at its current revision, so the
+/// Applicability view has content.
+async fn applicability_statement(
+    app: &Router,
+    operator: &Actor,
+    controls: &HashMap<String, String>,
+) -> Result<(), Box<dyn Error>> {
+    let mut entries = Vec::with_capacity(text::APPLICABILITY_ENTRIES.len());
+    for authored in text::APPLICABILITY_ENTRIES {
+        let control = control(controls, authored.entry)?;
+        entries.push(json!({
+            "controlId": control,
+            "controlRevision": current_revision(app, operator, control).await?,
+            "rationale": authored.rationale,
+            "implementationStatus": authored.status,
+        }));
+    }
+    send(
+        app,
+        operator,
+        "/api/program/applicability-statements",
+        write(
+            operator,
+            text::APPLICABILITY_REQUEST,
+            json!({ "title": text::APPLICABILITY_TITLE, "entries": entries }),
         ),
     )
     .await?;

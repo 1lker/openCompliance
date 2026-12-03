@@ -20,6 +20,7 @@ pub(super) const OVERDUE_REVIEW_REQUEST: &str = "example-overdue-access-review";
 pub(super) const EVIDENCE_REQUEST: &str = "example-evidence-request";
 pub(super) const DOCUMENT_REQUEST: &str = "example-access-review-register";
 pub(super) const DOCUMENT_PIN_REQUEST: &str = "example-access-review-register-pin";
+pub(super) const APPLICABILITY_REQUEST: &str = "example-applicability-statement";
 
 /// The fields of a control definition that a revision repeats.
 pub(super) const DEFINITION_FIELDS: [&str; 6] = [
@@ -40,6 +41,34 @@ pub(super) const ACCESS_REVIEW_ENTRY: &str = "access-review";
 pub(super) const REVIEW_OVERDUE_DAYS: u64 = 7;
 /// Days before the program's first day that the example penetration test was assessed.
 pub(super) const REPORT_ASSESSED_DAYS: u64 = 14;
+
+pub(super) const APPLICABILITY_TITLE: &str = "SOC 2 Security applicability (synthetic)";
+
+/// One control of the applicability statement: the starter entry, why it applies and where it
+/// stands.
+pub(super) struct ApplicabilityEntry {
+    pub(super) entry: &'static str,
+    pub(super) rationale: &'static str,
+    pub(super) status: &'static str,
+}
+
+pub(super) const APPLICABILITY_ENTRIES: [ApplicabilityEntry; 3] = [
+    ApplicabilityEntry {
+        entry: CHANGE_APPROVAL_ENTRY,
+        rationale: "Synthetic rationale: every change to the example service reaches production through a pull request.",
+        status: "implemented",
+    },
+    ApplicabilityEntry {
+        entry: ACCESS_REVIEW_ENTRY,
+        rationale: "Synthetic rationale: accounts on the example service need a periodic review; the current review is overdue.",
+        status: "in_progress",
+    },
+    ApplicabilityEntry {
+        entry: "security-policy",
+        rationale: "Synthetic rationale: the change approval policy is published, the wider security policy is still being drafted.",
+        status: "not_implemented",
+    },
+];
 
 pub(super) struct ScopeEntry {
     pub(super) request_id: &'static str,

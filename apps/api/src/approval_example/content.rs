@@ -27,17 +27,40 @@ pub(super) struct Actor {
     origin: String,
 }
 
+/// What the example still lacks. Each part has its own completion marker: the participant's
+/// acknowledgement assignment, the program's evidence request and the document's pin.
+#[derive(Clone, Copy)]
+pub(super) struct Pending {
+    pub(super) roles: bool,
+    pub(super) program: bool,
+    pub(super) document: bool,
+}
+
+impl Pending {
+    async fn read(state: &AppState) -> Result<Self, sqlx::Error> {
+        Ok(Self {
+            roles: !seeded(state).await?,
+            program: !program::seeded(&state.pool).await?,
+            document: state.evidence_store.is_some()
+                && !program::document_seeded(&state.pool).await?,
+        })
+    }
+
+    fn is_empty(self) -> bool {
+        !(self.roles || self.program || self.document)
+    }
+}
+
 /// Seeds the engagement, finding and policy each example role starts with, then the
 /// example's compliance program and, when private document storage is available, its
-/// document. Safe to repeat: every write carries a fixed request ID, and each part has its own
-/// completion marker: the participant's acknowledgement assignment, the program's evidence
-/// request and the document's pin.
+/// document. Safe to repeat: every write carries a fixed request ID, a part that is complete is
+/// not run again, and the program takes what the workspace already holds as done.
 pub(crate) async fn seed(state: &AppState) -> Result<(), Box<dyn Error>> {
-    let roles_seeded = seeded(state).await?;
-    let program_seeded = program::seeded(&state.pool).await?;
-    let document_due =
-        state.evidence_store.is_some() && !program::document_seeded(&state.pool).await?;
-    if roles_seeded && program_seeded && !document_due {
+    run(state, Pending::read(state).await?).await
+}
+
+pub(super) async fn run(state: &AppState, pending: Pending) -> Result<(), Box<dyn Error>> {
+    if pending.is_empty() {
         return Ok(());
     }
     let operator = open(state, roster::OPERATOR).await?;
@@ -45,13 +68,13 @@ pub(crate) async fn seed(state: &AppState) -> Result<(), Box<dyn Error>> {
     let tester = open(state, roster::TESTER).await?;
     let app = crate::app(state.clone(), Path::new(""));
     let result = async {
-        if !roles_seeded {
+        if pending.roles {
             seed_with(&app, state, &operator, &reviewer).await?;
         }
-        if !program_seeded {
+        if pending.program {
             program::seed(&app, state, &operator, &reviewer, &tester).await?;
         }
-        if document_due {
+        if pending.document {
             program::seed_document(&app, state, &operator).await?;
         }
         Ok::<(), Box<dyn Error>>(())

@@ -42,7 +42,7 @@ use std::{
     error::Error,
     fs::{self, File},
     io::{self, Write},
-    path::{Path, PathBuf},
+    path::Path,
     sync::Arc,
     time::Duration,
 };
@@ -381,12 +381,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     } else {
         None
     };
-    let evidence_store = match &runtime_access {
-        Some(runtime) => match configured_evidence_store()? {
-            None if runtime.seed_example => Some(approval_example::local_evidence_store()?),
-            configured => configured,
-        },
-        None => None,
+    let evidence_store = if runtime_access.is_some() {
+        environment_evidence_store(true)?
+    } else {
+        None
     };
     let document_limits = if command.is_none() {
         Some(evidence_documents::settings::configure()?)
@@ -568,7 +566,7 @@ struct RuntimeAccess {
 
 fn runtime_access_configuration() -> io::Result<RuntimeAccess> {
     let seed_demo = env::var("DEMO_DATA").is_ok_and(|value| value == "true");
-    let seed_example = env::var("APPROVAL_EXAMPLE").is_ok_and(|value| value == "true");
+    let seed_example = approval_example::requested();
     let policy = AccessPolicy::new(
         &env::var("APP_ORIGIN").unwrap_or_else(|_| "http://127.0.0.1:3000".into()),
         seed_demo,
@@ -617,11 +615,22 @@ fn database_options() -> io::Result<PgConnectOptions> {
         .options([("timezone", "UTC")]))
 }
 
+/// The private evidence store the commands and the check use: the one
+/// `OPEN_COMPLIANCE_EVIDENCE_DIRECTORY` names or, in the approval example, its default directory.
 fn configured_evidence_store() -> io::Result<Option<EvidenceStore>> {
-    env::var_os("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY")
-        .filter(|value| !value.is_empty())
-        .map(|value| EvidenceStore::open(PathBuf::from(value)))
-        .transpose()
+    environment_evidence_store(false)
+}
+
+/// Only the app's own start creates the example's default directory (`create_example_default`).
+fn environment_evidence_store(create_example_default: bool) -> io::Result<Option<EvidenceStore>> {
+    let working_directory = approval_example::requested()
+        .then(env::current_dir)
+        .transpose()?;
+    approval_example::evidence_store(
+        env::var_os("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY"),
+        working_directory.as_deref(),
+        create_example_default,
+    )
 }
 
 fn required_evidence_store() -> io::Result<EvidenceStore> {

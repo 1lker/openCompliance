@@ -442,6 +442,25 @@ mod tests {
         archive.into_inner().unwrap()
     }
 
+    #[test]
+    fn create_makes_the_directory_and_the_parents_it_creates_owner_only() {
+        let root = tempfile::tempdir().unwrap();
+        let parent = root.path().join("open-compliance");
+        let directory = parent.join("evidence");
+        EvidenceStore::create(directory.clone()).unwrap();
+        for created in [&parent, &directory] {
+            assert_eq!(
+                fs::metadata(created).unwrap().permissions().mode() & 0o777,
+                0o700,
+                "{created:?}"
+            );
+        }
+        EvidenceStore::create(directory.clone()).unwrap();
+
+        fs::set_permissions(&directory, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(EvidenceStore::create(directory).is_err());
+    }
+
     #[tokio::test]
     async fn writes_are_immutable_bounded_and_safe_to_repeat_concurrently() {
         let (_root, store) = store();

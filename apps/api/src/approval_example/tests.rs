@@ -15,6 +15,9 @@ use crate::{
     access::{self, AccessPolicy, OidcSessionPolicy, Role},
 };
 
+mod evidence_directory;
+mod existing_work;
+
 const ORIGIN: &str = "http://127.0.0.1:3000";
 const ROSTER_PATH: &str = "/api/example/roster";
 const SWITCH_PATH: &str = "/api/example/session";
@@ -641,7 +644,7 @@ async fn restart_seeding_restores_the_roster_and_keeps_removed_members_removed()
 }
 
 /// Every table the example content writes, so a repeated seed can be compared with the first.
-const SEEDED_TABLES: [&str; 24] = [
+const SEEDED_TABLES: [&str; 27] = [
     "framework_packs",
     "framework_pack_activations",
     "framework_requirement_mappings",
@@ -666,6 +669,9 @@ const SEEDED_TABLES: [&str; 24] = [
     "evidence_documents",
     "evidence_document_versions",
     "control_document_pins",
+    "program_applicability_statements",
+    "applicability_statement_entries",
+    "applicability_statement_receipt_links",
 ];
 
 async fn seeded_counts(pool: &PgPool) -> Vec<i64> {
@@ -749,6 +755,11 @@ async fn the_example_program_is_seeded_once_and_a_restart_adds_nothing() {
     .await
     .unwrap();
     assert!(linked.0 > 0 && linked.1 > 0 && linked.2 >= 2, "{linked:?}");
+
+    let statements = get(&app, &operator, "/api/program/applicability-statements").await;
+    let statements = items(&statements, "statements");
+    assert_eq!(statements.len(), 1);
+    assert_eq!(statements[0]["entryCount"], 3);
 
     let access_review: String = sqlx::query_scalar(
         "SELECT control_id::text FROM control_adoption_entries
