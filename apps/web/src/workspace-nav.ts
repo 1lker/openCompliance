@@ -16,6 +16,7 @@ export const views = {
   members: { label: "Members", href: "/?view=members" },
   activity: { label: "Activity", href: "/?view=activity" },
   roadmap: { label: "Roadmap", href: "/?view=roadmap" },
+  frameworks: { label: "Frameworks", href: "/?view=frameworks" },
 } as const;
 
 export type ViewKey = keyof typeof views;
@@ -36,6 +37,7 @@ export const viewIcons: Record<View, IconName> = {
   members: "viewColumns",
   activity: "clock",
   roadmap: "calendar",
+  frameworks: "checkDouble",
 };
 
 export const publicViewKeys: readonly ViewKey[] = ["overview", "evidence", "roadmap"];
@@ -54,6 +56,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "members",
     "activity",
     "roadmap",
+    "frameworks",
   ],
   reviewer: ["overview", "evidence", "engagements", "roadmap"],
   tester: ["findings", "roadmap"],
@@ -80,6 +83,7 @@ export const workflowNavGroups: readonly {
       "applicability-statements",
       "policies",
       "assigned-policies",
+      "frameworks",
     ],
   },
   {

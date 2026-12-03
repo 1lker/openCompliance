@@ -18,6 +18,7 @@ const labels: Record<WorkspaceView, string> = {
   "risk-register": "Loading risk register",
   "applicability-statements": "Loading applicability statements",
   policies: "Loading policies",
+  frameworks: "Loading frameworks",
   "assigned-policies": "Loading assigned policies",
   members: "Loading members",
   activity: "Loading workspace activity",
@@ -291,6 +292,7 @@ const layout = {
   activity: () => <PendingRows count={5} framed />,
   roadmap: RoadmapPending,
   github: ConnectionPending,
+  frameworks: () => <PendingRows count={5} framed />,
 };
 
 export function WorkspacePending({ view }: { view: WorkspaceView }) {

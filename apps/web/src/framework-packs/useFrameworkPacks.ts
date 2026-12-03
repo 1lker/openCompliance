@@ -1,0 +1,53 @@
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { ApiError, type WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
+import { bounded } from "../program-scope/useScopeRecords";
+
+export type LoadStatus = "loading" | "ready" | "error" | "unavailable";
+
+/** Loads one framework-pack resource, keeping the last good result and its load time through a failed refresh. */
+export function useFrameworkResource<T>(
+  read: (signal: AbortSignal) => Promise<T>,
+  onAccessChange: (error?: ApiError) => void,
+) {
+  const [data, setData] = useState<{ value: T; loadedAt: Date }>();
+  const [status, setStatus] = useState<LoadStatus>("loading");
+  const [failureCode, setFailureCode] = useState<string>();
+  const lifetime = useRef<AbortController | null>(null);
+
+  const rejectScope = useCallback((failure: unknown) => {
+    if (!(failure instanceof ControlScopeError)
+      && !(failure instanceof ApiError && [401, 403, 404].includes(failure.status))) return false;
+    lifetime.current?.abort();
+    setData(undefined);
+    setStatus("unavailable");
+    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
+    return true;
+  }, [onAccessChange]);
+
+  const load = useCallback(async () => {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted) return;
+    setStatus("loading");
+    try {
+      const value = await read(bounded(signal));
+      if (signal.aborted) return;
+      setData({ value, loadedAt: new Date() });
+      setFailureCode(undefined);
+      setStatus("ready");
+    } catch (failure) {
+      if (signal.aborted || rejectScope(failure)) return;
+      setFailureCode(failure instanceof ApiError && "code" in failure ? String(failure.code) : undefined);
+      setStatus("error");
+    }
+  }, [read, rejectScope]);
+
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    lifetime.current = controller;
+    void load();
+    return () => controller.abort();
+  }, [load]);
+
+  return { data, status, failureCode, load, rejectScope, signal: () => lifetime.current?.signal };
+}

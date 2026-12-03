@@ -22,6 +22,7 @@ import ExternalFindings from "./ExternalFindings";
 import GitHubConnection from "./GitHubConnection";
 import OperatorOverviewWorkflow from "./overview-workflow/OperatorOverviewWorkflow";
 import PolicyLibrary from "./policies/PolicyLibrary";
+import FrameworkPacks from "./framework-packs/FrameworkPacks";
 import AssignedPolicies from "./policy-acknowledgements/AssignedPolicies";
 import ParticipantShell from "./policy-acknowledgements/ParticipantShell";
 import ProgramScope from "./program-scope/ProgramScope";
@@ -224,6 +225,13 @@ function WorkspaceApp({
       <WorkspacePending view="policies" />
     ) : (
       <PolicyLibrary key={sessionKey} access={access} onAccessChange={onAccessChange} />
+    );
+  } else if (view === "frameworks" && access?.role === "operator") {
+    content = verifyingNavigation ? (
+      <WorkspacePending view="frameworks" />
+    ) : (
+      <FrameworkPacks key={sessionKey} access={access} search={search} onNavigateSearch={onNavigateSearch}
+        onAccessChange={onAccessChange} />
     );
   } else if (focusedException && access?.role === "operator") {
     content = verifyingNavigation ? <WorkspacePending view="evidence" /> : (
