@@ -476,6 +476,44 @@ async fn unconfigured_source_is_disabled_and_unrun_rule_is_never_run_and_neither
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_disconnected_source_reads_disabled_until_it_is_reconnected() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    configure_google(&pool, &workspace).await;
+    let (_, catalog) = get(&app, "/api/test-catalog", &operator).await;
+    assert_eq!(entry(&catalog, GITHUB)["state"], "never_run");
+    assert_eq!(entry(&catalog, GOOGLE)["state"], "never_run");
+
+    let action = |provider: &'static str, action: &'static str| {
+        let app = app.clone();
+        let operator = operator.clone();
+        async move {
+            app.oneshot(
+                Request::post(format!("/api/connectors/inventory/{provider}/{action}"))
+                    .header(header::ORIGIN, ORIGIN)
+                    .header(header::COOKIE, operator)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+            .status()
+        }
+    };
+    assert_eq!(action("github", "disconnect").await, StatusCode::OK);
+    let (_, catalog) = get(&app, "/api/test-catalog", &operator).await;
+    assert_eq!(entry(&catalog, GITHUB)["state"], "disabled");
+    assert_eq!(entry(&catalog, GOOGLE)["state"], "never_run");
+
+    assert_eq!(action("github", "reconnect").await, StatusCode::OK);
+    let (_, catalog) = get(&app, "/api/test-catalog", &operator).await;
+    assert_eq!(entry(&catalog, GITHUB)["state"], "never_run");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn run_that_could_not_read_its_full_scope_shows_insufficient_evidence_with_the_reason() {
     let pool = database().await;
     let workspace = access::random_token().unwrap();

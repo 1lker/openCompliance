@@ -17,6 +17,7 @@ use crate::{
     access::{self, Member, Role},
     api_error,
     connector_contract::{Provider, health},
+    connector_inventory::{self, CollectionState},
     control_register::not_found,
     page_cursor::{AfterQuery, after_cursor},
 };
@@ -45,26 +46,33 @@ fn viewer(member: &Member) -> Viewer<'_> {
 }
 
 /// Configured sources: the deployment's GitHub connection for this workspace and a
-/// Google Workspace connection with recorded health.
+/// Google Workspace connection with recorded health, each only while the connector
+/// inventory has it connected. A disconnected source reads as disabled.
 async fn sources(
     state: &AppState,
     tx: &mut Transaction<'static, Postgres>,
     workspace: &str,
 ) -> Result<Sources, ApiFailure> {
-    let mut configured = Vec::new();
-    if state
+    let github = state
         .github
         .as_ref()
-        .is_some_and(|connection| connection.workspace() == workspace)
-    {
-        configured.push(Provider::Github);
-    }
-    if health::current(tx, workspace, Provider::GoogleWorkspace)
+        .is_some_and(|connection| connection.workspace() == workspace);
+    let google = health::current(tx, workspace, Provider::GoogleWorkspace)
         .await
         .map_err(access::unavailable)?
-        != health::HealthState::NotConfigured
-    {
-        configured.push(Provider::GoogleWorkspace);
+        != health::HealthState::NotConfigured;
+    let mut configured = Vec::new();
+    for (provider, enabled) in [
+        (Provider::Github, github),
+        (Provider::GoogleWorkspace, google),
+    ] {
+        if connector_inventory::collection_state(&mut **tx, workspace, provider, enabled)
+            .await
+            .map_err(access::unavailable)?
+            == CollectionState::Connected
+        {
+            configured.push(provider);
+        }
     }
     let github_interval_hours = sqlx::query_scalar::<_, i32>(
         "SELECT interval_hours FROM github_check_schedules WHERE workspace_id = $1 AND enabled",
