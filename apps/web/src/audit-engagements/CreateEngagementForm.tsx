@@ -9,8 +9,10 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import type { Statement } from "../applicability-statements/transport";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
 import { CreateEngagementSelectionPicker } from "./CreateEngagementSelectionPicker";
+import EngagementStatementPicker from "./EngagementStatementPicker";
 import ManualEvidencePicker, { isManualEvidenceInPeriod } from "./ManualEvidencePicker";
 import {
   canonicalizeSelections,
@@ -43,9 +45,10 @@ export function CreateEngagementForm({
   const [returnedReviewerIds, setReturnedReviewerIds] = useState<ReadonlySet<string>>(() => new Set());
   const [periodFrom, setPeriodFrom] = useState("");
   const [periodUntil, setPeriodUntil] = useState("");
-  const [{ selections, manualEvidence }, setPinned] = useState<{
+  const [{ selections, manualEvidence, statement }, setPinned] = useState<{
     selections: AuditSelection[];
     manualEvidence: SelectedManualEvidence[];
+    statement?: Statement;
   }>({ selections: [], manualEvidence: [] });
 
   const [submitting, setSubmitting] = useState(false);
@@ -59,7 +62,7 @@ export function CreateEngagementForm({
   const addSelection = useCallback((selection: AuditSelection) => {
     setPinned((prev) => {
       if (prev.selections.some((entry) => selectionMatches(entry, selection))
-        || prev.selections.length + prev.manualEvidence.length >= 50) return prev;
+        || prev.selections.length + prev.manualEvidence.length + Number(Boolean(prev.statement)) >= 50) return prev;
       return { ...prev, selections: [...prev.selections, selection] };
     });
   }, []);
@@ -70,7 +73,7 @@ export function CreateEngagementForm({
 
   function pinManualEvidence(item: SelectedManualEvidence) {
     setPinned((prev) => {
-      if (prev.selections.length + prev.manualEvidence.length >= 50
+      if (prev.selections.length + prev.manualEvidence.length + Number(Boolean(prev.statement)) >= 50
         || prev.manualEvidence.some(({ selection }) => selection.controlId === item.selection.controlId
           && selection.manualEvidenceId === item.selection.manualEvidenceId)) return prev;
       return { ...prev, manualEvidence: [...prev.manualEvidence, item] };
@@ -102,7 +105,7 @@ export function CreateEngagementForm({
     && normalizedReviewer !== access.memberId
     && returnedReviewerIds.has(normalizedReviewer);
   const titleValid = isValidTitle(normalizedTitle);
-  const selectionCount = canonicalSelections.length + canonicalManualSelections.length;
+  const selectionCount = canonicalSelections.length + canonicalManualSelections.length + Number(Boolean(statement));
   const manualInPeriod = manualEvidence.every(({ evidence }) => isManualEvidenceInPeriod(evidence.evidenceOn, periodFrom, periodUntil));
   const canSubmit = titleValid
     && reviewerValid
@@ -122,8 +125,9 @@ export function CreateEngagementForm({
         periodUntil,
         selections: canonicalSelections,
         manualEvidenceSelections: canonicalManualSelections,
+        applicabilityStatementId: statement?.id,
       }),
-    [access.memberId, access.workspaceId, canonicalManualSelections, canonicalSelections, normalizedReviewer, normalizedTitle, periodFrom, periodUntil],
+    [access.memberId, access.workspaceId, canonicalManualSelections, canonicalSelections, normalizedReviewer, normalizedTitle, periodFrom, periodUntil, statement?.id],
   );
   const { getRequestId, rotateRequestId } = useStableRequestId(normalizedKey);
 
@@ -147,6 +151,7 @@ export function CreateEngagementForm({
           periodUntil,
           selections: canonicalSelections,
           ...(canonicalManualSelections.length ? { manualEvidenceSelections: canonicalManualSelections } : {}),
+          ...(statement ? { applicabilityStatementId: statement.id } : {}),
         },
         AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
       );
@@ -274,6 +279,7 @@ export function CreateEngagementForm({
             selections={selections}
             canonicalSelections={canonicalSelections}
             manualEvidence={manualEvidence}
+            statementSelected={Boolean(statement)}
             manualEvidencePicker={(
               <ManualEvidencePicker
                 access={access}
@@ -297,6 +303,15 @@ export function CreateEngagementForm({
             onRemoveManualEvidence={(item) => setPinned((prev) => ({
               ...prev, manualEvidence: prev.manualEvidence.filter((entry) => entry !== item),
             }))}
+          />
+
+          <EngagementStatementPicker
+            access={access} pinned={statement} disabled={submitting} atLimit={selectionCount >= 50}
+            onAuthFailure={onAuthFailure}
+            onPin={(selected) => setPinned((previous) =>
+              !previous.statement && previous.selections.length + previous.manualEvidence.length < 50
+                ? { ...previous, statement: selected } : previous)}
+            onRemove={() => setPinned((previous) => ({ ...previous, statement: undefined }))}
           />
 
           {periodValid && !manualInPeriod && (

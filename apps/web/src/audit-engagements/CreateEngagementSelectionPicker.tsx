@@ -28,6 +28,7 @@ export function CreateEngagementSelectionPicker({
   selections,
   canonicalSelections,
   manualEvidence,
+  statementSelected,
   manualEvidencePicker,
   checkState,
   findingState,
@@ -44,6 +45,7 @@ export function CreateEngagementSelectionPicker({
   selections: AuditSelection[];
   canonicalSelections: AuditSelection[];
   manualEvidence: SelectedManualEvidence[];
+  statementSelected: boolean;
   manualEvidencePicker: ReactNode;
   checkState: CheckCandidateState;
   findingState: FindingCandidateState;
@@ -62,7 +64,7 @@ export function CreateEngagementSelectionPicker({
   const [manualFindingId, setManualFindingId] = useState("");
   const [manualReportId, setManualReportId] = useState("");
   const [manualError, setManualError] = useState("");
-  const count = canonicalSelections.length + manualEvidence.length;
+  const count = canonicalSelections.length + manualEvidence.length + Number(statementSelected);
   const atLimit = count >= 50;
 
   function addManualSelection() {

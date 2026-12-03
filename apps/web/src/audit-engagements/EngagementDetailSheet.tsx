@@ -20,6 +20,7 @@ import { FollowUpThreadPanel } from "./FollowUpThreadPanel";
 import { focusNarrowHeading, formatSelectionLabel, selectionKey, selectionMatches } from "./helpers";
 import { PinnedEvidencePanel } from "./PinnedEvidencePanel";
 import PinnedManualEvidence from "./PinnedManualEvidence";
+import PinnedStatement from "./PinnedStatement";
 import { ReviewerFeedbackForms } from "./ReviewerFeedbackForms";
 import type { AuditSelection } from "./types";
 import { useEngagementDetail } from "./useEngagementDetail";
@@ -152,8 +153,9 @@ export function EngagementDetailSheet({
 
   const { engagement, selections } = detail;
   const revoked = Boolean(engagement.revokedAt);
-  const manualSelections = access.role === "operator" || (access.role === "reviewer" && !revoked && access.memberId === engagement.reviewerMemberId)
-    ? detail.manualEvidenceSelections ?? [] : [];
+  const canReadPinned = access.role === "operator" || (access.role === "reviewer" && !revoked && access.memberId === engagement.reviewerMemberId);
+  const manualSelections = canReadPinned ? detail.manualEvidenceSelections ?? [] : [];
+  const pinnedStatement = canReadPinned ? detail.applicabilityStatement : undefined;
 
   return (
     <VStack
@@ -258,7 +260,7 @@ export function EngagementDetailSheet({
 
       <Divider />
 
-      <VStack as="section" gap={3} aria-labelledby="selected-evidence-heading">
+      {(!pinnedStatement || selections.length > 0 || manualSelections.length > 0) && <VStack as="section" gap={3} aria-labelledby="selected-evidence-heading">
         <Heading level={3} id="selected-evidence-heading">
           Selected evidence ({selections.length + manualSelections.length})
         </Heading>
@@ -321,7 +323,18 @@ export function EngagementDetailSheet({
             onEngagementMissing={refreshDetail}
           />
         )}
-      </VStack>
+      </VStack>}
+
+      {pinnedStatement && (
+        <PinnedStatement
+          key={`statement:${engagement.id}:${pinnedStatement.id}`}
+          access={access}
+          engagementId={engagement.id}
+          statement={pinnedStatement}
+          onAuthFailure={onAuthFailure}
+          onEngagementMissing={refreshDetail}
+        />
+      )}
 
       {selections.length > 0 && <Divider />}
 
