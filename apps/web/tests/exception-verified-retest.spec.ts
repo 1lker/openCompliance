@@ -76,7 +76,7 @@ test("links the same verified scheduled retest to the expired historical excepti
     cursors.push(cursor);
     const found = cursor === "95";
     return route.fulfill({ json: {
-      workspaceId: operator.workspaceId, memberId: operator.memberId, owners: [],
+      workspaceId: operator.workspaceId, memberId: operator.memberId,
       tasks: found ? [task] : [{ ...task, id: cursor ?? "100", failureCheckId: "unrelated-check" }],
       nextBefore: found ? null : String(Number(cursor ?? 100) - 1),
     } });
@@ -157,7 +157,7 @@ test("a reviewer sees the saved retest without catalogues or access to the proof
 test("rejects a changed retest echo and preserves the recorded failure", async ({ page }) => {
   await mockReview(page, operator);
   await page.route(tasksPath, (route) =>
-    route.fulfill({ json: { workspaceId: operator.workspaceId, memberId: operator.memberId, owners: [], tasks: [task], nextBefore: null } }));
+    route.fulfill({ json: { workspaceId: operator.workspaceId, memberId: operator.memberId, tasks: [task], nextBefore: null } }));
   await page.route(exceptionPath, (route) => route.fulfill({ json: envelope(operator, fixture) }));
   await page.route(retestPath, (route) =>
     route.fulfill({ status: 201, json: envelope(operator, { ...fixture, verifiedRetest: { ...link, proofRunId: "199" } }) }));

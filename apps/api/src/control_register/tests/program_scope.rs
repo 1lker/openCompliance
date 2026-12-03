@@ -2,6 +2,24 @@ use super::*;
 
 const PROGRAM_SCOPE: &str = "/api/program/scope";
 
+/// The entry fields a scope assignment embeds, without register status and counts.
+fn base(entry: &Value) -> Value {
+    let fields = [
+        "id",
+        "kind",
+        "name",
+        "description",
+        "createdAt",
+        "createdByMemberId",
+    ];
+    Value::Object(
+        fields
+            .into_iter()
+            .map(|field| (field.to_owned(), entry[field].clone()))
+            .collect(),
+    )
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn program_scope_entries_and_assignments_are_private_and_preserve_revision_history() {
@@ -93,7 +111,7 @@ async fn program_scope_entries_and_assignments_are_private_and_preserve_revision
         "{left:?} {right:?}"
     );
     assert_eq!(left.1, right.1);
-    let original = left.1["entry"].clone();
+    let original = base(&left.1["entry"]);
     assert_eq!(original["name"], normalized["name"]);
     assert_eq!(original["description"], normalized["description"]);
     assert_eq!(original["createdByMemberId"], "operator");
@@ -209,7 +227,13 @@ async fn program_scope_entries_and_assignments_are_private_and_preserve_revision
     assert_eq!(entries[1]["kind"], "environment");
     let before_entries = format!("{PROGRAM_SCOPE}?before={before}");
     let (_, older) = call(&app, &before_entries, Some(&operator), None).await;
-    assert_eq!(older["entries"], json!([original]));
+    let older_entries: Vec<Value> = older["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(base)
+        .collect();
+    assert_eq!(older_entries, vec![original.clone()]);
     assert!(older["nextBefore"].is_null());
     for path in [PROGRAM_SCOPE, &before_entries] {
         let (status, isolated) = call(&app, path, Some(&foreign), None).await;
@@ -228,7 +252,7 @@ async fn program_scope_entries_and_assignments_are_private_and_preserve_revision
         assignment["scopeEntryId"] = entry["id"].clone();
         let (status, saved) = call(&app, &links, Some(&operator), Some(assignment.clone())).await;
         assert_eq!(status, StatusCode::CREATED, "{saved}");
-        assert_eq!(&saved["link"]["scopeEntry"], entry);
+        assert_eq!(saved["link"]["scopeEntry"], base(entry));
         assert_eq!(saved["link"]["controlRevision"], 2);
     }
     let (_, newest) = call(&app, &links, Some(&operator), None).await;

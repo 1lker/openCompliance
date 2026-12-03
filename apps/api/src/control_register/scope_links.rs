@@ -13,7 +13,7 @@ use utoipa::ToSchema;
 
 use super::{
     ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id,
-    program_scope::{ScopeEntry, lock_entry},
+    program_scope::{ScopeEntry, lock_active_entry},
     revisions::{current_revision, require_control},
 };
 use crate::{
@@ -24,7 +24,7 @@ use crate::{
 
 const FIELDS: &str = "link.id::text AS link_id, link.control_revision, link.linked_at, link.linked_by_member_id,
         entry.id::text AS id, entry.kind, entry.name, entry.description, entry.created_at, entry.created_by_member_id";
-const JOIN: &str = "JOIN program_scope_entries entry
+const JOIN: &str = "JOIN program_scope_current_entries entry
      ON (entry.workspace_id,entry.id)=(link.workspace_id,link.scope_entry_id)";
 
 #[derive(Deserialize, ToSchema)]
@@ -154,7 +154,7 @@ pub(crate) async fn attach(
     let Json(input) = payload.map_err(|_| invalid())?;
     let entry_id = input.validate(&member)?;
     require_control(&mut tx, &member, id, true).await?;
-    lock_entry(&mut tx, &member, entry_id).await?;
+    lock_active_entry(&mut tx, &member, entry_id).await?;
     let existing = sqlx::query_as::<_, ScopeAssignment>(&format!(
         "SELECT {FIELDS} FROM control_scope_links link {JOIN}
          WHERE link.workspace_id=$1 AND link.control_id=$2 AND link.control_revision=$3 AND link.scope_entry_id=$4"

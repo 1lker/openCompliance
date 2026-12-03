@@ -5,19 +5,34 @@ import type { paths } from "../generated/schema";
 
 type Entries = paths["/api/program/scope"];
 type Assignments = paths["/api/controls/{id}/scope-links"];
+type Detail = paths["/api/program/scope/{id}"]["get"]["responses"][200]["content"]["application/json"];
+type Revisions = paths["/api/program/scope/{id}/revisions"];
+type OpenWork = paths["/api/program/scope/{id}/open-work"]["get"]["responses"][200]["content"]["application/json"];
 type Create = Entries["post"]["requestBody"]["content"]["application/json"];
+type Revise = Revisions["post"]["requestBody"]["content"]["application/json"];
+type Retire = paths["/api/program/scope/{id}/retirement"]["post"]["requestBody"]["content"]["application/json"];
 type Attach = Assignments["post"]["requestBody"]["content"]["application/json"];
-export type ScopeEntry = Entries["get"]["responses"][200]["content"]["application/json"]["entries"][number];
-export type ScopeAssignment = Assignments["get"]["responses"][200]["content"]["application/json"]["links"][number];
+export type ScopeRegisterEntry = Entries["get"]["responses"][200]["content"]["application/json"]["entries"][number];
+export type ScopeStatus = ScopeRegisterEntry["status"];
+export type ScopeFilter = "active" | "retired";
+export type ScopePeriod = Detail["periods"][number];
+export type ScopeRevision = Revisions["get"]["responses"][200]["content"]["application/json"]["revisions"][number];
+export type OpenEvidenceRequest = OpenWork["evidenceRequests"][number];
+export type ScopeOpenWork = { requests: OpenEvidenceRequest[]; total: number };
+export type ScopeDetail = { entry: ScopeRegisterEntry; periods: ScopePeriod[] };
+export type ScopeEntry = Pick<ScopeRegisterEntry, "id" | "kind" | "name" | "description" | "createdAt" | "createdByMemberId">;
+type BaseScopeEntry = ScopeEntry;
+export type ScopeAssignment = Omit<Assignments["get"]["responses"][200]["content"]["application/json"]["links"][number], "scopeEntry">
+  & { scopeEntry: BaseScopeEntry };
 export type ScopeDefinition = Pick<Create, "kind" | "name" | "description">;
 export type ScopePage<T> = { items: T[]; nextBefore: string | null };
 
 const entriesPath = "/api/program/scope";
-export const scopeKinds: Record<ScopeEntry["kind"], string> = {
+export const scopeKinds: Record<ScopeRegisterEntry["kind"], string> = {
   system: "System", entity: "Organizational entity", environment: "Environment",
 };
 
-function isKind(value: unknown): value is ScopeEntry["kind"] {
+function isKind(value: unknown): value is ScopeRegisterEntry["kind"] {
   return typeof value === "string" && Object.hasOwn(scopeKinds, value);
 }
 
@@ -56,12 +71,71 @@ export function decodeScopeEntrySummary(value: unknown): Pick<ScopeEntry, "id" |
   return { id, kind, name };
 }
 
-function decodeEntry(value: unknown): ScopeEntry {
+function decodeEntry(value: unknown): BaseScopeEntry {
   const summary = decodeScopeEntrySummary(value);
   const { description, createdAt, createdByMemberId } = record(value);
   if (typeof description !== "string" || description !== trimProgramText(description) || !validText(description, 1000)
     || !isTimestamp(createdAt) || !isValidMemberId(createdByMemberId)) throw new ControlScopeError();
   return { ...summary, description, createdAt, createdByMemberId };
+}
+
+const statuses: ReadonlySet<unknown> = new Set<ScopeStatus>(["pending", "active", "retiring", "retired"]);
+const dayPattern = /^\d{4}-\d{2}-\d{2}$/;
+
+export function isScopeDay(value: unknown): value is string {
+  return typeof value === "string" && dayPattern.test(value) && Number.isFinite(Date.parse(`${value}T00:00:00Z`));
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function decodeRegisterEntry(value: unknown): ScopeRegisterEntry {
+  const base = decodeEntry(value);
+  const {
+    revision, revisedAt, revisedByMemberId, status, latestPeriodId, inScopeFrom, retiredOn, linkedControls, linkedRisks,
+  } = record(value);
+  if (typeof revision !== "number" || !Number.isInteger(revision) || revision < 1 || !isTimestamp(revisedAt)
+    || !isValidMemberId(revisedByMemberId) || !statuses.has(status) || !isProgramRecordId(latestPeriodId)
+    || !isScopeDay(inScopeFrom) || (retiredOn !== null && !isScopeDay(retiredOn))
+    || !isCount(linkedControls) || !isCount(linkedRisks)) throw new ControlScopeError();
+  return {
+    ...base, revision, revisedAt, revisedByMemberId, status: status as ScopeStatus, latestPeriodId, inScopeFrom,
+    retiredOn, linkedControls, linkedRisks,
+  };
+}
+
+function optionalText(value: unknown): value is string | null {
+  return value === null || typeof value === "string";
+}
+
+function decodePeriod(value: unknown): ScopePeriod {
+  const {
+    id, inScopeFrom, enteredAt, enteredByMemberId, entryReason, retiredOn, retiredAt, retiredByMemberId, retirementReason,
+  } = record(value);
+  if (!isProgramRecordId(id) || !isScopeDay(inScopeFrom) || !isTimestamp(enteredAt) || !isValidMemberId(enteredByMemberId)
+    || !optionalText(entryReason) || (retiredOn !== null && !isScopeDay(retiredOn))
+    || (retiredAt !== null && !isTimestamp(retiredAt))
+    || (retiredByMemberId !== null && !isValidMemberId(retiredByMemberId)) || !optionalText(retirementReason)) {
+    throw new ControlScopeError();
+  }
+  return { id, inScopeFrom, enteredAt, enteredByMemberId, entryReason, retiredOn, retiredAt, retiredByMemberId, retirementReason };
+}
+
+function decodeRevision(value: unknown): ScopeRevision & { id: string } {
+  const { revision, name, description, revisedAt, revisedByMemberId } = record(value);
+  if (typeof revision !== "number" || !Number.isInteger(revision) || revision < 1 || typeof name !== "string"
+    || typeof description !== "string" || !isTimestamp(revisedAt) || !isValidMemberId(revisedByMemberId)) {
+    throw new ControlScopeError();
+  }
+  return { id: String(revision), revision, name, description, revisedAt, revisedByMemberId };
+}
+
+function decodeOpenRequest(value: unknown): OpenEvidenceRequest {
+  const { id, controlId, controlTitle, assigneeMemberId, prompt, dueOn } = record(value);
+  if (!isProgramRecordId(id) || !isProgramRecordId(controlId) || typeof controlTitle !== "string"
+    || !isValidMemberId(assigneeMemberId) || typeof prompt !== "string" || !isScopeDay(dueOn)) throw new ControlScopeError();
+  return { id, controlId, controlTitle, assigneeMemberId, prompt, dueOn };
 }
 
 function decodeAssignment(value: unknown): ScopeAssignment {
@@ -79,9 +153,9 @@ function controlPath(controlId: string) {
 
 export async function listProgramRecords<T extends { id: string }>(
   path: string, collection: string, decode: (value: unknown) => T, access: WorkspaceAccess, before: string | null, signal: AbortSignal,
-  request = requestControlResponse,
+  request = requestControlResponse, separator = "?",
 ): Promise<ScopePage<T>> {
-  const query = before === null ? "" : `?${new URLSearchParams({ before })}`;
+  const query = before === null ? "" : `${separator}${new URLSearchParams({ before })}`;
   const { payload, status } = await request(path + query, access, { signal });
   const raw = payload[collection];
   const nextBefore = payload.nextBefore;
@@ -97,15 +171,48 @@ export async function listProgramRecords<T extends { id: string }>(
   return { items, nextBefore };
 }
 
+/** Entries in scope today or later, for pickers that assign scope. */
 export function listScopeEntries(access: WorkspaceAccess, before: string | null, signal: AbortSignal) {
   return listProgramRecords(entriesPath, "entries", decodeEntry, access, before, signal);
+}
+
+/** The register view of entries, active or retired, with status and in-scope dates. */
+export function listScopeRegister(access: WorkspaceAccess, before: string | null, signal: AbortSignal, filter: ScopeFilter) {
+  const path = filter === "active" ? entriesPath : `${entriesPath}?${new URLSearchParams({ status: filter })}`;
+  const separator = filter === "active" ? "?" : "&";
+  return listProgramRecords(path, "entries", decodeRegisterEntry, access, before, signal, requestControlResponse, separator);
+}
+
+function entryPath(id: string, suffix = "") {
+  return `${entriesPath}/${encodeURIComponent(id)}${suffix}`;
+}
+
+export async function readScopeEntry(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<ScopeDetail> {
+  const { payload, status } = await requestControlResponse(entryPath(id), access, { signal });
+  const { periods } = payload;
+  if (status !== 200 || !Array.isArray(periods) || periods.length > 30) throw new ControlScopeError();
+  const entry = decodeRegisterEntry(payload.entry);
+  if (entry.id !== id) throw new ControlScopeError();
+  return { entry, periods: periods.map(decodePeriod) };
+}
+
+export function listScopeRevisions(access: WorkspaceAccess, id: string, before: string | null, signal: AbortSignal) {
+  return listProgramRecords(entryPath(id, "/revisions"), "revisions", decodeRevision, access, before, signal);
+}
+
+export async function readScopeOpenWork(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<ScopeOpenWork> {
+  const { payload, status } = await requestControlResponse(entryPath(id, "/open-work"), access, { signal });
+  const { evidenceRequests, openEvidenceRequests } = payload;
+  if (status !== 200 || !Array.isArray(evidenceRequests) || evidenceRequests.length > 30 || !isCount(openEvidenceRequests)
+    || openEvidenceRequests < evidenceRequests.length) throw new ControlScopeError();
+  return { requests: evidenceRequests.map(decodeOpenRequest), total: openEvidenceRequests };
 }
 
 export function listScopeAssignments(access: WorkspaceAccess, controlId: string, before: string | null, signal: AbortSignal) {
   return listProgramRecords(controlPath(controlId), "links", decodeAssignment, access, before, signal);
 }
 
-async function post(path: string, access: WorkspaceAccess, body: Create | Attach, signal: AbortSignal) {
+async function post(path: string, access: WorkspaceAccess, body: Create | Attach | Revise | Retire, signal: AbortSignal) {
   const { payload, status } = await requestControlResponse(path, access, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,
   });
@@ -117,7 +224,7 @@ export async function createScopeEntry(access: WorkspaceAccess, input: ScopeDefi
   const { payload } = await post(entriesPath, access, {
     ...input, requestId, workspaceId: access.workspaceId, memberId: access.memberId,
   }, signal);
-  const entry = decodeEntry(payload.entry);
+  const entry = decodeRegisterEntry(payload.entry);
   if (entry.createdByMemberId !== access.memberId || entry.kind !== input.kind
     || entry.name !== input.name || entry.description !== input.description) throw new ControlScopeError();
   return entry;
@@ -138,4 +245,26 @@ export async function assignScopeEntry(
     throw new ControlScopeError();
   }
   return { link, status };
+}
+
+export async function reviseScopeEntry(
+  access: WorkspaceAccess, entry: ScopeRegisterEntry, input: Pick<ScopeDefinition, "name" | "description">, requestId: string, signal: AbortSignal,
+) {
+  const { payload } = await post(entryPath(entry.id, "/revisions"), access, {
+    ...input, requestId, expectedRevision: entry.revision, workspaceId: access.workspaceId, memberId: access.memberId,
+  }, signal);
+  const saved = decodeRegisterEntry(payload.entry);
+  if (saved.id !== entry.id || saved.name !== input.name || saved.description !== input.description) throw new ControlScopeError();
+  return saved;
+}
+
+export async function retireScopeEntry(
+  access: WorkspaceAccess, entry: ScopeRegisterEntry, input: { retiredOn: string; reason: string }, requestId: string, signal: AbortSignal,
+) {
+  const { payload } = await post(entryPath(entry.id, "/retirement"), access, {
+    ...input, requestId, periodId: entry.latestPeriodId, workspaceId: access.workspaceId, memberId: access.memberId,
+  }, signal);
+  const saved = decodeRegisterEntry(payload.entry);
+  if (saved.id !== entry.id || saved.retiredOn !== input.retiredOn) throw new ControlScopeError();
+  return saved;
 }
