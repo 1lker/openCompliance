@@ -923,3 +923,5 @@ async fn manual_evidence_is_scoped_metadata_and_replays_its_original_control_rev
     let objects = artifact_dir.path().join("objects");
     assert!(!objects.exists() || std::fs::read_dir(objects).unwrap().next().is_none());
 }
+
+mod activity;

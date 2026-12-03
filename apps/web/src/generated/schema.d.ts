@@ -684,6 +684,9 @@ export interface components {
             auditEngagementId: string | null;
             auditItemId: string | null;
             checkId: string | null;
+            controlId: string | null;
+            /** Format: int32 */
+            controlRevision: number | null;
             externalFindingId: string | null;
             id: string;
             kind: string;

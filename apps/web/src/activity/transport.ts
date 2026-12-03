@@ -1,6 +1,7 @@
 import { ApiError, decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import type { components, paths } from "../generated/schema";
 import { sameAccess } from "../workspace-session/selectors";
+import { controlEventLabels } from "./controlEventLabels";
 
 export type ActivityEvent = components["schemas"]["ActivityEvent"];
 type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["content"]["application/json"];
@@ -11,7 +12,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isEventId(value: unknown): value is string {
+function isPositiveId(value: unknown): value is string {
   return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n;
 }
 
@@ -20,15 +21,31 @@ function isTargetId(value: unknown): value is string | null {
     && (/^[a-zA-Z0-9_.-]{1,256}$/.test(value) || /^sha256:[0-9a-f]{64}$/.test(value)));
 }
 
+function decodeControlTarget(kind: string, { controlId, controlRevision }: Record<string, unknown>): Pick<ActivityEvent, "controlId" | "controlRevision"> {
+  if (!controlEventLabels.has(kind)) {
+    if ((controlId === undefined && controlRevision === undefined) || (controlId === null && controlRevision === null)) {
+      return { controlId: null, controlRevision: null };
+    }
+  } else if (isPositiveId(controlId) && typeof controlRevision === "number"
+    && Number.isInteger(controlRevision) && controlRevision > 0 && controlRevision <= 2147483647) {
+    return { controlId, controlRevision };
+  }
+  throw new Error("Invalid activity control target");
+}
+
 function decodeEvent(value: unknown): ActivityEvent {
   if (!isRecord(value)) throw new Error("Invalid activity event");
   const { id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId } = value;
-  if (!isEventId(id) || typeof recordedAt !== "string" || !Number.isFinite(Date.parse(recordedAt))
+  if (!isPositiveId(id) || typeof recordedAt !== "string" || !Number.isFinite(Date.parse(recordedAt))
     || typeof kind !== "string" || typeof memberId !== "string" || !/^[a-z0-9_-]{1,64}$/.test(memberId)
     || !isTargetId(checkId) || !isTargetId(externalFindingId) || !isTargetId(auditEngagementId) || !isTargetId(auditItemId)) {
     throw new Error("Invalid activity event");
   }
-  return { id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId };
+  const control = decodeControlTarget(kind, value);
+  if (control.controlId !== null && [checkId, externalFindingId, auditEngagementId, auditItemId].some((target) => target !== null)) {
+    throw new Error("Invalid activity control target");
+  }
+  return { id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, ...control };
 }
 
 export async function listActivity(access: WorkspaceAccess, before: string | null, signal: AbortSignal): Promise<ActivityPage> {
@@ -62,7 +79,7 @@ export async function listActivity(access: WorkspaceAccess, before: string | nul
     upperBound = id;
   }
   const { nextBefore } = payload;
-  if (nextBefore !== null && (!isEventId(nextBefore) || nextBefore !== events.at(-1)?.id)) {
+  if (nextBefore !== null && (!isPositiveId(nextBefore) || nextBefore !== events.at(-1)?.id)) {
     throw new Error("Invalid activity cursor");
   }
   return { access: responseAccess, events, nextBefore };

@@ -289,7 +289,7 @@ async fn reads_only_recorded_workspace_activity_through_an_operator_session() {
         &json!({
             "id":old_id.to_string(),"memberId":"old-member","kind":"signed_out",
             "recordedAt":"2026-01-01T01:23:45Z","checkId":null,"externalFindingId":null,
-            "auditEngagementId":null,"auditItemId":null
+            "auditEngagementId":null,"auditItemId":null,"controlId":null,"controlRevision":null
         })
     );
     for kind in ["access_issued", "access_revoked"] {

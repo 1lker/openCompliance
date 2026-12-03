@@ -302,7 +302,7 @@
           "description": "Record who accessed, changed, approved, or exported evidence and configuration with timestamped events.",
           "status": "in_progress",
           "pullRequest": 59,
-          "relatedPullRequests": [60]
+          "relatedPullRequests": [60, 61]
         }
       ]
     },

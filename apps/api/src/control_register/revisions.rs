@@ -11,8 +11,9 @@ use sqlx::{PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    CONTROL_FIELDS, Control, ControlQuery, ControlResponse, CreateControl, ORIGINAL_DEFINITION,
-    PAGE_SIZE, finish_write, invalid, not_found, operator, positive_id,
+    CONTROL_FIELDS, Control, ControlActivity, ControlQuery, ControlResponse, CreateControl,
+    ORIGINAL_DEFINITION, PAGE_SIZE, finish_write, invalid, not_found, operator, positive_id,
+    record_activity,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
@@ -176,6 +177,7 @@ pub(crate) async fn append(
     let control = by_revision_request(&mut tx, &member, id, &input.request_id)
         .await?
         .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+    record_activity(&mut tx, &member, id, revision, ControlActivity::Revised).await?;
     finish_write(tx, member, control, &input.definition, StatusCode::CREATED).await
 }
 
