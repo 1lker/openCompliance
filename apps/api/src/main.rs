@@ -105,6 +105,13 @@ pub(crate) struct AppState {
         control_register::policies::acknowledgements::list_mine,
         control_register::policies::acknowledgements::detail,
         control_register::policies::acknowledgements::acknowledge,
+        control_register::policies::transitions::submit,
+        control_register::policies::governance::update,
+        control_register::policies::governance::retire,
+        control_register::policies::governance::record_review,
+        control_register::policies::governance::review_due,
+        control_register::policies::comparison::compare,
+        control_register::policies::comparison::export,
         control_register::applicability_statements::list,
         control_register::applicability_statements::create,
         control_register::applicability_statements::detail,
@@ -944,6 +951,38 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             get(control_register::policies::acknowledgements::list_for_policy)
                 .post(control_register::policies::acknowledgements::assign)
                 .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/program/policies/review-due",
+            get(control_register::policies::governance::review_due),
+        )
+        .route(
+            "/program/policies/{id}/governance",
+            post(control_register::policies::governance::update)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/program/policies/{id}/retire",
+            post(control_register::policies::governance::retire)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/program/policies/{id}/periodic-reviews",
+            post(control_register::policies::governance::record_review)
+                .layer(DefaultBodyLimit::max(32 * 1024)),
+        )
+        .route(
+            "/program/policies/{id}/comparison",
+            get(control_register::policies::comparison::compare),
+        )
+        .route(
+            "/program/policies/{id}/revisions/{revision}/submit",
+            post(control_register::policies::transitions::submit)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/program/policies/{id}/revisions/{revision}/export",
+            get(control_register::policies::comparison::export),
         )
         .route(
             "/policy-acknowledgements",
