@@ -106,6 +106,7 @@ pub(crate) struct ScopeQuery {
     before: Option<String>,
     /// Active by default.
     #[serde(default)]
+    #[param(inline)]
     status: ScopeFilter,
 }
 
