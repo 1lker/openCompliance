@@ -1,6 +1,8 @@
 import { Button } from "@astryxdesign/core/Button";
-import { useRef, useState, type ReactNode } from "react";
+import { HStack } from "@astryxdesign/core/HStack";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import StarterControlsDrawer from "../starter-controls/StarterControlsDrawer";
 import ImportPackDrawer from "./ImportPackDrawer";
 import { packHref } from "./pack-display";
 import { parsePackKey } from "./transport";
@@ -13,20 +15,27 @@ type Props = {
 };
 
 function PackImportAction({ access, onNavigateSearch, onAccessChange }: Props) {
-  const [open, setOpen] = useState(false);
-  const opener = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState<"pack" | "starter">();
+  const packOpener = useRef<HTMLButtonElement>(null);
+  const starterOpener = useRef<HTMLButtonElement>(null);
+  const onScopeFailure = useCallback((failure: unknown) => {
+    if (!isScopeFailure(failure)) return false;
+    onAccessChange(failure instanceof ApiError ? failure : undefined);
+    return true;
+  }, [onAccessChange]);
   return (
-    <>
-      <Button ref={opener} variant="primary" label="Import custom pack" onClick={() => setOpen(true)} />
-      <ImportPackDrawer access={access} isOpen={open}
-        onClose={() => { setOpen(false); opener.current?.focus(); }}
-        onImported={(pack) => { setOpen(false); onNavigateSearch(packHref(pack).slice(1)); }}
-        onScopeFailure={(failure) => {
-          if (!isScopeFailure(failure)) return false;
-          onAccessChange(failure instanceof ApiError ? failure : undefined);
-          return true;
-        }} />
-    </>
+    <HStack gap={2} wrap="wrap">
+      <Button ref={packOpener} variant="secondary" label="Import custom pack" onClick={() => setOpen("pack")} />
+      <Button ref={starterOpener} variant="primary" label="Add starter controls"
+        onClick={() => { starterOpener.current?.focus(); setOpen("starter"); }} />
+      <ImportPackDrawer access={access} isOpen={open === "pack"}
+        onClose={() => { setOpen(undefined); packOpener.current?.focus(); }}
+        onImported={(pack) => { setOpen(undefined); onNavigateSearch(packHref(pack).slice(1)); }}
+        onScopeFailure={onScopeFailure} />
+      <StarterControlsDrawer access={access} isOpen={open === "starter"}
+        onClose={() => { setOpen(undefined); starterOpener.current?.focus(); }}
+        onScopeFailure={onScopeFailure} onAccessChange={onAccessChange} />
+    </HStack>
   );
 }
 

@@ -70,10 +70,16 @@ pub(crate) enum ProblemCode {
     MissingParent,
     ParentCycle,
     MalformedRow,
+    NoControls,
+    InvalidObjective,
+    InvalidScope,
+    InvalidReviewInterval,
+    UnknownRequirement,
+    AmbiguousRequirement,
 }
 
 impl PackProblem {
-    fn new(code: ProblemCode, line: Option<usize>, identifier: Option<&str>) -> Self {
+    pub(crate) fn new(code: ProblemCode, line: Option<usize>, identifier: Option<&str>) -> Self {
         Self {
             code,
             line,
@@ -127,27 +133,10 @@ pub(crate) struct CsvHeader {
 }
 
 pub(crate) fn parse_csv(header: CsvHeader, text: &str) -> Result<ValidPack, Vec<PackProblem>> {
-    let mut problems = Vec::new();
+    let (rows, mut problems) = csv_rows(text, &CSV_HEADER);
     let mut requirements = Vec::new();
-    let mut lines = Vec::new();
-    for (index, raw) in text.lines().enumerate() {
-        let line = index + 1;
-        let raw = raw.strip_suffix('\r').unwrap_or(raw);
-        if raw.trim().is_empty() {
-            continue;
-        }
-        let Some(fields) = split_csv_line(raw) else {
-            problems.push(PackProblem::new(
-                ProblemCode::MalformedRow,
-                Some(line),
-                None,
-            ));
-            continue;
-        };
-        if lines.is_empty() && requirements.is_empty() && is_header(&fields) {
-            lines.push(line);
-            continue;
-        }
+    let mut row_lines = Vec::new();
+    for (line, fields) in rows {
         let [identifier, title, parent] = match <[String; 3]>::try_from(fields.clone()) {
             Ok(row) => row,
             Err(_) => match <[String; 2]>::try_from(fields) {
@@ -169,17 +158,11 @@ pub(crate) fn parse_csv(header: CsvHeader, text: &str) -> Result<ValidPack, Vec<
             parent: (!parent.is_empty()).then(|| parent.to_owned()),
             description: None,
         });
-        lines.push(line);
+        row_lines.push(line);
     }
     if !problems.is_empty() {
         return Err(problems);
     }
-    let header_skipped = lines.len() > requirements.len();
-    let row_lines = if header_skipped {
-        lines[1..].to_vec()
-    } else {
-        lines
-    };
     validate(
         PackFile {
             format_version: FORMAT_VERSION,
@@ -195,11 +178,43 @@ pub(crate) fn parse_csv(header: CsvHeader, text: &str) -> Result<ValidPack, Vec<
     )
 }
 
-fn is_header(fields: &[String]) -> bool {
+/// Non-blank CSV rows with their 1-based line numbers, leaving out a leading row that names
+/// the columns of `header`, plus a problem for each line that is not valid CSV.
+pub(crate) fn csv_rows(
+    text: &str,
+    header: &[&str],
+) -> (Vec<(usize, Vec<String>)>, Vec<PackProblem>) {
+    let mut problems = Vec::new();
+    let mut rows = Vec::new();
+    let mut first = true;
+    for (index, raw) in text.lines().enumerate() {
+        let line = index + 1;
+        let raw = raw.strip_suffix('\r').unwrap_or(raw);
+        if raw.trim().is_empty() {
+            continue;
+        }
+        let Some(fields) = split_csv_line(raw) else {
+            problems.push(PackProblem::new(
+                ProblemCode::MalformedRow,
+                Some(line),
+                None,
+            ));
+            continue;
+        };
+        if std::mem::take(&mut first) && is_header(&fields, header) {
+            continue;
+        }
+        rows.push((line, fields));
+    }
+    (rows, problems)
+}
+
+/// True when the row names the leading columns of `header`, in order.
+fn is_header(fields: &[String], header: &[&str]) -> bool {
     fields
         .iter()
         .map(|field| field.trim().to_ascii_lowercase())
-        .eq(CSV_HEADER
+        .eq(header
             .iter()
             .take(fields.len())
             .map(|name| (*name).to_owned()))
