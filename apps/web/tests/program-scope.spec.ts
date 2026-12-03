@@ -1,0 +1,287 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { Control } from "../src/controls/transport";
+import type { components } from "../src/generated/schema";
+
+type Entry = components["schemas"]["ScopeEntry"];
+type Create = components["schemas"]["CreateScopeEntry"];
+type Attach = components["schemas"]["AttachScopeEntry"];
+type Assignment = components["schemas"]["ScopeAssignment"];
+const scopePath = /\/api\/program\/scope(?:\?|$)/;
+const assignmentPath = /\/api\/controls\/12\/scope-links(?:\?|$)/;
+const operator = { workspaceId: "scope-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
+const control: Control = {
+  id: "12", title: "Review production changes", objective: "Review changes before release.", scope: "Existing human scope",
+  ownerMemberId: operator.memberId, ownerActive: true, applicability: "applicable", applicabilityRationale: null,
+  nextReviewOn: "2027-02-01", createdAt: "2026-12-01T09:00:00Z", createdByMemberId: operator.memberId,
+  revision: 2, revisedAt: "2026-12-01T12:00:00Z", revisedByMemberId: operator.memberId,
+};
+const environment: Entry = {
+  id: "22", kind: "environment", name: "Production", description: "Customer-facing deployments.",
+  createdAt: "2026-12-01T10:11:12.123456Z", createdByMemberId: "prior-operator",
+};
+const system: Entry = { ...environment, id: "20", kind: "system", name: "Payments API", description: "Processes test payments." };
+const entity: Entry = { ...environment, id: "18", kind: "entity", name: "Engineering", description: "The engineering group." };
+const historical: Assignment = {
+  id: "34", scopeEntry: environment, controlRevision: 1,
+  linkedAt: "2026-12-02T10:11:12Z", linkedByMemberId: "prior-operator",
+};
+
+async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefined = () => operator) {
+  await page.route("**/api/session", (route) => {
+    const access = getAccess();
+    return access ? route.fulfill({ json: access }) : route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+  });
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+}
+
+async function openControl(page: Page) {
+  await page.goto("/?view=controls");
+  await page.getByRole("button", { name: control.title, exact: true }).click();
+  await page.getByRole("button", { name: "View scope assignments", exact: true }).click();
+  return page.getByRole("region", { name: "Scope assignments", exact: true });
+}
+
+async function selectEntry(page: Page, form: Locator, name: string) {
+  await form.getByRole("combobox", { name: /^Scope entry/ }).click();
+  await page.getByRole("option", { name: new RegExp(`^${name}`) }).click();
+}
+
+test("records a scope entry with an exact canonical retry and reads older entries by cursor", async ({ page }) => {
+  await mockSession(page);
+  const writes: Create[] = [];
+  const cursors: Array<string | null> = [];
+  await page.route(scopePath, (route) => {
+    if (route.request().method() === "POST") {
+      const body: Create = route.request().postDataJSON();
+      writes.push(body);
+      if (writes.length === 1) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+      return route.fulfill({ status: 200, json: { access: operator, entry: {
+        ...environment, id: "24", kind: body.kind, name: body.name,
+        description: body.description, createdByMemberId: body.memberId,
+      } } });
+    }
+    const before = new URL(route.request().url()).searchParams.get("before");
+    cursors.push(before);
+    return route.fulfill({ json: {
+      access: operator, entries: before ? [system, entity] : [environment], nextBefore: before ? null : environment.id,
+    } });
+  });
+  await page.goto("/?view=program-scope");
+  await expect(page.getByRole("heading", { name: "Program scope", exact: true, level: 1 })).toBeVisible();
+  const compact = page.viewportSize()!.width < 1024;
+  if (compact) await page.getByRole("button", { name: "Open navigation" }).press("Enter");
+  const nav = compact ? page.getByRole("dialog", { name: "Navigation" }) : page.getByRole("navigation", { name: "Workspace navigation" });
+  await expect(nav.getByRole("link", { name: "Program scope", exact: true })).toHaveAttribute("href", "/?view=program-scope");
+  if (compact) {
+    await page.keyboard.press("Escape");
+    await expect(nav).toBeHidden();
+  }
+
+  await page.getByRole("button", { name: "Add scope entry" }).click();
+  const form = page.getByRole("region", { name: "Add scope entry", exact: true });
+  await form.getByRole("combobox", { name: /^Scope type/ }).click();
+  await page.getByRole("option", { name: "System", exact: true }).click();
+  await form.getByRole("textbox", { name: /^Name/ }).fill(" Billing service ");
+  await form.getByRole("textbox", { name: /^Description/ }).fill(" Processes invoices. ");
+  await form.getByRole("button", { name: "Save scope entry" }).click();
+  await expect(form.getByRole("alert")).toContainText("Could not save the scope entry.");
+  await form.getByRole("textbox", { name: /^Name/ }).fill("Billing service");
+  await form.getByRole("button", { name: "Save scope entry" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Scope entry saved." })).toBeVisible();
+  expect(writes).toHaveLength(2);
+  expect(writes[0]).toEqual({
+    kind: "system", name: "Billing service", description: "Processes invoices.",
+    workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.stringMatching(/^[a-f0-9]{32}$/),
+  });
+  expect(writes[1]).toEqual(writes[0]);
+  const rows = page.getByRole("list", { name: "Scope entries", exact: true });
+  const created = rows.getByRole("listitem").filter({ hasText: "Billing service" });
+  await expect(created).toContainText("Recorded by fixture-operator");
+  await expect(created.locator(`time[datetime="${environment.createdAt}"]`)).toBeVisible();
+  await page.getByRole("button", { name: "Load older scope entries" }).press("Enter");
+  await expect(rows.getByRole("listitem").filter({ hasText: entity.name })).toContainText("Organizational entity");
+  await expect(rows.getByRole("listitem").filter({ hasText: environment.name })).toContainText("Environment");
+  await expect(created).toBeVisible();
+  expect(cursors.filter((cursor) => cursor !== null)).toEqual([environment.id]);
+  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("picks an older scope entry and requires explicit reload and a fresh choice after a revision conflict", async ({ page }) => {
+  await mockSession(page);
+  await page.route("**/api/controls", (route) => route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
+  let reloads = 0;
+  await page.route("**/api/controls/12/revisions", (route) => {
+    reloads += 1;
+    return route.fulfill({ json: { access: operator, revisions: [{ ...control, revision: 3 }, control], nextBefore: null } });
+  });
+  const catalogCursors: Array<string | null> = [];
+  await page.route(scopePath, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    catalogCursors.push(before);
+    return route.fulfill({ json: {
+      access: operator, entries: before ? [system] : [environment], nextBefore: before ? null : environment.id,
+    } });
+  });
+  const writes: Attach[] = [];
+  let assignmentReads = 0;
+  await page.route(assignmentPath, (route) => {
+    if (route.request().method() === "GET") {
+      assignmentReads += 1;
+      const before = new URL(route.request().url()).searchParams.get("before");
+      return route.fulfill({ json: {
+        access: operator, links: before ? [{ ...historical, id: "30", scopeEntry: entity }] : [historical],
+        nextBefore: before ? null : historical.id,
+      } });
+    }
+    const request: Attach = route.request().postDataJSON();
+    writes.push(request);
+    if (request.expectedRevision === 2) return route.fulfill({ status: 409, json: { error: "revision_changed" } });
+    return route.fulfill({ status: 201, json: { access: operator, link: {
+      ...historical, id: "40", controlRevision: 3, scopeEntry: system, linkedByMemberId: operator.memberId,
+    } } });
+  });
+
+  const section = await openControl(page);
+  await expect(page.getByText(control.scope, { exact: true })).toBeVisible();
+  const rows = section.getByRole("list", { name: "Control scope assignments" });
+  await expect(rows).toContainText("Control revision 1");
+  expect(catalogCursors).toHaveLength(0);
+  await section.getByRole("button", { name: "Load older scope assignments" }).click();
+  await expect(rows).toContainText(entity.name);
+  await section.getByRole("button", { name: "Assign scope entry", exact: true }).click();
+  const form = section.getByRole("region", { name: "Assign scope entry", exact: true });
+  await form.getByRole("button", { name: "Load older scope entries" }).click();
+  await selectEntry(page, form, system.name);
+  await form.getByRole("button", { name: "Save scope assignment" }).click();
+  await expect(section.getByRole("alert").filter({ hasText: "The control revision changed." })).toBeVisible();
+  expect(reloads).toBe(0);
+  await page.getByRole("button", { name: "Hide scope assignments" }).click();
+  await page.getByRole("button", { name: "View scope assignments" }).click();
+  await expect(section.getByRole("button", { name: "Assign scope entry", exact: true })).toHaveCount(0);
+  await section.getByRole("button", { name: "Reload control revision" }).click();
+  await section.getByRole("button", { name: "Assign scope entry", exact: true }).click();
+  await expect(form).toContainText("Control revision 3");
+  const submit = form.getByRole("button", { name: "Save scope assignment" });
+  await expect(submit).toBeDisabled();
+  await form.getByRole("button", { name: "Load older scope entries" }).click();
+  await selectEntry(page, form, system.name);
+  await submit.click();
+  await expect(section.getByRole("status").filter({ hasText: "Scope entry assigned." })).toBeVisible();
+  await expect(rows.getByRole("listitem").filter({ hasText: system.name })).toContainText("Control revision 3");
+  await expect(rows.getByRole("listitem").filter({ hasText: environment.name })).toContainText("Control revision 1");
+  expect(writes).toEqual([2, 3].map((expectedRevision) => ({
+    expectedRevision, workspaceId: operator.workspaceId, memberId: operator.memberId, scopeEntryId: system.id,
+  })));
+  expect(assignmentReads).toBeGreaterThanOrEqual(4);
+  expect(reloads).toBe(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("clears program scope on a mismatched or missing actor and blocks anonymous, demo and restricted reads", async ({ page }) => {
+  let active: WorkspaceAccess | undefined = operator;
+  let omitAccess = false;
+  await mockSession(page, () => active);
+  let reads = 0;
+  await page.route(scopePath, (route) => {
+    reads += 1;
+    if (!new URL(route.request().url()).searchParams.has("before")) {
+      return route.fulfill({ json: { access: operator, entries: [environment], nextBefore: environment.id } });
+    }
+    const body = { entries: [system], nextBefore: null };
+    return route.fulfill({ json: omitAccess ? body : { ...body, access: { ...operator, memberId: "other-operator" } } });
+  });
+
+  await page.goto("/?view=program-scope");
+  for (const absent of [false, true]) {
+    omitAccess = absent;
+    await expect(page.getByRole("list", { name: "Scope entries" })).toContainText(environment.name);
+    await page.getByRole("button", { name: "Load older scope entries" }).click();
+    await expect(page.getByRole("heading", { name: "Program scope unavailable", exact: true })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Scope entries" })).toHaveCount(0);
+    await expect(page.getByText(system.name, { exact: true })).toHaveCount(0);
+    if (!absent) await page.getByRole("button", { name: "Recheck access" }).click();
+  }
+  const operatorReads = reads;
+  active = undefined;
+  await page.goto("/?view=program-scope");
+  await expect(page.getByRole("heading", { name: "Sign in to view program scope" })).toBeVisible();
+  for (const restricted of [{ ...operator, role: "reviewer" }, { ...operator, role: "tester" }, { ...operator, workspaceId: "demo" }] as const) {
+    active = restricted;
+    await page.goto("/?view=program-scope");
+    await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
+    if (page.viewportSize()!.width < 1024) await page.getByRole("button", { name: "Open navigation" }).press("Enter");
+    await expect(page.getByRole("link", { name: "Program scope", exact: true })).toHaveCount(0);
+  }
+  expect(reads).toBe(operatorReads);
+});
+
+test("previews distinct coverage for entries with the same name and type before assigning the exact entry", async ({ page }) => {
+  await mockSession(page);
+  const internal: Entry = {
+    ...environment, id: "21",
+    description: `Internal deployments only.\n${"a".repeat(320)}`,
+  };
+  await page.route("**/api/controls", (route) => route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
+  await page.route(scopePath, (route) => route.fulfill({ json: { access: operator, entries: [environment, internal], nextBefore: null } }));
+  const writes: Attach[] = [];
+  await page.route(assignmentPath, (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, links: [], nextBefore: null } });
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ status: 201, json: { access: operator, link: {
+      ...historical, scopeEntry: internal, controlRevision: control.revision, linkedByMemberId: operator.memberId,
+    } } });
+  });
+  const section = await openControl(page);
+  await section.getByRole("button", { name: "Assign scope entry", exact: true }).click();
+  const form = section.getByRole("region", { name: "Assign scope entry", exact: true });
+  const picker = form.getByRole("combobox", { name: /^Scope entry/ });
+  const submit = form.getByRole("button", { name: "Save scope assignment" });
+  await picker.click();
+  await page.getByRole("option", { name: /^Production/ }).filter({ hasText: /Environment · 22/ }).click();
+  await expect(form.getByText(environment.description, { exact: true })).toBeVisible();
+  await picker.click();
+  await page.getByRole("option", { name: /^Production/ }).filter({ hasText: /Environment · 21/ }).click();
+  const preview = form.getByText(internal.description, { exact: true });
+  await expect(preview).toBeVisible();
+  await expect(preview).toHaveJSProperty("textContent", internal.description);
+  await expect(form.getByText(environment.description, { exact: true })).toHaveCount(0);
+  await expect(submit).toHaveAccessibleDescription(internal.description.replace("\n", " "));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  expect(writes).toHaveLength(0);
+  await submit.click();
+  await expect(section.getByRole("status").filter({ hasText: "Scope entry assigned." })).toBeVisible();
+  expect(writes).toEqual([{
+    workspaceId: operator.workspaceId, memberId: operator.memberId, expectedRevision: control.revision, scopeEntryId: internal.id,
+  }]);
+});
+
+test("accepts the original assignment actor on an exact replay and drops history after an invalid receipt", async ({ page }) => {
+  await mockSession(page);
+  await page.route("**/api/controls", (route) => route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
+  await page.route(scopePath, (route) => route.fulfill({ json: { access: operator, entries: [environment, system], nextBefore: null } }));
+  let writes = 0;
+  const saved = { ...historical, id: "40", controlRevision: 2 };
+  await page.route(assignmentPath, (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, links: [saved, historical], nextBefore: null } });
+    writes += 1;
+    return route.fulfill({ status: writes === 1 ? 200 : 201, json: { access: operator, link: saved } });
+  });
+  const section = await openControl(page);
+  const form = section.getByRole("region", { name: "Assign scope entry", exact: true });
+  await section.getByRole("button", { name: "Assign scope entry", exact: true }).click();
+  await selectEntry(page, form, environment.name);
+  await form.getByRole("button", { name: "Save scope assignment" }).click();
+  await expect(section.getByRole("status").filter({ hasText: "Scope entry already assigned." })).toBeVisible();
+  const rows = section.getByRole("list", { name: "Control scope assignments" }).getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: "Control revision 2" })).toContainText("Assigned by prior-operator");
+  await section.getByRole("button", { name: "Assign scope entry", exact: true }).click();
+  await selectEntry(page, form, system.name);
+  await form.getByRole("button", { name: "Save scope assignment" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Could not load controls" })).toBeVisible();
+  await expect(section).toHaveCount(0);
+});

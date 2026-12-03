@@ -7,6 +7,7 @@ export type WorkspaceView =
   | "engagements"
   | "findings"
   | "controls"
+  | "program-scope"
   | "activity"
   | "roadmap"
   | "github";
