@@ -264,9 +264,9 @@ test("operator lists findings with cursor pagination, creates with stable reques
 
   await page.getByLabel(/Title/i).fill("Verbose error banner");
   await page.getByRole("textbox", { name: /Scope/i }).fill(createdFinding.scope);
-  await page.getByRole("combobox", { name: /Tester member ID/i }).click();
+  await page.getByRole("combobox", { name: /^Tester/ }).click();
   await page.getByRole("option", { name: "tester-missing", exact: true }).click();
-  await page.getByRole("combobox", { name: /Remediation owner member ID/i }).click();
+  await page.getByRole("combobox", { name: /^Remediation owner/ }).click();
   await page.getByRole("option", { name: "operator-2", exact: true }).click();
 
   // First attempt fails 503 -> retry with identical inputs reuses requestId.
@@ -281,7 +281,7 @@ test("operator lists findings with cursor pagination, creates with stable reques
 
   // Editing inputs rotates requestId.
   await page.getByLabel(/Title/i).fill(createdFinding.title);
-  await page.getByRole("combobox", { name: /Tester member ID/i }).click();
+  await page.getByRole("combobox", { name: /^Tester/ }).click();
   await page.getByRole("option", { name: "tester-1", exact: true }).click();
   await page.getByRole("button", { name: "Create finding", exact: true }).click();
 

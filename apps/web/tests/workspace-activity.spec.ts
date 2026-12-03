@@ -320,7 +320,7 @@ test("aborts a held page on actor change and clears history on a mismatched resp
     }
     return route.fulfill({ json: {
       access,
-      events: nextStartsEmpty ? [] : [{ ...first, id: "3", kind: "signed_in", memberId: "new-workspace-member" }],
+      events: nextStartsEmpty ? [] : [{ ...first, id: "3", kind: "signed_in", memberId: "new-member" }],
       nextBefore: nextStartsEmpty ? null : "3",
     } });
   });
@@ -333,7 +333,7 @@ test("aborts a held page on actor change and clears history on a mismatched resp
   try {
     access = other;
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await expect(activityList(page)).toContainText("new-workspace-member");
+    await expect(activityList(page)).toContainText("new-member");
     await expect(page.getByText(first.memberId, { exact: true })).toHaveCount(0);
   } finally {
     held.resolve();
@@ -348,7 +348,7 @@ test("aborts a held page on actor change and clears history on a mismatched resp
 
   omitAccess = true;
   await page.getByRole("button", { name: "Recheck access", exact: true }).click();
-  await expect(activityList(page)).toContainText("new-workspace-member");
+  await expect(activityList(page)).toContainText("new-member");
   await page.getByRole("button", { name: "Load older activity", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Activity unavailable", exact: true })).toBeVisible();
   await expect(activityList(page)).toHaveCount(0);

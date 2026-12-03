@@ -64,7 +64,7 @@ test("records a scope entry with an exact canonical retry and reads older entrie
       if (writes.length === 1) return route.fulfill({ status: 503, json: { error: "unavailable" } });
       return route.fulfill({ status: 200, json: { access: operator, entry: {
         ...environment, id: "24", kind: body.kind, name: body.name,
-        description: body.description, createdByMemberId: body.memberId,
+        description: body.description, createdByMemberId: body.memberId, createdBy: person(body.memberId, "Priya Shah"),
       } } });
     }
     const before = new URL(route.request().url()).searchParams.get("before");

@@ -85,7 +85,8 @@ test("the register shows state, revision in force, owner and next review, with s
   await expect(table.getByRole("button", { name: draft.title, exact: true })).toBeVisible();
   await expect(page.getByText("2 policies", { exact: true })).toBeVisible();
   await expect(table).toContainText("In review");
-  await expect(table).toContainText("priya-shah");
+  await expect(table).toContainText("Priya Shah");
+  await expect(table).not.toContainText("priya-shah");
   await expect(table).toContainText("Overdue · due 1 Oct 2026");
   await expect(page.locator("main code")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "New policy", exact: true })).toHaveCount(1);
@@ -112,7 +113,8 @@ test("a record opens with its header strip and shows what changed since the revi
   await open(page);
   await expect(page.getByRole("navigation", { name: "Policy navigation" })).toContainText("Policies");
   const strip = page.locator(".policy-strip");
-  await expect(strip).toContainText("priya-shah");
+  await expect(strip).toContainText("Priya Shah");
+  await expect(strip).not.toContainText("priya-shah");
   await expect(strip).toContainText("Revision 1 since 2 Nov 2026");
   await expect(strip).toContainText("2 Nov 2027");
   await expect(strip).toContainText("Revision 2 by marcus-lee");

@@ -273,7 +273,7 @@ test("finds one of 1,000 checks by search in the engagement picker and pins it",
     },
   }));
   await openPicker(page);
-  const reviewer = page.getByRole("combobox", { name: /Reviewer member ID/ });
+  const reviewer = page.getByRole("combobox", { name: /^Reviewer/ });
   await reviewer.click();
   await page.getByRole("option", { name: "daniel-okafor", exact: true }).click();
   await page.route("**/api/audit-engagements", (route) => {

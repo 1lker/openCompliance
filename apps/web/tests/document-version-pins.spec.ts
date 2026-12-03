@@ -25,7 +25,7 @@ const engagement = {
   id: "audit-1", workspaceId: "northwind", title: "Q3 access review audit", reviewerMemberId: reviewer.memberId,
   createdByMemberId: operator.memberId, periodFrom: "2026-07-01", periodUntil: "2026-10-01", periodState: "ended",
   createdAt: "2026-10-04T12:00:00Z", reviewer: person(reviewer.memberId, "Marco Ruiz"),
-  createdBy: person(operator.memberId, "Priya Shah"), revokedBy: null,
+  createdBy: person(operator.memberId, "Priya Shah"),
 } satisfies components["schemas"]["AuditEngagement"];
 const selected = {
   controlId: control.id, pinId: pin.id, documentId: pin.documentId, documentTitle: pin.documentTitle, version: 1,
@@ -185,7 +185,7 @@ test("the create form selects a pinned version inside the period and sends it as
   await page.getByRole("button", { name: "New engagement", exact: true }).click();
   const form = page.getByRole("region", { name: "Create audit engagement", exact: true });
   await form.getByLabel("Engagement title").fill(engagement.title);
-  await form.getByRole("combobox", { name: "Reviewer member ID" }).click();
+  await form.getByRole("combobox", { name: /^Reviewer/ }).click();
   await page.getByRole("option", { name: `${reviewer.memberId} · Reviewer`, exact: true }).click();
   await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
   await form.getByLabel("Period end (UTC, exclusive)").fill(engagement.periodUntil);

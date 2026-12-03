@@ -265,7 +265,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await expect(page.getByRole("heading", { name: "Create audit engagement" })).toBeFocused();
 
   await page.getByLabel("Engagement title").fill("January sample");
-  const reviewerSelector = page.getByRole("combobox", { name: /Reviewer member ID/ });
+  const reviewerSelector = page.getByRole("combobox", { name: /^Reviewer/ });
   await reviewerSelector.click();
   await page.getByRole("option", { name: "auditor · Reviewer", exact: true }).click();
   await expect(reviewerSelector).toContainText("auditor");

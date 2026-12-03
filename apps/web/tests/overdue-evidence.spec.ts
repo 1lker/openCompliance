@@ -170,7 +170,8 @@ test("paginates using the exact composite cursor and shows inactive assignees on
   await overdue.getByRole("button", { name: "All overdue", exact: true }).press("Enter");
   await expect(links).toHaveText([old.prompt, second.prompt, former.prompt]);
   const inactive = overdue.getByRole("listitem").filter({ hasText: former.prompt });
-  await expect(inactive).toContainText(`${former.assigneeMemberId} (inactive)`);
+  await expect(inactive).toContainText("Marco Alvarez (inactive)");
+  await expect(inactive).not.toContainText(former.assigneeMemberId);
   await expect(overdue.getByRole("button", { name: "All overdue", exact: true })).toBeFocused();
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);

@@ -400,7 +400,7 @@ for (const mode of ["create", "reassess"] as const) {
       expect(new URL(route.request().url()).searchParams.has("before")).toBe(false);
       if (reads === 1) return route.fulfill({ status: 503, json: { error: "unavailable" } });
       const latest = { ...receipt!, revision: isCreate ? 2 : 3, title: "Latest remote risk revision",
-        revisedAt: "2026-12-07T12:00:00Z", revisedByMemberId: "different-operator" };
+        revisedAt: "2026-12-07T12:00:00Z", revisedByMemberId: "different-operator", revisedBy: person("different-operator", "Dana Okafor") };
       return route.fulfill({ json: { access: operator, revisions: [latest, receipt], nextBefore: null } });
     });
     function submit(route: Route) {

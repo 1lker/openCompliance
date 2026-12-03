@@ -40,7 +40,6 @@ const engagement: AuditEngagement = {
   createdByMemberId: "operator",
   reviewer: person("auditor", "Daniel Okafor"),
   createdBy: person("operator", "Priya Shah"),
-  revokedBy: null,
   periodFrom: "2026-01-01",
   periodUntil: "2026-02-01",
   periodState: "ended",
@@ -227,7 +226,7 @@ async function openFilledCreateForm(page: Page): Promise<Locator> {
   await page.getByRole("button", { name: "New engagement", exact: true }).click();
   const form = page.getByRole("region", { name: "Create audit engagement", exact: true });
   await form.getByLabel("Engagement title").fill(engagement.title);
-  await form.getByRole("combobox", { name: "Reviewer member ID" }).click();
+  await form.getByRole("combobox", { name: /^Reviewer/ }).click();
   await page.getByRole("option", { name: `${reviewer.memberId} · Reviewer`, exact: true }).click();
   await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
   await form.getByLabel("Period end (UTC, exclusive)").fill(engagement.periodUntil);

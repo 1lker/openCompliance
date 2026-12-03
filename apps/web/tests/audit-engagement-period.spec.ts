@@ -81,7 +81,7 @@ async function openForm(page: Page) {
   await page.goto("/?view=engagements");
   await page.getByRole("button", { name: "New engagement" }).click();
   await page.getByLabel("Engagement title").fill("January sample");
-  await page.getByRole("combobox", { name: /Reviewer member ID/ }).click();
+  await page.getByRole("combobox", { name: /^Reviewer/ }).click();
   await page.getByRole("option", { name: "auditor · Reviewer", exact: true }).click();
   await page.getByLabel("Period start (UTC, inclusive)").fill("2026-01-10");
   await page.getByLabel("Period end (UTC, exclusive)").fill("2026-01-20");

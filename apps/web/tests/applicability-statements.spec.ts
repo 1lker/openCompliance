@@ -141,7 +141,7 @@ test("pins an earlier revision and authors its notes while bulk-adding 93 contro
   await expect(historicRow).toContainText("Implementation status");
   await expect(historicRow).toContainText("Not implemented");
   await expect(historicRow).toContainText("Source applicability");
-  await expect(detail).toContainText("Recorded by fixture-operator");
+  await expect(detail).toContainText("Recorded by Priya Shah");
   for (const count of [60, 90, 93]) {
     await detail.getByRole("button", { name: "Load older statement controls" }).click();
     await expect(detail.getByText(`Showing ${count} of 93 controls`, { exact: true })).toBeVisible();

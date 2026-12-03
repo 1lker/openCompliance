@@ -11,7 +11,7 @@ const reviewer = { ...operator, memberId: "reviewer", role: "reviewer" } satisfi
 const engagement = {
   id: "audit-statement-1", workspaceId: operator.workspaceId, title: "Review the saved program statement",
   reviewerMemberId: reviewer.memberId, createdByMemberId: operator.memberId,
-  reviewer: person(reviewer.memberId, "Daniel Okafor"), createdBy: person(operator.memberId, "Priya Shah"), revokedBy: null,
+  reviewer: person(reviewer.memberId, "Daniel Okafor"), createdBy: person(operator.memberId, "Priya Shah"),
   periodFrom: "2026-10-01", periodUntil: "2026-11-01", periodState: "ended", createdAt: "2026-12-01T12:30:00Z",
 } satisfies components["schemas"]["AuditEngagement"];
 const statement = {
@@ -72,7 +72,7 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   await page.getByRole("button", { name: "New engagement" }).click();
   const form = page.getByRole("region", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(engagement.title);
-  await form.getByRole("combobox", { name: "Reviewer member ID" }).click();
+  await form.getByRole("combobox", { name: /^Reviewer/ }).click();
   await page.getByRole("option", { name: `${reviewer.memberId} · Reviewer`, exact: true }).click();
   await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
   await form.getByLabel("Period end (UTC, exclusive)").fill(engagement.periodUntil);

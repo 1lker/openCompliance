@@ -10,7 +10,7 @@ const reviewer = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" }
 const engagement = {
   id: "audit-1", workspaceId: "alpha", title: "Access review assessment", reviewerMemberId: "auditor",
   createdByMemberId: "operator", periodFrom: "2026-11-01", periodUntil: "2026-12-01", periodState: "ended", createdAt: "2026-12-02T12:00:00Z",
-  reviewer: person("auditor", "Daniel Okafor"), createdBy: person("operator", "Priya Shah"), revokedBy: null,
+  reviewer: person("auditor", "Daniel Okafor"), createdBy: person("operator", "Priya Shah"),
 } satisfies components["schemas"]["AuditEngagement"];
 const control = {
   id: "12", title: "Quarterly access review", objective: "Confirm timely review", scope: "Production",
@@ -73,7 +73,7 @@ test("operator pins scoped manual evidence explicitly and preserves the exact cr
   await page.getByRole("button", { name: "New engagement", exact: true }).click();
   const form = page.getByRole("region", { name: "Create audit engagement", exact: true });
   await form.getByLabel("Engagement title").fill(engagement.title);
-  await form.getByRole("combobox", { name: "Reviewer member ID" }).click();
+  await form.getByRole("combobox", { name: /^Reviewer/ }).click();
   await page.getByRole("option", { name: `${reviewer.memberId} · Reviewer`, exact: true }).click();
   await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
   await form.getByLabel("Period end (UTC, exclusive)").fill(engagement.periodUntil);

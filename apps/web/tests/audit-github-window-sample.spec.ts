@@ -13,7 +13,7 @@ const reviewer = { ...operator, memberId: "reviewer", role: "reviewer" } satisfi
 const engagement: components["schemas"]["AuditEngagement"] = {
   id: "window-audit", title: "Review the sampled changes", workspaceId: operator.workspaceId,
   reviewerMemberId: reviewer.memberId, createdByMemberId: operator.memberId,
-  reviewer: person(reviewer.memberId, "Daniel Okafor"), createdBy: person(operator.memberId, "Priya Shah"), revokedBy: null,
+  reviewer: person(reviewer.memberId, "Daniel Okafor"), createdBy: person(operator.memberId, "Priya Shah"),
   periodFrom: "2026-10-01", periodUntil: "2026-11-01", periodState: "ended", createdAt: "2026-11-02T12:30:00Z",
 };
 const check: Check = {
@@ -55,7 +55,7 @@ async function formFor(page: Page) {
   await page.getByRole("button", { name: "New engagement" }).click();
   const form = page.getByRole("region", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(engagement.title);
-  await form.getByRole("combobox", { name: "Reviewer member ID" }).click();
+  await form.getByRole("combobox", { name: /^Reviewer/ }).click();
   await page.getByRole("option", { name: `${reviewer.memberId} · Reviewer`, exact: true }).click();
   await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
   await form.getByLabel("Period end (UTC, exclusive)").fill(engagement.periodUntil);

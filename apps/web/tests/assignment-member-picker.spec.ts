@@ -179,7 +179,7 @@ test("sends exact query params, validates runtime responses, handles loading/emp
   await page.getByRole("button", { name: "New finding", exact: true }).first().click();
 
   // Open Tester selector: shows loading spinner, then rejects malformed response and offers Retry.
-  const testerTrigger = page.getByRole("combobox", { name: /Tester member ID/i });
+  const testerTrigger = page.getByRole("combobox", { name: /^Tester/ });
   await testerTrigger.click();
   await expect(page.getByText("Loading tester members...")).toBeVisible();
   releaseLoading();
@@ -216,7 +216,7 @@ test("sends exact query params, validates runtime responses, handles loading/emp
   await expect(testerTrigger).toBeFocused();
 
   // Empty provisioned members for operator role distinguishes no provisioned members.
-  const ownerTrigger = page.getByRole("combobox", { name: /Remediation owner member ID/i });
+  const ownerTrigger = page.getByRole("combobox", { name: /^Remediation owner/ });
   await ownerTrigger.click();
   await expect(page.getByText("No provisioned operator members found in this workspace.")).toBeVisible();
 
@@ -301,7 +301,7 @@ test("supports keyboard search, Load more paging + retry, Escape focus restore, 
   await page.goto("/?view=findings");
   await page.getByRole("button", { name: "New finding", exact: true }).first().click();
 
-  const testerTrigger = page.getByRole("combobox", { name: /Tester member ID/i });
+  const testerTrigger = page.getByRole("combobox", { name: /^Tester/ });
   await testerTrigger.click();
 
   // Type literal prefix while initial request is still in flight -> stale response must be discarded!
@@ -466,9 +466,9 @@ test("enforces returned-member-only submission, requestId idempotency, immediate
   await expect(page.getByText("Select a provisioned tester from the workspace members list.").first()).toBeVisible();
   expect(findingRequests).toHaveLength(0);
 
-  await page.getByRole("combobox", { name: /Tester member ID/i }).click();
+  await page.getByRole("combobox", { name: /^Tester/ }).click();
   await page.getByRole("option", { name: "alpha-tester · Tester", exact: true }).click();
-  await page.getByRole("combobox", { name: /Remediation owner member ID/i }).click();
+  await page.getByRole("combobox", { name: /^Remediation owner/ }).click();
   await page.getByRole("option", { name: "alpha-operator · Operator", exact: true }).click();
 
   await page.getByRole("button", { name: "Create finding", exact: true }).click();
@@ -486,7 +486,7 @@ test("enforces returned-member-only submission, requestId idempotency, immediate
   await page.getByLabel("Period end (UTC, exclusive)").fill("2026-01-20");
   await page.getByRole("button", { name: "Select Production change approval" }).click();
 
-  const reviewerTrigger = page.getByRole("combobox", { name: /Reviewer member ID/i });
+  const reviewerTrigger = page.getByRole("combobox", { name: /^Reviewer/ });
   await reviewerTrigger.click();
   await page.getByRole("option", { name: "alpha-operator · Operator", exact: true }).click();
   await expect(page.getByText("Reviewer must be a different member from the operator.").first()).toBeVisible();
@@ -540,33 +540,33 @@ test("discards cached records and clears selections on 401, 403, and access mism
   // 403 discards selection & transitions to denied state.
   await page.goto("/?view=findings");
   await page.getByRole("button", { name: "New finding", exact: true }).first().click();
-  await page.getByRole("combobox", { name: /Tester member ID/i }).click();
+  await page.getByRole("combobox", { name: /^Tester/ }).click();
   await page.getByRole("option", { name: "alpha-tester · Tester", exact: true }).click();
-  await expect(page.getByRole("combobox", { name: /Tester member ID/i })).toContainText("alpha-tester");
+  await expect(page.getByRole("combobox", { name: /^Tester/ })).toContainText("alpha-tester");
 
   mode = "403";
-  await page.getByRole("combobox", { name: /Remediation owner member ID/i }).click();
+  await page.getByRole("combobox", { name: /^Remediation owner/ }).click();
   await expect(page.getByRole("heading", { name: "Workspace access unavailable", exact: true })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: /Tester member ID/i })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: /^Tester/ })).toHaveCount(0);
 
   // 401 transitions to sign-in screen.
   mode = "ok";
   await page.goto("/?view=findings");
   await page.getByRole("button", { name: "New finding", exact: true }).first().click();
   mode = "401";
-  await page.getByRole("combobox", { name: /Tester member ID/i }).click();
+  await page.getByRole("combobox", { name: /^Tester/ }).click();
   await expect(page.getByLabel("Access code")).toBeVisible();
 
   // Mismatched page.access discards selection/cache and revalidates session.
   mode = "ok";
   await page.goto("/?view=findings");
   await page.getByRole("button", { name: "New finding", exact: true }).first().click();
-  await page.getByRole("combobox", { name: /Tester member ID/i }).click();
+  await page.getByRole("combobox", { name: /^Tester/ }).click();
   await page.getByRole("option", { name: "alpha-tester · Tester", exact: true }).click();
 
   mode = "mismatch";
   currentSession = { workspaceId: "beta", memberId: "beta-operator", role: "operator" };
-  await page.getByRole("combobox", { name: /Remediation owner member ID/i }).click();
+  await page.getByRole("combobox", { name: /^Remediation owner/ }).click();
   await expect(page.getByRole("heading", { name: "Assign external finding", exact: true })).toHaveCount(0);
   await expect(page.getByText("alpha-tester")).toHaveCount(0);
 });
@@ -589,7 +589,7 @@ test("meets Light and Dark + Blue accent WCAG 2.2 AA contrast, >= 44px compact t
   // Light mode check with open popup.
   await page.goto("/?view=findings");
   await page.getByRole("button", { name: "New finding", exact: true }).first().click();
-  const testerTrigger = page.getByRole("combobox", { name: /Tester member ID/i });
+  const testerTrigger = page.getByRole("combobox", { name: /^Tester/ });
 
   const viewportWidth = page.viewportSize()?.width ?? 1440;
   if (viewportWidth < 1024) {
@@ -615,7 +615,7 @@ test("meets Light and Dark + Blue accent WCAG 2.2 AA contrast, >= 44px compact t
   });
   await page.goto("/?view=findings");
   await page.getByRole("button", { name: "New finding", exact: true }).first().click();
-  await page.getByRole("combobox", { name: /Tester member ID/i }).click();
+  await page.getByRole("combobox", { name: /^Tester/ }).click();
   await expect(page.getByRole("option", { name: "alpha-tester · Tester", exact: true })).toBeVisible();
   await expectAccessible(page);
   await expectNoHorizontalOverflow(page);
