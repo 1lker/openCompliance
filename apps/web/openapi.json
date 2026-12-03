@@ -20675,7 +20675,7 @@
               },
               {
                 "$ref": "#/components/schemas/CoverageLag",
-                "description": "How far complete collection trails now; null without a schedule."
+                "description": "How far complete collection trails now; null without an enabled schedule."
               }
             ]
           },
