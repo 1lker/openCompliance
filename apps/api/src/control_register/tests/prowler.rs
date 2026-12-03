@@ -63,7 +63,8 @@ async fn attaches_scoped_report_to_exact_control_revision_and_preserves_reported
         .await
         .unwrap();
     let old = report(now - TimeDelta::days(2), "PASS");
-    let original = format!("{}\n", json!([old]));
+    let mut original = json!([old]).to_string();
+    original.push_str(&" ".repeat(256 * 1024 - original.len()));
     let input = json!({
         "workspaceId":workspace,"memberId":"operator","expectedRevision":1,"requestId":"upload",
         "collectionComplete":false,"report":original
@@ -111,6 +112,15 @@ async fn attaches_scoped_report_to_exact_control_revision_and_preserves_reported
         "{left:?} {right:?}"
     );
     assert_eq!(left.1, right.1);
+    let escaped = input.to_string().replace(' ', r"\u0020");
+    assert!(escaped.len() > 512 * 1024);
+    let retry = Request::post(&path)
+        .header(header::COOKIE, &operator)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(escaped))
+        .unwrap();
+    assert_eq!(app.clone().oneshot(retry).await.unwrap().status(), StatusCode::OK);
     let saved = left.1["evidence"].clone();
     assert_eq!(saved["controlRevision"], 1);
     assert_eq!(saved["scannerVersion"], "5.53.0");

@@ -29,7 +29,8 @@ use crate::{
 };
 use report::{CHECK_ID, ReportError, ReportedVerdict, SCANNER_VERSION};
 
-pub(crate) const BODY_LIMIT: usize = 512 * 1024;
+// A source byte can occupy six bytes in a JSON string. Reserve space for the attachment fields.
+pub(crate) const BODY_LIMIT: usize = 6 * report::MAX_REPORT_BYTES + 2048;
 const FIELDS: &str = "id::text AS id,control_revision,scanner_version,account_id,check_id,resource_id,
     observed_at,source_digest,reported_verdict,reported_coverage,submitted_by_member_id,recorded_at,
     CASE WHEN recorded_at-observed_at > interval '24 hours' THEN 'stale' ELSE 'recent' END AS freshness_at_import";
