@@ -121,6 +121,17 @@ function isScheduledSourceScope(value: unknown): value is ScheduledSourceScope {
   );
 }
 
+function hasScopedCheckMetadata(value: unknown, checkIds: string[]): boolean {
+  if (value === undefined) return true;
+  if (!Array.isArray(value) || value.length > checkIds.length) return false;
+  const remaining = new Set(checkIds);
+  return value.every((check: unknown) => isRecord(check)
+    && typeof check.id === "string" && remaining.delete(check.id)
+    && typeof check.title === "string" && typeof check.repository === "string"
+    && isTimestamp(check.checkedAt)
+    && (check.status === "passed" || check.status === "failed" || check.status === "insufficient_evidence"));
+}
+
 function isScheduleRun(value: unknown): value is ScheduleRun {
   return (
     isRecord(value)
@@ -136,6 +147,7 @@ function isScheduleRun(value: unknown): value is ScheduleRun {
     && (value.sourceScope === undefined || value.sourceScope === null || isScheduledSourceScope(value.sourceScope))
     && Array.isArray(value.checkIds)
     && value.checkIds.every(isNonEmptyString)
+    && hasScopedCheckMetadata(value.checks, value.checkIds)
   );
 }
 
