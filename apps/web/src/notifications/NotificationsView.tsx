@@ -63,12 +63,14 @@ function DeliveryStatusText({ delivery }: { delivery: Delivery }) {
         <Icon icon={form.icon} size="sm" color={form.color} />
         <Text type="body">{form.label}</Text>
       </HStack>
-      {(failure || delivery.attempts > 1 || delivery.nextAttemptAt) && (
+      {failure && (
         <Text type="supporting">
           {[failure, delivery.attempts > 0 ? `${delivery.attempts} ${delivery.attempts === 1 ? "attempt" : "attempts"}` : null]
             .filter(Boolean).join(" · ")}
-          {delivery.nextAttemptAt && <> · next attempt <DateText value={delivery.nextAttemptAt} withTime /></>}
         </Text>
+      )}
+      {delivery.nextAttemptAt && delivery.attempts > 0 && (
+        <Text type="supporting">Next attempt <DateText value={delivery.nextAttemptAt} withTime /></Text>
       )}
     </VStack>
   );
@@ -210,7 +212,7 @@ function DeliveryLog({ loaded, isNarrow, onLoadOlder, loadingOlder }: {
           title="No messages yet"
           description={loaded.settings
             ? `Each member's first digest is sent from ${hour(loaded.settings.digestHourUtc)} when they have work due. Send a test message to check delivery now.`
-            : "Messages appear here once email or a webhook is set up on the server."}
+            : "Every message the server sends or holds back is listed here, newest first."}
           headingLevel={3}
         />
       ) : (
