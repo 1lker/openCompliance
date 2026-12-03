@@ -14,7 +14,7 @@ use super::{
 };
 use crate::{
     ApiError, ApiFailure, AppState,
-    access::{self, DEMO_WORKSPACE, Member, Role},
+    access::{self, Member, Role},
     api_error,
     connector_contract::{Provider, health},
     control_register::not_found,
@@ -27,14 +27,7 @@ async fn reader(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
-    state.access.require_private_mode()?;
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    let member = access::session_member(&mut tx, &state.access, headers)
-        .await?
-        .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "sign_in_required"))?;
-    if member.workspace_id == DEMO_WORKSPACE {
-        return Err(not_found());
-    }
+    let (tx, member) = access::signed_in_member(state, headers).await?;
     if !matches!(member.role, Role::Operator | Role::Reviewer) {
         return Err(api_error(
             StatusCode::FORBIDDEN,
