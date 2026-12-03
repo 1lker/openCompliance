@@ -12,6 +12,7 @@ import {
 import {
   checkOutcomesMatchScope,
   countEvidenceStatuses,
+  scopedTotal,
   listScopedControlEvidence,
   type ControlEvidenceReadiness,
 } from "./transport";
@@ -43,6 +44,7 @@ function isUnavailableError(failure: unknown, extraStatuses: readonly number[]):
 
 function countsChanged(left: ControlEvidenceReadiness["counts"], right: ControlEvidenceReadiness["counts"]): boolean {
   return left.currentEvidence !== right.currentEvidence
+    || left.staleEvidence !== right.staleEvidence
     || left.earlierEvidenceOnly !== right.earlierEvidenceOnly
     || left.noEvidence !== right.noEvidence
     || left.earlierScopeOnly !== right.earlierScopeOnly
@@ -58,7 +60,7 @@ function hasConsistentMergedSnapshot(
 ): boolean {
   if (countsChanged(previous.counts, next.counts)) return false;
 
-  const totalScoped = next.counts.currentEvidence + next.counts.earlierEvidenceOnly + next.counts.noEvidence;
+  const totalScoped = scopedTotal(next.counts);
   if (next.nextBefore ? merged.length >= totalScoped : merged.length !== totalScoped) {
     return false;
   }
@@ -66,6 +68,7 @@ function hasConsistentMergedSnapshot(
   const mergedCounts = countEvidenceStatuses(merged);
   if (
     mergedCounts.current > next.counts.currentEvidence
+    || mergedCounts.stale > (next.counts.staleEvidence ?? 0)
     || mergedCounts.earlierOnly > next.counts.earlierEvidenceOnly
     || mergedCounts.none > next.counts.noEvidence
   ) {
@@ -76,6 +79,7 @@ function hasConsistentMergedSnapshot(
     next.nextBefore === null
     && (
       mergedCounts.current !== next.counts.currentEvidence
+      || mergedCounts.stale !== (next.counts.staleEvidence ?? 0)
       || mergedCounts.earlierOnly !== next.counts.earlierEvidenceOnly
       || mergedCounts.none !== next.counts.noEvidence
     )
