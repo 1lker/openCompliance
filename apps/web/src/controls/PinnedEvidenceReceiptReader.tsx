@@ -12,6 +12,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { CSSProperties, KeyboardEvent, Ref } from "react";
 import { CheckResult, CheckTimestamp } from "../WorkspaceOverview";
+import MemberName from "../identifiers/MemberName";
+import TruncatedIdentifier from "../identifiers/TruncatedIdentifier";
 import type { PinnedReceiptErrorKind, PinnedReceiptState } from "./usePinnedEvidenceReceipt";
 
 const touchTarget: CSSProperties = {
@@ -86,7 +88,7 @@ function errorMessage(errorKind: PinnedReceiptErrorKind): { title: string; descr
   if (errorKind === "integrity_mismatch") {
     return {
       title: "Pinned evidence receipt could not be verified.",
-      description: "The returned check snapshot did not match the recorded evidence link or workspace digest.",
+      description: "The returned check snapshot did not match the recorded evidence link or workspace checksum.",
     };
   }
   return {
@@ -186,9 +188,7 @@ export default function PinnedEvidenceReceiptReader({
                 </Heading>
                 <HStack gap={2} wrap="wrap" vAlign="center">
                   <CheckResult status={link.result} />
-                  <Code color="secondary" style={wrapAnywhere}>
-                    <bdi>{state.receipt.evidence.id}</bdi>
-                  </Code>
+                  <TruncatedIdentifier value={state.receipt.evidence.id} copyLabel="Copy check ID" />
                 </HStack>
                 <Text as="p" color="secondary" style={preserveLines}>
                   {state.receipt.evidence.description}
@@ -205,14 +205,12 @@ export default function PinnedEvidenceReceiptReader({
 
               <MetadataList label={{ position: "top" }}>
                 <MetadataListItem label="Checked">
-                  <CheckTimestamp value={link.checkedAt} />
+                  <CheckTimestamp value={link.checkedAt} compact />
                 </MetadataListItem>
                 <MetadataListItem label="Linked">
                   <Text as="span" style={wrapAnywhere}>
-                    <CheckTimestamp value={link.linkedAt} /> ·{" "}
-                    <Code size="inherit" style={wrapAnywhere}>
-                      <bdi>{link.linkedByMemberId}</bdi>
-                    </Code>
+                    <CheckTimestamp value={link.linkedAt} compact /> ·{" "}
+                    <MemberName memberId={link.linkedByMemberId} />
                   </Text>
                 </MetadataListItem>
                 <MetadataListItem label="Control revision">
@@ -228,16 +226,12 @@ export default function PinnedEvidenceReceiptReader({
                     <bdi>{state.receipt.evidence.repository}</bdi>
                   </Code>
                 </MetadataListItem>
-                <MetadataListItem label="Evidence revision">
-                  <Code style={wrapAnywhere}>
-                    <bdi>{state.receipt.evidenceRevisionDigest}</bdi>
-                  </Code>
+                <MetadataListItem label="Evidence checksum">
+                  <TruncatedIdentifier value={state.receipt.evidenceRevisionDigest} copyLabel="Copy evidence checksum" />
                 </MetadataListItem>
                 {state.receipt.captureDigest && (
-                  <MetadataListItem label="Capture digest">
-                    <Code style={wrapAnywhere}>
-                      <bdi>{state.receipt.captureDigest}</bdi>
-                    </Code>
+                  <MetadataListItem label="Capture checksum">
+                    <TruncatedIdentifier value={state.receipt.captureDigest} copyLabel="Copy capture checksum" />
                   </MetadataListItem>
                 )}
               </MetadataList>

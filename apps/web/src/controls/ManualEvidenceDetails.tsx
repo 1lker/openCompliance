@@ -1,7 +1,9 @@
 import { Code } from "@astryxdesign/core/Code";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { CheckTimestamp } from "../WorkspaceOverview";
+import { CalendarDate, CheckTimestamp } from "../WorkspaceOverview";
+import MemberName from "../identifiers/MemberName";
+import TruncatedIdentifier from "../identifiers/TruncatedIdentifier";
 import type { ManualEvidence } from "./manualEvidenceTransport";
 
 export default function ManualEvidenceDetails({ evidence }: { evidence: ManualEvidence }) {
@@ -9,10 +11,10 @@ export default function ManualEvidenceDetails({ evidence }: { evidence: ManualEv
   return (
     <VStack gap={1}>
       <Text type="supporting">Control revision {controlRevision}</Text>
-      <Text type="supporting">Evidence date <time dateTime={evidenceOn}>{evidenceOn}</time></Text>
+      <Text type="supporting">Evidence date <CalendarDate value={evidenceOn} /></Text>
       <Text type="supporting">Document reference <Code style={{ overflowWrap: "anywhere" }}>{documentReference}</Code></Text>
-      <Code style={{ overflowWrap: "anywhere" }}>{documentDigest}</Code>
-      <Text type="supporting">Recorded by <Code>{submittedByMemberId}</Code> on <CheckTimestamp value={recordedAt} /></Text>
+      <TruncatedIdentifier value={documentDigest} copyLabel="Copy document checksum" />
+      <Text type="supporting">Recorded by <MemberName memberId={submittedByMemberId} /> on <CheckTimestamp value={recordedAt} compact /></Text>
     </VStack>
   );
 }

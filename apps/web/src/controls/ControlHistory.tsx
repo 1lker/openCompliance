@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -9,6 +8,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import MemberName from "../identifiers/MemberName";
 import { changedFields } from "./controlChanges";
 import { ControlFields } from "./ControlFields";
 import { useControlHistory } from "./useControlHistory";
@@ -41,8 +41,8 @@ export default function ControlHistory({
               <VStack as="article" key={control.revision} aria-label={`Revision ${control.revision}`} gap={2} className="controls-history-entry">
                 <HStack as="span" vAlign="center" wrap="wrap" gap={2}>
                   <Text as="span" weight="semibold">Revision {control.revision}</Text>
-                  <Text as="span" color="secondary">Recorded by <Code>{control.revisedByMemberId}</Code></Text>
-                  <Text as="span" color="secondary"><CheckTimestamp value={control.revisedAt} /></Text>
+                  <Text as="span" color="secondary">Recorded by <MemberName memberId={control.revisedByMemberId} /></Text>
+                  <Text as="span" color="secondary"><CheckTimestamp value={control.revisedAt} compact /></Text>
                 </HStack>
                 {control.revision === 1 ? (
                   <Text as="p" color="secondary">Created this control.</Text>

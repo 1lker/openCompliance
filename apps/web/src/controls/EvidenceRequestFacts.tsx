@@ -1,8 +1,9 @@
-import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useId } from "react";
+import MemberName from "../identifiers/MemberName";
+import { CalendarDate } from "../WorkspaceOverview";
 import { ScopeRecordTime } from "../program-scope/ScopeRecords";
 import type { EvidenceRequest } from "./evidenceRequestTransport";
 import ManualEvidenceDetails from "./ManualEvidenceDetails";
@@ -14,9 +15,9 @@ export default function EvidenceRequestFacts({ request, hideSubmission }: { requ
       <Text type="supporting">{request.controlTitle} · Revision {request.controlRevision}</Text>
       <Text type="supporting">
         {request.status === "submitted" ? "Submitted" : request.overdue ? "Open · Overdue" : "Open"}
-        {" · Due "}<time dateTime={request.dueOn}>{request.dueOn}</time> (UTC)
+        {" · Due "}<CalendarDate value={request.dueOn} />
       </Text>
-      <Text type="supporting">Assignee <Code>{request.assigneeMemberId}</Code>{request.assigneeActive ? "" : " (inactive)"}</Text>
+      <Text type="supporting">Assignee <MemberName memberId={request.assigneeMemberId} active={request.assigneeActive} /></Text>
       <ScopeRecordTime label="Requested by" member={request.requestedByMemberId} timestamp={request.requestedAt} />
       {request.submission && !hideSubmission && (
         <VStack gap={1}>

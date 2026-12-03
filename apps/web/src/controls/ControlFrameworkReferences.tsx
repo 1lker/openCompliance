@@ -10,6 +10,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import MemberName from "../identifiers/MemberName";
 import FrameworkReferenceForm from "./FrameworkReferenceForm";
 import { frameworkLabels } from "./frameworkReferenceTransport";
 import type { Control } from "./transport";
@@ -42,7 +43,7 @@ export default function ControlFrameworkReferences({
       <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
         <Heading id="framework-references-heading" level={3}>Framework references</Heading>
         {!needsReload && vm.page && !vm.formOpen && (
-          <Button ref={addButton} label="Add framework reference" isDisabled={listBusy} onClick={vm.openForm} />
+          <Button ref={addButton} label="Add reference" isDisabled={listBusy} onClick={vm.openForm} />
         )}
       </HStack>
       {needsReload && (
@@ -68,12 +69,12 @@ export default function ControlFrameworkReferences({
             <ListItem key={reference.id} label={frameworkLabels[reference.framework]} description={(
               <VStack gap={1}>
                 <HStack wrap="wrap" gap={3}>
-                  <Text type="supporting">Edition <Code>{reference.edition}</Code></Text>
+                  <Text type="supporting">Edition {reference.edition}</Text>
                   <Text type="supporting">Reference code <Code style={{ overflowWrap: "anywhere" }}>{reference.referenceCode}</Code></Text>
                 </HStack>
                 <Text type="supporting">Control revision {reference.controlRevision}</Text>
                 <Text type="supporting">
-                  Mapped by <Code>{reference.mappedByMemberId}</Code> on <CheckTimestamp value={reference.mappedAt} />
+                  Mapped by <MemberName memberId={reference.mappedByMemberId} /> on <CheckTimestamp value={reference.mappedAt} compact />
                 </Text>
               </VStack>
             )} />

@@ -11,6 +11,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { type CSSProperties, useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { CheckResult, CheckTimestamp } from "../WorkspaceOverview";
+import TruncatedIdentifier from "../identifiers/TruncatedIdentifier";
 import PinnedEvidenceReceiptReader from "./PinnedEvidenceReceiptReader";
 import type { Control } from "./transport";
 import { useControlEvidence } from "./useControlEvidence";
@@ -126,7 +127,7 @@ export default function ControlEvidence({
                       isDisabled={vm.busy}
                       description={(
                         <Text type="supporting">
-                          {check.repository} · <CheckTimestamp value={check.checkedAt} />
+                          {check.repository} · <CheckTimestamp value={check.checkedAt} compact />
                         </Text>
                       )}
                       endContent={<CheckResult status={check.status} />}
@@ -161,9 +162,9 @@ export default function ControlEvidence({
                   <Code style={wrapAnywhere}><bdi>{vm.preview.repository}</bdi></Code>
                 </MetadataListItem>
                 <MetadataListItem label="Check result"><CheckResult status={vm.preview.status} /></MetadataListItem>
-                <MetadataListItem label="Checked"><CheckTimestamp value={vm.preview.checkedAt} /></MetadataListItem>
-                <MetadataListItem label="Evidence digest">
-                  <Code style={wrapAnywhere}><bdi>{vm.preview.digest}</bdi></Code>
+                <MetadataListItem label="Checked"><CheckTimestamp value={vm.preview.checkedAt} compact /></MetadataListItem>
+                <MetadataListItem label="Evidence checksum">
+                  <TruncatedIdentifier value={vm.preview.digest} copyLabel="Copy evidence checksum" />
                 </MetadataListItem>
                 <MetadataListItem label="Control revision">{control.revision}</MetadataListItem>
               </MetadataList>
@@ -257,8 +258,8 @@ export default function ControlEvidence({
                           Historic control revision · Current revision {latestControlRevision}
                         </Text>
                       )}
-                      <Text type="supporting">Checked <CheckTimestamp value={link.checkedAt} /></Text>
-                      <Code style={wrapAnywhere}><bdi>{link.evidenceRevisionDigest}</bdi></Code>
+                      <Text type="supporting">Checked <CheckTimestamp value={link.checkedAt} compact /></Text>
+                      <TruncatedIdentifier value={link.evidenceRevisionDigest} copyLabel="Copy evidence checksum" />
                     </VStack>
                     <Button
                       ref={setTriggerRef(link.id)}

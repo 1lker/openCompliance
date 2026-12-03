@@ -9,7 +9,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
-import { CheckTimestamp } from "../WorkspaceOverview";
+import { CalendarDate, CheckTimestamp } from "../WorkspaceOverview";
+import MemberName from "../identifiers/MemberName";
+import TruncatedIdentifier from "../identifiers/TruncatedIdentifier";
 import ManualEvidenceForm from "./ManualEvidenceForm";
 import type { Control } from "./transport";
 import { useControlManualEvidence } from "./useControlManualEvidence";
@@ -78,13 +80,13 @@ export default function ControlManualEvidence({
             <ListItem key={item.id} label={item.title} description={(
               <VStack gap={1}>
                 <Text type="supporting">Control revision {item.controlRevision}</Text>
-                <Text type="supporting">Evidence date <time dateTime={item.evidenceOn}>{item.evidenceOn}</time></Text>
+                <Text type="supporting">Evidence date <CalendarDate value={item.evidenceOn} /></Text>
                 <Text type="supporting">
                   Document reference <Code style={{ overflowWrap: "anywhere" }}>{item.documentReference}</Code>
                 </Text>
-                <Code style={{ overflowWrap: "anywhere" }}>{item.documentDigest}</Code>
+                <TruncatedIdentifier value={item.documentDigest} copyLabel="Copy document checksum" />
                 <Text type="supporting">
-                  Submitted by <Code>{item.submittedByMemberId}</Code> on <CheckTimestamp value={item.recordedAt} />
+                  Submitted by <MemberName memberId={item.submittedByMemberId} /> on <CheckTimestamp value={item.recordedAt} compact />
                 </Text>
               </VStack>
             )} />

@@ -7,6 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { CalendarDate } from "../WorkspaceOverview";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
 import { listCustodyEvidence, type EvidenceChoice, type EvidenceRequest } from "./evidenceRequestTransport";
@@ -55,7 +56,7 @@ function ExistingEvidence({ access, request, busy, error, onConfirm, onScopeErro
               {choices.map((item) => (
                 <ListItem key={item.id} label={item.title} description={(
                   <VStack gap={2} hAlign="start">
-                    <Text type="supporting"><time dateTime={item.evidenceOn}>{item.evidenceOn}</time> · <Code>{item.documentReference}</Code></Text>
+                    <Text type="supporting"><CalendarDate value={item.evidenceOn} /> · <Code>{item.documentReference}</Code></Text>
                     <Button label={`Choose evidence ${item.id}`} variant="secondary" onClick={() => setSelected(item)} />
                   </VStack>
                 )} />

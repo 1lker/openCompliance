@@ -13,6 +13,8 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import MemberName from "../identifiers/MemberName";
+import TruncatedIdentifier from "../identifiers/TruncatedIdentifier";
 import ProwlerEvidenceForm from "./ProwlerEvidenceForm";
 import {
   PROWLER_CHECK_ID,
@@ -382,20 +384,19 @@ export default function ControlProwlerEvidence({
                             Control revision {item.controlRevision} ({revisionTag})
                           </Text>
                           <Text type="supporting">
-                            Observed <CheckTimestamp value={item.observedAt} />
+                            Observed <CheckTimestamp value={item.observedAt} compact />
                           </Text>
                           <Text type="supporting">
                             AWS account <Code className="prowler-code">{item.accountId}</Code> ·
-                            Resource <Code className="prowler-code">{item.resourceId}</Code>
+                            Resource <TruncatedIdentifier value={item.resourceId} copyLabel="Copy resource ID" />
                           </Text>
                           <Text type="supporting">
-                            Source digest{" "}
-                            <Code className="prowler-code">{item.sourceDigest}</Code>
+                            Source checksum{" "}
+                            <TruncatedIdentifier value={item.sourceDigest} copyLabel="Copy source checksum" />
                           </Text>
                           <Text type="supporting">
-                            Submitted by{" "}
-                            <Code className="prowler-code">{item.submittedByMemberId}</Code> on{" "}
-                            <CheckTimestamp value={item.recordedAt} />
+                            Submitted by <MemberName memberId={item.submittedByMemberId} /> on{" "}
+                            <CheckTimestamp value={item.recordedAt} compact />
                           </Text>
                         </VStack>
                       </VStack>
