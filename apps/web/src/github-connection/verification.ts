@@ -8,7 +8,7 @@ type CoverageWindow = components["schemas"]["CoverageWindow"];
 
 const providerMessages = new Map([
   ["source_rate_limited", "GitHub rate limited the request. Try again later."],
-  ["source_scope_unavailable", "The GitHub App is missing a required repository permission."],
+  ["source_scope_unavailable", "The GitHub App could not verify access to the configured repository with the required read permissions."],
   ["source_authentication_failed", "GitHub App authentication failed."],
   ["source_coverage_incomplete", "GitHub returned incomplete source data."],
   ["source_page_limit", "GitHub comparison pagination reached its limit."],

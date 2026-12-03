@@ -290,3 +290,49 @@ test("cancels a held verification when the configured operator changes", async (
     releaseVerification();
   }
 });
+
+test("hides prior verification when the workspace session changes ahead of the connector lookup", async ({ page }) => {
+  let access = { workspaceId: "example", memberId: "operator", role: "operator" };
+  let releaseLookup!: () => void;
+  const heldLookup = new Promise<void>((resolve) => { releaseLookup = resolve; });
+
+  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+  await page.route(connectionPath, async (route) => {
+    if (access.memberId === "operator") {
+      await route.fulfill({ json: configuredConnection });
+      return;
+    }
+    await heldLookup;
+    await route.fulfill({
+      json: { ...configuredConnection, workspaceId: access.workspaceId, memberId: access.memberId, repository: "example/replacement" },
+    }).catch(() => undefined);
+  });
+  await page.route(verificationPath, (route) => route.fulfill({
+    json: { ...reachable, coverage: { checkpoint, lastWindow: completeWindow } },
+  }));
+
+  try {
+    await page.goto("/?view=github");
+    const panel = page.getByRole("region", { name: "Connection verification" });
+    await panel.getByRole("button", { name: "Verify connection" }).click();
+    await expect(panel.locator(`time[datetime="${checkpoint}"]`)).toBeVisible();
+
+    access = { workspaceId: "replacement-workspace", memberId: "replacement", role: "operator" };
+    const lookup = page.waitForRequest(connectionPath);
+    const session = page.waitForResponse(async (response) =>
+      new URL(response.url()).pathname === "/api/session" && response.ok()
+      && (await response.json()).memberId === "replacement");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await Promise.all([lookup, session]);
+
+    await expect(panel).toHaveCount(0);
+    await expect(page.locator(`time[datetime="${checkpoint}"]`)).toHaveCount(0);
+
+    releaseLookup();
+    await expect(page.getByText("example/replacement")).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Verify connection" })).toBeVisible();
+    await expect(panel.getByText("Last complete checkpoint")).toHaveCount(0);
+  } finally {
+    releaseLookup();
+  }
+});
