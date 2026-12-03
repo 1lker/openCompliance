@@ -1709,6 +1709,326 @@
         }
       }
     },
+    "/api/checks/{id}/drafts": {
+      "get": {
+        "tags": [
+          "check_drafts"
+        ],
+        "operationId": "getCheckDraft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Workspace check ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Whether drafting is set up, the newest follow-up request draft and the earlier ones",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckDraftState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator role required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Check unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Draft unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "check_drafts"
+        ],
+        "operationId": "generateCheckDraft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Workspace check ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateCheckDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Draft already created for this request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckDraftState"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Draft created and waiting for operator review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckDraftState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator role or session binding required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Check unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Evidence revision changed, request ID reused, a draft of this check is still pending or check result is not insufficient evidence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Draft unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Model provider failed or replied with an unusable draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No model provider is configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Model provider timed out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/checks/{id}/drafts/{draftId}/decisions": {
+      "post": {
+        "tags": [
+          "check_drafts"
+        ],
+        "operationId": "decideCheckDraft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Workspace check ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "draftId",
+            "in": "path",
+            "description": "Decimal draft ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideCheckDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Decision recorded or already recorded for this request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckDraftState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator role or session binding required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Check or draft unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Draft changed or closed, citations unverified, evidence changed or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Draft unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/checks/{id}/exceptions": {
       "get": {
         "tags": [
@@ -5454,6 +5774,700 @@
           },
           "500": {
             "description": "The scope assignment could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents": {
+      "get": {
+        "tags": [
+          "evidence_documents"
+        ],
+        "operationId": "listEvidenceDocuments",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Text the document title contains, ignoring case",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "classification",
+            "in": "query",
+            "description": "Only documents with this classification",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Classification"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 private evidence documents, newest first, with their current version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot open private documents; the attempt is recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Documents unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Documents could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "evidence_documents"
+        ],
+        "operationId": "uploadEvidenceDocument",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "description": "Active workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "query",
+            "description": "Signed-in member",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "query",
+            "description": "Idempotency key for this upload",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "description": "Document title",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "classification",
+            "in": "query",
+            "description": "Document classification",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Classification"
+            }
+          },
+          {
+            "name": "ownerMemberId",
+            "in": "query",
+            "description": "Operator who owns the document",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fileName",
+            "in": "query",
+            "description": "Original file name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sha256",
+            "in": "query",
+            "description": "SHA-256 of the file computed by the client, prefixed with sha256:",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The original file bytes. Content-Type must be on the allow-list, and the file name extension and leading bytes must match it.",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original upload for the exact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentUpload"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Document and its first version stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentUpload"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid metadata, a file name with control or bidirectional characters, an empty file, or the declared hash does not match the bytes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; a role refusal is recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Documents or the requested owner are unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID already belongs to a different upload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File exceeds the configured size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "File type is not on the allow-list, or the file name or leading bytes do not match it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Document could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private document storage is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/{id}": {
+      "get": {
+        "tags": [
+          "evidence_documents"
+        ],
+        "operationId": "getEvidenceDocument",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore to read older versions",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Document with up to 30 of its versions, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid document ID or version cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot open the document; the attempt is recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Document could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/{id}/versions": {
+      "post": {
+        "tags": [
+          "evidence_documents"
+        ],
+        "operationId": "uploadEvidenceDocumentVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "description": "Active workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "query",
+            "description": "Signed-in member",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "query",
+            "description": "Idempotency key for this upload",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fileName",
+            "in": "query",
+            "description": "Original file name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sha256",
+            "in": "query",
+            "description": "SHA-256 of the file computed by the client, prefixed with sha256:",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The original file bytes. Content-Type must be on the allow-list, and the file name extension and leading bytes must match it.",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original version for the exact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentUpload"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New immutable version stored; earlier versions are unchanged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentUpload"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid metadata, a file name with control or bidirectional characters, an empty file, or the declared hash does not match the bytes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding or role refused; a role refusal is recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID already belongs to a different upload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File exceeds the configured size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "File type is not on the allow-list, or the file name or leading bytes do not match it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Version could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private document storage is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/documents/{id}/versions/{version}/download": {
+      "get": {
+        "tags": [
+          "evidence_documents"
+        ],
+        "operationId": "downloadEvidenceDocumentVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "Version number",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stored bytes as an attachment, never rendered inline",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid document ID or version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot download the document; the attempt is recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document version not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Stored bytes are missing or no longer match their hash",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private document storage is not configured",
             "content": {
               "application/json": {
                 "schema": {
@@ -12014,6 +13028,19 @@
             ],
             "format": "int32"
           },
+          "documentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "documentVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
           "externalFindingId": {
             "type": [
               "string",
@@ -13274,6 +14301,103 @@
           }
         }
       },
+      "CheckDraft": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "version",
+          "text",
+          "model",
+          "promptVersion",
+          "evidenceRevisionDigest",
+          "citationState",
+          "unverifiedCitations",
+          "sources",
+          "createdAt",
+          "history"
+        ],
+        "properties": {
+          "citationState": {
+            "$ref": "#/components/schemas/CitationState"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "evidenceRevisionDigest": {
+            "type": "string"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DraftEvent"
+            },
+            "description": "Newest first."
+          },
+          "id": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "promptVersion": {
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CitedSource"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/DraftStatus"
+          },
+          "text": {
+            "type": "string"
+          },
+          "unverifiedCitations": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Citations that name no source the model was given."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CheckDraftState": {
+        "type": "object",
+        "required": [
+          "drafting",
+          "draft",
+          "earlier"
+        ],
+        "properties": {
+          "draft": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CheckDraft",
+                "description": "The newest draft of this check."
+              }
+            ]
+          },
+          "drafting": {
+            "$ref": "#/components/schemas/Drafting"
+          },
+          "earlier": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckDraft"
+            },
+            "description": "Older drafts of this check, approved or dismissed, newest first."
+          }
+        }
+      },
       "CheckException": {
         "type": "object",
         "required": [
@@ -13541,6 +14665,41 @@
             }
           }
         }
+      },
+      "CitationState": {
+        "type": "string",
+        "description": "Whether every citation points to a source the model was given.",
+        "enum": [
+          "cited",
+          "uncited",
+          "unverified"
+        ]
+      },
+      "CitedSource": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DraftSource"
+          },
+          {
+            "type": "object",
+            "required": [
+              "cited"
+            ],
+            "properties": {
+              "cited": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
+      },
+      "Classification": {
+        "type": "string",
+        "enum": [
+          "internal",
+          "confidential",
+          "restricted"
+        ]
       },
       "CollectionCadence": {
         "type": "object",
@@ -14413,6 +15572,37 @@
         },
         "additionalProperties": false
       },
+      "DecideCheckDraft": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DraftBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "version",
+              "decision"
+            ],
+            "properties": {
+              "decision": {
+                "$ref": "#/components/schemas/DraftDecision"
+              },
+              "text": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Required to edit; optional when approving with changes."
+              },
+              "version": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The draft version the operator reviewed."
+              }
+            }
+          }
+        ]
+      },
       "DecideException": {
         "type": "object",
         "required": [
@@ -14481,6 +15671,323 @@
             "format": "int32"
           }
         }
+      },
+      "Document": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "classification",
+          "ownerMemberId",
+          "createdByMemberId",
+          "createdAt",
+          "versionCount",
+          "currentVersion"
+        ],
+        "properties": {
+          "classification": {
+            "$ref": "#/components/schemas/Classification"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdByMemberId": {
+            "type": "string"
+          },
+          "currentVersion": {
+            "$ref": "#/components/schemas/DocumentVersion"
+          },
+          "id": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "versionCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "DocumentDetail": {
+        "type": "object",
+        "required": [
+          "access",
+          "limits",
+          "document",
+          "versions",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "document": {
+            "$ref": "#/components/schemas/Document"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/DocumentLimits"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentVersion"
+            },
+            "description": "Newest first."
+          }
+        }
+      },
+      "DocumentLimits": {
+        "type": "object",
+        "description": "Upload limits read once at startup. The size limit never exceeds the evidence store bound.",
+        "required": [
+          "maxBytes",
+          "contentTypes"
+        ],
+        "properties": {
+          "contentTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "maxBytes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "DocumentPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "limits",
+          "documents",
+          "total",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Document"
+            }
+          },
+          "limits": {
+            "$ref": "#/components/schemas/DocumentLimits"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Documents matching the search and filter across all pages."
+          }
+        }
+      },
+      "DocumentUpload": {
+        "type": "object",
+        "required": [
+          "access",
+          "document",
+          "version"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "document": {
+            "$ref": "#/components/schemas/Document"
+          },
+          "version": {
+            "$ref": "#/components/schemas/DocumentVersion"
+          }
+        }
+      },
+      "DocumentVersion": {
+        "type": "object",
+        "required": [
+          "version",
+          "digest",
+          "sizeBytes",
+          "contentType",
+          "fileName",
+          "uploadedByMemberId",
+          "uploadedAt"
+        ],
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string",
+            "description": "SHA-256 the server computed over the stored bytes, prefixed with sha256:."
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "uploadedByMemberId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "DraftAction": {
+        "type": "string",
+        "enum": [
+          "generated",
+          "edited",
+          "approved",
+          "dismissed"
+        ]
+      },
+      "DraftActor": {
+        "type": "object",
+        "required": [
+          "id",
+          "displayName",
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "DraftBinding": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "description": "Reuse this token only when retrying the same action."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "DraftDecision": {
+        "type": "string",
+        "enum": [
+          "edit",
+          "approve",
+          "dismiss"
+        ]
+      },
+      "DraftEvent": {
+        "type": "object",
+        "required": [
+          "version",
+          "action",
+          "actor",
+          "recordedAt",
+          "text"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/DraftAction"
+          },
+          "actor": {
+            "$ref": "#/components/schemas/DraftActor"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "text": {
+            "type": "string",
+            "description": "The request text as this version left it."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "DraftSource": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "detail",
+          "source",
+          "recordedAt"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      },
+      "DraftStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "approved",
+          "dismissed"
+        ]
+      },
+      "Drafting": {
+        "type": "string",
+        "enum": [
+          "available",
+          "not_configured"
+        ]
       },
       "EngagementActor": {
         "type": "object",
@@ -15394,6 +16901,25 @@
             }
           }
         }
+      },
+      "GenerateCheckDraft": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DraftBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "evidenceRevisionDigest"
+            ],
+            "properties": {
+              "evidenceRevisionDigest": {
+                "type": "string",
+                "description": "The check revision the operator is reading."
+              }
+            }
+          }
+        ]
       },
       "GitHubCollectionWindow": {
         "type": "object",

@@ -1,0 +1,19 @@
+.check-draft-text {
+  padding: var(--spacing-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.check-draft-history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check-draft-warning,
+.check-draft-sources {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

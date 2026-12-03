@@ -106,7 +106,8 @@ test("records only document metadata with a stable retry and retains older manua
   const record = section.getByRole("listitem").filter({ hasText: metadata.title });
   await expect(record.getByText("Control revision 2", { exact: true })).toBeVisible();
   await expect(record.getByText(metadata.documentReference, { exact: true })).toBeVisible();
-  await expect(record.getByText(metadata.documentDigest, { exact: true })).toBeVisible();
+  await expect(record.getByRole("button", { name: "Copy SHA-256 hash" })).toBeVisible();
+  await expect(record.getByText(metadata.documentDigest)).toHaveCount(0);
   await expect(record.getByText(operator.memberId, { exact: true })).toBeVisible();
   await expect(record.locator(`time[datetime="${metadata.evidenceOn}"]`)).toBeVisible();
   await expect(record.locator('time[datetime="2026-12-02T12:30:00Z"]')).toBeVisible();
