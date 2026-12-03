@@ -7,7 +7,10 @@ use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::{Applicability, ControlActivity, ControlDefinition, insert_control, record_activity};
+use super::{
+    Applicability, ControlActivity, ControlDefinition, evidence_basis::EvidenceBasis,
+    insert_control, record_activity,
+};
 use crate::{
     ApiFailure,
     access::{self, Member, Role},
@@ -76,7 +79,8 @@ async fn today(connection: &mut PgConnection) -> Result<NaiveDate, ApiFailure> {
         .map_err(access::unavailable)
 }
 
-/// A new control's definition: applicable, owned by `owner`, first review one interval from today.
+/// A new control's definition: applicable, owned by `owner`, first review one interval from
+/// today, evidenced as `evidence_basis` says.
 fn definition(
     title: &str,
     objective: &str,
@@ -84,6 +88,7 @@ fn definition(
     owner: &str,
     today: NaiveDate,
     interval: library::ReviewInterval,
+    evidence_basis: EvidenceBasis,
 ) -> Result<ControlDefinition, ApiFailure> {
     let mut definition = ControlDefinition {
         title: title.to_owned(),
@@ -95,6 +100,7 @@ fn definition(
         next_review_on: today
             .checked_add_months(Months::new(interval.months()))
             .ok_or_else(super::invalid)?,
+        evidence_basis,
     };
     definition.normalize()?;
     Ok(definition)

@@ -36,7 +36,8 @@ const CONTROL_FIELDS: &str = "SELECT c.id::text AS id, c.created_by_member_id, c
 pub(crate) const ORIGINAL_DEFINITION: &str = "jsonb_build_object(
     'title', c.title, 'objective', c.objective, 'scope', c.scope, 'ownerMemberId', c.owner_member_id,
     'applicability', c.applicability, 'applicabilityRationale', c.applicability_rationale,
-    'nextReviewOn', c.next_review_on
+    'nextReviewOn', c.next_review_on,
+    'evidenceCategory', c.evidence_category, 'automatedRule', c.automated_rule
 )";
 
 pub(crate) const LATEST_CONTROL_REVISION: &str = "LEFT JOIN LATERAL (
@@ -98,6 +99,7 @@ fn evidence_on(workspace: &str, control: &str, revision: &str) -> String {
 
 pub(crate) mod applicability_statements;
 pub(crate) mod document_pins;
+pub(crate) mod evidence_basis;
 pub(crate) mod evidence_links;
 pub(crate) mod evidence_requests;
 pub(crate) mod framework_references;
@@ -130,6 +132,8 @@ struct ControlDefinition {
     applicability: Applicability,
     applicability_rationale: Option<String>,
     next_review_on: NaiveDate,
+    #[serde(flatten)]
+    evidence_basis: evidence_basis::EvidenceBasis,
 }
 
 impl ControlDefinition {
@@ -152,7 +156,7 @@ impl ControlDefinition {
         if !valid_id(&self.owner_member_id) || !(1..=9999).contains(&self.next_review_on.year()) {
             return Err(invalid());
         }
-        Ok(())
+        self.evidence_basis.normalize()
     }
 }
 
@@ -207,6 +211,13 @@ pub(crate) struct ControlQuery {
     pub(crate) before: Option<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ControlListQuery {
+    before: Option<String>,
+    evidence_category: Option<evidence_basis::CategoryFilter>,
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ControlPage {
@@ -218,10 +229,13 @@ pub(crate) struct ControlPage {
 
 #[utoipa::path(
     get, path = "/api/controls", operation_id = "listControls",
-    params(("before" = Option<String>, Query, description = "Use nextBefore from the preceding page")),
+    params(
+        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page"),
+        ("evidenceCategory" = Option<String>, Query, description = "Only controls whose current definition has this evidence category: automated_rule, recurring_manual_evidence, policy or record; no_category for controls without one")
+    ),
     responses(
         (status = 200, description = "Current definitions for up to 30 controls in the active operator workspace, newest first", body = ControlPage),
-        (status = 400, description = "Invalid page cursor", body = ApiError),
+        (status = 400, description = "Invalid page cursor or evidence category", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Controls unavailable in this scope", body = ApiError),
         (status = 500, description = "Controls could not be read", body = ApiError)
@@ -230,17 +244,25 @@ pub(crate) struct ControlPage {
 pub(crate) async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
-    query: Result<Query<ControlQuery>, QueryRejection>,
+    query: Result<Query<ControlListQuery>, QueryRejection>,
 ) -> Result<Json<ControlPage>, ApiFailure> {
     let (mut tx, member) = operator(&state, &headers, false).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
+    let category =
+        evidence_basis::category_of(&format!("COALESCE(head.definition, {ORIGINAL_DEFINITION})"));
     let mut controls = sqlx::query_as::<_, Control>(&format!(
         "{CONTROL_FIELDS}
          FROM (
-             SELECT * FROM program_controls
-             WHERE workspace_id = $1 AND ($2::bigint IS NULL OR id < $2)
-             ORDER BY id DESC LIMIT $3
+             SELECT c.* FROM program_controls c
+             LEFT JOIN LATERAL (
+                 SELECT r.definition FROM program_control_revisions r
+                 WHERE (r.workspace_id,r.control_id) = (c.workspace_id,c.id)
+                 ORDER BY r.revision DESC LIMIT 1
+             ) head ON TRUE
+             WHERE c.workspace_id = $1 AND ($2::bigint IS NULL OR c.id < $2)
+               AND ($4::text IS NULL OR {category} = $4)
+             ORDER BY c.id DESC LIMIT $3
          ) c
          {LATEST_CONTROL_REVISION}
          CROSS JOIN LATERAL (
@@ -254,6 +276,7 @@ pub(crate) async fn list(
     .bind(&member.workspace_id)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
+    .bind(query.evidence_category.map(evidence_basis::CategoryFilter::as_str))
     .fetch_all(&mut *tx)
     .await
     .map_err(access::unavailable)?;
@@ -335,8 +358,9 @@ async fn insert_control(
     sqlx::query_scalar::<_, i64>(
         "INSERT INTO program_controls
             (workspace_id, title, objective, scope, owner_member_id, applicability,
-             applicability_rationale, next_review_on, created_by_member_id, request_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+             applicability_rationale, next_review_on, created_by_member_id, request_id,
+             evidence_category, automated_rule)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
          ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING RETURNING id",
     )
     .bind(&member.workspace_id)
@@ -349,6 +373,13 @@ async fn insert_control(
     .bind(definition.next_review_on)
     .bind(&member.member_id)
     .bind(request_id)
+    .bind(
+        definition
+            .evidence_basis
+            .evidence_category
+            .map(evidence_basis::EvidenceCategory::as_str),
+    )
+    .bind(&definition.evidence_basis.automated_rule)
     .fetch_optional(connection)
     .await
     .map_err(access::unavailable)

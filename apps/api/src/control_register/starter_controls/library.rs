@@ -15,7 +15,7 @@ use open_compliance_api::google_workspace;
 
 use crate::{
     ApiFailure, api_error,
-    control_register::{TEXT_MAX, TITLE_MAX, text},
+    control_register::{TEXT_MAX, TITLE_MAX, evidence_basis::EvidenceCategory, text},
     framework_packs::{catalogue, format::ValidPack},
     github_approval,
 };
@@ -30,19 +30,6 @@ fn shipped_rules() -> [&'static str; 2] {
         github_approval::RULE_VERSION,
         google_workspace::RULE_VERSION,
     ]
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum EvidenceType {
-    /// A shipped automated rule checks the control.
-    AutomatedRule,
-    /// Someone records evidence on a schedule.
-    RecurringManualEvidence,
-    /// An approved policy document.
-    Policy,
-    /// A record kept as the work happens.
-    Record,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
@@ -82,7 +69,7 @@ pub(crate) struct LibraryEntry {
     pub(crate) title: String,
     pub(crate) objective: String,
     pub(crate) scope: String,
-    pub(crate) evidence_type: EvidenceType,
+    pub(crate) evidence_type: EvidenceCategory,
     pub(crate) review_interval: ReviewInterval,
     /// Identifier of the shipped automated rule that checks this control.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -200,9 +187,9 @@ pub(crate) fn validate(mut library: Library, packs: &[ValidPack]) -> Result<Libr
             }
         }
         match (&entry.automated_rule, entry.evidence_type) {
-            (Some(rule), EvidenceType::AutomatedRule)
+            (Some(rule), EvidenceCategory::AutomatedRule)
                 if shipped_rules().contains(&rule.as_str()) => {}
-            (None, evidence) if evidence != EvidenceType::AutomatedRule => {}
+            (None, evidence) if evidence != EvidenceCategory::AutomatedRule => {}
             _ => problems.push(format!(
                 "{id}: automated rule does not match a shipped rule"
             )),

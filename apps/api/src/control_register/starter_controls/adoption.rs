@@ -21,7 +21,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
-    control_register::{invalid, not_found, operator},
+    control_register::{evidence_basis::EvidenceBasis, invalid, not_found, operator},
     framework_packs::{Origin, WriteBinding, catalogue},
 };
 
@@ -425,6 +425,7 @@ pub(crate) async fn adopt(
                 &input.owner_member_id,
                 today,
                 entry.review_interval,
+                EvidenceBasis::new(entry.evidence_type, entry.automated_rule.as_deref()),
             )?;
             let prefix = format!("adoption:{adoption_id}:{position}");
             let control_id = create_control(&mut tx, &member, &definition, &prefix).await?;
