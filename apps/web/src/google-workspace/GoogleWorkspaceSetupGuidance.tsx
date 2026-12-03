@@ -1,7 +1,7 @@
 import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
+import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { pixel, proportional, Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useId } from "react";
@@ -15,31 +15,28 @@ type ServerSettingRow = {
 const SERVER_SETTINGS: ServerSettingRow[] = [
   {
     key: "OPEN_COMPLIANCE_GOOGLE_WORKSPACE",
-    description:
-      "Authorized non-demo workspace ID permitted to start Directory collections and store normalized runs.",
+    description: "The one workspace allowed to start collections and store their results.",
   },
   {
     key: "OPEN_COMPLIANCE_GOOGLE_CUSTOMER",
-    description:
-      "Immutable Google Workspace customer ID (for example C0123abcd). Do not use the my_customer alias.",
+    description: "The permanent Google customer ID (for example C0123abcd), not the my_customer alias.",
   },
   {
     key: "OPEN_COMPLIANCE_GOOGLE_USER_IDS",
-    description:
-      "1 to 25 comma-separated immutable Directory user IDs for the selected super-admin roster.",
+    description: "1 to 25 permanent Google user IDs, separated by commas, for the super-admins to check.",
   },
   {
     key: "OPEN_COMPLIANCE_GOOGLE_CLIENT_ID",
-    description: "Google Cloud Web application OAuth 2.0 client ID.",
+    description: "The client ID of the Google Cloud web application.",
   },
   {
     key: "OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE",
     description:
-      "Container path to a read-only server-mounted secret file readable by UID 10001. Keep client secrets out of browser inputs and evidence.",
+      "The path of the read-only file that holds the client secret, readable by user 10001. Never enter the secret in the browser.",
   },
 ];
 
-export default function GoogleWorkspaceSetupGuidance({ workspaceId }: { workspaceId: string }) {
+export default function GoogleWorkspaceSetupGuidance() {
   const headingId = useId();
   const settingsHeadingId = useId();
   const origin = typeof window !== "undefined" ? window.location.origin : "";
@@ -54,82 +51,60 @@ export default function GoogleWorkspaceSetupGuidance({ workspaceId }: { workspac
     >
       <VStack gap={1}>
         <Heading level={2} id={headingId}>
-          Self-hosted configuration
+          Self-hosted setup
         </Heading>
         <Text as="p" color="secondary">
-          Google Workspace Directory uses on-demand, single-use 10-minute PKCE operator consent per
-          collection. Open Compliance exchanges the code on the server, never holds standing OAuth
-          tokens, and stores only normalized 2-Step Verification observations for the configured
-          roster.
+          Open Compliance completes each approval on the server and stores only the 2-Step
+          Verification settings of the selected accounts. Set these up once on your server.
         </Text>
       </VStack>
 
       <MetadataList label={{ position: "top" }}>
-        <MetadataListItem label="Authentication prerequisite">
+        <MetadataListItem label="Sign-in requirement">
           <Text as="p">
-            Shared OIDC sign-in with MFA enabled in private mode on a non-demo workspace (public
-            HTTPS origin required for shared deployments).
+            Shared single sign-in with multi-factor authentication, on a private workspace served
+            over public HTTPS.
           </Text>
         </MetadataListItem>
-        <MetadataListItem label="Authorized redirect URI (Web application OAuth client)">
+        <MetadataListItem label="Redirect address for the Google OAuth client">
           <Code className="gws-code">
             <bdi>{callbackUri}</bdi>
           </Code>
         </MetadataListItem>
-        <MetadataListItem label="Read-only Directory API scope">
+        <MetadataListItem label="Read-only access Google is asked for">
           <Code className="gws-code">
             <bdi>{GOOGLE_DIRECTORY_READ_SCOPE}</bdi>
           </Code>
         </MetadataListItem>
-        {workspaceId !== "demo" && (
-          <MetadataListItem label="Current operator workspace">
-            <Code className="gws-code">
-              <bdi>{workspaceId}</bdi>
-            </Code>
-          </MetadataListItem>
-        )}
-        <MetadataListItem label="Callback confirmation">
+        <MetadataListItem label="After approving in Google">
           <Text as="p">
-            After Google redirects to{" "}
-            <Code size="inherit">
-              <bdi>{GOOGLE_DIRECTORY_CALLBACK_PATH}</bdi>
-            </Code>
-            , submit the server-rendered confirmation form in the same browser within 10 minutes to
-            restore the strict session cookie and record the run.
+            Google returns to a confirmation page on this server. Confirm there, in the same
+            browser within 10 minutes, to record the collection.
           </Text>
         </MetadataListItem>
       </MetadataList>
 
       <VStack gap={2}>
         <Heading level={3} id={settingsHeadingId}>
-          Required server settings
+          Server settings
         </Heading>
-        <VStack className="gws-table-scroll">
-          <Table
-            aria-labelledby={settingsHeadingId}
-            data={SERVER_SETTINGS}
-            idKey="key"
-            density="compact"
-            columns={[
-              {
-                key: "key",
-                header: "Environment variable",
-                width: pixel(330),
-                renderCell: (row) => (
-                  <Code className="gws-code">
-                    <bdi>{row.key}</bdi>
-                  </Code>
-                ),
-              },
-              {
-                key: "description",
-                header: "Requirement",
-                width: proportional(1, { minWidth: 220 }),
-                renderCell: (row) => <Text as="span">{row.description}</Text>,
-              },
-            ]}
-          />
-        </VStack>
+        <List hasDividers aria-labelledby={settingsHeadingId}>
+          {SERVER_SETTINGS.map((setting) => (
+            <ListItem
+              key={setting.key}
+              label={
+                <Code className="gws-code">
+                  <bdi>{setting.key}</bdi>
+                </Code>
+              }
+              description={
+                <Text as="span" type="supporting" color="secondary">
+                  {setting.description}
+                </Text>
+              }
+            />
+          ))}
+        </List>
       </VStack>
     </VStack>
   );

@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApplicabilityIcon, FrameworksIcon, MembersIcon, PoliciesIcon } from "./nav-icons";
+import { ApplicabilityIcon, FrameworksIcon, GoogleWorkspaceIcon, MembersIcon, PoliciesIcon } from "./nav-icons";
 import { isRoleRestricted } from "./workspace-session/selectors";
 
 export const views = {
@@ -31,7 +31,7 @@ export const viewIcons: Record<View, NavIcon> = {
   overview: "viewColumns",
   evidence: "copy",
   github: "wrench",
-  "google-workspace": "wrench",
+  "google-workspace": GoogleWorkspaceIcon,
   controls: "check",
   "program-scope": "funnel",
   "risk-register": "warning",

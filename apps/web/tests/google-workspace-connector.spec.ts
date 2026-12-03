@@ -14,40 +14,40 @@ import {
 import type { NarrowedGoogleRecordedRun } from "../src/google-workspace/types";
 
 const operatorAccess: WorkspaceAccess = {
-  workspaceId: "alpha",
-  memberId: "alpha-operator",
+  workspaceId: "northwind",
+  memberId: "priya-shah",
   role: "operator",
 };
 
 const demoOperatorAccess: WorkspaceAccess = {
   workspaceId: "demo",
-  memberId: "demo-operator",
+  memberId: "priya-shah",
   role: "operator",
 };
 
 const reviewerAccess: WorkspaceAccess = {
-  workspaceId: "alpha",
-  memberId: "alpha-reviewer",
+  workspaceId: "northwind",
+  memberId: "marcus-lee",
   role: "reviewer",
 };
 
 const testerAccess: WorkspaceAccess = {
-  workspaceId: "alpha",
-  memberId: "alpha-tester",
+  workspaceId: "northwind",
+  memberId: "elena-garcia",
   role: "tester",
 };
 
 const participantAccess: WorkspaceAccess = {
-  workspaceId: "alpha",
-  memberId: "alpha-participant",
+  workspaceId: "northwind",
+  memberId: "tom-okafor",
   role: "participant",
 };
 
 const sampleCheck: Check = {
-  id: "check-alpha-1",
-  title: "Alpha change approval",
-  description: "Synthetic check for shell navigation.",
-  repository: "sample/alpha-core",
+  id: "check-northwind-1",
+  title: "Production change approval",
+  description: "Every production change is approved by a second engineer.",
+  repository: "northwind/payments-api",
   checkedAt: "2026-12-02T09:00:00Z",
   status: "passed",
   rule: "Independent review required before merge.",
@@ -258,25 +258,37 @@ async function closeCompactNavigation(page: Page) {
 }
 
 test.describe("Google Workspace transport & callback navigation contracts", () => {
-  test("enforces coverage vs. verdict invariants and refuses untrusted OAuth URLs or callback SPA interception", () => {
+  test("renders the recorded outcome as given, validates payload shape and roster, and refuses untrusted OAuth URLs", () => {
     expect(decodeGoogleLatestRun({ latest: null })).toEqual({ latest: null });
     expect(decodeGoogleLatestRun({ latest: completePassedRun }).latest?.receipt.check.outcome).toBe("passed");
     expect(decodeGoogleLatestRun({ latest: completeFailedRun }).latest?.receipt.check.outcome).toBe("failed");
     expect(decodeGoogleLatestRun({ latest: incompleteScopeDeniedRun }).latest?.receipt.coverage).toBe("incomplete");
 
-    // Incomplete coverage can never pass or report partial observations
-    expect(() =>
+    // The recorded outcome is the server's verdict: the browser renders it without re-deriving it,
+    // whatever the observed flags say.
+    const disagreeingOutcome = decodeGoogleLatestRun({
+      latest: {
+        ...completeFailedRun,
+        receipt: {
+          ...completeFailedRun.receipt,
+          check: { ruleVersion: GOOGLE_DIRECTORY_RULE_VERSION, outcome: "passed" },
+        },
+      },
+    });
+    expect(disagreeingOutcome.latest?.receipt.check.outcome).toBe("passed");
+    expect(
       decodeGoogleLatestRun({
         latest: {
           ...incompleteScopeDeniedRun,
           receipt: {
             ...incompleteScopeDeniedRun.receipt,
-            check: { ruleVersion: GOOGLE_DIRECTORY_RULE_VERSION, outcome: "passed" },
+            check: { ruleVersion: GOOGLE_DIRECTORY_RULE_VERSION, outcome: "failed" },
           },
         },
-      }),
-    ).toThrow();
+      }).latest?.receipt.check.outcome,
+    ).toBe("failed");
 
+    // The payload shape and the selected roster are still validated
     expect(() =>
       decodeGoogleLatestRun({
         latest: {
@@ -284,6 +296,42 @@ test.describe("Google Workspace transport & callback navigation contracts", () =
           receipt: {
             ...incompleteScopeDeniedRun.receipt,
             observations: [completePassedRun.receipt.observations[0]],
+          },
+        },
+      }),
+    ).toThrow();
+    expect(() =>
+      decodeGoogleLatestRun({
+        latest: {
+          ...completePassedRun,
+          receipt: {
+            ...completePassedRun.receipt,
+            observations: [
+              completePassedRun.receipt.observations[0],
+              { ...completePassedRun.receipt.observations[1], id: "999999999999999999999" },
+            ],
+          },
+        },
+      }),
+    ).toThrow();
+    expect(() =>
+      decodeGoogleLatestRun({
+        latest: {
+          ...completePassedRun,
+          receipt: {
+            ...completePassedRun.receipt,
+            check: { ruleVersion: "other-rule@1", outcome: "passed" },
+          },
+        },
+      }),
+    ).toThrow();
+    expect(() =>
+      decodeGoogleLatestRun({
+        latest: {
+          ...completePassedRun,
+          receipt: {
+            ...completePassedRun.receipt,
+            check: { ruleVersion: GOOGLE_DIRECTORY_RULE_VERSION, outcome: "certified" },
           },
         },
       }),
@@ -362,10 +410,13 @@ test.describe("Google Workspace Directory operator screen", () => {
       page.getByRole("heading", { name: "Google Workspace", exact: true, level: 1 }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "No Directory runs recorded yet", exact: true }),
+      page.getByRole("heading", { name: "No collection yet", exact: true }),
     ).toBeVisible();
     expect(connectorRequests).toBeGreaterThanOrEqual(1);
-    await expectMobileTapTargets(page, ".gws-connector-root button, .gws-back-link");
+    const startConsentButtons = page.getByRole("button", { name: "Start collection", exact: true });
+    await expect(startConsentButtons).toHaveCount(1);
+    await expect(page.locator(".workspace-page-actions").getByRole("button", { name: "Start collection", exact: true })).toBeVisible();
+    await expectMobileTapTargets(page, ".gws-connector-root button, .workspace-page-actions button");
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
 
@@ -377,7 +428,7 @@ test.describe("Google Workspace Directory operator screen", () => {
       await expect(
         page.getByRole("heading", { name: "View unavailable", exact: true }),
       ).toBeVisible();
-      await expect(page.getByRole("button", { name: "Start Directory consent" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Start collection" })).toHaveCount(0);
       await expect(page.getByRole("link", { name: "Google Workspace", exact: true })).toHaveCount(0);
       if (nonOperator.role !== "participant") {
         const nav = await openNavigation(page);
@@ -394,11 +445,11 @@ test.describe("Google Workspace Directory operator screen", () => {
     await page.goto("/?view=google-workspace");
     await expect(
       page.getByRole("heading", {
-        name: "Google Workspace Directory is disabled in the demo workspace",
+        name: "Google Workspace is not available in the demo workspace",
         exact: true,
       }),
     ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Start Directory consent" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Start collection" })).toHaveCount(0);
     await expect(page.getByText(/\bConnected\b/i)).toHaveCount(0);
     expect(connectorRequests).toBe(0);
     await expectZeroAxeViolations(page);
@@ -437,9 +488,9 @@ test.describe("Google Workspace Directory operator screen", () => {
 
     await page.goto("/?view=google-workspace");
     await expect(
-      page.getByText("Shared OIDC sign-in required for new Directory consent", { exact: true }),
+      page.getByText("Shared sign-in is required to start a collection", { exact: true }),
     ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Start Directory consent" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Start collection" })).toHaveCount(0);
     await expect(page.getByText(/\bConnected\b/i)).toHaveCount(0);
 
     // Exact self-hoster configuration guidance
@@ -456,12 +507,12 @@ test.describe("Google Workspace Directory operator screen", () => {
     ]) {
       await expect(page.getByText(envVar, { exact: true })).toBeVisible();
     }
-    await expect(page.getByText(/verify-google-directory/)).toBeVisible();
+    await expect(page.getByText(/verify-google-directory/)).toHaveCount(0);
 
     // Retained run remains readable and exportable even while consent start is disabled
-    await expect(page.getByText("C0123abcd_customer_prod", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Copy Google customer ID", exact: true })).toBeVisible();
     const downloadPromise = page.waitForEvent("download");
-    const exportButton = page.getByRole("button", { name: "Export Directory run", exact: true });
+    const exportButton = page.getByRole("button", { name: "Export collection", exact: true });
     await exportButton.focus();
     await exportButton.press("Enter");
     const download = await downloadPromise;
@@ -473,7 +524,9 @@ test.describe("Google Workspace Directory operator screen", () => {
     }
     expect(Buffer.concat(chunks).toString("utf8")).toBe(exportedBody);
     await expect(exportButton).toBeFocused();
-    await expect(page.getByText(exportedSha256, { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Copy file fingerprint", exact: true })).toBeVisible();
+    await expect(page.getByText(/verify-google-directory/)).toBeVisible();
+    await expect(page.getByText(exportedSha256)).toHaveCount(0);
     await expectZeroBrowserSecretOrConsentPersistence(page);
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
@@ -481,24 +534,24 @@ test.describe("Google Workspace Directory operator screen", () => {
     // Now enable shared OIDC, verify start 404 shows unconfigured workspace alert while preserving the run
     oidcEnabled = true;
     await page.reload();
-    const startButton = page.getByRole("button", { name: "Start Directory consent", exact: true });
+    const startButton = page.getByRole("button", { name: "Start collection", exact: true });
     await expect(startButton).toBeVisible();
     await startButton.click();
     await expect(
       page.getByRole("alert").filter({
-        hasText: "Google Workspace connector is not configured for this workspace",
+        hasText: "Google Workspace is not set up for this workspace",
       }),
     ).toBeVisible();
     await expect(startButton).toHaveCount(0);
-    await expect(page.getByText("C0123abcd_customer_prod", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Copy Google customer ID", exact: true })).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Export Directory run", exact: true }),
+      page.getByRole("button", { name: "Export collection", exact: true }),
     ).toBeEnabled();
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
   });
 
-  test("renders complete (passed & failed) and incomplete (scope_denied) runs with independent coverage vs. verdict across Light and Dark modes", async ({
+  test("renders the server's recorded outcome and source coverage independently across Light and Dark modes", async ({
     page,
   }) => {
     let activeRun: NarrowedGoogleRecordedRun = completeFailedRun;
@@ -509,50 +562,51 @@ test.describe("Google Workspace Directory operator screen", () => {
       route.fulfill({ json: { latest: activeRun } }),
     );
 
-    // 1. Complete run with failed 2SV enforcement
+    // 1. Complete coverage, failed outcome
     await page.goto("/?view=google-workspace");
-    const coverageRegion = page.getByRole("region", { name: "Source coverage", exact: true });
-    const verdictRegion = page.getByRole("region", { name: "Rule verdict", exact: true });
-    await expect(coverageRegion.getByText("Complete", { exact: true })).toBeVisible();
-    await expect(verdictRegion.getByText("Failed", { exact: true })).toBeVisible();
-    await expect(verdictRegion.getByText(GOOGLE_DIRECTORY_RULE_VERSION, { exact: true })).toBeVisible();
+    const run = page.getByRole("region", { name: "Latest collection", exact: true });
+    await expect(run.getByText("Failed", { exact: true })).toBeVisible();
+    await expect(run.getByText(/^Covered/)).toBeVisible();
+    await expect(run.locator("time").first()).toHaveAttribute("dateTime", completeFailedRun.recordedAt);
 
-    const observationsTable = page.getByRole("table", {
-      name: "Selected account observations",
-      exact: true,
-    });
+    const observationsTable = page.getByRole("table", { name: "Selected accounts", exact: true });
     await expect(observationsTable).toBeVisible();
-    await expect(observationsTable.getByText("114509812345678901234", { exact: true })).toBeVisible();
-    await expect(observationsTable.getByText("114509812345678909999", { exact: true })).toBeVisible();
+    await expect(observationsTable.getByRole("button", { name: "Copy Google user ID", exact: true })).toHaveCount(2);
     await expect(observationsTable.getByText("Not enforced", { exact: true })).toBeVisible();
+    await expect(observationsTable.getByText("114509812345678901234")).toHaveCount(0);
+    expect(await page.locator("body").innerText()).not.toMatch(/\d{4}-\d{2}-\d{2}|sha256:[0-9a-f]{64}/);
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
 
-    // 2. Incomplete run (scope_denied -> Insufficient evidence, empty observations explanation)
+    // 2. The recorded outcome is shown as the server gave it, even when the flags look different
+    activeRun = {
+      ...completeFailedRun,
+      receipt: {
+        ...completeFailedRun.receipt,
+        check: { ruleVersion: GOOGLE_DIRECTORY_RULE_VERSION, outcome: "passed" },
+      },
+    };
+    await page.reload();
+    await expect(run.getByText("Passed", { exact: true })).toBeVisible();
+    await expect(run.getByText("Failed", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+
+    // 3. Incomplete coverage keeps the recorded outcome and shows no partial observations
     activeRun = incompleteScopeDeniedRun;
     await page.reload();
-    await expect(coverageRegion.getByText("Incomplete", { exact: true })).toBeVisible();
-    await expect(coverageRegion.getByText("scope_denied", { exact: true })).toBeVisible();
-    await expect(
-      coverageRegion.getByText(
-        "Google Directory did not grant access to the selected account.",
-        { exact: true },
-      ),
-    ).toBeVisible();
-    await expect(verdictRegion.getByText("Insufficient evidence", { exact: true })).toBeVisible();
-    await expect(verdictRegion.getByText("Passed", { exact: true })).toHaveCount(0);
-    await expect(
-      page.getByText("No account observations recorded", { exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("table", { name: "Selected account observations", exact: true }),
-    ).toHaveCount(0);
+    await expect(run.getByText(/^Not covered/)).toBeVisible();
+    await expect(run.getByText("Insufficient evidence", { exact: true })).toBeVisible();
+    await expect(run.getByText("Passed", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("scope_denied")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Selected accounts", exact: true })).toBeVisible();
+    await expect(page.getByRole("table", { name: "Selected accounts", exact: true })).toHaveCount(0);
 
     // Switch to Dark mode and verify contrast + zero overflow
     const nav = await openNavigation(page);
     await nav.getByRole("button", { name: /Appearance/ }).click();
     await page.getByRole("menuitemradio", { name: "Dark", exact: true }).click();
     await closeCompactNavigation(page);
+    await expect(page.getByRole("main")).toHaveCSS("color-scheme", "dark");
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
   });
@@ -603,7 +657,7 @@ test.describe("Google Workspace Directory operator screen", () => {
 
     await page.goto("/?view=google-workspace");
     await expect(
-      page.getByRole("button", { name: "Start Directory consent", exact: true }),
+      page.getByRole("button", { name: "Start collection", exact: true }),
     ).toBeVisible();
     expect(startCalls).toBe(0);
     await expectZeroBrowserSecretOrConsentPersistence(page);
@@ -630,7 +684,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     }, callbackUrl);
     expect(callbackPrevented).toBe(false);
 
-    await page.getByRole("button", { name: "Start Directory consent", exact: true }).click();
+    await page.getByRole("button", { name: "Start collection", exact: true }).click();
     expect(startCalls).toBe(1);
     await expect(page).toHaveURL(googleAuthUrl);
     await page.getByRole("link", { name: "Approve Directory read scope", exact: true }).click();
@@ -694,28 +748,28 @@ test.describe("Google Workspace Directory operator screen", () => {
     });
 
     await page.goto("/?view=google-workspace");
-    const exportButton = page.getByRole("button", { name: "Export Directory run", exact: true });
+    const exportButton = page.getByRole("button", { name: "Export collection", exact: true });
     await expect(exportButton).toBeVisible();
 
-    // 1. Export 404 -> Run outside operator scope
+    // 1. Export 404 -> collection not found
     exportMode = 404;
     await exportButton.click();
     await expect(
-      page.getByRole("alert").filter({ hasText: "Run outside operator scope" }),
+      page.getByRole("alert").filter({ hasText: "Collection not found" }),
     ).toBeVisible();
 
-    // 2. Export 422 -> Stored receipt cannot be exported
+    // 2. Export 422 -> collection cannot be exported
     exportMode = 422;
     await exportButton.click();
     await expect(
-      page.getByRole("alert").filter({ hasText: "Stored receipt cannot be exported" }),
+      page.getByRole("alert").filter({ hasText: "This collection cannot be exported" }),
     ).toBeVisible();
 
     // 3. Tampered X-Content-SHA256 -> Export integrity check failed, zero browser downloads
     exportMode = "tampered_hash";
     await exportButton.click();
     await expect(
-      page.getByRole("alert").filter({ hasText: "Export integrity check failed" }),
+      page.getByRole("alert").filter({ hasText: "The download did not match its fingerprint" }),
     ).toBeVisible();
     await expect(page.getByText(validExport.sha256)).toHaveCount(0);
 
@@ -723,22 +777,22 @@ test.describe("Google Workspace Directory operator screen", () => {
     exportMode = "wrong_workspace";
     await exportButton.click();
     await expect(
-      page.getByRole("alert").filter({ hasText: "Export integrity check failed" }),
+      page.getByRole("alert").filter({ hasText: "The download did not match its fingerprint" }),
     ).toBeVisible();
     expect(downloadsTriggered).toBe(0);
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
 
-    // 5. Latest 404 -> Google Workspace operator access unavailable
+    // 5. Latest 404 -> Google Workspace unavailable
     latestMode = 404;
     await page.reload();
     await expect(
       page.getByRole("heading", {
-        name: "Google Workspace operator access unavailable",
+        name: "Google Workspace is unavailable",
         exact: true,
       }),
     ).toBeVisible();
-    await expect(page.getByText("C0123abcd_customer_prod")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Copy Google customer ID" })).toHaveCount(0);
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
 
@@ -748,7 +802,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     await expect(
       page.getByRole("heading", { name: "Workspace access unavailable", exact: true }),
     ).toBeVisible();
-    await expect(page.getByText("C0123abcd_customer_prod")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Copy Google customer ID" })).toHaveCount(0);
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
 

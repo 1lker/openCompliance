@@ -80,6 +80,7 @@ function WorkspaceApp({
     onAccessChange,
   } = useWorkspaceSession();
   const [memberAddRequest, setMemberAddRequest] = useState(0);
+  const [googleHeaderAction, setGoogleHeaderAction] = useState<ReactNode>(null);
 
   if ((!sessionResolved || (protectedView && state.kind === "loading")) && !access) {
     return <WorkspaceEntryPending appearanceMenu={appearanceMenu} />;
@@ -174,10 +175,12 @@ function WorkspaceApp({
     content = verifyingNavigation ? (
       <WorkspacePending view="google-workspace" />
     ) : (
-      <>
-        <Link href={views.evidence.href} hasUnderline className="gws-back-link">Back to evidence</Link>
-        <GoogleWorkspaceConnector key={sessionKey} access={access} onAccessChange={onAccessChange} />
-      </>
+      <GoogleWorkspaceConnector
+        key={sessionKey}
+        access={access}
+        onAccessChange={onAccessChange}
+        onHeaderAction={setGoogleHeaderAction}
+      />
     );
   } else if (view === "engagements" && access) {
     content = (
@@ -318,7 +321,9 @@ function WorkspaceApp({
           <WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} isCompact />
         )}
         onNavigate={navigate}
-        actions={access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
+        actions={access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (
+          googleHeaderAction
+        ) : access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
           <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
         ) : access && view === "evidence" && !focusedException && selected && !hideProtectedContent && access.role !== "tester" ? (
           <EvidenceExportAction
