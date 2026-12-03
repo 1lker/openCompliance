@@ -10,6 +10,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import RiskExceptions from "./RiskExceptions";
 import RiskForm from "./RiskForm";
 import RiskHistory from "./RiskHistory";
 import RiskSnapshot from "./RiskSnapshot";
@@ -92,6 +93,7 @@ export default function RiskRegister({ access, onAccessChange }: {
                 <VStack gap={2}>
                   <Text type="supporting">Revision {risk.revision}</Text>
                   <RiskSnapshot risk={risk} />
+                  <RiskExceptions exceptions={risk.exceptions} />
                   <HStack wrap="wrap" gap={2}>
                     <Button id={editId} label="Reassess risk" variant="secondary" isDisabled={formOpen || loading}
                       onClick={() => edit(risk, editId)} />

@@ -4,79 +4,106 @@ import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
+import { Link } from "@astryxdesign/core/Link";
+import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useRef, useState } from "react";
 import type { ApiError, Check, WorkspaceAccess } from "../api";
+import { evidenceHref } from "../overview-workflow/workflowState";
 import { DateText } from "../ui/DateText";
 import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
+import { RemediationStatusText } from "../ui/status/RemediationStatusText";
 import AssignTaskDrawer from "./AssignTaskDrawer";
-import RecordProofDrawer from "./RecordProofDrawer";
-import type { RemediationTask } from "./transport";
+import type { RemediationHistoryEntry, RemediationTask } from "./transport";
 import { useConnectorRemediation } from "./useConnectorRemediation";
 import "../ui/icons";
-import "./connector-remediation.css";
 
-function TaskStatus({ task }: { task: RemediationTask }) {
-  const closed = task.status === "verified";
+/** How the task closed: the later complete passing run (linked), or the evidence document of a manual source. */
+function Closure({ task }: { task: RemediationTask }) {
+  if (task.closedBy === "run" && task.proofCheckId) {
+    return (
+      <VStack gap={0.5}>
+        <Link href={evidenceHref(task.proofCheckId)} hasUnderline>Later complete run passed</Link>
+        {task.proofCheckedAt && <Text type="supporting" color="secondary"><DateText value={task.proofCheckedAt} withTime /></Text>}
+      </VStack>
+    );
+  }
+  if (task.closedBy === "evidence" && task.fixDocument) {
+    return <Text type="body">{task.fixDocument.title} · version {task.fixDocument.version}</Text>;
+  }
+  return <Text type="body" color="secondary">Not available</Text>;
+}
+
+function HistoryItem({ entry, first }: { entry: RemediationHistoryEntry; first: boolean }) {
   return (
-    <HStack gap={1.5} vAlign="center" className="oc-status-text">
-      <Icon icon={closed ? "oc:taskClosed" : "oc:taskOpen"} size="sm" color="secondary" />
-      <Text type="body">{closed ? "Closed by a passing run" : "Open"}</Text>
-    </HStack>
+    <ListItem
+      label={
+        <HStack gap={2} vAlign="center" wrap="wrap">
+          {entry.kind === "verified" && !entry.actor ? (
+            <Text type="body">A later complete passing run closed the task</Text>
+          ) : (
+            <>
+              <Person person={entry.actor} emptyLabel="Former member" />
+              <Text type="body">
+                {entry.kind === "verified" ? "closed the task" : first ? "assigned the task to" : "changed the owner to"}
+              </Text>
+              {entry.kind === "assigned" && <Person person={entry.owner} />}
+            </>
+          )}
+        </HStack>
+      }
+      description={<DateText value={entry.recordedAt} withTime />}
+    />
   );
 }
 
-function Owner({ task }: { task: RemediationTask }) {
-  if (!task.owner) return <Person person={null} />;
-  return <Person person={task.owner} />;
-}
-
 /**
- * Remediation for a failed check recorded by a connector: an owner, a due date fixed when
- * recorded, and closure only by a later complete passing run of the same rule and target.
+ * Remediation of a failed connector check. The task belongs to the check's subject (rule and
+ * target), so every failing run of it shows the same task; the server marks it fixed as soon as a
+ * later complete run of the subject passes.
  */
 export default function ConnectorRemediation({ check, access, onAccessChange }: {
   check: Check;
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { state, reload, assign, prove } = useConnectorRemediation({ access, checkId: check.id, onAccessChange });
-  const [drawer, setDrawer] = useState<"assign" | "proof" | null>(null);
-  const assignOpener = useRef<HTMLButtonElement>(null);
-  const proofOpener = useRef<HTMLButtonElement>(null);
+  const { state, reload, assign } = useConnectorRemediation({ access, checkId: check.id, onAccessChange });
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
   const isOperator = access.role === "operator";
-  const task = state.phase === "loading" ? undefined : state.task;
+  const tasks = state.phase === "loading" ? undefined : state.tasks;
+  const task = tasks ? tasks.find((item) => item.status === "open") ?? tasks[0] ?? null : undefined;
   const open = task?.status === "open";
+  // A run that failed after the fix was verified needs a new task.
+  const failedAgain = task?.status === "verified" && task.proofCheckedAt !== null
+    && Date.parse(check.checkedAt) > Date.parse(task.proofCheckedAt);
+  const assignable = task === null || open || failedAgain;
+  const history = [...(open || !failedAgain ? task?.history ?? [] : [])]
+    .sort((left, right) => Date.parse(right.recordedAt) - Date.parse(left.recordedAt));
+  const firstAssigned = history.reduce((found, entry, index) => (entry.kind === "assigned" ? index : found), -1);
 
   function close() {
-    const opener = drawer === "proof" ? proofOpener : assignOpener;
-    setDrawer(null);
+    setDrawerOpen(false);
     opener.current?.focus();
   }
 
   return (
-    <VStack as="section" gap={4} aria-labelledby="connector-remediation-heading" className="connector-remediation">
+    <VStack as="section" gap={4} aria-labelledby="connector-remediation-heading">
       <Divider />
       <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
         <VStack gap={1}>
           <Heading level={3} id="connector-remediation-heading">Remediation</Heading>
           <Text as="p" type="supporting" color="secondary">
-            The failed result stays recorded. A task closes only when a later complete run of the same check passes.
+            The failed result stays recorded. The task is fixed when a later complete run of the same check passes.
           </Text>
         </VStack>
-        {isOperator && state.phase !== "loading" && (task === null || open) && (
-          <HStack gap={2} wrap="wrap">
-            <Button ref={assignOpener} label={task ? "Change owner" : "Assign owner"}
-              variant="secondary" onClick={() => setDrawer("assign")} />
-            {task && open && (
-              <Button ref={proofOpener} label="Record passing run" variant="secondary"
-                isDisabled={!task.proofCandidate} onClick={() => setDrawer("proof")} />
-            )}
-          </HStack>
+        {isOperator && tasks !== undefined && assignable && (
+          <Button ref={opener} label={open ? "Change owner" : "Assign owner"} variant="secondary"
+            onClick={() => setDrawerOpen(true)} />
         )}
       </HStack>
 
@@ -92,7 +119,7 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
         </VStack>
       )}
 
-      {task === null && (
+      {(task === null || failedAgain) && (
         <Text as="p" color="secondary">
           {isOperator
             ? "No one owns the fix yet. Assign an owner and a due date."
@@ -100,13 +127,13 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
         </Text>
       )}
 
-      {task && (
-        <MetadataList label={{ position: "top" }} orientation="horizontal" className="connector-remediation-facts">
-          <MetadataListItem label="Status"><TaskStatus task={task} /></MetadataListItem>
+      {task && !failedAgain && (
+        <MetadataList label={{ position: "top" }} orientation="horizontal">
+          <MetadataListItem label="Status"><RemediationStatusText status={task.status} /></MetadataListItem>
           <MetadataListItem label="Owner">
             <VStack gap={1}>
-              <Owner task={task} />
-              {task.unowned && task.owner && (
+              <Person person={task.owner} />
+              {task.unowned && task.owner && open && (
                 <HStack gap={1.5} vAlign="center" className="oc-status-text">
                   <Icon icon="oc:noOwner" size="sm" color="warning" />
                   <Text type="body">Needs a new owner</Text>
@@ -115,40 +142,33 @@ export default function ConnectorRemediation({ check, access, onAccessChange }: 
             </VStack>
           </MetadataListItem>
           <MetadataListItem label="Due">
-            <DueText date={task.dueOn ?? null} state={task.overdue ? "overdue" : "none"} />
+            <DueText date={task.dueOn} state={open && task.overdue ? "overdue" : "none"} />
           </MetadataListItem>
-          <MetadataListItem label="Failed run"><DateText value={task.failedAt} withTime /></MetadataListItem>
-          {task.status === "verified" ? (
-            <MetadataListItem label="Passing run">
-              {task.proofCheckedAt ? <DateText value={task.proofCheckedAt} withTime /> : <Text>Not available</Text>}
-            </MetadataListItem>
-          ) : (
-            <MetadataListItem label="Passing run">
-              <Text type="body" color="secondary">
-                {task.proofCandidate ? "A later complete run passed" : "No later complete passing run yet"}
-              </Text>
-            </MetadataListItem>
-          )}
+          <MetadataListItem label="First failed run"><DateText value={task.failedAt} withTime /></MetadataListItem>
+          {!open && <MetadataListItem label="Verified by"><Closure task={task} /></MetadataListItem>}
         </MetadataList>
+      )}
+
+      {history.length > 0 && (
+        <VStack as="section" gap={2} aria-labelledby="connector-remediation-history-heading">
+          <Heading level={4} id="connector-remediation-history-heading">Task history</Heading>
+          <List density="compact" edge="flush">
+            {history.map((entry, index) => (
+              <HistoryItem key={`${entry.kind}:${entry.recordedAt}:${index}`} entry={entry}
+                first={firstAssigned === index} />
+            ))}
+          </List>
+        </VStack>
       )}
 
       {isOperator && (
         <AssignTaskDrawer
-          isOpen={drawer === "assign"}
+          isOpen={drawerOpen}
           access={access}
-          task={task ?? null}
+          task={open ? task ?? null : null}
           onClose={close}
           onAssign={assign}
           onAccessChange={onAccessChange}
-        />
-      )}
-      {isOperator && task && task.proofCandidate && (
-        <RecordProofDrawer
-          isOpen={drawer === "proof"}
-          task={task}
-          candidate={task.proofCandidate}
-          onClose={close}
-          onProve={prove}
         />
       )}
     </VStack>

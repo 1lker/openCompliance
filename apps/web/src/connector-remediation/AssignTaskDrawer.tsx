@@ -20,7 +20,6 @@ const FAILURE_TEXT: Record<WriteFailure, string> = {
   due_date_fixed: "The due date was fixed when the task was recorded and cannot change.",
   invalid_due_date: "Choose today or a later date.",
   invalid_owner: "Choose an operator who is still in this workspace.",
-  invalid_proof: "The task could not be saved. Try again.",
   failed: "The task could not be saved. Try again.",
 };
 
@@ -77,7 +76,8 @@ export default function AssignTaskDrawer({ isOpen, access, task, onClose, onAssi
             <FormLayout defaultOptionality="required">
               {failure && <Banner status="error" role="alert" title={FAILURE_TEXT[failure]} />}
               <AssignmentMemberSelector access={access} role="operator" label="Owner" value={owner}
-                onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy} width="100%" />
+                onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy} width="100%"
+                knownPeople={task?.owner ? [task.owner] : undefined} />
               {fixedDue ? (
                 <MetadataList label={{ position: "top" }}>
                   <MetadataListItem label="Due date">

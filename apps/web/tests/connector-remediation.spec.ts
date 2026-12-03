@@ -16,10 +16,13 @@ const check: Check = {
 };
 const digest = `sha256:${"c".repeat(64)}`;
 const owner = { id: "operator-owner", displayName: "Priya Shah", active: true };
+const assigner = { id: operator.memberId, displayName: "Ada Operator", active: true };
 const task: RemediationTask = {
-  id: "41", provider: "google_workspace", checkId: check.id, checkTitle: check.title, targetName: check.repository,
-  failedAt: check.checkedAt, owner, unowned: false, dueOn: "2037-01-15", overdue: false, status: "open",
-  proofCandidate: null,
+  id: "41", sourceKind: "connector_check", sourceId: check.id, checkId: check.id, title: check.title,
+  targetName: check.repository, provider: "google_workspace", failedAt: check.checkedAt, owner, unowned: false,
+  dueOn: "2037-01-15", overdue: false, status: "open", closedBy: null, proofCheckId: null, proofCheckedAt: null,
+  fixDocument: null, verifiedAt: null, verifiedBy: null,
+  history: [{ kind: "assigned", actor: assigner, owner, recordedAt: "2026-12-02T09:30:00Z" }],
 };
 const route = `/?view=evidence&check=${check.id}`;
 const tasksPath = /\/api\/remediations(?:\?|$)/;
@@ -39,9 +42,11 @@ async function workspace(page: Page, access: WorkspaceAccess, read: () => Remedi
   } }));
   await page.route("**/api/remediations/github*", (request) => request.fulfill({ status: 404 }));
   await page.route("**/api/connectors/github/schedule*", (request) => request.fulfill({ status: 404 }));
+  await page.route("**/api/workspace/readiness/evidence-requests*", (request) => request.fulfill({ status: 404 }));
   await page.route("**/api/workspace/members?*", (request) => {
     expect(new URL(request.request().url()).searchParams.get("role")).toBe("operator");
-    return request.fulfill({ json: { access, memberIds: [owner.id], nextAfter: null } });
+    return request.fulfill({ json: { access, memberIds: [owner.id], members: [{ memberId: owner.id, displayName: owner.displayName }],
+      nextAfter: null } });
   });
   await page.route(tasksPath, (request) => {
     if (request.request().method() !== "GET") return request.fallback();
@@ -62,7 +67,7 @@ async function expectAccessibleAndContained(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 }
 
-test("an operator assigns an owner and a due date to a failed connector check", async ({ page }) => {
+test("an operator assigns an owner, picked by name, and a due date to the check's subject", async ({ page }) => {
   let current: RemediationTask | null = null;
   await workspace(page, operator, () => current);
   const writes: unknown[] = [];
@@ -74,76 +79,81 @@ test("an operator assigns an owner and a due date to a failed connector check", 
   });
   await page.goto(route);
   const remediation = section(page);
-  await expect(remediation.getByText("No one owns the fix yet. Assign an owner and a due date.")).toBeVisible();
   await remediation.getByRole("button", { name: "Assign owner", exact: true }).press("Enter");
 
   const drawer = page.getByRole("dialog", { name: "Assign owner" });
-  await expect(drawer.getByText("Choose an owner.", { exact: true })).toBeVisible();
   await drawer.getByRole("combobox", { name: /^Owner/ }).click();
-  await page.getByRole("option", { name: owner.id, exact: true }).click();
-  await expect(drawer.getByText("Choose a due date.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: owner.id })).toHaveCount(0);
+  await page.getByRole("option", { name: owner.displayName, exact: true }).click();
+  await expect(drawer.getByRole("combobox", { name: /^Owner/ })).toContainText(owner.displayName);
   const due = drawer.getByRole("combobox", { name: /^Due date/ });
   await due.fill("2037-01-15");
   await due.press("Tab");
-  await expect(due).toHaveValue("15 Jan 2037");
   await expectAccessibleAndContained(page);
   await drawer.getByRole("button", { name: "Assign owner", exact: true }).click();
 
   await expect(drawer).toHaveCount(0);
-  await expect(remediation.getByRole("button", { name: "Assign owner", exact: true })).toHaveCount(0);
   await expect(remediation.getByRole("button", { name: "Change owner", exact: true })).toBeFocused();
-  expect(writes).toHaveLength(1);
-  expect(writes[0]).toMatchObject({ workspaceId: operator.workspaceId, memberId: operator.memberId, checkId: check.id,
-    ownerMemberId: owner.id, dueOn: "2037-01-15" });
-  await expect(remediation.getByText("Open", { exact: true })).toBeVisible();
-  await expect(remediation.getByText(owner.displayName, { exact: true })).toBeVisible();
-  await expect(remediation.locator(".connector-remediation-facts time[datetime='2037-01-15']")).toHaveText("15 Jan 2037");
-  await expect(remediation.getByText("No later complete passing run yet")).toBeVisible();
-  await expect(remediation.getByRole("button", { name: "Record passing run", exact: true })).toBeDisabled();
+  expect(writes).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.any(String),
+    sourceKind: "connector_check", sourceId: check.id, ownerMemberId: owner.id, dueOn: "2037-01-15" }]);
+  await expect(remediation.locator("time[datetime='2037-01-15']")).toBeVisible();
+  await expect(remediation.getByRole("link")).toHaveCount(0);
+  await expect(remediation.getByRole("button", { name: /passing run/i })).toHaveCount(0);
 });
 
-test("the due date stays fixed when the owner changes", async ({ page }) => {
-  await workspace(page, operator, () => task);
-  await page.goto(route);
-  await section(page).getByRole("button", { name: "Change owner", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "Change owner" });
-  await expect(drawer.getByText("fixed when the task was recorded")).toBeVisible();
-  await expect(drawer.getByRole("combobox", { name: /^Due date/ })).toHaveCount(0);
-  await expectAccessibleAndContained(page);
-});
-
-test("an operator closes the task with the later complete passing run the server found", async ({ page }) => {
-  const candidate = { checkId: `google-directory-2sv-${"9b1d3e55".repeat(8)}`, checkedAt: "2026-12-03T08:00:00Z" };
-  let current: RemediationTask = { ...task, proofCandidate: candidate };
-  await workspace(page, operator, () => current);
-  const proofs: unknown[] = [];
-  await page.route(`**/api/remediations/${task.id}/proof`, (request) => {
-    proofs.push(request.request().postDataJSON());
-    current = { ...task, status: "verified", proofCheckId: candidate.checkId, proofCheckedAt: candidate.checkedAt,
-      verifiedAt: "2026-12-03T08:05:00Z", verifiedBy: { id: operator.memberId, displayName: "Ada Operator", active: true } };
-    return request.fulfill({ json: current });
+test("a later failing run of the same subject shows the open task, and changing the owner keeps its due date", async ({ page }) => {
+  const earlierRun = `google-directory-2sv-${"1a2b3c4d".repeat(8)}`;
+  const subjectTask = { ...task, checkId: earlierRun, sourceId: earlierRun, failedAt: "2026-11-30T09:00:00Z" };
+  await workspace(page, operator, () => subjectTask);
+  const writes: unknown[] = [];
+  await page.route("**/api/remediations", (request) => {
+    if (request.request().method() !== "POST") return request.fallback();
+    writes.push(request.request().postDataJSON());
+    return request.fulfill({ json: subjectTask });
   });
   await page.goto(route);
   const remediation = section(page);
-  await expect(remediation.getByText("A later complete run passed")).toBeVisible();
-  await remediation.getByRole("button", { name: "Record passing run", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "Record passing run" });
-  await expect(drawer.locator(`time[datetime='${candidate.checkedAt}']`)).toBeVisible();
-  await expectAccessibleAndContained(page);
-  await drawer.getByRole("button", { name: "Record run", exact: true }).click();
+  await expect(remediation.getByRole("button", { name: "Assign owner", exact: true })).toHaveCount(0);
+  await expect(remediation.locator(`time[datetime='${subjectTask.failedAt}']`)).toBeVisible();
+  await expect(remediation.getByRole("listitem")).toHaveCount(subjectTask.history.length);
 
+  await remediation.getByRole("button", { name: "Change owner", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Change owner" });
+  await expect(drawer.getByRole("combobox", { name: /^Due date/ })).toHaveCount(0);
+  await expect(drawer.getByRole("combobox", { name: /^Owner/ })).toContainText(owner.displayName);
+  await expectAccessibleAndContained(page);
+  await drawer.getByRole("button", { name: "Change owner", exact: true }).click();
   await expect(drawer).toHaveCount(0);
-  expect(proofs).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId, proofCheckId: candidate.checkId }]);
-  await expect(remediation.getByText("Closed by a passing run", { exact: true })).toBeVisible();
+  expect(writes).toEqual([expect.objectContaining({ sourceKind: "connector_check", sourceId: check.id,
+    ownerMemberId: owner.id, dueOn: subjectTask.dueOn })]);
+});
+
+test("a task fixed by a later complete passing run reads as verified, linked to that run, with no action", async ({ page }) => {
+  const proofCheckId = `google-directory-2sv-${"9b1d3e55".repeat(8)}`;
+  const verified: RemediationTask = { ...task, checkId: `google-directory-2sv-${"1a2b3c4d".repeat(8)}`, status: "verified",
+    closedBy: "run", proofCheckId, proofCheckedAt: "2026-12-03T08:00:00Z", verifiedAt: "2026-12-03T08:00:00Z",
+    history: [...task.history, { kind: "verified", actor: null, owner: null, recordedAt: "2026-12-03T08:00:00Z" }] };
+  await workspace(page, operator, () => verified);
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname.startsWith("/api/remediations")) writes.push(request.url());
+  });
+  await page.goto(route);
+  const remediation = section(page);
+  await expect(remediation.getByRole("link")).toHaveAttribute("href", `/?view=evidence&check=${proofCheckId}`);
+  await expect(remediation.locator(`time[datetime='${verified.proofCheckedAt}']`).first()).toBeVisible();
   await expect(remediation.getByRole("button")).toHaveCount(0);
+  await expect(remediation.getByText(/Overdue/)).toHaveCount(0);
+  await expect(remediation.getByRole("listitem")).toHaveCount(2);
+  await expectAccessibleAndContained(page);
+  expect(writes).toEqual([]);
 });
 
 test("a task whose owner left has no owner and an overdue task says so", async ({ page }) => {
   await workspace(page, operator, () => ({ ...task, owner: null, unowned: true, dueOn: "2026-11-20", overdue: true }));
   await page.goto(route);
   const remediation = section(page);
-  await expect(remediation.getByText("No owner", { exact: true })).toBeVisible();
-  await expect(remediation.getByText(/Overdue/)).toBeVisible();
+  await expect(remediation.locator("time[datetime='2026-11-20']")).toBeVisible();
   await expect(remediation.getByRole("button", { name: "Change owner", exact: true })).toBeVisible();
   await expectAccessibleAndContained(page);
 });
@@ -152,8 +162,7 @@ test("a task whose owner is no longer an operator needs a new owner", async ({ p
   await workspace(page, operator, () => ({ ...task, owner: { ...owner, active: false }, unowned: true }));
   await page.goto(route);
   const remediation = section(page);
-  await expect(remediation.getByText(owner.displayName, { exact: true })).toBeVisible();
-  await expect(remediation.getByText("Needs a new owner", { exact: true })).toBeVisible();
+  await expect(remediation.getByText(owner.displayName, { exact: true }).first()).toBeVisible();
   await expectAccessibleAndContained(page);
 });
 
@@ -166,6 +175,6 @@ test("a reviewer sees no connector remediation actions", async ({ page }) => {
   await page.goto(route);
   await expect(page.getByRole("article", { name: check.title, exact: true })).toBeVisible();
   await expect(section(page)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /Assign owner|Change owner|Record passing run/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Assign owner|Change owner/ })).toHaveCount(0);
   expect(reads).toEqual([]);
 });

@@ -3,6 +3,7 @@ import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import type { CheckException, VerifiedRetest } from "../src/check-exceptions/transport";
 import type { RemediationTask } from "../src/remediation/types";
+import { truncateMiddle } from "../src/ui/truncate";
 import { scanAccessibility } from "./support/accessibility";
 
 const operator = { workspaceId: "retest-fixture", memberId: "operator-primary", role: "operator" } satisfies WorkspaceAccess;
@@ -114,10 +115,10 @@ test("links the same verified scheduled retest to the expired historical excepti
   await expect(picker.getByRole("alert").filter({ hasText: "Could not link the verified retest." })).toBeVisible();
   await submit.press("Enter");
   const saved = governance.getByRole("region", { name: "Verified retest", exact: true });
-  await expect(saved).toContainText(link.proofEvidenceRevisionDigest);
-  await expect(saved).toContainText(link.proofCheckId);
-  await expect(saved).toContainText(link.verifiedByMemberId);
-  await expect(saved).toContainText(link.linkedByMemberId);
+  await expect(saved).toContainText(truncateMiddle(link.proofEvidenceRevisionDigest));
+  await expect(saved).toContainText(truncateMiddle(link.proofCheckId));
+  await expect(saved).toContainText(truncateMiddle(link.verifiedByMemberId));
+  await expect(saved).toContainText(truncateMiddle(link.linkedByMemberId));
   await expect(saved.getByRole("link")).toHaveCount(0);
   await expect(governance).toContainText("Expired");
   await expect(governance).toContainText(fixture.decision!.reason);
@@ -145,8 +146,8 @@ test("a reviewer sees the saved retest without catalogues or access to the proof
   await page.goto(evidenceUrl);
   const governance = page.getByRole("region", { name: "Exception governance", exact: true });
   const saved = governance.getByRole("region", { name: "Verified retest", exact: true });
-  await expect(saved).toContainText(link.proofCheckId);
-  await expect(saved).toContainText(link.proofEvidenceRevisionDigest);
+  await expect(saved).toContainText(truncateMiddle(link.proofCheckId));
+  await expect(saved).toContainText(truncateMiddle(link.proofEvidenceRevisionDigest));
   await expect(saved.getByRole("link")).toHaveCount(0);
   await expect(governance.getByRole("button", { name: "Choose verified retest" })).toHaveCount(0);
   await expect(page.getByRole("article", { name: failed.title }).locator(":scope > header").getByText("Failed", { exact: true })).toBeVisible();

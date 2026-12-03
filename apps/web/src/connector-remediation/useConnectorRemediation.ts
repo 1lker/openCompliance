@@ -2,26 +2,25 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { createRequestId } from "../external-findings/helpers";
 import { RemediationApiError } from "../remediation/transport";
-import { assignTask, loadCheckTask, recordProof, type RemediationTask } from "./transport";
+import { assignTask, loadCheckTasks, type RemediationTask } from "./transport";
 
 export type TaskState =
   | { phase: "loading" }
-  | { phase: "ready"; task: RemediationTask | null }
-  | { phase: "error"; task?: RemediationTask | null };
+  | { phase: "ready"; tasks: RemediationTask[] }
+  | { phase: "error"; tasks?: RemediationTask[] };
 
 /** Why a write was refused, in the words the drawer shows next to its submit button. */
-export type WriteFailure = "conflict" | "due_date_fixed" | "invalid_due_date" | "invalid_owner" | "invalid_proof" | "failed";
+export type WriteFailure = "conflict" | "due_date_fixed" | "invalid_due_date" | "invalid_owner" | "failed";
 
 function failureOf(error: unknown): WriteFailure {
   if (!(error instanceof RemediationApiError)) return "failed";
   if (error.code === "due_date_fixed") return "due_date_fixed";
   if (error.code === "invalid_due_date") return "invalid_due_date";
   if (error.code === "invalid_remediation_owner") return "invalid_owner";
-  if (error.code === "invalid_remediation_proof") return "invalid_proof";
   return error.status === 409 ? "conflict" : "failed";
 }
 
-/** Loads the task of one failed connector check and records owner, due date and proof. */
+/** Loads the remediation tasks of a failed connector check's subject and records owner and due date. */
 export function useConnectorRemediation({ access, checkId, onAccessChange }: {
   access: WorkspaceAccess;
   checkId: string;
@@ -45,11 +44,11 @@ export function useConnectorRemediation({ access, checkId, onAccessChange }: {
     lifetime.current = controller;
     setState((current) => (current.phase === "ready" ? current : { phase: "loading" }));
     try {
-      const task = await loadCheckTask(checkId, controller.signal);
-      if (!controller.signal.aborted) setState({ phase: "ready", task });
+      const tasks = await loadCheckTasks(checkId, controller.signal);
+      if (!controller.signal.aborted) setState({ phase: "ready", tasks });
     } catch (error) {
       if (controller.signal.aborted || authFailure(error)) return;
-      setState((current) => ({ phase: "error", task: current.phase === "ready" ? current.task : undefined }));
+      setState((current) => ({ phase: "error", tasks: current.phase === "ready" ? current.tasks : undefined }));
     }
   }, [authFailure, checkId]);
 
@@ -62,9 +61,14 @@ export function useConnectorRemediation({ access, checkId, onAccessChange }: {
     const key = JSON.stringify([checkId, ownerMemberId, dueOn]);
     if (assignRequest.current?.key !== key) assignRequest.current = { key, id: createRequestId() };
     try {
-      const task = await assignTask(access, { requestId: assignRequest.current.id, checkId, ownerMemberId, dueOn });
+      const task = await assignTask(access, {
+        requestId: assignRequest.current.id, sourceKind: "connector_check", sourceId: checkId, ownerMemberId, dueOn,
+      });
       assignRequest.current = null;
-      setState({ phase: "ready", task });
+      setState((current) => {
+        const others = current.phase === "loading" ? [] : (current.tasks ?? []).filter((item) => item.id !== task.id);
+        return { phase: "ready", tasks: [task, ...others] };
+      });
       return null;
     } catch (error) {
       if (authFailure(error)) return "failed";
@@ -72,16 +76,5 @@ export function useConnectorRemediation({ access, checkId, onAccessChange }: {
     }
   }, [access, authFailure, checkId]);
 
-  const prove = useCallback(async (taskId: string, proofCheckId: string): Promise<WriteFailure | null> => {
-    try {
-      const task = await recordProof(access, taskId, proofCheckId);
-      setState({ phase: "ready", task });
-      return null;
-    } catch (error) {
-      if (authFailure(error)) return "failed";
-      return failureOf(error);
-    }
-  }, [access, authFailure]);
-
-  return { state, reload: load, assign, prove };
+  return { state, reload: load, assign };
 }

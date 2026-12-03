@@ -8,7 +8,16 @@ import { sameAccess } from "../workspace-session/selectors";
 export type Decision = "approved" | "rejected";
 type ExceptionState = "pending" | "approved" | "rejected" | "expired";
 type CompensatingControl = { controlId: string; controlRevision: number; controlTitle: string };
-type Proposal = { ownerMemberId: string; reason: string; expiresAt: string; compensatingControl?: CompensatingControl };
+type Proposal = {
+  ownerMemberId: string;
+  reason: string;
+  expiresAt: string;
+  compensatingControl?: CompensatingControl;
+  /** The risk the exception accepts, chosen from the risk register. */
+  riskId?: string | null;
+  /** The newest earlier exception this proposal renews. */
+  renewsExceptionId?: string | null;
+};
 type RecordedDecision = { decision: Decision; reason: string; decidedByMemberId: string; decidedAt: string };
 export type VerifiedRetest = {
   remediationId: string;
@@ -29,8 +38,15 @@ export type CheckException = Proposal & {
   state: ExceptionState;
   decision: RecordedDecision | null;
   verifiedRetest?: VerifiedRetest;
+  riskTitle?: string | null;
 };
-export type ExceptionResponse = { eligible: boolean; exception: CheckException | null; serverClockOffset: number };
+export type ExceptionResponse = {
+  eligible: boolean;
+  exception: CheckException | null;
+  /** Earlier exceptions of the check, newest first: the renewal chain. */
+  earlier: CheckException[];
+  serverClockOffset: number;
+};
 export type ExceptionScope = { access: WorkspaceAccess; checkId: string; digest: string; expectedExceptionId?: string };
 export type ExceptionDraft =
   | { kind: "proposal"; proposal: Proposal }
@@ -114,10 +130,15 @@ function decodeVerifiedRetest(value: unknown): VerifiedRetest | undefined {
 
 function decodeException(value: unknown): CheckException | null {
   if (value === null) return null;
-  const { id, ownerMemberId, proposedByMemberId, proposedAt, reason, expiresAt, state, decision, compensatingControl, verifiedRetest } = record(value);
+  const {
+    id, ownerMemberId, proposedByMemberId, proposedAt, reason, expiresAt, state, decision, compensatingControl, verifiedRetest,
+    riskId, riskTitle, renewsExceptionId,
+  } = record(value);
   if (!exceptionId(id) || !isValidMemberId(ownerMemberId) || !isValidMemberId(proposedByMemberId)
     || !timestamp(proposedAt) || !timestamp(expiresAt) || !reasonText(reason)
-    || (state !== "pending" && state !== "approved" && state !== "rejected" && state !== "expired")) {
+    || (state !== "pending" && state !== "approved" && state !== "rejected" && state !== "expired")
+    || (riskId != null && !isProgramRecordId(riskId)) || (riskTitle != null && typeof riskTitle !== "string")
+    || (renewsExceptionId != null && !exceptionId(renewsExceptionId))) {
     throw new ExceptionScopeError();
   }
   const recorded = decodeDecision(decision);
@@ -129,6 +150,9 @@ function decodeException(value: unknown): CheckException | null {
     id, ownerMemberId, proposedByMemberId, proposedAt, reason, expiresAt, state, decision: recorded,
     compensatingControl: decodeCompensatingControl(compensatingControl),
     verifiedRetest: decodeVerifiedRetest(verifiedRetest),
+    riskId: (riskId as string | null | undefined) ?? null,
+    riskTitle: (riskTitle as string | null | undefined) ?? null,
+    renewsExceptionId: (renewsExceptionId as string | null | undefined) ?? null,
   };
 }
 
@@ -157,7 +181,7 @@ async function request(scope: ExceptionScope, path: string, signal: AbortSignal,
     const error = value && typeof value === "object" && "error" in value ? value.error : undefined;
     throw new ExceptionApiError(response.status, typeof error === "string" ? error : undefined);
   }
-  const { access, checkId, evidenceRevisionDigest, eligible, exception } = record(value);
+  const { access, checkId, evidenceRevisionDigest, eligible, exception, earlier = [] } = record(value);
   let actual: WorkspaceAccess;
   try {
     actual = decodeWorkspaceAccess(access);
@@ -174,7 +198,9 @@ async function request(scope: ExceptionScope, path: string, signal: AbortSignal,
   const decoded = decodeException(exception);
   if (decoded?.verifiedRetest?.proofCheckId === scope.checkId) throw new ExceptionScopeError();
   if (scope.expectedExceptionId !== undefined && decoded?.id !== scope.expectedExceptionId) throw new ExceptionScopeError();
-  return { eligible, exception: decoded, serverClockOffset };
+  if (!Array.isArray(earlier)) throw new ExceptionScopeError();
+  const chain = earlier.map(decodeException).filter((item): item is CheckException => item !== null);
+  return { eligible, exception: decoded, earlier: chain, serverClockOffset };
 }
 
 export function loadCheckException(scope: ExceptionScope, signal: AbortSignal) {
@@ -219,6 +245,8 @@ export async function saveCheckException(scope: ExceptionScope, draft: Exception
     ? await request(scope, path, signal, {
       ...binding, ownerMemberId: draft.proposal.ownerMemberId, reason: draft.proposal.reason, expiresAt: draft.proposal.expiresAt,
       ...(expectedControl && { compensatingControl: { controlId: expectedControl.controlId, controlRevision: expectedControl.controlRevision } }),
+      ...(draft.proposal.riskId && { riskId: draft.proposal.riskId }),
+      ...(draft.proposal.renewsExceptionId && { renewsExceptionId: draft.proposal.renewsExceptionId }),
     })
     : await request(scope, `${path}/${encodeURIComponent(draft.exceptionId)}/decision`, signal,
       { ...binding, decision: draft.decision, reason: draft.reason });

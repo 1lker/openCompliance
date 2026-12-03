@@ -111,7 +111,10 @@ export function useCheckException(
     return () => window.clearTimeout(timer);
   }, [proposal, clockOffset, status, saving, conflict, reload]);
 
-  const canPropose = !historical && status === "ready" && data?.eligible && !proposal && scope.access.role === "operator" && !conflict;
+  // A decided or expired exception is renewed by a new proposal that names it.
+  const renewable = !!proposal && proposal.state !== "pending";
+  const canPropose = !historical && status === "ready" && data?.eligible && (!proposal || renewable)
+    && scope.access.role === "operator" && !conflict;
   const canDecide = !historical && status === "ready" && data?.eligible && proposal?.state === "pending"
     && scope.access.role === "reviewer" && scope.access.memberId !== proposal.ownerMemberId
     && scope.access.memberId !== proposal.proposedByMemberId && !conflict;
@@ -119,7 +122,7 @@ export function useCheckException(
 
   async function save(input: ExceptionDraft) {
     if (!formOpen) return;
-    if (input.kind === "proposal" && !canPropose) return;
+    if (input.kind === "proposal" && (!canPropose || (input.proposal.renewsExceptionId ?? undefined) !== (renewable ? proposal?.id : undefined))) return;
     if (input.kind === "decision" && (!canDecide || proposal?.id !== input.exceptionId)) return;
     if (input.kind === "retest" && (!canLinkRetest || proposal?.id !== input.exception.id)) return;
     const operation = beginOperation();
@@ -137,7 +140,8 @@ export function useCheckException(
       setData(result);
       setFormOpen(false);
       setConfirmation(input.kind === "retest" ? "Verified retest linked."
-        : input.kind === "proposal" ? "Exception proposal recorded." : "Exception decision recorded.");
+        : input.kind === "proposal" ? (input.proposal.renewsExceptionId ? "Renewal proposal recorded." : "Exception proposal recorded.")
+        : "Exception decision recorded.");
       if (input.kind !== "retest" && !result.eligible) setConflict("revision");
     } catch (failure) {
       if (signal.aborted || await rejectScope(failure, signal)) return;
@@ -166,6 +170,7 @@ export function useCheckException(
 
   return {
     data, status, formOpen, saving, rechecking, error, confirmation, conflict, canPropose, canDecide, canLinkRetest, reload, save,
+    renewsExceptionId: renewable ? proposal?.id : undefined,
     openForm: () => { setError(""); setConfirmation(""); setFormOpen(true); },
     closeForm: () => { if (!pending.current) setFormOpen(false); },
     ownerAccessError,
