@@ -23,6 +23,8 @@ use crate::{
     oidc_routes::setting,
 };
 
+pub(crate) mod coverage;
+
 #[cfg(test)]
 mod tests;
 
@@ -392,6 +394,8 @@ pub(crate) async fn verify(
     let repository_id = outcome
         .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
         .map_err(source_error)?;
+    coverage::record_observation(&mut tx, &state.access, &member, connection, repository_id)
+        .await?;
     let (checkpoint, last_window) = github_window_store::recorded_coverage(
         &mut tx,
         &member.workspace_id,

@@ -2741,6 +2741,66 @@
         }
       }
     },
+    "/api/connectors/github/coverage": {
+      "get": {
+        "tags": [
+          "github_routes::coverage"
+        ],
+        "operationId": "getRecordedGitHubCoverage",
+        "responses": {
+          "200": {
+            "description": "Recorded coverage and freshness for the last verified identity of the configured scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordedConnectionCoverage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Recorded coverage could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/connectors/github/schedule": {
       "get": {
         "tags": [
@@ -9356,6 +9416,23 @@
           }
         }
       },
+      "CollectionCadence": {
+        "type": "object",
+        "required": [
+          "intervalHours",
+          "nextDueAt"
+        ],
+        "properties": {
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nextDueAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "CollectionCoverage": {
         "type": "object",
         "required": [
@@ -9592,6 +9669,15 @@
             "$ref": "#/components/schemas/Control"
           }
         }
+      },
+      "CoverageFreshness": {
+        "type": "string",
+        "enum": [
+          "unknown",
+          "unscheduled",
+          "current",
+          "stale"
+        ]
       },
       "CoverageWindow": {
         "type": "object",
@@ -12192,12 +12278,89 @@
           }
         ]
       },
+      "RecordedConnectionCoverage": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "configured",
+          "repository",
+          "scopeStatus",
+          "lastVerifiedAt",
+          "asOf",
+          "coverage",
+          "cadence",
+          "freshness"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cadence": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CollectionCadence"
+              }
+            ]
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "coverage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CollectionCoverage"
+              }
+            ]
+          },
+          "freshness": {
+            "$ref": "#/components/schemas/CoverageFreshness"
+          },
+          "lastVerifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "repository": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scopeStatus": {
+            "$ref": "#/components/schemas/RecordedScopeStatus"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
       "RecordedDisposition": {
         "type": "string",
         "enum": [
           "accepted",
           "follow_up_requested",
           "exception_noted"
+        ]
+      },
+      "RecordedScopeStatus": {
+        "type": "string",
+        "enum": [
+          "not_configured",
+          "unverified",
+          "recorded"
         ]
       },
       "RemediationResponse": {

@@ -484,6 +484,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/github/coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getRecordedGitHubCoverage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/github/schedule": {
         parameters: {
             query?: never;
@@ -1445,6 +1461,12 @@ export interface components {
             access?: null | components["schemas"]["Member"];
             checks: components["schemas"]["Check"][];
         };
+        CollectionCadence: {
+            /** Format: int32 */
+            intervalHours: number;
+            /** Format: date-time */
+            nextDueAt: string;
+        };
         CollectionCoverage: {
             /**
              * Format: date-time
@@ -1507,6 +1529,8 @@ export interface components {
             access: components["schemas"]["Member"];
             control: components["schemas"]["Control"];
         };
+        /** @enum {string} */
+        CoverageFreshness: "unknown" | "unscheduled" | "current" | "stale";
         CoverageWindow: {
             complete: boolean;
             /** Format: date-time */
@@ -2161,8 +2185,24 @@ export interface components {
             outcome: components["schemas"]["ReportOutcome"];
             summary: string;
         };
+        RecordedConnectionCoverage: {
+            /** Format: date-time */
+            asOf: string;
+            cadence: null | components["schemas"]["CollectionCadence"];
+            configured: boolean;
+            coverage: null | components["schemas"]["CollectionCoverage"];
+            freshness: components["schemas"]["CoverageFreshness"];
+            /** Format: date-time */
+            lastVerifiedAt: string | null;
+            memberId: string;
+            repository: string | null;
+            scopeStatus: components["schemas"]["RecordedScopeStatus"];
+            workspaceId: string;
+        };
         /** @enum {string} */
         RecordedDisposition: "accepted" | "follow_up_requested" | "exception_noted";
+        /** @enum {string} */
+        RecordedScopeStatus: "not_configured" | "unverified" | "recorded";
         RemediationResponse: {
             memberId: string;
             nextBefore?: string | null;
@@ -4714,6 +4754,62 @@ export interface operations {
             };
             /** @description GitHub could not supply the pull request */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getRecordedGitHubCoverage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recorded coverage and freshness for the last verified identity of the configured scope */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordedConnectionCoverage"];
+                };
+            };
+            /** @description A session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Recorded coverage could not be read */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

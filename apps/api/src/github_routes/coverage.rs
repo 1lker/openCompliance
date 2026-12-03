@@ -1,0 +1,199 @@
+use std::num::NonZeroU64;
+
+use axum::{
+    Json,
+    extract::State,
+    http::{HeaderMap, StatusCode},
+};
+use chrono::{DateTime, TimeDelta, Utc};
+use serde::Serialize;
+use sqlx::{FromRow, Postgres, Transaction, types::Json as DbJson};
+use utoipa::ToSchema;
+
+use super::{CollectionCoverage, Connection, operator};
+use crate::{
+    ApiError, ApiFailure, AppState,
+    access::{self, AccessPolicy, Member},
+    api_error,
+    github_window_store::{RECORDED_COVERAGE_FIELDS, RecordedWindow},
+    oidc_store,
+};
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum RecordedScopeStatus {
+    NotConfigured,
+    Unverified,
+    Recorded,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+enum CoverageFreshness {
+    Unknown,
+    Unscheduled,
+    Current,
+    Stale,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct CollectionCadence {
+    interval_hours: i32,
+    next_due_at: DateTime<Utc>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RecordedConnectionCoverage {
+    workspace_id: String,
+    member_id: String,
+    configured: bool,
+    #[schema(required = true)]
+    repository: Option<String>,
+    scope_status: RecordedScopeStatus,
+    #[schema(required = true)]
+    last_verified_at: Option<DateTime<Utc>>,
+    as_of: DateTime<Utc>,
+    #[schema(required = true)]
+    coverage: Option<CollectionCoverage>,
+    #[schema(required = true)]
+    cadence: Option<CollectionCadence>,
+    freshness: CoverageFreshness,
+}
+
+#[derive(FromRow)]
+struct Snapshot {
+    as_of: DateTime<Utc>,
+    verified_at: Option<DateTime<Utc>>,
+    checkpoint: Option<DateTime<Utc>>,
+    last_window: Option<DbJson<RecordedWindow>>,
+    interval_hours: Option<i32>,
+    next_due_at: Option<DateTime<Utc>>,
+}
+
+#[utoipa::path(
+    get, path = "/api/connectors/github/coverage", operation_id = "getRecordedGitHubCoverage",
+    responses(
+        (status = 200, description = "Recorded coverage and freshness for the last verified identity of the configured scope", body = RecordedConnectionCoverage),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Operator access is required", body = ApiError),
+        (status = 404, description = "Unavailable in this scope", body = ApiError),
+        (status = 500, description = "Recorded coverage could not be read", body = ApiError)
+    )
+)]
+pub(crate) async fn read(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<RecordedConnectionCoverage>, ApiFailure> {
+    let member = operator(&state, &headers).await?;
+    let connection = state
+        .github
+        .as_deref()
+        .filter(|connection| connection.workspace() == member.workspace_id);
+    let repository = connection.map(repository_label);
+    let installation = connection.map(|connection| connection.installation_id().to_string());
+    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    super::require_same_operator(&mut tx, &state.access, &headers, &member).await?;
+    let snapshot = sqlx::query_as::<_, Snapshot>(&format!(
+        "SELECT statement_timestamp() AS as_of, observation.verified_at, {RECORDED_COVERAGE_FIELDS},
+                schedule.interval_hours,schedule.next_due_at
+         FROM (VALUES (1)) baseline(dummy)
+         LEFT JOIN github_scope_observations observation
+           ON observation.workspace_id=$1 AND observation.installation_id=$2::text::numeric AND observation.repository=$3
+         LEFT JOIN github_collection_checkpoints scope
+           ON (scope.workspace_id,scope.installation_id,scope.repository_id) =
+              (observation.workspace_id,observation.installation_id,observation.repository_id)
+         LEFT JOIN github_check_schedules schedule
+           ON (schedule.workspace_id,schedule.installation_id,schedule.repository_id) =
+              (observation.workspace_id,observation.installation_id,observation.repository_id) AND schedule.enabled",
+    ))
+    .bind(&member.workspace_id)
+    .bind(installation)
+    .bind(repository.as_deref())
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    let configured = repository.is_some();
+    let scope_status = if snapshot.verified_at.is_some() {
+        RecordedScopeStatus::Recorded
+    } else if configured {
+        RecordedScopeStatus::Unverified
+    } else {
+        RecordedScopeStatus::NotConfigured
+    };
+    let cadence =
+        snapshot
+            .interval_hours
+            .zip(snapshot.next_due_at)
+            .map(|(interval_hours, next_due_at)| CollectionCadence {
+                interval_hours,
+                next_due_at,
+            });
+    let freshness = match (snapshot.checkpoint, cadence.as_ref()) {
+        (None, _) => CoverageFreshness::Unknown,
+        (Some(_), None) => CoverageFreshness::Unscheduled,
+        (Some(checkpoint), Some(cadence))
+            if checkpoint
+                < snapshot.as_of - TimeDelta::hours(i64::from(cadence.interval_hours)) =>
+        {
+            CoverageFreshness::Stale
+        }
+        (Some(checkpoint), Some(_)) if checkpoint <= snapshot.as_of => CoverageFreshness::Current,
+        _ => CoverageFreshness::Unknown,
+    };
+    let coverage = snapshot.verified_at.map(|_| CollectionCoverage {
+        checkpoint: snapshot.checkpoint,
+        last_window: snapshot.last_window.map(|window| window.0.into()),
+    });
+    Ok(Json(RecordedConnectionCoverage {
+        workspace_id: member.workspace_id,
+        member_id: member.member_id,
+        configured,
+        repository,
+        scope_status,
+        last_verified_at: snapshot.verified_at,
+        as_of: snapshot.as_of,
+        coverage,
+        cadence,
+        freshness,
+    }))
+}
+
+pub(super) async fn record_observation(
+    tx: &mut Transaction<'_, Postgres>,
+    policy: &AccessPolicy,
+    member: &Member,
+    connection: &Connection,
+    repository_id: NonZeroU64,
+) -> Result<(), ApiFailure> {
+    let current = match &policy.oidc {
+        Some(config) => oidc_store::require_current_policy(tx, config.generation).await,
+        None => oidc_store::require_preview_policy(tx).await,
+    }
+    .map_err(access::unavailable)?;
+    if !current {
+        return Err(api_error(StatusCode::UNAUTHORIZED, "sign_in_required"));
+    }
+    sqlx::query(
+        "INSERT INTO github_scope_observations (workspace_id,installation_id,repository,repository_id)
+         VALUES ($1,$2::text::numeric,$3,$4::text::numeric)
+         ON CONFLICT (workspace_id,installation_id,repository) DO UPDATE
+         SET repository_id=EXCLUDED.repository_id, verified_at=EXCLUDED.verified_at
+         WHERE github_scope_observations.verified_at<=EXCLUDED.verified_at",
+    )
+    .bind(&member.workspace_id)
+    .bind(connection.installation_id().to_string())
+    .bind(repository_label(connection))
+    .bind(repository_id.to_string())
+    .execute(&mut **tx)
+    .await
+    .map_err(access::unavailable)?;
+    Ok(())
+}
+
+fn repository_label(connection: &Connection) -> String {
+    let repository = connection.repository();
+    format!("{}/{}", repository.owner, repository.name).to_ascii_lowercase()
+}
