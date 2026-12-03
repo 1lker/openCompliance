@@ -1,5 +1,7 @@
 import type { WorkspaceAccess } from "../api";
 import { decodeStatement, decodeStatementControlPage, type Statement } from "../applicability-statements/transport";
+import { decodeProwlerEvidence } from "../controls/prowlerEvidenceTransport";
+import { isProgramRecordId } from "../program-scope/transport";
 import { isManualEvidence } from "../controls/manualEvidenceTransport";
 import { ControlScopeError } from "../controls/transport";
 import { decodeSavedWindowSample } from "./githubWindowTransport";
@@ -129,13 +131,24 @@ export async function getAuditEngagement(
   const githubWindowSample = payload.githubWindowSample == null ? undefined : decodeSavedWindowSample(
     payload.githubWindowSample, payload.selections, payload.engagement.periodFrom, payload.engagement.periodUntil,
   );
-  if (githubWindowSample && payload.selections.length + (payload.manualEvidenceSelections?.length ?? 0)
-    + Number(payload.applicabilityStatement != null) >= 50) throw new ControlScopeError();
+  const { periodFrom, periodUntil } = payload.engagement;
+  const selectedProwler = payload.prowlerEvidence;
+  if (selectedProwler !== undefined && !Array.isArray(selectedProwler)) throw new ControlScopeError();
+  if (payload.selections.length + (payload.manualEvidenceSelections?.length ?? 0) + (selectedProwler?.length ?? 0)
+    + Number(payload.applicabilityStatement != null) + Number(Boolean(githubWindowSample)) > 50) throw new ControlScopeError();
+  const prowlerEvidence = selectedProwler?.map((item: unknown) => {
+    if (!isRecord(item) || !isProgramRecordId(item.controlId)) throw new ControlScopeError();
+    const evidence = decodeProwlerEvidence(item.evidence);
+    const observedOn = new Date(evidence.observedAt).toISOString().slice(0, 10);
+    if (observedOn < periodFrom || observedOn >= periodUntil) throw new ControlScopeError();
+    return { controlId: item.controlId, evidence };
+  });
   return {
     access: payload.access,
     engagement: payload.engagement,
     selections: payload.selections,
     manualEvidenceSelections: payload.manualEvidenceSelections,
+    ...(prowlerEvidence && { prowlerEvidence }),
     ...(payload.applicabilityStatement == null ? {} : { applicabilityStatement: decodeStatement(payload.applicabilityStatement) }),
     ...(githubWindowSample && { githubWindowSample }),
   };

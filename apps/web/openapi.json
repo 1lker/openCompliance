@@ -126,7 +126,7 @@
             }
           },
           "404": {
-            "description": "Reviewer or selected statement unavailable in this workspace",
+            "description": "Reviewer or selected evidence unavailable in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -339,7 +339,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Engagement metadata and selected evidence identifiers",
+            "description": "Engagement metadata, selected evidence identifiers and retained Prowler projections",
             "content": {
               "application/json": {
                 "schema": {
@@ -369,7 +369,7 @@
             }
           },
           "422": {
-            "description": "The selected statement exceeds 250 entries",
+            "description": "The selected statement exceeds 250 entries or the engagement exceeds 50 selections",
             "content": {
               "application/json": {
                 "schema": {
@@ -9426,6 +9426,12 @@
               "$ref": "#/components/schemas/ManualEvidenceSelection"
             }
           },
+          "prowlerEvidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectedProwlerEvidence"
+            }
+          },
           "selections": {
             "type": "array",
             "items": {
@@ -10535,6 +10541,13 @@
                 "type": "string",
                 "format": "date",
                 "description": "First excluded UTC date."
+              },
+              "prowlerEvidenceSelections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ProwlerEvidenceSelection"
+                },
+                "description": "Retained Prowler results, selected by exact control revision and included in the shared 50-item limit."
               },
               "requestId": {
                 "type": "string"
@@ -12236,6 +12249,12 @@
               "$ref": "#/components/schemas/SelectedManualEvidence"
             }
           },
+          "prowlerEvidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectedProwlerEvidence"
+            }
+          },
           "reports": {
             "type": "array",
             "items": {
@@ -13490,6 +13509,27 @@
             "$ref": "#/components/schemas/ProwlerEvidence"
           }
         }
+      },
+      "ProwlerEvidenceSelection": {
+        "type": "object",
+        "required": [
+          "controlId",
+          "controlRevision",
+          "prowlerEvidenceId"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "prowlerEvidenceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "PublishPolicy": {
         "type": "object",
@@ -14848,6 +14888,21 @@
           },
           "evidence": {
             "$ref": "#/components/schemas/ManualEvidence"
+          }
+        }
+      },
+      "SelectedProwlerEvidence": {
+        "type": "object",
+        "required": [
+          "controlId",
+          "evidence"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/ProwlerEvidence"
           }
         }
       },

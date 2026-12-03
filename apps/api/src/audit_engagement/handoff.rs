@@ -11,7 +11,7 @@ use utoipa::ToSchema;
 use super::{
     AccessMode, AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_SELECTIONS,
     actor, applicability_statement, engagement_in_scope, event, feedback, github_window_sample,
-    invalid, manual_evidence, selected_check, selected_report, selections,
+    invalid, manual_evidence, prowler, selected_check, selected_report, selections,
 };
 use crate::{
     ApiError, ApiFailure, AppState, access, api_error, check_review_store::Receipt,
@@ -32,6 +32,8 @@ struct Handoff {
     reports: Vec<Report>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     manual_evidence: Vec<manual_evidence::SelectedManualEvidence>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    prowler_evidence: Vec<prowler::SelectedProwlerEvidence>,
     feedback: Vec<feedback::AuditFeedbackEvent>,
     #[serde(skip_serializing_if = "Option::is_none")]
     applicability_statement: Option<ApplicabilityStatementExport>,
@@ -85,10 +87,12 @@ pub(crate) async fn export(
     )
     .await?;
     let manual_selections = manual_evidence::selections(&mut tx, &engagement).await?;
+    let prowler_evidence = prowler::selected(&mut tx, &engagement).await?;
     let statement_id = applicability_statement::selection_id(&mut tx, &engagement).await?;
     let github_window_sample = github_window_sample::read(&mut tx, &engagement).await?;
     if selected.len()
         + manual_selections.len()
+        + prowler_evidence.len()
         + usize::from(statement_id.is_some())
         + usize::from(github_window_sample.is_some())
         > MAX_SELECTIONS
@@ -175,6 +179,7 @@ pub(crate) async fn export(
         checks,
         reports,
         manual_evidence,
+        prowler_evidence,
         feedback,
         applicability_statement,
         statement_receipt_links,

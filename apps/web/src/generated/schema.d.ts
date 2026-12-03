@@ -1461,6 +1461,7 @@ export interface components {
             engagement: components["schemas"]["AuditEngagement"];
             githubWindowSample?: null | components["schemas"]["GitHubWindowSample"];
             manualEvidenceSelections?: components["schemas"]["ManualEvidenceSelection"][];
+            prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
             selections: components["schemas"]["AuditSelection"][];
         };
         AuditEngagementPage: {
@@ -1730,6 +1731,8 @@ export interface components {
              * @description First excluded UTC date.
              */
             periodUntil: string;
+            /** @description Retained Prowler results, selected by exact control revision and included in the shared 50-item limit. */
+            prowlerEvidenceSelections?: components["schemas"]["ProwlerEvidenceSelection"][];
             requestId: string;
             reviewerMemberId: string;
             /** @description Selected check revisions and external reports. */
@@ -2143,6 +2146,7 @@ export interface components {
             formatVersion: number;
             githubWindowSample?: null | components["schemas"]["GitHubWindowSample"];
             manualEvidence?: components["schemas"]["SelectedManualEvidence"][];
+            prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
             reports: components["schemas"]["Report"][];
             /** @description Frozen links on the selected statement whose exact receipt this engagement also selects. */
             statementReceiptLinks?: components["schemas"]["StatementReceiptLink"][];
@@ -2463,6 +2467,12 @@ export interface components {
         ProwlerEvidenceResponse: {
             access: components["schemas"]["Member"];
             evidence: components["schemas"]["ProwlerEvidence"];
+        };
+        ProwlerEvidenceSelection: {
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            prowlerEvidenceId: string;
         };
         PublishPolicy: {
             memberId: string;
@@ -2816,6 +2826,10 @@ export interface components {
             controlId: string;
             evidence: components["schemas"]["ManualEvidence"];
         };
+        SelectedProwlerEvidence: {
+            controlId: string;
+            evidence: components["schemas"]["ProwlerEvidence"];
+        };
         SignIn: {
             code: string;
         };
@@ -3098,7 +3112,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Reviewer or selected statement unavailable in this workspace */
+            /** @description Reviewer or selected evidence unavailable in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3275,7 +3289,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Engagement metadata and selected evidence identifiers */
+            /** @description Engagement metadata, selected evidence identifiers and retained Prowler projections */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3302,7 +3316,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The selected statement exceeds 250 entries */
+            /** @description The selected statement exceeds 250 entries or the engagement exceeds 50 selections */
             422: {
                 headers: {
                     [name: string]: unknown;
