@@ -127,6 +127,7 @@ test("opens an exact overdue request by keyboard and submits evidence to its pin
 
 test("paginates using the exact composite cursor and shows inactive assignees only in their actual scope", async ({ page }) => {
   await mockWorkspace(page);
+  const last = { ...third, id: "9007199254740998", prompt: "Confirm final overdue approval" };
   const seen: Array<{ scope: string | null; due: string | null; id: string | null; control: string | null }> = [];
   let ready = false;
   await page.route(readiness, (route) => {
@@ -135,8 +136,9 @@ test("paginates using the exact composite cursor and shows inactive assignees on
     seen.push({ scope, due: query.get("afterDueOn"), id: query.get("afterId"), control: query.get("afterControlId") });
     if (!ready) return route.fulfill({ status: 503, json: { error: "access_unavailable" } });
     if (scope === "all") return route.fulfill({ json: pageBody("all", [old, second, former]) });
-    if (query.has("afterId")) return route.fulfill({ json: pageBody("mine", [third], 3) });
-    return route.fulfill({ json: pageBody("mine", [old, second], 3, second) });
+    if (query.get("afterId") === third.id) return route.fulfill({ json: pageBody("mine", [last], 4) });
+    if (query.has("afterId")) return route.fulfill({ json: pageBody("mine", [third], 4, third) });
+    return route.fulfill({ json: pageBody("mine", [old, second], 4, second) });
   });
   await page.goto("/");
   const overdue = panel(page);
@@ -145,9 +147,14 @@ test("paginates using the exact composite cursor and shows inactive assignees on
   await overdue.getByRole("button", { name: "Retry loading overdue requests" }).press("Enter");
   const links = overdue.getByRole("link");
   await expect(links).toHaveText([old.prompt, second.prompt]);
-  await overdue.getByRole("button", { name: "Load more overdue requests" }).press("Enter");
+  const loadMore = overdue.getByRole("button", { name: "Load more overdue requests", exact: true });
+  await loadMore.press("Enter");
   await expect(links).toHaveText([old.prompt, second.prompt, third.prompt]);
+  await expect(loadMore).toBeFocused();
   expect(seen[2]).toEqual({ scope: "mine", due: second.dueOn, id: second.id, control: second.controlId });
+  await loadMore.press("Enter");
+  await expect(overdue.getByRole("link", { name: last.prompt, exact: true })).toBeFocused();
+  await expect(loadMore).toHaveCount(0);
   await overdue.getByRole("button", { name: "All overdue", exact: true }).press("Enter");
   await expect(links).toHaveText([old.prompt, second.prompt, former.prompt]);
   const inactive = overdue.getByRole("listitem").filter({ hasText: former.prompt });
@@ -161,21 +168,46 @@ test("paginates using the exact composite cursor and shows inactive assignees on
 test("refreshes the full first page after the UTC day changes during paging", async ({ page }) => {
   await mockWorkspace(page);
   let day = asOf;
-  const shifted = { ...third, prompt: "Request shown after UTC rollover" };
   await page.route(readiness, (route) => {
     if (new URL(route.request().url()).searchParams.has("afterId")) {
       day = "2026-12-11";
       return route.fulfill({ json: pageBody("mine", [third], 3, null, day) });
     }
     return route.fulfill({ json: day === asOf ? pageBody("mine", [old, second], 3, second)
-      : pageBody("mine", [shifted], 1, null, day) });
+      : pageBody("mine", [old], 1, null, day) });
   });
   await page.goto("/");
   const overdue = panel(page);
   await expect(overdue.getByRole("link", { name: old.prompt, exact: true })).toBeVisible();
   await overdue.getByRole("button", { name: "Load more overdue requests" }).press("Enter");
   await expect(overdue).toContainText(`1 overdue · As of ${day} (UTC)`);
-  await expect(overdue.getByRole("link")).toHaveText([shifted.prompt]);
+  await expect(overdue.getByRole("link")).toHaveText([old.prompt]);
+  await expect(overdue.getByRole("heading", { name: "Overdue evidence requests" })).toBeFocused();
+});
+
+test("terminal paging leaves focus where the user moved it while waiting", async ({ page }) => {
+  await mockWorkspace(page);
+  const held = deferred();
+  await page.route(readiness, async (route) => {
+    if (new URL(route.request().url()).searchParams.has("afterId")) {
+      await held.promise;
+      return route.fulfill({ json: pageBody("mine", [third], 2) });
+    }
+    return route.fulfill({ json: pageBody("mine", [old], 2, old) });
+  });
+  await page.goto("/");
+  const overdue = panel(page);
+  const laterPage = page.waitForRequest((request) => readiness.test(request.url()) && new URL(request.url()).searchParams.has("afterId"));
+  const all = overdue.getByRole("button", { name: "All overdue", exact: true });
+  try {
+    await overdue.getByRole("button", { name: "Load more overdue requests", exact: true }).press("Enter");
+    await laterPage;
+    await all.focus();
+  } finally {
+    held.resolve();
+  }
+  await expect(overdue.getByRole("link", { name: third.prompt, exact: true })).toBeVisible();
+  await expect(all).toBeFocused();
 });
 
 test("ignores a held older-scope response after switching the filter", async ({ page }) => {

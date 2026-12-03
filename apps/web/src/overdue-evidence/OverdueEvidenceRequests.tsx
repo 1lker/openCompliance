@@ -12,16 +12,24 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { bounded } from "../program-scope/useScopeRecords";
-import { evidenceRequestHref, listOverdueEvidence, type OverduePage, type OverdueScope } from "./transport";
+import { evidenceRequestHref, listOverdueEvidence, type OverduePage, type OverdueRequest, type OverdueScope } from "./transport";
+
+function requestKey(item: OverdueRequest) {
+  return `${item.controlId}:${item.id}`;
+}
 
 export default function OverdueEvidenceRequests({ access, onAccessChange }: { access: WorkspaceAccess; onAccessChange: (error?: ApiError) => void }) {
   const [scope, setScope] = useState<OverdueScope>("mine");
   const [page, setPage] = useState<OverduePage>();
   const [status, setStatus] = useState<"loading" | "ready" | "error" | "unavailable">("loading");
   const pending = useRef<AbortController | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const loadMore = useRef<HTMLButtonElement>(null);
+  const requestLinks = useRef(new Map<string, HTMLAnchorElement | HTMLButtonElement>());
+  const pendingFocus = useRef<{ scope: OverdueScope; trigger: HTMLButtonElement; next?: string } | undefined>(undefined);
   const shown = page?.scope === scope ? page : undefined;
 
-  const load = useCallback((previous?: OverduePage) => {
+  const load = useCallback((previous?: OverduePage, trigger?: HTMLButtonElement | null) => {
     pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;
@@ -43,6 +51,11 @@ export default function OverdueEvidenceRequests({ access, onAccessChange }: { ac
 
     void read().then((next) => {
       if (signal.aborted) return;
+      if (previous && trigger && document.activeElement === trigger && next.nextAfter === null) {
+        const known = new Set(previous.requests.map(requestKey));
+        const firstNew = next.requests.find((item) => !known.has(requestKey(item)));
+        pendingFocus.current = { scope, trigger, next: firstNew && requestKey(firstNew) };
+      }
       setPage(next);
       setStatus("ready");
     }, (failure: unknown) => {
@@ -59,10 +72,17 @@ export default function OverdueEvidenceRequests({ access, onAccessChange }: { ac
     load();
     return () => pending.current?.abort();
   }, [load]);
+  useLayoutEffect(() => {
+    const move = pendingFocus.current;
+    pendingFocus.current = undefined;
+    if (!move || move.scope !== scope || shown?.nextAfter !== null) return;
+    if (document.activeElement !== document.body && document.activeElement !== move.trigger) return;
+    (move.next ? requestLinks.current.get(move.next) ?? heading.current : heading.current)?.focus();
+  }, [scope, shown]);
 
   return (
     <VStack as="section" aria-labelledby="overdue-evidence-heading" gap={3} style={{ overflowWrap: "anywhere" }}>
-      <Heading level={2} id="overdue-evidence-heading">Overdue evidence requests</Heading>
+      <Heading level={2} id="overdue-evidence-heading" ref={heading} tabIndex={-1}>Overdue evidence requests</Heading>
       <HStack gap={2} wrap="wrap">
         <Button label="Assigned to me" aria-pressed={scope === "mine"} variant={scope === "mine" ? "secondary" : "ghost"}
           onClick={() => setScope("mine")} />
@@ -83,8 +103,12 @@ export default function OverdueEvidenceRequests({ access, onAccessChange }: { ac
       {shown && (shown.requests.length ? (
         <List aria-label="Overdue requests" density="compact" hasDividers>
           {shown.requests.map((item) => (
-            <ListItem key={`${item.controlId}:${item.id}`} label={(
-              <Link href={evidenceRequestHref(item.controlId, item.id)} hasUnderline style={{ whiteSpace: "pre-wrap" }}>{item.prompt}</Link>
+            <ListItem key={requestKey(item)} label={(
+              <Link href={evidenceRequestHref(item.controlId, item.id)} hasUnderline style={{ whiteSpace: "pre-wrap" }}
+                ref={(element) => {
+                  if (element) requestLinks.current.set(requestKey(item), element);
+                  else requestLinks.current.delete(requestKey(item));
+                }}>{item.prompt}</Link>
             )} description={(
               <VStack gap={1}>
                 <Text type="supporting">{item.controlTitle} · Revision {item.controlRevision}</Text>
@@ -97,7 +121,8 @@ export default function OverdueEvidenceRequests({ access, onAccessChange }: { ac
       ) : <Text as="p" color="secondary">{scope === "mine" ? "No overdue evidence requests assigned to you." : "No overdue evidence requests in this workspace."}</Text>)}
       {shown?.nextAfter && status !== "error" && (
         <VStack hAlign="start">
-          <Button label="Load more overdue requests" variant="secondary" isLoading={status === "loading"} onClick={() => load(shown)} />
+          <Button label="Load more overdue requests" variant="secondary" ref={loadMore} isLoading={status === "loading"}
+            onClick={() => load(shown, loadMore.current)} />
         </VStack>
       )}
     </VStack>
