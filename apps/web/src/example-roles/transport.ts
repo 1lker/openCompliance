@@ -15,6 +15,14 @@ export const exampleStartHrefs: Record<WorkspaceAccess["role"], string> = {
   participant: views["assigned-policies"].href,
 };
 
+/** What each role does in the example workspace, one short line for the role chooser. */
+export const exampleRoleSummaries: Record<WorkspaceAccess["role"], string> = {
+  operator: "Reviews the approval checks and hands out the work.",
+  reviewer: "Examines the evidence in an audit engagement and follows up.",
+  tester: "Records what an external test found.",
+  participant: "Reads an assigned policy and acknowledges it.",
+};
+
 function decodeRoster(value: unknown): ExampleRoster {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new Error("Invalid example roster");
@@ -27,7 +35,9 @@ function decodeRoster(value: unknown): ExampleRoster {
     workspaceId,
     members: members.map((member: unknown) => {
       const { memberId, role } = decodeWorkspaceAccess({ workspaceId, ...(member as object) });
-      return { memberId, role };
+      const { displayName } = member as Record<string, unknown>;
+      if (typeof displayName !== "string" || displayName.length === 0) throw new Error("Invalid example roster");
+      return { memberId, displayName, role };
     }),
   };
 }

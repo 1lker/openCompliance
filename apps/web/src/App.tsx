@@ -91,7 +91,7 @@ function WorkspaceApp({
   }
   if (access?.role === "participant") {
     return (
-      <ParticipantShell workspaceId={access.workspaceId} appearanceMenu={appearanceMenu}
+      <ParticipantShell access={access} appearanceMenu={appearanceMenu}
         roleSwitchMenu={roleSwitch("topbar")}
         signOutControl={<WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} />}>
         {signOutState.error && <Banner status="error" role="alert" title={signOutState.error} />}

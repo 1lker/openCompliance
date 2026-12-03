@@ -125,8 +125,8 @@ async function expectRoleScope(page: Page, role: "Operator" | "Reviewer") {
   if (!compact) {
     const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
     await expect(sidebar).toBeVisible();
-    await expect(sidebar.locator(".workspace-identity-id")).toHaveText("approval-example");
-    await expect(sidebar.locator(".workspace-role-badge")).toHaveText(role);
+    await expect(sidebar.locator(".workspace-identity-workspace")).toHaveText("approval-example");
+    await expect(sidebar.locator(".workspace-identity-name")).toHaveText(role);
     if (role === "Reviewer") {
       await expect(sidebar.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(0);
     } else {
@@ -139,8 +139,8 @@ async function expectRoleScope(page: Page, role: "Operator" | "Reviewer") {
   await toggle.click();
   const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
   await expect(drawer).toBeVisible();
-  await expect(drawer.locator(".workspace-identity-id")).toHaveText("approval-example");
-  await expect(drawer.locator(".workspace-role-badge")).toHaveText(role);
+  await expect(drawer.locator(".workspace-identity-workspace")).toHaveText("approval-example");
+  await expect(drawer.locator(".workspace-identity-name")).toHaveText(role);
   if (role === "Reviewer") {
     await expect(drawer.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(0);
   } else {

@@ -154,6 +154,14 @@ html, body {
 }
 
 @media (min-width: 48rem) {
+  .participant-top-actions {
+    flex-wrap: nowrap;
+  }
+
+  .participant-top-actions > * {
+    flex: 0 0 auto;
+  }
+
   .evidence-page {
     padding-inline: var(--spacing-6);
   }

@@ -1,10 +1,14 @@
-import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
+import { HStack } from "@astryxdesign/core/HStack";
+import { Icon } from "@astryxdesign/core/Icon";
+import { List, ListItem } from "@astryxdesign/core/List";
+import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { roleLabels } from "../workspace-nav";
 import ExampleRoleNotice from "./ExampleRoleNotice";
+import { exampleRoleSummaries } from "./transport";
 import { useExampleRoster } from "./useExampleRoster";
 
 /** Lets a visitor of the example workspace enter any roster role from the sign-in page. */
@@ -18,23 +22,30 @@ export default function ExampleRoleChooser() {
       <VStack as="section" gap={3} aria-labelledby="example-role-heading" className="example-role-chooser">
         <VStack gap={1}>
           <Heading level={2} id="example-role-heading">Example workspace</Heading>
-          <Text type="supporting">Enter the synthetic example as any role. Each role opens on its assigned work.</Text>
+          <Text type="supporting">Choose a role to see its start screen. Every record here is synthetic.</Text>
         </VStack>
         <ExampleRoleNotice />
-        <VStack gap={2}>
-          {roles.state.roster.members.map((member) => (
-            <Button
-              key={member.memberId}
-              label={`Continue as ${roleLabels[member.role]}`}
-              variant="secondary"
-              width="100%"
-              className="example-role-option"
-              isLoading={roles.pendingMemberId === member.memberId}
-              isDisabled={roles.pendingMemberId !== null}
-              onClick={() => roles.switchTo(member)}
-            />
-          ))}
-        </VStack>
+        <div className="example-role-list">
+          <List hasDividers density="spacious" aria-label="Roles in the example workspace">
+            {roles.state.roster.members.map((member) => (
+              <ListItem
+                key={member.memberId}
+                label={
+                  <HStack gap={2} wrap="wrap" vAlign="center">
+                    <Text type="label" weight="semibold">{roleLabels[member.role]}</Text>
+                    <Text type="supporting">{member.displayName}</Text>
+                  </HStack>
+                }
+                description={<Text type="supporting">{exampleRoleSummaries[member.role]}</Text>}
+                endContent={roles.pendingMemberId === member.memberId
+                  ? <Spinner size="sm" aria-label={`Entering as ${roleLabels[member.role]}`} />
+                  : <Icon icon="chevronRight" size="sm" />}
+                isDisabled={roles.pendingMemberId !== null}
+                onClick={() => roles.switchTo(member)}
+              />
+            ))}
+          </List>
+        </div>
       </VStack>
       <Divider />
     </>

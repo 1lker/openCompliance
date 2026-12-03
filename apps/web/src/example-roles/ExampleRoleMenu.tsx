@@ -64,8 +64,8 @@ export default function ExampleRoleMenu({
             <DropdownMenuRadioItem
               key={member.memberId}
               value={member.memberId}
-              label={roleLabels[member.role]}
-              description={<bdi>{member.memberId}</bdi>}
+              label={member.displayName}
+              description={roleLabels[member.role]}
             />
           ))}
         </DropdownMenuRadioGroup>

@@ -1,7 +1,5 @@
 import { AppShell } from "@astryxdesign/core/AppShell";
-import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -21,7 +19,8 @@ import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import type { WorkspaceAccess } from "./api";
-import { useIsExampleWorkspace } from "./example-roles/useExampleRoster";
+import ExampleWorkspaceTag from "./example-roles/ExampleWorkspaceTag";
+import { useExampleIdentity } from "./example-roles/useExampleRoster";
 import {
   publicViewKeys,
   resolveWorkflowNavGroups,
@@ -172,8 +171,9 @@ function WorkspaceRailHeader({
   );
 }
 
-function workspaceMonogram(workspaceId: string): string {
-  return (workspaceId.trim().slice(0, 1) || "W").toUpperCase();
+function workspaceMonogram(label: string): string {
+  const initials = label.trim().split(/\s+/).slice(0, 2).map((word) => word.slice(0, 1)).join("");
+  return (initials || "W").toUpperCase();
 }
 
 function WorkspaceRailDock({
@@ -196,14 +196,17 @@ function WorkspaceRailDock({
   collapsedRoleSwitchMenu?: ReactNode;
 }) {
   const { isCollapsed, toggle } = useSideNavCollapse();
-  const isExampleWorkspace = useIsExampleWorkspace(access.workspaceId, access.role);
+  const { isExampleWorkspace, displayName } = useExampleIdentity(access);
   const renderMode = useSideNavRenderMode();
   const isInDrawer = renderMode === "drawer" || renderMode === "drawer-content";
   const compactRail = isCollapsed && !isInDrawer;
-  const monogram = workspaceMonogram(access.workspaceId);
+  const primaryLabel = displayName ?? roleLabel;
+  const monogram = workspaceMonogram(displayName ?? access.workspaceId);
 
   if (compactRail) {
-    const identityLabel = `${isExampleWorkspace ? "Example workspace" : "Workspace"} ${access.workspaceId} · ${roleLabel}`;
+    const identityLabel = [primaryLabel, displayName && roleLabel, isExampleWorkspace ? "Example workspace" : access.workspaceId]
+      .filter(Boolean)
+      .join(" · ");
     return (
       <VStack gap={1.5} hAlign="center" className="workspace-rail-dock workspace-rail-dock-collapsed">
         <Tooltip content={identityLabel} placement="end">
@@ -234,15 +237,19 @@ function WorkspaceRailDock({
         <span className="workspace-monogram" aria-hidden="true">
           {monogram}
         </span>
-        <HStack gap={1.5} vAlign="center" wrap="wrap" className="workspace-identity-meta">
-          <Code size="inherit" className="workspace-identity-id">
-            <bdi>{access.workspaceId}</bdi>
-          </Code>
-          <Badge variant="neutral" label={roleLabel} className="workspace-role-badge" />
-          {isExampleWorkspace && (
-            <Badge variant="neutral" label="Example workspace" className="workspace-example-badge" />
+        <VStack gap={0.5} className="workspace-identity-meta">
+          <Text type="label" weight="semibold" className="workspace-identity-name">
+            <bdi>{primaryLabel}</bdi>
+          </Text>
+          {displayName && <Text type="supporting">{roleLabel}</Text>}
+          {isExampleWorkspace ? (
+            <ExampleWorkspaceTag />
+          ) : (
+            <Text type="supporting" className="workspace-identity-workspace">
+              <bdi>{access.workspaceId}</bdi>
+            </Text>
           )}
-        </HStack>
+        </VStack>
       </HStack>
       <VStack gap={0.5} className="workspace-rail-utilities">
         {isExampleWorkspace && roleSwitchMenu && <HStack className="workspace-rail-utility">{roleSwitchMenu}</HStack>}

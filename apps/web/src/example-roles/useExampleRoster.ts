@@ -93,12 +93,21 @@ export function useExampleRoster(load: boolean): ExampleRoleSwitch {
   return { ...current, switchTo };
 }
 
+/** Who the signed-in member is, as far as the example roster knows. */
+export type ExampleIdentity = { isExampleWorkspace: boolean; displayName: string | null };
+
 /**
- * True once the roster confirms that `workspaceId` is the example workspace. Staff screens
- * read the roster; a participant screen reads only its own assignment routes, so it reads
- * the roster only in a tab that entered the participant role through the example switch.
+ * The example workspace and the signed-in member's display name, once the roster confirms
+ * that `workspaceId` is the example workspace. Staff screens read the roster; a participant
+ * screen reads only its own assignment routes, so it reads the roster only in a tab that
+ * entered the participant role through the example switch.
  */
-export function useIsExampleWorkspace(workspaceId: string, role: WorkspaceAccess["role"]): boolean {
+export function useExampleIdentity(access: WorkspaceAccess): ExampleIdentity {
+  const { workspaceId, memberId, role } = access;
   const { state } = useExampleRoster(role !== "participant" || enteredThroughExampleSwitch(workspaceId));
-  return state.kind === "ready" && state.roster.workspaceId === workspaceId;
+  if (state.kind !== "ready" || state.roster.workspaceId !== workspaceId) {
+    return { isExampleWorkspace: false, displayName: null };
+  }
+  const member = state.roster.members.find((candidate) => candidate.memberId === memberId);
+  return { isExampleWorkspace: true, displayName: member?.displayName ?? null };
 }
