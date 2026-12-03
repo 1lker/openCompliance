@@ -25,7 +25,8 @@ pub(crate) const DEFAULT_DIGEST_HOUR_UTC: u8 = 7;
 pub(crate) const DEFAULT_MAX_ATTEMPTS: u16 = 3;
 /// Seconds before the first retry, when unset. Each later retry waits that long times the attempt.
 pub(crate) const DEFAULT_RETRY_SECONDS: u32 = 300;
-/// Webhook secrets shorter than this are refused: HMAC-SHA256 keys need 32 bytes of entropy.
+/// Webhook secrets shorter than this are refused: RFC 2104 advises an HMAC key no shorter than
+/// the hash output, which is 32 bytes for SHA-256.
 const MIN_SECRET_BYTES: usize = 32;
 
 /// How the server reaches the SMTP relay.

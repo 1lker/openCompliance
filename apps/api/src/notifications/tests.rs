@@ -1,7 +1,7 @@
 use std::{
     path::Path,
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use axum::{Extension, Router, http::StatusCode};
@@ -11,6 +11,7 @@ use sqlx::PgPool;
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     net::{TcpListener, TcpStream},
+    sync::{Notify, oneshot},
 };
 
 use super::{
@@ -20,13 +21,14 @@ use super::{
 };
 use crate::{
     AppState,
-    access::{AccessPolicy, Role},
+    access::{AccessPolicy, Member, Role},
     control_register::{
-        TODAY_UTC,
+        PAGE_SIZE, TODAY_UTC,
         tests::{ORIGIN, call, sign_in},
     },
     members,
     my_work::{DueWork, WorkGroups, tests::seed},
+    oidc_provider::REQUEST_TIMEOUT,
 };
 
 const NOTIFICATIONS: &str = "/api/notifications";
@@ -94,24 +96,56 @@ fn app(pool: &PgPool, config: Option<Config>) -> Router {
     }
 }
 
+/// Holds a message before the relay accepts it, until the test releases it.
+struct Hold {
+    reached: oneshot::Sender<String>,
+    release: Arc<Notify>,
+}
+
+/// How the relay treats the first connection it accepts; later ones are always answered.
+enum FirstSession {
+    Answered,
+    /// Accepted and never answered, like a relay that waits for a TLS handshake.
+    Silent,
+    Held(Hold),
+}
+
 /// An in-process SMTP server that accepts every message and keeps its raw text.
 async fn fake_smtp() -> (u16, Arc<Mutex<Vec<String>>>) {
+    smtp_server(FirstSession::Answered).await
+}
+
+async fn smtp_server(first: FirstSession) -> (u16, Arc<Mutex<Vec<String>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let received = Arc::new(Mutex::new(Vec::new()));
     let sink = received.clone();
     tokio::spawn(async move {
+        let mut first = Some(first);
+        let mut silent = Vec::new();
         while let Ok((stream, _)) = listener.accept().await {
+            let hold = match first.take() {
+                Some(FirstSession::Silent) => {
+                    silent.push(stream);
+                    continue;
+                }
+                Some(FirstSession::Held(hold)) => Some(hold),
+                Some(FirstSession::Answered) | None => None,
+            };
             let sink = sink.clone();
             tokio::spawn(async move {
-                let _ = smtp_session(stream, sink).await;
+                let _ = smtp_session(stream, sink, hold).await;
             });
         }
     });
     (port, received)
 }
 
-async fn smtp_session(stream: TcpStream, sink: Arc<Mutex<Vec<String>>>) -> std::io::Result<()> {
+async fn smtp_session(
+    stream: TcpStream,
+    sink: Arc<Mutex<Vec<String>>>,
+    mut hold: Option<Hold>,
+) -> std::io::Result<()> {
     let (read, mut write) = stream.into_split();
     let mut lines = BufReader::new(read).lines();
     write.write_all(b"220 synthetic.example ESMTP\r\n").await?;
@@ -119,7 +153,12 @@ async fn smtp_session(stream: TcpStream, sink: Arc<Mutex<Vec<String>>>) -> std::
     while let Some(line) = lines.next_line().await? {
         if let Some(message) = data.as_mut() {
             if line == "." {
-                sink.lock().unwrap().push(data.take().unwrap_or_default());
+                let message = data.take().unwrap_or_default();
+                if let Some(Hold { reached, release }) = hold.take() {
+                    let _ = reached.send(message.clone());
+                    release.notified().await;
+                }
+                sink.lock().unwrap().push(message);
                 write.write_all(b"250 queued\r\n").await?;
             } else {
                 message.push_str(&line);
@@ -142,6 +181,35 @@ async fn smtp_session(stream: TcpStream, sink: Arc<Mutex<Vec<String>>>) -> std::
         write.write_all(reply).await?;
     }
     Ok(())
+}
+
+type Captured = Arc<Mutex<Vec<(String, String, Vec<u8>)>>>;
+
+/// An in-process webhook receiver that keeps each request's timestamp, signature and body.
+async fn webhook_receiver() -> (String, Captured) {
+    let receiver = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/hook", receiver.local_addr().unwrap());
+    let captured = Captured::default();
+    let sink = captured.clone();
+    let hook = Router::new().route(
+        "/hook",
+        axum::routing::post(
+            move |headers: axum::http::HeaderMap, body: axum::body::Bytes| {
+                let sink = sink.clone();
+                async move {
+                    let header = |name: &str| headers[name].to_str().unwrap().to_owned();
+                    sink.lock().unwrap().push((
+                        header(TIMESTAMP_HEADER),
+                        header(SIGNATURE_HEADER),
+                        body.to_vec(),
+                    ));
+                    StatusCode::NO_CONTENT
+                }
+            },
+        ),
+    );
+    tokio::spawn(async move { axum::serve(receiver, hook).await });
+    (url, captured)
 }
 
 /// A port with nothing listening on it.
@@ -229,6 +297,19 @@ fn received_by(received: &Arc<Mutex<Vec<String>>>, address: &str) -> Vec<String>
         .filter(|message| message.contains(address))
         .cloned()
         .collect()
+}
+
+async fn queue_test_to(pool: &PgPool, config: &Config, workspace: &str, member: &str) {
+    let operator = Member {
+        workspace_id: workspace.into(),
+        member_id: member.into(),
+        role: Role::Operator,
+    };
+    let mut tx = pool.begin().await.unwrap();
+    worker::queue_test(&mut tx, config, &operator, &unique("test"))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
 }
 
 async fn deliver(pool: &PgPool, config: &Config, workspace: &str) {
@@ -383,17 +464,13 @@ async fn a_collection_alert_for_incomplete_runs_notifies_operators_once() {
 async fn unreachable_smtp_is_logged_retried_a_bounded_number_of_times_and_the_app_keeps_working() {
     let _serial = SERIAL.lock().await;
     let pool = pool().await;
-    let config = config(Some(closed_port().await), None);
+    let mut config = config(Some(closed_port().await), None);
+    config.retry_after = Duration::from_secs(3600);
     let workspace = unique("notify-down");
     assignee_with_work(&pool, &workspace, "priya", "priya@northwind.example").await;
 
     worker::prepare_digests(&pool, &config).await.unwrap();
-    assert_eq!(
-        worker::deliver_due(&pool, &config, Some(&workspace))
-            .await
-            .unwrap(),
-        1
-    );
+    deliver(&pool, &config, &workspace).await;
     assert_eq!(
         deliveries(&pool, &workspace).await,
         vec![(
@@ -404,6 +481,15 @@ async fn unreachable_smtp_is_logged_retried_a_bounded_number_of_times_and_the_ap
             Some("unreachable".into())
         )]
     );
+    // The retry waits its turn; once it is due, the last attempt is made.
+    sqlx::query(
+        "UPDATE notification_deliveries SET next_attempt_at = statement_timestamp()
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
     deliver(&pool, &config, &workspace).await;
     assert_eq!(
         deliveries(&pool, &workspace).await,
@@ -638,28 +724,7 @@ fn thresholds_are_settings_with_documented_defaults() {
 async fn delivery_log_and_test_send_are_operator_only_and_stay_in_their_workspace() {
     let _serial = SERIAL.lock().await;
     let pool = pool().await;
-    let receiver = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}/hook", receiver.local_addr().unwrap());
-    let captured = Arc::new(Mutex::new(Vec::<(String, String, Vec<u8>)>::new()));
-    let sink = captured.clone();
-    let hook = Router::new().route(
-        "/hook",
-        axum::routing::post(
-            move |headers: axum::http::HeaderMap, body: axum::body::Bytes| {
-                let sink = sink.clone();
-                async move {
-                    let header = |name: &str| headers[name].to_str().unwrap().to_owned();
-                    sink.lock().unwrap().push((
-                        header(TIMESTAMP_HEADER),
-                        header(SIGNATURE_HEADER),
-                        body.to_vec(),
-                    ));
-                    StatusCode::NO_CONTENT
-                }
-            },
-        ),
-    );
-    tokio::spawn(async move { axum::serve(receiver, hook).await });
+    let (url, captured) = webhook_receiver().await;
     let config = config(None, Some(url));
     let app = app(&pool, Some(config));
     let workspace = unique("notify-roles");
@@ -720,4 +785,283 @@ async fn delivery_log_and_test_send_are_operator_only_and_stay_in_their_workspac
         &body,
         &signature
     ));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn a_relay_that_accepts_and_stays_silent_times_out_and_the_next_message_still_goes_out() {
+    let _serial = SERIAL.lock().await;
+    let pool = pool().await;
+    let (port, received) = smtp_server(FirstSession::Silent).await;
+    let mut config = config(Some(port), None);
+    // The timed-out message waits for a later run rather than being retried in this one.
+    config.retry_after = Duration::from_secs(3600);
+    let workspace = unique("notify-silent");
+    let priya = format!("{workspace}-priya@northwind.example");
+    let dana = format!("{workspace}-dana@northwind.example");
+    for (name, address) in [("priya", &priya), ("dana", &dana)] {
+        member(&pool, &workspace, name, Role::Operator, Some(address)).await;
+        queue_test_to(&pool, &config, &workspace, name).await;
+    }
+
+    let started = Instant::now();
+    let run = tokio::time::timeout(REQUEST_TIMEOUT * 2, deliver(&pool, &config, &workspace)).await;
+    assert!(run.is_ok(), "a silent relay held up the delivery run");
+    assert!(started.elapsed() >= REQUEST_TIMEOUT);
+    assert_eq!(
+        deliveries(&pool, &workspace).await,
+        vec![
+            (
+                "test".into(),
+                "email".into(),
+                "pending".into(),
+                1,
+                Some("timeout".into())
+            ),
+            ("test".into(), "email".into(), "sent".into(), 1, None),
+        ]
+    );
+    assert!(received_by(&received, &priya).is_empty());
+    assert_eq!(received_by(&received, &dana).len(), 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn two_workers_on_one_queue_send_each_message_once() {
+    let _serial = SERIAL.lock().await;
+    let pool = pool().await;
+    let release = Arc::new(Notify::new());
+    let (reached, held) = oneshot::channel();
+    let (port, received) = smtp_server(FirstSession::Held(Hold {
+        reached,
+        release: release.clone(),
+    }))
+    .await;
+    let config = Arc::new(config(Some(port), None));
+    let workspace = unique("notify-workers");
+    let names = ["priya", "dana", "lena"];
+    let address = |name: &str| format!("{workspace}-{name}@northwind.example");
+    for name in names {
+        member(
+            &pool,
+            &workspace,
+            name,
+            Role::Operator,
+            Some(&address(name)),
+        )
+        .await;
+        queue_test_to(&pool, &config, &workspace, name).await;
+    }
+
+    // Worker A starts, and the relay holds the first message it sends.
+    let worker_a = tokio::spawn({
+        let (pool, config, workspace) = (pool.clone(), config.clone(), workspace.clone());
+        async move {
+            worker::deliver_due(&pool, &config, Some(&workspace))
+                .await
+                .unwrap()
+        }
+    });
+    let held = held.await.unwrap();
+    let held_member = names
+        .into_iter()
+        .find(|name| held.contains(&address(name)))
+        .unwrap();
+    // A slow relay keeps worker A busy past the lease: every lease A holds on a message it has
+    // not started sending runs out.
+    sqlx::query(
+        "UPDATE notification_deliveries
+         SET lease_expires_at = statement_timestamp() - interval '1 second'
+         WHERE workspace_id = $1 AND status = 'pending' AND lease_expires_at IS NOT NULL
+           AND recipient_member_id <> $2",
+    )
+    .bind(&workspace)
+    .bind(held_member)
+    .execute(&pool)
+    .await
+    .unwrap();
+    // Worker B, another replica or the run that Send test starts, delivers what is due meanwhile.
+    deliver(&pool, &config, &workspace).await;
+    release.notify_one();
+    worker_a.await.unwrap();
+
+    for name in names {
+        assert_eq!(received_by(&received, &address(name)).len(), 1, "{name}");
+    }
+    assert!(
+        deliveries(&pool, &workspace)
+            .await
+            .iter()
+            .all(|(_, _, status, attempts, _)| status == "sent" && *attempts == 1)
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn a_webhook_message_for_a_member_deactivated_after_queueing_is_not_sent() {
+    let _serial = SERIAL.lock().await;
+    let pool = pool().await;
+    let (url, captured) = webhook_receiver().await;
+    let config = config(None, Some(url));
+    let workspace = unique("notify-hook-left");
+    member(&pool, &workspace, "olivia", Role::Operator, None).await;
+    assignee_with_work(&pool, &workspace, "leaving", "leaving@northwind.example").await;
+    worker::prepare_digests(&pool, &config).await.unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    members::store::deactivate(&mut tx, &workspace, "leaving", "olivia")
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    deliver(&pool, &config, &workspace).await;
+
+    assert!(captured.lock().unwrap().is_empty());
+    assert_eq!(
+        deliveries(&pool, &workspace).await,
+        vec![(
+            "work_digest".into(),
+            "webhook".into(),
+            "suppressed".into(),
+            1,
+            Some("member_inactive".into())
+        )]
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn collection_alerts_raised_before_a_channel_was_set_up_are_skipped_and_later_ones_delivered()
+{
+    let _serial = SERIAL.lock().await;
+    let pool = pool().await;
+    let (port, received) = fake_smtp().await;
+    let config = config(Some(port), None);
+    let workspace = unique("notify-backlog");
+    let address = format!("{workspace}@northwind.example");
+    member(&pool, &workspace, "olivia", Role::Operator, Some(&address)).await;
+    // The first run with email configured records when email was set up.
+    worker::prepare_collection_alerts(&pool, &config)
+        .await
+        .unwrap();
+    // One alert from before email was set up, then one raised now.
+    for (run, raised_at) in [
+        (
+            3_i64,
+            "(SELECT set_up_at - interval '1 day' FROM notification_channels WHERE channel = 'email')",
+        ),
+        (7, "statement_timestamp()"),
+    ] {
+        sqlx::query(&format!(
+            "INSERT INTO collection_alerts (workspace_id, source, kind, run_id, incomplete_runs, reason, raised_at)
+             VALUES ($1, 'github', 'consecutive_incomplete_runs', $2, 2, 'source_timeout', {raised_at})"
+        ))
+        .bind(&workspace)
+        .bind(run)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    worker::prepare_collection_alerts(&pool, &config)
+        .await
+        .unwrap();
+    deliver(&pool, &config, &workspace).await;
+
+    assert_eq!(
+        deliveries(&pool, &workspace).await,
+        vec![
+            (
+                "collection_incomplete".into(),
+                "email".into(),
+                "suppressed".into(),
+                0,
+                Some("before_setup".into())
+            ),
+            (
+                "collection_incomplete".into(),
+                "email".into(),
+                "sent".into(),
+                1,
+                None
+            ),
+        ]
+    );
+    assert_eq!(received_by(&received, &address).len(), 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn the_log_filters_by_status_and_channel_health_reads_the_whole_log() {
+    let _serial = SERIAL.lock().await;
+    let pool = pool().await;
+    let (port, _received) = fake_smtp().await;
+    let config = config(Some(port), None);
+    let workspace = unique("notify-filter");
+    let address = format!("{workspace}@northwind.example");
+    member(&pool, &workspace, "olivia", Role::Operator, Some(&address)).await;
+    member(&pool, &workspace, "pat", Role::Operator, None).await;
+    queue_test_to(&pool, &config, &workspace, "olivia").await;
+    deliver(&pool, &config, &workspace).await;
+    // A full page of newer messages that were never attempted pushes the sent one off the first page.
+    for _ in 0..=PAGE_SIZE {
+        queue_test_to(&pool, &config, &workspace, "pat").await;
+    }
+
+    let app = app(&pool, Some(config));
+    let cookie = sign_in(&pool, &app, &workspace, "olivia", Role::Operator).await;
+    let (status, body) = call(&app, NOTIFICATIONS, Some(&cookie), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let first_page = body["deliveries"].as_array().unwrap();
+    assert!(
+        first_page
+            .iter()
+            .all(|delivery| delivery["status"] == "suppressed")
+    );
+    assert_eq!(body["channels"][0]["channel"], "email");
+    assert_eq!(body["channels"][0]["health"], "connected");
+    assert_eq!(body["channels"][0]["lastStatus"], "sent");
+    assert_eq!(body["channels"][1]["channel"], "webhook");
+    assert_eq!(body["channels"][1]["health"], "not_set_up");
+
+    let (status, body) = call(
+        &app,
+        &format!("{NOTIFICATIONS}?status=sent"),
+        Some(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["deliveries"].as_array().unwrap().len(), 1);
+    assert_eq!(body["deliveries"][0]["status"], "sent");
+    assert_eq!(body["nextAfter"], Value::Null);
+
+    let (_, body) = call(
+        &app,
+        &format!("{NOTIFICATIONS}?status=suppressed"),
+        Some(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(body["deliveries"].as_array().unwrap().len(), PAGE_SIZE);
+    let after = body["nextAfter"].as_str().unwrap().to_owned();
+    let (_, body) = call(
+        &app,
+        &format!("{NOTIFICATIONS}?status=suppressed&after={after}"),
+        Some(&cookie),
+        None,
+    )
+    .await;
+    assert_eq!(body["deliveries"].as_array().unwrap().len(), 1);
+    assert_eq!(body["nextAfter"], Value::Null);
+
+    for query in ["status=delivered", "status=", "colour=red"] {
+        let (status, _) = call(
+            &app,
+            &format!("{NOTIFICATIONS}?{query}"),
+            Some(&cookie),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
+    }
 }

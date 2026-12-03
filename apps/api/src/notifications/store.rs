@@ -11,6 +11,8 @@ use crate::{
 
 pub(crate) const EMAIL: &str = "email";
 pub(crate) const WEBHOOK: &str = "webhook";
+/// Every state a delivery can be in, as stored.
+pub(crate) const STATUSES: [&str; 4] = ["pending", "sent", "failed", "suppressed"];
 
 #[derive(FromRow)]
 pub(crate) struct Candidate {
@@ -134,6 +136,26 @@ pub(crate) async fn operators(
     .await
 }
 
+/// Records when each configured channel was first set up, the first time the server runs with
+/// it, and returns those times.
+pub(crate) async fn channels_set_up(
+    connection: &mut PgConnection,
+    channels: &[&str],
+) -> Result<Vec<(String, DateTime<Utc>)>, sqlx::Error> {
+    sqlx::query_as(
+        "WITH added AS (
+             INSERT INTO notification_channels (channel) SELECT unnest($1::text[])
+             ON CONFLICT DO NOTHING
+             RETURNING channel, set_up_at)
+         SELECT channel, set_up_at FROM added
+         UNION ALL
+         SELECT channel, set_up_at FROM notification_channels WHERE channel = ANY($1)",
+    )
+    .bind(channels)
+    .fetch_all(connection)
+    .await
+}
+
 #[derive(FromRow)]
 pub(crate) struct CollectionAlert {
     pub(crate) id: i64,
@@ -177,34 +199,32 @@ pub(crate) struct Claimed {
     pub(crate) now_epoch: i64,
 }
 
-/// Leases up to `limit` deliveries that are due, in one workspace or all, and counts the
-/// attempt. Two workers never
-/// lease the same delivery while its lease runs.
-pub(crate) async fn claim_due(
+/// Leases the next delivery that is due, in one workspace or all, and counts the attempt. The
+/// lease covers that one attempt only, so it cannot run out while earlier messages are sent,
+/// and two workers never send the same delivery while it runs.
+pub(crate) async fn claim_next(
     connection: &mut PgConnection,
     workspace: Option<&str>,
     lease_seconds: i32,
-    limit: i64,
-) -> Result<Vec<Claimed>, sqlx::Error> {
+) -> Result<Option<Claimed>, sqlx::Error> {
     sqlx::query_as(
         "UPDATE notification_deliveries d
          SET attempts = d.attempts + 1,
              lease_expires_at = statement_timestamp() + make_interval(secs => $1)
          FROM (SELECT workspace_id, id FROM notification_deliveries
                WHERE status = 'pending' AND next_attempt_at <= statement_timestamp()
-                 AND ($3::text IS NULL OR workspace_id = $3)
+                 AND ($2::text IS NULL OR workspace_id = $2)
                  AND (lease_expires_at IS NULL OR lease_expires_at <= statement_timestamp())
                ORDER BY next_attempt_at, id
-               LIMIT $2
+               LIMIT 1
                FOR UPDATE SKIP LOCKED) due
          WHERE d.workspace_id = due.workspace_id AND d.id = due.id
          RETURNING d.workspace_id, d.id, d.channel, d.recipient_member_id, d.message, d.attempts,
                    extract(epoch FROM statement_timestamp())::bigint AS now_epoch",
     )
     .bind(f64::from(lease_seconds))
-    .bind(limit)
     .bind(workspace)
-    .fetch_all(connection)
+    .fetch_optional(connection)
     .await
 }
 
@@ -269,10 +289,11 @@ pub(crate) struct Delivery {
     pub(crate) finished_at: Option<DateTime<Utc>>,
 }
 
-/// One page of the workspace's delivery log, newest first.
+/// One page of the workspace's delivery log, newest first, in one status or all.
 pub(crate) async fn log(
     connection: &mut PgConnection,
     workspace: &str,
+    status: Option<&str>,
     before: Option<i64>,
     limit: i64,
 ) -> Result<Vec<Delivery>, sqlx::Error> {
@@ -285,12 +306,46 @@ pub(crate) async fn log(
          LEFT JOIN workspace_member_profiles p
              ON p.workspace_id = d.workspace_id AND p.member_id = d.recipient_member_id
          WHERE d.workspace_id = $1 AND ($2::bigint IS NULL OR d.id < $2)
+           AND ($4::text IS NULL OR d.status = $4)
          ORDER BY d.id DESC
          LIMIT $3",
     )
     .bind(workspace)
     .bind(before)
     .bind(limit)
+    .bind(status)
+    .fetch_all(connection)
+    .await
+}
+
+/// The newest delivery on a channel that was attempted.
+#[derive(FromRow)]
+pub(crate) struct LastAttempt {
+    pub(crate) channel: String,
+    pub(crate) status: String,
+    pub(crate) failure: Option<String>,
+    pub(crate) at: DateTime<Utc>,
+}
+
+/// The newest attempted delivery of each channel, across the whole log: messages never
+/// attempted (suppressed, or still queued) say nothing about the channel.
+pub(crate) async fn last_attempts(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Vec<LastAttempt>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT c.channel, d.status, d.failure, d.at
+         FROM unnest($2::text[]) AS c (channel)
+         CROSS JOIN LATERAL (
+             SELECT status, failure, coalesce(finished_at, created_at) AS at
+             FROM notification_deliveries
+             WHERE workspace_id = $1 AND channel = c.channel
+               AND status <> 'suppressed' AND attempts > 0
+             ORDER BY id DESC
+             LIMIT 1) d",
+    )
+    .bind(workspace)
+    .bind([EMAIL, WEBHOOK])
     .fetch_all(connection)
     .await
 }

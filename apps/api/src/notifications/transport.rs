@@ -23,6 +23,7 @@ pub(crate) enum Failure {
     NoContactAddress,
     MemberInactive,
     NotConfigured,
+    BeforeSetup,
 }
 
 impl Failure {
@@ -34,6 +35,7 @@ impl Failure {
             Self::NoContactAddress => "no_contact_address",
             Self::MemberInactive => "member_inactive",
             Self::NotConfigured => "not_configured",
+            Self::BeforeSetup => "before_setup",
         }
     }
 
@@ -51,6 +53,14 @@ fn smtp_failure(error: &lettre::transport::smtp::Error) -> Failure {
     } else {
         Failure::Unreachable
     }
+}
+
+/// Bounds a whole attempt, from connecting to the last reply, by the outbound request timeout:
+/// a relay or endpoint that accepts the connection and then stays silent counts as a timeout.
+async fn within_timeout(send: impl Future<Output = Result<(), Failure>>) -> Result<(), Failure> {
+    tokio::time::timeout(REQUEST_TIMEOUT, send)
+        .await
+        .unwrap_or(Err(Failure::Timeout))
 }
 
 pub(crate) async fn send_email(
@@ -87,12 +97,15 @@ pub(crate) async fn send_email(
     if let Some((username, password)) = &smtp.credentials {
         builder = builder.credentials(Credentials::new(username.clone(), password.clone()));
     }
-    builder
-        .build()
-        .send(email)
-        .await
-        .map(|_| ())
-        .map_err(|error| smtp_failure(&error))
+    let transport = builder.build();
+    within_timeout(async {
+        transport
+            .send(email)
+            .await
+            .map(|_| ())
+            .map_err(|error| smtp_failure(&error))
+    })
+    .await
 }
 
 pub(crate) async fn send_webhook(
@@ -106,24 +119,27 @@ pub(crate) async fn send_webhook(
         .build()
         .map_err(|_| Failure::NotConfigured)?;
     let signature = sign(&webhook.secret, timestamp, &body);
-    let response = client
-        .post(webhook.url.clone())
-        .header(CONTENT_TYPE, "application/json")
-        .header(TIMESTAMP_HEADER, timestamp.to_string())
-        .header(SIGNATURE_HEADER, signature)
-        .body(body)
-        .send()
-        .await
-        .map_err(|error| {
-            if error.is_timeout() {
-                Failure::Timeout
-            } else {
-                Failure::Unreachable
-            }
-        })?;
-    if response.status().is_success() {
-        Ok(())
-    } else {
-        Err(Failure::Rejected)
-    }
+    within_timeout(async {
+        let response = client
+            .post(webhook.url.clone())
+            .header(CONTENT_TYPE, "application/json")
+            .header(TIMESTAMP_HEADER, timestamp.to_string())
+            .header(SIGNATURE_HEADER, signature)
+            .body(body)
+            .send()
+            .await
+            .map_err(|error| {
+                if error.is_timeout() {
+                    Failure::Timeout
+                } else {
+                    Failure::Unreachable
+                }
+            })?;
+        if response.status().is_success() {
+            Ok(())
+        } else {
+            Err(Failure::Rejected)
+        }
+    })
+    .await
 }

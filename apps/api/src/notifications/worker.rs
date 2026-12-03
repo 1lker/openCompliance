@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 
 use super::{
@@ -32,6 +33,28 @@ pub(crate) async fn run_once(pool: &PgPool, config: &Config) -> Result<(), sqlx:
     Ok(())
 }
 
+/// Channels on which a message reports something that happened before the channel was set up.
+/// Such a message is recorded as not sent there instead of arriving as a backlog.
+#[derive(Clone, Copy, Default)]
+struct BeforeSetup {
+    email: bool,
+    webhook: bool,
+}
+
+impl BeforeSetup {
+    fn at(set_up: &[(String, DateTime<Utc>)], raised_at: DateTime<Utc>) -> Self {
+        let before = |channel: &str| {
+            set_up
+                .iter()
+                .any(|(set_up, at)| set_up == channel && raised_at < *at)
+        };
+        Self {
+            email: before(EMAIL),
+            webhook: before(WEBHOOK),
+        }
+    }
+}
+
 /// The channels a message goes to for one recipient, with the reason it cannot be sent when
 /// that is already known.
 async fn queue_for(
@@ -41,12 +64,17 @@ async fn queue_for(
     member: &str,
     key: &str,
     message: &Message,
+    before_setup: BeforeSetup,
 ) -> Result<(), sqlx::Error> {
     if config.smtp.is_some() {
-        let suppressed = match store::contact(connection, workspace, member).await? {
-            None => Some(Failure::MemberInactive),
-            Some(None) => Some(Failure::NoContactAddress),
-            Some(Some(_)) => None,
+        let suppressed = if before_setup.email {
+            Some(Failure::BeforeSetup)
+        } else {
+            match store::contact(connection, workspace, member).await? {
+                None => Some(Failure::MemberInactive),
+                Some(None) => Some(Failure::NoContactAddress),
+                Some(Some(_)) => None,
+            }
         };
         store::enqueue(
             connection,
@@ -70,7 +98,7 @@ async fn queue_for(
                 recipient: Some(member),
                 dedupe_key: format!("{key}:{WEBHOOK}:{member}"),
                 message,
-                suppressed: None,
+                suppressed: before_setup.webhook.then_some(Failure::BeforeSetup),
             },
         )
         .await?;
@@ -121,6 +149,7 @@ async fn prepare_page(
                 &member.member_id,
                 &key,
                 &message,
+                BeforeSetup::default(),
             )
             .await?;
         }
@@ -130,13 +159,22 @@ async fn prepare_page(
 }
 
 /// Notifies every active operator of each collection alert that scheduled collection raised:
-/// one alert per streak of incomplete runs, taken once however often this runs.
+/// one alert per streak of incomplete runs, taken once however often this runs. An alert raised
+/// before a channel was first set up is recorded as not sent on that channel.
 pub(crate) async fn prepare_collection_alerts(
     pool: &PgPool,
     config: &Config,
 ) -> Result<(), sqlx::Error> {
+    let channels: Vec<&str> = [
+        config.smtp.is_some().then_some(EMAIL),
+        config.webhook.is_some().then_some(WEBHOOK),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
     loop {
         let mut tx = pool.begin().await?;
+        let set_up = store::channels_set_up(&mut tx, &channels).await?;
         let alerts = store::take_collection_alerts(&mut tx, PAGE_SIZE as i64).await?;
         if alerts.is_empty() {
             return tx.commit().await;
@@ -147,6 +185,7 @@ pub(crate) async fn prepare_collection_alerts(
                 raised_at: alert.raised_at,
             };
             let key = format!("collection_incomplete:{}", alert.id);
+            let before_setup = BeforeSetup::at(&set_up, alert.raised_at);
             for operator in store::operators(&mut tx, &alert.workspace_id).await? {
                 queue_for(
                     &mut tx,
@@ -155,6 +194,7 @@ pub(crate) async fn prepare_collection_alerts(
                     &operator,
                     &key,
                     &message,
+                    before_setup,
                 )
                 .await?;
             }
@@ -177,26 +217,28 @@ pub(crate) async fn queue_test(
         &operator.member_id,
         &format!("test:{key}"),
         &Message::Test,
+        BeforeSetup::default(),
     )
     .await
 }
 
 async fn attempt(pool: &PgPool, config: &Config, claimed: &Claimed) -> Result<(), Failure> {
     let message = &claimed.message.0;
-    match claimed.channel.as_str() {
-        EMAIL => {
-            let smtp = config.smtp.as_ref().ok_or(Failure::NotConfigured)?;
-            let member = claimed
-                .recipient_member_id
-                .as_deref()
-                .ok_or(Failure::NoContactAddress)?;
+    // A member deactivated after the message was queued receives nothing, on any channel.
+    let contact = match claimed.recipient_member_id.as_deref() {
+        Some(member) => {
             let mut connection = pool.acquire().await.map_err(|_| Failure::Unreachable)?;
-            let address = store::contact(&mut connection, &claimed.workspace_id, member)
+            store::contact(&mut connection, &claimed.workspace_id, member)
                 .await
                 .map_err(|_| Failure::Unreachable)?
                 .ok_or(Failure::MemberInactive)?
-                .ok_or(Failure::NoContactAddress)?;
-            drop(connection);
+        }
+        None => None,
+    };
+    match claimed.channel.as_str() {
+        EMAIL => {
+            let smtp = config.smtp.as_ref().ok_or(Failure::NotConfigured)?;
+            let address = contact.ok_or(Failure::NoContactAddress)?;
             let (subject, body) = message.email(&config.public_origin);
             transport::send_email(smtp, &address, subject, body).await
         }
@@ -214,28 +256,33 @@ async fn attempt(pool: &PgPool, config: &Config, claimed: &Claimed) -> Result<()
     }
 }
 
-/// Sends one page of the deliveries that are due, in one workspace or all, and returns how
-/// many it attempted.
+/// Sends up to one page of the deliveries that are due, in one workspace or all, and returns
+/// how many it attempted. Each delivery is leased just before its own attempt, so the webhook
+/// timestamp is the time of sending and a slow message never lets another worker take the next.
 pub(crate) async fn deliver_due(
     pool: &PgPool,
     config: &Config,
     workspace: Option<&str>,
 ) -> Result<usize, sqlx::Error> {
-    let mut connection = pool.acquire().await?;
-    let claimed =
-        store::claim_due(&mut connection, workspace, LEASE_SECONDS, PAGE_SIZE as i64).await?;
-    drop(connection);
-    for delivery in &claimed {
-        let result = attempt(pool, config, delivery).await;
+    let mut attempted = 0;
+    while attempted < PAGE_SIZE {
+        let mut connection = pool.acquire().await?;
+        let Some(delivery) = store::claim_next(&mut connection, workspace, LEASE_SECONDS).await?
+        else {
+            break;
+        };
+        drop(connection);
+        let result = attempt(pool, config, &delivery).await;
         let mut connection = pool.acquire().await?;
         store::finish(
             &mut connection,
-            delivery,
+            &delivery,
             result,
             config.max_attempts,
             config.retry_after.as_secs_f64(),
         )
         .await?;
+        attempted += 1;
     }
-    Ok(claimed.len())
+    Ok(attempted)
 }

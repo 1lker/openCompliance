@@ -1,4 +1,4 @@
-use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use hmac::{Hmac, Mac};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -12,10 +12,6 @@ pub(crate) const SIGNATURE_HEADER: &str = "x-open-compliance-signature";
 pub(crate) const TIMESTAMP_HEADER: &str = "x-open-compliance-timestamp";
 const SIGNATURE_PREFIX: &str = "v1=";
 const PRODUCT: &str = "Open Compliance";
-const MONTHS: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
-
 /// One line of a digest: a title and its due date. Nothing else from the record is kept.
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -153,8 +149,7 @@ impl Message {
 
 /// `3 Dec 2026`, the format the web uses for dates.
 fn format_date(date: NaiveDate) -> String {
-    let month = MONTHS[date.month0() as usize];
-    format!("{} {month} {}", date.day(), date.year())
+    date.format("%-d %b %Y").to_string()
 }
 
 fn mac(secret: &[u8], timestamp: i64, body: &[u8]) -> Hmac<Sha256> {

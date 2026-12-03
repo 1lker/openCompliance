@@ -21,7 +21,8 @@ CREATE TABLE notification_deliveries (
     status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sent', 'failed', 'suppressed')),
     attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
     failure text CHECK (failure IN (
-        'unreachable', 'rejected', 'timeout', 'no_contact_address', 'member_inactive', 'not_configured'
+        'unreachable', 'rejected', 'timeout', 'no_contact_address', 'member_inactive', 'not_configured',
+        'before_setup'
     )),
     next_attempt_at timestamptz NOT NULL DEFAULT statement_timestamp(),
     lease_expires_at timestamptz,
@@ -37,3 +38,10 @@ CREATE INDEX notification_deliveries_due
     ON notification_deliveries (next_attempt_at) WHERE status = 'pending';
 CREATE INDEX notification_deliveries_log
     ON notification_deliveries (workspace_id, id DESC);
+
+-- When each channel was first set up on this server. A collection alert raised before then is
+-- recorded as not sent on that channel instead of arriving as a backlog.
+CREATE TABLE notification_channels (
+    channel text PRIMARY KEY CHECK (channel IN ('email', 'webhook')),
+    set_up_at timestamptz NOT NULL DEFAULT statement_timestamp()
+);
