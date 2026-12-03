@@ -272,7 +272,10 @@ export function ProwlerEvidenceChoices({
                 label="Retry loading Prowler results"
                 variant="secondary"
                 isDisabled={disabled}
-                onClick={() => void loadRecords(recordsState.control, null)}
+                onClick={() => {
+                  setInspect(undefined);
+                  void loadRecords(recordsState.control, null);
+                }}
               />
               {recordsState.unavailable && (
                 <Button
@@ -302,6 +305,7 @@ export function ProwlerEvidenceChoices({
               className="engagements-touch-action"
               isDisabled={disabled || recordsState.pagingStatus === "loading"}
               onClick={() => {
+                setInspect(undefined);
                 setAnnouncement("");
                 void loadRecords(recordsState.control, null);
               }}

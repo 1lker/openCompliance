@@ -13,7 +13,14 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useState, type ReactNode } from "react";
 import type { Check } from "../api";
 import { CheckResult } from "../WorkspaceOverview";
-import { PeriodCoverageBadge, ProwlerVerdictBadge, REPORT_OUTCOMES, ReportOutcomeBadge } from "./EngagementBadges";
+import {
+  PeriodCoverageBadge,
+  ProwlerCoverageBadge,
+  ProwlerFreshnessBadge,
+  ProwlerVerdictBadge,
+  REPORT_OUTCOMES,
+  ReportOutcomeBadge,
+} from "./EngagementBadges";
 import {
   formatSelectionLabel,
   isValidSha256,
@@ -403,6 +410,8 @@ export function CreateEngagementSelectionPicker({
                     </Text>
                     <HStack gap={1.5} wrap="wrap" vAlign="center">
                       <ProwlerVerdictBadge verdict={item.evidence.reportedVerdict} />
+                      <ProwlerCoverageBadge coverage={item.evidence.reportedCoverage} />
+                      <ProwlerFreshnessBadge freshness={item.evidence.freshnessAtImport} />
                       <PeriodCoverageBadge
                         date={prowlerObservedUtcDate(item.evidence.observedAt)}
                         periodFrom={periodFrom}

@@ -341,6 +341,16 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   await form.getByRole("button", { name: "Hide saved statements", exact: true }).click();
   await expect(form.getByRole("heading", { name: "Pin evidence selections (2 / 50)" })).toBeVisible();
 
+  // With the Prowler picker hidden, Selected items still distinguishes verdict, coverage, and freshness.
+  const selectedItems = form.locator('[aria-label="Selected evidence items"]');
+  await expect(selectedItems.getByText("Scanner reported: Pass", { exact: true })).toBeVisible();
+  await expect(selectedItems.getByText("Coverage: Partial", { exact: true })).toBeVisible();
+  await expect(selectedItems.getByText("Freshness at import: Recent", { exact: true })).toBeVisible();
+  await expect(selectedItems.getByText("Scanner reported: Fail", { exact: true })).toBeVisible();
+  await expect(selectedItems.getByText("Coverage: Complete", { exact: true })).toBeVisible();
+  await expect(selectedItems.getByText("Freshness at import: Stale", { exact: true })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+
   await submit.click();
   await expect(page.getByRole("heading", { name: engagement.title, exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Selected evidence (2)" })).toBeVisible();
@@ -527,13 +537,24 @@ test("handles source changes, aborted race responses, candidate removals, and ba
   await expect(choices.getByRole("heading", { name: `Retained Prowler results for ${control13.title}` })).toBeVisible();
   await expect(choices.getByRole("button", { name: "Review Prowler result 401" })).toHaveCount(0);
 
-  // Open confirmation for 501, then reload when 501 is removed from source -> confirmation clears cleanly.
+  // Open confirmation for 501, then reload while 501 is STILL present -> clears confirmation without reopening/focus-hijacking.
+  await choices.getByRole("button", { name: "Review Prowler result 501" }).click();
+  await expect(choices.getByRole("region", { name: "Confirm Prowler scanner result" })).toBeVisible();
+  await choices.getByRole("button", { name: "Reload Prowler results", exact: true }).click();
+  await expect(choices.getByRole("button", { name: "Review Prowler result 501" })).toBeVisible();
+  await expect(choices.getByRole("region", { name: "Confirm Prowler scanner result" })).toHaveCount(0);
+
+  // Open confirmation again, then reload when 501 is removed from source -> clears confirmation and stays closed even if 501 later reappears.
   await choices.getByRole("button", { name: "Review Prowler result 501" }).click();
   await expect(choices.getByRole("region", { name: "Confirm Prowler scanner result" })).toBeVisible();
   includeRecord501 = false;
   await choices.getByRole("button", { name: "Reload Prowler results", exact: true }).click();
   await expect(choices.getByRole("region", { name: "Confirm Prowler scanner result" })).toHaveCount(0);
   await expect(choices.getByText("No Prowler scanner results have been attached to this control.")).toBeVisible();
+  includeRecord501 = true;
+  await choices.getByRole("button", { name: "Reload Prowler results", exact: true }).click();
+  await expect(choices.getByRole("button", { name: "Review Prowler result 501" })).toBeVisible();
+  await expect(choices.getByRole("region", { name: "Confirm Prowler scanner result" })).toHaveCount(0);
 
   // Reload controls after Control 12 advances to revision 3, then pin rev 2 result and test submit conflicts.
   controlsVersion = 2;
