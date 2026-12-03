@@ -28,7 +28,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
             1,
             json!({
                 "access":"valid","authentication":"preview","github":"disabled","googleWorkspace":"disabled",
-                "evidenceStore":"disabled","database":"unavailable"
+                "prowler":"disabled","evidenceStore":"disabled","database":"unavailable"
             })
         )
     );
@@ -50,7 +50,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         invalid,
         json!({
             "access":"invalid","authentication":"not_checked","github":"not_checked","googleWorkspace":"not_checked",
-            "evidenceStore":"invalid","database":"unavailable"
+            "prowler":"disabled","evidenceStore":"invalid","database":"unavailable"
         })
     );
     assert_eq!(
@@ -87,7 +87,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         check(None, &oidc).1,
         json!({
             "access":"valid","authentication":"oidc_configured","github":"disabled","googleWorkspace":"disabled",
-            "evidenceStore":"configured","database":"unavailable"
+            "prowler":"disabled","evidenceStore":"configured","database":"unavailable"
         })
     );
     assert_eq!(
@@ -102,6 +102,15 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
     bad_issuer = oidc;
     bad_issuer[2].1 = "https://issuer.example.invalid/?private-marker=true";
     assert_eq!(check(None, &bad_issuer).1["authentication"], "invalid");
+
+    let workspace = ("OPEN_COMPLIANCE_PROWLER_WORKSPACE", "test-workspace");
+    let account = ("OPEN_COMPLIANCE_PROWLER_AWS_ACCOUNT", "111122223333");
+    assert_eq!(check(None, &[workspace]).1["prowler"], "invalid");
+    assert_eq!(check(None, &[account]).1["prowler"], "invalid");
+    assert_eq!(
+        check(None, &[workspace, account]).1["prowler"],
+        "configured"
+    );
 
     let mut partial = oidc.to_vec();
     partial.push(("OPEN_COMPLIANCE_GOOGLE_WORKSPACE", "example"));
@@ -243,6 +252,13 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     let applied = ledger(&pool).await;
     let applied_schema = schema(&pool).await;
     read("current", 0);
+    let (exit, incomplete_import) = check(
+        Some(&url),
+        &[("OPEN_COMPLIANCE_PROWLER_WORKSPACE", "fixture")],
+    );
+    assert_eq!(incomplete_import["database"], "current");
+    assert_eq!(incomplete_import["prowler"], "invalid");
+    assert_eq!(exit, 1);
     let settings_file = tempfile::NamedTempFile::new().unwrap();
     let settings_path = settings_file.path().to_str().unwrap();
     for suffix in ["", "\n", "\r\n"] {
