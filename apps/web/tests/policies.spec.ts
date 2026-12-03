@@ -1,7 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
 
 type Revision = components["schemas"]["PolicyRevision"];
 type Policy = components["schemas"]["PolicySummary"];
@@ -92,7 +92,7 @@ test("the register shows state, revision in force, owner and next review, with s
   await expect(page.getByRole("heading", { name: "No policies match" })).toBeVisible();
   await page.getByRole("button", { name: "Clear search", exact: true }).press("Enter");
   await expect(page.getByText("2 policies", { exact: true })).toBeVisible();
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
@@ -121,7 +121,7 @@ test("a record opens with its header strip and shows what changed since the revi
   await expect(comparison.locator("li.policy-comparison-added")).toContainText("Added");
   await expect(comparison.locator("ins, del")).toHaveCount(0);
   await expect(page.getByRole("link", { name: /^Export revision/ })).toHaveCount(0);
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   await page.getByRole("navigation", { name: "Policy navigation" }).getByText("Policies", { exact: true }).click();

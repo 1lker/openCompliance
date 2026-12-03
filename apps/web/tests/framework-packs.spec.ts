@@ -1,8 +1,8 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
 
 type Pack = components["schemas"]["PackSummary"];
 type Gaps = components["schemas"]["GapView"];
@@ -144,7 +144,7 @@ test("activates a shipped pack, lists requirements with no control and maps a co
   expect(state.writes[1]).toMatchObject({ requirementIdentifier: "A.5.15", controlId: control.id });
   await expect(page.getByRole("link", { name: control.title })).toBeVisible();
 
-  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(results.violations).toEqual([]);
 });
 

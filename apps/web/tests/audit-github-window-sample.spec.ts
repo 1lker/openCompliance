@@ -1,10 +1,10 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import type { CollectionWindow, SampleCheck, WindowSample } from "../src/audit-engagements/githubWindowTransport";
 import type { CreateAuditEngagement } from "../src/audit-engagements/types";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
 
 const operator = { workspaceId: "sample-fixture", memberId: "operator", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "reviewer", role: "reviewer" } satisfies WorkspaceAccess;
@@ -165,6 +165,7 @@ test("a completed zero-population window can stand alone", async ({ page }) => {
   const picker = form.getByRole("region", { name: "GitHub collection window", exact: true });
   await picker.getByRole("button", { name: "Choose collection window" }).click();
   const preview = await reviewWindow(picker, "17");
+  await expect(preview).toBeVisible();
   await expect(preview.getByRole("list", { name: "Window sample candidates" })).toHaveCount(0);
   await preview.getByRole("button", { name: "Pin window sample" }).click();
   await form.getByRole("button", { name: "Create engagement" }).click();
@@ -241,7 +242,7 @@ test("reviewer sees only saved population metadata and the selected exact eviden
   expect(exactReceipts.length).toBeGreaterThan(0);
   expect(exactReceipts.every((actual) => actual === digest)).toBe(true);
   expect(catalogueCalls).toBe(0);
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 

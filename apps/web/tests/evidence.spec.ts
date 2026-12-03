@@ -1,7 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import type { Check, Overview } from "../src/api";
+import { scanAccessibility } from "./support/accessibility";
 
 const checksPath = "**/api/checks";
 const overviewPath = "**/api/overview";
@@ -66,9 +66,8 @@ const approvedLabel = `${approvedCheck.title} ${approvedCheck.repository}`;
 const incompleteLabel = `${incompleteCheck.title} ${incompleteCheck.repository}`;
 
 async function expectAccessible(page: Page) {
-  const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"])
-    .analyze();
+  const results = await scanAccessibility(page, (axe) =>
+    axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
   const violations = results.violations.map(({ id, nodes }) => ({
     id,
     nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })),
@@ -340,13 +339,6 @@ test("changes appearance by keyboard and remembers the result", async ({ page, b
   const teal = await activeTitle.evaluate((title) => getComputedStyle(title).color);
   await expect(failed).toHaveCSS("background-color", failureColor);
   await expect(warning).toHaveCSS("background-color", warningColor);
-  // The accent updates before Astryx's finite button color transitions finish.
-  await page.evaluate(async () => {
-    const running = document.getAnimations().filter((animation) =>
-      animation.playState === "running" && Number.isFinite(animation.effect?.getComputedTiming().endTime),
-    );
-    await Promise.allSettled(running.map((animation) => animation.finished));
-  });
   await expectAccessible(page);
 
   await page.reload();

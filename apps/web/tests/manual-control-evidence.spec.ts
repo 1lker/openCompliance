@@ -1,8 +1,8 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
 
 type RecordEvidence = components["schemas"]["RecordManualEvidence"];
 const operator: WorkspaceAccess = { role: "operator", workspaceId: "alpha", memberId: "alpha-operator" };
@@ -116,7 +116,7 @@ test("records only document metadata with a stable retry and retains older manua
   await section.getByRole("button", { name: "Load older manual evidence" }).click();
   await expect(section.getByRole("listitem").filter({ hasText: historical.title }).getByText("Control revision 1")).toBeVisible();
   await expect(record).toBeVisible();
-  const accessibility = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
