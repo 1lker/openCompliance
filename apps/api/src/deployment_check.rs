@@ -8,6 +8,10 @@ use crate::{
     oidc_routes::AuthenticationMode, oidc_store, runtime_access_configuration,
 };
 
+pub(crate) mod recovery;
+
+const DATABASE_CHECK_TIMEOUT: Duration = Duration::from_secs(5);
+
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum Access {
@@ -128,7 +132,7 @@ pub(crate) async fn inspect() -> Report {
         };
     let evidence_store = OptionalConfiguration::from_result(configured_evidence_store());
     let (database, preview_blocked) = tokio::time::timeout(
-        Duration::from_secs(5),
+        DATABASE_CHECK_TIMEOUT,
         inspect_database(check_preview_policy),
     )
     .await
@@ -147,11 +151,7 @@ pub(crate) async fn inspect() -> Report {
 
 async fn inspect_database(check_preview_policy: bool) -> (Database, bool) {
     let unavailable = (Database::Unavailable, false);
-    let Ok(options) = database_options() else {
-        return unavailable;
-    };
-    let Ok(mut connection) = PgConnection::connect_with(&options.disable_statement_logging()).await
-    else {
+    let Some(mut connection) = connect().await else {
         return unavailable;
     };
     let Ok(mut tx) = connection
@@ -172,6 +172,11 @@ async fn inspect_database(check_preview_policy: bool) -> (Database, bool) {
         return unavailable;
     }
     inspected.unwrap_or_else(|error| (ledger_error(error), false))
+}
+
+async fn connect() -> Option<PgConnection> {
+    let options = database_options().ok()?.disable_statement_logging();
+    PgConnection::connect_with(&options).await.ok()
 }
 
 async fn inspect_ledger(connection: &mut PgConnection) -> Result<Database, sqlx::Error> {

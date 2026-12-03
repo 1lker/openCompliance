@@ -96,6 +96,13 @@ def run(scratch):
         require(re.search(diagnostic, result.stderr.decode(errors="replace"), re.IGNORECASE),
                 f"{operation} did not report the expected evidence archive diagnostic during {phase}")
 
+    def verify_recovery(project, expected, exit_code):
+        result = subprocess.run(["docker", "compose", *options(project), "run", "--rm", "--no-deps",
+                                 "--pull", "never", "-T", "app", "verify-recovery"],
+                                env=environment(project), capture_output=True)
+        require(result.returncode == exit_code, f"Unexpected recovery verification exit during {phase}")
+        require(json.loads(result.stdout) == expected, f"Unexpected recovery verification report during {phase}")
+
     def request(project, path, *, data=None, cookie_jar=None):
         origin = f"http://127.0.0.1:{ports[project]}"
         jar = cookie_jar if cookie_jar is not None else http.cookiejar.CookieJar()
@@ -279,6 +286,8 @@ FROM github_change_captures WHERE workspace_id = 'approval-example';
         compose(target, "up", "--no-start", "--no-deps", "--no-build", "--pull", "never", "app")
         target_volume = evidence_volume(target)
         require(source_volume != target_volume, "Source and target share the same evidence volume")
+        verify_recovery(target, {"database": "empty", "transientSignIn": "not_checked",
+                                 "privateEvidence": "not_checked"}, 1)
         require_empty_database(target)
 
         phase = "rejecting missing and modified V2 evidence archives"
@@ -347,6 +356,28 @@ CREATE OR REPLACE FUNCTION public.evidence_recovery_guard(integer) RETURNS boole
         require(disk_records(target) == records, "Restored capture metadata differs from source")
         grant = "SELECT check_id FROM review_grants WHERE workspace_id = 'approval-example' AND member_id = 'bundle-reviewer';"
         require(sql(target, grant) == numbers[101], "Restored review grant did not match the source scope")
+        phase = "verifying recovery before the restored app starts"
+        ready = {"database": "current", "transientSignIn": "absent", "privateEvidence": "verified"}
+        verify_recovery(target, ready, 0)
+
+        phase = "rejecting restored sign-in state without removing it"
+        fixture_code = "digest = decode(repeat('ab', 32), 'hex')"
+        sql(target, "INSERT INTO access_codes (digest, workspace_id, member_id) VALUES "
+                    "(decode(repeat('ab', 32), 'hex'), 'approval-example', 'bundle-reviewer');")
+        verify_recovery(target, {**ready, "transientSignIn": "present"}, 1)
+        require(sql(target, f"SELECT EXISTS (SELECT FROM access_codes WHERE {fixture_code});") == "t",
+                "Recovery verification changed sign-in records")
+        sql(target, f"DELETE FROM access_codes WHERE {fixture_code};")
+
+        phase = "rejecting corruption at the original evidence path before startup"
+        object_path = f"{EVIDENCE_DIRECTORY}/objects/{records[numbers[101]]}"
+        compose(target, "run", "--rm", "--no-deps", "--pull", "never", "-T", "--entrypoint", "sh", "app",
+                "-ec", 'printf "\\n" >>"$1"', "sh", object_path)
+        verify_recovery(target, {**ready, "privateEvidence": "unverified"}, 1)
+        compose(target, "run", "--rm", "--no-deps", "--pull", "never", "-T", "--entrypoint", "sh", "app",
+                "-ec", 'cat >"$1"', "sh", object_path, data=originals[numbers[101]])
+        verify_recovery(target, ready, 0)
+        print("Cold recovery checked exact evidence bytes and refused restored sign-in state", flush=True)
         compose(target, "up", "-d", "--no-deps", "--no-build", "--pull", "never", "app")
         wait_for_app(target)
         for check, digest in records.items():
