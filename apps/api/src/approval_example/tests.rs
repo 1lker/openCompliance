@@ -1,0 +1,306 @@
+use std::path::Path;
+
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{Request, StatusCode, header},
+};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+use super::{WORKSPACE, content, roster};
+use crate::{
+    AppState,
+    access::{self, AccessPolicy, OidcSessionPolicy, Role},
+};
+
+const ORIGIN: &str = "http://127.0.0.1:3000";
+const ROSTER_PATH: &str = "/api/example/roster";
+const SWITCH_PATH: &str = "/api/example/session";
+
+async fn send(
+    app: &Router,
+    method: &str,
+    path: &str,
+    cookie: Option<&str>,
+    body: Option<Value>,
+) -> axum::response::Response {
+    let mut request = Request::builder().method(method).uri(path);
+    if body.is_some() {
+        request = request
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::CONTENT_TYPE, "application/json");
+    }
+    if let Some(cookie) = cookie {
+        request = request.header(header::COOKIE, cookie);
+    }
+    let request = request
+        .body(body.map_or_else(Body::empty, |value| Body::from(value.to_string())))
+        .unwrap();
+    app.clone().oneshot(request).await.unwrap()
+}
+
+async fn json_body(response: axum::response::Response) -> Value {
+    let bytes = to_bytes(response.into_body(), 256 * 1024).await.unwrap();
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+fn session_cookie(response: &axum::response::Response) -> String {
+    response.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+async fn switch_to(app: &Router, cookie: Option<&str>, member: &str) -> axum::response::Response {
+    send(
+        app,
+        "POST",
+        SWITCH_PATH,
+        cookie,
+        Some(json!({ "memberId": member })),
+    )
+    .await
+}
+
+async fn signed_in(
+    app: &Router,
+    pool: &PgPool,
+    workspace: &str,
+    member: &str,
+    role: Role,
+) -> String {
+    let code = access::issue_code(pool, workspace, member, role, None)
+        .await
+        .unwrap();
+    let response = send(
+        app,
+        "POST",
+        "/api/session",
+        None,
+        Some(json!({ "code": code })),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    session_cookie(&response)
+}
+
+async fn example_pool() -> PgPool {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    super::seed(&pool, None).await.unwrap();
+    pool
+}
+
+fn state(pool: &PgPool, example: bool) -> AppState {
+    let mut access = AccessPolicy::new(ORIGIN, false, false).unwrap();
+    access.approval_example = example;
+    AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access,
+        oidc: None,
+        github: None,
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn switch_routes_are_absent_outside_example_mode_or_with_oidc() {
+    let pool = example_pool().await;
+    let default_app = crate::app(state(&pool, false), Path::new("unused"));
+    let mut with_oidc = state(&pool, true);
+    with_oidc.access.oidc = Some(OidcSessionPolicy {
+        issuer: "https://issuer.example.invalid".into(),
+        acr: "fixture".into(),
+        generation: 1,
+    });
+    let oidc_app = crate::app(with_oidc, Path::new("unused"));
+    for app in [&default_app, &oidc_app] {
+        assert_eq!(
+            send(app, "GET", ROSTER_PATH, None, None).await.status(),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            switch_to(app, None, roster::OPERATOR).await.status(),
+            StatusCode::NOT_FOUND
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn switch_enters_only_roster_members_and_ends_the_previous_session() {
+    let pool = example_pool().await;
+    let app = crate::app(state(&pool, true), Path::new("unused"));
+
+    let roster_response = send(&app, "GET", ROSTER_PATH, None, None).await;
+    assert_eq!(roster_response.status(), StatusCode::OK);
+    let listed = json_body(roster_response).await;
+    assert_eq!(listed["workspaceId"], WORKSPACE);
+    assert_eq!(listed["members"].as_array().unwrap().len(), 4);
+
+    let real_operator = signed_in(&app, &pool, WORKSPACE, "real-operator", Role::Operator).await;
+    let outsider = access::random_token().unwrap();
+    signed_in(&app, &pool, &outsider, "outsider", Role::Operator).await;
+    for refused in ["real-operator", "outsider", "", "example-unknown"] {
+        let response = switch_to(&app, Some(&real_operator), refused).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{refused}");
+        assert!(response.headers().get(header::SET_COOKIE).is_none());
+    }
+    assert_eq!(
+        send(&app, "GET", "/api/session", Some(&real_operator), None)
+            .await
+            .status(),
+        StatusCode::OK,
+        "a refused switch keeps the current session"
+    );
+
+    let foreign_origin = Request::post(SWITCH_PATH)
+        .header(header::ORIGIN, "http://127.0.0.1:9")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({ "memberId": roster::REVIEWER }).to_string(),
+        ))
+        .unwrap();
+    assert_eq!(
+        app.clone().oneshot(foreign_origin).await.unwrap().status(),
+        StatusCode::FORBIDDEN
+    );
+
+    let mut previous = real_operator.clone();
+    let mut previous_member = "real-operator";
+    for member in roster::ROSTER {
+        let response = switch_to(&app, Some(&previous), member.member_id).await;
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        let cookie = session_cookie(&response);
+        assert_eq!(
+            send(&app, "GET", "/api/session", Some(&previous), None)
+                .await
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+        let session = json_body(send(&app, "GET", "/api/session", Some(&cookie), None).await).await;
+        assert_eq!(session["memberId"], member.member_id);
+        assert_eq!(session["workspaceId"], WORKSPACE);
+        let recorded: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM access_events
+             WHERE workspace_id = $1 AND kind = 'example_role_switched'
+               AND member_id = $2 AND previous_member_id = $3)",
+        )
+        .bind(WORKSPACE)
+        .bind(member.member_id)
+        .bind(previous_member)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(recorded, "{previous_member} -> {}", member.member_id);
+        previous = cookie;
+        previous_member = member.member_id;
+    }
+
+    let operator = switch_to(&app, Some(&previous), roster::OPERATOR).await;
+    let operator = session_cookie(&operator);
+    let activity = json_body(
+        send(
+            &app,
+            "GET",
+            "/api/workspace/activity",
+            Some(&operator),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert!(activity["events"].as_array().unwrap().iter().any(|event| {
+        event["kind"] == "example_role_switched"
+            && event["memberId"] == roster::OPERATOR
+            && event["previousMemberId"] == roster::PARTICIPANT
+    }));
+
+    let anonymous = switch_to(&app, None, roster::TESTER).await;
+    assert_eq!(anonymous.status(), StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn every_example_role_starts_with_assigned_content() {
+    let pool = example_pool().await;
+    let state = state(&pool, true);
+    content::seed(&state).await.unwrap();
+    content::seed(&state).await.unwrap();
+    let app = crate::app(state, Path::new("unused"));
+    let enter = |member: &'static str| {
+        let app = app.clone();
+        async move { session_cookie(&switch_to(&app, None, member).await) }
+    };
+
+    let reviewer = enter(roster::REVIEWER).await;
+    let engagements =
+        json_body(send(&app, "GET", "/api/audit-engagements", Some(&reviewer), None).await).await;
+    let engagement = engagements["engagements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|engagement| engagement["reviewerMemberId"] == roster::REVIEWER)
+        .unwrap();
+    let detail = json_body(
+        send(
+            &app,
+            "GET",
+            &format!(
+                "/api/audit-engagements/{}",
+                engagement["id"].as_str().unwrap()
+            ),
+            Some(&reviewer),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert!(!detail["selections"].as_array().unwrap().is_empty());
+    let open_follow_ups: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_engagement_feedback f
+         WHERE f.workspace_id = $1 AND f.kind = 'follow_up' AND NOT EXISTS (
+             SELECT 1 FROM audit_engagement_feedback r
+             WHERE r.workspace_id = f.workspace_id AND r.follow_up_id = f.id AND r.kind = 'resolution')",
+    )
+    .bind(WORKSPACE)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(open_follow_ups, 1);
+
+    let tester = enter(roster::TESTER).await;
+    let findings =
+        json_body(send(&app, "GET", "/api/external-findings", Some(&tester), None).await).await;
+    assert!(
+        findings["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|finding| finding["testerMemberId"] == roster::TESTER)
+    );
+
+    let participant = enter(roster::PARTICIPANT).await;
+    let assigned = json_body(
+        send(
+            &app,
+            "GET",
+            "/api/policy-acknowledgements",
+            Some(&participant),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(assigned["assignments"].as_array().unwrap().len(), 1);
+}
