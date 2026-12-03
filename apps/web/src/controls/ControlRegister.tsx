@@ -2,6 +2,9 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { HStack } from "@astryxdesign/core/HStack";
+import { Selector } from "@astryxdesign/core/Selector";
+import { Spinner } from "@astryxdesign/core/Spinner";
 import { pixel, proportional, Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -12,18 +15,29 @@ import { DateText } from "../ui/DateText";
 import ControlDefinitionForm from "./ControlDefinitionForm";
 import ControlDetailSection, { type ControlDetailPanel, useStaleControlPins } from "./ControlDetailSection";
 import { applicabilityLabel, ControlOwner } from "./ControlFields";
+import { categoryFilterOptions, categoryLabel, controlsSearch, isCategoryFilter, parseCategoryFilter } from "./evidenceCategory";
 import type { Control } from "./transport";
 import { useControlRegister } from "./useControlRegister";
 
+function controlCount(shown: number, more: boolean) {
+  const noun = shown === 1 ? "control" : "controls";
+  return more ? `${shown} ${noun} shown, more to load` : `${shown} ${noun}`;
+}
+
 export default function ControlRegister({
   access,
+  search,
+  onNavigateSearch,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
+  search: string;
+  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { state, paging, receiptRefresh, refreshReplayed, loadOlder, save, revise, loadLatest, handleHistoryError, retry } =
-    useControlRegister(access, onAccessChange);
+  const category = parseCategoryFilter(search);
+  const { state, paging, filtering, receiptRefresh, refreshReplayed, loadOlder, save, revise, loadLatest, handleHistoryError, retry } =
+    useControlRegister(access, onAccessChange, category);
   const [form, setForm] = useState<"new" | Control>();
   const [selectedId, setSelectedId] = useState<string>();
   const stalePins = useStaleControlPins();
@@ -131,7 +145,23 @@ export default function ControlRegister({
         </VStack>
       )}
       {announcement && <Text as="p" role="status">{announcement}</Text>}
-      {state.controls.length ? (
+      {(state.controls.length > 0 || category) && (
+        <HStack gap={3} wrap="wrap" vAlign="end">
+          <Selector
+            label="Evidence category"
+            options={categoryFilterOptions}
+            value={category ?? null}
+            placeholder="All categories"
+            hasClear
+            isOptional
+            onChange={(value) => onNavigateSearch(controlsSearch(isCategoryFilter(value) ? value : undefined))}
+          />
+          <Text type="supporting" role="status">{filtering ? "Loading controls" : controlCount(state.controls.length, Boolean(state.nextBefore))}</Text>
+        </HStack>
+      )}
+      {filtering ? (
+        <Spinner label="Loading controls" />
+      ) : state.controls.length ? (
         <VStack as="section" aria-label="Control definitions" gap={3}>
           <Table
             aria-label="Control definitions"
@@ -153,6 +183,14 @@ export default function ControlRegister({
                 ),
               },
               { key: "owner", header: "Owner", width: proportional(1, { minWidth: 132 }), renderCell: (control) => <ControlOwner control={control} /> },
+              {
+                key: "evidenceCategory",
+                header: "Evidence category",
+                width: pixel(160),
+                renderCell: (control) => (
+                  <Text type="body" color={control.evidenceCategory ? undefined : "secondary"}>{categoryLabel(control.evidenceCategory)}</Text>
+                ),
+              },
               { key: "applicability", header: "Applicability", width: pixel(112), renderCell: applicabilityLabel },
               {
                 key: "nextReview",
@@ -174,6 +212,13 @@ export default function ControlRegister({
             </VStack>
           )}
         </VStack>
+      ) : category ? (
+        <EmptyState
+          title="No controls match"
+          headingLevel={2}
+          description="No control has this evidence category."
+          actions={<Button label="Clear filters" variant="secondary" onClick={() => onNavigateSearch(controlsSearch(undefined))} />}
+        />
       ) : !form && (
         <EmptyState title="No controls yet" headingLevel={2} description="Create a control definition to record its owner, scope, and next review date." />
       )}

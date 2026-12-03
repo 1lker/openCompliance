@@ -124,9 +124,31 @@ function Runs({ entry, runs, narrow, operator, more, loadingMore, onMore }: {
 }
 
 function Mappings({ detail, reviewer }: { detail: TestRuleDetail; reviewer: boolean }) {
-  const { entry, controls } = detail;
+  const { entry, controls, intendedControls } = detail;
   return (
     <VStack gap={5}>
+      {!reviewer && (
+        <VStack as="section" gap={2} aria-labelledby="test-intended-heading">
+          <Heading level={3} id="test-intended-heading">Controls that name this test</Heading>
+          <Table
+            data={intendedControls}
+            idKey="controlId"
+            emptyState={<EmptyState title="No control names this test" isCompact
+              description="Set a control's evidence category to Automated test and choose this test." />}
+            columns={[
+              {
+                key: "title", header: "Control",
+                renderCell: (control) => (
+                  <Link href={`/?${new URLSearchParams({ view: "controls", control: control.controlId, revision: String(control.controlRevision) })}`} hasUnderline>
+                    {control.title}
+                  </Link>
+                ),
+              },
+              { key: "version", header: "Names", renderCell: (control) => <Text type="body">{versionLabel(control.ruleVersion)}</Text> },
+            ]}
+          />
+        </VStack>
+      )}
       {!reviewer && (
         <VStack as="section" gap={2} aria-labelledby="test-controls-heading">
           <Heading level={3} id="test-controls-heading">Controls that pin this test</Heading>

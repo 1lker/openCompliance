@@ -9,6 +9,7 @@ import ControlScopeAssignments from "../program-scope/ControlScopeAssignments";
 import ControlDocumentPins from "./ControlDocumentPins";
 import ControlEvidence from "./ControlEvidence";
 import ControlEvidenceRequests from "./ControlEvidenceRequests";
+import ControlAutomatedRule from "./ControlAutomatedRule";
 import { ControlFields } from "./ControlFields";
 import ControlFrameworkReferences from "./ControlFrameworkReferences";
 import ControlHistory from "./ControlHistory";
@@ -104,6 +105,9 @@ export default function ControlDetailSection({
       <Text as="p" color="secondary">Revision {control.revision}</Text>
       {banner}
       <ControlFields control={control} />
+      {control.automatedRule && (
+        <ControlAutomatedRule key={control.automatedRule} access={access} rule={control.automatedRule} onAccessError={onAccessError} />
+      )}
       <HStack gap={2} wrap="wrap">
         {editAction}
         <Button

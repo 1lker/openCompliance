@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
+import type { CategoryFilter } from "./evidenceCategory";
 import {
   ControlScopeError,
   createControl,
@@ -17,10 +18,12 @@ type State =
 
 type ReceiptRefresh = { kind: "loading" | "error"; receipt: Control };
 
-export function useControlRegister(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
+export function useControlRegister(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void, category?: CategoryFilter) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [paging, setPaging] = useState<"idle" | "loading" | "error">("idle");
+  const [filtering, setFiltering] = useState(false);
+  const loadedScope = useRef<{ access: WorkspaceAccess; attempt: number }>(undefined);
   const [receiptRefresh, setReceiptRefresh] = useState<ReceiptRefresh>();
   const lifetime = useRef<AbortController | null>(null);
   const pendingPage = useRef(false);
@@ -49,19 +52,27 @@ export function useControlRegister(access: WorkspaceAccess, onAccessChange: (err
     pendingPage.current = false;
     pendingReceipt.current = false;
     setReceiptRefresh(undefined);
-    setState({ kind: "loading" });
+    // A new filter keeps the register around it; a new scope or a retry starts from nothing.
+    const sameScope = loadedScope.current?.access === access && loadedScope.current.attempt === attempt;
+    loadedScope.current = { access, attempt };
+    setState((current) => (sameScope && current.kind === "ready" ? current : { kind: "loading" }));
+    setFiltering(sameScope);
     setPaging("idle");
-    void listControls(access, null, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)])).then(
+    void listControls(access, null, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]), category).then(
       (page) => {
-        if (!controller.signal.aborted) setState({ kind: "ready", controls: page.controls, nextBefore: page.nextBefore });
+        if (controller.signal.aborted) return;
+        setState({ kind: "ready", controls: page.controls, nextBefore: page.nextBefore });
+        setFiltering(false);
       },
       (failure: unknown) => {
-        if (controller.signal.aborted || handleAccessError(failure)) return;
+        if (controller.signal.aborted) return;
+        setFiltering(false);
+        if (handleAccessError(failure)) return;
         setState({ kind: failure instanceof ApiError && failure.status === 404 ? "unavailable" : "error" });
       },
     );
     return () => controller.abort();
-  }, [access, attempt, handleAccessError]);
+  }, [access, attempt, category, handleAccessError]);
 
   async function loadOlder() {
     const signal = lifetime.current?.signal;
@@ -69,7 +80,7 @@ export function useControlRegister(access: WorkspaceAccess, onAccessChange: (err
     pendingPage.current = true;
     setPaging("loading");
     try {
-      const page = await listControls(access, state.nextBefore, AbortSignal.any([signal, AbortSignal.timeout(10_000)]));
+      const page = await listControls(access, state.nextBefore, AbortSignal.any([signal, AbortSignal.timeout(10_000)]), category);
       if (signal.aborted) return;
       setState((current) => {
         if (current.kind !== "ready") return current;
@@ -199,6 +210,7 @@ export function useControlRegister(access: WorkspaceAccess, onAccessChange: (err
   return {
     state,
     paging,
+    filtering,
     receiptRefresh,
     refreshReplayed,
     loadOlder,

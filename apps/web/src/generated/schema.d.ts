@@ -2676,7 +2676,7 @@ export interface components {
             /** Format: int32 */
             revision: number;
         };
-        ControlDefinition: {
+        ControlDefinition: components["schemas"]["EvidenceBasis"] & {
             applicability: components["schemas"]["Applicability"];
             applicabilityRationale?: string | null;
             /** Format: date */
@@ -3083,6 +3083,18 @@ export interface components {
         };
         /** @enum {string} */
         EntryStatus: "available" | "adopted" | "not_adopted";
+        /** @description The evidence part of a control definition, flattened into it. */
+        EvidenceBasis: {
+            /**
+             * @description The rule that checks the control, with its version, such as
+             *     `google-workspace.selected-super-admin-2sv@1`. Present exactly when the category is
+             *     the automated rule, and always a rule this release knows.
+             */
+            automatedRule?: string | null;
+            evidenceCategory?: null | components["schemas"]["EvidenceCategory"];
+        };
+        /** @enum {string} */
+        EvidenceCategory: "automated_rule" | "recurring_manual_evidence" | "policy" | "record";
         EvidenceLink: {
             checkId: string;
             checkTitle: string;
@@ -3157,8 +3169,6 @@ export interface components {
             submittedAt: string;
             submittedByMemberId: string;
         };
-        /** @enum {string} */
-        EvidenceType: "automated_rule" | "recurring_manual_evidence" | "policy" | "record";
         ExampleRoster: {
             members: components["schemas"]["RosterMember"][];
             workspaceId: string;
@@ -3529,7 +3539,7 @@ export interface components {
         LibraryEntry: {
             /** @description Identifier of the shipped automated rule that checks this control. */
             automatedRule?: string | null;
-            evidenceType: components["schemas"]["EvidenceType"];
+            evidenceType: components["schemas"]["EvidenceCategory"];
             /** @description Stable across library versions. */
             id: string;
             mappings: components["schemas"]["EntryMapping"][];
@@ -5015,6 +5025,8 @@ export interface components {
         };
         TestCatalogEntry: {
             cadence: components["schemas"]["TestCadence"];
+            /** @description The latest recorded health of the source connection, separate from any result. */
+            connectorHealth: components["schemas"]["ConnectorHealth"];
             howToFix: string;
             permissions: string[];
             provider: components["schemas"]["ConnectorProvider"];
@@ -5027,6 +5039,21 @@ export interface components {
             version: string;
             /** @description Newest first; the first is the version this release runs. */
             versions: components["schemas"]["TestRuleVersion"][];
+        };
+        /**
+         * @description A control whose current revision names the rule as the one that checks it, before any
+         *     result is pinned to it.
+         */
+        TestIntendedControl: {
+            controlId: string;
+            /**
+             * Format: int32
+             * @description The control's current revision.
+             */
+            controlRevision: number;
+            /** @description The rule version the control names. */
+            ruleVersion: string;
+            title: string;
         };
         TestPinnedControl: {
             checkId: string;
@@ -5045,8 +5072,11 @@ export interface components {
         };
         TestRuleDetail: {
             access?: null | components["schemas"]["Member"];
+            /** @description Controls that pin one of the rule's checks as evidence. */
             controls: components["schemas"]["TestPinnedControl"][];
             entry: components["schemas"]["TestCatalogEntry"];
+            /** @description Controls whose current revision names this rule, whether or not it has run. */
+            intendedControls: components["schemas"]["TestIntendedControl"][];
             /** @description Pass as `after` to read older runs. */
             nextAfter?: string | null;
             runs: components["schemas"]["TestRun"][];
@@ -8675,6 +8705,8 @@ export interface operations {
             query?: {
                 /** @description Use nextBefore from the preceding page */
                 before?: string;
+                /** @description Only controls whose current definition has this evidence category: automated_rule, recurring_manual_evidence, policy or record; no_category for controls without one */
+                evidenceCategory?: string;
             };
             header?: never;
             path?: never;
@@ -8691,7 +8723,7 @@ export interface operations {
                     "application/json": components["schemas"]["ControlPage"];
                 };
             };
-            /** @description Invalid page cursor */
+            /** @description Invalid page cursor or evidence category */
             400: {
                 headers: {
                     [name: string]: unknown;

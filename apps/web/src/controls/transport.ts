@@ -1,6 +1,7 @@
 import { ApiError, type WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import type { components, paths } from "../generated/schema";
+import { isEvidenceCategory, type CategoryFilter } from "./evidenceCategory";
 
 type ControlsEndpoint = paths["/api/controls"];
 type RevisionsEndpoint = paths["/api/controls/{id}/revisions"];
@@ -61,7 +62,9 @@ function isControl(value: unknown): value is Control {
     && typeof value.createdAt === "string" && Number.isFinite(Date.parse(value.createdAt))
     && typeof value.revision === "number" && Number.isSafeInteger(value.revision) && value.revision > 0
     && typeof value.revisedAt === "string" && Number.isFinite(Date.parse(value.revisedAt))
-    && isValidMemberId(value.revisedByMemberId);
+    && isValidMemberId(value.revisedByMemberId)
+    && (value.evidenceCategory == null || isEvidenceCategory(value.evidenceCategory))
+    && (value.automatedRule == null || typeof value.automatedRule === "string");
 }
 
 function requireScope(payload: unknown, access: WorkspaceAccess, role: "operator" | "participant" = "operator"): asserts payload is Record<string, unknown> {
@@ -81,8 +84,16 @@ async function request(path: string, options: RequestInit): Promise<{ payload: u
   return { payload, status: response.status };
 }
 
-export async function listControls(access: WorkspaceAccess, before: string | null, signal: AbortSignal): Promise<ControlPage> {
-  const path = before ? `${controlsPath}?${new URLSearchParams({ before })}` : controlsPath;
+export async function listControls(
+  access: WorkspaceAccess,
+  before: string | null,
+  signal: AbortSignal,
+  category?: CategoryFilter,
+): Promise<ControlPage> {
+  const query = new URLSearchParams();
+  if (before) query.set("before", before);
+  if (category) query.set("evidenceCategory", category);
+  const path = query.size ? `${controlsPath}?${query}` : controlsPath;
   const { payload } = await request(path, { signal });
   requireScope(payload, access);
   const { controls, nextBefore } = payload;

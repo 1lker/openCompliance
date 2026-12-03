@@ -4172,6 +4172,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "evidenceCategory",
+            "in": "query",
+            "description": "Only controls whose current definition has this evidence category: automated_rule, recurring_manual_evidence, policy or record; no_category for controls without one",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -4186,7 +4195,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor",
+            "description": "Invalid page cursor or evidence category",
             "content": {
               "application/json": {
                 "schema": {
@@ -16401,42 +16410,49 @@
         ]
       },
       "ControlDefinition": {
-        "type": "object",
-        "required": [
-          "title",
-          "objective",
-          "scope",
-          "ownerMemberId",
-          "applicability",
-          "nextReviewOn"
-        ],
-        "properties": {
-          "applicability": {
-            "$ref": "#/components/schemas/Applicability"
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EvidenceBasis"
           },
-          "applicabilityRationale": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "nextReviewOn": {
-            "type": "string",
-            "format": "date"
-          },
-          "objective": {
-            "type": "string"
-          },
-          "ownerMemberId": {
-            "type": "string"
-          },
-          "scope": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
+          {
+            "type": "object",
+            "required": [
+              "title",
+              "objective",
+              "scope",
+              "ownerMemberId",
+              "applicability",
+              "nextReviewOn"
+            ],
+            "properties": {
+              "applicability": {
+                "$ref": "#/components/schemas/Applicability"
+              },
+              "applicabilityRationale": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "nextReviewOn": {
+                "type": "string",
+                "format": "date"
+              },
+              "objective": {
+                "type": "string"
+              },
+              "ownerMemberId": {
+                "type": "string"
+              },
+              "scope": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
           }
-        }
+        ]
       },
       "ControlEvidenceReadiness": {
         "type": "object",
@@ -17838,6 +17854,39 @@
           "not_adopted"
         ]
       },
+      "EvidenceBasis": {
+        "type": "object",
+        "description": "The evidence part of a control definition, flattened into it.",
+        "properties": {
+          "automatedRule": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The rule that checks the control, with its version, such as\n`google-workspace.selected-super-admin-2sv@1`. Present exactly when the category is\nthe automated rule, and always a rule this release knows."
+          },
+          "evidenceCategory": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvidenceCategory",
+                "description": "How the control is evidenced. Absent until an operator sets it on a hand-written control."
+              }
+            ]
+          }
+        }
+      },
+      "EvidenceCategory": {
+        "type": "string",
+        "enum": [
+          "automated_rule",
+          "recurring_manual_evidence",
+          "policy",
+          "record"
+        ]
+      },
       "EvidenceLink": {
         "type": "object",
         "required": [
@@ -18130,15 +18179,6 @@
             "type": "string"
           }
         }
-      },
-      "EvidenceType": {
-        "type": "string",
-        "enum": [
-          "automated_rule",
-          "recurring_manual_evidence",
-          "policy",
-          "record"
-        ]
       },
       "ExampleRoster": {
         "type": "object",
@@ -19657,7 +19697,7 @@
             "description": "Identifier of the shipped automated rule that checks this control."
           },
           "evidenceType": {
-            "$ref": "#/components/schemas/EvidenceType"
+            "$ref": "#/components/schemas/EvidenceCategory"
           },
           "id": {
             "type": "string",
@@ -25030,12 +25070,17 @@
           "requirements",
           "howToFix",
           "versions",
+          "connectorHealth",
           "state",
           "scopes"
         ],
         "properties": {
           "cadence": {
             "$ref": "#/components/schemas/TestCadence"
+          },
+          "connectorHealth": {
+            "$ref": "#/components/schemas/ConnectorHealth",
+            "description": "The latest recorded health of the source connection, separate from any result."
           },
           "howToFix": {
             "type": "string"
@@ -25082,6 +25127,33 @@
               "$ref": "#/components/schemas/TestRuleVersion"
             },
             "description": "Newest first; the first is the version this release runs."
+          }
+        }
+      },
+      "TestIntendedControl": {
+        "type": "object",
+        "description": "A control whose current revision names the rule as the one that checks it, before any\nresult is pinned to it.",
+        "required": [
+          "controlId",
+          "title",
+          "controlRevision",
+          "ruleVersion"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The control's current revision."
+          },
+          "ruleVersion": {
+            "type": "string",
+            "description": "The rule version the control names."
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -25142,7 +25214,8 @@
         "required": [
           "entry",
           "runs",
-          "controls"
+          "controls",
+          "intendedControls"
         ],
         "properties": {
           "access": {
@@ -25159,10 +25232,18 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TestPinnedControl"
-            }
+            },
+            "description": "Controls that pin one of the rule's checks as evidence."
           },
           "entry": {
             "$ref": "#/components/schemas/TestCatalogEntry"
+          },
+          "intendedControls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestIntendedControl"
+            },
+            "description": "Controls whose current revision names this rule, whether or not it has run."
           },
           "nextAfter": {
             "type": [
