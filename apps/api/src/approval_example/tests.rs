@@ -6,7 +6,7 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use serde_json::{Value, json};
-use sqlx::PgPool;
+use sqlx::{Connection, PgConnection, PgPool};
 use tower::ServiceExt;
 
 use super::{WORKSPACE, content, roster};
@@ -89,15 +89,20 @@ async fn signed_in(
     session_cookie(&response)
 }
 
-async fn example_pool() -> PgPool {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
-    )
-    .await
-    .unwrap();
+/// The example workspace has a fixed identity, so its tests take turns: the returned
+/// connection holds a session advisory lock until the test drops it.
+async fn example_pool() -> (PgPool, PgConnection) {
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    let mut turn = PgConnection::connect(&url).await.unwrap();
+    sqlx::query("SELECT pg_advisory_lock(hashtext($1))")
+        .bind(WORKSPACE)
+        .execute(&mut turn)
+        .await
+        .unwrap();
+    let pool = PgPool::connect(&url).await.unwrap();
     sqlx::migrate!().run(&pool).await.unwrap();
     super::seed(&pool, None).await.unwrap();
-    pool
+    (pool, turn)
 }
 
 fn state(pool: &PgPool, example: bool) -> AppState {
@@ -115,7 +120,7 @@ fn state(pool: &PgPool, example: bool) -> AppState {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn switch_routes_are_absent_outside_example_mode_or_with_oidc() {
-    let pool = example_pool().await;
+    let (pool, _turn) = example_pool().await;
     let default_app = crate::app(state(&pool, false), Path::new("unused"));
     let mut with_oidc = state(&pool, true);
     with_oidc.access.oidc = Some(OidcSessionPolicy {
@@ -124,7 +129,10 @@ async fn switch_routes_are_absent_outside_example_mode_or_with_oidc() {
         generation: 1,
     });
     let oidc_app = crate::app(with_oidc, Path::new("unused"));
-    for app in [&default_app, &oidc_app] {
+    let mut public_demo = state(&pool, true);
+    public_demo.access.public_demo = true;
+    let public_demo_app = crate::app(public_demo, Path::new("unused"));
+    for app in [&default_app, &oidc_app, &public_demo_app] {
         assert_eq!(
             send(app, "GET", ROSTER_PATH, None, None).await.status(),
             StatusCode::NOT_FOUND
@@ -139,7 +147,7 @@ async fn switch_routes_are_absent_outside_example_mode_or_with_oidc() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn switch_enters_only_roster_members_and_ends_the_previous_session() {
-    let pool = example_pool().await;
+    let (pool, _turn) = example_pool().await;
     let app = crate::app(state(&pool, true), Path::new("unused"));
 
     let roster_response = send(&app, "GET", ROSTER_PATH, None, None).await;
@@ -228,12 +236,34 @@ async fn switch_enters_only_roster_members_and_ends_the_previous_session() {
 
     let anonymous = switch_to(&app, None, roster::TESTER).await;
     assert_eq!(anonymous.status(), StatusCode::NO_CONTENT);
+
+    let stored_role = |role: &'static str| {
+        sqlx::query(
+            "UPDATE workspace_members SET role = $3::workspace_role
+             WHERE workspace_id = $1 AND member_id = $2",
+        )
+        .bind(WORKSPACE)
+        .bind(roster::TESTER)
+        .bind(role)
+    };
+    stored_role("operator").execute(&pool).await.unwrap();
+    let mismatched = switch_to(&app, Some(&operator), roster::TESTER).await;
+    stored_role("tester").execute(&pool).await.unwrap();
+    assert_eq!(mismatched.status(), StatusCode::NOT_FOUND);
+    assert!(mismatched.headers().get(header::SET_COOKIE).is_none());
+    assert_eq!(
+        send(&app, "GET", "/api/session", Some(&operator), None)
+            .await
+            .status(),
+        StatusCode::OK,
+        "a refused switch keeps the current session"
+    );
 }
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn every_example_role_starts_with_assigned_content() {
-    let pool = example_pool().await;
+    let (pool, _turn) = example_pool().await;
     let state = state(&pool, true);
     content::seed(&state).await.unwrap();
     content::seed(&state).await.unwrap();
