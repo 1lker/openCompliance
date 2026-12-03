@@ -6,12 +6,14 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Icon, type IconName } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
+import { StatusDot, type StatusDotVariant } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment, type ComponentProps, type ReactNode } from "react";
+import { DateText } from "../ui/DateText";
+import type { OcIconName } from "../ui/icons";
 import { views } from "../workspace-nav";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { CheckTimestamp } from "../WorkspaceOverview";
 import type { ProbeId, ProbeStatus, SetupCheckResult, SetupProbe } from "./transport";
 import type { SetupCheckState } from "./useSetupCheck";
 import "./setup-check.css";
@@ -30,20 +32,28 @@ const probeLabels: Record<ProbeId, string> = {
   clock_skew: "Database clock",
 };
 
+const connectorIds: readonly ProbeId[] = ["github_app", "github_workspace", "google_client", "google_workspace", "prowler_workspace"];
+
 const groups: readonly { title: string; ids: readonly ProbeId[] }[] = [
   { title: "Sign-in", ids: ["oidc_discovery", "oidc_acr", "active_operator"] },
-  {
-    title: "Connectors",
-    ids: ["github_app", "github_workspace", "google_client", "google_workspace", "prowler_workspace"],
-  },
+  { title: "Connectors", ids: connectorIds },
   { title: "Endpoint and storage", ids: ["tls_certificate", "evidence_directory", "clock_skew"] },
 ];
 
-const statusSpecs: Record<ProbeStatus, { label: string; icon: IconName; color: ComponentProps<typeof Icon>["color"] }> = {
+// Deployment items are not compliance checks, so a broken one reads as needing work, never as a failed check.
+const itemStatus: Record<ProbeStatus, { label: string; icon: IconName; color: ComponentProps<typeof Icon>["color"] }> = {
   ok: { label: "Working", icon: "check", color: "inherit" },
   warning: { label: "Needs attention", icon: "warning", color: "warning" },
-  failed: { label: "Failed", icon: "error", color: "error" },
+  failed: { label: "Not working", icon: "error", color: "warning" },
   skipped: { label: "Skipped", icon: "info", color: "secondary" },
+};
+
+// Connector rows use the connector health family.
+const connectorHealth: Record<ProbeStatus, { label: string; icon: OcIconName | IconName; variant: StatusDotVariant }> = {
+  ok: { label: "Connected", icon: "oc:connected", variant: "neutral" },
+  warning: { label: "Needs attention", icon: "warning", variant: "warning" },
+  failed: { label: "Needs attention", icon: "warning", variant: "warning" },
+  skipped: { label: "Not connected", icon: "oc:notConnected", variant: "neutral" },
 };
 
 const settingName = /([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)/;
@@ -62,7 +72,7 @@ function breakable(text: string): ReactNode[] {
 }
 
 function Measurement({ probe }: { probe: SetupProbe }) {
-  if (probe.expiresAt) return <>Expires <CheckTimestamp value={probe.expiresAt} compact /></>;
+  if (probe.expiresAt) return <>Expires <DateText value={probe.expiresAt} /></>;
   if (probe.clockSkewSeconds != null) {
     const seconds = Math.abs(probe.clockSkewSeconds);
     if (seconds === 0) return <>In step with the application server</>;
@@ -72,8 +82,26 @@ function Measurement({ probe }: { probe: SetupProbe }) {
   return null;
 }
 
+function ProbeStatusText({ probe }: { probe: SetupProbe }) {
+  if (connectorIds.includes(probe.id)) {
+    const health = connectorHealth[probe.status];
+    return (
+      <>
+        <StatusDot variant={health.variant} label={health.label} icon={<Icon icon={health.icon} />} />
+        <Text weight="medium" aria-hidden="true">{health.label}</Text>
+      </>
+    );
+  }
+  const status = itemStatus[probe.status];
+  return (
+    <>
+      <Icon icon={status.icon} size="sm" color={status.color} />
+      <Text weight="medium">{status.label}</Text>
+    </>
+  );
+}
+
 function ProbeRow({ probe }: { probe: SetupProbe }) {
-  const spec = statusSpecs[probe.status];
   const measured = probe.expiresAt != null || probe.clockSkewSeconds != null || probe.freeMebibytes != null;
   return (
     <ListItem
@@ -81,8 +109,7 @@ function ProbeRow({ probe }: { probe: SetupProbe }) {
       description={(
         <VStack gap={1} className="setup-check-detail">
           <HStack gap={1.5} wrap="wrap" vAlign="center">
-            <Icon icon={spec.icon} size="sm" color={spec.color} />
-            <Text weight="medium">{spec.label}</Text>
+            <ProbeStatusText probe={probe} />
             {measured && <Text type="supporting"><Measurement probe={probe} /></Text>}
           </HStack>
           {probe.hint && <Text type="supporting">{breakable(probe.hint)}</Text>}
@@ -93,8 +120,10 @@ function ProbeRow({ probe }: { probe: SetupProbe }) {
 }
 
 function summary(probes: readonly SetupProbe[]) {
-  const count = (status: ProbeStatus) => probes.filter((probe) => probe.status === status).length;
-  return `${probes.length} checks run: ${count("ok")} working, ${count("warning")} need attention, ${count("failed")} failed, ${count("skipped")} skipped.`;
+  const attention = probes.filter((probe) => probe.status === "failed" || probe.status === "warning").length;
+  const tested = `${probes.length} ${probes.length === 1 ? "item" : "items"} tested`;
+  if (attention === 0) return `${tested}, none need attention.`;
+  return `${tested}, ${attention} ${attention === 1 ? "needs" : "need"} attention.`;
 }
 
 function NextStep({ result }: { result: SetupCheckResult }) {
@@ -102,7 +131,7 @@ function NextStep({ result }: { result: SetupCheckResult }) {
     <VStack as="section" gap={2} aria-labelledby="setup-check-next-step">
       <Heading level={2} id="setup-check-next-step">Next step</Heading>
       {result.nextStep === "fix_failed_probes" && (
-        <Text>Fix the failed checks above, then run the setup check again.</Text>
+        <Text>Fix the items above that are not working or need attention, then run the setup check again.</Text>
       )}
       {result.nextStep === "open_github_connection" && (
         <>
@@ -111,7 +140,7 @@ function NextStep({ result }: { result: SetupCheckResult }) {
         </>
       )}
       {result.nextStep === "enable_connector" && (
-        <Text>Enable the GitHub connector for this workspace (see docs/connector-setup.md), then run the setup check again to record your first check.</Text>
+        <Text>Set up the GitHub connector for this workspace on the server that runs Open Compliance, restart the server, then run the setup check again. After that, capture a pull request to record your first check.</Text>
       )}
       {result.nextStep === "open_evidence" && (
         <>
@@ -128,7 +157,7 @@ function Results({ result }: { result: SetupCheckResult }) {
     <>
       <VStack gap={1}>
         <Text type="supporting">
-          Sign-in, connectors, the HTTPS endpoint and evidence storage, checked live from this server at <CheckTimestamp value={result.checkedAt} compact />.
+          Sign-in, connectors, the HTTPS endpoint and evidence storage, tested live from this server at <DateText value={result.checkedAt} withTime />.
         </Text>
         <Text>{summary(result.probes)}</Text>
       </VStack>
@@ -138,7 +167,7 @@ function Results({ result }: { result: SetupCheckResult }) {
         return (
           <VStack as="section" key={group.title} gap={2} aria-label={group.title}>
             <Heading level={2}>{group.title}</Heading>
-            <List aria-label={`${group.title} checks`} hasDividers>
+            <List aria-label={`${group.title} items`} hasDividers>
               {probes.map((probe) => <ProbeRow key={probe.id} probe={probe} />)}
             </List>
           </VStack>
@@ -176,7 +205,7 @@ export default function SetupCheck({ state, onRerun }: { state: SetupCheckState;
           status="warning"
           role="status"
           title="The setup check could not be refreshed"
-          description={<>Showing the result from <CheckTimestamp value={shown.checkedAt} compact />.</>}
+          description={<>Showing the result from <DateText value={shown.checkedAt} withTime />.</>}
           endContent={<Button label="Retry" onClick={onRerun} />}
         />
       )}

@@ -71,21 +71,23 @@ test("shows an operator which sign-in, connector and endpoint checks work and wh
   await page.goto("/?view=setup-check");
 
   await expect(page.getByRole("heading", { name: "Setup check", level: 1 })).toBeVisible();
-  const signIn = page.getByRole("list", { name: "Sign-in checks" });
+  const signIn = page.getByRole("list", { name: "Sign-in items" });
   await expect(signIn.getByRole("listitem").filter({ hasText: "Identity provider" })).toContainText("Working");
-  const connectors = page.getByRole("list", { name: "Connectors checks" });
+  const connectors = page.getByRole("list", { name: "Connectors items" });
   const github = connectors.getByRole("listitem").filter({ hasText: "GitHub App" }).first();
-  await expect(github).toContainText("Failed");
+  await expect(github.getByRole("img", { name: "Needs attention" })).toBeVisible();
+  await expect(github).not.toContainText("Failed");
   await expect(github).toContainText(scopeHint);
-  await expect(connectors.getByRole("listitem").filter({ hasText: "Google OAuth client" })).toContainText("Skipped");
-  const endpoint = page.getByRole("list", { name: "Endpoint and storage checks" });
+  await expect(connectors.getByRole("listitem").filter({ hasText: "Google OAuth client" }).getByRole("img", { name: "Not connected" })).toBeVisible();
+  await expect(connectors.getByRole("listitem").filter({ hasText: "GitHub connector workspace" }).getByRole("img", { name: "Connected" })).toBeVisible();
+  const endpoint = page.getByRole("list", { name: "Endpoint and storage items" });
   const certificate = endpoint.getByRole("listitem").filter({ hasText: "HTTPS certificate" });
   await expect(certificate).toContainText("Needs attention");
   await expect(certificate).toContainText("20 Dec 2026");
   await expect(certificate.locator("time")).toHaveAttribute("datetime", "2026-12-20T09:00:00Z");
   await expect(endpoint.getByRole("listitem").filter({ hasText: "Evidence storage" })).toContainText("48,213 MiB free");
   await expect(endpoint.getByRole("listitem").filter({ hasText: "Database clock" })).toContainText("3 s behind the application server");
-  await expect(page.getByText("9 checks run: 6 working, 1 need attention, 1 failed, 1 skipped.")).toBeVisible();
+  await expect(page.getByText("9 items tested, 2 need attention.")).toBeVisible();
   const nextStep = page.getByRole("region", { name: "Next step" });
   await expect(nextStep).toBeVisible();
   await expect(nextStep.getByRole("link")).toHaveCount(0);
@@ -125,11 +127,11 @@ test("runs again on request, keeps the last result when the refresh fails and le
   await page.getByRole("button", { name: "Run again", exact: true }).click();
   const banner = page.getByRole("status").filter({ hasText: "The setup check could not be refreshed" });
   await expect(banner).toBeVisible();
-  await expect(page.getByRole("list", { name: "Connectors checks" })).toContainText(scopeHint);
+  await expect(page.getByRole("list", { name: "Connectors items" })).toContainText(scopeHint);
 
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(banner).toHaveCount(0);
-  await expect(page.getByText("0 failed")).toBeVisible();
+  await expect(page.getByText("9 items tested, none need attention.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Open the GitHub connection" })).toHaveAttribute("href", "/?view=github");
   expect(requests).toBe(3);
   await expectAccessible(page);
@@ -154,9 +156,9 @@ test("shows a retry banner when the first run cannot be completed", async ({ pag
   await page.goto("/?view=setup-check");
   const alert = page.getByRole("alert").filter({ hasText: "Could not run the setup check" });
   await expect(alert).toBeVisible();
-  await expect(page.getByRole("list", { name: "Sign-in checks" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Sign-in items" })).toHaveCount(0);
   await page.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(page.getByRole("list", { name: "Sign-in checks" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Sign-in items" })).toBeVisible();
 });
 
 test("never requests the setup check for a reviewer", async ({ page }) => {
@@ -168,7 +170,7 @@ test("never requests the setup check for a reviewer", async ({ page }) => {
   });
   await page.goto("/?view=setup-check");
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-  await expect(page.getByRole("list", { name: "Sign-in checks" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Sign-in items" })).toHaveCount(0);
   expect(requests).toBe(0);
 });
 
@@ -177,7 +179,7 @@ test("shows the unavailable state when the server refuses the operator", async (
   await page.route(setupCheckPath, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.goto("/?view=setup-check");
   await expect(page.getByRole("heading", { name: "Setup check unavailable" })).toBeVisible();
-  await expect(page.getByRole("list", { name: "Sign-in checks" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Sign-in items" })).toHaveCount(0);
 });
 
 test("refuses a result that belongs to another workspace", async ({ page }) => {
@@ -187,7 +189,7 @@ test("refuses a result that belongs to another workspace", async ({ page }) => {
   await page.goto("/?view=setup-check");
   await expect(page.getByRole("heading", { name: "Setup check unavailable" })).toBeVisible();
   await expect(page.getByText("contoso")).toHaveCount(0);
-  await expect(page.getByRole("list", { name: "Sign-in checks" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Sign-in items" })).toHaveCount(0);
 });
 
 test("asks for sign-in before running the setup check", async ({ page }) => {

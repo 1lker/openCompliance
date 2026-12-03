@@ -39,7 +39,9 @@ import WorkspaceShell, { views } from "./WorkspaceShell";
 import WorkspaceSignIn from "./WorkspaceSignIn";
 
 const accessGuidance =
-  "Ask a workspace operator for a sign-in code. Operators issue codes on the deployment host; the README's Evidence access section has the steps.";
+  "Ask an operator of this workspace for access. Operators issue sign-in codes on the server that runs Open Compliance.";
+const demoAccessGuidance =
+  "This public demo has no sign-in, so these views stay closed here. Run your own copy of Open Compliance to use them.";
 
 function WorkspaceApp({
   appearanceMenu,
@@ -130,7 +132,7 @@ function WorkspaceApp({
           <>
             {checkView
               ? "You do not have permission to view these checks."
-              : "You do not have permission to view this workspace area."} {accessGuidance}
+              : "You do not have permission to view this workspace area."} {state.publicDemo ? demoAccessGuidance : accessGuidance}
             {view !== "overview" && <> <Link href={views.overview.href} hasUnderline>Back to overview</Link></>}
           </>
         )}

@@ -1,4 +1,4 @@
-import { ApiError, decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
+import { ApiError, decodeWorkspaceAccess, isRecord, type WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
 import { sameAccess } from "../workspace-session/selectors";
 
@@ -15,10 +15,6 @@ const probeIds = new Set<string>([
 ]);
 const probeStatuses = new Set<string>(["ok", "warning", "failed", "skipped"]);
 const nextSteps = new Set<string>(["fix_failed_probes", "open_github_connection", "enable_connector", "open_evidence"]);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function optionalNumber(value: unknown): number | undefined {
   if (value === undefined) return undefined;
