@@ -35,6 +35,12 @@ export function isControlDate(value: unknown): value is string {
   return Number.isFinite(date.getTime()) && date.toISOString().startsWith(`${value}T`);
 }
 
+export async function requestControlPayload(path: string, access: WorkspaceAccess, options: RequestInit) {
+  const { payload } = await request(path, options);
+  requireScope(payload, access);
+  return payload;
+}
+
 function isControl(value: unknown): value is Control {
   return isRecord(value) && isId(value.id) && typeof value.title === "string"
     && typeof value.objective === "string" && typeof value.scope === "string"

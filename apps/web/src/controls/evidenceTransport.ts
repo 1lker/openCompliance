@@ -1,0 +1,103 @@
+import type { WorkspaceAccess } from "../api";
+import { loadCheckReview, reviewMatchesAccess } from "../auditor-review/transport";
+import type { components } from "../generated/schema";
+import { ControlScopeError, requestControlPayload } from "./transport";
+
+export type EvidenceLink = components["schemas"]["EvidenceLink"];
+export type CheckSummary = components["schemas"]["CheckSummary"];
+export type CheckCursor = components["schemas"]["CheckCursor"];
+export type EvidencePreview = CheckSummary & { digest: string };
+
+const statuses = new Set(["passed", "failed", "insufficient_evidence"]);
+const digestPattern = /^sha256:[a-f0-9]{64}$/;
+
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function id(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && !value.includes("\0");
+}
+
+function evidenceLinkId(value: unknown): value is string {
+  return typeof value === "string" && /^[1-9][0-9]*$/.test(value);
+}
+
+function timestamp(value: unknown): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+function isCheckSummary(value: unknown): value is CheckSummary {
+  return record(value) && id(value.id) && typeof value.title === "string"
+    && typeof value.repository === "string" && timestamp(value.checkedAt)
+    && typeof value.status === "string" && statuses.has(value.status);
+}
+
+function isLink(value: unknown): value is EvidenceLink {
+  return record(value) && evidenceLinkId(value.id) && id(value.checkId) && typeof value.checkTitle === "string"
+    && typeof value.controlRevision === "number" && Number.isSafeInteger(value.controlRevision)
+    && value.controlRevision > 0 && timestamp(value.checkedAt) && timestamp(value.linkedAt)
+    && typeof value.evidenceRevisionDigest === "string" && digestPattern.test(value.evidenceRevisionDigest)
+    && typeof value.result === "string" && statuses.has(value.result) && id(value.linkedByMemberId);
+}
+
+function evidencePath(controlId: string) {
+  return `/api/controls/${encodeURIComponent(controlId)}/evidence-links`;
+}
+
+export async function listEvidence(access: WorkspaceAccess, controlId: string, before: string | null, signal: AbortSignal) {
+  const query = before ? `?${new URLSearchParams({ before })}` : "";
+  const payload = await requestControlPayload(evidencePath(controlId) + query, access, { signal });
+  const { links, nextBefore } = payload;
+  if (!Array.isArray(links) || !links.every(isLink) || (nextBefore !== null && !evidenceLinkId(nextBefore))) {
+    throw new Error("Invalid evidence links");
+  }
+  return { links, nextBefore };
+}
+
+function isCheckCursor(value: unknown): value is CheckCursor {
+  return record(value) && id(value.id) && timestamp(value.checkedAt);
+}
+
+export async function listEvidenceChoices(access: WorkspaceAccess, cursor: CheckCursor | null, signal: AbortSignal) {
+  const query = new URLSearchParams({ limit: "15" });
+  if (cursor) {
+    query.set("afterCheckedAt", cursor.checkedAt);
+    query.set("afterId", cursor.id);
+  }
+  const payload = await requestControlPayload(`/api/check-summaries?${query}`, access, { signal });
+  const { checks, nextCursor } = payload;
+  if (!Array.isArray(checks) || !checks.every(isCheckSummary)
+    || (nextCursor !== null && !isCheckCursor(nextCursor))) {
+    throw new Error("Invalid evidence choices");
+  }
+  return { checks, nextCursor };
+}
+
+export async function previewEvidence(access: WorkspaceAccess, checkId: string, signal: AbortSignal): Promise<EvidencePreview> {
+  const review = await loadCheckReview(checkId, signal);
+  if (!reviewMatchesAccess(review, access, checkId)) throw new ControlScopeError();
+  const { id, title, repository, checkedAt, status } = review.evidence;
+  return { id, title, repository, checkedAt, status, digest: review.evidenceRevisionDigest };
+}
+
+export async function attachEvidence(
+  access: WorkspaceAccess, controlId: string, expectedRevision: number, preview: EvidencePreview, signal: AbortSignal,
+) {
+  const body: components["schemas"]["AttachEvidence"] = {
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+    expectedRevision,
+    checkId: preview.id,
+    evidenceRevisionDigest: preview.digest,
+  };
+  const payload = await requestControlPayload(evidencePath(controlId), access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  const { link } = payload;
+  if (!isLink(link) || link.checkId !== preview.id || link.evidenceRevisionDigest !== preview.digest
+    || link.controlRevision !== expectedRevision) throw new ControlScopeError();
+}

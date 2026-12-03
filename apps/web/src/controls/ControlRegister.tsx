@@ -11,6 +11,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import ControlDefinitionForm from "./ControlDefinitionForm";
+import ControlEvidence from "./ControlEvidence";
 import { applicabilityLabel, ControlFields, ControlOwner } from "./ControlFields";
 import ControlHistory from "./ControlHistory";
 import type { Control } from "./transport";
@@ -28,6 +29,7 @@ export default function ControlRegister({
   const [form, setForm] = useState<"new" | Control>();
   const [selectedId, setSelectedId] = useState<string>();
   const [showHistory, setShowHistory] = useState(false);
+  const [showEvidence, setShowEvidence] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const newControl = useRef<HTMLButtonElement>(null);
   const editControl = useRef<HTMLButtonElement>(null);
@@ -40,6 +42,7 @@ export default function ControlRegister({
     if (control.id !== selectedId) {
       if (editing) setForm(undefined);
       setShowHistory(false);
+      setShowEvidence(false);
     }
     setSelectedId(control.id);
     if (control.id === selectedId && detailHeading.current) {
@@ -193,6 +196,13 @@ export default function ControlRegister({
                 aria-controls={showHistory ? "control-history" : undefined}
                 onClick={() => setShowHistory((visible) => !visible)}
               />
+              <Button
+                label={showEvidence ? "Hide linked evidence" : "View linked evidence"}
+                variant="ghost"
+                aria-expanded={showEvidence}
+                aria-controls={showEvidence ? "control-evidence" : undefined}
+                onClick={() => setShowEvidence((visible) => !visible)}
+              />
             </HStack>
             {showHistory && (
               <ControlHistory
@@ -200,6 +210,18 @@ export default function ControlRegister({
                 access={access}
                 controlId={selected.id}
                 onAccessError={handleHistoryError}
+              />
+            )}
+            {showEvidence && (
+              <ControlEvidence
+                key={`${selected.id}:${selected.revision}`}
+                access={access}
+                control={selected}
+                onAccessError={handleHistoryError}
+                onReloadControl={async (signal) => {
+                  const latest = await loadLatest(selected, signal);
+                  if (latest && !signal.aborted) detailHeading.current?.focus();
+                }}
               />
             )}
           </VStack>
