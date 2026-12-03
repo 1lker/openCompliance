@@ -81,7 +81,13 @@ export default function ControlManualEvidence({
               <VStack gap={1}>
                 <Text type="supporting">Control revision {item.controlRevision}</Text>
                 <ReferenceOnly />
-                <Text type="supporting">Evidence date <DateText value={item.evidenceOn} /></Text>
+                <Text type="supporting">
+                  Evidence date <DateText value={item.evidenceOn} />
+                  {item.coversFrom && item.coversTo && (
+                    <> · covers <DateText value={item.coversFrom} /> – <DateText value={item.coversTo} /></>
+                  )}
+                  {item.validUntil && <> · valid until <DateText value={item.validUntil} /></>}
+                </Text>
                 <Text type="supporting">
                   Document reference <Code style={{ overflowWrap: "anywhere" }}>{item.documentReference}</Code>
                 </Text>

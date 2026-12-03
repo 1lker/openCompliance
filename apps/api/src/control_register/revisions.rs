@@ -185,6 +185,10 @@ pub(super) async fn insert_revision(
     definition: &ControlDefinition,
     request_id: &str,
 ) -> Result<(), ApiFailure> {
+    definition
+        .evidence
+        .require_assignee(&mut *connection, &member.workspace_id)
+        .await?;
     sqlx::query(
         "INSERT INTO program_control_revisions
              (workspace_id,control_id,revision,definition,revised_by_member_id,request_id)

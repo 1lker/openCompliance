@@ -1,4 +1,7 @@
+use sqlx::PgPool;
+
 use crate::{
+    connector_inventory::{SecretProblem, github::key_in_force},
     github_routes::Connection,
     github_transport::{AppCredentials, GitHubTransport, Repository, SourceError},
 };
@@ -7,11 +10,19 @@ use super::{FIX_CONFIGURATION, Probe, ProbeId, Scope, Setup};
 
 const NOT_ENABLED: &str = "The GitHub connector is not enabled.";
 
-pub(super) async fn probes(setup: &Setup<Connection>, scope: Scope<'_>) -> Vec<Probe> {
+pub(super) async fn probes(
+    setup: &Setup<Connection>,
+    pool: Option<&PgPool>,
+    scope: Scope<'_>,
+) -> Vec<Probe> {
     match setup {
         Setup::Ready(connection) if scope.includes(connection.workspace()) => {
-            let (transport, credentials, repository) = connection.verification_parts();
-            vec![app(transport, credentials, &repository).await]
+            let (transport, repository) = connection.verification_parts();
+            let probe = match key_in_force(connection, pool).await.credentials {
+                Ok(credentials) => app(transport, &credentials, &repository).await,
+                Err(problem) => unreadable_key(problem),
+            };
+            vec![probe]
         }
         Setup::Invalid => vec![Probe::skipped(
             ProbeId::GithubApp,
@@ -24,6 +35,21 @@ pub(super) async fn probes(setup: &Setup<Connection>, scope: Scope<'_>) -> Vec<P
             "not_enabled",
             NOT_ENABLED,
         )],
+    }
+}
+
+fn unreadable_key(problem: SecretProblem) -> Probe {
+    match problem {
+        SecretProblem::InvalidKey => Probe::failed(
+            ProbeId::GithubApp,
+            "invalid_private_key",
+            "The active private key file holds no valid RSA private key. Rotate to the key file GitHub generated for this App on the Connectors page.",
+        ),
+        SecretProblem::Unreadable | SecretProblem::Refused => Probe::failed(
+            ProbeId::GithubApp,
+            "private_key_unreadable",
+            "The active private key file cannot be read. Restore it, or rotate to a readable key file inside the connector secret directory on the Connectors page.",
+        ),
     }
 }
 

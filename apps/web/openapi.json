@@ -3589,6 +3589,16 @@
               }
             }
           },
+          "409": {
+            "description": "The connector is disconnected or its selection leaves out the configured repository",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "GitHub rate limited the call",
             "content": {
@@ -4019,7 +4029,7 @@
             }
           },
           "409": {
-            "description": "Checkpoint conflict or changed backfill scope",
+            "description": "Checkpoint conflict, changed backfill scope, a disconnected connector or a selection without the configured repository",
             "content": {
               "application/json": {
                 "schema": {
@@ -4130,6 +4140,9 @@
           },
           "404": {
             "description": "Connector unavailable"
+          },
+          "409": {
+            "description": "The connector is disconnected; nothing was stored"
           },
           "502": {
             "description": "Exchange failed"
@@ -4242,6 +4255,454 @@
           },
           "404": {
             "description": "Connector unavailable in this workspace"
+          },
+          "409": {
+            "description": "The connector is disconnected"
+          }
+        }
+      }
+    },
+    "/api/connectors/inventory": {
+      "get": {
+        "tags": [
+          "connector_inventory::routes"
+        ],
+        "operationId": "listConnectorInventory",
+        "responses": {
+          "200": {
+            "description": "Enabled connectors with their selected resources, secret references, health and run times",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorInventory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in public demo mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/inventory/{provider}/disconnect": {
+      "post": {
+        "tags": [
+          "connector_inventory::routes"
+        ],
+        "operationId": "disconnectConnector",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "github or google_workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Collection stopped; every earlier run, check and receipt stays readable and exportable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorChange"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or request origin was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such connector in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/inventory/{provider}/reconnect": {
+      "post": {
+        "tags": [
+          "connector_inventory::routes"
+        ],
+        "operationId": "reconnectConnector",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "github or google_workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Collection may start again with the recorded selection and secret reference",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorChange"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or request origin was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such connector in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/inventory/{provider}/scope": {
+      "put": {
+        "tags": [
+          "connector_inventory::routes"
+        ],
+        "operationId": "changeConnectorScope",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "github or google_workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectorScopeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The connector with its new resource selection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorChange"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or empty selection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or request origin was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such connector in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected or its scope is set by the deployment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/inventory/{provider}/secret-reference": {
+      "put": {
+        "tags": [
+          "connector_inventory::routes"
+        ],
+        "operationId": "rotateConnectorSecretReference",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "github or google_workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectorSecretReferenceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The new reference passed a dry read and serves the next run; the replaced one is kept until then",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorValidation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The reference leaves the secret directory or is not a regular file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or request origin was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such connector in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected, its selection changed during the dry read, no secret directory is configured, or the provider does not rotate here",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The reference cannot be read or its credential does not reach every selected resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/inventory/{provider}/validate": {
+      "post": {
+        "tags": [
+          "connector_inventory::routes"
+        ],
+        "operationId": "validateConnector",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "github or google_workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Which selected resources the current credential reaches and which permissions are missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorValidation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or request origin was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such connector in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected or cannot be validated here",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The current secret reference cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -4793,6 +5254,213 @@
         }
       }
     },
+    "/api/controls/{id}/evidence-periods": {
+      "get": {
+        "tags": [
+          "control_register::evidence_schedule::periods"
+        ],
+        "operationId": "listControlEvidencePeriods",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day of the range (UTC date); periods start no earlier than the period in which the schedule took effect",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day of the range (UTC date); defaults to today and never reaches past today",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Calendar periods of the evidence schedule within the range, newest first, each cut by the interval in force when it began and with whether evidence exists for it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidencePeriodPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID, date range or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Evidence periods could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "control_register::evidence_schedule::periods"
+        ],
+        "operationId": "requestControlPeriodEvidence",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestPeriodEvidence"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original period request for the exact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeriodRequestResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Evidence requested for the period from the schedule's assignee or the control owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeriodRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, a day that does not start a period of the interval, or a future period",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision changed, no periodic schedule, the period overlaps a requested period, or the request ID conflicts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Period request could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/controls/{id}/evidence-requests": {
       "get": {
         "tags": [
@@ -5240,7 +5908,7 @@
             }
           },
           "400": {
-            "description": "Invalid request or custody metadata",
+            "description": "Invalid request or custody metadata, or an evidence date outside the period the request asks for (evidence_date_outside_period)",
             "content": {
               "application/json": {
                 "schema": {
@@ -5618,7 +6286,7 @@
             }
           },
           "400": {
-            "description": "Invalid control ID, date or document metadata",
+            "description": "Invalid control ID, date or document metadata, or an evidence date outside the covered period (evidence_date_outside_period)",
             "content": {
               "application/json": {
                 "schema": {
@@ -14273,7 +14941,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Recorded evidence presence and pinned check outcomes for up to 30 current applicable controls in the selected scope, newest ID first, with unpaged counts",
+            "description": "Evidence freshness, recorded evidence and pinned check outcomes for up to 30 current applicable controls in the selected scope, newest ID first, with unpaged counts; stale evidence never counts as current",
             "content": {
               "application/json": {
                 "schema": {
@@ -15557,7 +16225,7 @@
           },
           "scopeEvidenceGaps": {
             "$ref": "#/components/schemas/AttentionGroup",
-            "description": "Applicable controls whose current revision is linked to a scope entry and has no evidence; one row per control."
+            "description": "Applicable controls whose current revision is linked to a scope entry and has no fresh evidence (stale or never provided); one row per control."
           }
         }
       },
@@ -16899,6 +17567,41 @@
           }
         }
       },
+      "ConnectorActions": {
+        "type": "object",
+        "description": "What an operator can change for a provider in this version.",
+        "required": [
+          "validate",
+          "changeScope",
+          "rotateSecret"
+        ],
+        "properties": {
+          "changeScope": {
+            "type": "boolean"
+          },
+          "rotateSecret": {
+            "type": "boolean"
+          },
+          "validate": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ConnectorChange": {
+        "type": "object",
+        "required": [
+          "access",
+          "connector"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "connector": {
+            "$ref": "#/components/schemas/ConnectorInventoryItem"
+          }
+        }
+      },
       "ConnectorCheckExportV1": {
         "type": "object",
         "required": [
@@ -16924,6 +17627,32 @@
         },
         "additionalProperties": false
       },
+      "ConnectorCollectedResource": {
+        "type": "object",
+        "description": "The one resource a provider's runs read when it reads only one of its selection.",
+        "required": [
+          "resource",
+          "selected"
+        ],
+        "properties": {
+          "resource": {
+            "type": "string"
+          },
+          "selected": {
+            "type": "boolean",
+            "description": "False when the selection leaves it out: then no run starts and no next run is shown."
+          }
+        }
+      },
+      "ConnectorCollectionState": {
+        "type": "string",
+        "description": "Whether a provider may collect for a workspace. Other features, such as a rule catalog\nthat marks rules of an unavailable source, read this instead of the settings.",
+        "enum": [
+          "not_configured",
+          "connected",
+          "disconnected"
+        ]
+      },
       "ConnectorCoverage": {
         "type": "string",
         "enum": [
@@ -16942,6 +17671,22 @@
           "out_of_licence"
         ]
       },
+      "ConnectorDisconnection": {
+        "type": "object",
+        "required": [
+          "at",
+          "by"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "$ref": "#/components/schemas/ConnectorPerson"
+          }
+        }
+      },
       "ConnectorHealth": {
         "type": "string",
         "enum": [
@@ -16952,12 +17697,314 @@
           "revoked"
         ]
       },
+      "ConnectorInventory": {
+        "type": "object",
+        "required": [
+          "access",
+          "connectors"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "connectors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorInventoryItem"
+            }
+          }
+        }
+      },
+      "ConnectorInventoryHealth": {
+        "type": "string",
+        "description": "Connection health as the inventory shows it, separate from coverage and check results.",
+        "enum": [
+          "unchecked",
+          "healthy",
+          "degraded",
+          "failing",
+          "disconnected"
+        ]
+      },
+      "ConnectorInventoryItem": {
+        "type": "object",
+        "required": [
+          "provider",
+          "collection",
+          "health",
+          "resources",
+          "secretReference",
+          "previousSecretReference",
+          "rotatedAt",
+          "disconnected",
+          "lastAttemptAt",
+          "lastCompleteRunAt",
+          "lastRunCoverage",
+          "nextRunAt",
+          "collectedResource",
+          "secretProblem",
+          "actions"
+        ],
+        "properties": {
+          "actions": {
+            "$ref": "#/components/schemas/ConnectorActions"
+          },
+          "collectedResource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorCollectedResource",
+                "description": "GitHub collects only the deployment's repository; null for a provider that reads\nevery selected resource."
+              }
+            ]
+          },
+          "collection": {
+            "$ref": "#/components/schemas/ConnectorCollectionState"
+          },
+          "disconnected": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorDisconnection"
+              }
+            ]
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorInventoryHealth"
+          },
+          "lastAttemptAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastCompleteRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Only a run with complete coverage advances this time."
+          },
+          "lastRunCoverage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorRunCoverage"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "previousSecretReference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reference replaced by the last rotation, kept until the new one completes a run."
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Repositories for GitHub; the customer and selected users for Google Workspace."
+          },
+          "rotatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "secretProblem": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorSecretProblem",
+                "description": "Set while the active secret reference cannot serve source calls; health is failing."
+              }
+            ]
+          },
+          "secretReference": {
+            "$ref": "#/components/schemas/ConnectorSecretReference"
+          }
+        }
+      },
+      "ConnectorPerson": {
+        "type": "object",
+        "required": [
+          "id",
+          "displayName",
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        }
+      },
       "ConnectorProvider": {
         "type": "string",
         "enum": [
           "github",
           "google_workspace"
         ]
+      },
+      "ConnectorResourceCheck": {
+        "type": "object",
+        "required": [
+          "resource",
+          "reachable",
+          "problem",
+          "missingPermissions"
+        ],
+        "properties": {
+          "missingPermissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Read permissions the credential must grant when a permission is missing."
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorResourceProblem"
+              }
+            ]
+          },
+          "reachable": {
+            "type": "boolean"
+          },
+          "resource": {
+            "type": "string"
+          }
+        }
+      },
+      "ConnectorResourceProblem": {
+        "type": "string",
+        "enum": [
+          "missing_permission",
+          "credential_invalid",
+          "rate_limited",
+          "unreachable"
+        ]
+      },
+      "ConnectorRunCoverage": {
+        "type": "string",
+        "enum": [
+          "complete",
+          "incomplete"
+        ]
+      },
+      "ConnectorScopeRequest": {
+        "type": "object",
+        "required": [
+          "resources"
+        ],
+        "properties": {
+          "resources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "GitHub repositories as `owner/name`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConnectorSecretProblem": {
+        "type": "string",
+        "description": "Why the active secret reference cannot serve source calls.",
+        "enum": [
+          "unreadable",
+          "refused",
+          "invalid_key"
+        ]
+      },
+      "ConnectorSecretReference": {
+        "type": "object",
+        "required": [
+          "source",
+          "reference"
+        ],
+        "properties": {
+          "reference": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ConnectorSecretSource"
+          }
+        }
+      },
+      "ConnectorSecretReferenceRequest": {
+        "type": "object",
+        "required": [
+          "reference"
+        ],
+        "properties": {
+          "reference": {
+            "type": "string",
+            "description": "A file name inside the connector secret directory, or an absolute path inside it."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConnectorSecretSource": {
+        "type": "string",
+        "enum": [
+          "file",
+          "setting"
+        ]
+      },
+      "ConnectorValidation": {
+        "type": "object",
+        "required": [
+          "access",
+          "connector",
+          "resources"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "connector": {
+            "$ref": "#/components/schemas/ConnectorInventoryItem"
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorResourceCheck"
+            }
+          }
+        }
       },
       "Control": {
         "allOf": [
@@ -16973,7 +18020,8 @@
               "revision",
               "revisedByMemberId",
               "revisedAt",
-              "ownerActive"
+              "ownerActive",
+              "owner"
             ],
             "properties": {
               "createdAt": {
@@ -16985,6 +18033,10 @@
               },
               "id": {
                 "type": "string"
+              },
+              "owner": {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The owner by display name."
               },
               "ownerActive": {
                 "type": "boolean"
@@ -17005,42 +18057,49 @@
         ]
       },
       "ControlDefinition": {
-        "type": "object",
-        "required": [
-          "title",
-          "objective",
-          "scope",
-          "ownerMemberId",
-          "applicability",
-          "nextReviewOn"
-        ],
-        "properties": {
-          "applicability": {
-            "$ref": "#/components/schemas/Applicability"
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EvidenceSchedule"
           },
-          "applicabilityRationale": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "nextReviewOn": {
-            "type": "string",
-            "format": "date"
-          },
-          "objective": {
-            "type": "string"
-          },
-          "ownerMemberId": {
-            "type": "string"
-          },
-          "scope": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
+          {
+            "type": "object",
+            "required": [
+              "title",
+              "objective",
+              "scope",
+              "ownerMemberId",
+              "applicability",
+              "nextReviewOn"
+            ],
+            "properties": {
+              "applicability": {
+                "$ref": "#/components/schemas/Applicability"
+              },
+              "applicabilityRationale": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "nextReviewOn": {
+                "type": "string",
+                "format": "date"
+              },
+              "objective": {
+                "type": "string"
+              },
+              "ownerMemberId": {
+                "type": "string"
+              },
+              "scope": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
           }
-        }
+        ]
       },
       "ControlEvidenceReadiness": {
         "type": "object",
@@ -18569,6 +19628,53 @@
           "not_adopted"
         ]
       },
+      "EvidenceCadence": {
+        "type": "string",
+        "enum": [
+          "continuous_automated",
+          "periodic_manual",
+          "event_driven",
+          "one_time_design"
+        ]
+      },
+      "EvidenceDates": {
+        "type": "object",
+        "description": "The period an evidence record covers and how long it stays valid. Without a period the\nrecord covers its evidence date only; with one, the evidence date falls within it.",
+        "properties": {
+          "coversFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "coversTo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "validUntil": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Last day the record counts as current evidence."
+          }
+        }
+      },
+      "EvidenceInterval": {
+        "type": "string",
+        "description": "Calendar-aligned collection intervals: months, quarters, half years and years.",
+        "enum": [
+          "monthly",
+          "quarterly",
+          "half_yearly",
+          "yearly"
+        ]
+      },
       "EvidenceLink": {
         "type": "object",
         "required": [
@@ -18656,6 +19762,108 @@
           }
         }
       },
+      "EvidencePeriod": {
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "state",
+          "evidenceCount",
+          "request"
+        ],
+        "properties": {
+          "end": {
+            "type": "string",
+            "format": "date",
+            "description": "Last day of the period."
+          },
+          "evidenceCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Evidence records (manual records and linked check results) of any control revision that\ncover the period and were valid on its last day, or today while it is under way."
+          },
+          "request": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PeriodRequest"
+              }
+            ]
+          },
+          "start": {
+            "type": "string",
+            "format": "date"
+          },
+          "state": {
+            "$ref": "#/components/schemas/EvidencePeriodState"
+          }
+        }
+      },
+      "EvidencePeriodPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "asOf",
+          "evidenceCadence",
+          "evidenceInterval",
+          "periods",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "evidenceCadence": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvidenceCadence"
+              }
+            ]
+          },
+          "evidenceInterval": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvidenceInterval"
+              }
+            ]
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Pass as `before` to read older periods."
+          },
+          "periods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvidencePeriod"
+            },
+            "description": "Up to 30 periods of the schedule within the range, newest first. Each period keeps the\ninterval that was in force when it began."
+          }
+        }
+      },
+      "EvidencePeriodState": {
+        "type": "string",
+        "enum": [
+          "covered",
+          "gap",
+          "open"
+        ]
+      },
       "EvidenceRequest": {
         "type": "object",
         "required": [
@@ -18666,14 +19874,20 @@
           "prompt",
           "assigneeMemberId",
           "assigneeActive",
+          "assignee",
           "dueOn",
           "requestedAt",
           "requestedByMemberId",
+          "requestedBy",
           "status",
           "overdue",
           "submission"
         ],
         "properties": {
+          "assignee": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The assignee by display name."
+          },
           "assigneeActive": {
             "type": "boolean"
           },
@@ -18710,12 +19924,27 @@
           "overdue": {
             "type": "boolean"
           },
+          "period": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RequestPeriod",
+                "description": "The calendar period this request asks evidence for, when it was made for a schedule period."
+              }
+            ]
+          },
           "prompt": {
             "type": "string"
           },
           "requestedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "requestedBy": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The requester by display name."
           },
           "requestedByMemberId": {
             "type": "string"
@@ -18808,6 +20037,7 @@
           "manualEvidenceId",
           "reviewedAt",
           "reviewedByMemberId",
+          "reviewedBy",
           "followUpRequestId"
         ],
         "properties": {
@@ -18830,6 +20060,10 @@
             "type": "string",
             "format": "date-time"
           },
+          "reviewedBy": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The reviewer by display name."
+          },
           "reviewedByMemberId": {
             "type": "string"
           }
@@ -18847,6 +20081,7 @@
         "required": [
           "submittedAt",
           "submittedByMemberId",
+          "submittedBy",
           "evidence"
         ],
         "properties": {
@@ -18857,8 +20092,54 @@
             "type": "string",
             "format": "date-time"
           },
+          "submittedBy": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The submitter by display name."
+          },
           "submittedByMemberId": {
             "type": "string"
+          }
+        }
+      },
+      "EvidenceSchedule": {
+        "type": "object",
+        "description": "The evidence schedule fields of a control definition. All are absent on controls that\ndeclare no schedule; such controls keep counting any evidence on their current revision.",
+        "properties": {
+          "evidenceAssigneeMemberId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Operator asked for each period's evidence; the control owner when absent."
+          },
+          "evidenceCadence": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvidenceCadence"
+              }
+            ]
+          },
+          "evidenceGraceDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Days after a period starts during which the previous period's evidence still keeps the\ncontrol due soon rather than stale. Absent means no grace window."
+          },
+          "evidenceInterval": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvidenceInterval",
+                "description": "Required for periodic manual evidence, absent otherwise."
+              }
+            ]
           }
         }
       },
@@ -19513,11 +20794,80 @@
           }
         }
       },
+      "Freshness": {
+        "type": "object",
+        "required": [
+          "state",
+          "date"
+        ],
+        "properties": {
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Due date while due soon; otherwise the date of the latest evidence. Null when never provided."
+          },
+          "state": {
+            "$ref": "#/components/schemas/FreshnessState"
+          }
+        }
+      },
       "FreshnessAtImport": {
         "type": "string",
         "enum": [
           "recent",
           "stale"
+        ]
+      },
+      "FreshnessCounts": {
+        "type": "object",
+        "required": [
+          "current",
+          "dueSoon",
+          "stale",
+          "neverProvided",
+          "evidenced",
+          "checkNotPassing"
+        ],
+        "properties": {
+          "checkNotPassing": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Fresh controls held back from evidenced by a failed or incomplete pinned check."
+          },
+          "current": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dueSoon": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "evidenced": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Controls counted as evidenced: fresh, with no failed or incomplete pinned check."
+          },
+          "neverProvided": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "stale": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "FreshnessState": {
+        "type": "string",
+        "description": "How recent a control's evidence is, computed on the server against its clock.",
+        "enum": [
+          "current",
+          "due_soon",
+          "stale",
+          "never_provided"
         ]
       },
       "GapView": {
@@ -20650,46 +22000,54 @@
         }
       },
       "ManualEvidence": {
-        "type": "object",
-        "required": [
-          "id",
-          "controlRevision",
-          "title",
-          "documentReference",
-          "documentDigest",
-          "evidenceOn",
-          "recordedAt",
-          "submittedByMemberId"
-        ],
-        "properties": {
-          "controlRevision": {
-            "type": "integer",
-            "format": "int32"
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EvidenceDates"
           },
-          "documentDigest": {
-            "type": "string"
-          },
-          "documentReference": {
-            "type": "string"
-          },
-          "evidenceOn": {
-            "type": "string",
-            "format": "date"
-          },
-          "id": {
-            "type": "string"
-          },
-          "recordedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "submittedByMemberId": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "controlRevision",
+              "title",
+              "documentReference",
+              "documentDigest",
+              "evidenceOn",
+              "recordedAt",
+              "submittedByMemberId"
+            ],
+            "properties": {
+              "controlRevision": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "documentDigest": {
+                "type": "string"
+              },
+              "documentReference": {
+                "type": "string"
+              },
+              "evidenceOn": {
+                "type": "string",
+                "format": "date"
+              },
+              "id": {
+                "type": "string"
+              },
+              "recordedAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the server recorded the evidence."
+              },
+              "submittedByMemberId": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
           }
-        }
+        ]
       },
       "ManualEvidencePage": {
         "type": "object",
@@ -21933,6 +23291,62 @@
         ],
         "description": "A record named for the period check. Check digests may be omitted to use the current revision."
       },
+      "PeriodRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "submitted",
+          "overdue",
+          "assignee",
+          "reassignedFrom",
+          "dueOn"
+        ],
+        "properties": {
+          "assignee": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean",
+            "description": "Not submitted and past its due date, by the same rule as every other overdue list."
+          },
+          "reassignedFrom": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The named assignee who was no longer an active operator when the request was made."
+              }
+            ]
+          },
+          "submitted": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PeriodRequestResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "request"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "request": {
+            "$ref": "#/components/schemas/RequestedPeriod"
+          }
+        }
+      },
       "PeriodState": {
         "type": "string",
         "description": "Where an engagement's UTC period stands today. A period is half-open: its first date is included and its end date is not.",
@@ -21949,6 +23363,25 @@
           "outside_period",
           "unavailable"
         ]
+      },
+      "PersonRef": {
+        "type": "object",
+        "required": [
+          "id",
+          "displayName",
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        }
       },
       "PinDocumentVersion": {
         "type": "object",
@@ -23181,48 +24614,55 @@
         ]
       },
       "RecordManualEvidence": {
-        "type": "object",
-        "required": [
-          "workspaceId",
-          "memberId",
-          "requestId",
-          "expectedRevision",
-          "title",
-          "documentReference",
-          "documentDigest",
-          "evidenceOn"
-        ],
-        "properties": {
-          "documentDigest": {
-            "type": "string",
-            "description": "Submitter-provided SHA-256 of the exact document bytes, prefixed with sha256:."
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EvidenceDates"
           },
-          "documentReference": {
-            "type": "string",
-            "description": "Opaque reference assigned by the document custodian."
-          },
-          "evidenceOn": {
-            "type": "string",
-            "format": "date"
-          },
-          "expectedRevision": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "memberId": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "workspaceId": {
-            "type": "string"
+          {
+            "type": "object",
+            "required": [
+              "workspaceId",
+              "memberId",
+              "requestId",
+              "expectedRevision",
+              "title",
+              "documentReference",
+              "documentDigest",
+              "evidenceOn"
+            ],
+            "properties": {
+              "documentDigest": {
+                "type": "string",
+                "description": "Submitter-provided SHA-256 of the exact document bytes, prefixed with sha256:."
+              },
+              "documentReference": {
+                "type": "string",
+                "description": "Opaque reference assigned by the document custodian."
+              },
+              "evidenceOn": {
+                "type": "string",
+                "format": "date",
+                "description": "Day the evidenced activity happened, or the as-of date when no period is given."
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "memberId": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "workspaceId": {
+                "type": "string"
+              }
+            }
           }
-        },
-        "additionalProperties": false
+        ]
       },
       "RecordPeriod": {
         "type": "object",
@@ -23505,6 +24945,7 @@
         "type": "string",
         "enum": [
           "current",
+          "stale",
           "earlier_only",
           "none"
         ]
@@ -23983,6 +25424,110 @@
           "pass",
           "fail"
         ]
+      },
+      "RequestPeriod": {
+        "type": "object",
+        "description": "The period an evidence request asks for, as shown on the request.",
+        "required": [
+          "start",
+          "end",
+          "reassignedFromMemberId"
+        ],
+        "properties": {
+          "end": {
+            "type": "string",
+            "format": "date",
+            "description": "Last day of the period."
+          },
+          "reassignedFromMemberId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The named assignee who was no longer an active operator, so the control owner was asked."
+          },
+          "start": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "RequestPeriodEvidence": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "expectedRevision",
+          "periodStart"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "periodStart": {
+            "type": "string",
+            "format": "date",
+            "description": "First day of a period of the control's evidence schedule, not after today."
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RequestedPeriod": {
+        "type": "object",
+        "required": [
+          "id",
+          "controlRevision",
+          "periodStart",
+          "periodEnd",
+          "assignee",
+          "reassignedFrom",
+          "dueOn"
+        ],
+        "properties": {
+          "assignee": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "periodEnd": {
+            "type": "string",
+            "format": "date"
+          },
+          "periodStart": {
+            "type": "string",
+            "format": "date"
+          },
+          "reassignedFrom": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          }
+        }
       },
       "Requirement": {
         "type": "object",
@@ -25187,10 +26732,13 @@
           "revision",
           "ownerMemberId",
           "ownerActive",
+          "owner",
           "evidenceStatus",
           "hasCurrentManualEvidence",
           "hasCurrentCheckEvidence",
-          "currentCheckOutcomes"
+          "currentCheckOutcomes",
+          "freshness",
+          "evidenced"
         ],
         "properties": {
           "currentCheckOutcomes": {
@@ -25200,6 +26748,14 @@
           "evidenceStatus": {
             "$ref": "#/components/schemas/RecordedEvidenceStatus"
           },
+          "evidenced": {
+            "type": "boolean",
+            "description": "Fresh (current or due soon) and no pinned check on the current revision failed or lacked evidence."
+          },
+          "freshness": {
+            "$ref": "#/components/schemas/Freshness",
+            "description": "How recent the evidence on the current revision is under the control's schedule."
+          },
           "hasCurrentCheckEvidence": {
             "type": "boolean"
           },
@@ -25208,6 +26764,10 @@
           },
           "id": {
             "type": "string"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The owner by display name."
           },
           "ownerActive": {
             "type": "boolean"
@@ -25228,10 +26788,12 @@
         "type": "object",
         "required": [
           "currentEvidence",
+          "staleEvidence",
           "earlierEvidenceOnly",
           "noEvidence",
           "earlierScopeOnly",
-          "currentCheckOutcomes"
+          "currentCheckOutcomes",
+          "freshness"
         ],
         "properties": {
           "currentCheckOutcomes": {
@@ -25241,7 +26803,7 @@
           "currentEvidence": {
             "type": "integer",
             "format": "int64",
-            "description": "Current applicable controls with evidence pinned to their current revision."
+            "description": "Current applicable controls with fresh (current or due soon) evidence on their current revision."
           },
           "earlierEvidenceOnly": {
             "type": "integer",
@@ -25253,10 +26815,19 @@
             "format": "int64",
             "description": "Applicable current definitions linked to this scope only on earlier revisions, outside the current page and its counts."
           },
+          "freshness": {
+            "$ref": "#/components/schemas/FreshnessCounts",
+            "description": "Freshness of the controls counted in currentEvidence, earlierEvidenceOnly and noEvidence."
+          },
           "noEvidence": {
             "type": "integer",
             "format": "int64",
             "description": "Current applicable controls linked to this scope with no qualifying evidence on any revision."
+          },
+          "staleEvidence": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Current applicable controls whose evidence on the current revision is stale."
           }
         }
       },

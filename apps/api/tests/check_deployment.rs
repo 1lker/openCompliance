@@ -174,6 +174,55 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
     assert_eq!(check(None, &bad_connector).1["github"], "invalid");
 }
 
+fn rsa_private_key() -> Vec<u8> {
+    let key = Command::new("openssl")
+        .args([
+            "genpkey",
+            "-algorithm",
+            "RSA",
+            "-pkeyopt",
+            "rsa_keygen_bits:2048",
+        ])
+        .output()
+        .unwrap();
+    assert!(key.status.success());
+    key.stdout
+}
+
+fn github_settings(key_file: &str) -> [(&str, &str); 5] {
+    [
+        ("OPEN_COMPLIANCE_GITHUB_WORKSPACE", "northwind"),
+        ("OPEN_COMPLIANCE_GITHUB_REPOSITORY", "example/app"),
+        ("OPEN_COMPLIANCE_GITHUB_APP_ID", "1"),
+        ("OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID", "2"),
+        ("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE", key_file),
+    ]
+}
+
+#[test]
+fn a_missing_or_invalid_github_key_file_is_reported_invalid_by_the_offline_check() {
+    let provider = TcpListener::bind("127.0.0.1:0").unwrap();
+    let issuer = format!("http://{}/fixture", provider.local_addr().unwrap());
+    let store = tempfile::tempdir().unwrap();
+    fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let key = directory.path().join("github_app_key");
+    let github = |key_file: &str| {
+        let mut settings = oidc_settings(&issuer, store.path().to_str().unwrap(), "fixture-acr");
+        settings.extend(github_settings(key_file));
+        check(None, &settings)
+    };
+    let key_file = key.to_str().unwrap();
+
+    let (exit, report) = github(key_file);
+    assert_eq!((exit, &report["github"]), (1, &json!("invalid")));
+    fs::write(&key, "not a key").unwrap();
+    let (exit, report) = github(key_file);
+    assert_eq!((exit, &report["github"]), (1, &json!("invalid")));
+    fs::write(&key, rsa_private_key()).unwrap();
+    assert_eq!(github(key_file).1["github"], "configured");
+}
+
 #[test]
 fn database_url_sources_fail_without_exposing_the_file_path_or_contents() {
     let dir = tempfile::tempdir().unwrap();
@@ -704,6 +753,57 @@ async fn live_preflight_is_green_on_a_working_install_and_names_each_broken_depe
     ] {
         assert_eq!(probe(&report, id)["status"], status, "{id}");
     }
+
+    // The offline check follows the GitHub key the server signs with: the environment key,
+    // or the inventory's reference once a rotation stored one.
+    let secrets = tempfile::tempdir().unwrap();
+    let secrets = fs::canonicalize(secrets.path()).unwrap();
+    let (bootstrap, rotated) = (secrets.join("bootstrap_key"), secrets.join("rotated_key"));
+    let offline = || {
+        let (base, store, url) = (working.base.clone(), store_path.clone(), url.clone());
+        let (directory, bootstrap) = (secrets.clone(), bootstrap.clone());
+        async move {
+            let (exit, stdout, stderr) = tokio::task::spawn_blocking(move || {
+                let mut settings = oidc_settings(&base, &store, "fixture-acr");
+                settings.extend(github_settings(bootstrap.to_str().unwrap()));
+                settings.push((
+                    "OPEN_COMPLIANCE_CONNECTOR_SECRET_DIRECTORY",
+                    directory.to_str().unwrap(),
+                ));
+                run(&["check-deployment"], Some(&url), &settings)
+            })
+            .await
+            .unwrap();
+            assert_eq!(stderr, "");
+            (exit, serde_json::from_str::<Value>(&stdout).unwrap())
+        }
+    };
+    let (exit, report) = offline().await;
+    assert_eq!((exit, &report["github"]), (1, &json!("invalid")));
+    fs::write(&bootstrap, rsa_private_key()).unwrap();
+    let (exit, report) = offline().await;
+    assert_eq!((exit, &report["github"]), (0, &json!("configured")));
+    fs::remove_file(&bootstrap).unwrap();
+    fs::write(&rotated, rsa_private_key()).unwrap();
+    sqlx::query(
+        "INSERT INTO connector_inventory
+             (workspace_id, provider, resources, secret_reference, rotated_by_member_id,
+              rotated_at, updated_by_member_id)
+         VALUES ('northwind', 'github', ARRAY['example/app'], 'rotated_key', 'priya-shah',
+                 statement_timestamp(), 'priya-shah')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (exit, report) = offline().await;
+    assert_eq!((exit, &report["github"]), (0, &json!("configured")));
+    fs::remove_file(&rotated).unwrap();
+    let (exit, report) = offline().await;
+    assert_eq!((exit, &report["github"]), (1, &json!("invalid")));
+    sqlx::query("DELETE FROM connector_inventory WHERE workspace_id = 'northwind'")
+        .execute(&pool)
+        .await
+        .unwrap();
 
     let (exit, report) = live(&other_levels.base, &store_path).await;
     assert_eq!(exit, 1);

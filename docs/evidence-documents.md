@@ -2,7 +2,7 @@
 
 Operators upload evidence files under **Evidence > Documents**. The server stores the original bytes, computes their SHA-256 hash, and records the title, classification, owner, original file name, media type, size, uploader, and time. A new upload to a document adds an immutable version; earlier versions stay downloadable with their original hash.
 
-Documents need the private evidence directory. Start the app with `-f compose.evidence-store.yaml` (it sets `OPEN_COMPLIANCE_EVIDENCE_DIRECTORY`). Without it, uploads are refused and nothing is stored.
+Documents need the private evidence directory. Start the app with `-f compose.evidence-store.yaml` (it sets `OPEN_COMPLIANCE_EVIDENCE_DIRECTORY`). Without it, uploads are refused and nothing is stored. The approval example always has the directory: its Compose file sets it on its own volume, and without the setting it uses `open-compliance/evidence` under the working directory.
 
 ## Upload limits
 

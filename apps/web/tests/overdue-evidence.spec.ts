@@ -5,7 +5,7 @@ import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 
 type Row = components["schemas"]["OverdueEvidenceRequest"];
-type EvidenceRequest = components["schemas"]["EvidenceRequest"];
+type EvidenceRequest = import("../src/controls/evidenceRequestTransport").EvidenceRequest;
 type OverdueScope = components["schemas"]["OverdueScope"];
 const actor = { workspaceId: "overdue-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
 const old: Row = {

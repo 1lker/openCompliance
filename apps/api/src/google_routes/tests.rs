@@ -51,6 +51,7 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
     let config = Arc::new(Config {
         workspace,
         scope: Scope::new("C1".into(), vec!["123".into()]).unwrap(),
+        secret_file: "/run/secrets/google_workspace_client_secret".into(),
         fingerprint: vec![1; 32],
         oauth: OAuth::new(
             "fixture",
@@ -171,6 +172,53 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
     assert_eq!(complete.receipt["coverage"], "complete");
     assert!(complete.receipt["sourceError"].is_null());
     assert_eq!(run.receipt["sourceError"], "scope_denied");
+    // A disconnect since the consent started stores nothing and answers with the
+    // disconnected error: no run, no check, no health event.
+    let recorded = || async {
+        sqlx::query_as::<_, (i64, i64, i64)>(
+            "SELECT (SELECT count(*) FROM google_directory_runs WHERE workspace_id = $1),
+                    (SELECT count(*) FROM checks WHERE workspace_id = $1),
+                    (SELECT count(*) FROM connector_health_events WHERE workspace_id = $1)",
+        )
+        .bind(&member.workspace_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    let before = recorded().await;
+    sqlx::query(
+        "INSERT INTO connector_inventory
+             (workspace_id, provider, resources, updated_by_member_id,
+              disconnected_by_member_id, disconnected_at)
+         VALUES ($1, 'google_workspace', ARRAY['C1'], $2, $2, statement_timestamp())",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let refused = record(
+        &state,
+        &owner,
+        &member,
+        &config.scope,
+        chrono::Utc::now(),
+        &[],
+        None,
+    )
+    .await
+    .map(|_| ())
+    .unwrap_err();
+    assert_eq!(
+        (refused.0, refused.1.0.error),
+        (StatusCode::CONFLICT, "connector_disconnected")
+    );
+    assert_eq!(recorded().await, before);
+    sqlx::query("DELETE FROM connector_inventory WHERE workspace_id = $1")
+        .bind(&member.workspace_id)
+        .execute(&pool)
+        .await
+        .unwrap();
     // The previous incomplete run stays addressable after a later passing collection.
     let id = axum::extract::Path(run.id.clone());
     let exported = export(

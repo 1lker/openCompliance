@@ -13,7 +13,9 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    ControlActivity, ControlQuery, PAGE_SIZE, date_overdue, invalid,
+    ControlActivity, ControlQuery, PAGE_SIZE, date_overdue,
+    evidence_schedule::periods::{PersonRef, person},
+    invalid,
     manual_evidence::{
         EVIDENCE_FIELDS, ManualEvidence, NewManualEvidence, insert_metadata, validate_metadata,
     },
@@ -46,21 +48,30 @@ pub(crate) const PINNED_REQUEST_JOINS: &str = "JOIN program_controls control ON 
 fn request_select() -> String {
     format!("SELECT {PINNED_REQUEST_FIELDS},
     CASE WHEN submission.evidence_request_id IS NULL THEN 'open' ELSE 'submitted' END::control_evidence_request_status AS status,
-    submission.evidence_request_id IS NULL AND {} AS overdue,
+    submission.evidence_request_id IS NULL AND {overdue} AS overdue,
+    {assignee} AS assignee,
+    {requested_by} AS requested_by,
     CASE WHEN submission.evidence_request_id IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
         'submittedAt',submission.submitted_at,'submittedByMemberId',submission.submitted_by_member_id,
+        'submittedBy',{submitted_by},
         'evidence',jsonb_build_object('id',evidence.id::text,'controlRevision',evidence.control_revision,
           'title',evidence.title,'documentReference',evidence.document_reference,'documentDigest',evidence.document_digest,
-          'evidenceOn',evidence.evidence_on,'recordedAt',evidence.recorded_at,'submittedByMemberId',evidence.submitted_by_member_id)
+          'evidenceOn',evidence.evidence_on,'recordedAt',evidence.recorded_at,'submittedByMemberId',evidence.submitted_by_member_id,
+          'coversFrom',evidence.covers_from,'coversTo',evidence.covers_to,'validUntil',evidence.valid_until)
     ) END AS submission,
     CASE WHEN review.evidence_request_id IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
         'decision',review.decision,'reason',review.reason,'manualEvidenceId',review.manual_evidence_id::text,
         'reviewedAt',review.reviewed_at,'reviewedByMemberId',review.reviewed_by_member_id,
-        'followUpRequestId',review.follow_up_request_id::text
+        'reviewedBy',{reviewed_by},'followUpRequestId',review.follow_up_request_id::text
     ) END AS review,
     CASE WHEN parent.evidence_request_id IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
         'requestId',parent.evidence_request_id::text,'manualEvidenceId',parent.manual_evidence_id::text
-    ) END AS follows_up_on
+    ) END AS follows_up_on,
+    COALESCE((SELECT jsonb_build_object('start',period.period_start,'end',period.period_end,
+                               'reassignedFromMemberId',period.reassigned_from_member_id)
+     FROM control_evidence_request_periods period
+     WHERE (period.workspace_id,period.control_id,period.evidence_request_id)=(request.workspace_id,request.control_id,request.id)
+    ),'null'::jsonb) AS period
     FROM control_evidence_requests request
     {PINNED_REQUEST_JOINS}
     LEFT JOIN control_evidence_request_submissions submission
@@ -71,7 +82,13 @@ fn request_select() -> String {
       ON (review.workspace_id,review.control_id,review.evidence_request_id)=(request.workspace_id,request.control_id,request.id)
     LEFT JOIN control_evidence_request_reviews parent
       ON (parent.workspace_id,parent.control_id,parent.follow_up_request_id)=(request.workspace_id,request.control_id,request.id)
-    WHERE request.workspace_id=$1 AND request.control_id=$2", date_overdue("request.due_on"))
+    WHERE request.workspace_id=$1 AND request.control_id=$2",
+        overdue = date_overdue("request.due_on"),
+        assignee = person("request.assignee_member_id"),
+        requested_by = person("request.requested_by_member_id"),
+        submitted_by = person("submission.submitted_by_member_id"),
+        reviewed_by = person("review.reviewed_by_member_id"),
+    )
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -143,6 +160,8 @@ enum EvidenceRequestStatus {
 struct EvidenceRequestSubmission {
     submitted_at: DateTime<Utc>,
     submitted_by_member_id: String,
+    /// The submitter by display name.
+    submitted_by: PersonRef,
     evidence: ManualEvidence,
 }
 
@@ -156,9 +175,15 @@ struct EvidenceRequest {
     prompt: String,
     assignee_member_id: String,
     assignee_active: bool,
+    /// The assignee by display name.
+    #[sqlx(json)]
+    assignee: PersonRef,
     due_on: NaiveDate,
     requested_at: DateTime<Utc>,
     requested_by_member_id: String,
+    /// The requester by display name.
+    #[sqlx(json)]
+    requested_by: PersonRef,
     status: EvidenceRequestStatus,
     overdue: bool,
     #[sqlx(json)]
@@ -170,6 +195,10 @@ struct EvidenceRequest {
     #[sqlx(json)]
     #[serde(skip_serializing_if = "Option::is_none")]
     follows_up_on: Option<review::EvidenceRequestParent>,
+    /// The calendar period this request asks evidence for, when it was made for a schedule period.
+    #[sqlx(json)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    period: Option<super::evidence_schedule::periods::RequestPeriod>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -373,7 +402,7 @@ pub(crate) async fn create(
     responses(
         (status=200, description="Original saved submission for an exact retry", body=EvidenceRequestResponse),
         (status=201, description="Immutable custody record submitted for the pinned request revision", body=EvidenceRequestResponse),
-        (status=400, description="Invalid request or custody metadata", body=ApiError),
+        (status=400, description="Invalid request or custody metadata, or an evidence date outside the period the request asks for (evidence_date_outside_period)", body=ApiError),
         (status=401, description="Sign-in required", body=ApiError),
         (status=403, description="Origin, session or assignee refused", body=ApiError),
         (status=404, description="Control, request or selected custody record unavailable in this scope", body=ApiError),
@@ -440,9 +469,14 @@ pub(crate) async fn submit(
         ));
     }
     let revision = request.control_revision;
+    // Evidence answers a period request only when the activity happened within the period.
+    let dates = super::evidence_schedule::periods::requested_period_dates(
+        &mut tx, &member, control_id, request_id,
+    )
+    .await?;
     let evidence = match input.submission {
         SubmissionInput::Existing { manual_evidence_id } => {
-            sqlx::query_as::<_, ManualEvidence>(&format!(
+            let evidence = sqlx::query_as::<_, ManualEvidence>(&format!(
                 "SELECT {EVIDENCE_FIELDS} FROM control_manual_evidence
              WHERE workspace_id=$1 AND control_id=$2 AND id=$3 AND control_revision=$4",
             ))
@@ -453,7 +487,9 @@ pub(crate) async fn submit(
             .fetch_optional(&mut *tx)
             .await
             .map_err(access::unavailable)?
-            .ok_or_else(not_found)?
+            .ok_or_else(not_found)?;
+            dates.validate(evidence.evidence_on)?;
+            evidence
         }
         SubmissionInput::Record {
             title,
@@ -463,6 +499,7 @@ pub(crate) async fn submit(
         } => {
             let evidence_nonce = access::random_token()
                 .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable"))?;
+            dates.validate(evidence_on)?;
             insert_metadata(
                 &mut tx,
                 &member,
@@ -473,6 +510,7 @@ pub(crate) async fn submit(
                     document_reference: &document_reference,
                     document_digest: &document_digest,
                     evidence_on,
+                    dates,
                     request_id: &evidence_nonce,
                 },
             )
