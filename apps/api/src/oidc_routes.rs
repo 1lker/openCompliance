@@ -41,10 +41,34 @@ pub(crate) fn setting(key: &str) -> Option<String> {
     env::var(key).ok().filter(|value| !value.is_empty())
 }
 
-pub(crate) async fn configure(
-    policy: &access::AccessPolicy,
-    pool: &PgPool,
-) -> Result<Option<(Provider, access::OidcSessionPolicy)>, io::Error> {
+struct ProviderSettings {
+    issuer: String,
+    client_id: String,
+    assurance: String,
+    secret: String,
+    redirect: String,
+    allow_loopback_http: bool,
+}
+
+impl ProviderSettings {
+    fn config(&self) -> Config<'_> {
+        Config {
+            issuer: &self.issuer,
+            client_id: &self.client_id,
+            client_secret: Some(&self.secret),
+            redirect_uri: &self.redirect,
+            required_acr: Some(&self.assurance),
+            allow_loopback_http: self.allow_loopback_http,
+        }
+    }
+}
+
+enum AuthenticationSettings {
+    Preview { explicit: bool },
+    Oidc(ProviderSettings),
+}
+
+fn configuration(policy: &access::AccessPolicy) -> io::Result<AuthenticationSettings> {
     let mode = setting("OPEN_COMPLIANCE_AUTH_MODE");
     let issuer = setting("OPEN_COMPLIANCE_OIDC_ISSUER");
     let client_id = setting("OPEN_COMPLIANCE_OIDC_CLIENT_ID");
@@ -69,17 +93,9 @@ pub(crate) async fn configure(
                     "set OPEN_COMPLIANCE_AUTH_MODE explicitly for shared or HTTPS sign-in",
                 ));
             }
-            if !policy.public_demo
-                && oidc_store::activate_policy(pool, None, mode.is_some())
-                    .await
-                    .map_err(|_| io::Error::other("could not activate the authentication policy"))?
-                    .is_none()
-            {
-                return Err(io::Error::other(
-                    "explicit authentication mode is required on a database configured for OIDC",
-                ));
-            }
-            return Ok(None);
+            return Ok(AuthenticationSettings::Preview {
+                explicit: mode.is_some(),
+            });
         }
         Some("oidc") => {}
         Some(_) => {
@@ -116,19 +132,64 @@ pub(crate) async fn configure(
         return Err(required());
     }
 
-    let redirect = format!("{}/api/oidc/callback", policy.origin());
-    let provider = Provider::discover(Config {
-        issuer: &issuer,
-        client_id: &client_id,
-        client_secret: Some(&secret),
-        redirect_uri: &redirect,
-        required_acr: Some(&assurance),
+    Ok(AuthenticationSettings::Oidc(ProviderSettings {
+        issuer,
+        client_id,
+        assurance,
+        secret,
+        redirect: format!("{}/api/oidc/callback", policy.origin()),
         allow_loopback_http: !policy.secure() && loopback_http.as_deref() == Some("true"),
-    })
-    .await
-    .map_err(|_| io::Error::other("could not initialize the configured OIDC provider"))?;
+    }))
+}
+
+pub(crate) enum AuthenticationMode {
+    Preview { explicit: bool },
+    Oidc,
+}
+
+/// Applies the startup static rules without activating the session policy.
+pub(crate) fn check_configuration(policy: &access::AccessPolicy) -> io::Result<AuthenticationMode> {
+    match configuration(policy)? {
+        AuthenticationSettings::Preview { explicit } => {
+            Ok(AuthenticationMode::Preview { explicit })
+        }
+        AuthenticationSettings::Oidc(settings) => {
+            settings.config().validate().map_err(io::Error::other)?;
+            Ok(AuthenticationMode::Oidc)
+        }
+    }
+}
+
+pub(crate) async fn configure(
+    policy: &access::AccessPolicy,
+    pool: &PgPool,
+) -> Result<Option<(Provider, access::OidcSessionPolicy)>, io::Error> {
+    let settings = match configuration(policy)? {
+        AuthenticationSettings::Preview { explicit } => {
+            if !policy.public_demo
+                && oidc_store::activate_policy(pool, None, explicit)
+                    .await
+                    .map_err(|_| io::Error::other("could not activate the authentication policy"))?
+                    .is_none()
+            {
+                return Err(io::Error::other(
+                    "explicit authentication mode is required on a database configured for OIDC",
+                ));
+            }
+            return Ok(None);
+        }
+        AuthenticationSettings::Oidc(settings) => settings,
+    };
+    let provider = Provider::discover(settings.config())
+        .await
+        .map_err(|_| io::Error::other("could not initialize the configured OIDC provider"))?;
     let mut fingerprint = Sha256::new();
-    for field in [&issuer, &client_id, &assurance, &redirect] {
+    for field in [
+        &settings.issuer,
+        &settings.client_id,
+        &settings.assurance,
+        &settings.redirect,
+    ] {
         fingerprint.update((field.len() as u64).to_be_bytes());
         fingerprint.update(field.as_bytes());
     }
@@ -140,8 +201,8 @@ pub(crate) async fn configure(
     Ok(Some((
         provider,
         access::OidcSessionPolicy {
-            issuer,
-            acr: assurance,
+            issuer: settings.issuer,
+            acr: settings.assurance,
             generation,
         },
     )))

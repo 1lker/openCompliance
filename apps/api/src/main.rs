@@ -6,6 +6,7 @@ mod check_review;
 mod check_review_store;
 mod checks;
 mod control_register;
+mod deployment_check;
 mod evidence_store;
 mod external_findings;
 mod github_approval;
@@ -47,6 +48,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{
     PgPool, Postgres, Transaction,
+    migrate::Migrator,
     postgres::{PgConnectOptions, PgPoolOptions},
 };
 use tokio::net::TcpListener;
@@ -56,6 +58,8 @@ use utoipa::{OpenApi, ToSchema};
 use access::{AccessPolicy, Role};
 use checks::{Check, CheckCursor, CheckDetail, CheckSummaries, Checks, Overview};
 use evidence_store::EvidenceStore;
+
+static MIGRATIONS: Migrator = sqlx::migrate!();
 
 #[derive(Clone)]
 pub(crate) struct AppState {
@@ -193,6 +197,14 @@ type ApiFailure = (StatusCode, Json<ApiError>);
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     let arguments: Vec<String> = env::args().skip(1).collect();
+    if arguments == ["check-deployment"] {
+        let report = deployment_check::inspect().await;
+        println!("{}", serde_json::to_string(&report)?);
+        if !report.ready() {
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     if arguments == ["--print-openapi"] {
         println!("{}", Api::openapi().to_pretty_json()?);
         return Ok(());
@@ -226,39 +238,20 @@ async fn main() -> Result<(), Box<dyn Error>> {
     } else {
         None
     };
-    let seed_example =
-        command.is_none() && env::var("APPROVAL_EXAMPLE").is_ok_and(|value| value == "true");
-    let seed_demo = env::var("DEMO_DATA").is_ok_and(|value| value == "true");
     let runtime_access = if command.is_none() {
-        let access = AccessPolicy::new(
-            &env::var("APP_ORIGIN").unwrap_or_else(|_| "http://127.0.0.1:3000".into()),
-            seed_demo,
-            env::var("PUBLIC_DEMO").is_ok_and(|value| value == "true"),
-        )?;
-        if seed_example {
-            if seed_demo || access.secure() {
-                return Err(io::Error::other(
-                    "the approval example requires a private loopback HTTP origin",
-                )
-                .into());
-            }
-            approval_example::require_local_settings()?;
-        }
-        Some(access)
+        Some(runtime_access_configuration()?)
     } else {
         None
     };
 
     tracing_subscriber::fmt().with_writer(io::stderr).init();
-    let options = env::var("DATABASE_URL")?
-        .parse::<PgConnectOptions>()?
-        .options([("timezone", "UTC")]);
+    let options = database_options()?;
     let pool = PgPoolOptions::new()
         .max_connections(5)
         .acquire_timeout(Duration::from_secs(3))
         .connect_with(options)
         .await?;
-    sqlx::migrate!().run(&pool).await?;
+    MIGRATIONS.run(&pool).await?;
 
     if let Some(command) = command {
         match command {
@@ -321,7 +314,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .into());
     }
 
-    let mut access = runtime_access.expect("server access policy was validated before startup");
+    let RuntimeAccess {
+        policy: mut access,
+        seed_demo,
+        seed_example,
+    } = runtime_access.expect("server access policy was validated before startup");
     let (oidc, github) = if seed_example {
         approval_example::seed(&pool, evidence_store.as_ref()).await?;
         access.approval_example = true;
@@ -333,7 +330,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 access.oidc = Some(policy);
                 Arc::new(provider)
             });
-        (oidc, github_routes::configure(&access)?.map(Arc::new))
+        (
+            oidc,
+            github_routes::configure(&access, access.oidc.is_some())?.map(Arc::new),
+        )
     };
     if seed_demo {
         checks::seed_demo(&pool).await?;
@@ -364,6 +364,41 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     result?;
     Ok(())
+}
+
+struct RuntimeAccess {
+    policy: AccessPolicy,
+    seed_demo: bool,
+    seed_example: bool,
+}
+
+fn runtime_access_configuration() -> io::Result<RuntimeAccess> {
+    let seed_demo = env::var("DEMO_DATA").is_ok_and(|value| value == "true");
+    let seed_example = env::var("APPROVAL_EXAMPLE").is_ok_and(|value| value == "true");
+    let policy = AccessPolicy::new(
+        &env::var("APP_ORIGIN").unwrap_or_else(|_| "http://127.0.0.1:3000".into()),
+        seed_demo,
+        env::var("PUBLIC_DEMO").is_ok_and(|value| value == "true"),
+    )?;
+    if seed_example {
+        if seed_demo || policy.secure() {
+            return Err(io::Error::other(
+                "the approval example requires a private loopback HTTP origin",
+            ));
+        }
+        approval_example::require_local_settings()?;
+    }
+    Ok(RuntimeAccess {
+        policy,
+        seed_demo,
+        seed_example,
+    })
+}
+
+fn database_options() -> Result<PgConnectOptions, Box<dyn Error>> {
+    Ok(env::var("DATABASE_URL")?
+        .parse::<PgConnectOptions>()?
+        .options([("timezone", "UTC")]))
 }
 
 fn configured_evidence_store() -> io::Result<Option<EvidenceStore>> {
@@ -410,7 +445,7 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "usage: open-compliance-api [--print-openapi | verify-bundle <path> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
+            "usage: open-compliance-api [--print-openapi | check-deployment | verify-bundle <path> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
         )
     };
     let valid_subject = |subject: &str| {

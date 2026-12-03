@@ -28,6 +28,23 @@ async fn initialize_policy(
     Ok(inserted.rows_affected() == 1)
 }
 
+fn permits_implicit_preview(has_fingerprint: bool, generation: i64) -> bool {
+    !has_fingerprint && generation == 1
+}
+
+pub(crate) async fn read_implicit_preview_allowed(
+    connection: &mut PgConnection,
+) -> Result<bool, sqlx::Error> {
+    let previous: Option<(bool, i64)> = sqlx::query_as(
+        "SELECT fingerprint IS NOT NULL, generation FROM oidc_session_policy WHERE id",
+    )
+    .fetch_optional(connection)
+    .await?;
+    Ok(previous.is_none_or(|(has_fingerprint, generation)| {
+        permits_implicit_preview(has_fingerprint, generation)
+    }))
+}
+
 /// An implicit preview startup is allowed only before a deployment has
 /// initialized an OIDC provider policy.
 pub(crate) async fn activate_policy(
@@ -42,7 +59,10 @@ pub(crate) async fn activate_policy(
     )
     .fetch_one(&mut *tx)
     .await?;
-    if fingerprint.is_none() && !explicit_preview && (previous.is_some() || generation != 1) {
+    if fingerprint.is_none()
+        && !explicit_preview
+        && !permits_implicit_preview(previous.is_some(), generation)
+    {
         tx.rollback().await?;
         return Ok(None);
     }
