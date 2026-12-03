@@ -300,14 +300,14 @@ test("after a refused upload or an unavailable file, the next attempt uploads th
 
   // The upload's request ID was taken: the retry sends the file under a new one.
   await record.click();
-  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   await record.click();
   await expect.poll(() => recordedFiles).toEqual([storedFile.id]);
   expect(uploadRequests).toHaveLength(2);
   expect(uploadRequests[1]).not.toBe(uploadRequests[0]);
 
   // The stored file can no longer back the report: the retry uploads it again.
-  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer.getByRole("alert").filter({ hasText: /\S/ })).toBeVisible();
   await record.click();
   await expect.poll(() => recordedFiles).toEqual([storedFile.id, "42"]);
   expect(uploadRequests).toHaveLength(3);
