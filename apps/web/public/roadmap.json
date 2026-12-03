@@ -221,7 +221,8 @@
           "title": "Identity directory integrations",
           "description": "Collect read-only Google Workspace 2-Step Verification evidence for selected active super-admins. Export a stored run and replay it offline. Live test-tenant acceptance, group access and offboarding remain open.",
           "status": "in_progress",
-          "pullRequest": 93
+          "pullRequest": 93,
+          "relatedPullRequests": [111]
         },
         {
           "id": "IAN-53",
