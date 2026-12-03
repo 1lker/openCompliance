@@ -2239,6 +2239,175 @@
         }
       }
     },
+    "/api/controls": {
+      "get": {
+        "tags": [
+          "control_register"
+        ],
+        "operationId": "listControls",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 control definitions in the active operator workspace, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Controls unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Controls could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "control_register"
+        ],
+        "operationId": "createControl",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateControl"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Existing control for the exact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Control definition recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid definition or excluded applicability has no rationale",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Controls or the requested operator owner are unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID already belongs to a different definition",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Control definition could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/external-findings": {
       "get": {
         "tags": [
@@ -3265,6 +3434,13 @@
           }
         }
       },
+      "Applicability": {
+        "type": "string",
+        "enum": [
+          "applicable",
+          "excluded"
+        ]
+      },
       "AssignRequest": {
         "type": "object",
         "required": [
@@ -4064,6 +4240,115 @@
           }
         }
       },
+      "Control": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ControlDefinition"
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "createdByMemberId",
+              "createdAt",
+              "ownerActive"
+            ],
+            "properties": {
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "createdByMemberId": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "ownerActive": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
+      },
+      "ControlDefinition": {
+        "type": "object",
+        "required": [
+          "title",
+          "objective",
+          "scope",
+          "ownerMemberId",
+          "applicability",
+          "nextReviewOn"
+        ],
+        "properties": {
+          "applicability": {
+            "$ref": "#/components/schemas/Applicability"
+          },
+          "applicabilityRationale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nextReviewOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "objective": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ControlPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "controls",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Control"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ControlResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "control"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "control": {
+            "$ref": "#/components/schemas/Control"
+          }
+        }
+      },
       "CoverageWindow": {
         "type": "object",
         "required": [
@@ -4137,6 +4422,32 @@
                 "description": "At most 50 exact check revisions and external reports."
               },
               "title": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "CreateControl": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ControlDefinition"
+          },
+          {
+            "type": "object",
+            "required": [
+              "workspaceId",
+              "memberId",
+              "requestId"
+            ],
+            "properties": {
+              "memberId": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "workspaceId": {
                 "type": "string"
               }
             }

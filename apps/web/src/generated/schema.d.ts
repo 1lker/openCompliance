@@ -404,6 +404,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/controls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listControls"];
+        put?: never;
+        post: operations["createControl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/external-findings": {
         parameters: {
             query?: never;
@@ -587,6 +603,8 @@ export interface components {
         ApiError: {
             error: string;
         };
+        /** @enum {string} */
+        Applicability: "applicable" | "excluded";
         AssignRequest: {
             failureCheckId: string;
             failureRunId: string;
@@ -774,6 +792,32 @@ export interface components {
             reachability: components["schemas"]["Reachability"];
             workspaceId: string;
         };
+        Control: components["schemas"]["ControlDefinition"] & {
+            /** Format: date-time */
+            createdAt: string;
+            createdByMemberId: string;
+            id: string;
+            ownerActive: boolean;
+        };
+        ControlDefinition: {
+            applicability: components["schemas"]["Applicability"];
+            applicabilityRationale?: string | null;
+            /** Format: date */
+            nextReviewOn: string;
+            objective: string;
+            ownerMemberId: string;
+            scope: string;
+            title: string;
+        };
+        ControlPage: {
+            access: components["schemas"]["Member"];
+            controls: components["schemas"]["Control"][];
+            nextBefore: string | null;
+        };
+        ControlResponse: {
+            access: components["schemas"]["Member"];
+            control: components["schemas"]["Control"];
+        };
         CoverageWindow: {
             complete: boolean;
             /** Format: date-time */
@@ -800,6 +844,11 @@ export interface components {
             /** @description At most 50 exact check revisions and external reports. */
             selections: components["schemas"]["AuditSelection"][];
             title: string;
+        };
+        CreateControl: components["schemas"]["ControlDefinition"] & {
+            memberId: string;
+            requestId: string;
+            workspaceId: string;
         };
         CreateFinding: components["schemas"]["FindingRequestBinding"] & {
             remediationOwnerMemberId: string;
@@ -2925,6 +2974,152 @@ export interface operations {
             };
             /** @description GitHub could not start collection */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listControls: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 control definitions in the active operator workspace, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlPage"];
+                };
+            };
+            /** @description Invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Controls unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Controls could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createControl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateControl"];
+            };
+        };
+        responses: {
+            /** @description Existing control for the exact request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlResponse"];
+                };
+            };
+            /** @description Control definition recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlResponse"];
+                };
+            };
+            /** @description Invalid definition or excluded applicability has no rationale */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Controls or the requested operator owner are unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID already belongs to a different definition */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control definition could not be recorded */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
