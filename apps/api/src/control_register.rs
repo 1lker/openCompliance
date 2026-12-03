@@ -35,6 +35,7 @@ const ORIGINAL_DEFINITION: &str = "jsonb_build_object(
 
 pub(crate) mod applicability_statements;
 pub(crate) mod evidence_links;
+pub(crate) mod evidence_requests;
 pub(crate) mod framework_references;
 pub(crate) mod manual_evidence;
 pub(crate) mod program_risks;
@@ -284,6 +285,8 @@ enum ControlActivity {
     Revised,
     EvidenceAttached,
     ManualEvidenceRecorded,
+    EvidenceRequested,
+    EvidenceSubmitted,
 }
 
 async fn record_activity(
@@ -298,6 +301,8 @@ async fn record_activity(
         ControlActivity::Revised => "control_revised",
         ControlActivity::EvidenceAttached => "control_evidence_attached",
         ControlActivity::ManualEvidenceRecorded => "control_manual_evidence_recorded",
+        ControlActivity::EvidenceRequested => "control_evidence_requested",
+        ControlActivity::EvidenceSubmitted => "control_evidence_submitted",
     };
     sqlx::query(
         "INSERT INTO access_events (workspace_id,member_id,kind,control_id,control_revision)
