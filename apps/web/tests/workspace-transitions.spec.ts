@@ -1146,7 +1146,9 @@ test("renders Overview from GET /api/overview without fetching GET /api/checks a
   expect(overviewCalls).toBeGreaterThanOrEqual(1);
   expect(checksCalls).toBe(0);
 
-  const metrics = page.getByRole("region", { name: "Check results", exact: true }).getByRole("term");
+  const results = page.getByRole("region", { name: "Check results", exact: true });
+  await expect(results.getByRole("term").first()).toBeVisible();
+  const metrics = results.getByRole("term");
   const totals = await metrics.evaluateAll((terms) => Object.fromEntries(terms.map((term) => [
     term.textContent?.trim(), term.nextElementSibling?.textContent?.trim(),
   ])));
