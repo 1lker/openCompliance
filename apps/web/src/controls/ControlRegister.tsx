@@ -13,6 +13,7 @@ import ControlScopeAssignments from "../program-scope/ControlScopeAssignments";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import ControlDefinitionForm from "./ControlDefinitionForm";
 import ControlEvidence from "./ControlEvidence";
+import ControlEvidenceRequests from "./ControlEvidenceRequests";
 import { applicabilityLabel, ControlFields, ControlOwner } from "./ControlFields";
 import ControlFrameworkReferences from "./ControlFrameworkReferences";
 import ControlHistory from "./ControlHistory";
@@ -33,10 +34,12 @@ export default function ControlRegister({
   const [selectedId, setSelectedId] = useState<string>();
   const [showHistory, setShowHistory] = useState(false);
   const [showEvidence, setShowEvidence] = useState(false);
+  const [showEvidenceRequests, setShowEvidenceRequests] = useState(false);
   const [showManualEvidence, setShowManualEvidence] = useState(false);
   const [showFrameworkReferences, setShowFrameworkReferences] = useState(false);
   const [showScopeAssignments, setShowScopeAssignments] = useState(false);
   const [staleManualPins, setStaleManualPins] = useState<Set<string>>(() => new Set());
+  const [staleEvidenceRequestPins, setStaleEvidenceRequestPins] = useState<Set<string>>(() => new Set());
   const [staleFrameworkPins, setStaleFrameworkPins] = useState<Set<string>>(() => new Set());
   const [staleScopePins, setStaleScopePins] = useState<Set<string>>(() => new Set());
   const [announcement, setAnnouncement] = useState("");
@@ -53,6 +56,7 @@ export default function ControlRegister({
       if (editing) setForm(undefined);
       setShowHistory(false);
       setShowEvidence(false);
+      setShowEvidenceRequests(false);
       setShowManualEvidence(false);
       setShowFrameworkReferences(false);
       setShowScopeAssignments(false);
@@ -230,6 +234,13 @@ export default function ControlRegister({
                 onClick={() => setShowManualEvidence((visible) => !visible)}
               />
               <Button
+                label={showEvidenceRequests ? "Hide evidence requests" : "View evidence requests"}
+                variant="ghost"
+                aria-expanded={showEvidenceRequests}
+                aria-controls={showEvidenceRequests ? "control-evidence-requests" : undefined}
+                onClick={() => setShowEvidenceRequests((visible) => !visible)}
+              />
+              <Button
                 label={showFrameworkReferences ? "Hide framework references" : "View framework references"}
                 variant="ghost"
                 aria-expanded={showFrameworkReferences}
@@ -270,6 +281,17 @@ export default function ControlRegister({
                 onAccessError={handleHistoryError}
                 onReloadControl={reloadSelectedControl}
                 onStaleControl={() => setStaleManualPins((pins) => new Set([...pins, selectedPin]))}
+              />
+            )}
+            {showEvidenceRequests && selectedPin && (
+              <ControlEvidenceRequests
+                key={`requests:${selectedPin}`}
+                access={access}
+                control={selected}
+                needsReload={staleEvidenceRequestPins.has(selectedPin)}
+                onAccessError={handleHistoryError}
+                onReloadControl={reloadSelectedControl}
+                onStaleControl={() => setStaleEvidenceRequestPins((pins) => new Set([...pins, selectedPin]))}
               />
             )}
             {showFrameworkReferences && selectedPin && (
