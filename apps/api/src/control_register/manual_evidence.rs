@@ -8,7 +8,7 @@ use axum::{
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
+use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
@@ -52,31 +52,44 @@ impl RecordManualEvidence {
         if self.member_id != member.member_id {
             return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
         }
-        self.title = text(&self.title, 160)?;
-        let reference = &self.document_reference;
-        if !valid_id(&self.request_id)
-            || self.expected_revision < 1
-            || reference.is_empty()
-            || reference.len() > 160
-            || !reference
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
-            || self
-                .document_digest
-                .strip_prefix("sha256:")
-                .is_none_or(|digest| validate_digest(digest).is_err())
-            || !(1..=9999).contains(&self.evidence_on.year())
-        {
+        if !valid_id(&self.request_id) || self.expected_revision < 1 {
             return Err(invalid());
         }
-        Ok(())
+        validate_metadata(
+            &mut self.title,
+            &self.document_reference,
+            &self.document_digest,
+            self.evidence_on,
+        )
     }
 }
 
-#[derive(FromRow, Serialize, ToSchema)]
+pub(super) fn validate_metadata(
+    title: &mut String,
+    document_reference: &str,
+    document_digest: &str,
+    evidence_on: NaiveDate,
+) -> Result<(), ApiFailure> {
+    *title = text(title, 160)?;
+    if document_reference.is_empty()
+        || document_reference.len() > 160
+        || !document_reference
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
+        || document_digest
+            .strip_prefix("sha256:")
+            .is_none_or(|digest| validate_digest(digest).is_err())
+        || !(1..=9999).contains(&evidence_on.year())
+    {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+#[derive(Deserialize, FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ManualEvidence {
-    id: String,
+    pub(super) id: String,
     control_revision: i32,
     title: String,
     document_reference: String,
@@ -214,31 +227,18 @@ pub(crate) async fn record(
     if current_revision(&mut tx, &member, id).await? != input.expected_revision {
         return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
     }
-    let evidence = sqlx::query_as(&format!(
-        "INSERT INTO control_manual_evidence
-             (workspace_id,control_id,control_revision,title,document_reference,document_digest,
-              evidence_on,submitted_by_member_id,request_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
-         RETURNING {EVIDENCE_FIELDS}"
-    ))
-    .bind(&member.workspace_id)
-    .bind(id)
-    .bind(input.expected_revision)
-    .bind(&input.title)
-    .bind(&input.document_reference)
-    .bind(&input.document_digest)
-    .bind(input.evidence_on)
-    .bind(&member.member_id)
-    .bind(&input.request_id)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(access::unavailable)?;
-    record_activity(
+    let evidence = insert_metadata(
         &mut tx,
         &member,
         id,
-        input.expected_revision,
-        ControlActivity::ManualEvidenceRecorded,
+        NewManualEvidence {
+            control_revision: input.expected_revision,
+            title: &input.title,
+            document_reference: &input.document_reference,
+            document_digest: &input.document_digest,
+            evidence_on: input.evidence_on,
+            request_id: &input.request_id,
+        },
     )
     .await?;
     tx.commit().await.map_err(access::unavailable)?;
@@ -249,4 +249,49 @@ pub(crate) async fn record(
             evidence,
         }),
     ))
+}
+
+pub(super) struct NewManualEvidence<'a> {
+    pub(super) control_revision: i32,
+    pub(super) title: &'a str,
+    pub(super) document_reference: &'a str,
+    pub(super) document_digest: &'a str,
+    pub(super) evidence_on: NaiveDate,
+    pub(super) request_id: &'a str,
+}
+
+pub(super) async fn insert_metadata(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    input: NewManualEvidence<'_>,
+) -> Result<ManualEvidence, ApiFailure> {
+    let evidence = sqlx::query_as(&format!(
+        "INSERT INTO control_manual_evidence
+             (workspace_id,control_id,control_revision,title,document_reference,document_digest,
+              evidence_on,submitted_by_member_id,request_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+         RETURNING {EVIDENCE_FIELDS}"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(input.control_revision)
+    .bind(input.title)
+    .bind(input.document_reference)
+    .bind(input.document_digest)
+    .bind(input.evidence_on)
+    .bind(&member.member_id)
+    .bind(input.request_id)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
+    record_activity(
+        connection,
+        member,
+        id,
+        input.control_revision,
+        ControlActivity::ManualEvidenceRecorded,
+    )
+    .await?;
+    Ok(evidence)
 }

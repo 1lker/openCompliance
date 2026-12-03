@@ -103,6 +103,9 @@ pub(crate) struct AppState {
         control_register::scope_links::attach,
         control_register::manual_evidence::list,
         control_register::manual_evidence::record,
+        control_register::evidence_requests::list,
+        control_register::evidence_requests::create,
+        control_register::evidence_requests::submit,
         access::sign_in,
         access::sign_out,
         oidc_routes::options,
@@ -670,6 +673,17 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             "/program/applicability-statements/{id}/export",
             post(control_register::applicability_statements::export::download)
                 .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/controls/{id}/evidence-requests",
+            get(control_register::evidence_requests::list)
+                .post(control_register::evidence_requests::create)
+                .layer(DefaultBodyLimit::max(32 * 1024)),
+        )
+        .route(
+            "/controls/{id}/evidence-requests/{evidence_request_id}/submit",
+            post(control_register::evidence_requests::submit)
+                .layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route("/workspace/members", get(assignment_members::list))
         .route("/workspace/activity", get(workspace_activity::list))

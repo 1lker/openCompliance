@@ -3478,6 +3478,315 @@
         }
       }
     },
+    "/api/controls/{id}/evidence-requests": {
+      "get": {
+        "tags": [
+          "control_register::evidence_requests"
+        ],
+        "operationId": "listControlEvidenceRequests",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 evidence requests across control revisions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceRequestPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control or requests unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Evidence requests could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "control_register::evidence_requests"
+        ],
+        "operationId": "createControlEvidenceRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateEvidenceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original request for identical input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceRequestResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Evidence requested for the selected control revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request, assignee or due date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control or operator assignee unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision changed or request ID already used",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Evidence request could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/controls/{id}/evidence-requests/{evidence_request_id}/submit": {
+      "post": {
+        "tags": [
+          "control_register::evidence_requests"
+        ],
+        "operationId": "submitControlEvidenceRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "evidence_request_id",
+            "in": "path",
+            "description": "Evidence request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitEvidenceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original saved submission for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceRequestResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Immutable custody record submitted for the pinned request revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or custody metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session or assignee refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control, request or selected custody record unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused or request already submitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Evidence submission could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/controls/{id}/framework-references": {
       "get": {
         "tags": [
@@ -7930,6 +8239,44 @@
           }
         ]
       },
+      "CreateEvidenceRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "expectedRevision",
+          "assigneeMemberId",
+          "prompt",
+          "dueOn"
+        ],
+        "properties": {
+          "assigneeMemberId": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateFinding": {
         "allOf": [
           {
@@ -8266,6 +8613,142 @@
           },
           "link": {
             "$ref": "#/components/schemas/EvidenceLink"
+          }
+        }
+      },
+      "EvidenceRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "controlId",
+          "controlRevision",
+          "controlTitle",
+          "prompt",
+          "assigneeMemberId",
+          "assigneeActive",
+          "dueOn",
+          "requestedAt",
+          "requestedByMemberId",
+          "status",
+          "overdue",
+          "submission"
+        ],
+        "properties": {
+          "assigneeActive": {
+            "type": "boolean"
+          },
+          "assigneeMemberId": {
+            "type": "string"
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "controlTitle": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "requestedByMemberId": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/EvidenceRequestStatus"
+          },
+          "submission": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvidenceRequestSubmission"
+              }
+            ]
+          }
+        }
+      },
+      "EvidenceRequestPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "requests",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvidenceRequest"
+            }
+          }
+        }
+      },
+      "EvidenceRequestResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "request"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "request": {
+            "$ref": "#/components/schemas/EvidenceRequest"
+          }
+        }
+      },
+      "EvidenceRequestStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "submitted"
+        ]
+      },
+      "EvidenceRequestSubmission": {
+        "type": "object",
+        "required": [
+          "submittedAt",
+          "submittedByMemberId",
+          "evidence"
+        ],
+        "properties": {
+          "evidence": {
+            "$ref": "#/components/schemas/ManualEvidence"
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "submittedByMemberId": {
+            "type": "string"
           }
         }
       },
@@ -10569,6 +11052,83 @@
             "$ref": "#/components/schemas/StatementHeader"
           }
         }
+      },
+      "SubmissionInput": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "manualEvidenceId",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "existing"
+                ]
+              },
+              "manualEvidenceId": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "title",
+              "documentReference",
+              "documentDigest",
+              "evidenceOn",
+              "kind"
+            ],
+            "properties": {
+              "documentDigest": {
+                "type": "string"
+              },
+              "documentReference": {
+                "type": "string"
+              },
+              "evidenceOn": {
+                "type": "string",
+                "format": "date"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "record"
+                ]
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "SubmitEvidenceRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "submission"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "submission": {
+            "$ref": "#/components/schemas/SubmissionInput"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "Task": {
         "type": "object",

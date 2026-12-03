@@ -45,6 +45,12 @@ An operator can pin one complete stored GitHub collection window within an engag
 
 For a nonempty population, choose at least one exact check receipt from that window. An existing engagement can pin only receipts already selected for its reviewer. The reviewer and handoff can see the pinned scope, population count and manual sample references. Candidate discovery is restricted to operators.
 
+### Evidence requests
+
+An operator can assign a request for the current control revision to an active workspace operator. The request records its prompt, assignee, and inclusive UTC due date. An open request becomes overdue the next UTC day. The assignee can still submit after the due date.
+
+A submission selects existing custody metadata for the pinned revision or records new custody metadata through that request. Later control edits leave the original ask and evidence scope intact. The saved submission retains its actor and time. Reviewers can inspect the resulting custody record when it is explicitly selected for their engagement. The evidence custodian retains the underlying file.
+
 ### External finding records
 
 An operator creates a finding with a scope, an external tester, and a remediation owner in the workspace. The assigned tester records an original assessment followed by dated retests. The API retains each report with its own ID, author, assessment date, recording time, and external outcome. Reuse the same request ID to retry an identical write.

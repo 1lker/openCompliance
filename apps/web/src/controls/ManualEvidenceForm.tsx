@@ -6,7 +6,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { validateEvidenceMetadata, type EvidenceMetadata } from "./manualEvidenceTransport";
 
 export default function ManualEvidenceForm({
@@ -14,12 +14,17 @@ export default function ManualEvidenceForm({
   error,
   onRecord,
   onCancel,
+  heading = "Record manual evidence",
+  submitLabel = "Save manual evidence",
 }: {
   busy: boolean;
   error: string;
   onRecord: (metadata: EvidenceMetadata) => void;
   onCancel: () => void;
+  heading?: string;
+  submitLabel?: string;
 }) {
+  const headingId = useId();
   const [title, setTitle] = useState("");
   const [date, setDate] = useState<ISODateString>();
   const [documentReference, setDocumentReference] = useState("");
@@ -42,8 +47,8 @@ export default function ManualEvidenceForm({
   }
 
   return (
-    <VStack as="section" aria-labelledby="record-manual-evidence-heading" gap={3}>
-      <Heading level={4} id="record-manual-evidence-heading">Record manual evidence</Heading>
+    <VStack as="section" aria-labelledby={headingId} gap={3}>
+      <Heading level={4} id={headingId}>{heading}</Heading>
       <form noValidate onSubmit={submit}>
         <VStack gap={4} maxWidth="42rem">
           <TextInput label="Evidence title" value={title} onChange={setTitle} hasAutoFocus isRequired isDisabled={busy} />
@@ -67,7 +72,7 @@ export default function ManualEvidenceForm({
           />
           {(validation || error) && <Text as="p" role="alert">{validation || error}</Text>}
           <HStack gap={2} wrap="wrap">
-            <Button type="submit" label="Save manual evidence" variant="primary" isDisabled={busy} isLoading={busy} />
+            <Button type="submit" label={submitLabel} variant="primary" isDisabled={busy} isLoading={busy} />
             <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={onCancel} />
           </HStack>
         </VStack>
