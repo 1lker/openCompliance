@@ -252,36 +252,3 @@
   min-inline-size: 0;
   max-inline-size: 100%;
 }
-
-.engagements-team-list,
-.engagements-start-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.engagements-team-row {
-  padding-block: var(--spacing-2);
-  border-block-end: 1px solid var(--color-border);
-}
-
-.engagements-team-row:last-child {
-  border-block-end: none;
-}
-
-.engagements-start-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: start;
-  justify-content: space-between;
-  gap: var(--spacing-2) var(--spacing-4);
-  padding: var(--spacing-3) var(--spacing-4);
-}
-
-.engagements-start-row + .engagements-start-row {
-  border-block-start: 1px solid var(--color-border);
-}
-
-.engagements-start-title {
-  padding-inline: 0;
-}

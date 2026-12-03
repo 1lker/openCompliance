@@ -1,5 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
+import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { CalendarDate } from "../WorkspaceOverview";
@@ -25,30 +26,28 @@ export function ReviewerStartList({ engagements, nextAfter, loadingMore, onOpen,
       <div className="engagements-panel-header">
         <Heading level={2} id="reviewer-engagements-heading">Your engagements</Heading>
       </div>
-      <ul className="engagements-start-list" aria-labelledby="reviewer-engagements-heading">
+      <List density="balanced" hasDividers aria-labelledby="reviewer-engagements-heading">
         {engagements.map((engagement) => (
-          <li key={engagement.id} className="engagements-start-row">
-            <VStack gap={0.5}>
-              <Button
-                label={engagement.title}
-                variant="ghost"
-                className="engagements-trigger engagements-start-title"
-                onClick={() => onOpen(engagement)}
-              >
-                <Text type="label" weight="semibold" color="accent">{engagement.title}</Text>
-              </Button>
-              <Text type="supporting" color="secondary">
-                Period <CalendarDate value={engagement.periodFrom} /> to <CalendarDate value={engagement.periodUntil} />
-                {" · "}<AccessEndText engagement={engagement} />
-              </Text>
-              {engagement.invitedByDisplayName && (
-                <Text type="supporting" color="secondary">Invited by {engagement.invitedByDisplayName}</Text>
-              )}
-            </VStack>
-            <Text type="body" hasTabularNumbers className="engagements-start-count">{itemsToReviewText(engagement)}</Text>
-          </li>
+          <ListItem
+            key={engagement.id}
+            align="first-line"
+            label={<Text type="label" weight="semibold">{engagement.title}</Text>}
+            description={(
+              <VStack as="span" gap={0.5}>
+                <Text type="supporting" color="secondary">
+                  Period <CalendarDate value={engagement.periodFrom} /> to <CalendarDate value={engagement.periodUntil} />
+                  {" · "}<AccessEndText engagement={engagement} />
+                </Text>
+                {engagement.invitedByDisplayName && (
+                  <Text type="supporting" color="secondary">Invited by {engagement.invitedByDisplayName}</Text>
+                )}
+              </VStack>
+            )}
+            endContent={<Text type="body" hasTabularNumbers>{itemsToReviewText(engagement)}</Text>}
+            onClick={() => onOpen(engagement)}
+          />
         ))}
-      </ul>
+      </List>
       {nextAfter && (
         <div className="engagements-panel-footer">
           <Button label="Load more engagements" variant="secondary" size="sm" width="100%"

@@ -1,6 +1,6 @@
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
+import { List, ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -55,26 +55,27 @@ export function EngagementTeamSection({ engagement, reviewers, currentMemberId, 
           {canManage ? "No reviewers yet. Invite the audit firm's reviewers to this engagement." : "No reviewers yet."}
         </Text>
       ) : (
-        <ul className="engagements-team-list" aria-labelledby="audit-team-heading">
+        <List density="balanced" hasDividers edge="flush" aria-labelledby="audit-team-heading">
           {ordered.map((reviewer) => (
-            <li key={reviewer.memberId} className="engagements-team-row">
-              <HStack gap={2} justify="between" vAlign="center">
+            <ListItem
+              key={reviewer.memberId}
+              label={(
                 <Person
                   person={{ id: reviewer.memberId, displayName: reviewer.displayName ?? "", active: true }}
                   secondary={reviewerSupport(reviewer, currentMemberId)}
                 />
-                {canManage && reviewer.removedAt === null && (
-                  <MoreMenu
-                    label={`Actions for ${reviewerName(reviewer)}`}
-                    size="lg"
-                    alignment="end"
-                    items={[{ label: "Remove reviewer", variant: "destructive", onClick: () => setRemoving(reviewer) }]}
-                  />
-                )}
-              </HStack>
-            </li>
+              )}
+              endContent={canManage && reviewer.removedAt === null ? (
+                <MoreMenu
+                  label={`Actions for ${reviewerName(reviewer)}`}
+                  size="lg"
+                  alignment="end"
+                  items={[{ label: "Remove reviewer", variant: "destructive", onClick: () => setRemoving(reviewer) }]}
+                />
+              ) : undefined}
+            />
           ))}
-        </ul>
+        </List>
       )}
       <AlertDialog
         isOpen={Boolean(removing)}
