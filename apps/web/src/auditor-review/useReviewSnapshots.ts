@@ -16,7 +16,7 @@ export function useReviewSnapshots({
 }: {
   checkId: string;
   confirmed404?: ConfirmedReview404;
-  revalidateSession: (fallbackError?: ReviewApiError) => Promise<boolean>;
+  revalidateSession: (fallbackError?: ReviewApiError, callerSignal?: AbortSignal) => Promise<boolean>;
   triggerScopeRecheck: (scope: ReviewNotFoundScope) => void;
 }) {
   const [snapshot, setSnapshot] = useState<SnapshotState | undefined>(() =>
@@ -80,7 +80,7 @@ export function useReviewSnapshots({
     } catch (error) {
       if (controller.signal.aborted) return;
       if (error instanceof ReviewApiError && (error.status === 401 || error.status === 403)) {
-        const redirected = await revalidateSession(error);
+        const redirected = await revalidateSession(error, controller.signal);
         if (redirected || controller.signal.aborted) return;
       }
       if (error instanceof ReviewApiError && error.status === 404) {

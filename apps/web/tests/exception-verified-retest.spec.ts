@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Request } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import type { CheckException, VerifiedRetest } from "../src/check-exceptions/transport";
@@ -231,4 +231,57 @@ test("rechecks the historical receipt once when its exception is unavailable", a
   await history.getByRole("button", { name: "Retry historical exception" }).click();
   await expect(history.getByRole("button", { name: "Choose verified retest" })).toBeVisible();
   expect(exceptionReads).toBe(2);
+});
+
+test("closing a historical snapshot cancels its held permission probe", async ({ page }) => {
+  await mockReview(page, operator, true);
+  let receiptReads = 0;
+  let holdSession = false;
+  let probe: Request | undefined;
+  let probeAborted = false;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let start!: () => void;
+  const started = new Promise<void>((resolve) => { start = resolve; });
+  let finish!: () => void;
+  const settled = new Promise<void>((resolve) => { finish = resolve; });
+  page.on("requestfailed", (request) => { if (request === probe) probeAborted = true; });
+  await page.route("**/api/session", async (route) => {
+    if (!holdSession) return route.fulfill({ json: operator });
+    holdSession = false;
+    probe = route.request();
+    start();
+    try {
+      await held;
+      await route.fulfill({ json: operator });
+    } catch {
+      // The historical receipt no longer owns this session lookup.
+    } finally {
+      finish();
+    }
+  });
+  await page.route("**/api/checks/check-42/review/revisions/*", (route) => {
+    receiptReads += 1;
+    if (receiptReads > 1) {
+      holdSession = true;
+      return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    }
+    return route.fulfill({ json: { evidenceRevisionDigest: failedDigest, evidence: failed } });
+  });
+  await page.route(exceptionPath, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.goto(evidenceUrl);
+  const history = page.getByRole("region", { name: "Historical evidence snapshot" });
+  try {
+    await page.getByRole("button", { name: "Inspect prior snapshot" }).click();
+    await started;
+    await history.getByRole("button", { name: "Close snapshot" }).click();
+    await expect(history).toHaveCount(0);
+  } finally {
+    release();
+    await settled;
+  }
+  await expect.poll(() => probeAborted).toBe(true);
+  await expect(page.getByRole("region", { name: "Independent review" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toHaveCount(0);
+  expect(receiptReads).toBe(2);
 });
