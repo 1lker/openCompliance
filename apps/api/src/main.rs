@@ -5,6 +5,7 @@ mod audit_engagement;
 mod check_review;
 mod check_review_store;
 mod checks;
+mod collection_catch_up;
 mod connector_contract;
 mod control_register;
 mod deployment_check;
@@ -436,10 +437,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
         oidc,
         github,
     };
-    let scheduler = state
-        .github
-        .is_some()
-        .then(|| tokio::spawn(github_schedule::run(state.clone())));
+    let scheduler = if state.github.is_some() {
+        let catch_up = github_schedule::settings()?;
+        Some(tokio::spawn(github_schedule::run(state.clone(), catch_up)))
+    } else {
+        None
+    };
     let google = google_routes::Config::load(&state.access, state.oidc.is_some())?;
     let mut router = app(state, Path::new(&web_dist));
     if let Some(config) = google {

@@ -68,6 +68,27 @@ impl Connection {
             name: &self.name,
         }
     }
+
+    pub(crate) fn take_rate_limit_wait(&self) -> Option<Duration> {
+        self.transport.take_rate_limit_wait()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn synthetic(
+        workspace: &str,
+        repository: (&str, &str),
+        installation: NonZeroU64,
+        key: &[u8],
+        api: url::Url,
+    ) -> Self {
+        Self {
+            workspace: workspace.to_owned(),
+            owner: repository.0.to_owned(),
+            name: repository.1.to_owned(),
+            credentials: AppCredentials::new(NonZeroU64::MIN, installation, key).unwrap(),
+            transport: GitHubTransport::with_api(api).unwrap(),
+        }
+    }
 }
 
 pub(crate) fn configure(

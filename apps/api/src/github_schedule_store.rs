@@ -8,11 +8,13 @@ use utoipa::ToSchema;
 use crate::{
     access::DEMO_WORKSPACE,
     checks::CheckSummary,
+    collection_catch_up::{CoverageLag, Resume, coverage_state},
     github_approval::{Outcome, RULE_VERSION},
 };
 
 const PAGE_SIZE: usize = 30;
-const LEASE_SECONDS: i32 = 180;
+/// A claimed run must record its result within this lease; it is the run budget.
+pub(crate) const LEASE_SECONDS: i32 = 180;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Scope {
@@ -78,6 +80,7 @@ pub(crate) struct ScheduleRun {
 #[derive(Debug)]
 pub(crate) struct ScheduleHistory {
     pub(crate) schedule: Option<ScheduleSettings>,
+    pub(crate) coverage: Option<CoverageLag>,
     pub(crate) installation_id: Option<NonZeroU64>,
     pub(crate) runs: Vec<ScheduleRun>,
     pub(crate) next_before: Option<String>,
@@ -200,10 +203,15 @@ pub(crate) async fn lock_claim(
     .map(|current| current.is_some())
 }
 
+/// Records the run, raises a collection alert when it makes the incomplete streak reach
+/// `alert_after` runs, and sets the next due time: one interval later, or the earlier
+/// resume time a catch-up asked for.
 pub(crate) async fn finish(
     transaction: &mut Transaction<'_, Postgres>,
     job: &Job,
     completion: Completion,
+    resume: Resume,
+    alert_after: u32,
 ) -> Result<(), sqlx::Error> {
     if !lock_claim(transaction, job).await? {
         return Err(sqlx::Error::RowNotFound);
@@ -242,12 +250,40 @@ pub(crate) async fn finish(
     .execute(&mut **transaction)
     .await?;
 
+    if !completion.complete {
+        sqlx::query(
+            "INSERT INTO collection_alerts (workspace_id, source, kind, run_id, incomplete_runs, reason)
+             SELECT $1, 'github', 'consecutive_incomplete_runs', $2, streak.runs, $4
+             FROM (SELECT count(*)::integer AS runs FROM github_scheduled_check_runs run
+                   WHERE run.workspace_id = $1 AND NOT run.complete
+                     AND run.id > COALESCE((SELECT max(done.id) FROM github_scheduled_check_runs done
+                                            WHERE done.workspace_id = $1 AND done.complete), 0)) streak
+             WHERE streak.runs = $3",
+        )
+        .bind(&job.workspace)
+        .bind(job.fence)
+        .bind(i32::try_from(alert_after).unwrap_or(i32::MAX))
+        .bind(completion.reason)
+        .execute(&mut **transaction)
+        .await?;
+    }
+
+    let resume_after = match resume {
+        Resume::Interval => None,
+        Resume::After(wait) => Some(wait.as_secs_f64()),
+    };
     sqlx::query(
         "UPDATE github_check_schedules
-         SET next_due_at = next_due_at + make_interval(hours => interval_hours), lease_expires_at = NULL
+         SET next_due_at = CASE WHEN $2::double precision IS NULL
+                 THEN next_due_at + make_interval(hours => interval_hours)
+                 ELSE LEAST(next_due_at + make_interval(hours => interval_hours),
+                            GREATEST(next_due_at, statement_timestamp() + make_interval(secs => $2)))
+             END,
+             lease_expires_at = NULL
          WHERE workspace_id = $1",
     )
     .bind(&job.workspace)
+    .bind(resume_after)
     .execute(&mut **transaction)
     .await?;
     Ok(())
@@ -277,6 +313,7 @@ pub(crate) async fn read(
         Some((schedule, installation_id)) => (Some(schedule), Some(installation_id)),
         None => (None, None),
     };
+    let coverage = read_coverage(transaction, workspace).await?;
     let mut runs = sqlx::query(
         "SELECT run.id::text AS id, run.due_at, run.recorded_at, run.window_from, run.rule_version,
                 run.installation_id::text AS installation_id, run.repository_id::text AS repository_id,
@@ -334,10 +371,60 @@ pub(crate) async fn read(
     };
     Ok(ScheduleHistory {
         schedule,
+        coverage,
         installation_id,
         runs,
         next_before,
     })
+}
+
+#[derive(FromRow)]
+struct CoverageRow {
+    as_of: DateTime<Utc>,
+    start_at: DateTime<Utc>,
+    interval_hours: i32,
+    checkpoint: Option<DateTime<Utc>>,
+    incomplete_runs: i64,
+    reason: Option<String>,
+}
+
+async fn read_coverage(
+    transaction: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+) -> Result<Option<CoverageLag>, sqlx::Error> {
+    let row: Option<CoverageRow> = sqlx::query_as(
+        "SELECT statement_timestamp() AS as_of, schedule.start_at, schedule.interval_hours,
+                scope.checkpoint, streak.incomplete_runs, streak.reason
+         FROM github_check_schedules schedule
+         LEFT JOIN github_collection_checkpoints scope
+           ON (scope.workspace_id, scope.installation_id, scope.repository_id) =
+              (schedule.workspace_id, schedule.installation_id, schedule.repository_id)
+         CROSS JOIN LATERAL (
+            SELECT count(*) AS incomplete_runs,
+                   (array_agg(run.reason ORDER BY run.id DESC))[1] AS reason
+            FROM github_scheduled_check_runs run
+            WHERE run.workspace_id = schedule.workspace_id AND NOT run.complete
+              AND run.id > COALESCE((SELECT max(done.id) FROM github_scheduled_check_runs done
+                                     WHERE done.workspace_id = schedule.workspace_id AND done.complete), 0)
+         ) streak
+         WHERE schedule.workspace_id = $1",
+    )
+    .bind(workspace)
+    .fetch_optional(&mut **transaction)
+    .await?;
+    Ok(row.map(|row| CoverageLag {
+        state: coverage_state(
+            row.checkpoint,
+            row.start_at,
+            row.as_of,
+            chrono::TimeDelta::hours(i64::from(row.interval_hours)),
+        ),
+        covered_through: row.checkpoint,
+        behind_since: row.checkpoint.unwrap_or(row.start_at),
+        as_of: row.as_of,
+        incomplete_runs: row.incomplete_runs,
+        last_incomplete_reason: row.reason,
+    }))
 }
 
 #[cfg(test)]
@@ -483,6 +570,8 @@ mod tests {
                 reason: None,
                 check_ids: vec!["foreign-check".into()],
             },
+            Resume::Interval,
+            1,
         )
         .await
         .unwrap_err();
@@ -505,6 +594,8 @@ mod tests {
                 reason: Some("source_unavailable"),
                 check_ids: vec![],
             },
+            Resume::Interval,
+            1,
         )
         .await
         .unwrap_err();
@@ -525,6 +616,8 @@ mod tests {
                 reason: Some("source_unavailable"),
                 check_ids: vec!["local-check".into(), "local-failed".into()],
             },
+            Resume::Interval,
+            1,
         )
         .await
         .unwrap();

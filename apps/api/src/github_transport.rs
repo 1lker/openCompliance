@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, fmt, num::NonZeroU64, time::Duration};
+use std::{collections::BTreeMap, fmt, num::NonZeroU64, sync::Mutex, time::Duration};
 
 use chrono::Utc;
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
@@ -18,6 +18,11 @@ const API_VERSION: &str = "2022-11-28";
 const PAGE_SIZE: usize = 100;
 const MAX_PAGES: usize = 20;
 const MAX_BODY: usize = 8 * 1024 * 1024;
+/// GitHub asks clients to wait at least one minute when a rate-limited response
+/// names no wait: https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#handle-rate-limit-errors-appropriately
+pub(crate) const RATE_LIMIT_FALLBACK_WAIT: Duration = Duration::from_secs(60);
+/// GitHub reports merge times in whole seconds, so a shorter window cannot separate merges.
+pub(crate) const SOURCE_TIME_RESOLUTION: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -134,6 +139,7 @@ pub(crate) struct WindowCaptures {
 pub(crate) struct GitHubTransport {
     client: Client,
     api: Url,
+    rate_limit_wait: Mutex<Option<Duration>>,
 }
 
 #[derive(Deserialize)]
@@ -155,7 +161,29 @@ impl GitHubTransport {
             .user_agent("Open Compliance")
             .build()
             .map_err(|_| SourceError::Configuration)?;
-        Ok(Self { client, api })
+        Ok(Self {
+            client,
+            api,
+            rate_limit_wait: Mutex::new(None),
+        })
+    }
+
+    /// The longest wait GitHub asked for since the last call, read from the
+    /// `retry-after` or `x-ratelimit-reset` header of a rate-limited response.
+    pub(crate) fn take_rate_limit_wait(&self) -> Option<Duration> {
+        self.rate_limit_wait
+            .lock()
+            .ok()
+            .and_then(|mut wait| wait.take())
+    }
+
+    fn note_rate_limit(&self, headers: &header::HeaderMap) {
+        let Some(wait) = rate_limit_wait(headers) else {
+            return;
+        };
+        if let Ok(mut noted) = self.rate_limit_wait.lock() {
+            *noted = Some(noted.map_or(wait, |previous| previous.max(wait)));
+        }
     }
 
     pub(crate) async fn capture(
@@ -204,7 +232,7 @@ impl GitHubTransport {
                     metadata: needs_metadata.then_some("read"),
                 },
             });
-        let response = Self::send(request, false).await?;
+        let response = self.send(request, false).await?;
         let result: InstallationToken = decode(response).await?;
         if result.token.is_empty() {
             return Err(SourceError::InvalidResponse);
@@ -245,7 +273,7 @@ impl GitHubTransport {
             "events",
         ];
         let detail: PullDetail = decode(
-            Self::send(
+            self.send(
                 self.client.get(self.url(&pull_scope)).bearer_auth(token),
                 true,
             )
@@ -288,7 +316,7 @@ impl GitHubTransport {
                 .get(endpoint.clone())
                 .bearer_auth(token)
                 .query(&[("per_page", PAGE_SIZE), ("page", page)]);
-            let response = match Self::send(request, true).await {
+            let response = match self.send(request, true).await {
                 Ok(response) => response,
                 Err(error) => {
                     failure = error;
@@ -338,6 +366,7 @@ impl GitHubTransport {
     }
 
     async fn send(
+        &self,
         request: reqwest::RequestBuilder,
         retry_read: bool,
     ) -> Result<Response, SourceError> {
@@ -371,6 +400,11 @@ impl GitHubTransport {
         } else {
             StatusCode::CREATED
         };
+        if response.status() == StatusCode::TOO_MANY_REQUESTS
+            || (response.status() == StatusCode::FORBIDDEN && rate_limited)
+        {
+            self.note_rate_limit(response.headers());
+        }
         match response.status() {
             status if status == expected => Ok(response),
             status if status.is_success() => Err(SourceError::InvalidResponse),
@@ -381,6 +415,22 @@ impl GitHubTransport {
             _ => Err(SourceError::Unavailable),
         }
     }
+}
+
+fn rate_limit_wait(headers: &header::HeaderMap) -> Option<Duration> {
+    let number = |name: &str| {
+        headers
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse::<u64>().ok())
+    };
+    if let Some(seconds) = number(header::RETRY_AFTER.as_str()) {
+        return Some(Duration::from_secs(seconds));
+    }
+    let reset = number("x-ratelimit-reset")?;
+    let now = u64::try_from(Utc::now().timestamp()).ok()?;
+    (number("x-ratelimit-remaining") == Some(0))
+        .then(|| Duration::from_secs(reset.saturating_sub(now)))
 }
 
 fn next_page(

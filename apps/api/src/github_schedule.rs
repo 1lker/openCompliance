@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{ops::Range, time::Duration};
 
 use axum::{
     Json,
@@ -17,13 +17,19 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
+    collection_catch_up::{
+        CatchUp, CatchUpSettings, CoverageLag, Resume, RunBudget, SourceLimits, Step,
+        WindowCollector, catch_up,
+    },
     evidence_store::EvidenceStore,
     github_approval::Outcome,
     github_routes::{self, Connection},
     github_schedule_store::{
-        self as schedules, Completion, Job, ScheduleRun, ScheduleSettings, Scope,
+        self as schedules, Completion, Job, LEASE_SECONDS, ScheduleRun, ScheduleSettings, Scope,
     },
-    github_transport::WindowCaptures,
+    github_transport::{
+        RATE_LIMIT_FALLBACK_WAIT, SOURCE_TIME_RESOLUTION, SourceError, WindowCaptures,
+    },
     github_window_store::{self as windows, WindowStoreError},
     oidc_store,
 };
@@ -54,6 +60,9 @@ pub(crate) struct ScheduleResponse {
     configured: bool,
     requires_scope_refresh: bool,
     schedule: Option<ScheduleSettings>,
+    /// How far complete collection trails now; null without a schedule.
+    #[schema(required = true)]
+    coverage: Option<CoverageLag>,
     runs: Vec<ScheduleRun>,
     next_before: Option<String>,
 }
@@ -205,12 +214,27 @@ async fn read_response(
         configured,
         requires_scope_refresh,
         schedule,
+        coverage: history.coverage,
         runs: history.runs,
         next_before: history.next_before,
     })
 }
 
-pub(crate) async fn run(state: AppState) {
+/// The catch-up limits of scheduled GitHub collection, read and checked at startup.
+pub(crate) fn settings() -> std::io::Result<CatchUpSettings> {
+    CatchUpSettings::load(&source_limits())
+}
+
+fn source_limits() -> SourceLimits {
+    SourceLimits {
+        time_resolution: SOURCE_TIME_RESOLUTION,
+        fallback_wait: RATE_LIMIT_FALLBACK_WAIT,
+        run_budget: Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs())),
+        attempt_bound: PREPARE_TIMEOUT + CAPTURE_TIMEOUT,
+    }
+}
+
+pub(crate) async fn run(state: AppState, settings: CatchUpSettings) {
     if state.github.is_none() || state.access.oidc.is_none() {
         return;
     }
@@ -219,13 +243,16 @@ pub(crate) async fn run(state: AppState) {
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         tick.tick().await;
-        if run_once(&state).await.is_err() {
+        if run_once(&state, &settings).await.is_err() {
             tracing::warn!("Could not complete a scheduled GitHub check");
         }
     }
 }
 
-pub(crate) async fn run_once(state: &AppState) -> Result<bool, sqlx::Error> {
+pub(crate) async fn run_once(
+    state: &AppState,
+    settings: &CatchUpSettings,
+) -> Result<bool, sqlx::Error> {
     let Some(connection) = state.github.as_deref() else {
         return Ok(false);
     };
@@ -247,6 +274,12 @@ pub(crate) async fn run_once(state: &AppState) -> Result<bool, sqlx::Error> {
     let Some(job) = job else {
         return Ok(false);
     };
+    let limits = source_limits();
+    let budget = RunBudget {
+        started: tokio::time::Instant::now(),
+        total: limits.run_budget,
+        attempt: limits.attempt_bound,
+    };
 
     let from = windows::checkpoint(
         &state.pool,
@@ -256,42 +289,139 @@ pub(crate) async fn run_once(state: &AppState) -> Result<bool, sqlx::Error> {
     )
     .await?
     .unwrap_or(job.from);
-    let (from, captured) = if from >= job.due_at {
-        (job.from, Err("checkpoint_ahead"))
+    let mut collector = ScheduledWindows {
+        state,
+        connection,
+        job: &job,
+        generation,
+        check_ids: Vec::new(),
+        results: Vec::new(),
+    };
+    let (from, progress) = if from >= job.due_at {
+        (job.from, incomplete_progress(job.from, "checkpoint_ahead"))
     } else {
-        (from, collect(connection, &job, from).await)
+        let Some(progress) = catch_up(&mut collector, from, job.due_at, settings, &budget).await?
+        else {
+            return Ok(false);
+        };
+        (from, progress)
     };
 
     let mut tx = state.pool.begin().await?;
-    // Hold the current policy lock through the durable window and run writes.
+    // Hold the current policy lock through the run write.
     if !oidc_store::require_current_policy(&mut tx, generation).await?
         || !schedules::lock_claim(&mut tx, &job).await?
     {
         return Ok(false);
     }
-    let completion = match captured {
-        Ok(captured) => {
-            record_window(
-                &mut tx,
-                state.evidence_store.as_ref(),
-                connection,
-                &job,
-                from,
-                captured,
-            )
-            .await?
-        }
-        Err(reason) => incomplete(from, reason),
+    let ScheduledWindows {
+        check_ids, results, ..
+    } = collector;
+    let reason = if progress.complete {
+        check_ids.is_empty().then_some("no_changes")
+    } else {
+        progress.reason
     };
-    schedules::finish(&mut tx, &job, completion).await?;
+    let completion = Completion {
+        window_from: from,
+        outcome: aggregate(progress.complete, &results),
+        complete: progress.complete,
+        reason,
+        check_ids,
+    };
+    schedules::finish(
+        &mut tx,
+        &job,
+        completion,
+        progress.resume,
+        settings.incomplete_runs_alert,
+    )
+    .await?;
     tx.commit().await?;
     Ok(true)
+}
+
+fn incomplete_progress(reached: DateTime<Utc>, reason: &'static str) -> CatchUp {
+    CatchUp {
+        reached,
+        complete: false,
+        reason: Some(reason),
+        resume: Resume::Interval,
+    }
+}
+
+/// Collects and records each window of a claimed run under its claim and the current
+/// sign-in policy, keeping the checks and results for the run record.
+struct ScheduledWindows<'a> {
+    state: &'a AppState,
+    connection: &'a Connection,
+    job: &'a Job,
+    generation: i64,
+    check_ids: Vec<String>,
+    results: Vec<Outcome>,
+}
+
+impl WindowCollector for ScheduledWindows<'_> {
+    async fn collect(
+        &mut self,
+        from: DateTime<Utc>,
+        until: DateTime<Utc>,
+    ) -> Result<Step, sqlx::Error> {
+        let rate_limited = github_routes::source_status(SourceError::RateLimited).1;
+        self.connection.take_rate_limit_wait();
+        let captured = match collect(self.connection, self.job, from, until).await {
+            Ok(captured) => captured,
+            Err(reason) if reason == rate_limited => {
+                return Ok(Step::RateLimited {
+                    wait: self.connection.take_rate_limit_wait(),
+                    reason,
+                });
+            }
+            Err(reason) => return Ok(Step::Incomplete(reason)),
+        };
+        if captured.failure == Some(SourceError::WindowLimit) && captured.captures.is_empty() {
+            return Ok(Step::TooLarge(
+                github_routes::source_status(SourceError::WindowLimit).1,
+            ));
+        }
+        let limited = captured.failure == Some(SourceError::RateLimited);
+
+        let mut tx = self.state.pool.begin().await?;
+        if !oidc_store::require_current_policy(&mut tx, self.generation).await?
+            || !schedules::lock_claim(&mut tx, self.job).await?
+        {
+            return Ok(Step::ClaimLost);
+        }
+        let recorded = record_window(
+            &mut tx,
+            self.state.evidence_store.as_ref(),
+            self.connection,
+            self.job,
+            from..until,
+            captured,
+        )
+        .await?;
+        tx.commit().await?;
+        self.check_ids.extend(recorded.check_ids);
+        self.results.extend(recorded.results);
+        if limited && !recorded.complete {
+            return Ok(Step::RateLimited {
+                wait: self.connection.take_rate_limit_wait(),
+                reason: rate_limited,
+            });
+        }
+        Ok(Step::Recorded {
+            complete: recorded.complete,
+            reason: recorded.reason,
+        })
+    }
 }
 
 async fn collect(
     connection: &Connection,
     job: &Job,
     from: DateTime<Utc>,
+    until: DateTime<Utc>,
 ) -> Result<WindowCaptures, &'static str> {
     let prepared = tokio::time::timeout(PREPARE_TIMEOUT, connection.prepare_window())
         .await
@@ -304,20 +434,29 @@ async fn collect(
     }
     tokio::time::timeout(
         CAPTURE_TIMEOUT,
-        connection.capture_window(prepared, from, job.due_at),
+        connection.capture_window(prepared, from, until),
     )
     .await
     .map_err(|_| "source_timeout")?
     .map_err(|error| github_routes::source_status(error).1)
 }
 
-fn incomplete(window_from: DateTime<Utc>, reason: &'static str) -> Completion {
-    Completion {
-        window_from,
-        outcome: Outcome::InsufficientEvidence,
-        complete: false,
-        reason: Some(reason),
-        check_ids: Vec::new(),
+/// One recorded window: whether it completed, why not, and its checks and results.
+struct RecordedWindow {
+    complete: bool,
+    reason: Option<&'static str>,
+    check_ids: Vec<String>,
+    results: Vec<Outcome>,
+}
+
+impl RecordedWindow {
+    fn incomplete(reason: &'static str) -> Self {
+        Self {
+            complete: false,
+            reason: Some(reason),
+            check_ids: Vec::new(),
+            results: Vec::new(),
+        }
     }
 }
 
@@ -326,9 +465,9 @@ async fn record_window(
     evidence_store: Option<&EvidenceStore>,
     connection: &Connection,
     job: &Job,
-    from: DateTime<Utc>,
+    window: Range<DateTime<Utc>>,
     captured: WindowCaptures,
-) -> Result<Completion, sqlx::Error> {
+) -> Result<RecordedWindow, sqlx::Error> {
     let mut write = tx.begin().await?;
     let recorded = match windows::record(
         &mut write,
@@ -336,7 +475,7 @@ async fn record_window(
         &job.workspace,
         job.scope.installation_id,
         &connection.repository(),
-        from..job.due_at,
+        window,
         captured,
     )
     .await
@@ -344,11 +483,11 @@ async fn record_window(
         Ok(result) => result,
         Err(WindowStoreError::NonContiguous(_)) => {
             write.rollback().await?;
-            return Ok(incomplete(from, "checkpoint_changed"));
+            return Ok(RecordedWindow::incomplete("checkpoint_changed"));
         }
         Err(WindowStoreError::Storage) => {
             write.rollback().await?;
-            return Ok(incomplete(from, "evidence_unavailable"));
+            return Ok(RecordedWindow::incomplete("evidence_unavailable"));
         }
     };
 
@@ -361,22 +500,16 @@ async fn record_window(
     .await?
     else {
         write.rollback().await?;
-        return Ok(incomplete(from, "evidence_unavailable"));
+        return Ok(RecordedWindow::incomplete("evidence_unavailable"));
     };
     write.commit().await?;
-    let reason = if recorded.complete && recorded.check_ids.is_empty() {
-        Some("no_changes")
-    } else {
-        recorded
-            .failure
-            .map(|error| github_routes::source_status(error).1)
-    };
-    Ok(Completion {
-        window_from: from,
-        outcome: aggregate(recorded.complete, &results),
+    Ok(RecordedWindow {
         complete: recorded.complete,
-        reason,
+        reason: recorded
+            .failure
+            .map(|error| github_routes::source_status(error).1),
         check_ids: recorded.check_ids,
+        results,
     })
 }
 
@@ -436,6 +569,9 @@ fn aggregate(complete: bool, outcomes: &[Outcome]) -> Outcome {
         Outcome::InsufficientEvidence
     }
 }
+
+#[cfg(test)]
+mod catch_up_tests;
 
 #[cfg(test)]
 mod tests {
