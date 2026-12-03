@@ -2,6 +2,7 @@ import type { WorkspaceAccess } from "../api";
 import { decodeStatement, decodeStatementControlPage, type Statement } from "../applicability-statements/transport";
 import { isManualEvidence } from "../controls/manualEvidenceTransport";
 import { ControlScopeError } from "../controls/transport";
+import { decodeSavedWindowSample } from "./githubWindowTransport";
 import {
   isAuditEngagement,
   isAuditFeedbackEvent,
@@ -12,6 +13,7 @@ import {
   isNonEmptyString,
   isRecord,
   isRole,
+  isValidSha256,
   sameAccess,
 } from "./helpers";
 import {
@@ -97,6 +99,9 @@ export async function createAuditEngagement(
   if (!isAuditEngagement(payload)) {
     throw new Error("Invalid created audit engagement");
   }
+  if (payload.workspaceId !== input.workspaceId || payload.createdByMemberId !== input.memberId
+    || payload.reviewerMemberId !== input.reviewerMemberId || payload.title !== input.title
+    || payload.periodFrom !== input.periodFrom || payload.periodUntil !== input.periodUntil) throw new ControlScopeError();
   return payload;
 }
 
@@ -121,12 +126,18 @@ export async function getAuditEngagement(
         || !payload.manualEvidenceSelections.every(isManualSelection)))) {
     throw new Error("Invalid audit engagement detail");
   }
+  const githubWindowSample = payload.githubWindowSample == null ? undefined : decodeSavedWindowSample(
+    payload.githubWindowSample, payload.selections, payload.engagement.periodFrom, payload.engagement.periodUntil,
+  );
+  if (githubWindowSample && payload.selections.length + (payload.manualEvidenceSelections?.length ?? 0)
+    + Number(payload.applicabilityStatement != null) >= 50) throw new ControlScopeError();
   return {
     access: payload.access,
     engagement: payload.engagement,
     selections: payload.selections,
     manualEvidenceSelections: payload.manualEvidenceSelections,
     ...(payload.applicabilityStatement == null ? {} : { applicabilityStatement: decodeStatement(payload.applicabilityStatement) }),
+    ...(githubWindowSample && { githubWindowSample }),
   };
 }
 
@@ -192,8 +203,8 @@ export async function readAuditCheckRevision(
   const payload = await fetchJson(path, { method: "GET", signal });
   if (!isRecord(payload)
     || !isMember(payload.access)
-    || !isNonEmptyString(payload.evidenceRevisionDigest)
-    || !("evidence" in payload)
+    || payload.evidenceRevisionDigest !== digest
+    || !isRecord(payload.evidence) || payload.evidence.id !== checkId
     || (payload.captureDigest !== undefined && payload.captureDigest !== null && typeof payload.captureDigest !== "string")) {
     throw new Error("Invalid pinned check evidence");
   }
@@ -320,8 +331,8 @@ export async function loadOperatorCheckReview(
     || !isNonEmptyString(payload.workspaceId)
     || !isNonEmptyString(payload.memberId)
     || !isRole(payload.role)
-    || !isNonEmptyString(payload.checkId)
-    || !isNonEmptyString(payload.evidenceRevisionDigest)) {
+    || payload.checkId !== checkId
+    || typeof payload.evidenceRevisionDigest !== "string" || !isValidSha256(payload.evidenceRevisionDigest)) {
     throw new Error("Invalid check review response");
   }
   return payload as ReviewResponse;

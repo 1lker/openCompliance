@@ -9,7 +9,7 @@ import { EngagementsSkeleton } from "./audit-engagements/EngagementBadges";
 import { EngagementDetailSheet } from "./audit-engagements/EngagementDetailSheet";
 import { EngagementList } from "./audit-engagements/EngagementList";
 import { buildEngagementsSearch, parseEngagementParams } from "./audit-engagements/helpers";
-import type { AuditEngagementsProps } from "./audit-engagements/types";
+import type { AuditEngagementsProps, AuditSelection } from "./audit-engagements/types";
 import { useAuditEngagements } from "./audit-engagements/useAuditEngagements";
 import "./audit-engagements/audit-engagements.css";
 
@@ -30,6 +30,7 @@ export default function AuditEngagements({
   const [creating, setCreating] = useState(false);
   const [detailRefreshNonce, setDetailRefreshNonce] = useState(0);
   const [focusDetailOnLoad, setFocusDetailOnLoad] = useState(false);
+  const [sampleFocusSearch, setSampleFocusSearch] = useState<string>();
 
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
   const createHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -72,7 +73,19 @@ export default function AuditEngagements({
   }, [creating, loading, requestedEngagementId, verifyingNavigation]);
 
   const handleHeadingFocused = useCallback(() => setFocusDetailOnLoad(false), []);
+  const focusSelectedEvidence = useCallback((heading: HTMLHeadingElement | null) => {
+    if (heading && sampleFocusSearch === search) {
+      heading.focus();
+      setSampleFocusSearch(undefined);
+    }
+  }, [sampleFocusSearch, search]);
   const activeEngagementId = requestedEngagementId ?? engagements[0]?.id;
+
+  function selectItem(selection?: AuditSelection, focusEvidence = false) {
+    const target = buildEngagementsSearch({ engagementId: activeEngagementId, item: selection, followUpId: requestedFollowUpId });
+    setSampleFocusSearch(focusEvidence ? target : undefined);
+    onNavigateSearch(target, { replace: true });
+  }
 
   if (verifyingNavigation) {
     return <EngagementsSkeleton label="Verifying workspace access" />;
@@ -135,16 +148,9 @@ export default function AuditEngagements({
         focusHeadingOnLoad={focusDetailOnLoad}
         onHeadingFocused={handleHeadingFocused}
         headingRef={detailHeadingRef}
-        onSelectItem={(selection) => {
-          onNavigateSearch(
-            buildEngagementsSearch({
-              engagementId: activeEngagementId,
-              item: selection,
-              followUpId: requestedFollowUpId,
-            }),
-            { replace: true },
-          );
-        }}
+        onSelectItem={selectItem}
+        onSelectSample={(selection) => selectItem(selection, true)}
+        selectedEvidenceHeadingRef={focusSelectedEvidence}
         onOpenFollowUp={(followUpId) => {
           onNavigateSearch(
             buildEngagementsSearch({
