@@ -20,6 +20,7 @@ function emptyOverview(access: WorkspaceAccess): Overview {
     failed: 0,
     insufficientEvidence: 0,
     repositoryCount: 0,
+    tenantCount: 0,
     latestCheckedAt: null,
     recentChecks: [],
   };

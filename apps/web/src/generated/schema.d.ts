@@ -852,6 +852,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/example/roster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getExampleRoster"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/example/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["switchExampleRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/external-findings": {
         parameters: {
             query?: never;
@@ -1782,6 +1814,8 @@ export interface components {
             policyId?: string | null;
             /** Format: int32 */
             policyRevision?: number | null;
+            /** @description Member whose session an example role switch ended. */
+            previousMemberId?: string | null;
             previousRole?: null | components["schemas"]["Role"];
             /** Format: date-time */
             recordedAt: string;
@@ -2484,6 +2518,10 @@ export interface components {
             submittedAt: string;
             submittedByMemberId: string;
         };
+        ExampleRoster: {
+            members: components["schemas"]["RosterMember"][];
+            workspaceId: string;
+        };
         ExceptionDecision: {
             /** Format: date-time */
             decidedAt: string;
@@ -2941,6 +2979,8 @@ export interface components {
             /** Format: date-time */
             deactivatedAt: string | null;
             displayName: string | null;
+            /** @description A member of the example roster: role, sign-in code and membership cannot be changed. */
+            exampleRoster: boolean;
             identityLinked: boolean;
             /** Format: date-time */
             lastSignedInAt: string | null;
@@ -3698,6 +3738,13 @@ export interface components {
         RiskTreatmentStrategy: "mitigate" | "accept" | "avoid" | "transfer";
         /** @enum {string} */
         Role: "operator" | "reviewer" | "tester" | "participant";
+        /** @description A synthetic member that the example role switch may enter. */
+        RosterMember: {
+            /** @description The name people see for this member; the member ID stays internal. */
+            displayName: string;
+            memberId: string;
+            role: components["schemas"]["Role"];
+        };
         ScheduleRequest: {
             enabled: boolean;
             /** Format: int32 */
@@ -4021,6 +4068,9 @@ export interface components {
             memberId: string;
             requestId: string;
             workspaceId: string;
+        };
+        SwitchRole: {
+            memberId: string;
         };
         Task: {
             /** Format: date-time */
@@ -8591,6 +8641,93 @@ export interface operations {
             };
         };
     };
+    getExampleRoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Synthetic members of the example workspace, one per role */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExampleRoster"];
+                };
+            };
+            /** @description Only the approval example offers a role switch */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    switchExampleRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchRole"];
+            };
+        };
+        responses: {
+            /** @description The previous session ended and a session for the chosen roster member was issued */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The member is not in the example roster or the switch is unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The session could not be switched */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listExternalFindings: {
         parameters: {
             query?: {
@@ -9631,7 +9768,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The workspace signs in with OIDC, or the request ID was used for a different request */
+            /** @description The workspace signs in with OIDC, the member belongs to the example roster, or the request ID was used for a different request */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9712,7 +9849,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The workspace would have no operator, or the request ID was used for a different request */
+            /** @description The workspace would have no operator, the member belongs to the example roster, or the request ID was used for a different request */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9793,7 +9930,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Role unchanged, the workspace would have no operator, or the request ID was used for a different request */
+            /** @description Role unchanged, the workspace would have no operator, the member belongs to the example roster, or the request ID was used for a different request */
             409: {
                 headers: {
                     [name: string]: unknown;

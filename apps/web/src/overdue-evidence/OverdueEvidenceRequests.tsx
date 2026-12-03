@@ -13,6 +13,7 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import type { OverdueSnapshot } from "../overview-workflow/workflowState";
 import { bounded } from "../program-scope/useScopeRecords";
+import { CalendarDate } from "../WorkspaceOverview";
 import {
   evidenceRequestHref,
   listOverdueEvidence,
@@ -172,7 +173,7 @@ export default function OverdueEvidenceRequests({
 
       {shown && (
         <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-          {shown.totalOverdue} overdue · As of <time dateTime={shown.asOf}>{shown.asOf}</time> (UTC)
+          {shown.totalOverdue} overdue · As of <CalendarDate value={shown.asOf} /> (UTC)
         </Text>
       )}
       {status === "loading" && !shown && <Spinner label="Loading overdue evidence requests" />}
@@ -213,7 +214,7 @@ export default function OverdueEvidenceRequests({
                     <VStack gap={0.5}>
                       <Text type="supporting" color="secondary">
                         {item.controlTitle} · Revision {item.controlRevision} · Due{" "}
-                        <time dateTime={item.dueOn}>{item.dueOn}</time> (UTC)
+                        <CalendarDate value={item.dueOn} /> (UTC)
                       </Text>
                       <Text type="supporting" color="secondary">
                         Assignee <Code>{item.assigneeMemberId}</Code>

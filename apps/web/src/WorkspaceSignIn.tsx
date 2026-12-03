@@ -3,6 +3,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
 import { EvidenceSignIn } from "./EvidenceAccess";
+import ExampleRoleChooser from "./example-roles/ExampleRoleChooser";
 import type { ProtectedView } from "./workspace-session/types";
 import "./login.css";
 
@@ -41,6 +42,7 @@ export default function WorkspaceSignIn({
       <main className="workspace-sign-in-main">
         <VStack className="workspace-sign-in-panel" gap={4}>
           <Heading level={1}>{signInHeadings[view]}</Heading>
+          <ExampleRoleChooser />
           <EvidenceSignIn onSuccess={onSuccess} showHeading={false} />
         </VStack>
       </main>

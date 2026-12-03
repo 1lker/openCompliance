@@ -61,6 +61,18 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         check(None, &[("APPROVAL_EXAMPLE", "true")]).1["authentication"],
         "approval_example"
     );
+    let (exit, example_with_oidc) = check(
+        None,
+        &[
+            ("APPROVAL_EXAMPLE", "true"),
+            (
+                "OPEN_COMPLIANCE_OIDC_ISSUER",
+                "https://issuer.example.invalid",
+            ),
+        ],
+    );
+    assert_eq!(exit, 1);
+    assert_eq!(example_with_oidc["access"], "invalid");
     assert_eq!(
         check(None, &[("APP_ORIGIN", "https://internal.example.invalid")]).1["authentication"],
         "invalid"
@@ -274,7 +286,7 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
         check(None, &[("DATABASE_URL_FILE", settings_path)]).1["database"],
         "unavailable"
     );
-    approval_example("approval_example", 0);
+    approval_example("approval_example", 1);
     assert_eq!(ledger(&pool).await, applied);
     assert_eq!(schema(&pool).await, applied_schema);
     let untouched: (i64, i64) = sqlx::query_as(
