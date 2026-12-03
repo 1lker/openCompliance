@@ -1,5 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
+import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
+import { ApplicabilityIcon, FrameworksIcon, PoliciesIcon } from "./nav-icons";
 import { isRoleRestricted } from "./workspace-session/selectors";
 
 export const views = {
@@ -22,22 +24,24 @@ export const views = {
 export type ViewKey = keyof typeof views;
 export type View = ViewKey | "github";
 
-export const viewIcons: Record<View, IconName> = {
+export type NavIcon = IconName | ComponentType<SVGProps<SVGSVGElement>>;
+
+export const viewIcons: Record<View, NavIcon> = {
   overview: "viewColumns",
   evidence: "copy",
   github: "wrench",
   controls: "check",
   "program-scope": "funnel",
   "risk-register": "warning",
-  "applicability-statements": "viewColumns",
-  policies: "copy",
+  "applicability-statements": ApplicabilityIcon,
+  policies: PoliciesIcon,
   "assigned-policies": "check",
   engagements: "checkDouble",
   findings: "search",
   members: "viewColumns",
   activity: "clock",
   roadmap: "calendar",
-  frameworks: "checkDouble",
+  frameworks: FrameworksIcon,
 };
 
 export const publicViewKeys: readonly ViewKey[] = ["overview", "evidence", "roadmap"];
@@ -97,7 +101,7 @@ export type ResolvedNavItem = {
   key: View;
   label: string;
   href: string;
-  icon: IconName;
+  icon: NavIcon;
   isSelected: boolean;
 };
 
