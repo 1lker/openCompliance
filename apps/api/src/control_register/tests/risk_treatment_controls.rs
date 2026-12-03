@@ -219,3 +219,95 @@ async fn treatment_controls_pin_exact_risk_and_control_revisions_privately() {
     .unwrap();
     assert_eq!(unchanged, (0, 0));
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn treatment_control_waits_for_control_edit_without_locking_risk() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let definition = json!({"workspaceId":workspace,"memberId":"operator","requestId":"control",
+        "title":"Control","objective":"Review changes","scope":"Production","ownerMemberId":"operator",
+        "applicability":"applicable","nextReviewOn":"2027-03-01"});
+    let (status, control) = call(&app, CONTROLS, Some(&operator), Some(definition)).await;
+    assert_eq!(status, StatusCode::CREATED, "{control}");
+    let risk = json!({"workspaceId":workspace,"memberId":"operator","requestId":"risk",
+        "title":"Missed reviews","riskStatement":"Urgent changes may bypass review.","ownerMemberId":"operator"});
+    let (status, risk) = call(&app, RISKS, Some(&operator), Some(risk)).await;
+    assert_eq!(status, StatusCode::CREATED, "{risk}");
+    let risk_id = risk["risk"]["id"].as_str().unwrap().parse::<i64>().unwrap();
+    let control_id = control["control"]["id"]
+        .as_str()
+        .unwrap()
+        .parse::<i64>()
+        .unwrap();
+    let path = format!("{RISKS}/{risk_id}/treatment-controls");
+    let pin = json!({"workspaceId":workspace,"memberId":"operator","expectedRiskRevision":1,
+        "controlId":control_id.to_string(),"controlRevision":1});
+
+    let mut control_edit = pool.begin().await.unwrap();
+    let editor_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *control_edit)
+        .await
+        .unwrap();
+    sqlx::query("SELECT 1 FROM program_controls WHERE workspace_id=$1 AND id=$2 FOR UPDATE")
+        .bind(&workspace)
+        .bind(control_id)
+        .fetch_one(&mut *control_edit)
+        .await
+        .unwrap();
+    let pending = tokio::spawn({
+        let (app, path, operator, pin) = (app.clone(), path.clone(), operator.clone(), pin.clone());
+        async move { call(&app, &path, Some(&operator), Some(pin)).await }
+    });
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let blocked: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock'
+                  AND query LIKE '%control%' AND $1=ANY(pg_blocking_pids(pid)))",
+            )
+            .bind(editor_pid)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            if blocked {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the link should wait for the control edit");
+    sqlx::query("SELECT 1 FROM program_risks WHERE workspace_id=$1 AND id=$2 FOR UPDATE NOWAIT")
+        .bind(&workspace)
+        .bind(risk_id)
+        .fetch_one(&mut *control_edit)
+        .await
+        .expect("the risk row must remain available while the link waits for the control edit");
+    control_edit.commit().await.unwrap();
+    let (status, created) = tokio::time::timeout(std::time::Duration::from_secs(5), pending)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["link"]["controlTitle"], "Control");
+    assert_eq!(
+        call(&app, &path, Some(&operator), Some(pin)).await,
+        (StatusCode::OK, created)
+    );
+}
