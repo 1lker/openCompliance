@@ -13,6 +13,7 @@ import ExceptionReadiness from "../exception-readiness/ExceptionReadiness";
 import RecordedGitHubCoverage from "../github-connection/RecordedGitHubCoverage";
 import GitHubSchedule from "../GitHubSchedule";
 import OverdueEvidenceRequests from "../overdue-evidence/OverdueEvidenceRequests";
+import NeedsAttention from "../needs-attention/NeedsAttention";
 import { OverviewRemediationSection } from "../remediation";
 import ScopedControlEvidence from "../scoped-control-evidence/ScopedControlEvidence";
 import WorkspaceOverview from "../WorkspaceOverview";
@@ -20,6 +21,7 @@ import {
   deriveOperatorWorkflowStages,
   type CoverageSnapshot,
   type ExceptionsSnapshot,
+  type NeedsAttentionSnapshot,
   type OperatorWorkflowStage,
   type OverdueSnapshot,
   type RemediationSnapshot,
@@ -73,6 +75,9 @@ export default function OperatorOverviewWorkflow({
     isDemoWorkspace ? { phase: "unavailable" } : { phase: "loading" },
   );
   const [remediation, setRemediation] = useState<RemediationSnapshot>({ phase: "loading" });
+  const [needsAttention, setNeedsAttention] = useState<NeedsAttentionSnapshot>(() =>
+    isDemoWorkspace ? { phase: "unavailable" } : { phase: "loading" },
+  );
 
   const stages = useMemo(
     () =>
@@ -85,8 +90,9 @@ export default function OperatorOverviewWorkflow({
         scopedControls,
         exceptions,
         remediation,
+        needsAttention,
       }),
-    [coverage, exceptions, isDemoWorkspace, overdue, overview, remediation, schedule, scopedControls],
+    [coverage, exceptions, isDemoWorkspace, needsAttention, overdue, overview, remediation, schedule, scopedControls],
   );
 
   return (
@@ -156,6 +162,15 @@ export default function OperatorOverviewWorkflow({
           title="No checks yet"
           description="Recorded check results will appear here."
           headingLevel={2}
+        />
+      )}
+
+      {!isDemoWorkspace && (
+        <NeedsAttention
+          key={`needs-attention:${sessionKey}`}
+          access={access}
+          onAccessChange={onAccessChange}
+          onSnapshot={setNeedsAttention}
         />
       )}
 

@@ -1316,6 +1316,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace/readiness/needs-attention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listNeedsAttention"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1435,6 +1451,54 @@ export interface components {
             memberId: string;
             scopeEntryId: string;
             workspaceId: string;
+        };
+        AttentionGroup: {
+            /** @description True when total exceeds the rows returned. */
+            partial: boolean;
+            /** @description At most 30 rows, oldest first. */
+            rows: components["schemas"]["AttentionRow"][];
+            /**
+             * Format: int64
+             * @description Every matching record in the workspace at asOf.
+             */
+            total: number;
+        };
+        AttentionGroups: {
+            /** @description Unresolved reviewer follow-ups. */
+            auditorFollowUps: components["schemas"]["AttentionGroup"];
+            /** @description Approved exceptions past expiry whose check has not passed and has no verified retest. */
+            expiredExceptions: components["schemas"]["AttentionGroup"];
+            /** @description Controls and risks whose owner is not a current operator, and open remediations without one. */
+            missingOwners: components["schemas"]["AttentionGroup"];
+            /** @description Controls whose next review date is before today in UTC. */
+            overdueReviews: components["schemas"]["AttentionGroup"];
+            /** @description Latest policy revisions not yet reviewed. */
+            policyReviews: components["schemas"]["AttentionGroup"];
+            /** @description Applicable controls linked to any scope entry without evidence on their current revision. */
+            scopeEvidenceGaps: components["schemas"]["AttentionGroup"];
+        };
+        /** @enum {string} */
+        AttentionRecordKind: "control" | "risk" | "remediation" | "exception" | "policy" | "follow_up";
+        AttentionRow: {
+            checkId: string | null;
+            evidenceRevisionDigest: string | null;
+            /** @description Program record ID: control, risk, remediation, exception, policy or follow-up. */
+            id: string;
+            label: string;
+            /** @description Whether the owner is a current operator of this workspace. */
+            ownerActive: boolean;
+            /** @description Owner recorded on the record; null when the record has no owner. */
+            ownerMemberId: string | null;
+            recordKind: components["schemas"]["AttentionRecordKind"];
+            /** Format: int32 */
+            revision: number | null;
+            scopeEntries: components["schemas"]["AttentionScopeEntry"][];
+            /** @description UTC date or timestamp that makes the record need attention, when one applies. */
+            since: string | null;
+        };
+        AttentionScopeEntry: {
+            id: string;
+            name: string;
         };
         AuditCheckEvidence: components["schemas"]["Receipt"] & {
             access: components["schemas"]["Member"];
@@ -2246,6 +2310,12 @@ export interface components {
             access: components["schemas"]["Member"];
             memberIds: string[];
             nextAfter: string | null;
+        };
+        NeedsAttention: {
+            access: components["schemas"]["Member"];
+            /** Format: date-time */
+            asOf: string;
+            groups: components["schemas"]["AttentionGroups"];
         };
         Observation: {
             detail: string;
@@ -10229,6 +10299,53 @@ export interface operations {
                 };
             };
             /** @description Exception readiness could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listNeedsAttention: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Program-wide records that need operator attention across every scope entry, with unpaged totals and up to 30 rows per group */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NeedsAttention"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Needs-attention readiness unavailable for this role */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Needs-attention readiness could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

@@ -8847,6 +8847,56 @@
           }
         }
       }
+    },
+    "/api/workspace/readiness/needs-attention": {
+      "get": {
+        "tags": [
+          "control_register::needs_attention"
+        ],
+        "operationId": "listNeedsAttention",
+        "responses": {
+          "200": {
+            "description": "Program-wide records that need operator attention across every scope entry, with unpaged totals and up to 30 rows per group",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NeedsAttention"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Needs-attention readiness unavailable for this role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Needs-attention readiness could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -9312,6 +9362,165 @@
           }
         },
         "additionalProperties": false
+      },
+      "AttentionGroup": {
+        "type": "object",
+        "required": [
+          "total",
+          "rows",
+          "partial"
+        ],
+        "properties": {
+          "partial": {
+            "type": "boolean",
+            "description": "True when total exceeds the rows returned."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttentionRow"
+            },
+            "description": "At most 30 rows, oldest first."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Every matching record in the workspace at asOf."
+          }
+        }
+      },
+      "AttentionGroups": {
+        "type": "object",
+        "required": [
+          "overdueReviews",
+          "expiredExceptions",
+          "missingOwners",
+          "scopeEvidenceGaps",
+          "policyReviews",
+          "auditorFollowUps"
+        ],
+        "properties": {
+          "auditorFollowUps": {
+            "$ref": "#/components/schemas/AttentionGroup",
+            "description": "Unresolved reviewer follow-ups."
+          },
+          "expiredExceptions": {
+            "$ref": "#/components/schemas/AttentionGroup",
+            "description": "Approved exceptions past expiry whose check has not passed and has no verified retest."
+          },
+          "missingOwners": {
+            "$ref": "#/components/schemas/AttentionGroup",
+            "description": "Controls and risks whose owner is not a current operator, and open remediations without one."
+          },
+          "overdueReviews": {
+            "$ref": "#/components/schemas/AttentionGroup",
+            "description": "Controls whose next review date is before today in UTC."
+          },
+          "policyReviews": {
+            "$ref": "#/components/schemas/AttentionGroup",
+            "description": "Latest policy revisions not yet reviewed."
+          },
+          "scopeEvidenceGaps": {
+            "$ref": "#/components/schemas/AttentionGroup",
+            "description": "Applicable controls linked to any scope entry without evidence on their current revision."
+          }
+        }
+      },
+      "AttentionRecordKind": {
+        "type": "string",
+        "enum": [
+          "control",
+          "risk",
+          "remediation",
+          "exception",
+          "policy",
+          "follow_up"
+        ]
+      },
+      "AttentionRow": {
+        "type": "object",
+        "required": [
+          "recordKind",
+          "id",
+          "label",
+          "ownerMemberId",
+          "ownerActive",
+          "since",
+          "checkId",
+          "evidenceRevisionDigest",
+          "revision",
+          "scopeEntries"
+        ],
+        "properties": {
+          "checkId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "evidenceRevisionDigest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "Program record ID: control, risk, remediation, exception, policy or follow-up."
+          },
+          "label": {
+            "type": "string"
+          },
+          "ownerActive": {
+            "type": "boolean",
+            "description": "Whether the owner is a current operator of this workspace."
+          },
+          "ownerMemberId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Owner recorded on the record; null when the record has no owner."
+          },
+          "recordKind": {
+            "$ref": "#/components/schemas/AttentionRecordKind"
+          },
+          "revision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "scopeEntries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttentionScopeEntry"
+            }
+          },
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "UTC date or timestamp that makes the record need attention, when one applies."
+          }
+        }
+      },
+      "AttentionScopeEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
       },
       "AuditCheckEvidence": {
         "allOf": [
@@ -12637,6 +12846,26 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "NeedsAttention": {
+        "type": "object",
+        "required": [
+          "access",
+          "asOf",
+          "groups"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "groups": {
+            "$ref": "#/components/schemas/AttentionGroups"
           }
         }
       },

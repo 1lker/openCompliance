@@ -1,0 +1,36 @@
+.needs-attention-group-header {
+  padding: var(--spacing-3) var(--spacing-4) 0;
+}
+
+.needs-attention-group > [role="list"],
+.needs-attention-group > ul {
+  padding-inline: var(--spacing-4);
+}
+
+.needs-attention-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.needs-attention-label,
+.needs-attention-meta {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.needs-attention-code {
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.needs-attention-partial {
+  padding: 0 var(--spacing-4) var(--spacing-3);
+}
+
+.needs-attention-pending-row {
+  padding: var(--spacing-3) var(--spacing-4);
+}
+
+.needs-attention-group li,
+.needs-attention-group li a {
+  min-block-size: var(--spacing-11);
+}

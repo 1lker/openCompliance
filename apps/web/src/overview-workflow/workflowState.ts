@@ -68,6 +68,17 @@ export type RemediationSnapshot =
       totalTasksShown: number;
     };
 
+export type NeedsAttentionSnapshot =
+  | { phase: "loading" | "unavailable" | "error" }
+  | {
+      phase: "ready";
+      /** Records across every needs-attention group. */
+      total: number;
+      /** Applicable controls without current-revision evidence in any program scope entry. */
+      scopeEvidenceGaps: number;
+      firstScopeGapHref?: string;
+    };
+
 export type WorkflowStageTone = "neutral" | "warning" | "error";
 export type WorkflowStageReadiness = "ready" | "pending" | "unavailable" | "gap";
 
@@ -93,6 +104,7 @@ export interface WorkflowDerivationInput {
   scopedControls: ScopedControlsSnapshot;
   exceptions: ExceptionsSnapshot;
   remediation: RemediationSnapshot;
+  needsAttention?: NeedsAttentionSnapshot;
 }
 
 function deriveSourceStage({
@@ -724,18 +736,41 @@ function deriveControlsStage({
   };
 }
 
+function withProgramScopeGaps(
+  stage: OperatorWorkflowStage,
+  needsAttention: NeedsAttentionSnapshot | undefined,
+): OperatorWorkflowStage {
+  if (stage.readiness !== "ready" || needsAttention?.phase !== "ready" || needsAttention.scopeEvidenceGaps === 0) {
+    return stage;
+  }
+  const gaps = needsAttention.scopeEvidenceGaps;
+  return {
+    ...stage,
+    statusLabel: "Evidence gap",
+    statusTone: "warning",
+    statusIcon: "warning",
+    readiness: "gap",
+    summary: `${gaps} applicable ${gaps === 1 ? "control lacks" : "controls lack"} current-revision evidence in other program scope entries.`,
+    actionLabel: "Resolve control evidence gap",
+    actionHref: needsAttention.firstScopeGapHref ?? "#needs-attention-heading",
+  };
+}
+
 export function deriveOperatorWorkflowStages(
   input: WorkflowDerivationInput,
 ): readonly OperatorWorkflowStage[] {
   const sourceStage = deriveSourceStage(input);
   const checksStage = deriveChecksStage(input);
-  const controlsStage = deriveControlsStage(input);
+  const controlsStage = withProgramScopeGaps(deriveControlsStage(input), input.needsAttention);
   const upstream = [sourceStage, checksStage, controlsStage] as const;
 
   const gapAreas: string[] = [];
   if (sourceStage.readiness === "gap") gapAreas.push("source coverage");
   if (checksStage.readiness === "gap") gapAreas.push("check outcomes");
   if (controlsStage.readiness === "gap") gapAreas.push("control evidence");
+  if (input.needsAttention?.phase === "ready" && input.needsAttention.total > 0) {
+    gapAreas.push("records that need attention");
+  }
 
   let auditStage: OperatorWorkflowStage;
   if (gapAreas.length > 0) {
