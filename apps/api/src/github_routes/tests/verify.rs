@@ -236,18 +236,16 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
         evidence_store: None,
         access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
         oidc: None,
-        github: Some(Arc::new(Connection {
-            workspace: workspace.clone(),
-            owner: "example".into(),
-            name: "app".into(),
-            credentials: AppCredentials::new(
+        github: Some(Arc::new(Connection::fixture(
+            workspace.clone(),
+            AppCredentials::new(
                 NonZeroU64::new(1).unwrap(),
                 NonZeroU64::new(2).unwrap(),
                 &key.stdout,
             )
             .unwrap(),
-            transport: GitHubTransport::with_api(api.clone()).unwrap(),
-        })),
+            GitHubTransport::with_api(api.clone()).unwrap(),
+        ))),
     };
     let router = crate::app(state.clone(), Path::new("unused"));
     let operator = sign_in_fixture(&router, &code).await;
@@ -471,18 +469,18 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
     ] {
         let changed = crate::app(
             AppState {
-                github: Some(Arc::new(Connection {
-                    workspace: workspace.clone(),
-                    owner: owner.into(),
-                    name: name.into(),
-                    credentials: AppCredentials::new(
+                github: Some(Arc::new(Connection::fixture_for(
+                    workspace.clone(),
+                    (owner, name),
+                    AppCredentials::new(
                         NonZeroU64::new(1).unwrap(),
                         NonZeroU64::new(installation).unwrap(),
                         &key.stdout,
                     )
                     .unwrap(),
-                    transport: GitHubTransport::with_api(api.clone()).unwrap(),
-                })),
+                    GitHubTransport::with_api(api.clone()).unwrap(),
+                    None,
+                ))),
                 ..state.clone()
             },
             Path::new("unused"),

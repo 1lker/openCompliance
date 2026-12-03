@@ -22,6 +22,7 @@ import { parseExceptionTarget } from "./evidence/exceptionRoute";
 import { parseEvidenceRoute } from "./evidence/route";
 import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
 import MembersView, { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
+import ConnectorInventory, { VALIDATE_CONNECTORS_BUTTON_ID } from "./connectors/ConnectorInventory";
 import ExampleRoleMenu from "./example-roles/ExampleRoleMenu";
 import ExampleRoleNotice from "./example-roles/ExampleRoleNotice";
 import ExternalFindings from "./ExternalFindings";
@@ -102,6 +103,7 @@ function WorkspaceApp({
   } = useWorkspaceSession();
   const [memberAddRequest, setMemberAddRequest] = useState(0);
   const [engagementCreateRequest, setEngagementCreateRequest] = useState(0);
+  const [connectorValidateRequest, setConnectorValidateRequest] = useState(0);
   const roleSwitch = (layout: "rail" | "collapsed" | "topbar") => access && <ExampleRoleMenu access={access} layout={layout} />;
   const [googleHeaderAction, setGoogleHeaderAction] = useState<ReactNode>(null);
 
@@ -280,6 +282,13 @@ function WorkspaceApp({
     ) : (
       <MembersView key={sessionKey} access={access} addRequest={memberAddRequest} onAccessChange={onAccessChange} />
     );
+  } else if (view === "connectors" && access?.role === "operator") {
+    content = verifyingNavigation ? (
+      <WorkspacePending view="connectors" />
+    ) : (
+      <ConnectorInventory key={sessionKey} access={access} validateRequest={connectorValidateRequest}
+        onAccessChange={onAccessChange} />
+    );
   } else if (view === "setup-check" && access?.role === "operator") {
     content = verifyingNavigation ? (
       <WorkspacePending view="setup-check" />
@@ -428,6 +437,9 @@ function WorkspaceApp({
         ) : access?.role === "operator" && view === "engagements" && !roleRestricted && !verifyingNavigation ? (
           <Button id={CREATE_ENGAGEMENT_BUTTON_ID} label="Create engagement" variant="primary"
             onClick={() => setEngagementCreateRequest((count) => count + 1)} />
+        ) : access?.role === "operator" && view === "connectors" && !roleRestricted && !verifyingNavigation ? (
+          <Button id={VALIDATE_CONNECTORS_BUTTON_ID} label="Validate GitHub" variant="primary"
+            onClick={() => setConnectorValidateRequest((count) => count + 1)} />
         ) : access?.role === "operator" && view === "notifications" && !verifyingNavigation && !roleRestricted ? (
           <NotificationsAction controller={notifications} />
         ) : access?.role === "operator" && view === "setup-check" && !verifyingNavigation && !roleRestricted ? (

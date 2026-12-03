@@ -7,6 +7,8 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "./api";
+import { collectionRefusals } from "./connectors/CollectionNotice";
+import { ControlApiError } from "./controls/transport";
 import type { components } from "./generated/schema";
 
 type WindowRequest = components["schemas"]["WindowRequest"];
@@ -55,6 +57,10 @@ async function collectWindow(
   if (typeof payload !== "object" || payload === null) {
     throw new Error("Invalid collection result");
   }
+  if (response.status === 409 && "error" in payload && typeof payload.error === "string"
+    && collectionRefusals.has(payload.error)) {
+    throw new ControlApiError(response.status, payload.error);
+  }
   if (response.status === 409 && backfillRunId !== undefined
     && "error" in payload && payload.error === "backfill_scope_changed") {
     throw new BackfillScopeChangedError();
@@ -76,6 +82,9 @@ async function collectWindow(
 }
 
 function collectionError(failure: unknown) {
+  const code = failure instanceof ControlApiError ? failure.code : undefined;
+  const refusal = code && collectionRefusals.get(code);
+  if (refusal) return refusal;
   if (failure instanceof BackfillScopeChangedError) {
     return "The GitHub connection changed since this run. This run cannot be backfilled with the current connection.";
   }
@@ -107,12 +116,14 @@ export default function GitHubWindow({
   workspaceId,
   memberId,
   signal,
+  blocked = false,
   onAccessFailure,
   backfill,
 }: {
   workspaceId: string;
   memberId: string;
   signal: AbortSignal;
+  blocked?: boolean;
   onAccessFailure: (error: unknown) => boolean | Promise<boolean>;
   backfill?: { runId: string; from: string; until: string };
 }) {
@@ -158,7 +169,7 @@ export default function GitHubWindow({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const localSignal = lifetime.current?.signal;
-    if (!localSignal || signal.aborted || localSignal.aborted || submitting.current || !start || !end || !valid) return;
+    if (!localSignal || signal.aborted || localSignal.aborted || submitting.current || !start || !end || !valid || blocked) return;
     const requestSignal = AbortSignal.any([signal, localSignal]);
     restoreFocus.current = document.activeElement instanceof HTMLElement
       && event.currentTarget.contains(document.activeElement)
@@ -227,7 +238,7 @@ export default function GitHubWindow({
         )}
         {error && <Text as="p" role="alert">{error}</Text>}
         <Button type="submit" label={backfill ? "Collect backfill window" : "Collect date window"}
-          isLoading={busy} isDisabled={!valid} />
+          isLoading={busy} isDisabled={!valid || blocked} />
         {result && (
           <VStack gap={2} role="status" hAlign="start">
             <Text as="p" weight="semibold">

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { scanAccessibility } from "./support/accessibility";
+import { connector, disconnected, routeInventory } from "./support/connectorInventory";
 import { routeChecks } from "./support/checkRoutes";
 
 const connectionPath = "**/api/connectors/github";
@@ -21,6 +22,8 @@ const completeWindow = {
   complete: true,
   reason: null,
 };
+
+const operatorAccess = { workspaceId: "example", memberId: "operator", role: "operator" } as const;
 
 const reachable = {
   workspaceId: "example",
@@ -336,4 +339,71 @@ test("hides prior verification when the workspace session changes ahead of the c
   } finally {
     releaseLookup();
   }
+});
+
+for (const [reason, item] of [
+  ["disconnected", disconnected("github")],
+  ["its configured repository is not selected", connector("github", {
+    resources: ["example/other"],
+    collectedResource: { resource: "example/dispatch", selected: false },
+    nextRunAt: null,
+  })],
+] as const) {
+  test(`turns off collection and links to Connectors when ${reason}`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-12-02T12:00:00Z"));
+    await page.route(connectionPath, (route) => route.fulfill({ json: configuredConnection }));
+    const reads = await routeInventory(page, operatorAccess, () => [item]);
+
+    await page.goto("/?view=github");
+    const link = page.getByRole("link", { name: "Open Connectors" });
+    await expect(link).toHaveAttribute("href", "/?view=connectors");
+    const notice = page.getByRole("status").filter({ has: link });
+    await expect(notice).toBeVisible();
+    if (item.disconnected) {
+      await expect(notice).toContainText(item.disconnected.by.displayName);
+      await expect(notice.locator(`time[datetime="${item.disconnected.at}"]`)).toHaveCount(1);
+    }
+
+    await page.getByLabel("Pull request number").fill("42");
+    await expect(page.getByRole("button", { name: "Record pull request" })).toBeDisabled();
+    await page.getByLabel("From date (UTC, inclusive)").fill("2026-11-24");
+    await page.getByLabel("Until date (UTC, exclusive)").fill("2026-11-25");
+    await expect(page.getByRole("button", { name: "Collect date window" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Verify connection" })).toBeEnabled();
+    expect(reads()).toBe(1);
+    const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+    expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
+  });
+}
+
+test("keeps collection on and shows no notice while the connector collects", async ({ page }) => {
+  await page.route(connectionPath, (route) => route.fulfill({ json: configuredConnection }));
+  await routeInventory(page, operatorAccess, () => [connector("github")]);
+  await page.goto("/?view=github");
+  await page.getByLabel("Pull request number").fill("42");
+  await expect(page.getByRole("button", { name: "Record pull request" })).toBeEnabled();
+  await expect(page.getByRole("link", { name: "Open Connectors" })).toHaveCount(0);
+});
+
+test("explains each refusal to record a pull request instead of the generic failure", async ({ page }) => {
+  const responses = [
+    { status: 409, json: { error: "connector_disconnected" } },
+    { status: 409, json: { error: "connector_repository_not_selected" } },
+    { status: 500 },
+  ];
+  await page.route(connectionPath, (route) => route.fulfill({ json: configuredConnection }));
+  await page.route(capturePath, (route) => route.fulfill(responses.shift()));
+  await page.goto("/?view=github");
+  await page.getByLabel("Pull request number").fill("42");
+  const messages: string[] = [];
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await Promise.all([
+      page.waitForResponse(capturePath),
+      page.getByRole("button", { name: "Record pull request" }).click(),
+    ]);
+    const alert = page.getByRole("alert").filter({ hasText: /\S/ });
+    await expect(alert).toHaveCount(1);
+    messages.push(await alert.innerText());
+  }
+  expect(new Set(messages).size).toBe(3);
 });

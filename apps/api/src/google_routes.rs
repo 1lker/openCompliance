@@ -27,6 +27,7 @@ const CALLBACK: &str = "/api/connectors/google-workspace/callback";
 pub(crate) struct Config {
     workspace: String,
     scope: Scope,
+    secret_file: String,
     fingerprint: Vec<u8>,
     oauth: OAuth,
     secret: ClientSecret,
@@ -40,6 +41,32 @@ impl Config {
 
     pub(crate) fn client(&self) -> (&OAuth, &ClientSecret) {
         (&self.oauth, &self.secret)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fixture(workspace: String, secret_file: &str) -> Arc<Self> {
+        Arc::new(Self {
+            workspace,
+            scope: Scope::new("C01abc".into(), vec!["112233".into()]).unwrap(),
+            secret_file: secret_file.to_owned(),
+            fingerprint: vec![1; 32],
+            oauth: OAuth::new(
+                "fixture",
+                "http://localhost:3000/api/connectors/google-workspace/callback",
+            )
+            .unwrap(),
+            secret: ClientSecret::new("fixture-client-secret".into()),
+            directory: Directory::new().unwrap(),
+        })
+    }
+
+    pub(crate) fn scope(&self) -> &Scope {
+        &self.scope
+    }
+
+    /// Where the client secret was read from; the value itself stays in memory only.
+    pub(crate) fn secret_file(&self) -> &str {
+        &self.secret_file
     }
 
     pub(crate) fn load(
@@ -89,13 +116,14 @@ impl Config {
             &redirect,
         ))?)
         .to_vec();
-        let secret = std::fs::read_to_string(file).map_err(|_| invalid())?;
+        let secret = std::fs::read_to_string(&file).map_err(|_| invalid())?;
         if secret.trim().is_empty() {
             return Err(invalid());
         }
         Ok(Some(Arc::new(Self {
             workspace,
             scope,
+            secret_file: file,
             fingerprint,
             oauth: OAuth::new(&client, &redirect).map_err(|_| invalid())?,
             secret: ClientSecret::new(secret.trim().to_owned()),
@@ -146,7 +174,7 @@ pub(crate) struct GoogleConsentStart {
 }
 
 #[utoipa::path(post,path="/api/connectors/google-workspace/start",operation_id="startGoogleWorkspaceConsent",
-responses((status=200,description="One-time operator consent URL",body=GoogleConsentStart),(status=401,description="Sign-in required"),(status=403,description="Origin refused"),(status=404,description="Connector unavailable in this workspace")))]
+responses((status=200,description="One-time operator consent URL",body=GoogleConsentStart),(status=401,description="Sign-in required"),(status=403,description="Origin refused"),(status=404,description="Connector unavailable in this workspace"),(status=409,description="The connector is disconnected")))]
 pub(crate) async fn start(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
@@ -157,6 +185,12 @@ pub(crate) async fn start(
     let config = config
         .filter(|c| c.workspace == member.workspace_id)
         .ok_or_else(hidden)?;
+    crate::connector_inventory::require_connected(
+        &mut tx,
+        &member.workspace_id,
+        Provider::GoogleWorkspace,
+    )
+    .await?;
     lock_policy(&state, &mut tx).await?;
     let session = state.access.session_digest(&headers).ok_or_else(hidden)?;
     let nonce = access::random_token()
@@ -266,7 +300,7 @@ pub(crate) struct GoogleLatestRun {
 
 #[utoipa::path(post,path="/api/connectors/google-workspace/complete",operation_id="completeGoogleWorkspaceConsent",
 request_body(content=Callback,content_type="application/x-www-form-urlencoded"),
-responses((status=200,description="Saved scoped Directory run",body=GoogleRun),(status=400,description="Expired or invalid consent"),(status=401,description="Sign-in required"),(status=403,description="Origin refused"),(status=404,description="Connector unavailable"),(status=502,description="Exchange failed")))]
+responses((status=200,description="Saved scoped Directory run",body=GoogleRun),(status=400,description="Expired or invalid consent"),(status=401,description="Sign-in required"),(status=403,description="Origin refused"),(status=404,description="Connector unavailable"),(status=409,description="The connector is disconnected; nothing was stored"),(status=502,description="Exchange failed")))]
 pub(crate) async fn complete(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
@@ -364,6 +398,13 @@ async fn record(
         return Err(hidden());
     }
     lock_session(state, headers, &mut tx).await?;
+    // A disconnect since the consent started stops the run it would have stored.
+    crate::connector_inventory::require_connected(
+        &mut tx,
+        &current.workspace_id,
+        Provider::GoogleWorkspace,
+    )
+    .await?;
     let result = connector_contract::google::result(
         scope,
         started_at,
