@@ -102,3 +102,35 @@ test("reads the bundled synthetic approval outcomes and exact evidence", async (
   expect(archive.subarray(0, 13).toString()).toBe("manifest.json");
   expect(archive.subarray(257, 262).toString()).toBe("ustar");
 });
+
+test("enters every example role from the browser and records each switch", async ({ page }) => {
+  const compact = (page.viewportSize()?.width ?? 1440) < 1024;
+  const switchFromAccountArea = async (role: string) => {
+    if (compact && !page.url().includes("view=assigned-policies")) {
+      await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    }
+    await page.getByRole("button", { name: "Switch role", exact: true }).click();
+    await page.getByRole("menuitemradio", { name: new RegExp(`^${role}`) }).click();
+  };
+
+  await page.goto("/");
+  await page.getByRole("region", { name: "Example workspace" })
+    .getByRole("button", { name: "Continue as Reviewer" }).click();
+  await expect(page).toHaveURL(/\?view=engagements$/);
+  await expect(page.getByText("Example change approval review (synthetic)").first()).toBeVisible();
+
+  await switchFromAccountArea("Tester");
+  await expect(page).toHaveURL(/\?view=findings$/);
+  await expect(page.getByText("Example penetration test finding (synthetic)").first()).toBeVisible();
+
+  await switchFromAccountArea("Participant");
+  await expect(page).toHaveURL(/\?view=assigned-policies$/);
+  await expect(page.getByText("Example change approval policy (synthetic)").first()).toBeVisible();
+
+  await switchFromAccountArea("Operator");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { name: "No checks yet" })).toHaveCount(0);
+
+  await page.goto("/?view=activity");
+  await expect(page.getByText("Example role switched").first()).toBeVisible();
+});

@@ -25,4 +25,5 @@ ENV APP_BIND=0.0.0.0:3000 WEB_DIST=/opt/open-compliance/web
 RUN install -d -m 0700 -o 10001 -g 10001 /var/lib/open-compliance/evidence
 USER 10001:10001
 EXPOSE 3000
+HEALTHCHECK CMD ["open-compliance-api", "healthcheck"]
 ENTRYPOINT ["open-compliance-api"]

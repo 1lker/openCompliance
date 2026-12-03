@@ -57,8 +57,9 @@ export function useSessionViewAccess({
       },
       (error: unknown) => {
         if (!active()) return;
+        // The public demo disables sessions and returns 404 from this endpoint.
         if (error instanceof ApiError && error.status === 404) {
-          discardScope({ kind: "denied" });
+          discardScope({ kind: "denied", publicDemo: true });
           return;
         }
         const failure = accessFailure(error);

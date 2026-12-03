@@ -10,6 +10,7 @@ const operator = { workspaceId: "members-fixture", memberId: "owner", role: "ope
 const owner: Row = {
   memberId: "owner", displayName: "Olivia Operator", contactEmail: "olivia@example.test", role: "operator",
   deactivatedAt: null, identityLinked: false, codeExpiresAt: null, lastSignedInAt: "2026-12-02T09:15:00Z",
+  exampleRoster: false,
 };
 const tester: Row = {
   ...owner, memberId: "tess", displayName: "Tess Tester", contactEmail: null, role: "tester", lastSignedInAt: null,
@@ -268,6 +269,20 @@ test("the member list fits narrow screens with a 44 px action target", async ({ 
   if (page.viewportSize()!.width < 768) {
     await expect(page.getByRole("columnheader")).toHaveCount(2);
   }
+});
+
+test("example roster members show why they have no actions while added members keep theirs", async ({ page }) => {
+  await mockSession(page);
+  const priya: Row = { ...owner, memberId: "example-operator", displayName: "Priya Shah", contactEmail: null, exampleRoster: true };
+  const daniel: Row = { ...tester, memberId: "example-reviewer", displayName: "Daniel Okafor", role: "reviewer", exampleRoster: true };
+  await mockDirectory(page, [priya, daniel, tester]);
+  await page.goto("/?view=members");
+  await expect(page.getByRole("button", { name: "Actions for Tess Tester" })).toBeVisible();
+  for (const member of [priya, daniel]) {
+    await expect(page.getByRole("button", { name: `Actions for ${member.displayName}` })).toHaveCount(0);
+    await expect(page.locator(`[data-example-roster="${member.memberId}"]`)).toBeVisible();
+  }
+  await expect(page.locator(`[data-example-roster="${tester.memberId}"]`)).toHaveCount(0);
 });
 
 for (const role of ["reviewer", "tester", "participant"] as const) {

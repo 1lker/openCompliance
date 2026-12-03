@@ -5465,6 +5465,99 @@
         }
       }
     },
+    "/api/example/roster": {
+      "get": {
+        "tags": [
+          "approval_example::switch"
+        ],
+        "operationId": "getExampleRoster",
+        "responses": {
+          "200": {
+            "description": "Synthetic members of the example workspace, one per role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExampleRoster"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Only the approval example offers a role switch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/example/session": {
+      "post": {
+        "tags": [
+          "approval_example::switch"
+        ],
+        "operationId": "switchExampleRole",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwitchRole"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The previous session ended and a session for the chosen roster member was issued"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The member is not in the example roster or the switch is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The session could not be switched",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/external-findings": {
       "get": {
         "tags": [
@@ -6768,7 +6861,7 @@
             }
           },
           "409": {
-            "description": "The workspace signs in with OIDC, or the request ID was used for a different request",
+            "description": "The workspace signs in with OIDC, the member belongs to the example roster, or the request ID was used for a different request",
             "content": {
               "application/json": {
                 "schema": {
@@ -6869,7 +6962,7 @@
             }
           },
           "409": {
-            "description": "The workspace would have no operator, or the request ID was used for a different request",
+            "description": "The workspace would have no operator, the member belongs to the example roster, or the request ID was used for a different request",
             "content": {
               "application/json": {
                 "schema": {
@@ -6970,7 +7063,7 @@
             }
           },
           "409": {
-            "description": "Role unchanged, the workspace would have no operator, or the request ID was used for a different request",
+            "description": "Role unchanged, the workspace would have no operator, the member belongs to the example roster, or the request ID was used for a different request",
             "content": {
               "application/json": {
                 "schema": {
@@ -6981,6 +7074,146 @@
           },
           "500": {
             "description": "Role could not be changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/my-work": {
+      "get": {
+        "tags": [
+          "my_work"
+        ],
+        "operationId": "listMyWork",
+        "responses": {
+          "200": {
+            "description": "The signed-in member's own open work grouped as overdue, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyWork"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The queue takes no parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "My work is unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "My work could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/my-work/{group}": {
+      "get": {
+        "tags": [
+          "my_work"
+        ],
+        "operationId": "listMyWorkGroup",
+        "parameters": [
+          {
+            "name": "group",
+            "in": "path",
+            "description": "The group to read",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/WorkState"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Use nextCursor from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 of the signed-in member's own items in one group, continuing after the cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyWorkPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown group or invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "My work is unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "My work could not be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -11280,7 +11513,7 @@
         ],
         "responses": {
           "200": {
-            "description": "What a newer library version would change in this adopted control; empty when the control follows the current version",
+            "description": "What a newer library version or a framework activated after adoption would add to this adopted control; empty when there is nothing to apply",
             "content": {
               "application/json": {
                 "schema": {
@@ -11369,7 +11602,7 @@
             }
           },
           "201": {
-            "description": "Chosen library changes recorded as a new control revision; other fields keep the operator's text",
+            "description": "Chosen library changes and mappings recorded as a new control revision; other fields keep the operator's text",
             "content": {
               "application/json": {
                 "schema": {
@@ -11379,7 +11612,7 @@
             }
           },
           "400": {
-            "description": "Invalid input or a field the library did not change",
+            "description": "Invalid input, an empty selection, or a field or requirement the update does not offer",
             "content": {
               "application/json": {
                 "schema": {
@@ -11520,6 +11753,16 @@
           },
           "409": {
             "description": "Request ID reused for a different import",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The import is larger than this server accepts",
             "content": {
               "application/json": {
                 "schema": {
@@ -12064,6 +12307,56 @@
           }
         }
       }
+    },
+    "/api/workspace/setup-check": {
+      "get": {
+        "tags": [
+          "setup_check"
+        ],
+        "operationId": "getSetupCheck",
+        "responses": {
+          "200": {
+            "description": "Live results for sign-in, this workspace's connectors, the HTTPS endpoint, evidence storage and the database clock",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupCheck"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The setup check is only available to operators of a private workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The session could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -12200,6 +12493,13 @@
             ],
             "format": "int32"
           },
+          "previousMemberId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Member whose session an example role switch ended."
+          },
           "previousRole": {
             "oneOf": [
               {
@@ -12327,7 +12627,7 @@
           },
           "packActive": {
             "type": "boolean",
-            "description": "Only requirements of active packs are mapped when the update is applied."
+            "description": "Only requirements of active packs can be mapped when the update is applied."
           }
         }
       },
@@ -12569,7 +12869,8 @@
             "required": [
               "expectedRevision",
               "libraryVersion",
-              "fields"
+              "fields",
+              "requirements"
             ],
             "properties": {
               "expectedRevision": {
@@ -12587,6 +12888,13 @@
                 "type": "integer",
                 "format": "int32",
                 "description": "The library version the operator read the difference from."
+              },
+              "requirements": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RequirementRef"
+                },
+                "description": "Offered requirements of active frameworks to map. The other offered requirements are\nrecorded as declined and not offered again."
               }
             }
           }
@@ -15230,6 +15538,24 @@
           "record"
         ]
       },
+      "ExampleRoster": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "members"
+        ],
+        "properties": {
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RosterMember"
+            }
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
       "ExceptionDecision": {
         "type": "object",
         "required": [
@@ -17130,6 +17456,39 @@
           }
         }
       },
+      "MappingUpdate": {
+        "type": "object",
+        "description": "An adopted control the library maps to requirements of active frameworks that the control\nis not mapped to yet, with no text change to review.",
+        "required": [
+          "controlId",
+          "entryId",
+          "title",
+          "currentRevision",
+          "requirements"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "currentRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "entryId": {
+            "type": "string"
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequirementRef"
+            }
+          },
+          "title": {
+            "type": "string",
+            "description": "The control's current title."
+          }
+        }
+      },
       "Member": {
         "type": "object",
         "required": [
@@ -17239,7 +17598,8 @@
           "deactivatedAt",
           "identityLinked",
           "codeExpiresAt",
-          "lastSignedInAt"
+          "lastSignedInAt",
+          "exampleRoster"
         ],
         "properties": {
           "codeExpiresAt": {
@@ -17269,6 +17629,10 @@
               "null"
             ]
           },
+          "exampleRoster": {
+            "type": "boolean",
+            "description": "A member of the example roster: role, sign-in code and membership cannot be changed."
+          },
           "identityLinked": {
             "type": "boolean"
           },
@@ -17295,6 +17659,56 @@
           }
         }
       },
+      "MyWork": {
+        "type": "object",
+        "required": [
+          "access",
+          "asOf",
+          "dueSoonDays",
+          "groups"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dueSoonDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Days ahead of today that count as due soon; null when the deployment sets no window.",
+            "minimum": 0
+          },
+          "groups": {
+            "$ref": "#/components/schemas/WorkGroups"
+          }
+        }
+      },
+      "MyWorkPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "asOf",
+          "group"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "group": {
+            "$ref": "#/components/schemas/WorkGroup"
+          }
+        }
+      },
       "NeedsAttention": {
         "type": "object",
         "required": [
@@ -17314,6 +17728,16 @@
             "$ref": "#/components/schemas/AttentionGroups"
           }
         }
+      },
+      "NextStep": {
+        "type": "string",
+        "description": "What the operator should do next to reach a first check result.",
+        "enum": [
+          "fix_failed_probes",
+          "open_github_connection",
+          "enable_connector",
+          "open_evidence"
+        ]
       },
       "NotAdoptedEntry": {
         "type": "object",
@@ -18607,6 +19031,74 @@
           }
         }
       },
+      "Probe": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "code"
+        ],
+        "properties": {
+          "clockSkewSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Database clock minus this host's clock."
+          },
+          "code": {
+            "type": "string",
+            "description": "Stable machine-readable reason for the status."
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the served certificate stops being valid."
+          },
+          "freeMebibytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Free space on the volume holding the evidence directory.",
+            "minimum": 0
+          },
+          "hint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The next step to fix or understand the result."
+          },
+          "id": {
+            "$ref": "#/components/schemas/ProbeId"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          }
+        }
+      },
+      "ProbeId": {
+        "type": "string",
+        "enum": [
+          "oidc_discovery",
+          "oidc_acr",
+          "github_app",
+          "github_workspace",
+          "google_client",
+          "google_workspace",
+          "prowler_workspace",
+          "tls_certificate",
+          "evidence_directory",
+          "clock_skew",
+          "active_operator"
+        ]
+      },
       "ProblemCode": {
         "type": "string",
         "enum": [
@@ -19606,6 +20098,27 @@
           }
         }
       },
+      "RequirementRef": {
+        "type": "object",
+        "description": "A requirement of a shipped framework pack edition, by code.",
+        "required": [
+          "framework",
+          "edition",
+          "identifier"
+        ],
+        "properties": {
+          "edition": {
+            "type": "string"
+          },
+          "framework": {
+            "type": "string"
+          },
+          "identifier": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "RequirementState": {
         "type": "string",
         "enum": [
@@ -20216,6 +20729,27 @@
           "tester",
           "participant"
         ]
+      },
+      "RosterMember": {
+        "type": "object",
+        "description": "A synthetic member that the example role switch may enter.",
+        "required": [
+          "memberId",
+          "displayName",
+          "role"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "description": "The name people see for this member; the member ID stays internal."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        }
       },
       "ScheduleRequest": {
         "type": "object",
@@ -20986,6 +21520,38 @@
           }
         ]
       },
+      "SetupCheck": {
+        "type": "object",
+        "required": [
+          "access",
+          "checkedAt",
+          "ready",
+          "probes",
+          "nextStep"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "nextStep": {
+            "$ref": "#/components/schemas/NextStep"
+          },
+          "probes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Probe"
+            }
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "False when any probe failed. Warnings and skipped probes do not fail the check."
+          }
+        }
+      },
       "SignIn": {
         "type": "object",
         "required": [
@@ -21029,7 +21595,8 @@
           "name",
           "note",
           "packs",
-          "entries"
+          "entries",
+          "mappingUpdates"
         ],
         "properties": {
           "access": {
@@ -21040,6 +21607,13 @@
             "items": {
               "$ref": "#/components/schemas/OfferedEntry"
             }
+          },
+          "mappingUpdates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MappingUpdate"
+            },
+            "description": "Adopted controls the library maps to requirements of frameworks activated after\nadoption; each is applied as a new revision through the library update."
           },
           "name": {
             "type": "string"
@@ -21287,6 +21861,15 @@
           }
         }
       },
+      "Status": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "warning",
+          "failed",
+          "skipped"
+        ]
+      },
       "SubmissionInput": {
         "oneOf": [
           {
@@ -21379,6 +21962,18 @@
             "type": "string"
           },
           "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SwitchRole": {
+        "type": "object",
+        "required": [
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
             "type": "string"
           }
         },
@@ -21787,6 +22382,188 @@
         "enum": [
           "complete",
           "incomplete"
+        ]
+      },
+      "WorkAction": {
+        "type": "string",
+        "description": "What the member does to complete one kind of work. The web renders it as the row's button.",
+        "enum": [
+          "review_control",
+          "upload_evidence",
+          "open_check",
+          "decide_exception",
+          "acknowledge_policy",
+          "record_report",
+          "review_audit"
+        ]
+      },
+      "WorkGroup": {
+        "type": "object",
+        "required": [
+          "total",
+          "items",
+          "nextCursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkItem"
+            },
+            "description": "One page of items in the group's order, at most 30."
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass to `/api/my-work/{group}` for the next page; null on the last page."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Every item in the group at asOf."
+          }
+        }
+      },
+      "WorkGroups": {
+        "type": "object",
+        "required": [
+          "overdue",
+          "dueSoon",
+          "upcoming",
+          "waiting",
+          "noDate"
+        ],
+        "properties": {
+          "dueSoon": {
+            "$ref": "#/components/schemas/WorkGroup",
+            "description": "Dated work due within the configured window, soonest first. Empty when no window is configured."
+          },
+          "noDate": {
+            "$ref": "#/components/schemas/WorkGroup",
+            "description": "Work with no date."
+          },
+          "overdue": {
+            "$ref": "#/components/schemas/WorkGroup",
+            "description": "Dated work whose date is before today in UTC, oldest first."
+          },
+          "upcoming": {
+            "$ref": "#/components/schemas/WorkGroup",
+            "description": "Other dated work, soonest first."
+          },
+          "waiting": {
+            "$ref": "#/components/schemas/WorkGroup",
+            "description": "Work waiting on the member that has no deadline, longest waiting first."
+          }
+        }
+      },
+      "WorkItem": {
+        "type": "object",
+        "required": [
+          "kind",
+          "primaryAction",
+          "id",
+          "parentId",
+          "revision",
+          "checkId",
+          "evidenceRevisionDigest",
+          "title",
+          "detail",
+          "dueOn",
+          "waitingSince"
+        ],
+        "properties": {
+          "checkId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What is being asked, when the record carries it."
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "UTC date the work is due; null when the work has no deadline."
+          },
+          "evidenceRevisionDigest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "Record ID, unique within its kind."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/WorkKind"
+          },
+          "parentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Control that holds an evidence request."
+          },
+          "primaryAction": {
+            "$ref": "#/components/schemas/WorkAction",
+            "description": "The action that completes the work, for the row's button."
+          },
+          "revision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Control revision the link opens."
+          },
+          "title": {
+            "type": "string",
+            "description": "Human name of the record the work belongs to."
+          },
+          "waitingSince": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "UTC date the member was asked, for work that waits on them without a deadline; null otherwise."
+          }
+        }
+      },
+      "WorkKind": {
+        "type": "string",
+        "description": "The kinds of work a member can be asked to do. Each kind has one module under `sources`.",
+        "enum": [
+          "control_review",
+          "evidence_request",
+          "remediation_task",
+          "exception_decision",
+          "expired_exception",
+          "policy_acknowledgement",
+          "finding",
+          "engagement"
+        ]
+      },
+      "WorkState": {
+        "type": "string",
+        "description": "The groups of the queue, in the order the web lists them.",
+        "enum": [
+          "overdue",
+          "due_soon",
+          "upcoming",
+          "waiting",
+          "no_date"
         ]
       },
       "WriteAuditFeedback": {

@@ -61,6 +61,9 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+# The live preflight test migrates and seeds a blank database of its own: <prefix>_preflight.
+per_run="$per_run preflight"
+
 main="${prefix}_main"
 if ! database_exists "$main"; then
     sql "CREATE DATABASE $main"
@@ -79,4 +82,5 @@ OPEN_COMPLIANCE_VERIFY_POLICY_TEST_DATABASE_URL="$server_url/${prefix}_verify_po
 OPEN_COMPLIANCE_WRITER_POLICY_TEST_DATABASE_URL="$server_url/${prefix}_writer_policy" \
 OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL="$server_url/${prefix}_purge_policy" \
 OPEN_COMPLIANCE_EXAMPLE_TEST_DATABASE_URL="$server_url/${prefix}_example" \
+OPEN_COMPLIANCE_PREFLIGHT_TEST_DATABASE_URL="$server_url/${prefix}_preflight" \
     cargo test --locked --workspace -- --include-ignored

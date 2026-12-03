@@ -548,7 +548,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   // Switch to pinned external report and verify report metadata
   await page.getByRole("button", { name: "Finding finding-1 / Report report-1 finding-1/report-1", exact: true }).click();
   await expect(page.getByRole("heading", { name: /External report · Revision 1/ })).toBeVisible();
-  await expect(page.getByText(docDigest)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy document digest" })).toBeVisible();
   await expect(page).toHaveURL((url) => url.searchParams.get("item") === "report");
 
   // Disposition retry keeps same requestId, rotates on input change, and retires form immediately before refresh
@@ -651,6 +651,20 @@ test("clears stale engagement state on access mismatch, handles direct URL 404, 
   await expect(page.getByRole("heading", { name: "Engagement unavailable" })).toBeVisible();
   await expectAccessible(page);
   await expectNoHorizontalOverflow(page);
+});
+
+test("shows a reviewer with nothing assigned one empty state and no empty list", async ({ page }) => {
+  await page.route("**/api/session", (route) => route.fulfill({ json: reviewerScope }));
+  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+    json: { access: reviewerScope, engagements: [], nextAfter: null },
+  }));
+
+  await page.goto("/?view=engagements");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2 })).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Engagements", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create engagement" })).toHaveCount(0);
+  await expectAccessible(page);
 });
 
 test("withholds cached engagements until the new same-session scope is loaded", async ({ page }) => {

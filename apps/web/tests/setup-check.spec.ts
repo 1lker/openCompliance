@@ -1,0 +1,258 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { components } from "../src/generated/schema";
+
+type SetupCheck = components["schemas"]["SetupCheck"];
+type Probe = components["schemas"]["Probe"];
+
+const setupCheckPath = /\/api\/workspace\/setup-check(?:\?|$)/;
+const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
+const reviewer = { workspaceId: "northwind", memberId: "marcus-lee", role: "reviewer" } satisfies WorkspaceAccess;
+
+const scopeHint = "Install the App on the configured repository, then run this check again.";
+const minimumFreeSetting = "OPEN_COMPLIANCE_PREFLIGHT_MIN_FREE_MEBIBYTES";
+const clockSkewSetting = "OPEN_COMPLIANCE_PREFLIGHT_CLOCK_SKEW_SECONDS";
+
+const working: Probe[] = [
+  { id: "oidc_discovery", status: "ok", code: "issuer_discovered" },
+  { id: "oidc_acr", status: "ok", code: "acr_advertised" },
+  { id: "tls_certificate", status: "ok", code: "certificate_valid", expiresAt: "2027-03-14T09:00:00Z" },
+  { id: "github_app", status: "ok", code: "repository_visible" },
+  { id: "github_workspace", status: "ok", code: "workspace_exists" },
+  { id: "google_client", status: "skipped", code: "not_configured", hint: "Google Workspace is not enabled for this install." },
+  {
+    id: "evidence_directory", status: "ok", code: "directory_writable", freeMebibytes: 48213,
+    hint: `No minimum is set, so free space is shown for information. Set ${minimumFreeSetting} to fail when it runs low.`,
+  },
+  {
+    id: "clock_skew", status: "ok", code: "clock_in_sync", clockSkewSeconds: 0,
+    hint: `No limit is set, so the measured difference is shown for information. Set ${clockSkewSetting} to fail when it grows.`,
+  },
+  { id: "active_operator", status: "ok", code: "operator_present" },
+];
+
+const expiring: Probe[] = working.map((probe) => probe.id === "tls_certificate"
+  ? {
+    id: "tls_certificate", status: "warning", code: "certificate_expires_soon",
+    hint: "Renew the HTTPS certificate before it expires.", expiresAt: "2026-12-20T09:00:00Z",
+  } satisfies Probe
+  : probe);
+
+const broken: Probe[] = working.map((probe) => {
+  if (probe.id === "github_app") {
+    return {
+      id: "github_app", status: "failed", code: "repository_scope_denied",
+      hint: scopeHint,
+    } satisfies Probe;
+  }
+  if (probe.id === "tls_certificate") {
+    return {
+      id: "tls_certificate", status: "warning", code: "certificate_expires_soon",
+      hint: "Renew the HTTPS certificate before it expires.", expiresAt: "2026-12-20T09:00:00Z",
+    } satisfies Probe;
+  }
+  if (probe.id === "clock_skew") {
+    return { ...probe, clockSkewSeconds: -3 } satisfies Probe;
+  }
+  return probe;
+});
+
+function report(probes: Probe[], nextStep: SetupCheck["nextStep"], access: WorkspaceAccess = operator): SetupCheck {
+  return {
+    access,
+    checkedAt: "2026-12-03T09:30:00Z",
+    ready: probes.every((probe) => probe.status !== "failed"),
+    probes,
+    nextStep,
+  };
+}
+
+async function mockSession(page: Page, access: WorkspaceAccess | undefined) {
+  await page.route("**/api/session", (route) => access
+    ? route.fulfill({ json: access })
+    : route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+}
+
+async function expectAccessible(page: Page) {
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(results.violations.map(({ id }) => id)).toEqual([]);
+}
+
+test("shows an operator which sign-in, connector and endpoint checks work and what to fix first", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(broken, "fix_failed_probes") }));
+  await page.goto("/?view=setup-check");
+
+  await expect(page.getByRole("heading", { name: "Setup check", level: 1 })).toBeVisible();
+  const signIn = page.getByRole("list", { name: "Sign-in items" });
+  await expect(signIn.getByRole("listitem").filter({ hasText: "Identity provider" })).toContainText("Working");
+  const connectors = page.getByRole("list", { name: "Connectors items" });
+  const github = connectors.getByRole("listitem").filter({ hasText: "GitHub App" }).first();
+  await expect(github.getByRole("img", { name: "Needs attention" })).toBeVisible();
+  await expect(github).not.toContainText("Failed");
+  await expect(github).toContainText(scopeHint);
+  const notConnected = connectors.getByRole("listitem").filter({ hasText: "Google OAuth client" }).getByRole("img", { name: "Not connected" });
+  const connected = connectors.getByRole("listitem").filter({ hasText: "GitHub connector workspace" }).getByRole("img", { name: "Connected" });
+  await expect(notConnected).toBeVisible();
+  await expect(connected).toBeVisible();
+  const attentionDot = github.getByRole("img", { name: "Needs attention" });
+  // Each connector state is told apart by its icon or tone, and the icon fits inside the dot that carries it.
+  const glyph = (dot: typeof connected) => dot.locator("svg").evaluate((svg) => svg.innerHTML);
+  expect(await glyph(connected)).not.toBe(await glyph(notConnected));
+  expect(await glyph(attentionDot)).not.toBe(await glyph(connected));
+  const fill = (dot: typeof connected) => dot.evaluate((element) => getComputedStyle(element).backgroundColor);
+  expect(await fill(attentionDot)).not.toBe(await fill(connected));
+  for (const dot of [connected, notConnected, attentionDot]) {
+    const dotBox = await dot.boundingBox();
+    const glyphBox = await dot.locator("svg").boundingBox();
+    expect(glyphBox!.width).toBeGreaterThan(0);
+    expect(glyphBox!.width).toBeLessThanOrEqual(dotBox!.width);
+    expect(glyphBox!.height).toBeLessThanOrEqual(dotBox!.height);
+  }
+  const endpoint = page.getByRole("list", { name: "Endpoint and storage items" });
+  const certificate = endpoint.getByRole("listitem").filter({ hasText: "HTTPS certificate" });
+  await expect(certificate).toContainText("Needs attention");
+  await expect(certificate).toContainText("20 Dec 2026");
+  await expect(certificate.locator("time")).toHaveAttribute("datetime", "2026-12-20T09:00:00Z");
+  await expect(endpoint.getByRole("listitem").filter({ hasText: "Evidence storage" })).toContainText("48,213 MiB free");
+  await expect(endpoint.getByRole("listitem").filter({ hasText: "Database clock" })).toContainText("3 s behind the application server");
+  await expect(page.getByText("9 items tested, 2 need attention.")).toBeVisible();
+  const nextStep = page.getByRole("region", { name: "Next step" });
+  await expect(nextStep).toBeVisible();
+  await expect(nextStep.getByRole("link")).toHaveCount(0);
+  await expect(nextStep.locator("time")).toHaveAttribute("datetime", "2026-12-20T09:00:00Z");
+  // A setting name is one code element, so it never breaks across lines inside the sentence.
+  for (const setting of [minimumFreeSetting, clockSkewSetting]) {
+    const name = page.locator("code", { hasText: setting });
+    await expect(name).toHaveCount(1);
+    await expect(name).toHaveText(setting);
+    expect(await name.evaluate((element) => element.getClientRects().length)).toBe(1);
+  }
+  await expect(page.getByText(/%/)).toHaveCount(0);
+  await expectAccessible(page);
+});
+
+test("asks for the certificate to be renewed instead of saying everything works when one item needs attention", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(expiring, "open_github_connection") }));
+  await page.goto("/?view=setup-check");
+
+  await expect(page.getByText("9 items tested, 1 needs attention.")).toBeVisible();
+  const nextStep = page.getByRole("region", { name: "Next step" });
+  await expect(nextStep).toContainText("HTTPS certificate");
+  await expect(nextStep.locator("time")).toHaveAttribute("datetime", "2026-12-20T09:00:00Z");
+  await expect(nextStep).not.toContainText("working");
+  await expect(nextStep.getByRole("link")).toHaveCount(0);
+  await expectAccessible(page);
+});
+
+test("lists the setup check last in the operator navigation", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(working, "open_github_connection") }));
+  await page.goto("/?view=setup-check");
+  await expect(page.getByRole("heading", { name: "Setup check", level: 1 })).toBeVisible();
+
+  if ((page.viewportSize()?.width ?? 1440) < 1024) {
+    await page.getByRole("button", { name: "Open navigation" }).press("Enter");
+  }
+  const navigation = page.getByRole("navigation", { name: "Workspace navigation" }).or(page.getByRole("dialog", { name: "Navigation" }));
+  const links = navigation.getByRole("link");
+  await expect(links.last()).toHaveText("Setup check");
+  await expect(links.last()).toHaveAttribute("href", "/?view=setup-check");
+  await expect(links.last()).toHaveAttribute("aria-current", "page");
+  await expect(navigation.getByText("success", { exact: true })).toHaveCount(0);
+});
+
+test("runs again on request, keeps the last result when the refresh fails and leads to the first check", async ({ page }) => {
+  await mockSession(page, operator);
+  let requests = 0;
+  await page.route(setupCheckPath, (route) => {
+    requests += 1;
+    if (requests === 1) return route.fulfill({ json: report(broken, "fix_failed_probes") });
+    if (requests === 2) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    return route.fulfill({ json: report(working, "open_github_connection") });
+  });
+  await page.goto("/?view=setup-check");
+  await expect(page.getByRole("region", { name: "Next step" }).getByRole("link")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Run again", exact: true }).click();
+  const banner = page.getByRole("status").filter({ hasText: "The setup check could not be refreshed" });
+  await expect(banner).toBeVisible();
+  await expect(page.getByRole("list", { name: "Connectors items" })).toContainText(scopeHint);
+
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(banner).toHaveCount(0);
+  await expect(page.getByText("9 items tested, none need attention.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open the GitHub connection" })).toHaveAttribute("href", "/?view=github");
+  expect(requests).toBe(3);
+  await expectAccessible(page);
+});
+
+test("points to the evidence once checks exist", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(working, "open_evidence") }));
+  await page.goto("/?view=setup-check");
+  await expect(page.getByRole("link", { name: "Open evidence" })).toHaveAttribute("href", "/?view=evidence");
+});
+
+test("shows a retry banner when the first run cannot be completed", async ({ page }) => {
+  await mockSession(page, operator);
+  let attempts = 0;
+  await page.route(setupCheckPath, (route) => {
+    attempts += 1;
+    return attempts === 1
+      ? route.fulfill({ status: 500, json: { error: "internal" } })
+      : route.fulfill({ json: report(working, "open_github_connection") });
+  });
+  await page.goto("/?view=setup-check");
+  const alert = page.getByRole("alert").filter({ hasText: "Could not run the setup check" });
+  await expect(alert).toBeVisible();
+  await expect(page.getByRole("list", { name: "Sign-in items" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByRole("list", { name: "Sign-in items" })).toBeVisible();
+});
+
+test("never requests the setup check for a reviewer", async ({ page }) => {
+  await mockSession(page, reviewer);
+  let requests = 0;
+  await page.route(setupCheckPath, (route) => {
+    requests += 1;
+    return route.fulfill({ json: report(working, "open_evidence", reviewer) });
+  });
+  await page.goto("/?view=setup-check");
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Sign-in items" })).toHaveCount(0);
+  expect(requests).toBe(0);
+});
+
+test("shows the unavailable state when the server refuses the operator", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(setupCheckPath, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.goto("/?view=setup-check");
+  await expect(page.getByRole("heading", { name: "Setup check unavailable" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Sign-in items" })).toHaveCount(0);
+});
+
+test("refuses a result that belongs to another workspace", async ({ page }) => {
+  await mockSession(page, operator);
+  const other = { workspaceId: "contoso", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(working, "open_evidence", other) }));
+  await page.goto("/?view=setup-check");
+  await expect(page.getByRole("heading", { name: "Setup check unavailable" })).toBeVisible();
+  await expect(page.getByText("contoso")).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Sign-in items" })).toHaveCount(0);
+});
+
+test("asks for sign-in before running the setup check", async ({ page }) => {
+  await mockSession(page, undefined);
+  let requests = 0;
+  await page.route(setupCheckPath, (route) => {
+    requests += 1;
+    return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+  });
+  await page.goto("/?view=setup-check");
+  await expect(page.getByRole("heading", { name: "Sign in to run the setup check" })).toBeVisible();
+  expect(requests).toBe(0);
+});

@@ -21,7 +21,7 @@ use crate::{
     valid_id,
 };
 
-const ASSIGNMENT_SELECT:&str="SELECT assignment.id::text AS id,assignment.policy_id::text AS policy_id,
+pub(crate) const ASSIGNMENT_SELECT:&str="SELECT assignment.id::text AS id,assignment.policy_id::text AS policy_id,
     assignment.revision,draft.title,publication.published_at,assignment.recipient_member_id,assignment.assigned_at,
     grant_row.assignment_id IS NOT NULL AS active,ack.acknowledged_at
     FROM policy_acknowledgement_assignments assignment
@@ -31,7 +31,7 @@ const ASSIGNMENT_SELECT:&str="SELECT assignment.id::text AS id,assignment.policy
     LEFT JOIN policy_acknowledgements ack ON (ack.workspace_id,ack.assignment_id)=(assignment.workspace_id,assignment.id)
     WHERE assignment.workspace_id=$1";
 /// Participants read and acknowledge only the revision currently in force.
-const IN_FORCE: &str = "EXISTS (SELECT 1 FROM program_policy_revision_lifecycle lifecycle
+pub(crate) const IN_FORCE: &str = "EXISTS (SELECT 1 FROM program_policy_revision_lifecycle lifecycle
     WHERE (lifecycle.workspace_id,lifecycle.policy_id,lifecycle.revision)=(assignment.workspace_id,assignment.policy_id,assignment.revision)
       AND lifecycle.state='in_force')";
 

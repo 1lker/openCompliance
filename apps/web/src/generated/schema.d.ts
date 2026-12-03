@@ -852,6 +852,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/example/roster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getExampleRoster"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/example/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["switchExampleRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/external-findings": {
         parameters: {
             query?: never;
@@ -1086,6 +1118,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["changeMemberRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/my-work": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMyWork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/my-work/{group}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMyWorkGroup"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1812,6 +1876,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace/setup-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSetupCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1846,6 +1926,8 @@ export interface components {
             policyId?: string | null;
             /** Format: int32 */
             policyRevision?: number | null;
+            /** @description Member whose session an example role switch ended. */
+            previousMemberId?: string | null;
             previousRole?: null | components["schemas"]["Role"];
             /** Format: date-time */
             recordedAt: string;
@@ -1871,7 +1953,7 @@ export interface components {
             edition: string;
             framework: string;
             identifier: string;
-            /** @description Only requirements of active packs are mapped when the update is applied. */
+            /** @description Only requirements of active packs can be mapped when the update is applied. */
             packActive: boolean;
         };
         AdoptStarterControls: components["schemas"]["WriteBinding"] & {
@@ -1947,6 +2029,11 @@ export interface components {
              * @description The library version the operator read the difference from.
              */
             libraryVersion: number;
+            /**
+             * @description Offered requirements of active frameworks to map. The other offered requirements are
+             *     recorded as declined and not offered again.
+             */
+            requirements: components["schemas"]["RequirementRef"][];
         };
         AssignPolicyAcknowledgement: {
             memberId: string;
@@ -2601,6 +2688,10 @@ export interface components {
         };
         /** @enum {string} */
         EvidenceType: "automated_rule" | "recurring_manual_evidence" | "policy" | "record";
+        ExampleRoster: {
+            members: components["schemas"]["RosterMember"][];
+            workspaceId: string;
+        };
         ExceptionDecision: {
             /** Format: date-time */
             decidedAt: string;
@@ -3084,6 +3175,19 @@ export interface components {
             access: components["schemas"]["Member"];
             mapping: components["schemas"]["Mapping"];
         };
+        /**
+         * @description An adopted control the library maps to requirements of active frameworks that the control
+         *     is not mapped to yet, with no text change to review.
+         */
+        MappingUpdate: {
+            controlId: string;
+            /** Format: int32 */
+            currentRevision: number;
+            entryId: string;
+            requirements: components["schemas"]["RequirementRef"][];
+            /** @description The control's current title. */
+            title: string;
+        };
         Member: {
             memberId: string;
             role: components["schemas"]["Role"];
@@ -3115,11 +3219,30 @@ export interface components {
             /** Format: date-time */
             deactivatedAt: string | null;
             displayName: string | null;
+            /** @description A member of the example roster: role, sign-in code and membership cannot be changed. */
+            exampleRoster: boolean;
             identityLinked: boolean;
             /** Format: date-time */
             lastSignedInAt: string | null;
             memberId: string;
             role: null | components["schemas"]["Role"];
+        };
+        MyWork: {
+            access: components["schemas"]["Member"];
+            /** Format: date-time */
+            asOf: string;
+            /**
+             * Format: int32
+             * @description Days ahead of today that count as due soon; null when the deployment sets no window.
+             */
+            dueSoonDays: number | null;
+            groups: components["schemas"]["WorkGroups"];
+        };
+        MyWorkPage: {
+            access: components["schemas"]["Member"];
+            /** Format: date-time */
+            asOf: string;
+            group: components["schemas"]["WorkGroup"];
         };
         NeedsAttention: {
             access: components["schemas"]["Member"];
@@ -3127,6 +3250,11 @@ export interface components {
             asOf: string;
             groups: components["schemas"]["AttentionGroups"];
         };
+        /**
+         * @description What the operator should do next to reach a first check result.
+         * @enum {string}
+         */
+        NextStep: "fix_failed_probes" | "open_github_connection" | "enable_connector" | "open_evidence";
         NotAdoptedEntry: {
             entryId: string;
             title: string;
@@ -3475,6 +3603,31 @@ export interface components {
             parent: string | null;
             title: string;
         };
+        Probe: {
+            /**
+             * Format: int64
+             * @description Database clock minus this host's clock.
+             */
+            clockSkewSeconds?: number | null;
+            /** @description Stable machine-readable reason for the status. */
+            code: string;
+            /**
+             * Format: date-time
+             * @description When the served certificate stops being valid.
+             */
+            expiresAt?: string | null;
+            /**
+             * Format: int64
+             * @description Free space on the volume holding the evidence directory.
+             */
+            freeMebibytes?: number | null;
+            /** @description The next step to fix or understand the result. */
+            hint?: string | null;
+            id: components["schemas"]["ProbeId"];
+            status: components["schemas"]["Status"];
+        };
+        /** @enum {string} */
+        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "prowler_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
         /** @enum {string} */
         ProblemCode: "malformed_file" | "unsupported_format_version" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row" | "no_controls" | "invalid_objective" | "invalid_scope" | "invalid_review_interval" | "unknown_requirement" | "ambiguous_requirement";
         ProgramRisk: {
@@ -3736,6 +3889,12 @@ export interface components {
             state: components["schemas"]["RequirementState"];
             title: string;
         };
+        /** @description A requirement of a shipped framework pack edition, by code. */
+        RequirementRef: {
+            edition: string;
+            framework: string;
+            identifier: string;
+        };
         /** @enum {string} */
         RequirementState: "no_control" | "mapped" | "section";
         ResolveFollowUpRequest: components["schemas"]["Binding"] & {
@@ -3890,6 +4049,13 @@ export interface components {
         RiskTreatmentStrategy: "mitigate" | "accept" | "avoid" | "transfer";
         /** @enum {string} */
         Role: "operator" | "reviewer" | "tester" | "participant";
+        /** @description A synthetic member that the example role switch may enter. */
+        RosterMember: {
+            /** @description The name people see for this member; the member ID stays internal. */
+            displayName: string;
+            memberId: string;
+            role: components["schemas"]["Role"];
+        };
         ScheduleRequest: {
             enabled: boolean;
             /** Format: int32 */
@@ -4124,6 +4290,15 @@ export interface components {
         SetActivation: components["schemas"]["WriteBinding"] & {
             active: boolean;
         };
+        SetupCheck: {
+            access: components["schemas"]["Member"];
+            /** Format: date-time */
+            checkedAt: string;
+            nextStep: components["schemas"]["NextStep"];
+            probes: components["schemas"]["Probe"][];
+            /** @description False when any probe failed. Warnings and skipped probes do not fail the check. */
+            ready: boolean;
+        };
         SignIn: {
             code: string;
         };
@@ -4137,6 +4312,11 @@ export interface components {
         StarterLibrary: {
             access: components["schemas"]["Member"];
             entries: components["schemas"]["OfferedEntry"][];
+            /**
+             * @description Adopted controls the library maps to requirements of frameworks activated after
+             *     adoption; each is applied as a new revision through the library update.
+             */
+            mappingUpdates: components["schemas"]["MappingUpdate"][];
             name: string;
             note: string;
             /** @description Shipped packs the library maps to. */
@@ -4199,6 +4379,8 @@ export interface components {
             access: components["schemas"]["Member"];
             statement: components["schemas"]["StatementHeader"];
         };
+        /** @enum {string} */
+        Status: "ok" | "warning" | "failed" | "skipped";
         SubmissionInput: {
             /** @enum {string} */
             kind: "existing";
@@ -4222,6 +4404,9 @@ export interface components {
             memberId: string;
             requestId: string;
             workspaceId: string;
+        };
+        SwitchRole: {
+            memberId: string;
         };
         Task: {
             /** Format: date-time */
@@ -4337,6 +4522,74 @@ export interface components {
         };
         /** @enum {string} */
         WindowStatus: "complete" | "incomplete";
+        /**
+         * @description What the member does to complete one kind of work. The web renders it as the row's button.
+         * @enum {string}
+         */
+        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "review_audit";
+        WorkGroup: {
+            /** @description One page of items in the group's order, at most 30. */
+            items: components["schemas"]["WorkItem"][];
+            /** @description Pass to `/api/my-work/{group}` for the next page; null on the last page. */
+            nextCursor: string | null;
+            /**
+             * Format: int64
+             * @description Every item in the group at asOf.
+             */
+            total: number;
+        };
+        WorkGroups: {
+            /** @description Dated work due within the configured window, soonest first. Empty when no window is configured. */
+            dueSoon: components["schemas"]["WorkGroup"];
+            /** @description Work with no date. */
+            noDate: components["schemas"]["WorkGroup"];
+            /** @description Dated work whose date is before today in UTC, oldest first. */
+            overdue: components["schemas"]["WorkGroup"];
+            /** @description Other dated work, soonest first. */
+            upcoming: components["schemas"]["WorkGroup"];
+            /** @description Work waiting on the member that has no deadline, longest waiting first. */
+            waiting: components["schemas"]["WorkGroup"];
+        };
+        WorkItem: {
+            checkId: string | null;
+            /** @description What is being asked, when the record carries it. */
+            detail: string | null;
+            /**
+             * Format: date
+             * @description UTC date the work is due; null when the work has no deadline.
+             */
+            dueOn: string | null;
+            evidenceRevisionDigest: string | null;
+            /** @description Record ID, unique within its kind. */
+            id: string;
+            kind: components["schemas"]["WorkKind"];
+            /** @description Control that holds an evidence request. */
+            parentId: string | null;
+            /** @description The action that completes the work, for the row's button. */
+            primaryAction: components["schemas"]["WorkAction"];
+            /**
+             * Format: int32
+             * @description Control revision the link opens.
+             */
+            revision: number | null;
+            /** @description Human name of the record the work belongs to. */
+            title: string;
+            /**
+             * Format: date
+             * @description UTC date the member was asked, for work that waits on them without a deadline; null otherwise.
+             */
+            waitingSince: string | null;
+        };
+        /**
+         * @description The kinds of work a member can be asked to do. Each kind has one module under `sources`.
+         * @enum {string}
+         */
+        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement";
+        /**
+         * @description The groups of the queue, in the order the web lists them.
+         * @enum {string}
+         */
+        WorkState: "overdue" | "due_soon" | "upcoming" | "waiting" | "no_date";
         WriteAuditFeedback: components["schemas"]["EngagementActor"] & components["schemas"]["AuditFeedbackAction"] & {
             /** @description Reuse this ID when retrying this exact submission. */
             requestId: string;
@@ -8794,6 +9047,93 @@ export interface operations {
             };
         };
     };
+    getExampleRoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Synthetic members of the example workspace, one per role */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExampleRoster"];
+                };
+            };
+            /** @description Only the approval example offers a role switch */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    switchExampleRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchRole"];
+            };
+        };
+        responses: {
+            /** @description The previous session ended and a session for the chosen roster member was issued */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The member is not in the example roster or the switch is unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The session could not be switched */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listExternalFindings: {
         parameters: {
             query?: {
@@ -9834,7 +10174,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The workspace signs in with OIDC, or the request ID was used for a different request */
+            /** @description The workspace signs in with OIDC, the member belongs to the example roster, or the request ID was used for a different request */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9915,7 +10255,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The workspace would have no operator, or the request ID was used for a different request */
+            /** @description The workspace would have no operator, the member belongs to the example roster, or the request ID was used for a different request */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9996,7 +10336,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Role unchanged, the workspace would have no operator, or the request ID was used for a different request */
+            /** @description Role unchanged, the workspace would have no operator, the member belongs to the example roster, or the request ID was used for a different request */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10006,6 +10346,124 @@ export interface operations {
                 };
             };
             /** @description Role could not be changed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listMyWork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed-in member's own open work grouped as overdue, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyWork"];
+                };
+            };
+            /** @description The queue takes no parameters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description My work is unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description My work could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listMyWorkGroup: {
+        parameters: {
+            query?: {
+                /** @description Use nextCursor from the preceding page */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The group to read */
+                group: components["schemas"]["WorkState"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 of the signed-in member's own items in one group, continuing after the cursor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyWorkPage"];
+                };
+            };
+            /** @description Unknown group or invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description My work is unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description My work could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -13533,7 +13991,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description What a newer library version would change in this adopted control; empty when the control follows the current version */
+            /** @description What a newer library version or a framework activated after adoption would add to this adopted control; empty when there is nothing to apply */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -13605,7 +14063,7 @@ export interface operations {
                     "application/json": components["schemas"]["AppliedLibraryUpdate"];
                 };
             };
-            /** @description Chosen library changes recorded as a new control revision; other fields keep the operator's text */
+            /** @description Chosen library changes and mappings recorded as a new control revision; other fields keep the operator's text */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -13614,7 +14072,7 @@ export interface operations {
                     "application/json": components["schemas"]["AppliedLibraryUpdate"];
                 };
             };
-            /** @description Invalid input or a field the library did not change */
+            /** @description Invalid input, an empty selection, or a field or requirement the update does not offer */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -13739,6 +14197,15 @@ export interface operations {
             };
             /** @description Request ID reused for a different import */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The import is larger than this server accepts */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -14129,6 +14596,53 @@ export interface operations {
                 };
             };
             /** @description Needs-attention readiness could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getSetupCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Live results for sign-in, this workspace's connectors, the HTTPS endpoint, evidence storage and the database clock */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupCheck"];
+                };
+            };
+            /** @description A session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The setup check is only available to operators of a private workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The session could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

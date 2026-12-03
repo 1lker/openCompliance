@@ -23,11 +23,13 @@ mod github_transport;
 mod github_window_store;
 mod google_routes;
 mod members;
+mod my_work;
 mod oidc_provider;
 mod oidc_routes;
 mod oidc_store;
 mod page_cursor;
 mod portable_bundle;
+mod setup_check;
 mod workspace_activity;
 
 use std::{
@@ -66,6 +68,8 @@ use evidence_store::EvidenceStore;
 
 static MIGRATIONS: Migrator = sqlx::migrate!();
 
+const DEFAULT_BIND: &str = "127.0.0.1:3000";
+
 #[derive(Clone)]
 pub(crate) struct AppState {
     pool: PgPool,
@@ -86,6 +90,8 @@ pub(crate) struct AppState {
         export_check,
         export_bundle,
         access::current_session,
+        approval_example::switch::roster_list,
+        approval_example::switch::switch,
         assignment_members::list,
         members::routes::list,
         members::routes::add,
@@ -213,13 +219,16 @@ pub(crate) struct AppState {
         framework_packs::gaps::requirements,
         framework_packs::gaps::map,
         framework_packs::gaps::for_control,
+        my_work::list,
+        my_work::list_group,
+        setup_check::read,
         control_register::starter_controls::adoption::list,
         control_register::starter_controls::adoption::adopt,
         control_register::starter_controls::import::import,
         control_register::starter_controls::updates::read,
         control_register::starter_controls::updates::apply_update
     ),
-    components(schemas(Health, ApiError)),
+    components(schemas(Health, ApiError, my_work::WorkState)),
     info(title = "Open Compliance API")
 )]
 struct Api;
@@ -249,6 +258,20 @@ async fn main() -> Result<(), Box<dyn Error>> {
         let report = deployment_check::inspect().await;
         println!("{}", serde_json::to_string(&report)?);
         if !report.ready() {
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    if arguments == ["check-deployment", "--live"] {
+        let output = deployment_check::inspect_live().await;
+        println!("{}", serde_json::to_string(&output)?);
+        if !output.ready() {
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    if arguments == ["healthcheck"] {
+        if !deployment_check::container_health::healthy().await {
             std::process::exit(1);
         }
         return Ok(());
@@ -317,6 +340,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let command = access_command(&arguments)?;
     let prowler = if command.is_none() {
         control_register::prowler::configure()?
+    } else {
+        None
+    };
+    let due_soon = if command.is_none() {
+        my_work::configure()?
     } else {
         None
     };
@@ -429,7 +457,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     connector_contract::google::record_stored_runs(&pool).await?;
 
-    let bind = env::var("APP_BIND").unwrap_or_else(|_| "127.0.0.1:3000".into());
+    let bind = env::var("APP_BIND").unwrap_or_else(|_| DEFAULT_BIND.into());
     let web_dist = env::var("WEB_DIST").unwrap_or_else(|_| "apps/web/dist".into());
     let listener = TcpListener::bind(bind).await?;
     tracing::info!(address = %listener.local_addr()?, "Listening");
@@ -441,6 +469,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
         oidc,
         github,
     };
+    if seed_example {
+        approval_example::content::seed(&state).await?;
+    }
     let scheduler = state
         .github
         .is_some()
@@ -452,6 +483,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     if let Some(scope) = prowler {
         router = router.layer(Extension(scope));
+    }
+    if let Some(window) = due_soon {
+        router = router.layer(Extension(window));
     }
     let result = axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
@@ -565,7 +599,7 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "usage: open-compliance-api [--print-openapi | check-deployment | verify-recovery | verify-bundle <path> | verify-google-directory <file> <sha256:digest> | verify-connector-check <file> <sha256:digest> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
+            "usage: open-compliance-api [--print-openapi | check-deployment [--live] | healthcheck | verify-recovery | verify-bundle <path> | verify-google-directory <file> <sha256:digest> | verify-connector-check <file> <sha256:digest> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
         )
     };
     let valid_subject = members::types::valid_subject;
@@ -1048,6 +1082,7 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             post(members::routes::deactivate).layer(DefaultBodyLimit::max(1024)),
         )
         .route("/workspace/activity", get(workspace_activity::list))
+        .route("/workspace/setup-check", get(setup_check::read))
         .route(
             "/controls",
             get(control_register::list)
@@ -1107,6 +1142,9 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             "/framework-packs/controls/{id}/requirements",
             get(framework_packs::gaps::for_control),
         )
+        .route("/my-work", get(my_work::list))
+        .route("/my-work/{group}", get(my_work::list_group))
+        .merge(approval_example::switch::routes(&state.access))
         .route(
             "/starter-controls",
             get(control_register::starter_controls::adoption::list),
