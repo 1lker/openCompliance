@@ -12,7 +12,7 @@ use crate::{
 };
 
 const PAGE_SIZE: usize = 30;
-const LEASE_SECONDS: i32 = 180;
+pub(crate) const LEASE_SECONDS: i32 = 180;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Scope {
