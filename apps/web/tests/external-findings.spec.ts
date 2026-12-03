@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import type { WorkspaceAccess } from "../src/api";
 import type { Finding, FindingDetails, Report } from "../src/external-findings/transport";
+import { waitForFiniteAnimations } from "./support/animations";
 
 const sessionPath = "**/api/session";
 const checksPath = "**/api/checks";
@@ -99,6 +100,7 @@ async function setupCommonRoutes(page: Page, access: WorkspaceAccess) {
 }
 
 async function expectAccessible(page: Page) {
+  await waitForFiniteAnimations(page);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"])
     .analyze();
