@@ -6,12 +6,14 @@ import type { CreateAuditEngagement } from "../src/audit-engagements/types";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
+import { person } from "./support/people";
 
 const operator = { workspaceId: "sample-fixture", memberId: "operator", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "reviewer", role: "reviewer" } satisfies WorkspaceAccess;
 const engagement: components["schemas"]["AuditEngagement"] = {
   id: "window-audit", title: "Review the sampled changes", workspaceId: operator.workspaceId,
   reviewerMemberId: reviewer.memberId, createdByMemberId: operator.memberId,
+  reviewer: person(reviewer.memberId, "Daniel Okafor"), createdBy: person(operator.memberId, "Priya Shah"), revokedBy: null,
   periodFrom: "2026-10-01", periodUntil: "2026-11-01", periodState: "ended", createdAt: "2026-11-02T12:30:00Z",
 };
 const check: Check = {
@@ -54,7 +56,7 @@ async function formFor(page: Page) {
   const form = page.getByRole("region", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(engagement.title);
   await form.getByRole("combobox", { name: "Reviewer member ID" }).click();
-  await page.getByRole("option", { name: reviewer.memberId, exact: true }).click();
+  await page.getByRole("option", { name: `${reviewer.memberId} · Reviewer`, exact: true }).click();
   await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
   await form.getByLabel("Period end (UTC, exclusive)").fill(engagement.periodUntil);
   return form;

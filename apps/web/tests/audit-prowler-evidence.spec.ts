@@ -5,6 +5,7 @@ import type { components } from "../src/generated/schema";
 import { mockPeriodPreview } from "./periodPreviewMock";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
+import { person } from "./support/people";
 
 type AuditEngagement = components["schemas"]["AuditEngagement"];
 type CreateAuditEngagement = components["schemas"]["CreateAuditEngagement"];
@@ -37,6 +38,9 @@ const engagement: AuditEngagement = {
   title: "Q1 AWS S3 Scanner Review",
   reviewerMemberId: "auditor",
   createdByMemberId: "operator",
+  reviewer: person("auditor", "Daniel Okafor"),
+  createdBy: person("operator", "Priya Shah"),
+  revokedBy: null,
   periodFrom: "2026-01-01",
   periodUntil: "2026-02-01",
   periodState: "ended",
@@ -224,7 +228,7 @@ async function openFilledCreateForm(page: Page): Promise<Locator> {
   const form = page.getByRole("region", { name: "Create audit engagement", exact: true });
   await form.getByLabel("Engagement title").fill(engagement.title);
   await form.getByRole("combobox", { name: "Reviewer member ID" }).click();
-  await page.getByRole("option", { name: reviewer.memberId, exact: true }).click();
+  await page.getByRole("option", { name: `${reviewer.memberId} · Reviewer`, exact: true }).click();
   await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
   await form.getByLabel("Period end (UTC, exclusive)").fill(engagement.periodUntil);
   return form;

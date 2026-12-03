@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { person } from "./support/people";
 
 type Header = components["schemas"]["StatementHeader"];
 type Entry = components["schemas"]["StatementEntry"];
@@ -10,6 +11,7 @@ const operator = { workspaceId: "export-fixture", memberId: "fixture-operator", 
 const timestamp = "2026-12-03T11:12:13.123456Z";
 const statement: Header = {
   id: "48", title: "Operating scope statement", entryCount: 31, createdAt: timestamp, createdByMemberId: "statement-author",
+  createdBy: person("statement-author", "Priya Shah"),
 };
 const second = { ...statement, id: "47", title: "Another saved statement", entryCount: 1 };
 const records: Entry[] = Array.from({ length: 31 }, (_, index) => ({

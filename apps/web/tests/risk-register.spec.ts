@@ -1,9 +1,10 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import type { Risk } from "../src/risk-register/transport";
 import { scanAccessibility } from "./support/accessibility";
+import { person } from "./support/people";
 
-type Risk = components["schemas"]["ProgramRisk"];
 type CreateRisk = components["schemas"]["CreateProgramRisk"];
 type ReviseRisk = components["schemas"]["ReviseProgramRisk"];
 type ScopeEntry = components["schemas"]["ScopeEntry"];
@@ -41,7 +42,20 @@ async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefi
   });
 }
 
+const names: Record<string, string> = { "fixture-operator": "Priya Shah", "risk-owner": "Lena Fischer" };
+
+/** The risk a write returns, naming its people the way the API does. */
 function report(input: CreateRisk, entries: ScopeEntry[] = [], overrides: Partial<Risk> = {}): Risk {
+  const risk = recorded(input, entries, overrides);
+  return {
+    ...risk,
+    owner: person(risk.ownerMemberId, names[risk.ownerMemberId] ?? "", risk.ownerActive),
+    createdBy: person(risk.createdByMemberId, names[risk.createdByMemberId] ?? ""),
+    revisedBy: person(risk.revisedByMemberId, names[risk.revisedByMemberId] ?? ""),
+  };
+}
+
+function recorded(input: CreateRisk, entries: ScopeEntry[], overrides: Partial<Risk>): Risk {
   return {
     id: "32", title: input.title, riskStatement: input.riskStatement, ownerMemberId: input.ownerMemberId,
     ownerActive: true, createdAt: original.createdAt, createdByMemberId: input.memberId,
@@ -105,7 +119,7 @@ test("records qualitative risk and treatment with multiple exact scope choices a
   const form = await openForm(page);
   await form.getByRole("textbox", { name: /^Title/ }).fill(" Payments outage ");
   await form.getByRole("textbox", { name: /^Risk statement/ }).fill(" Late failover can interrupt settlements. ");
-  await selectOption(page, form, /^Risk owner/, owner);
+  await selectOption(page, form, /^Risk owner/, `${owner} · Operator`);
   expect(catalogCursors).toHaveLength(0);
   await form.getByRole("button", { name: "Choose scope entries", exact: true }).click();
   await form.getByRole("button", { name: "Load older scope entries", exact: true }).click();
@@ -143,8 +157,9 @@ test("records qualitative risk and treatment with multiple exact scope choices a
   expect(catalogCursors.filter((cursor) => cursor !== null)).toEqual([publicEntry.id]);
   const list = page.getByRole("list", { name: "Recorded risks" });
   const saved = list.getByRole("listitem").filter({ hasText: "Payments outage" });
-  await expect(saved).toContainText("Owner risk-owner · Active operator");
-  await expect(saved).toContainText("Recorded by fixture-operator");
+  await expect(saved).toContainText("Owner Lena Fischer · Active operator");
+  await expect(saved).toContainText("Recorded by Priya Shah");
+  await expect(saved).not.toContainText(owner);
   await expect(saved).toContainText("Likelihood High");
   await expect(saved).toContainText("Impact Medium");
   await expect(saved).toContainText("Treatment plan · Mitigate");
@@ -177,7 +192,7 @@ test("requires a returned operator and accepts a risk without assessment, scope 
   await form.getByRole("button", { name: "Save risk", exact: true }).click();
   await expect(form.getByRole("alert")).toContainText("Choose an active operator");
   expect(writes).toHaveLength(0);
-  await selectOption(page, form, /^Risk owner/, owner);
+  await selectOption(page, form, /^Risk owner/, `${owner} · Operator`);
   await form.getByRole("button", { name: "Save risk", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "Risk saved." })).toBeVisible();
   expect(writes).toHaveLength(1);
@@ -249,7 +264,7 @@ test("ignores a held risk receipt after an operator changes", async ({ page }) =
   const form = await openForm(page);
   await form.getByRole("textbox", { name: /^Title/ }).fill("Save held in the old workspace");
   await form.getByRole("textbox", { name: /^Risk statement/ }).fill("A scoped risk creation in progress.");
-  await selectOption(page, form, /^Risk owner/, owner);
+  await selectOption(page, form, /^Risk owner/, `${owner} · Operator`);
   const started = page.waitForRequest((request) => request.method() === "POST" && riskPath.test(request.url()));
   await form.getByRole("button", { name: "Save risk", exact: true }).click();
   await started;
@@ -338,7 +353,7 @@ test("prefills existing choices, explicitly reloads a stale risk and pages its p
   await save.click();
   await expect(form.getByRole("alert")).toContainText("Choose an active operator");
   expect(writes).toHaveLength(1);
-  await selectOption(page, form, /^Risk owner/, owner);
+  await selectOption(page, form, /^Risk owner/, `${owner} · Operator`);
   await form.getByRole("button", { name: "Choose scope entries" }).click();
   await form.getByRole("combobox", { name: /^Scope entry/ }).click();
   await page.getByRole("option", { name: /^Payments/ }).click();
@@ -403,7 +418,7 @@ for (const mode of ["create", "reassess"] as const) {
     const form = page.getByRole("region", { name: isCreate ? "Add risk" : "Reassess risk", exact: true });
     await form.getByRole("textbox", { name: /^Title/ }).fill("Previously saved snapshot");
     await form.getByRole("textbox", { name: /^Risk statement/ }).fill("Captured before an external reassessment.");
-    if (isCreate) await selectOption(page, form, /^Risk owner/, owner);
+    if (isCreate) await selectOption(page, form, /^Risk owner/, `${owner} · Operator`);
     const save = form.getByRole("button", { name: isCreate ? "Save risk" : "Save reassessment" });
     await save.click();
     await expect(form.getByRole("alert")).toContainText("Could not save the risk.");

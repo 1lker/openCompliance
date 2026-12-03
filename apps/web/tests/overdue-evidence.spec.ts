@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { person } from "./support/people";
 
 type Row = components["schemas"]["OverdueEvidenceRequest"];
 type EvidenceRequest = import("../src/controls/evidenceRequestTransport").EvidenceRequest;
@@ -11,11 +12,13 @@ const actor = { workspaceId: "overdue-fixture", memberId: "fixture-operator", ro
 const old: Row = {
   id: "9007199254740993", controlId: "9007199254740995", controlRevision: 1, controlTitle: "Original deployment control",
   prompt: "Provide the deployment receipt", assigneeMemberId: actor.memberId, assigneeActive: true,
+  assignee: person(actor.memberId, "Priya Shah"),
   dueOn: "2026-12-03", requestedAt: "2026-12-02T03:00:00Z", requestedByMemberId: "requesting-operator",
 };
 const second: Row = { ...old, controlId: "9007199254740997", prompt: "Confirm the original custodian" };
 const third: Row = { ...old, id: "9007199254740997", prompt: "Produce the approval record", dueOn: "2026-12-05" };
 const former: Row = { ...third, assigneeMemberId: "former-operator", assigneeActive: false,
+  assignee: person("former-operator", "Marco Alvarez", false),
   prompt: `Record the former owner’s receipt ${"r".repeat(260)}` };
 const current: Control = {
   id: old.controlId, title: "Current deployment control", objective: "Maintain deployment evidence.", scope: "Fixture deployments",

@@ -4,6 +4,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
+import { person } from "./support/people";
 
 type Assignment = components["schemas"]["PolicyAcknowledgementAssignment"];
 type Revision = components["schemas"]["PolicyRevision"];
@@ -13,19 +14,23 @@ const revokedMember = "previous-staff";
 const first: Revision = {
   policyId: "9223372036854775807", revision: 1, title: "Production custody policy",
   content: `  Μυστικό · 封存\n\t<custody-text> & retain evidence\n${"c".repeat(330)}`,
-  createdAt: "2026-12-02T15:00:00Z", createdByMemberId: operator.memberId, state: "superseded", change: null, submission: null,
+  createdAt: "2026-12-02T15:00:00Z", createdByMemberId: operator.memberId, createdBy: person(operator.memberId, "Priya Shah"),
+  state: "superseded", change: null, submission: null,
   review: { decision: "approved", reason: "Approved custody wording.", reviewedAt: "2026-12-02T15:10:00Z", reviewedByMemberId: operator.memberId,
-    singleOperator: false },
-  publication: { publishedAt: "2026-12-02T18:00:00Z", publishedByMemberId: operator.memberId, effectiveFrom: "2026-12-02",
+    reviewedBy: person(operator.memberId, "Priya Shah"), singleOperator: false },
+  publication: { publishedAt: "2026-12-02T18:00:00Z", publishedByMemberId: operator.memberId, publishedBy: person(operator.memberId, "Priya Shah"),
+    effectiveFrom: "2026-12-02",
     nextReviewOn: null, supersedesRevision: null, approvalRecorded: true },
 };
 const latest: Revision = { ...first, revision: 2, state: "in_force", content: "The newest published wording belongs to this revision.",
-  publication: { publishedAt: "2026-12-03T01:00:00Z", publishedByMemberId: operator.memberId, effectiveFrom: "2026-12-03",
+  publication: { publishedAt: "2026-12-03T01:00:00Z", publishedByMemberId: operator.memberId, publishedBy: person(operator.memberId, "Priya Shah"),
+    effectiveFrom: "2026-12-03",
     nextReviewOn: null, supersedesRevision: 1, approvalRecorded: true } };
 const draft: Revision = { ...latest, revision: 3, content: "A draft that is not assigned to participants.", state: "draft", publication: null, review: null };
 const assignment: Assignment = {
   id: "37", policyId: first.policyId, revision: first.revision, title: first.title, publishedAt: first.publication!.publishedAt,
-  recipientMemberId: participant.memberId, assignedAt: "2026-12-03T02:00:00Z", active: true, acknowledgedAt: null,
+  recipientMemberId: participant.memberId, recipient: person(participant.memberId, "Marco Alvarez"),
+  assignedAt: "2026-12-03T02:00:00Z", active: true, acknowledgedAt: null,
 };
 const digest = `sha256:${createHash("sha256").update("oc-policy-acknowledgement-v1\0").update(
   `[${JSON.stringify(participant.workspaceId)},${first.policyId},${first.revision},${JSON.stringify(first.title)},${JSON.stringify(first.content)}]`,
@@ -307,7 +312,7 @@ test("operators assign the exact published revision and retain active and revoke
     expect(new URL(route.request().url()).searchParams.get("role")).toBe("participant");
     return route.fulfill({ json: { access: operator, memberIds: [participant.memberId], nextAfter: null } });
   });
-  const revoked = { ...acknowledged, recipientMemberId: revokedMember, active: false };
+  const revoked = { ...acknowledged, recipientMemberId: revokedMember, recipient: person(revokedMember, "Lena Fischer", false), active: false };
   const writes: components["schemas"]["AssignPolicyAcknowledgement"][] = [];
   let oldReads = 0;
   let latestReads = 0;
@@ -346,7 +351,7 @@ test("operators assign the exact published revision and retain active and revoke
   await start.press("Enter");
   await expect(historic.getByRole("heading", { name: "Assign acknowledgement" })).toBeFocused();
   await historic.getByRole("combobox", { name: /^Participant\b/ }).click();
-  await page.getByRole("option", { name: participant.memberId, exact: true }).click();
+  await page.getByRole("option", { name: `${participant.memberId} · Participant`, exact: true }).click();
   const send = historic.getByRole("button", { name: "Send assignment" });
   await send.press("Enter");
   await expect(historic.getByRole("alert").filter({ hasText: "Could not assign the acknowledgement." })).toBeVisible();

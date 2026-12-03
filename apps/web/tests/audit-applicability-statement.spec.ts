@@ -4,17 +4,19 @@ import type { CreateAuditEngagement } from "../src/audit-engagements/types";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
+import { person } from "./support/people";
 
 const operator = { workspaceId: "audit-scope", memberId: "operator", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "reviewer", role: "reviewer" } satisfies WorkspaceAccess;
 const engagement = {
   id: "audit-statement-1", workspaceId: operator.workspaceId, title: "Review the saved program statement",
   reviewerMemberId: reviewer.memberId, createdByMemberId: operator.memberId,
+  reviewer: person(reviewer.memberId, "Daniel Okafor"), createdBy: person(operator.memberId, "Priya Shah"), revokedBy: null,
   periodFrom: "2026-10-01", periodUntil: "2026-11-01", periodState: "ended", createdAt: "2026-12-01T12:30:00Z",
 } satisfies components["schemas"]["AuditEngagement"];
 const statement = {
   id: "16", title: "Saved program statement", createdAt: "2026-12-02T11:12:13.123456Z",
-  createdByMemberId: operator.memberId, entryCount: 31,
+  createdByMemberId: operator.memberId, createdBy: person(operator.memberId, "Priya Shah"), entryCount: 31,
 } satisfies components["schemas"]["StatementHeader"];
 const entry = {
   controlId: "31", controlRevision: 1, controlTitle: "Historical release review", controlScope: "Old private scope.",
@@ -71,7 +73,7 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   const form = page.getByRole("region", { name: "Create audit engagement" });
   await form.getByLabel("Engagement title").fill(engagement.title);
   await form.getByRole("combobox", { name: "Reviewer member ID" }).click();
-  await page.getByRole("option", { name: reviewer.memberId, exact: true }).click();
+  await page.getByRole("option", { name: `${reviewer.memberId} · Reviewer`, exact: true }).click();
   await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
   await form.getByLabel("Period end (UTC, exclusive)").fill(engagement.periodUntil);
   const submit = form.getByRole("button", { name: "Create engagement", exact: true });

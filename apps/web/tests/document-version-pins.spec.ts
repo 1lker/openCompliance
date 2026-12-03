@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { components } from "../src/generated/schema";
 import { mockPeriodPreview } from "./periodPreviewMock";
 import { scanAccessibility } from "./support/accessibility";
+import { person } from "./support/people";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } as const;
 const reviewer = { workspaceId: "northwind", memberId: "marco-ruiz", role: "reviewer" } as const;
@@ -10,7 +11,7 @@ const control = {
   ownerMemberId: operator.memberId, ownerActive: true, owner: { id: operator.memberId, displayName: "Priya Shah", active: true },
   applicability: "applicable", applicabilityRationale: null,
   nextReviewOn: "2027-01-12", createdByMemberId: operator.memberId, createdAt: "2026-12-01T09:00:00Z",
-  revision: 2, revisedByMemberId: operator.memberId, revisedAt: "2026-12-01T12:00:00Z",
+  revision: 2, revisedByMemberId: operator.memberId, revisedBy: person(operator.memberId, "Priya Shah"), revisedAt: "2026-12-01T12:00:00Z",
 } satisfies components["schemas"]["Control"];
 const digestOne = `sha256:${"4e".repeat(32)}`;
 const digestTwo = `sha256:${"a7".repeat(32)}`;
@@ -23,7 +24,8 @@ const pin = {
 const engagement = {
   id: "audit-1", workspaceId: "northwind", title: "Q3 access review audit", reviewerMemberId: reviewer.memberId,
   createdByMemberId: operator.memberId, periodFrom: "2026-07-01", periodUntil: "2026-10-01", periodState: "ended",
-  createdAt: "2026-10-04T12:00:00Z",
+  createdAt: "2026-10-04T12:00:00Z", reviewer: person(reviewer.memberId, "Marco Ruiz"),
+  createdBy: person(operator.memberId, "Priya Shah"), revokedBy: null,
 } satisfies components["schemas"]["AuditEngagement"];
 const selected = {
   controlId: control.id, pinId: pin.id, documentId: pin.documentId, documentTitle: pin.documentTitle, version: 1,
@@ -184,7 +186,7 @@ test("the create form selects a pinned version inside the period and sends it as
   const form = page.getByRole("region", { name: "Create audit engagement", exact: true });
   await form.getByLabel("Engagement title").fill(engagement.title);
   await form.getByRole("combobox", { name: "Reviewer member ID" }).click();
-  await page.getByRole("option", { name: reviewer.memberId, exact: true }).click();
+  await page.getByRole("option", { name: `${reviewer.memberId} · Reviewer`, exact: true }).click();
   await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
   await form.getByLabel("Period end (UTC, exclusive)").fill(engagement.periodUntil);
   const picker = form.getByRole("region", { name: "Documents", exact: true });

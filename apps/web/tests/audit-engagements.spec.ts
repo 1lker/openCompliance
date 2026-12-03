@@ -267,7 +267,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await page.getByLabel("Engagement title").fill("January sample");
   const reviewerSelector = page.getByRole("combobox", { name: /Reviewer member ID/ });
   await reviewerSelector.click();
-  await page.getByRole("option", { name: "auditor", exact: true }).click();
+  await page.getByRole("option", { name: "auditor · Reviewer", exact: true }).click();
   await expect(reviewerSelector).toContainText("auditor");
   await page.getByLabel("Period start (UTC, inclusive)").fill("2026-01-10");
   await page.getByLabel("Period end (UTC, exclusive)").fill("2026-01-20");

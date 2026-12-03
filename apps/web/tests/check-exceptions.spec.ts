@@ -82,7 +82,7 @@ async function enterProposal(page: Page) {
   const form = governance(page).getByRole("region", { name: "Propose exception", exact: true });
   await expect(form.getByRole("heading", { name: "Propose exception" })).toBeFocused();
   await form.getByRole("combobox", { name: /^Exception owner/ }).click();
-  await page.getByRole("option", { name: proposal.ownerMemberId, exact: true }).click();
+  await page.getByRole("option", { name: `${proposal.ownerMemberId} · Operator`, exact: true }).click();
   await form.getByRole("textbox", { name: /^Proposal rationale/ }).fill(` ${proposal.reason} `);
   await form.getByLabel("Expires at (UTC)").fill("2037-12-04T13:15");
   return form;

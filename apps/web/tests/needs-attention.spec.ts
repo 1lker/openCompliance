@@ -6,6 +6,7 @@ import {
   type WorkflowDerivationInput,
 } from "../src/overview-workflow/workflowState";
 import { scanAccessibility } from "./support/accessibility";
+import { person } from "./support/people";
 
 const access: WorkspaceAccess = { workspaceId: "attention-fixture", memberId: "ops-lead", role: "operator" };
 
@@ -24,8 +25,15 @@ const overview: Overview = {
 
 const emptyGroup = { total: 0, partial: false, rows: [] };
 
+const ownerNames: Record<string, string> = {
+  "ops-lead": "Priya Shah",
+  "retired-platform-owner-with-a-very-long-member-identifier": "Maximiliana Oyelaran-Featherstonehaugh",
+};
+
 function row(overrides: Partial<NeedsAttention["groups"]["overdueReviews"]["rows"][number]>) {
+  const ownerMemberId = overrides.ownerMemberId === undefined ? "ops-lead" : overrides.ownerMemberId;
   return {
+    owner: ownerMemberId === null ? null : person(ownerMemberId, ownerNames[ownerMemberId] ?? "", overrides.ownerActive ?? true),
     recordKind: "control" as const,
     id: "701",
     label: "Production change approval",
