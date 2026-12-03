@@ -74,6 +74,8 @@ Operators can record a Statement of Applicability by explicitly selecting one cu
 
 Statements hold 1–250 controls, and list and detail pages return up to 30 records. Reuse the same request ID as the original operator to retry an unchanged statement. The order of selections does not affect retries.
 
+Operators can download the entire statement as a versioned JSON attachment. The export includes every selected control in detail-view order and returns identical bytes for the same saved statement. State and provenance remain those recorded in the statement. The download is limited to 250 entries and 8 MiB. Each successful export records the acting operator, time, and statement ID in workspace activity.
+
 ## Framework packs
 
 Operators can record a citation on the current definition revision of a control. Choose SOC 2, ISO 27001, NIST CSF, or CIS Controls and enter the edition and reference code as identifiers. Use ASCII letters or digits with single `.`, `_`, or `-` separators between groups. Edition identifiers accept 1–32 characters and are stored in lowercase. Reference codes accept 1–64 characters and are stored in uppercase. Each mapping keeps the submitting operator and recorded time. Earlier revisions retain their mappings, and reattaching the same canonical citation to the same revision returns the original record. A citation records the operator’s mapping only. Framework text and assessment outcomes are outside this record.

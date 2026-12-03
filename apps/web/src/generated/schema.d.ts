@@ -660,6 +660,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/applicability-statements/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["exportApplicabilityStatement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/risks": {
         parameters: {
             query?: never;
@@ -809,6 +825,7 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         ActivityEvent: {
+            applicabilityStatementId?: string | null;
             auditEngagementId: string | null;
             auditItemId: string | null;
             checkId: string | null;
@@ -840,6 +857,12 @@ export interface components {
             implementationStatus?: null | components["schemas"]["ImplementationStatus"];
             /** @description Optional statement rationale, up to 1,000 characters after trimming. */
             rationale?: string | null;
+        };
+        ApplicabilityStatementExport: {
+            entries: components["schemas"]["StatementEntry"][];
+            /** Format: int32 */
+            formatVersion: number;
+            statement: components["schemas"]["StatementHeader"];
         };
         AssignRequest: {
             failureCheckId: string;
@@ -1206,6 +1229,10 @@ export interface components {
             link: components["schemas"]["EvidenceLink"];
         };
         ExportRequest: {
+            workspaceId: string;
+        };
+        ExportStatementRequest: {
+            memberId: string;
             workspaceId: string;
         };
         Finding: {
@@ -5117,6 +5144,89 @@ export interface operations {
                 };
             };
             /** @description Statement could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportApplicabilityStatement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Statement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportStatementRequest"];
+            };
+        };
+        responses: {
+            /** @description JSON attachment with the complete saved statement and all pinned entries */
+            200: {
+                headers: {
+                    /** @description ID-based attachment filename */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicabilityStatementExport"];
+                };
+            };
+            /** @description Invalid actor binding or statement ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Statement unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Statement exceeds 250 entries or 8 MiB of serialized JSON */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Statement or export activity could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;
