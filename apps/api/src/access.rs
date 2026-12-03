@@ -440,6 +440,9 @@ pub(crate) async fn sign_in(
     {
         return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
     }
+    oidc_store::purge_expired_credentials(&mut transaction)
+        .await
+        .map_err(unavailable)?;
     // Issuance and revocation lock the membership before the dependent rows.
     sqlx::query_scalar::<_, bool>(
         "SELECT true FROM access_codes c
