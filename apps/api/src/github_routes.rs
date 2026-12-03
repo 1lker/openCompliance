@@ -70,7 +70,10 @@ impl Connection {
     }
 }
 
-pub(crate) fn configure(policy: &AccessPolicy) -> io::Result<Option<Connection>> {
+pub(crate) fn configure(
+    policy: &AccessPolicy,
+    oidc_configured: bool,
+) -> io::Result<Option<Connection>> {
     let workspace = setting("OPEN_COMPLIANCE_GITHUB_WORKSPACE");
     let repo = setting("OPEN_COMPLIANCE_GITHUB_REPOSITORY");
     let app_id = setting("OPEN_COMPLIANCE_GITHUB_APP_ID");
@@ -92,7 +95,7 @@ pub(crate) fn configure(policy: &AccessPolicy) -> io::Result<Option<Connection>>
             "GitHub capture is unavailable in public demo mode",
         ));
     }
-    if policy.oidc.is_none() {
+    if !oidc_configured {
         return Err(io::Error::other(
             "configure shared OIDC sign-in before enabling GitHub capture",
         ));

@@ -1,0 +1,249 @@
+use std::time::Duration;
+
+use serde::Serialize;
+use sqlx::{ConnectOptions, Connection, PgConnection};
+
+use crate::{
+    MIGRATIONS, configured_evidence_store, database_options, github_routes, oidc_routes,
+    oidc_routes::AuthenticationMode, oidc_store, runtime_access_configuration,
+};
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Access {
+    Valid,
+    Invalid,
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Authentication {
+    Preview,
+    OidcConfigured,
+    ApprovalExample,
+    Invalid,
+    NotChecked,
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum OptionalConfiguration {
+    Disabled,
+    Configured,
+    Invalid,
+    NotChecked,
+}
+
+impl OptionalConfiguration {
+    fn from_result<T>(result: std::io::Result<Option<T>>) -> Self {
+        match result {
+            Ok(None) => Self::Disabled,
+            Ok(Some(_)) => Self::Configured,
+            Err(_) => Self::Invalid,
+        }
+    }
+
+    fn valid(self) -> bool {
+        matches!(self, Self::Disabled | Self::Configured)
+    }
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Database {
+    Unavailable,
+    Empty,
+    Pending,
+    Incompatible,
+    Current,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Report {
+    access: Access,
+    authentication: Authentication,
+    github: OptionalConfiguration,
+    evidence_store: OptionalConfiguration,
+    database: Database,
+}
+
+impl Report {
+    pub(crate) fn ready(&self) -> bool {
+        matches!(self.access, Access::Valid)
+            && matches!(
+                self.authentication,
+                Authentication::Preview
+                    | Authentication::OidcConfigured
+                    | Authentication::ApprovalExample
+            )
+            && self.github.valid()
+            && self.evidence_store.valid()
+            && matches!(self.database, Database::Current)
+    }
+}
+
+pub(crate) async fn inspect() -> Report {
+    let (access, mut authentication, github, check_preview_policy) =
+        match runtime_access_configuration() {
+            Ok(runtime) if runtime.seed_example => (
+                Access::Valid,
+                Authentication::ApprovalExample,
+                OptionalConfiguration::Disabled,
+                false,
+            ),
+            Ok(runtime) => match oidc_routes::check_configuration(&runtime.policy) {
+                Ok(mode) => {
+                    let oidc = matches!(mode, AuthenticationMode::Oidc);
+                    let implicit_preview =
+                        matches!(mode, AuthenticationMode::Preview { explicit: false })
+                            && !runtime.policy.public_demo;
+                    (
+                        Access::Valid,
+                        if oidc {
+                            Authentication::OidcConfigured
+                        } else {
+                            Authentication::Preview
+                        },
+                        OptionalConfiguration::from_result(github_routes::configure(
+                            &runtime.policy,
+                            oidc,
+                        )),
+                        implicit_preview,
+                    )
+                }
+                Err(_) => (
+                    Access::Valid,
+                    Authentication::Invalid,
+                    OptionalConfiguration::NotChecked,
+                    false,
+                ),
+            },
+            Err(_) => (
+                Access::Invalid,
+                Authentication::NotChecked,
+                OptionalConfiguration::NotChecked,
+                false,
+            ),
+        };
+    let evidence_store = OptionalConfiguration::from_result(configured_evidence_store());
+    let (database, preview_blocked) = tokio::time::timeout(
+        Duration::from_secs(5),
+        inspect_database(check_preview_policy),
+    )
+    .await
+    .unwrap_or((Database::Unavailable, false));
+    if preview_blocked {
+        authentication = Authentication::Invalid;
+    }
+    Report {
+        access,
+        authentication,
+        github,
+        evidence_store,
+        database,
+    }
+}
+
+async fn inspect_database(check_preview_policy: bool) -> (Database, bool) {
+    let unavailable = (Database::Unavailable, false);
+    let Ok(options) = database_options() else {
+        return unavailable;
+    };
+    let Ok(mut connection) = PgConnection::connect_with(&options.disable_statement_logging()).await
+    else {
+        return unavailable;
+    };
+    let Ok(mut tx) = connection
+        .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        .await
+    else {
+        return unavailable;
+    };
+    let inspected = async {
+        let state = inspect_ledger(&mut tx).await?;
+        let preview_blocked = check_preview_policy
+            && matches!(state, Database::Current)
+            && !oidc_store::read_implicit_preview_allowed(&mut tx).await?;
+        Ok((state, preview_blocked))
+    }
+    .await;
+    if tx.rollback().await.is_err() {
+        return unavailable;
+    }
+    inspected.unwrap_or_else(|error| (ledger_error(error), false))
+}
+
+async fn inspect_ledger(connection: &mut PgConnection) -> Result<Database, sqlx::Error> {
+    // SQLx uses the connection's search path for both the ledger and app tables.
+    let (table, checks, observations, workspaces): (Option<bool>, bool, bool, bool) = sqlx::query_as(
+        "SELECT
+             (SELECT relkind IN ('r','p') FROM pg_catalog.pg_class WHERE oid=pg_catalog.to_regclass('_sqlx_migrations')),
+             pg_catalog.to_regclass('checks') IS NOT NULL, pg_catalog.to_regclass('observations') IS NOT NULL,
+             pg_catalog.to_regclass('workspaces') IS NOT NULL",
+    )
+    .fetch_one(&mut *connection)
+    .await?;
+    let empty = if checks || observations || workspaces {
+        Database::Incompatible
+    } else {
+        Database::Empty
+    };
+    match table {
+        None => return Ok(empty),
+        Some(false) => return Ok(Database::Incompatible),
+        Some(true) => {}
+    }
+
+    let expected: Vec<_> = MIGRATIONS
+        .iter()
+        .filter(|migration| !migration.migration_type.is_down_migration())
+        .collect();
+    let applied: Vec<(i64, bool, Vec<u8>)> = sqlx::query_as(
+        "SELECT version, success, checksum FROM _sqlx_migrations ORDER BY version LIMIT $1",
+    )
+    .bind((expected.len() + 1) as i64)
+    .fetch_all(connection)
+    .await?;
+    if applied.is_empty() {
+        return Ok(empty);
+    }
+    if !checks
+        || !observations
+        || applied
+            .last()
+            .is_some_and(|(version, _, _)| *version >= 4 && !workspaces)
+        || applied.len() > expected.len()
+        || applied
+            .iter()
+            .zip(&expected)
+            .any(|((version, success, checksum), migration)| {
+                !success
+                    || *version != migration.version
+                    || checksum.as_slice() != migration.checksum.as_ref()
+            })
+    {
+        return Ok(Database::Incompatible);
+    }
+    Ok(if applied.len() == expected.len() {
+        Database::Current
+    } else {
+        Database::Pending
+    })
+}
+
+fn ledger_error(error: sqlx::Error) -> Database {
+    match error {
+        sqlx::Error::ColumnDecode { .. }
+        | sqlx::Error::ColumnNotFound(_)
+        | sqlx::Error::Decode(_) => Database::Incompatible,
+        sqlx::Error::Database(error)
+            if error
+                .code()
+                .is_some_and(|code| code.starts_with("42") && code != "42501") =>
+        {
+            Database::Incompatible
+        }
+        _ => Database::Unavailable,
+    }
+}

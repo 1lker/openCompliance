@@ -33,6 +33,31 @@ pub(crate) struct Config<'a> {
     pub(crate) allow_loopback_http: bool,
 }
 
+impl Config<'_> {
+    pub(crate) fn validate(&self) -> Result<(), Error> {
+        self.validated_urls().map(|_| ())
+    }
+
+    fn validated_urls(&self) -> Result<(IssuerUrl, RedirectUrl), Error> {
+        if self.client_id.trim().is_empty()
+            || self.client_secret.is_some_and(str::is_empty)
+            || self.required_acr.is_some_and(|acr| acr.trim().is_empty())
+        {
+            return Err(Error::InvalidConfig);
+        }
+        let issuer = IssuerUrl::new(self.issuer.to_owned()).map_err(|_| Error::InvalidConfig)?;
+        let redirect =
+            RedirectUrl::new(self.redirect_uri.to_owned()).map_err(|_| Error::InvalidConfig)?;
+        if issuer.url().query().is_some()
+            || !configured_url(issuer.url(), self.allow_loopback_http)
+            || !configured_url(redirect.url(), self.allow_loopback_http)
+        {
+            return Err(Error::InvalidConfig);
+        }
+        Ok((issuer, redirect))
+    }
+}
+
 pub(crate) struct Provider {
     issuer: IssuerUrl,
     client: DiscoveredClient,
@@ -92,21 +117,7 @@ impl std::error::Error for Error {}
 
 impl Provider {
     pub(crate) async fn discover(config: Config<'_>) -> Result<Self, Error> {
-        if config.client_id.trim().is_empty()
-            || config.client_secret.is_some_and(str::is_empty)
-            || config.required_acr.is_some_and(|acr| acr.trim().is_empty())
-        {
-            return Err(Error::InvalidConfig);
-        }
-        let issuer = IssuerUrl::new(config.issuer.to_owned()).map_err(|_| Error::InvalidConfig)?;
-        let redirect =
-            RedirectUrl::new(config.redirect_uri.to_owned()).map_err(|_| Error::InvalidConfig)?;
-        if issuer.url().query().is_some()
-            || !configured_url(issuer.url(), config.allow_loopback_http)
-            || !configured_url(redirect.url(), config.allow_loopback_http)
-        {
-            return Err(Error::InvalidConfig);
-        }
+        let (issuer, redirect) = config.validated_urls()?;
 
         let loopback_origin = (issuer.url().scheme() == "http").then(|| issuer.url().origin());
         let http = BoundedHttp {
