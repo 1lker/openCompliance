@@ -46,7 +46,6 @@ export default function AuditEngagements({
     stale,
     unavailableForRole,
     errorMessage,
-    knownReviewers,
     reloadEngagements,
     prependEngagement,
     removeStaleEngagement,
@@ -109,7 +108,6 @@ export default function AuditEngagements({
     detailPane = (
       <CreateEngagementForm
         access={access}
-        knownReviewers={knownReviewers}
         headingRef={createHeadingRef}
         onCreated={(created) => {
           setCreating(false);

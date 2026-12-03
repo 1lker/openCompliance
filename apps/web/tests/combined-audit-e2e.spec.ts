@@ -104,8 +104,10 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await opPage.getByRole("button", { name: "New finding", exact: true }).click();
     await opPage.getByRole("textbox", { name: /^Title/ }).fill(findingTitle);
     await opPage.getByRole("textbox", { name: /^Scope/ }).fill("Verify TLS 1.2+ cipher suite enforcement across public edge.");
-    await opPage.getByRole("textbox", { name: /^Tester member ID/ }).fill("alpha-tester");
-    await opPage.getByRole("textbox", { name: /^Remediation owner member ID/ }).fill("alpha-operator");
+    await opPage.getByRole("combobox", { name: /^Tester member ID/ }).click();
+    await opPage.getByRole("option", { name: "alpha-tester", exact: true }).click();
+    await opPage.getByRole("combobox", { name: /^Remediation owner member ID/ }).click();
+    await opPage.getByRole("option", { name: "alpha-operator", exact: true }).click();
     await opPage.getByRole("button", { name: "Create finding", exact: true }).click();
 
     await expect(opPage.getByRole("heading", { name: findingTitle, exact: true, level: 2 })).toBeVisible();
@@ -163,7 +165,8 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
 
     await opPage.getByRole("button", { name: "New engagement", exact: true }).click();
     await opPage.getByLabel("Engagement title").fill(engagementTitle);
-    await opPage.getByLabel("Reviewer member ID").fill("alpha-auditor");
+    await opPage.getByRole("combobox", { name: /^Reviewer member ID/ }).click();
+    await opPage.getByRole("option", { name: "alpha-auditor", exact: true }).click();
     await opPage.getByLabel("Period start (UTC, inclusive)").fill("2026-01-10");
     await opPage.getByLabel("Period end (UTC, exclusive)").fill("2026-01-20");
 

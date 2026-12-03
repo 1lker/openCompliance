@@ -67,6 +67,8 @@ export function useFindingMutations({
   const [createScope, setCreateScope] = useState("");
   const [createTesterId, setCreateTesterId] = useState("");
   const [createOwnerId, setCreateOwnerId] = useState("");
+  const [returnedTesterIds, setReturnedTesterIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [returnedOwnerIds, setReturnedOwnerIds] = useState<ReadonlySet<string>>(() => new Set());
   const [createSubmitted, setCreateSubmitted] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
@@ -91,6 +93,8 @@ export function useFindingMutations({
     setCreateScope("");
     setCreateTesterId("");
     setCreateOwnerId("");
+    setReturnedTesterIds(new Set());
+    setReturnedOwnerIds(new Set());
     setCreateSubmitted(false);
     setCreating(false);
     setCreateError("");
@@ -111,14 +115,27 @@ export function useFindingMutations({
     reportPendingRef.current = false;
   }, []);
 
-  const createValidation = validateCreateFinding(createTitle, createScope, createTesterId, createOwnerId);
+  const createValidation = validateCreateFinding(
+    createTitle,
+    createScope,
+    createTesterId,
+    createOwnerId,
+    returnedTesterIds,
+    returnedOwnerIds,
+  );
 
   async function submitCreateFinding() {
     if (!isOperator || createPendingRef.current) return;
     setCreateSubmitted(true);
     setCreateError("");
     setStatusAnnouncement("");
-    if (!createValidation.isValid) return;
+    if (
+      !createValidation.isValid
+      || !returnedTesterIds.has(createValidation.normalizedTesterId)
+      || !returnedOwnerIds.has(createValidation.normalizedOwnerId)
+    ) {
+      return;
+    }
 
     const payloadBase = {
       workspaceId,
@@ -278,6 +295,8 @@ export function useFindingMutations({
       setTesterId: setCreateTesterId,
       ownerId: createOwnerId,
       setOwnerId: setCreateOwnerId,
+      setReturnedTesterIds,
+      setReturnedOwnerIds,
       submitted: createSubmitted,
       busy: creating,
       error: createError,

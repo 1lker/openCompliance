@@ -5,11 +5,11 @@ import { DateInput } from "@astryxdesign/core/DateInput";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
 import { CreateEngagementSelectionPicker } from "./CreateEngagementSelectionPicker";
 import {
   canonicalizeSelections,
@@ -26,14 +26,12 @@ import { useStableRequestId } from "./useStableRequestId";
 
 export function CreateEngagementForm({
   access,
-  knownReviewers,
   onCreated,
   onCancel,
   onAuthFailure,
   headingRef,
 }: {
   access: WorkspaceAccess;
-  knownReviewers: string[];
   onCreated: (engagement: AuditEngagement) => void;
   onCancel: () => void;
   onAuthFailure: (error?: ApiError) => void;
@@ -41,6 +39,7 @@ export function CreateEngagementForm({
 }) {
   const [title, setTitle] = useState("");
   const [reviewerMemberId, setReviewerMemberId] = useState("");
+  const [returnedReviewerIds, setReturnedReviewerIds] = useState<ReadonlySet<string>>(() => new Set());
   const [periodFrom, setPeriodFrom] = useState("");
   const [periodUntil, setPeriodUntil] = useState("");
   const [selections, setSelections] = useState<AuditSelection[]>([]);
@@ -83,7 +82,9 @@ export function CreateEngagementForm({
   const normalizedTitle = title.trim();
   const normalizedReviewer = reviewerMemberId.trim();
   const periodValid = isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil) && periodFrom < periodUntil;
-  const reviewerValid = isValidId(normalizedReviewer) && normalizedReviewer !== access.memberId;
+  const reviewerValid = isValidId(normalizedReviewer)
+    && normalizedReviewer !== access.memberId
+    && returnedReviewerIds.has(normalizedReviewer);
   const titleValid = isValidTitle(normalizedTitle);
   const canSubmit = titleValid
     && reviewerValid
@@ -192,45 +193,31 @@ export function CreateEngagementForm({
             }
           />
 
-          <VStack gap={2}>
-            <TextInput
-              label="Reviewer member ID"
-              description="Provisioned reviewer ID (1-64 characters: a-z, 0-9, -, _)."
-              value={reviewerMemberId}
-              onChange={setReviewerMemberId}
-              autoCapitalize="none"
-              hasAutoCorrect={false}
-              hasSpellCheck={false}
-              isRequired
-              isDisabled={submitting}
-              status={
-                reviewerMemberId.trim().length > 0 && !reviewerValid
-                  ? {
-                      type: "error",
-                      message:
-                        normalizedReviewer === access.memberId
-                          ? "Reviewer must be a different member from the operator."
-                          : "Use 1 to 64 lowercase letters, digits, hyphens, or underscores.",
-                    }
-                  : undefined
-              }
-            />
-            {knownReviewers.length > 0 && (
-              <HStack gap={2} wrap="wrap" vAlign="center">
-                <Text type="supporting" color="secondary">Known reviewers:</Text>
-                {knownReviewers.map((candidate) => (
-                  <Button
-                    key={candidate}
-                    label={`Use ${candidate}`}
-                    size="sm"
-                    variant="secondary"
-                    isDisabled={submitting}
-                    onClick={() => setReviewerMemberId(candidate)}
-                  />
-                ))}
-              </HStack>
-            )}
-          </VStack>
+          <AssignmentMemberSelector
+            access={access}
+            role="reviewer"
+            label="Reviewer member ID"
+            description="Provisioned reviewer in this workspace (different from the operator)."
+            placeholder="Select reviewer"
+            value={reviewerMemberId}
+            onChange={setReviewerMemberId}
+            onReturnedIdsChange={setReturnedReviewerIds}
+            onAuthFailure={(error) => onAuthFailure(error?.status === 404 ? undefined : error)}
+            isRequired
+            isDisabled={submitting}
+            width="100%"
+            status={
+              reviewerMemberId.trim().length > 0 && !reviewerValid
+                ? {
+                    type: "error",
+                    message:
+                      normalizedReviewer === access.memberId
+                        ? "Reviewer must be a different member from the operator."
+                        : "Select a provisioned reviewer from the workspace members list.",
+                  }
+                : undefined
+            }
+          />
 
           <div className="engagements-period-grid">
             <DateInput

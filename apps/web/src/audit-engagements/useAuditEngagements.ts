@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { isAuthError, isNotFoundError, sameAccess } from "./helpers";
 import { listAuditEngagements } from "./transport";
@@ -168,16 +168,6 @@ export function useAuditEngagements({
     }
   }, [access, handleAuthFailure, loadingMore, nextAfter]);
 
-  const knownReviewers = useMemo(() => {
-    const unique = new Set<string>();
-    for (const engagement of engagements) {
-      if (engagement.reviewerMemberId !== access.memberId) {
-        unique.add(engagement.reviewerMemberId);
-      }
-    }
-    return [...unique];
-  }, [access.memberId, engagements]);
-
   return {
     engagements,
     nextAfter,
@@ -187,7 +177,6 @@ export function useAuditEngagements({
     stale,
     unavailableForRole,
     errorMessage,
-    knownReviewers,
     reloadEngagements,
     prependEngagement,
     removeStaleEngagement,

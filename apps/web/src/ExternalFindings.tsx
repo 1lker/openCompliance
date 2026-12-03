@@ -113,18 +113,22 @@ export default function ExternalFindings({
 
       {vm.isOperator && vm.createForm.isOpen && (
         <CreateFindingForm
+          access={access}
           title={vm.createForm.title}
           onTitleChange={vm.createForm.setTitle}
           scope={vm.createForm.scope}
           onScopeChange={vm.createForm.setScope}
           testerId={vm.createForm.testerId}
           onTesterIdChange={vm.createForm.setTesterId}
+          onReturnedTesterIdsChange={vm.createForm.setReturnedTesterIds}
           ownerId={vm.createForm.ownerId}
           onOwnerIdChange={vm.createForm.setOwnerId}
+          onReturnedOwnerIdsChange={vm.createForm.setReturnedOwnerIds}
           submitted={vm.createForm.submitted}
           busy={vm.createForm.busy}
           error={vm.createForm.error}
           validation={vm.createForm.validation}
+          onAuthFailure={(failure) => onAccessChange(failure?.status === 404 ? undefined : failure)}
           onSubmit={vm.createForm.submit}
           onCancel={() => {
             vm.createForm.close();
