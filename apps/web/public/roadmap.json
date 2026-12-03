@@ -176,8 +176,9 @@
         {
           "id": "readiness-dashboard",
           "title": "Readiness and coverage dashboard",
-          "description": "See assessed scope, evidence gaps, stale sources, exceptions, and overdue work with drill-down to records.",
-          "status": "planned"
+          "description": "Open overdue evidence requests from Overview. Add assessed scope, evidence gaps, source freshness, and exceptions with links to records.",
+          "status": "in_progress",
+          "pullRequest": 84
         }
       ]
     },
