@@ -279,3 +279,208 @@ async fn control_definitions_preserve_scope_current_owner_and_idempotent_request
     );
     assert_eq!(call(&demo, CONTROLS, Some(&operator), None).await, hidden);
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn control_revisions_are_scoped_serialized_and_replay_the_original_snapshot() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let primary = sign_in(&pool, &app, &workspace, "primary", Role::Operator).await;
+    let secondary = sign_in(&pool, &app, &workspace, "secondary", Role::Operator).await;
+    let _ = sign_in(&pool, &app, &workspace, "old-owner", Role::Operator).await;
+    let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+    let foreign = sign_in(&pool, &app, &foreign_workspace, "primary", Role::Operator).await;
+    let original = json!({
+        "workspaceId":workspace,"memberId":"primary","requestId":"initial",
+        "title":"Change approval","objective":"Review releases.",
+        "scope":"Proposed service","ownerMemberId":"old-owner","applicability":"excluded",
+        "applicabilityRationale":"The service does not release changes yet.",
+        "nextReviewOn":"2027-03-01"
+    });
+    let (status, saved) = call(&app, CONTROLS, Some(&primary), Some(original.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{saved}");
+    let first = &saved["control"];
+    assert_eq!(first["revision"], 1);
+    assert_eq!(first["revisedAt"], first["createdAt"]);
+    assert_eq!(first["revisedByMemberId"], first["createdByMemberId"]);
+    let id = first["id"].as_str().unwrap();
+    let path = format!("{CONTROLS}/{id}/revisions");
+    let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    assert_eq!(call(&app, &path, Some(&foreign), None).await, hidden);
+    assert_eq!(call(&app, &path, Some(&reviewer), None).await, hidden);
+
+    let edit = |actor: &str, request: &str, expected: i32, title: &str| {
+        let mut body = original.clone();
+        body["memberId"] = json!(actor);
+        body["requestId"] = json!(request);
+        body["expectedRevision"] = json!(expected);
+        body["title"] = json!(title);
+        body
+    };
+    let first_edit = edit("primary", "first-edit", 1, "Primary edit");
+    let other_edit = edit("secondary", "other-edit", 1, "Secondary edit");
+    let mut stale_actor = other_edit.clone();
+    stale_actor["requestId"] = json!("stale-actor");
+    assert_eq!(
+        call(&app, &path, Some(&primary), Some(stale_actor)).await,
+        (
+            StatusCode::FORBIDDEN,
+            json!({"error":"session_binding_mismatch"})
+        )
+    );
+    let mut foreign_edit = first_edit.clone();
+    foreign_edit["workspaceId"] = json!(foreign_workspace);
+    assert_eq!(
+        call(&app, &path, Some(&foreign), Some(foreign_edit)).await,
+        hidden
+    );
+
+    let (left, right) = tokio::join!(
+        call(&app, &path, Some(&primary), Some(first_edit.clone())),
+        call(&app, &path, Some(&secondary), Some(other_edit.clone())),
+    );
+    let (winner, loser, winning_cookie, winning_body) = if left.0 == StatusCode::CREATED {
+        (left, right, &primary, first_edit)
+    } else {
+        (right, left, &secondary, other_edit)
+    };
+    assert_eq!(winner.0, StatusCode::CREATED, "{}", winner.1);
+    assert_eq!(
+        loser,
+        (StatusCode::CONFLICT, json!({"error":"revision_changed"}))
+    );
+    let second = &winner.1["control"];
+    assert_eq!(second["revision"], 2);
+    assert_eq!(second["title"], winning_body["title"]);
+    assert_eq!(second["revisedByMemberId"], winning_body["memberId"]);
+    assert_eq!(second["createdByMemberId"], first["createdByMemberId"]);
+
+    let mut wrong_owner = edit("primary", "bad-owner", 2, "Denied owner change");
+    wrong_owner["ownerMemberId"] = json!("reviewer");
+    assert_eq!(
+        call(&app, &path, Some(&primary), Some(wrong_owner)).await,
+        hidden
+    );
+    let mut latest = edit("primary", "latest-edit", 2, "Production review");
+    latest["ownerMemberId"] = json!("secondary");
+    latest["applicability"] = json!("applicable");
+    latest
+        .as_object_mut()
+        .unwrap()
+        .remove("applicabilityRationale");
+    let (status, saved_latest) = call(&app, &path, Some(&primary), Some(latest)).await;
+    assert_eq!(status, StatusCode::CREATED, "{saved_latest}");
+    let third = &saved_latest["control"];
+    assert_eq!(third["revision"], 3);
+    assert_eq!(third["ownerMemberId"], "secondary");
+    assert!(third["applicabilityRationale"].is_null());
+    assert_eq!(
+        call(
+            &app,
+            &path,
+            Some(winning_cookie),
+            Some(winning_body.clone())
+        )
+        .await,
+        (StatusCode::OK, winner.1.clone())
+    );
+    let mut mismatched_revision = winning_body.clone();
+    mismatched_revision["expectedRevision"] = json!(3);
+    assert_eq!(
+        call(&app, &path, Some(winning_cookie), Some(mismatched_revision)).await,
+        (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
+    );
+    let mut mismatched_definition = winning_body;
+    mismatched_definition["title"] = json!("Different edit");
+    assert_eq!(
+        call(
+            &app,
+            &path,
+            Some(winning_cookie),
+            Some(mismatched_definition)
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
+    );
+    assert_eq!(
+        call(&app, CONTROLS, Some(&primary), Some(original.clone())).await,
+        (StatusCode::OK, saved.clone())
+    );
+    let (_, listed) = call(&app, CONTROLS, Some(&primary), None).await;
+    assert_eq!(listed["controls"], json!([third]));
+    let (_, history) = call(&app, &path, Some(&primary), None).await;
+    assert_eq!(history["revisions"], json!([third, second, first]));
+    assert!(history["nextBefore"].is_null());
+
+    access::revoke(&pool, &workspace, "old-owner")
+        .await
+        .unwrap();
+    let (_, old) = call(&app, &format!("{path}?before=3"), Some(&primary), None).await;
+    assert_eq!(old["revisions"][0]["revision"], 2);
+    assert_eq!(old["revisions"][0]["ownerMemberId"], "old-owner");
+    assert_eq!(old["revisions"][0]["ownerActive"], false);
+    assert_eq!(old["revisions"][1]["revision"], 1);
+    assert_eq!(old["revisions"][1]["ownerActive"], false);
+    let (status, inactive_create) =
+        call(&app, CONTROLS, Some(&primary), Some(original.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{inactive_create}");
+    assert_eq!(inactive_create["control"], old["revisions"][1]);
+    assert_eq!(
+        call(
+            &app,
+            &path,
+            Some(&primary),
+            Some(edit("primary", "inactive-owner", 3, "Denied"))
+        )
+        .await,
+        hidden
+    );
+    let (_, empty_page) = call(&app, &format!("{path}?before=1"), Some(&primary), None).await;
+    assert_eq!(empty_page["revisions"], json!([]));
+
+    // Fill a page of later revisions without changing the original definition.
+    sqlx::query(
+        "INSERT INTO program_control_revisions
+             (workspace_id,control_id,revision,definition,revised_by_member_id,request_id)
+         SELECT r.workspace_id, r.control_id, n, r.definition, r.revised_by_member_id, 'fixture-' || n
+         FROM program_control_revisions r CROSS JOIN generate_series(4,33) n
+         WHERE r.workspace_id=$1 AND r.control_id=$2 AND r.revision=3",
+    )
+    .bind(&workspace)
+    .bind(id.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, newest) = call(&app, &path, Some(&primary), None).await;
+    assert_eq!(newest["revisions"].as_array().unwrap().len(), 30);
+    assert_eq!(newest["revisions"][0]["revision"], 33);
+    assert_eq!(newest["nextBefore"], "4");
+    let (_, older) = call(
+        &app,
+        &format!("{path}?before={}", newest["nextBefore"].as_str().unwrap()),
+        Some(&primary),
+        None,
+    )
+    .await;
+    assert_eq!(
+        older["revisions"],
+        json!([third, old["revisions"][0], old["revisions"][1]])
+    );
+    assert!(older["nextBefore"].is_null());
+}

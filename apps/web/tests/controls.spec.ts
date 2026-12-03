@@ -18,6 +18,9 @@ const first: Control = {
   nextReviewOn: "2027-02-12",
   createdByMemberId: "alpha-operator",
   createdAt: "2026-12-02T12:00:00Z",
+  revision: 1,
+  revisedByMemberId: "alpha-operator",
+  revisedAt: "2026-12-02T12:00:00Z",
 };
 const older: Control = {
   ...first,

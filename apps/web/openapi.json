@@ -2258,7 +2258,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 control definitions in the active operator workspace, newest first",
+            "description": "Current definitions for up to 30 controls in the active operator workspace, newest first",
             "content": {
               "application/json": {
                 "schema": {
@@ -2326,7 +2326,7 @@
         },
         "responses": {
           "200": {
-            "description": "Existing control for the exact request",
+            "description": "Original control definition for the exact request",
             "content": {
               "application/json": {
                 "schema": {
@@ -2397,6 +2397,195 @@
           },
           "500": {
             "description": "Control definition could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/controls/{id}/revisions": {
+      "get": {
+        "tags": [
+          "control_register::revisions"
+        ],
+        "operationId": "listControlRevisions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding history page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 immutable control revisions, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID or revision cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Control revisions could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "control_register::revisions"
+        ],
+        "operationId": "appendControlRevision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviseControl"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original saved revision for the exact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New control revision recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid revision or control definition",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control or the requested operator owner unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Expected revision is stale or request ID belongs to a different revision request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Control revision could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -4251,6 +4440,9 @@
               "id",
               "createdByMemberId",
               "createdAt",
+              "revision",
+              "revisedByMemberId",
+              "revisedAt",
               "ownerActive"
             ],
             "properties": {
@@ -4266,6 +4458,17 @@
               },
               "ownerActive": {
                 "type": "boolean"
+              },
+              "revisedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "revisedByMemberId": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "format": "int32"
               }
             }
           }
@@ -5342,6 +5545,50 @@
             }
           }
         ]
+      },
+      "ReviseControl": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CreateControl"
+          },
+          {
+            "type": "object",
+            "required": [
+              "expectedRevision"
+            ],
+            "properties": {
+              "expectedRevision": {
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          }
+        ]
+      },
+      "RevisionPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "revisions",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Control"
+            }
+          }
+        }
       },
       "Role": {
         "type": "string",

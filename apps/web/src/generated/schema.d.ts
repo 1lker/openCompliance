@@ -420,6 +420,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/controls/{id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listControlRevisions"];
+        put?: never;
+        post: operations["appendControlRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/external-findings": {
         parameters: {
             query?: never;
@@ -798,6 +814,11 @@ export interface components {
             createdByMemberId: string;
             id: string;
             ownerActive: boolean;
+            /** Format: date-time */
+            revisedAt: string;
+            revisedByMemberId: string;
+            /** Format: int32 */
+            revision: number;
         };
         ControlDefinition: {
             applicability: components["schemas"]["Applicability"];
@@ -1064,6 +1085,15 @@ export interface components {
         ReviewMutationResponse: components["schemas"]["ReviewResponse"] | components["schemas"]["ReplayAcknowledgement"];
         ReviewResponse: components["schemas"]["CheckReview"] & {
             evidence: components["schemas"]["Check"];
+        };
+        ReviseControl: components["schemas"]["CreateControl"] & {
+            /** Format: int32 */
+            expectedRevision: number;
+        };
+        RevisionPage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            revisions: components["schemas"]["Control"][];
         };
         /** @enum {string} */
         Role: "operator" | "reviewer" | "tester";
@@ -2995,7 +3025,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 control definitions in the active operator workspace, newest first */
+            /** @description Current definitions for up to 30 controls in the active operator workspace, newest first */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3055,7 +3085,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Existing control for the exact request */
+            /** @description Original control definition for the exact request */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3119,6 +3149,158 @@ export interface operations {
                 };
             };
             /** @description Control definition could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listControlRevisions: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding history page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 immutable control revisions, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionPage"];
+                };
+            };
+            /** @description Invalid control ID or revision cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control revisions could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    appendControlRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviseControl"];
+            };
+        };
+        responses: {
+            /** @description Original saved revision for the exact request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlResponse"];
+                };
+            };
+            /** @description New control revision recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlResponse"];
+                };
+            };
+            /** @description Invalid revision or control definition */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control or the requested operator owner unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Expected revision is stale or request ID belongs to a different revision request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control revision could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;
