@@ -159,9 +159,113 @@ test.describe("Workflow navigation and path derivations", () => {
     expect(gaps[1]?.actionHref).toBe("/?view=evidence&check=chk-fail-9");
     expect(gaps[2]?.actionHref).toBe("/?view=controls&control=88&request=99");
     expect(gaps[3]?.statusLabel).toBe("Review gaps first");
+  });
 
-    const demoStages = deriveOperatorWorkflowStages(baseWorkflowInput({ isDemoWorkspace: true }));
-    expect(demoStages[2]?.actionHref).toBe("/?view=evidence");
+  test("never shows Ready to scope or Coverage current while upstream coverage, checks, or controls are loading", () => {
+    const loadingCases: Partial<WorkflowDerivationInput>[] = [
+      { coverage: { phase: "loading" } },
+      { schedule: { phase: "loading" } },
+      { overview: undefined },
+      { overdue: { phase: "loading" } },
+      { scopedControls: { phase: "loading" } },
+      { exceptions: { phase: "loading" } },
+      { remediation: { phase: "loading" } },
+    ];
+
+    for (const partial of loadingCases) {
+      const stages = deriveOperatorWorkflowStages(baseWorkflowInput(partial));
+      const audit = stages.find((s) => s.id === "audit")!;
+      expect(audit.statusLabel).toBe("Verification pending");
+      expect(audit.readiness).toBe("pending");
+      expect(stages.some((s) => s.statusLabel === "Ready to scope")).toBe(false);
+    }
+
+    const loadingCoverageStages = deriveOperatorWorkflowStages(
+      baseWorkflowInput({ coverage: { phase: "loading" } }),
+    );
+    expect(loadingCoverageStages[0]?.statusLabel).toBe("Loading coverage");
+    expect(loadingCoverageStages[0]?.readiness).toBe("pending");
+  });
+
+  test("never shows Ready to scope or Coverage current when coverage, schedule, checks governance, or controls are unavailable or errored", () => {
+    const unavailableCases: Partial<WorkflowDerivationInput>[] = [
+      { coverage: { phase: "error" } },
+      { coverage: { phase: "unavailable" } },
+      { schedule: { phase: "error" } },
+      { schedule: { phase: "unavailable" } },
+      { overdue: { phase: "error" } },
+      { overdue: { phase: "unavailable" } },
+      { scopedControls: { phase: "error" } },
+      { scopedControls: { phase: "unavailable" } },
+      { exceptions: { phase: "error" } },
+      { exceptions: { phase: "unavailable" } },
+      { remediation: { phase: "error" } },
+      { isDemoWorkspace: true },
+    ];
+
+    for (const partial of unavailableCases) {
+      const stages = deriveOperatorWorkflowStages(baseWorkflowInput(partial));
+      const audit = stages.find((s) => s.id === "audit")!;
+      expect(audit.statusLabel).toBe("Readiness unavailable");
+      expect(audit.readiness).toBe("unavailable");
+      expect(stages.some((s) => s.statusLabel === "Ready to scope")).toBe(false);
+    }
+
+    for (const badCoverage of [{ phase: "error" as const }, { phase: "unavailable" as const }]) {
+      const stages = deriveOperatorWorkflowStages(baseWorkflowInput({ coverage: badCoverage }));
+      expect(stages[0]?.statusLabel).toBe("Coverage unavailable");
+    }
+  });
+
+  test("requires affirmative current freshness AND affirmative complete latest window before showing Coverage current", () => {
+    // Combined case: future/recorded checkpoint + unknown freshness + null latest completeness
+    const combinedUnknown = deriveOperatorWorkflowStages(
+      baseWorkflowInput({
+        coverage: {
+          phase: "ready",
+          scopeStatus: "recorded",
+          repository: "acme/core",
+          freshness: "unknown",
+          lastWindowComplete: null,
+          hasCheckpoint: true,
+        },
+      }),
+    );
+    expect(combinedUnknown[0]?.statusLabel).toBe("Coverage unavailable");
+    expect(combinedUnknown[0]?.readiness).toBe("unavailable");
+    expect(combinedUnknown[3]?.statusLabel).toBe("Readiness unavailable");
+
+    // Individual unknown freshness even when lastWindowComplete is true and checkpoint exists
+    const unknownFreshnessOnly = deriveOperatorWorkflowStages(
+      baseWorkflowInput({
+        coverage: {
+          phase: "ready",
+          scopeStatus: "recorded",
+          repository: "acme/core",
+          freshness: "unknown",
+          lastWindowComplete: true,
+          hasCheckpoint: true,
+        },
+      }),
+    );
+    expect(unknownFreshnessOnly[0]?.statusLabel).toBe("Coverage unavailable");
+    expect(unknownFreshnessOnly[3]?.statusLabel).toBe("Readiness unavailable");
+
+    // Individual null latest completeness even when freshness is current and checkpoint exists
+    const nullCompletenessOnly = deriveOperatorWorkflowStages(
+      baseWorkflowInput({
+        coverage: {
+          phase: "ready",
+          scopeStatus: "recorded",
+          repository: "acme/core",
+          freshness: "current",
+          lastWindowComplete: null,
+          hasCheckpoint: true,
+        },
+      }),
+    );
+    expect(nullCompletenessOnly[0]?.statusLabel).toBe("Coverage unavailable");
+    expect(nullCompletenessOnly[3]?.statusLabel).toBe("Readiness unavailable");
   });
 });
 
@@ -330,27 +434,18 @@ test("groups signed-in navigation by workflow and restores mobile drawer focus o
   await expectNoOverflowAndAccessible(page);
 });
 
-test("surfaces clear next actions across missing/failing relationships and transitions to ready handoff", async ({
+test("holds Ready to scope and Coverage current while loading, unavailable, or missing current/complete coverage, and avoids overclaiming metric copy", async ({
   page,
 }) => {
-  let healthy = false;
+  let mode: "loading" | "error" | "unknown_future" | "healthy" = "loading";
+  let releasePending!: () => void;
+  const pendingGate = new Promise<void>((resolve) => {
+    releasePending = resolve;
+  });
 
   await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
   await page.route("**/api/overview", (route) =>
-    route.fulfill({
-      json: buildOverview(operatorAccess, healthy ? [passedCheck] : [failedCheck, passedCheck]),
-    }),
-  );
-  await page.route("**/api/checks", (route) =>
-    route.fulfill({
-      json: { access: operatorAccess, checks: healthy ? [passedCheck] : [failedCheck, passedCheck] },
-    }),
-  );
-  await page.route("**/api/checks/*/review", (route) =>
-    route.fulfill({ status: 404, json: { error: "not_found" } }),
-  );
-  await page.route("**/api/checks/*/exceptions*", (route) =>
-    route.fulfill({ status: 404, json: { error: "not_found" } }),
+    route.fulfill({ json: buildOverview(operatorAccess, [passedCheck]) }),
   );
   await page.route("**/api/workspace/readiness/evidence-requests*", (route) =>
     route.fulfill({
@@ -364,26 +459,26 @@ test("surfaces clear next actions across missing/failing relationships and trans
       },
     }),
   );
-  await page.route("**/api/program/scope*", (route) =>
-    route.fulfill({
+  await page.route("**/api/program/scope*", async (route) => {
+    if (mode === "loading") await pendingGate;
+    if (mode === "error") return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    return route.fulfill({
       json: {
         access: operatorAccess,
-        entries: healthy
-          ? [
-              {
-                id: "501",
-                kind: "system",
-                name: "Settlement core",
-                description: "Core settlement",
-                createdAt: "2026-11-01T00:00:00Z",
-                createdByMemberId: operatorAccess.memberId,
-              },
-            ]
-          : [],
+        entries: [
+          {
+            id: "501",
+            kind: "system",
+            name: "Settlement core",
+            description: "Core settlement",
+            createdAt: "2026-11-01T00:00:00Z",
+            createdByMemberId: operatorAccess.memberId,
+          },
+        ],
         nextBefore: null,
       },
-    }),
-  );
+    });
+  });
   await page.route("**/api/workspace/readiness/control-evidence*", (route) =>
     route.fulfill({
       json: {
@@ -419,43 +514,185 @@ test("surfaces clear next actions across missing/failing relationships and trans
       },
     }),
   );
+  await page.route("**/api/connectors/github/coverage", async (route) => {
+    if (mode === "loading") await pendingGate;
+    if (mode === "error") return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    if (mode === "unknown_future") {
+      return route.fulfill({
+        json: {
+          workspaceId: operatorAccess.workspaceId,
+          memberId: operatorAccess.memberId,
+          configured: true,
+          repository: "acme/settlement",
+          scopeStatus: "recorded",
+          lastVerifiedAt: "2026-12-03T08:55:00Z",
+          asOf: "2026-12-03T09:00:00Z",
+          coverage: {
+            checkpoint: "2099-01-01T00:00:00Z",
+            lastWindow: null,
+          },
+          cadence: { intervalHours: 24, nextDueAt: "2099-01-02T00:00:00Z" },
+          freshness: "unknown",
+        },
+      });
+    }
+    return route.fulfill({
+      json: {
+        workspaceId: operatorAccess.workspaceId,
+        memberId: operatorAccess.memberId,
+        configured: true,
+        repository: "acme/settlement",
+        scopeStatus: "recorded",
+        lastVerifiedAt: "2026-12-03T08:55:00Z",
+        asOf: "2026-12-03T09:00:00Z",
+        coverage: {
+          checkpoint: "2026-12-03T09:00:00Z",
+          lastWindow: {
+            from: "2026-12-02T09:00:00Z",
+            until: "2026-12-03T09:00:00Z",
+            recordedAt: "2026-12-03T09:00:00Z",
+            complete: true,
+            captured: 2,
+            reason: null,
+          },
+        },
+        cadence: { intervalHours: 24, nextDueAt: "2026-12-04T09:00:00Z" },
+        freshness: "current",
+      },
+    });
+  });
+  await page.route("**/api/connectors/github/schedule*", (route) =>
+    route.fulfill({
+      json: {
+        workspaceId: operatorAccess.workspaceId,
+        memberId: operatorAccess.memberId,
+        configured: true,
+        requiresScopeRefresh: false,
+        schedule: { enabled: true, intervalHours: 24, nextRunAt: "2026-12-04T09:00:00Z" },
+        runs: [],
+        nextBefore: null,
+      },
+    }),
+  );
+  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
+
+  // 1. Loading coverage & scope -> pending, never Coverage current or Ready to scope
+  try {
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    const workflow = page.getByRole("region", { name: "Compliance workflow", exact: true });
+    await expect(workflow).toBeVisible();
+    await expect(workflow.getByText("Loading coverage", { exact: true })).toBeVisible();
+    await expect(workflow.getByText("Loading controls", { exact: true })).toBeVisible();
+    await expect(workflow.getByText("Verification pending", { exact: true })).toBeVisible();
+    await expect(workflow.getByText("Coverage current", { exact: true })).toHaveCount(0);
+    await expect(workflow.getByText("Ready to scope", { exact: true })).toHaveCount(0);
+
+    // Metric cards never claim complete coverage or independent reviewer approval from check counts
+    const checkResults = page.getByRole("region", { name: "Check results", exact: true });
+    await expect(checkResults).toContainText("100% of checks");
+    await expect(checkResults).toContainText("0% of checks");
+    await expect(checkResults).not.toContainText(/complete source coverage/i);
+    await expect(checkResults).not.toContainText(/independent review verified|reviewer approved/i);
+
+    // 2. Release into 503 error state -> unavailable, never Coverage current or Ready to scope
+    mode = "error";
+  } finally {
+    releasePending();
+  }
+
+  const workflow = page.getByRole("region", { name: "Compliance workflow", exact: true });
+  await expect(workflow.getByText("Coverage unavailable", { exact: true })).toBeVisible();
+  await expect(workflow.getByText("Controls unavailable", { exact: true })).toBeVisible();
+  await expect(workflow.getByText("Readiness unavailable", { exact: true })).toBeVisible();
+  await expect(workflow.getByText("Coverage current", { exact: true })).toHaveCount(0);
+  await expect(workflow.getByText("Ready to scope", { exact: true })).toHaveCount(0);
+
+  // 3. Future checkpoint + unknown freshness + null lastWindow -> never Coverage current or Ready to scope
+  mode = "unknown_future";
+  await page.reload();
+  await expect(workflow.getByText("Coverage unavailable", { exact: true })).toBeVisible();
+  await expect(workflow.getByText("Current evidence", { exact: true })).toBeVisible();
+  await expect(workflow.getByText("Readiness unavailable", { exact: true })).toBeVisible();
+  await expect(workflow.getByText("Coverage current", { exact: true })).toHaveCount(0);
+  await expect(workflow.getByText("Ready to scope", { exact: true })).toHaveCount(0);
+
+  // 4. Affirmative current freshness + complete latest window + current control evidence -> Ready to scope
+  mode = "healthy";
+  await page.reload();
+  await expect(workflow.getByText("Coverage current", { exact: true })).toBeVisible();
+  await expect(workflow.getByText("Passed", { exact: true })).toBeVisible();
+  await expect(workflow.getByText("Current evidence", { exact: true })).toBeVisible();
+  await expect(workflow.getByText("Ready to scope", { exact: true })).toBeVisible();
+  await expectNoOverflowAndAccessible(page);
+});
+
+test("surfaces clear next actions across missing/failing relationships and drills down to exact check evidence", async ({
+  page,
+}) => {
+  await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
+  await page.route("**/api/overview", (route) =>
+    route.fulfill({
+      json: buildOverview(operatorAccess, [failedCheck, passedCheck]),
+    }),
+  );
+  await page.route("**/api/checks", (route) =>
+    route.fulfill({
+      json: { access: operatorAccess, checks: [failedCheck, passedCheck] },
+    }),
+  );
+  await page.route("**/api/checks/*/review", (route) =>
+    route.fulfill({ status: 404, json: { error: "not_found" } }),
+  );
+  await page.route("**/api/checks/*/exceptions*", (route) =>
+    route.fulfill({ status: 404, json: { error: "not_found" } }),
+  );
+  await page.route("**/api/workspace/readiness/evidence-requests*", (route) =>
+    route.fulfill({
+      json: {
+        access: operatorAccess,
+        scope: "mine",
+        asOf: "2026-12-03",
+        totalOverdue: 0,
+        requests: [],
+        nextAfter: null,
+      },
+    }),
+  );
+  await page.route("**/api/program/scope*", (route) =>
+    route.fulfill({
+      json: {
+        access: operatorAccess,
+        entries: [],
+        nextBefore: null,
+      },
+    }),
+  );
+  await page.route("**/api/workspace/readiness/exceptions*", (route) =>
+    route.fulfill({
+      json: {
+        access: operatorAccess,
+        scope: "open",
+        asOf: "2026-12-03T09:00:00Z",
+        counts: { pending: 0, approved: 0, rejected: 0, expired: 0 },
+        exceptions: [],
+        nextAfter: null,
+      },
+    }),
+  );
   await page.route("**/api/connectors/github/coverage", (route) =>
     route.fulfill({
-      json: healthy
-        ? {
-            workspaceId: operatorAccess.workspaceId,
-            memberId: operatorAccess.memberId,
-            configured: true,
-            repository: "acme/settlement",
-            scopeStatus: "recorded",
-            lastVerifiedAt: "2026-12-03T08:55:00Z",
-            asOf: "2026-12-03T09:00:00Z",
-            coverage: {
-              checkpoint: "2026-12-03T09:00:00Z",
-              lastWindow: {
-                from: "2026-12-02T09:00:00Z",
-                until: "2026-12-03T09:00:00Z",
-                recordedAt: "2026-12-03T09:00:00Z",
-                complete: true,
-                captured: 2,
-                reason: null,
-              },
-            },
-            cadence: { intervalHours: 24, nextDueAt: "2026-12-04T09:00:00Z" },
-            freshness: "current",
-          }
-        : {
-            workspaceId: operatorAccess.workspaceId,
-            memberId: operatorAccess.memberId,
-            configured: true,
-            repository: "acme/settlement",
-            scopeStatus: "unverified",
-            lastVerifiedAt: null,
-            asOf: "2026-12-03T09:00:00Z",
-            coverage: null,
-            cadence: null,
-            freshness: "unknown",
-          },
+      json: {
+        workspaceId: operatorAccess.workspaceId,
+        memberId: operatorAccess.memberId,
+        configured: true,
+        repository: "acme/settlement",
+        scopeStatus: "unverified",
+        lastVerifiedAt: null,
+        asOf: "2026-12-03T09:00:00Z",
+        coverage: null,
+        cadence: null,
+        freshness: "unknown",
+      },
     }),
   );
   await page.route("**/api/connectors/github/schedule*", (route) =>
@@ -491,22 +728,125 @@ test("surfaces clear next actions across missing/failing relationships and trans
     workflow.getByRole("link", { name: "Prepare audit engagement", exact: true }),
   ).toHaveAttribute("href", "/?view=engagements");
 
-  // Drill down from the workflow path straight to the exact failing check in Evidence
   await failedAction.click();
   await expect(page).toHaveURL(`/?view=evidence&check=${failedCheck.id}`);
   await expect(page.getByRole("article", { name: failedCheck.title, exact: true })).toBeVisible();
-
-  // Switch fixture to healthy aligned state and return to Overview
-  healthy = true;
-  await page.goBack();
-  await expect(page).toHaveURL("/");
-  await expect(workflow.getByText("Coverage current", { exact: true })).toBeVisible();
-  await expect(workflow.getByRole("link", { name: "Inspect linked control", exact: true })).toHaveAttribute(
-    "href",
-    "/?view=controls&control=701&revision=2",
-  );
-  await expect(
-    workflow.getByRole("link", { name: "Select records for audit", exact: true }),
-  ).toHaveAttribute("href", "/?view=engagements");
   await expectNoOverflowAndAccessible(page);
+});
+
+test("wraps long workspace and repository identifiers cleanly at 320px with 200% text scaling and preserves stale refresh banner", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+
+  const longAccess: WorkspaceAccess = {
+    workspaceId: "enterprise-regulatory-settlement-workspace-eu-central-production-01",
+    memberId: "ops-lead",
+    role: "operator",
+  };
+  const longCheck: Check = {
+    ...failedCheck,
+    title: "Cross-region multi-custodian production deployment independent approval check",
+    repository: "enterprise-org/settlement-clearing-reconciliation-ledger-service",
+  };
+
+  let sessionStatus: 200 | 503 = 200;
+  await page.route("**/api/session", (route) =>
+    sessionStatus === 200
+      ? route.fulfill({ json: longAccess })
+      : route.fulfill({ status: 503, json: { error: "unavailable" } }),
+  );
+  await page.route("**/api/overview", (route) =>
+    route.fulfill({ json: buildOverview(longAccess, [longCheck, passedCheck]) }),
+  );
+  await page.route("**/api/workspace/readiness/evidence-requests*", (route) =>
+    route.fulfill({
+      json: {
+        access: longAccess,
+        scope: "mine",
+        asOf: "2026-12-03",
+        totalOverdue: 0,
+        requests: [],
+        nextAfter: null,
+      },
+    }),
+  );
+  await page.route("**/api/program/scope*", (route) =>
+    route.fulfill({ json: { access: longAccess, entries: [], nextBefore: null } }),
+  );
+  await page.route("**/api/workspace/readiness/exceptions*", (route) =>
+    route.fulfill({
+      json: {
+        access: longAccess,
+        scope: "open",
+        asOf: "2026-12-03T09:00:00Z",
+        counts: { pending: 0, approved: 0, rejected: 0, expired: 0 },
+        exceptions: [],
+        nextAfter: null,
+      },
+    }),
+  );
+  await page.route("**/api/connectors/github/coverage", (route) =>
+    route.fulfill({
+      json: {
+        workspaceId: longAccess.workspaceId,
+        memberId: longAccess.memberId,
+        configured: false,
+        repository: null,
+        scopeStatus: "not_configured",
+        lastVerifiedAt: null,
+        asOf: "2026-12-03T09:00:00Z",
+        coverage: null,
+        cadence: null,
+        freshness: "unknown",
+      },
+    }),
+  );
+  await page.route("**/api/connectors/github/schedule*", (route) =>
+    route.fulfill({
+      json: {
+        workspaceId: longAccess.workspaceId,
+        memberId: longAccess.memberId,
+        configured: false,
+        requiresScopeRefresh: false,
+        schedule: null,
+        runs: [],
+        nextBefore: null,
+      },
+    }),
+  );
+  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Overview", exact: true, level: 1 })).toBeVisible();
+
+  // Apply 200% root text scaling at 320px width and verify zero horizontal overflow
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  const overflowAt200 = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  expect(overflowAt200.scrollWidth).toBeLessThanOrEqual(overflowAt200.clientWidth);
+
+  // Open mobile drawer at 320px/200% text and verify long workspace ID wraps inside drawer without overflow
+  const toggle = page.getByRole("button", { name: "Open navigation", exact: true });
+  await toggle.click();
+  const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByText(longAccess.workspaceId, { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(toggle).toBeFocused();
+
+  // Trigger temporary refresh failure and verify last authorized results + load time stay visible
+  sessionStatus = 503;
+  const probe = page.waitForResponse("**/api/session");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  expect((await probe).status()).toBe(503);
+  const refreshBanner = page.getByRole("region", { name: "Workspace refresh status", exact: true });
+  await expect(refreshBanner).toBeVisible();
+  await expect(refreshBanner.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  await expect(page.getByText(longCheck.title, { exact: true })).toBeVisible();
 });

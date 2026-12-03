@@ -93,6 +93,11 @@ type MetricSpec = {
   meta: string;
 };
 
+function shareLabel(count: number, total: number) {
+  if (total === 0) return "0% of checks";
+  return `${Math.round((count / total) * 100)}% of checks`;
+}
+
 export default function WorkspaceOverview({ overview }: { overview: Overview }) {
   const { total, passed, failed, insufficientEvidence, repositoryCount, latestCheckedAt, recentChecks } =
     overview;
@@ -109,21 +114,21 @@ export default function WorkspaceOverview({ overview }: { overview: Overview }) 
       count: failed,
       icon: "close",
       tone: "failed",
-      meta: failed > 0 ? "Needs remediation or exception" : "No failed checks",
+      meta: shareLabel(failed, total),
     },
     {
       label: "Insufficient evidence",
       count: insufficientEvidence,
       icon: "warning",
       tone: "insufficient",
-      meta: insufficientEvidence > 0 ? "Incomplete source coverage" : "Complete source coverage",
+      meta: shareLabel(insufficientEvidence, total),
     },
     {
       label: "Passed",
       count: passed,
       icon: "check",
       tone: "passed",
-      meta: passed > 0 ? "Independent review verified" : "No passing checks yet",
+      meta: shareLabel(passed, total),
     },
   ];
 

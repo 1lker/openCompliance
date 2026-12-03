@@ -20,11 +20,30 @@ import {
   deriveOperatorWorkflowStages,
   type CoverageSnapshot,
   type ExceptionsSnapshot,
+  type OperatorWorkflowStage,
   type OverdueSnapshot,
   type RemediationSnapshot,
   type ScheduleSnapshot,
   type ScopedControlsSnapshot,
 } from "./workflowState";
+
+function workflowHeaderSummary(stages: readonly OperatorWorkflowStage[]): string {
+  const upstream = stages.slice(0, 3);
+  const gapCount = upstream.filter((s) => s.readiness === "gap").length;
+  const unavailableCount = upstream.filter((s) => s.readiness === "unavailable").length;
+  const pendingCount = upstream.filter((s) => s.readiness === "pending").length;
+
+  if (gapCount > 0) {
+    return `${gapCount} workflow ${gapCount === 1 ? "stage needs" : "stages need"} operator action`;
+  }
+  if (unavailableCount > 0) {
+    return `${unavailableCount} workflow ${unavailableCount === 1 ? "stage is" : "stages are"} unavailable`;
+  }
+  if (pendingCount > 0) {
+    return "Loading source coverage, check, and control readiness";
+  }
+  return "Source coverage, check results, and scoped controls ready for audit selection";
+}
 
 export default function OperatorOverviewWorkflow({
   access,
@@ -70,8 +89,6 @@ export default function OperatorOverviewWorkflow({
     [coverage, exceptions, isDemoWorkspace, overdue, overview, remediation, schedule, scopedControls],
   );
 
-  const attentionCount = stages.filter((stage) => stage.statusTone !== "neutral").length;
-
   return (
     <VStack gap={6} className="operator-overview-root">
       <VStack
@@ -85,9 +102,7 @@ export default function OperatorOverviewWorkflow({
             Compliance workflow
           </Heading>
           <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
-            {attentionCount > 0
-              ? `${attentionCount} workflow ${attentionCount === 1 ? "stage needs" : "stages need"} operator review`
-              : "Source coverage, checks, controls, and audit handoff aligned"}
+            {workflowHeaderSummary(stages)}
           </Text>
         </HStack>
 
@@ -98,10 +113,10 @@ export default function OperatorOverviewWorkflow({
               className={`overview-workflow-step overview-workflow-step-${stage.statusTone}`}
             >
               <VStack gap={1.5} className="overview-workflow-step-top">
-                <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-                  <Text as="span" type="label" weight="semibold" className="overview-workflow-step-title">
-                    {stage.title}
-                  </Text>
+                <Text as="span" type="label" weight="semibold" className="overview-workflow-step-title">
+                  {stage.title}
+                </Text>
+                <HStack gap={1.5} wrap="wrap" vAlign="center">
                   <Badge
                     variant={stage.statusTone}
                     icon={<Icon icon={stage.statusIcon} />}
@@ -114,12 +129,12 @@ export default function OperatorOverviewWorkflow({
                           : "result-badge-passed"
                     }`}
                   />
+                  {stage.scopeCode && (
+                    <Code size="inherit" color="secondary" className="overview-workflow-scope">
+                      <bdi>{stage.scopeCode}</bdi>
+                    </Code>
+                  )}
                 </HStack>
-                {stage.scopeCode && (
-                  <Code size="inherit" color="secondary" className="overview-workflow-scope">
-                    <bdi>{stage.scopeCode}</bdi>
-                  </Code>
-                )}
                 <Text as="p" type="supporting" color="secondary" className="overview-workflow-summary">
                   {stage.summary}
                 </Text>
