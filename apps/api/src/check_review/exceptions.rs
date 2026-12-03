@@ -105,6 +105,12 @@ struct CheckException {
     #[sqlx(json)]
     #[serde(skip_serializing_if = "Option::is_none")]
     verified_retest: Option<VerifiedRetest>,
+    /// Risk this exception accepts, when one was named.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    risk_id: Option<String>,
+    /// Earlier exception this proposal renews; that exception and its decision stay unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    renews_exception_id: Option<String>,
 }
 
 macro_rules! exception_state_sql {
@@ -120,6 +126,7 @@ pub(crate) const EXCEPTION_STATE: &str = exception_state_sql!();
 const EXCEPTION_SELECT: &str = concat!(
     "SELECT p.id::text AS id, p.evidence_revision_digest, p.owner_member_id,
        p.proposed_by_member_id,p.proposed_at,p.reason,p.expires_at,
+       p.risk_id::text AS risk_id,p.renews_exception_id::text AS renews_exception_id,
        ",
     exception_state_sql!(),
     " AS state,
@@ -164,6 +171,10 @@ pub(crate) struct ProposeException {
     reason: String,
     expires_at: DateTime<Utc>,
     compensating_control: Option<CompensatingControlInput>,
+    /// Risk the exception accepts.
+    risk_id: Option<String>,
+    /// Decided or expired exception of this check that this proposal renews.
+    renews_exception_id: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -268,6 +279,12 @@ pub(crate) async fn propose(
     let reason = text(input.reason, 2000, "invalid_reason")?;
     let expires_at = DateTime::<Utc>::from_timestamp_micros(input.expires_at.timestamp_micros())
         .ok_or_else(|| invalid("invalid_expiry"))?;
+    let risk = input.risk_id.as_deref().map(positive_id).transpose()?;
+    let renews = input
+        .renews_exception_id
+        .as_deref()
+        .map(positive_id)
+        .transpose()?;
     let mut control_pin = None;
     let mut control_available = true;
     if let Some(control) = &input.compensating_control {
@@ -304,6 +321,8 @@ pub(crate) async fn propose(
                     .compensating_control
                     .as_ref()
                     .map(|control| (control.control_id.as_str(), control.control_revision))
+            || saved.risk_id != input.risk_id
+            || saved.renews_exception_id != input.renews_exception_id
         {
             return Err(conflict("request_id_reused"));
         }
@@ -321,8 +340,17 @@ pub(crate) async fn propose(
         return Err(not_found());
     }
     let revision = require_current(&state, &mut tx, &member, &id, &digest).await?;
-    if by_revision(&mut tx, &member, &id, &digest).await?.is_some() {
-        return Err(conflict("exception_already_exists"));
+    match renews {
+        None if by_revision(&mut tx, &member, &id, &digest).await?.is_some() => {
+            return Err(conflict("exception_already_exists"));
+        }
+        None => {}
+        Some(renewed) => require_renewable(&mut tx, &member, &id, renewed).await?,
+    }
+    if let Some(risk) = risk
+        && !risk_available(&mut tx, &member, risk).await?
+    {
+        return Err(not_found());
     }
     access::require_workspace_role(
         &mut tx,
@@ -343,11 +371,13 @@ pub(crate) async fn propose(
     .map_err(store_error)?;
     let inserted = sqlx::query_scalar::<_,i64>(
         "INSERT INTO check_exception_proposals (workspace_id,check_id,evidence_revision_digest,owner_member_id,
-             reason,expires_at,proposed_by_member_id,request_id,compensating_control_id,compensating_control_revision)
-         SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10 WHERE $6::timestamptz>statement_timestamp() RETURNING id"
+             reason,expires_at,proposed_by_member_id,request_id,compensating_control_id,compensating_control_revision,
+             risk_id,renews_exception_id)
+         SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12 WHERE $6::timestamptz>statement_timestamp() RETURNING id"
     ).bind(&member.workspace_id).bind(&id).bind(&digest).bind(&input.owner_member_id)
       .bind(&reason).bind(expires_at).bind(&member.member_id).bind(&input.request_id)
       .bind(control_pin.map(|(control_id,_)|control_id)).bind(control_pin.map(|(_,revision)|revision))
+      .bind(risk).bind(renews)
       .fetch_optional(&mut *tx).await.map_err(database_error)?;
     if inserted.is_none() {
         return Err(invalid("invalid_expiry"));
@@ -522,17 +552,27 @@ fn validate(
     Ok(())
 }
 
+/// A failed GitHub capture or a failed check recorded by any connector can carry an exception.
 fn eligible(state: &AppState, member: &Member, revision: &EvidenceRevision) -> bool {
-    revision.capture.as_ref().is_some_and(|capture| {
-        capture.change_approval_outcome == Some(crate::github_approval::Outcome::Failed)
-            && (!capture.synthetic_example
-                || (state.access.approval_example
-                    && member.workspace_id == crate::approval_example::WORKSPACE))
-    }) && revision
-        .evidence
-        .get("status")
-        .and_then(serde_json::Value::as_str)
-        == Some("failed")
+    let source = match &revision.capture {
+        Some(capture) => {
+            capture.change_approval_outcome == Some(crate::github_approval::Outcome::Failed)
+                && (!capture.synthetic_example
+                    || (state.access.approval_example
+                        && member.workspace_id == crate::approval_example::WORKSPACE))
+        }
+        None => revision
+            .evidence
+            .get("source")
+            .and_then(|source| source.get("provider"))
+            .is_some_and(serde_json::Value::is_string),
+    };
+    source
+        && revision
+            .evidence
+            .get("status")
+            .and_then(serde_json::Value::as_str)
+            == Some("failed")
 }
 
 async fn current_eligible(
@@ -580,6 +620,54 @@ async fn lock_control_revision(
     Ok(available.is_some())
 }
 
+/// A renewal names the newest exception of the check once it is decided or expired.
+async fn require_renewable(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: &str,
+    renewed: i64,
+) -> Result<(), ReviewFailure> {
+    let target = sqlx::query_as::<_, CheckException>(&format!("{EXCEPTION_SELECT} AND p.id=$3"))
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(renewed)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(database_error)?
+        .ok_or_else(not_found)?;
+    let newest = sqlx::query_scalar::<_, i64>(
+        "SELECT max(id) FROM check_exception_proposals WHERE workspace_id=$1 AND check_id=$2",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(database_error)?;
+    if newest != renewed {
+        return Err(conflict("exception_already_renewed"));
+    }
+    if matches!(target.state, ExceptionState::Pending) {
+        return Err(conflict("exception_pending"));
+    }
+    Ok(())
+}
+
+async fn risk_available(
+    connection: &mut PgConnection,
+    member: &Member,
+    risk: i64,
+) -> Result<bool, ReviewFailure> {
+    let found = sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM program_risks WHERE workspace_id=$1 AND id=$2 FOR KEY SHARE",
+    )
+    .bind(&member.workspace_id)
+    .bind(risk)
+    .fetch_optional(connection)
+    .await
+    .map_err(database_error)?;
+    Ok(found.is_some())
+}
+
 async fn by_revision(
     connection: &mut PgConnection,
     member: &Member,
@@ -587,7 +675,7 @@ async fn by_revision(
     digest: &str,
 ) -> Result<Option<CheckException>, ReviewFailure> {
     sqlx::query_as(&format!(
-        "{EXCEPTION_SELECT} AND p.evidence_revision_digest=$3"
+        "{EXCEPTION_SELECT} AND p.evidence_revision_digest=$3 ORDER BY p.id DESC LIMIT 1"
     ))
     .bind(&member.workspace_id)
     .bind(id)

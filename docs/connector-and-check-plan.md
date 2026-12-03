@@ -38,13 +38,23 @@ Store the edition and criterion identifier with each mapping. Operators supply t
 
 ### Time-limited check exceptions
 
-For a failed GitHub change-approval check, an operator can propose an exception against the exact evidence revision. The proposal records the reason, responsible operator, and UTC expiry. A reviewer with access to the check can approve or reject it. The proposer and owner cannot decide that proposal. PostgreSQL time determines when a pending or approved exception expires, and the recorded decision remains visible after expiry. The labeled approval example supports the same workflow in its dedicated workspace with private loopback example mode enabled.
+For a failed GitHub change-approval check or a failed check recorded by any connector (Google Workspace included), an operator can propose an exception against the exact evidence revision. The proposal records the reason, responsible operator, and UTC expiry. A reviewer with access to the check can approve or reject it. The proposer and owner cannot decide that proposal. PostgreSQL time determines when a pending or approved exception expires, and the recorded decision remains visible after expiry. The labeled approval example supports the same workflow in its dedicated workspace with private loopback example mode enabled.
 
 The operator readiness view groups pending and approved exceptions as open, and expired and rejected exceptions as closed. The recorded decision stays visible when an approval expires. Each row links to the exact saved failed receipt and shows whether the owner is still an active operator and a verified retest is linked.
 
 An operator may select one current or historical control revision as a compensating control when proposing an exception. The selection stays with that proposal, and reviewers see its saved title and revision through the existing check grant.
 
 The check retains its original outcome, observations, and review history. Remediation and later passing proof remain separate records. An operator can link one already verified scheduled remediation retest for the same immutable failed capture. The link preserves the original failed receipt and seals the current exact passing receipt at link time. The verifier and original verification time remain visible alongside the link author and time. A reviewer with the failed-check grant sees the saved proof summary. The passing check retains its own access rules.
+
+An exception may name the risk it accepts. A proposal without an expiry is refused. A renewal is a new proposal that names the decided or expired exception it renews and needs its own decision; the earlier exception and its decision stay unchanged. An approved exception that expires while its check still fails (for a connector check: no later complete passing run of the same rule and target) returns to **Needs attention** on Overview and to its owner's **My work**, until a renewal is approved or the check passes.
+
+### Remediation tasks for any connector check
+
+An operator assigns a remediation task for a failed connector check with an owner and a due date. The due date is fixed when the task is recorded; a later change of owner keeps it, and no setting recomputes it. A due date before today (UTC) is refused. The task closes only with a later complete run of the same rule and target that passed: a partial run, a run of another target or an earlier run never closes it, and the owner's word is not proof. The database functions `connector_check_proves` and `connector_check_latest_proof` hold that rule for remediation, Overview and exception expiry alike. A task whose owner loses the operator role keeps the recorded owner; when the owner leaves the workspace the owner is cleared, as it always was for GitHub tasks. Either way the task shows as needing a new owner in **Needs attention** (missing or inactive owners). An open task past its due date is listed under **Remediation tasks overdue**.
+
+GitHub scheduled-check tasks share the same table (`remediation_tasks`; the earlier `github_remediations` names remain as views) and keep their scheduled-run proof. Their tasks recorded before due dates existed show no due date.
+
+Settings awaiting a product decision: default due dates by severity (connector checks carry no severity yet, so every task takes the due date the operator chooses) and a maximum exception length (none is enforced).
 
 ### Manual control evidence
 

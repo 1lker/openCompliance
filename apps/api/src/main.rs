@@ -31,6 +31,7 @@ mod oidc_routes;
 mod oidc_store;
 mod page_cursor;
 mod portable_bundle;
+mod remediation_tasks;
 mod setup_check;
 mod workspace_activity;
 
@@ -183,6 +184,9 @@ pub(crate) struct AppState {
         github_remediation::history,
         github_remediation::assign,
         github_remediation::verify,
+        remediation_tasks::list,
+        remediation_tasks::assign,
+        remediation_tasks::prove,
         check_review::read,
         check_review::exceptions::read,
         check_review::exceptions::readiness::list,
@@ -751,6 +755,16 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/remediations/github/{id}/verify",
             post(github_remediation::verify).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/remediations",
+            get(remediation_tasks::list)
+                .post(remediation_tasks::assign)
+                .layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/remediations/{id}/proof",
+            post(remediation_tasks::prove).layer(DefaultBodyLimit::max(1024)),
         )
         .route("/checks/{id}/review", get(check_review::read))
         .route(

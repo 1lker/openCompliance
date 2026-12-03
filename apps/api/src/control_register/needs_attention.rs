@@ -40,6 +40,9 @@ struct AttentionRow {
     owner_member_id: Option<String>,
     /// Whether the owner is a current operator of this workspace.
     owner_active: bool,
+    /// Display name of the owner from their member profile; null when none is recorded.
+    #[schema(required = true)]
+    owner_name: Option<String>,
     /// UTC date or timestamp that makes the record need attention, when one applies.
     #[schema(required = true)]
     since: Option<String>,
@@ -68,8 +71,10 @@ struct AttentionGroup {
 struct AttentionGroups {
     /// Controls whose next review date is before today in UTC.
     overdue_reviews: AttentionGroup,
-    /// Approved exceptions past expiry whose check has not passed and has no verified retest.
+    /// Approved exceptions past expiry whose check still fails and has no verified retest.
     expired_exceptions: AttentionGroup,
+    /// Open remediation tasks whose due date is before today in UTC.
+    overdue_remediations: AttentionGroup,
     /// Controls and risks whose owner is not a current operator, and open remediations without one.
     missing_owners: AttentionGroup,
     /// Applicable controls whose current revision is linked to a scope entry and has no evidence; one row per control.
@@ -94,23 +99,40 @@ pub(crate) struct NeedsAttention {
     groups: AttentionGroups,
 }
 
-const OPERATOR_MEMBER: &str = "EXISTS (
+/// SQL: whether `owner_member_id` is a current operator of the workspace (`$1`).
+pub(crate) const OPERATOR_MEMBER: &str = "EXISTS (
     SELECT 1 FROM workspace_members member
     WHERE member.workspace_id=$1 AND member.member_id=owner_member_id AND member.role='operator'
 )";
 
-/// SQL: remediation tasks in the workspace (`$1`) that no passing check has verified yet, with the
-/// failing check's title as the task's human name.
+/// SQL: the member in column `id` of the workspace (`$1`) as `{id, displayName, active}`, or JSON
+/// null when no member is recorded. `active` means a current operator.
+pub(crate) fn person_json(id: &str) -> String {
+    format!(
+        "CASE WHEN {id} IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
+            'id',{id},
+            'displayName',COALESCE((SELECT profile.display_name FROM workspace_member_profiles profile
+                                    WHERE profile.workspace_id=$1 AND profile.member_id={id}),''),
+            'active',EXISTS (SELECT 1 FROM workspace_members member
+                             WHERE member.workspace_id=$1 AND member.member_id={id} AND member.role='operator')
+         ) END"
+    )
+}
+
+/// SQL: remediation tasks of every check source in the workspace (`$1`) that no passing check
+/// has verified yet, with the failing check's title as the task's human name and the due date
+/// fixed when the task was recorded.
 pub(crate) const OPEN_REMEDIATIONS: &str =
     "SELECT remediation.id,remediation.owner_member_id,remediation.failure_check_id,
-           COALESCE(recorded.title,remediation.failure_check_id) AS title
-    FROM github_remediations remediation
+           COALESCE(recorded.title,remediation.failure_check_id) AS title,remediation.due_on
+    FROM remediation_tasks remediation
     LEFT JOIN checks recorded
       ON (recorded.workspace_id,recorded.id)=(remediation.workspace_id,remediation.failure_check_id)
     WHERE remediation.workspace_id=$1 AND remediation.verified_at IS NULL";
 
-/// SQL: approved exceptions in the workspace (`$1`) that are past expiry, whose check has not
-/// passed and that have no verified retest, with the evidence title as their human name.
+/// SQL: approved exceptions in the workspace (`$1`) that are past expiry while their check still
+/// fails (no later complete passing run of a connector check) and that have no verified retest or
+/// later approved renewal, with the evidence title as their human name.
 pub(crate) const EXPIRED_EXCEPTIONS: &str =
     "SELECT proposal.id,proposal.check_id,proposal.evidence_revision_digest,proposal.expires_at,
            proposal.owner_member_id,receipt.evidence->>'title' AS title
@@ -123,16 +145,27 @@ pub(crate) const EXPIRED_EXCEPTIONS: &str =
     JOIN checks recorded ON (recorded.workspace_id,recorded.id)=(proposal.workspace_id,proposal.check_id)
     WHERE proposal.workspace_id=$1 AND decision.decision='approved'
       AND proposal.expires_at <= statement_timestamp() AND recorded.status <> 'passed'
+      AND connector_check_latest_proof($1,proposal.check_id) IS NULL
       AND NOT EXISTS (
           SELECT 1 FROM check_exception_retests retest
           WHERE (retest.workspace_id,retest.check_id,retest.exception_id)=(proposal.workspace_id,proposal.check_id,proposal.id)
+      )
+      AND NOT EXISTS (
+          SELECT 1 FROM check_exception_proposals later
+          JOIN check_exception_decisions later_decision
+            ON (later_decision.workspace_id,later_decision.check_id,later_decision.exception_id)=(later.workspace_id,later.check_id,later.id)
+          WHERE (later.workspace_id,later.check_id)=(proposal.workspace_id,proposal.check_id)
+            AND later.id>proposal.id AND later_decision.decision='approved'
       )";
 
 fn group(source: &str, order: &str) -> String {
     format!(
         "(SELECT jsonb_build_object(
             'total',count(*),'partial',count(*)>$2,
-            'rows',COALESCE(jsonb_agg(item ORDER BY {order}) FILTER (WHERE item_rank<=$2),'[]'::jsonb)
+            'rows',COALESCE(jsonb_agg(item || jsonb_build_object('ownerName',(
+                SELECT profile.display_name FROM workspace_member_profiles profile
+                WHERE profile.workspace_id=$1 AND profile.member_id=item->>'ownerMemberId'
+            )) ORDER BY {order}) FILTER (WHERE item_rank<=$2),'[]'::jsonb)
          ) FROM (SELECT *,row_number() OVER (ORDER BY {order}) AS item_rank FROM {source}) ranked)"
     )
 }
@@ -196,6 +229,20 @@ pub(crate) async fn list(
             )
         ),
         "expires_at, id, check_id COLLATE \"C\"",
+    );
+    let overdue_remediations = group(
+        &format!(
+            "(SELECT {}, due_on, id FROM ({OPEN_REMEDIATIONS}) remediations WHERE {}) source",
+            row(
+                "remediation",
+                &format!(
+                    "'id',id::text,'label',title,'ownerMemberId',owner_member_id,'ownerActive',{OPERATOR_MEMBER},
+                     'since',due_on,'checkId',failure_check_id"
+                )
+            ),
+            date_overdue("due_on"),
+        ),
+        "due_on, id",
     );
     let missing_owners = group(
         &format!(
@@ -285,6 +332,7 @@ pub(crate) async fn list(
          SELECT statement_timestamp() AS as_of, jsonb_build_object(
              'overdueReviews',{overdue_reviews},
              'expiredExceptions',{expired_exceptions},
+             'overdueRemediations',{overdue_remediations},
              'missingOwners',{missing_owners},
              'scopeEvidenceGaps',{scope_evidence_gaps},
              'policyReviews',{policy_reviews},
