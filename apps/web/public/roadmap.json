@@ -263,7 +263,7 @@
           "description": "Track rationale, owner, expiry, approval, and retest while preserving the original result.",
           "status": "in_progress",
           "pullRequest": 76,
-          "relatedPullRequests": [77]
+          "relatedPullRequests": [77, 78]
         },
         {
           "id": "remediation-workflows",
