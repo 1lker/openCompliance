@@ -488,7 +488,7 @@ test("enforces returned-member-only submission, requestId idempotency, immediate
 
   const reviewerTrigger = page.getByRole("combobox", { name: /^Reviewer/ });
   await reviewerTrigger.click();
-  await page.getByRole("option", { name: "alpha-operator · Operator", exact: true }).click();
+  await page.getByRole("option", { name: "alpha-operator · Reviewer", exact: true }).click();
   await expect(page.getByText("Reviewer must be a different member from the operator.").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Create engagement", exact: true })).toBeDisabled();
 

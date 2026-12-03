@@ -265,7 +265,7 @@ test("operator lists findings with cursor pagination, creates with stable reques
   await page.getByLabel(/Title/i).fill("Verbose error banner");
   await page.getByRole("textbox", { name: /Scope/i }).fill(createdFinding.scope);
   await page.getByRole("combobox", { name: /^Tester/ }).click();
-  await page.getByRole("option", { name: "tester-missing", exact: true }).click();
+  await page.getByRole("option", { name: "tester-missing · Tester", exact: true }).click();
   await page.getByRole("combobox", { name: /^Remediation owner/ }).click();
   await page.getByRole("option", { name: "operator-2", exact: true }).click();
 

@@ -117,7 +117,7 @@ test("a record opens with its header strip and shows what changed since the revi
   await expect(strip).not.toContainText("priya-shah");
   await expect(strip).toContainText("Revision 1 since 2 Nov 2026");
   await expect(strip).toContainText("2 Nov 2027");
-  await expect(strip).toContainText("Revision 2 by marcus-lee");
+  await expect(strip).toContainText("Revision 2 by Marcus Lee");
   await expect(strip.locator('time[datetime="2026-12-02T12:34:50Z"]')).toHaveText(/12:34 UTC$/);
   await expect(page.locator("main code")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Review revision", exact: true })).toBeVisible();

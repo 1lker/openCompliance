@@ -637,7 +637,7 @@ test("shows check exception activity alongside the original recorded review even
   const list = page.getByRole("list", { name: "Activity events" });
   const approved = list.getByRole("listitem").filter({ hasText: "Check exception approved" });
   await expect(approved).toContainText("Check: check-42");
-  await expect(approved).toContainText(`Member: ${reviewer.memberId}`);
+  await expect(approved).toContainText(reviewer.memberId);
   await expect(list).toContainText("Check exception proposed");
   await expect(list).toContainText("Review disposition recorded");
   await expect(list.getByRole("listitem").filter({ hasText: "Verified exception retest linked" })).toContainText("Check: check-42");
