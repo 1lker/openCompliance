@@ -1,6 +1,8 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { Overview } from "../api";
+import { type CoverageLag, formatBehind, RUN_REASONS } from "../collection-coverage/coverageText";
 import type { ScopeCheckOutcomes } from "../scoped-control-evidence/transport";
+import { formatDateTime } from "../ui/format";
 
 export function evidenceHref(checkId: string) {
   return `/?${new URLSearchParams({ view: "evidence", check: checkId })}`;
@@ -24,6 +26,7 @@ export type ScheduleSnapshot =
       configured: boolean;
       enabled: boolean;
       requiresScopeRefresh: boolean;
+      coverage?: CoverageLag | null;
     };
 
 export type OverdueSnapshot =
@@ -297,6 +300,26 @@ function deriveSourceStage({
       scopeCode: coverage.repository ?? undefined,
       summary: "Save the schedule again to bind it to the current GitHub installation.",
       actionLabel: "Refresh schedule scope",
+      actionHref: "#github-schedule-heading",
+    };
+  }
+
+  if (schedule.coverage?.state === "behind") {
+    const lag = schedule.coverage;
+    const reason = lag.lastIncompleteReason ? RUN_REASONS.get(lag.lastIncompleteReason) : undefined;
+    const through = lag.coveredThrough
+      ? `Covered through ${formatDateTime(lag.coveredThrough)}`
+      : `Nothing collected since ${formatDateTime(lag.behindSince)}`;
+    return {
+      id: "source",
+      title: "GitHub connection & coverage",
+      statusLabel: "Collection behind",
+      statusTone: "warning",
+      statusIcon: "warning",
+      readiness: "gap",
+      scopeCode: coverage.repository ?? undefined,
+      summary: `${through}, ${formatBehind(lag.behindSince, lag.asOf)}.${reason ? ` ${reason}` : ""}`,
+      actionLabel: "Review GitHub schedule",
       actionHref: "#github-schedule-heading",
     };
   }

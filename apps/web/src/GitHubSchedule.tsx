@@ -13,28 +13,16 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, loadSession, type WorkspaceAccess } from "./api";
 import type { components } from "./generated/schema";
+import { CollectionCoverageText } from "./collection-coverage/CollectionCoverageText";
+import { isCoverageLag, RUN_REASONS } from "./collection-coverage/coverageText";
 import GitHubWindow from "./GitHubWindow";
 import type { ScheduleSnapshot } from "./overview-workflow/workflowState";
+import { DateText } from "./ui/DateText";
 import { CheckResult, CheckTimestamp, evidenceHref } from "./WorkspaceOverview";
 
 const schedulePath = "/api/connectors/github/schedule";
 const maxIntervalHours = 168;
 const defaultIntervalHours = 24;
-const runMessages = new Map([
-  ["checkpoint_ahead", "The collection checkpoint already reached this cutoff."],
-  ["checkpoint_changed", "Another collection advanced the checkpoint."],
-  ["evidence_unavailable", "Some captured evidence could not be read."],
-  ["no_changes", "No pull requests merged during this window."],
-  ["source_rate_limited", "GitHub rate limited collection."],
-  ["source_unavailable", "GitHub was unavailable during collection."],
-  ["source_timeout", "GitHub collection timed out."],
-  ["source_window_limit", "The window exceeded the pull request limit."],
-  ["source_page_limit", "GitHub comparison pagination reached its limit."],
-  ["source_scope_unavailable", "GitHub denied a permission needed for collection."],
-  ["source_scope_changed", "The connected repository changed. Update the schedule to use it."],
-  ["source_authentication_failed", "GitHub App authentication failed."],
-  ["source_coverage_incomplete", "GitHub returned incomplete source data."],
-]);
 
 type Schedule = components["schemas"]["ScheduleSettings"];
 type Run = components["schemas"]["ScheduleRun"];
@@ -100,6 +88,7 @@ async function readSummary(signal: AbortSignal, before?: string, update?: Update
     typeof payload.workspaceId !== "string" ||
     typeof payload.memberId !== "string" ||
     (payload.schedule !== null && !isSchedule(payload.schedule)) ||
+    (payload.coverage != null && !isCoverageLag(payload.coverage)) ||
     !Array.isArray(payload.runs) ||
     !payload.runs.every(isRun) ||
     (payload.nextBefore !== null && (typeof payload.nextBefore !== "string" || !payload.nextBefore))
@@ -112,6 +101,7 @@ async function readSummary(signal: AbortSignal, before?: string, update?: Update
     configured: payload.configured,
     requiresScopeRefresh: payload.requiresScopeRefresh,
     schedule: payload.schedule,
+    coverage: payload.coverage ?? null,
     runs: payload.runs,
     nextBefore: payload.nextBefore,
   };
@@ -139,7 +129,7 @@ function sameAccess(
 }
 
 function RunRow({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
-  const explanation = run.reason ? runMessages.get(run.reason) : undefined;
+  const explanation = run.reason ? RUN_REASONS.get(run.reason) : undefined;
   return (
     <ListItem
       label={
@@ -298,6 +288,7 @@ export default function GitHubSchedule({
         configured: summary.configured,
         enabled: summary.schedule?.enabled === true,
         requiresScopeRefresh: summary.requiresScopeRefresh,
+        coverage: summary.coverage,
       });
       return;
     }
@@ -413,7 +404,12 @@ export default function GitHubSchedule({
               </MetadataListItem>
               {summary.configured && enabled && !summary.requiresScopeRefresh && summary.schedule?.nextRunAt && (
                 <MetadataListItem label="Next run">
-                  <CheckTimestamp value={summary.schedule.nextRunAt} />
+                  <DateText value={summary.schedule.nextRunAt} withTime />
+                </MetadataListItem>
+              )}
+              {summary.coverage && (
+                <MetadataListItem label="Coverage">
+                  <CollectionCoverageText coverage={summary.coverage} />
                 </MetadataListItem>
               )}
             </MetadataList>

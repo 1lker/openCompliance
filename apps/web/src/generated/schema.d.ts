@@ -2248,6 +2248,34 @@ export interface components {
         };
         /** @enum {string} */
         CoverageFreshness: "unknown" | "unscheduled" | "current" | "stale";
+        /** @description How far complete collection trails the database clock. */
+        CoverageLag: {
+            /**
+             * Format: date-time
+             * @description Database time the state was computed at.
+             */
+            asOf: string;
+            /**
+             * Format: date-time
+             * @description Start of uncovered time: the checkpoint, or the schedule start before one.
+             */
+            behindSince: string;
+            /**
+             * Format: date-time
+             * @description Exclusive end of the last complete window; null before the first one.
+             */
+            coveredThrough: string | null;
+            /**
+             * Format: int64
+             * @description Consecutive incomplete runs since the last complete run.
+             */
+            incompleteRuns: number;
+            /** @description Reason recorded by the latest of those incomplete runs. */
+            lastIncompleteReason: string | null;
+            state: components["schemas"]["CoverageState"];
+        };
+        /** @enum {string} */
+        CoverageState: "not_started" | "current" | "behind";
         CoverageWindow: {
             complete: boolean;
             /** Format: date-time */
@@ -3679,6 +3707,7 @@ export interface components {
         };
         ScheduleResponse: {
             configured: boolean;
+            coverage: null | components["schemas"]["CoverageLag"];
             memberId: string;
             nextBefore?: string | null;
             requiresScopeRefresh: boolean;
