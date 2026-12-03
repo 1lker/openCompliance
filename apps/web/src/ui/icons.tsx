@@ -12,6 +12,7 @@ import {
   CircleDot,
   CircleSlash,
   CircleStop,
+  ClipboardCheck,
   ClipboardList,
   Eye,
   FileCheck,
@@ -29,6 +30,7 @@ import {
   Undo2,
   Unplug,
   UserX,
+  Wrench,
 } from "lucide-react";
 
 const iconProps = { size: "1em", "aria-hidden": true } as const;
@@ -68,6 +70,8 @@ const ocIcons = {
   "oc:connected": <Plug {...iconProps} />,
   "oc:notConnected": <Unplug {...iconProps} />,
   "oc:needsAttention": <CircleAlert {...iconProps} />,
+  "oc:taskOpen": <Wrench {...iconProps} />,
+  "oc:taskClosed": <ClipboardCheck {...iconProps} />,
 } as const;
 
 export type OcIconName = keyof typeof ocIcons;

@@ -11,6 +11,7 @@ import { useCallback, useState, type Ref } from "react";
 import type { ApiError, Check, WorkspaceAccess } from "../api";
 import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from "../AuditorReview";
 import { FollowUpDraft } from "../check-drafts/FollowUpDraft";
+import ConnectorRemediation from "../connector-remediation/ConnectorRemediation";
 import { EvidenceRemediationWorkflow } from "../remediation";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
@@ -127,7 +128,18 @@ export function CheckDetail({
         </>
       )}
 
-      {canReviewCheck && access && onAccessChange && check.status === "failed" && (
+      {access?.role === "operator" && onAccessChange && check.status === "failed"
+        && check.source && check.source.provider !== "github" && (
+        <ConnectorRemediation
+          key={`${access.workspaceId}:${access.memberId}:${check.id}`}
+          check={check}
+          access={access}
+          onAccessChange={onAccessChange}
+        />
+      )}
+
+      {canReviewCheck && access && onAccessChange && check.status === "failed"
+        && (!check.source || check.source.provider === "github") && (
         <EvidenceRemediationWorkflow
           key={JSON.stringify([access.workspaceId, access.memberId, access.role, check.id])}
           check={check}
