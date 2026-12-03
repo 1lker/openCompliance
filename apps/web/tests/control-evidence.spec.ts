@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import type { Control } from "../src/controls/transport";
@@ -31,18 +32,62 @@ const priorLink: Link = {
   linkedAt: "2026-12-01T01:17:00Z", linkedByMemberId: operator.memberId,
 };
 
-async function mockWorkspace(page: Page, getAccess = () => operator) {
-  await page.route("**/api/session", (route) => route.fulfill({ json: getAccess() }));
-  await page.route(/\/api\/controls(?:\?|$)/, (route) => route.fulfill({ json: {
-    access: getAccess(), controls: [control, otherControl], nextBefore: null,
-  } }));
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (typeof value === "object" && value !== null) {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, entryValue]) => entryValue !== undefined)
+      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+    return `{${entries.map(([key, entryValue]) => `${JSON.stringify(key)}:${canonicalJson(entryValue)}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
 }
 
-function review(digest: string): ReviewResponse {
+function receiptDigest(workspaceId: string, evidence: Check, captureDigest: string | null = null): string {
+  const tuple = `[${JSON.stringify(workspaceId)},${canonicalJson(evidence)},${JSON.stringify(captureDigest)}]`;
+  return `sha256:${createHash("sha256").update(`oc-check-revision-v1\0${tuple}`).digest("hex")}`;
+}
+
+async function assertAccessibleAndContained(page: Page) {
+  const accessibility = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    page.viewportSize()!.width,
+  );
+}
+
+async function assertTouchTarget(locator: Locator) {
+  const box = await locator.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.height).toBeGreaterThanOrEqual(44);
+  expect(box!.width).toBeGreaterThanOrEqual(44);
+}
+
+async function mockWorkspace(
+  page: Page,
+  getAccess: () => WorkspaceAccess | undefined = () => operator,
+  getControls: () => Control[] = () => [control, otherControl],
+) {
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => {
+    const access = getAccess();
+    return access ? route.fulfill({ json: access }) : route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+  });
+  await page.route(/\/api\/controls(?:\?|$)/, (route) => {
+    const access = getAccess();
+    return access
+      ? route.fulfill({ json: { access, controls: getControls(), nextBefore: null } })
+      : route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+  });
+}
+
+function review(digest: string, evidence: Check = check): ReviewResponse {
   return {
-    ...operator, checkId: check.id, evidenceRevisionDigest: digest,
+    ...operator, checkId: evidence.id, evidenceRevisionDigest: digest,
     disposition: "pending_review", currentDisposition: null, dispositionHistory: [],
-    followUps: [], evidence: check,
+    followUps: [], evidence,
   };
 }
 
@@ -67,10 +112,10 @@ function payload(revision: number, digest: string): Attach {
   };
 }
 
-function attached(input: Attach): Link {
+function attached(input: Attach, sourceCheck: Check = check): Link {
   return {
-    id: "3", controlRevision: input.expectedRevision, checkId: check.id, checkTitle: check.title,
-    result: check.status, checkedAt: check.checkedAt, evidenceRevisionDigest: input.evidenceRevisionDigest,
+    id: "3", controlRevision: input.expectedRevision, checkId: sourceCheck.id, checkTitle: sourceCheck.title,
+    result: sourceCheck.status, checkedAt: sourceCheck.checkedAt, evidenceRevisionDigest: input.evidenceRevisionDigest,
     linkedAt: "2026-12-01T01:18:00Z", linkedByMemberId: operator.memberId,
   };
 }
@@ -123,9 +168,7 @@ test("pins an exact check, requires reselection after stale evidence and pages o
   await expect(confirmation.getByText("Failed", { exact: true })).toBeVisible();
   await expect(confirmation.getByText(firstDigest)).toBeVisible();
   await expect(confirmation.locator(`time[datetime="${check.checkedAt}"]`)).toBeVisible();
-  const accessibility = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
-  expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await assertAccessibleAndContained(page);
   try {
     await confirmation.getByRole("button", { name: "Confirm link" }).click();
     await expect(confirmation.getByRole("button", { name: "Cancel link" })).toBeDisabled();
@@ -224,5 +267,562 @@ test("discards a held preview on control switch and rejects results from another
     expect(writes).toBe(0);
   } finally {
     releasePreview();
+  }
+});
+
+test("opens a verified pinned receipt, shows observations or empty state, and restores exact trigger focus", async ({ page }) => {
+  const pinnedCaptureDigest = "sha256:" + "d".repeat(64);
+  const pinnedCheck: Check = {
+    id: "check-12",
+    title: "Deployment review",
+    description: "Compare review and deployment times across production branches.",
+    repository: "example/dispatch-production-service",
+    checkedAt: "2026-12-01T01:16:55.123456Z",
+    status: "failed",
+    rule: "An independent approval must precede every production deployment.",
+    observations: [
+      {
+        id: "obs-deploy-42",
+        label: "Unreviewed commit deployed",
+        detail: "Commit 9f8e7d6c5b4a3210 reached production before reviewer sign-off.\nEnvironment: production-eu",
+        recordedAt: "2026-12-01T01:16:50Z",
+        source: "github://example/dispatch-production-service/deployments/42",
+      },
+    ],
+  };
+  const pinnedDigest = receiptDigest(operator.workspaceId, pinnedCheck, pinnedCaptureDigest);
+
+  const emptyObsCheck: Check = {
+    id: "check-11",
+    title: "November release review",
+    description: "Verify signed release tag approvals for the monthly cut.",
+    repository: "example/releases",
+    checkedAt: "2026-11-04T12:00:00.123456Z",
+    status: "insufficient_evidence",
+    rule: "Every release tag must carry a signed approval artifact.",
+    observations: [],
+  };
+  const emptyObsDigest = receiptDigest(operator.workspaceId, emptyObsCheck, null);
+
+  const pinnedLink: Link = {
+    id: "3",
+    controlRevision: 1,
+    checkId: pinnedCheck.id,
+    checkTitle: pinnedCheck.title,
+    result: pinnedCheck.status,
+    checkedAt: pinnedCheck.checkedAt,
+    evidenceRevisionDigest: pinnedDigest,
+    linkedAt: "2026-12-01T01:18:00Z",
+    linkedByMemberId: operator.memberId,
+  };
+  const emptyObsLink: Link = {
+    ...priorLink,
+    checkId: emptyObsCheck.id,
+    checkTitle: emptyObsCheck.title,
+    result: emptyObsCheck.status,
+    checkedAt: emptyObsCheck.checkedAt,
+    evidenceRevisionDigest: emptyObsDigest,
+  };
+
+  await mockWorkspace(page);
+  await page.route("**/api/controls/12/evidence-links*", (route) =>
+    route.fulfill({ json: { access: operator, links: [pinnedLink, emptyObsLink], nextBefore: null } }),
+  );
+
+  const liveCheckRequests: string[] = [];
+  const receiptRequests: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname === "/api/checks" || pathname === "/api/checks/check-12/review") {
+      liveCheckRequests.push(pathname);
+    }
+  });
+  await page.route(`**/api/checks/check-12/review/revisions/${encodeURIComponent(pinnedDigest)}`, (route) => {
+    receiptRequests.push(new URL(route.request().url()).pathname);
+    return route.fulfill({
+      json: {
+        evidenceRevisionDigest: pinnedDigest,
+        evidence: pinnedCheck,
+        captureDigest: pinnedCaptureDigest,
+      },
+    });
+  });
+  await page.route(`**/api/checks/check-11/review/revisions/${encodeURIComponent(emptyObsDigest)}`, (route) => {
+    receiptRequests.push(new URL(route.request().url()).pathname);
+    return route.fulfill({
+      json: {
+        evidenceRevisionDigest: emptyObsDigest,
+        evidence: emptyObsCheck,
+        captureDigest: null,
+      },
+    });
+  });
+
+  await page.goto("/?view=controls");
+  const links = await showLinks(page);
+  const pinnedRow = links.getByRole("listitem").filter({ hasText: pinnedCheck.title });
+  const inspectPinned = pinnedRow.getByRole("button", { name: "Inspect receipt" });
+  await assertTouchTarget(inspectPinned);
+  await inspectPinned.focus();
+  await inspectPinned.press("Enter");
+
+  const receiptRegion = links.getByRole("region", { name: "Pinned evidence receipt" });
+  await expect(receiptRegion.getByRole("heading", { name: "Pinned evidence receipt" })).toBeFocused();
+  await expect(receiptRegion.getByRole("heading", { name: pinnedCheck.title })).toBeVisible();
+  await expect(receiptRegion.getByText("Failed", { exact: true })).toBeVisible();
+  await expect(receiptRegion.getByText(pinnedCheck.id, { exact: true })).toBeVisible();
+  await expect(receiptRegion.getByText(pinnedCheck.description)).toBeVisible();
+  await expect(receiptRegion.getByText(pinnedCheck.repository, { exact: true })).toBeVisible();
+  await expect(receiptRegion.getByText(pinnedCheck.rule)).toBeVisible();
+  await expect(receiptRegion.getByText(pinnedDigest)).toBeVisible();
+  await expect(receiptRegion.getByText(pinnedCaptureDigest)).toBeVisible();
+  await expect(receiptRegion.locator(`time[datetime="${pinnedCheck.checkedAt}"]`)).toBeVisible();
+  await expect(receiptRegion.locator(`time[datetime="${pinnedLink.linkedAt}"]`)).toBeVisible();
+  await expect(receiptRegion.getByText("Control revision 1", { exact: true })).toBeVisible();
+  await expect(receiptRegion.getByText("Current control revision", { exact: true })).toBeVisible();
+  await expect(receiptRegion.getByText("Unreviewed commit deployed")).toBeVisible();
+  await expect(receiptRegion.getByText(/Commit 9f8e7d6c5b4a3210 reached production/)).toBeVisible();
+  await expect(receiptRegion.locator('time[datetime="2026-12-01T01:16:50Z"]')).toBeVisible();
+  await expect(receiptRegion.getByText("github://example/dispatch-production-service/deployments/42")).toBeVisible();
+  expect(liveCheckRequests).toEqual([]);
+  expect(receiptRequests).toEqual([`/api/checks/check-12/review/revisions/${encodeURIComponent(pinnedDigest)}`]);
+
+  const hidePinned = pinnedRow.getByRole("button", { name: "Hide receipt" });
+  await expect(hidePinned).toHaveAttribute("aria-expanded", "true");
+  await assertTouchTarget(hidePinned);
+  await assertTouchTarget(receiptRegion.getByRole("button", { name: "Close receipt" }));
+  await assertAccessibleAndContained(page);
+
+  // Switch directly to the second link and verify empty observations state + Escape focus return.
+  const emptyObsRow = links.getByRole("listitem").filter({ hasText: emptyObsCheck.title });
+  await emptyObsRow.getByRole("button", { name: "Inspect receipt" }).click();
+  await expect(receiptRegion.getByRole("heading", { name: "Pinned evidence receipt" })).toBeFocused();
+  await expect(receiptRegion.getByRole("heading", { name: emptyObsCheck.title })).toBeVisible();
+  await expect(receiptRegion.getByText("Insufficient evidence", { exact: true })).toBeVisible();
+  await expect(receiptRegion.getByText("No observations were recorded for this check.")).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(receiptRegion).toHaveCount(0);
+  await expect(emptyObsRow.getByRole("button", { name: "Inspect receipt" })).toBeFocused();
+});
+
+test("keeps pinned snapshot after live check changes and shows historic control revision after control edit", async ({ page }) => {
+  const pinnedCheck: Check = {
+    ...check,
+    observations: [
+      {
+        id: "obs-pinned-1",
+        label: "Unreviewed commit deployed",
+        detail: "Original failure pinned on control revision 1.",
+        recordedAt: "2026-12-01T01:16:50Z",
+        source: "github://example/dispatch/deployments/42",
+      },
+    ],
+  };
+  const pinnedDigest = receiptDigest(operator.workspaceId, pinnedCheck, null);
+
+  const liveChangedCheck: Check = {
+    ...pinnedCheck,
+    checkedAt: "2026-12-02T14:30:00Z",
+    status: "passed",
+    rule: "Updated live rule that was not active when control revision 1 was pinned.",
+    observations: [
+      {
+        id: "obs-live-99",
+        label: "Later live approval",
+        detail: "Live check later passed, which must not overwrite the pinned receipt.",
+        recordedAt: "2026-12-02T14:29:55Z",
+        source: "github://example/dispatch/deployments/99",
+      },
+    ],
+  };
+  const liveChangedDigest = receiptDigest(operator.workspaceId, liveChangedCheck, null);
+
+  let currentControl: Control = { ...control, revision: 1 };
+  const pinnedLink: Link = {
+    id: "3",
+    controlRevision: 1,
+    checkId: pinnedCheck.id,
+    checkTitle: pinnedCheck.title,
+    result: pinnedCheck.status,
+    checkedAt: pinnedCheck.checkedAt,
+    evidenceRevisionDigest: pinnedDigest,
+    linkedAt: "2026-12-01T01:18:00Z",
+    linkedByMemberId: operator.memberId,
+  };
+
+  await mockWorkspace(page, () => operator, () => [currentControl, otherControl]);
+  await page.route("**/api/workspace/members?*", (route) =>
+    route.fulfill({ json: { access: operator, memberIds: [operator.memberId], nextAfter: null } }),
+  );
+  await page.route("**/api/controls/12/revisions*", (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as components["schemas"]["ReviseControl"];
+      currentControl = {
+        ...currentControl,
+        title: body.title,
+        objective: body.objective,
+        scope: body.scope,
+        revision: body.expectedRevision + 1,
+        revisedAt: "2026-12-02T15:00:00Z",
+      };
+      return route.fulfill({ status: 201, json: { access: operator, control: currentControl } });
+    }
+    return route.fulfill({ json: { access: operator, revisions: [currentControl], nextBefore: null } });
+  });
+  await page.route("**/api/controls/12/evidence-links*", (route) =>
+    route.fulfill({ json: { access: operator, links: [pinnedLink], nextBefore: null } }),
+  );
+
+  const liveCheckRequests: string[] = [];
+  const requestedReceiptDigests: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname === "/api/checks" || pathname === "/api/checks/check-12/review") {
+      liveCheckRequests.push(pathname);
+    }
+  });
+  await page.route("**/api/checks/check-12/review", (route) =>
+    route.fulfill({ json: review(liveChangedDigest, liveChangedCheck) }),
+  );
+  await page.route(`**/api/checks/check-12/review/revisions/${encodeURIComponent(pinnedDigest)}`, (route) => {
+    requestedReceiptDigests.push(pinnedDigest);
+    return route.fulfill({
+      json: { evidenceRevisionDigest: pinnedDigest, evidence: pinnedCheck, captureDigest: null },
+    });
+  });
+
+  await page.goto("/?view=controls");
+  await showLinks(page, currentControl);
+
+  await page.getByRole("button", { name: "Edit control" }).click();
+  const editForm = page.getByRole("region", { name: "Edit control definition" });
+  await editForm.getByLabel("Objective").fill("Capture an independent review and release ticket before deployment.");
+  await editForm.getByRole("button", { name: "Save revision" }).click();
+  await expect(page.getByRole("region", { name: currentControl.title }).getByText("Revision 2", { exact: true })).toBeVisible();
+
+  const updatedLinks = page.getByRole("region", { name: "Linked evidence" });
+  const historicRow = updatedLinks.getByRole("listitem").filter({ hasText: pinnedCheck.title });
+  await expect(historicRow.getByText("Control revision 1", { exact: true })).toBeVisible();
+  await expect(historicRow.getByText("Historic control revision · Current revision 2")).toBeVisible();
+
+  const historicTrigger = historicRow.getByRole("button", { name: "Inspect receipt" });
+  await historicTrigger.click();
+  const historicReceipt = updatedLinks.getByRole("region", { name: "Pinned evidence receipt" });
+  await expect(historicReceipt.getByRole("heading", { name: "Pinned evidence receipt" })).toBeFocused();
+  await expect(historicReceipt.getByText("Pinned to historic control revision 1. Current control is revision 2.")).toBeVisible();
+  await expect(historicReceipt.getByText("Historic control revision (current revision 2)")).toBeVisible();
+  await expect(historicReceipt.getByText("Failed", { exact: true })).toBeVisible();
+  await expect(historicReceipt.getByText("Passed", { exact: true })).toHaveCount(0);
+  await expect(historicReceipt.getByText("Later live approval")).toHaveCount(0);
+  await expect(historicReceipt.getByText(pinnedDigest)).toBeVisible();
+  expect(liveCheckRequests).toEqual([]);
+  expect(requestedReceiptDigests).toEqual([pinnedDigest]);
+  await assertAccessibleAndContained(page);
+
+  await historicReceipt.getByRole("button", { name: "Close receipt" }).click();
+  await expect(historicReceipt).toHaveCount(0);
+  await expect(historicTrigger).toBeFocused();
+});
+
+test("preserves historic control context when opened from an older control revision URL", async ({ page }) => {
+  const historicCheck: Check = {
+    ...check,
+    observations: [
+      {
+        id: "obs-hist-1",
+        label: "Historic review check",
+        detail: "Recorded under control revision 1.",
+        recordedAt: "2026-12-01T01:16:00Z",
+        source: "github://example/dispatch/pulls/19",
+      },
+    ],
+  };
+  const digest = receiptDigest(operator.workspaceId, historicCheck, null);
+  const currentRevisionControl: Control = { ...control, revision: 2 };
+  const historicLink: Link = {
+    id: "3",
+    controlRevision: 1,
+    checkId: historicCheck.id,
+    checkTitle: historicCheck.title,
+    result: historicCheck.status,
+    checkedAt: historicCheck.checkedAt,
+    evidenceRevisionDigest: digest,
+    linkedAt: "2026-12-01T01:18:00Z",
+    linkedByMemberId: operator.memberId,
+  };
+
+  await mockWorkspace(page, () => operator, () => [currentRevisionControl]);
+  await page.route("**/api/controls/12/revisions*", (route) =>
+    route.fulfill({ json: { access: operator, revisions: [currentRevisionControl, control], nextBefore: null } }),
+  );
+  await page.route("**/api/controls/12/evidence-links*", (route) =>
+    route.fulfill({ json: { access: operator, links: [historicLink], nextBefore: null } }),
+  );
+  await page.route(`**/api/checks/check-12/review/revisions/${encodeURIComponent(digest)}`, (route) =>
+    route.fulfill({ json: { evidenceRevisionDigest: digest, evidence: historicCheck, captureDigest: null } }),
+  );
+
+  await page.goto("/?view=controls&control=12&revision=1");
+  await expect(page.getByText("Opened from revision 1. Showing current revision 2.")).toBeVisible();
+  await page.getByRole("button", { name: "View linked evidence" }).click();
+  const links = page.getByRole("region", { name: "Linked evidence" });
+  const trigger = links.getByRole("button", { name: "Inspect receipt" });
+  await trigger.click();
+
+  const receiptRegion = links.getByRole("region", { name: "Pinned evidence receipt" });
+  await expect(receiptRegion.getByRole("heading", { name: "Pinned evidence receipt" })).toBeFocused();
+  await expect(
+    receiptRegion.getByText("Pinned to historic control revision 1 (opened from historic control revision 1; current control is revision 2)."),
+  ).toBeVisible();
+  await expect(
+    receiptRegion.getByText("Historic control revision (opened from revision 1; current revision 2)"),
+  ).toBeVisible();
+  await assertAccessibleAndContained(page);
+
+  await receiptRegion.getByRole("button", { name: "Close receipt" }).click();
+  await expect(trigger).toBeFocused();
+});
+
+test("handles 404 retry and close and rejects tampered or mismatched receipt payloads", async ({ page }) => {
+  const validCheck: Check = {
+    ...check,
+    observations: [
+      {
+        id: "obs-valid",
+        label: "Missing deployment approval",
+        detail: "No independent review recorded.",
+        recordedAt: "2026-12-01T01:16:40Z",
+        source: "github://example/dispatch/deployments/7",
+      },
+    ],
+  };
+  const validDigest = receiptDigest(operator.workspaceId, validCheck, null);
+  const statusMismatchCheck: Check = { ...validCheck, status: "passed" };
+  const statusMismatchDigest = receiptDigest(operator.workspaceId, statusMismatchCheck, null);
+
+  const validLink: Link = {
+    id: "5",
+    controlRevision: 1,
+    checkId: validCheck.id,
+    checkTitle: validCheck.title,
+    result: "failed",
+    checkedAt: validCheck.checkedAt,
+    evidenceRevisionDigest: validDigest,
+    linkedAt: "2026-12-01T01:18:00Z",
+    linkedByMemberId: operator.memberId,
+  };
+  const tamperedDigestLink: Link = {
+    id: "4",
+    controlRevision: 1,
+    checkId: "check-tampered",
+    checkTitle: "Tampered workspace check",
+    result: "failed",
+    checkedAt: validCheck.checkedAt,
+    evidenceRevisionDigest: receiptDigest("foreign-workspace", {
+      ...validCheck,
+      id: "check-tampered",
+      title: "Tampered workspace check",
+    }, null),
+    linkedAt: "2026-12-01T01:17:30Z",
+    linkedByMemberId: operator.memberId,
+  };
+  const mismatchedResultLink: Link = {
+    id: "3",
+    controlRevision: 1,
+    checkId: validCheck.id,
+    checkTitle: validCheck.title,
+    result: "failed",
+    checkedAt: validCheck.checkedAt,
+    evidenceRevisionDigest: statusMismatchDigest,
+    linkedAt: "2026-12-01T01:17:00Z",
+    linkedByMemberId: operator.memberId,
+  };
+
+  await mockWorkspace(page);
+  await page.route("**/api/controls/12/evidence-links*", (route) =>
+    route.fulfill({
+      json: { access: operator, links: [validLink, tamperedDigestLink, mismatchedResultLink], nextBefore: null },
+    }),
+  );
+
+  let validMode: "404" | "ok" = "404";
+  await page.route(`**/api/checks/check-12/review/revisions/${encodeURIComponent(validDigest)}`, (route) =>
+    validMode === "404"
+      ? route.fulfill({ status: 404, json: { error: "not_found" } })
+      : route.fulfill({ json: { evidenceRevisionDigest: validDigest, evidence: validCheck, captureDigest: null } }),
+  );
+  await page.route(
+    `**/api/checks/check-tampered/review/revisions/${encodeURIComponent(tamperedDigestLink.evidenceRevisionDigest)}`,
+    (route) =>
+      route.fulfill({
+        json: {
+          evidenceRevisionDigest: tamperedDigestLink.evidenceRevisionDigest,
+          evidence: { ...validCheck, id: "check-tampered", title: "Tampered workspace check" },
+          captureDigest: null,
+        },
+      }),
+  );
+  await page.route(
+    `**/api/checks/check-12/review/revisions/${encodeURIComponent(statusMismatchDigest)}`,
+    (route) =>
+      route.fulfill({
+        json: {
+          evidenceRevisionDigest: statusMismatchDigest,
+          evidence: statusMismatchCheck,
+          captureDigest: null,
+        },
+      }),
+  );
+
+  await page.goto("/?view=controls");
+  const links = await showLinks(page);
+  const listItems = links.getByRole("listitem");
+  const firstRow = listItems.nth(0);
+  const tamperedRow = listItems.nth(1);
+  const mismatchRow = listItems.nth(2);
+
+  const firstTrigger = firstRow.getByRole("button", { name: "Inspect receipt" });
+  await firstTrigger.click();
+  const receiptRegion = links.getByRole("region", { name: "Pinned evidence receipt" });
+  await expect(receiptRegion.getByRole("heading", { name: "Pinned evidence receipt" })).toBeFocused();
+  await expect(receiptRegion.getByRole("alert")).toContainText("Pinned evidence receipt unavailable.");
+  await expect(receiptRegion.getByText(validCheck.rule)).toHaveCount(0);
+  await assertTouchTarget(receiptRegion.getByRole("button", { name: "Retry receipt" }));
+  await assertTouchTarget(receiptRegion.getByRole("button", { name: "Close receipt" }));
+  await assertAccessibleAndContained(page);
+
+  await receiptRegion.getByRole("button", { name: "Close receipt" }).click();
+  await expect(receiptRegion).toHaveCount(0);
+  await expect(firstTrigger).toBeFocused();
+
+  await firstTrigger.click();
+  await expect(receiptRegion.getByRole("alert")).toContainText("Pinned evidence receipt unavailable.");
+  validMode = "ok";
+  await receiptRegion.getByRole("button", { name: "Retry receipt" }).click();
+  await expect(receiptRegion.getByRole("heading", { name: "Pinned evidence receipt" })).toBeFocused();
+  await expect(receiptRegion.getByRole("heading", { name: validCheck.title })).toBeVisible();
+  await expect(receiptRegion.getByText("Missing deployment approval")).toBeVisible();
+
+  await tamperedRow.getByRole("button", { name: "Inspect receipt" }).click();
+  await expect(receiptRegion.getByRole("alert")).toContainText("Pinned evidence receipt could not be verified.");
+  await expect(receiptRegion.getByText(validCheck.rule)).toHaveCount(0);
+
+  await mismatchRow.getByRole("button", { name: "Inspect receipt" }).click();
+  await expect(receiptRegion.getByRole("alert")).toContainText("Pinned evidence receipt could not be verified.");
+  await expect(receiptRegion.getByText("Passed", { exact: true })).toHaveCount(0);
+  await expect(receiptRegion.getByText(validCheck.rule)).toHaveCount(0);
+
+  await receiptRegion.getByRole("button", { name: "Close receipt" }).click();
+  await expect(mismatchRow.getByRole("button", { name: "Inspect receipt" })).toBeFocused();
+});
+
+test("cancels stale receipt loads on link or control switch and enforces 401/403 access errors", async ({ page }) => {
+  const validCheck: Check = {
+    ...check,
+    observations: [
+      {
+        id: "obs-valid",
+        label: "Missing deployment approval",
+        detail: "No independent review recorded.",
+        recordedAt: "2026-12-01T01:16:40Z",
+        source: "github://example/dispatch/deployments/7",
+      },
+    ],
+  };
+  const validDigest = receiptDigest(operator.workspaceId, validCheck, null);
+  const secondCheck: Check = {
+    ...priorLink,
+    id: priorLink.checkId,
+    title: priorLink.checkTitle,
+    description: "Verify release approvals.",
+    repository: "example/releases",
+    status: priorLink.result,
+    rule: "Release tag requires approval.",
+    observations: [],
+  };
+  const secondLinkDigest = receiptDigest(operator.workspaceId, secondCheck, null);
+
+  const firstLink: Link = {
+    id: "5",
+    controlRevision: 1,
+    checkId: validCheck.id,
+    checkTitle: validCheck.title,
+    result: validCheck.status,
+    checkedAt: validCheck.checkedAt,
+    evidenceRevisionDigest: validDigest,
+    linkedAt: "2026-12-01T01:18:00Z",
+    linkedByMemberId: operator.memberId,
+  };
+  const secondLink: Link = {
+    ...priorLink,
+    evidenceRevisionDigest: secondLinkDigest,
+  };
+
+  let sessionAccess: WorkspaceAccess | undefined = operator;
+  await mockWorkspace(page, () => sessionAccess);
+  await page.route(/\/api\/controls\/\d+\/evidence-links(?:\?|$)/, (route) => {
+    if (route.request().url().includes("/controls/13/")) {
+      return route.fulfill({ json: { access: operator, links: [], nextBefore: null } });
+    }
+    return route.fulfill({ json: { access: operator, links: [firstLink, secondLink], nextBefore: null } });
+  });
+
+  let validMode: "hold" | "403" = "hold";
+  let releaseHeld!: () => void;
+  let heldPromise = new Promise<void>((resolve) => { releaseHeld = resolve; });
+
+  await page.route(`**/api/checks/check-12/review/revisions/${encodeURIComponent(validDigest)}`, async (route) => {
+    if (validMode === "403") {
+      sessionAccess = undefined;
+      return route.fulfill({ status: 403, json: { error: "forbidden" } });
+    }
+    await heldPromise;
+    return route.fulfill({
+      json: { evidenceRevisionDigest: validDigest, evidence: validCheck, captureDigest: null },
+    }).catch(() => {});
+  });
+  await page.route(`**/api/checks/check-11/review/revisions/${encodeURIComponent(secondLinkDigest)}`, (route) =>
+    route.fulfill({ json: { evidenceRevisionDigest: secondLinkDigest, evidence: secondCheck, captureDigest: null } }),
+  );
+
+  try {
+    await page.goto("/?view=controls");
+    const links = await showLinks(page);
+    const firstRow = links.getByRole("listitem").nth(0);
+    const secondRow = links.getByRole("listitem").nth(1);
+    const firstTrigger = firstRow.getByRole("button", { name: "Inspect receipt" });
+
+    const heldRequest = page.waitForRequest(`**/api/checks/check-12/review/revisions/${encodeURIComponent(validDigest)}`);
+    await firstTrigger.click();
+    await heldRequest;
+    const receiptRegion = links.getByRole("region", { name: "Pinned evidence receipt" });
+    await expect(receiptRegion.getByText("Loading pinned evidence receipt")).toBeVisible();
+
+    const abortedOnSwitch = page.waitForEvent("requestfailed", (req) => req.url().includes(encodeURIComponent(validDigest)));
+    await secondRow.getByRole("button", { name: "Inspect receipt" }).click();
+    await abortedOnSwitch;
+    releaseHeld();
+    await expect(receiptRegion.getByRole("heading", { name: secondCheck.title })).toBeVisible();
+    await expect(receiptRegion.getByText("Missing deployment approval")).toHaveCount(0);
+
+    heldPromise = new Promise<void>((resolve) => { releaseHeld = resolve; });
+    const heldControlSwitch = page.waitForRequest(`**/api/checks/check-12/review/revisions/${encodeURIComponent(validDigest)}`);
+    await firstTrigger.click();
+    await heldControlSwitch;
+    const abortedOnControlChange = page.waitForEvent("requestfailed", (req) => req.url().includes(encodeURIComponent(validDigest)));
+    await page.getByRole("button", { name: otherControl.title, exact: true }).click();
+    await abortedOnControlChange;
+    releaseHeld();
+    await expect(page.getByRole("region", { name: "Pinned evidence receipt" })).toHaveCount(0);
+
+    await page.getByRole("button", { name: control.title, exact: true }).click();
+    await page.getByRole("button", { name: "View linked evidence" }).click();
+    validMode = "403";
+    await links.getByRole("listitem").nth(0).getByRole("button", { name: "Inspect receipt" }).click();
+    await expect(links).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Workspace access unavailable" })).toBeVisible();
+  } finally {
+    releaseHeld();
   }
 });

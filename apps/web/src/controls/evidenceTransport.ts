@@ -1,5 +1,6 @@
 import type { WorkspaceAccess } from "../api";
-import { loadCheckReview, reviewMatchesAccess } from "../auditor-review/transport";
+import { loadCheckReview, loadReviewedEvidenceRevision, reviewMatchesAccess } from "../auditor-review/transport";
+import { ReviewApiError, type ReviewedEvidenceReceipt } from "../auditor-review/types";
 import type { components } from "../generated/schema";
 import { ControlScopeError, requestControlPayload } from "./transport";
 
@@ -7,6 +8,14 @@ export type EvidenceLink = components["schemas"]["EvidenceLink"];
 export type CheckSummary = components["schemas"]["CheckSummary"];
 export type CheckCursor = components["schemas"]["CheckCursor"];
 export type EvidencePreview = CheckSummary & { digest: string };
+export type PinnedEvidenceReceipt = ReviewedEvidenceReceipt;
+
+export class PinnedEvidenceIntegrityError extends Error {
+  constructor(message = "Pinned evidence receipt integrity check failed") {
+    super(message);
+    this.name = "PinnedEvidenceIntegrityError";
+  }
+}
 
 const statuses = new Set(["passed", "failed", "insufficient_evidence"]);
 const digestPattern = /^sha256:[a-f0-9]{64}$/;
@@ -100,4 +109,48 @@ export async function attachEvidence(
   const { link } = payload;
   if (!isLink(link) || link.checkId !== preview.id || link.evidenceRevisionDigest !== preview.digest
     || link.controlRevision !== expectedRevision) throw new ControlScopeError();
+}
+
+export async function loadPinnedEvidenceReceipt(
+  access: WorkspaceAccess,
+  link: EvidenceLink,
+  signal: AbortSignal,
+): Promise<PinnedEvidenceReceipt> {
+  if (access.role !== "operator" || !id(access.workspaceId) || access.workspaceId === "demo" || !id(access.memberId)) {
+    throw new ControlScopeError();
+  }
+  if (!isLink(link)) {
+    throw new PinnedEvidenceIntegrityError();
+  }
+  let receipt: ReviewedEvidenceReceipt;
+  try {
+    receipt = await loadReviewedEvidenceRevision(
+      link.checkId,
+      link.evidenceRevisionDigest,
+      signal,
+      access.workspaceId,
+    );
+  } catch (failure) {
+    if (signal.aborted) throw failure;
+    if (failure instanceof ReviewApiError) {
+      if (failure.code === "receipt_digest_mismatch" || failure.code === "invalid_observation") {
+        throw new PinnedEvidenceIntegrityError();
+      }
+      throw failure;
+    }
+    if (failure instanceof SyntaxError || (failure instanceof Error && failure.message.startsWith("Invalid "))) {
+      throw new PinnedEvidenceIntegrityError();
+    }
+    throw failure;
+  }
+  if (
+    receipt.evidenceRevisionDigest !== link.evidenceRevisionDigest
+    || receipt.evidence.id !== link.checkId
+    || receipt.evidence.title !== link.checkTitle
+    || receipt.evidence.status !== link.result
+    || receipt.evidence.checkedAt !== link.checkedAt
+  ) {
+    throw new PinnedEvidenceIntegrityError();
+  }
+  return receipt;
 }
