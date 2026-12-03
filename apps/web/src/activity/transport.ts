@@ -38,7 +38,13 @@ export async function listActivity(access: WorkspaceAccess, before: string | nul
     signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
   });
   if (!response.ok) throw new ApiError(response.status);
-  const payload: unknown = await response.json();
+  const body = await response.text();
+  let payload: unknown;
+  try {
+    payload = JSON.parse(body);
+  } catch {
+    throw new ActivityScopeError();
+  }
   if (!isRecord(payload)) throw new ActivityScopeError();
   let responseAccess: WorkspaceAccess;
   try {

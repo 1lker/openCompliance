@@ -224,6 +224,24 @@ test("aborts a held page on actor change and clears history on a mismatched resp
   await expect(page.getByRole("heading", { name: "No activity yet", exact: true })).toBeVisible();
 });
 
+test("clears recorded activity when the next successful response is unreadable", async ({ page }) => {
+  await mockSession(page, () => operator);
+  await page.route(activityPath, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    return before === first.id
+      ? route.fulfill({ status: 200, contentType: "text/html", body: "<p>Unexpected response</p>" })
+      : route.fulfill({ json: { access: operator, events: [first], nextBefore: first.id } });
+  });
+
+  await page.goto("/?view=activity");
+  await expect(activityList(page)).toContainText(first.memberId);
+  await page.getByRole("button", { name: "Load older activity", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Activity unavailable", exact: true })).toBeVisible();
+  await expect(activityList(page)).toHaveCount(0);
+  await expect(page.getByText(first.memberId, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Recheck access", exact: true })).toBeVisible();
+});
+
 test("opens Activity through workspace navigation and ignores an older page after leaving", async ({ page }) => {
   await mockSession(page, () => operator);
   await page.route("**/api/overview", (route) => route.fulfill({ json: {
