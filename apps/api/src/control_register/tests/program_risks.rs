@@ -212,10 +212,33 @@ async fn program_risks_retain_owner_scope_and_normalized_requests() {
             json!({"access":left.1["access"],"risk":inactive})
         )
     );
-    let mut new_risk = body;
+    let mut new_risk = body.clone();
     new_risk["requestId"] = json!("new-inactive-owner");
     assert_eq!(
         call(&app, RISKS, Some(&operator), Some(new_risk)).await,
         hidden
+    );
+
+    let reissued_reviewer = sign_in(&pool, &app, &workspace, "owner", Role::Reviewer).await;
+    assert_eq!(
+        call(&app, RISKS, Some(&reissued_reviewer), None).await,
+        hidden
+    );
+    let (_, reviewer_owner) = call(&app, &path, Some(&operator), None).await;
+    assert_eq!(reviewer_owner["risks"], json!([inactive]));
+    access::revoke(&pool, &workspace, "owner").await.unwrap();
+    sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+    let (_, reactivated) = call(&app, &path, Some(&operator), None).await;
+    assert_eq!(reactivated["risks"], json!([original]));
+    assert_eq!(
+        call(&app, RISKS, Some(&operator), Some(body)).await,
+        (StatusCode::OK, left.1)
+    );
+    assert_eq!(
+        call(&app, RISKS, Some(&owner), None).await,
+        (
+            StatusCode::UNAUTHORIZED,
+            json!({"error":"sign_in_required"})
+        )
     );
 }

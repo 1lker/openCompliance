@@ -62,7 +62,7 @@ A scope assignment pins a specific entry to the current control revision alongsi
 
 Record a risk statement and its responsible workspace operator when the risk is identified. Include named program scope entries and qualitative likelihood or impact as available. A treatment plan records the chosen strategy and its rationale. Selecting acceptance in a plan records the proposed treatment. An independent approval or check result remains its own record.
 
-The risk retains the original recorder, owner ID, time, and associated scope. Revoking a member removes the active ownership association and preserves the recorded ID. Reuse the same request ID as the original recorder to retry an unchanged risk.
+The risk retains the original recorder, owner ID, time, and associated scope. Owner availability follows current operator membership in that workspace. Reuse the same request ID as the original recorder to retry an unchanged risk.
 
 ## Framework packs
 

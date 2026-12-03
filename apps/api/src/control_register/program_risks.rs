@@ -24,7 +24,7 @@ use crate::{
 const FIELDS: &str = "risk.id::text AS id, risk.title, risk.risk_statement, risk.owner_member_id,
     risk.likelihood, risk.impact, risk.created_at, risk.created_by_member_id,
     EXISTS (SELECT 1 FROM workspace_members owner
-            WHERE owner.workspace_id=risk.workspace_id AND owner.member_id=risk.active_owner_member_id
+            WHERE owner.workspace_id=risk.workspace_id AND owner.member_id=risk.owner_member_id
               AND owner.role='operator') AS owner_active,
     CASE WHEN risk.treatment_strategy IS NULL THEN 'null'::jsonb ELSE
         jsonb_build_object('strategy', risk.treatment_strategy, 'rationale', risk.treatment_rationale)
