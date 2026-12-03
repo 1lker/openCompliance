@@ -189,7 +189,7 @@ test("saves a category and its test as a revision and drops the test when the ca
   await page.goto("/?view=controls");
   await page.getByRole("button", { name: handWritten.title }).click();
   await page.getByRole("region", { name: handWritten.title, exact: true }).getByRole("button", { name: "Edit control", exact: true }).click();
-  const form = page.getByRole("region", { name: "Edit control definition" });
+  const form = page.getByRole("dialog", { name: "Edit control definition" });
   await form.getByRole("combobox", { name: "Evidence category" }).click();
   await page.getByRole("option", { name: "Automated test", exact: true }).click();
   const save = form.getByRole("button", { name: "Save revision" });
@@ -217,6 +217,47 @@ test("saves a category and its test as a revision and drops the test when the ca
   expect(submissions[1]?.automatedRule).toBeUndefined();
 });
 
+test("saves the category and the evidence schedule together in one revision", async ({ page }) => {
+  await mockSession(page);
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: { access: operator, memberIds: [operator.memberId], nextAfter: null } }));
+  await page.route(controlsPath, (route) => route.fulfill({ json: { access: operator, controls: [handWritten], nextBefore: null } }));
+  await page.route("**/api/controls/1/evidence-periods*", (route) => route.fulfill({
+    json: { access: operator, asOf: "2026-12-03T09:15:00Z", evidenceCadence: "periodic_manual", evidenceInterval: "quarterly", periods: [], nextBefore: null },
+  }));
+  const submissions: components["schemas"]["ReviseControl"][] = [];
+  let current: Control = handWritten;
+  await page.route("**/api/controls/1/revisions*", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, revisions: [current], nextBefore: null } });
+    const { requestId: _requestId, workspaceId: _workspaceId, memberId: _memberId, expectedRevision, ...definition } = route.request().postDataJSON() as components["schemas"]["ReviseControl"];
+    submissions.push(route.request().postDataJSON());
+    current = { ...handWritten, ...definition, revision: expectedRevision + 1 };
+    return route.fulfill({ status: 200, json: { access: operator, control: current } });
+  });
+
+  await page.goto("/?view=controls");
+  await page.getByRole("button", { name: handWritten.title }).click();
+  await page.getByRole("region", { name: handWritten.title, exact: true }).getByRole("button", { name: "Edit control", exact: true }).click();
+  const form = page.getByRole("dialog", { name: "Edit control definition" });
+  await form.getByRole("combobox", { name: "Evidence category" }).click();
+  await page.getByRole("option", { name: "Recurring evidence", exact: true }).click();
+  await form.getByRole("combobox", { name: "Evidence collection" }).click();
+  await page.getByRole("option", { name: /Periodic manual evidence/ }).click();
+  await form.getByRole("combobox", { name: "Collection interval" }).click();
+  await page.getByRole("option", { name: "Every quarter", exact: true }).click();
+  await form.getByRole("button", { name: "Save revision" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Control revision saved." })).toBeVisible();
+  expect(submissions).toHaveLength(1);
+  expect(submissions[0]).toMatchObject({
+    expectedRevision: 1,
+    evidenceCategory: "recurring_manual_evidence",
+    evidenceCadence: "periodic_manual",
+    evidenceInterval: "quarterly",
+  });
+  const detail = page.getByRole("region", { name: handWritten.title, exact: true });
+  await expect(detail.getByText("Recurring evidence", { exact: true })).toBeVisible();
+  await expect(detail.getByText("Periodic manual evidence · Every quarter")).toBeVisible();
+});
+
 test("names the rule in the message when the release does not know it", async ({ page }) => {
   await mockSession(page);
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: { access: operator, memberIds: [operator.memberId], nextAfter: null } }));
@@ -228,7 +269,7 @@ test("names the rule in the message when the release does not know it", async ({
   await page.goto("/?view=controls");
   await page.getByRole("button", { name: twoStep.title }).click();
   await page.getByRole("region", { name: twoStep.title, exact: true }).getByRole("button", { name: "Edit control", exact: true }).click();
-  const form = page.getByRole("region", { name: "Edit control definition" });
+  const form = page.getByRole("dialog", { name: "Edit control definition" });
   await form.getByRole("button", { name: "Save revision" }).click();
   await expect(form.getByRole("alert").filter({ hasText: `This release does not run ${GOOGLE_RULE}.` })).toBeVisible();
 });
