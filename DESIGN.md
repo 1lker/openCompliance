@@ -8,7 +8,7 @@ Use neutral surfaces, text, lines and badges for the base interface. Keep semant
 
 - Start with the Astryx component for each control. Keep spacing and geometry on the theme scale, and use the component's role-based radius for controls, menus and dialogs. Add local CSS for layout, wrapping and scoped adjustments to existing tokens.
 - Use Figtree for interface text, a monospace face for identifiers, and tabular figures for comparable counts. Use one icon family, keep active navigation and hover neutral in both modes, and reserve semantic colors for results and actions. Pair icon-only controls with an accessible name and tooltip.
-- Use the same page heading and action alignment across views. On desktop (`>= 1024 px`), use a full-height collapsible workspace rail with brand header, primary navigation, operator connector access (`GitHub connection`), and an anchored bottom dock containing workspace identity (monospace `<bdi>` workspace ID + neutral role badge), `Appearance`, and `Sign out`. On narrow screens (`< 1024 px`), keep the compact header minimal (`Open Compliance` + `"Open navigation"` toggle) and show the full rail and bottom dock inside the Astryx mobile drawer with its keyboard focus handling. Keep view-specific actions (such as `Download evidence`) in the page header. Keep the sidebar mounted across ordinary navigation. Touch controls have at least 44 CSS px hit targets.
+- Use the same page heading and action alignment across views. On desktop (`>= 1024 px`), use a full-height collapsible workspace rail with brand header, primary navigation (one icon per item from the app icon registry; connectors, members and program scope live under Settings, so the rail has no `GitHub connection` item), and an anchored bottom dock containing the signed-in person (`Person`: display name, with their role and the workspace's display name as supporting text, never the workspace ID), `Appearance`, and `Sign out`. On narrow screens (`< 1024 px`), keep the compact header minimal (`Open Compliance` + `"Open navigation"` toggle) and show the full rail and bottom dock inside the Astryx mobile drawer with its keyboard focus handling. Keep view-specific actions (such as `Download evidence`) in the page header. Keep the sidebar mounted across ordinary navigation. Touch controls have at least 44 CSS px hit targets.
 - Measure foreground and background contrast in the rendered app. Check room for focus, visible controls and long workspace names at 320 px with 200% text, in addition to the browser and viewport matrix. Wide tables own their horizontal overflow.
 
 ## Loading and refresh
@@ -49,8 +49,18 @@ Use neutral surfaces, text, lines and badges for the base interface. Keep semant
 - Never present a verdict of compliance or certification, and never the words certified, compliant or audit-ready about the workspace. The certification decision belongs to the independent auditor in every label and export.
 - Never show one readiness score or percentage. Show counts with their denominators and the records behind them.
 - Connector health, source coverage, check result and reviewer disposition are separate facts with separate labels; never merge two into one word, color or column. Do not call a record-level reviewer disposition an attestation.
-- Show people by display name. Labels name the relationship: `Owner`, `Reviewer`, `Assignee`, `Recorded by`, never `Member ID`. The ID follows in monospace as secondary text only where people can share a name.
+- Show people by display name. Labels name the relationship: `Owner`, `Reviewer`, `Assignee`, `Recorded by`, never `Member ID`. The ID follows as plain secondary text only where people can share a name.
 - Name records by their human title, never by a digest. Middle-truncate identifiers longer than 16 characters in monospace and pair them with a copy `IconButton` whose accessible name says what it copies.
+
+## People, identifiers, dates and statuses
+
+These come from `apps/web/src/ui`. A screen does not print a member ID, a digest, an ISO date or a status of its own.
+
+- People: `Person` shows an `Avatar` with initials and the display name, with an optional supporting line (job title, or `Auditor, Halden & Co.`). Mark the signed-in user as `You` in the supporting line where it helps. No owner is a warning icon and `No owner`, never a blank cell. A person who left shows their name with `Left the workspace` as supporting text. When no display name is recorded the label is `Name not set`, never the ID. The ID is plain secondary text and only on request (`showId`); the member's own detail in Settings shows it with `Identifier`. Activity sentences start with the actor's name.
+- Identifiers: `Identifier` is monospace `Code`, middle-truncated past 16 characters (`sha256:4be1a0…c09a`), with a ghost `IconButton` named `Copy <what it is>` (`Copy revision fingerprint`) that copies the full value. Use it only in a Details tab, a receipt or an export dialog, never in list rows, forms or summaries. Say `revision fingerprint`, not `revision digest`, and `check`, not `check ID`. Monospace is only for things users copy: repository names (`northwind/payments-api`) and requirement codes shown alone (`CC8.1`); not years, editions, people, roles or workspace names.
+- Dates: `formatDate` gives `3 Dec 2026` and `formatDateTime` gives `3 Dec 2026, 09:00 UTC` (`apps/web/src/ui/format.ts`): day first, fixed month names, 24-hour clock, always UTC, no seconds or fractions. `DateText` renders them inside `<time dateTime>` with the recorded value. Forms use `DateField`, the Astryx `DateInput` with the format fixed, because `DateInput` shows `February 26, 2027` by default. The Astryx `Timestamp` is not used for visible text: its output follows the browser's locale (`3 Sept 2026` in one engine, `3 Sep 2026 at 09:00` in another). Never print raw ISO. Relative phrases such as `5 days late` never stand alone; they follow the date.
+- Statuses: `CheckResultBadge` is the only status `Badge` (pattern 7). `LifecycleText` and `DueText` are an icon and text with no pill background. Every state has one icon from `apps/web/src/ui/icons.tsx`, which registers `oc:*` keys from `lucide-react` because Astryx ships too few glyphs for one icon per destination and state.
+- Page headers: `PageHeader` implements the header below, with the title, one description line, one primary action slot and the secondary actions.
 
 ## Patterns
 
@@ -60,13 +70,13 @@ Each pattern names the Astryx `0.7.17` components it is built from. Shared state
 
 Use for every register of owned, revised records: controls, risks, policies, tests, documents, vendors, processing activities, requests, incidents, audits, scope, people.
 
-- Components: `Table`, `TextInput` (search), `MultiSelector` (status and owner filters), `Pagination`, `Link`, `Heading`, `Badge` or status text per pattern 7, `Timestamp`, `MetadataList`, `MetadataListItem`, `TabList`, `Tab`, `Collapsible`, `Code`, `Button`, `MoreMenu`.
-- List: search and filters sit in one row above the table and come before it in tab order. Columns: title (a `Link` to the record), owner, status, governing date (next review, effective, due or expiry, named in the header), then at most two register-specific columns. Paging is server-side; search and filters reset to page 1; the page, query and filters live in the URL.
-- Detail: header with title, lifecycle status and actions; a `MetadataList` summary (owner, status, governing date, current revision and who recorded it); then `TabList` tabs `Evidence`, `Mappings`, `History`, `Activity` (omit a tab the record type does not have; keep the order).
-- History: a vertical timeline of revisions, newest first. Each revision shows number, who recorded it, `Timestamp`, and only the fields that changed, with old and new values; unchanged fields stay behind a `Collapsible` named `Show full revision`.
-- 1440 px: list and detail side by side (list about two fifths); the selected row keeps `aria-current`. 360 px: the detail replaces the list; a `Back to <register>` button sits above the detail heading. Columns beyond title and status move into the row as supporting text; the table owns any horizontal overflow.
+- Components: `Table`, `TextInput` (search), `MultiSelector` (status and owner filters), `Pagination`, `Link`, `Breadcrumbs`, `BreadcrumbItem`, `Heading`, `MetadataList`, `MetadataListItem`, `TabList`, `Tab`, `Collapsible`, `Button`, `MoreMenu`, and from `apps/web/src/ui`: `PageHeader`, `Person`, `CheckResultBadge`, `LifecycleText`, `DueText`, `DateText`, `Identifier`.
+- List: search and filters sit in one row above the table and come before it in tab order, with the result count and the order at its end (`11 of 12 controls · next review first`). Columns, full width: title (a `Link` to the record, with the reference and frameworks as supporting text), owner (`Person`), status (`LifecycleText`), the register's own latest-result column (for controls `Latest check`, a `CheckResultBadge`), governing date with its time state (`DueText`; next review, effective, due or expiry, named in the header), then at most one more register-specific column, and a row `MoreMenu`. Paging is server-side; search and filters reset to page 1; the page, query, filters and sort live in the URL.
+- Detail: its own route (`/controls/$controlId`, the record ID is a path segment), full width at every size. A breadcrumb (`Controls / CTL-01`, linking back with the register's search params) replaces a back button at every width. Header: title with its lifecycle status (`LifecycleText`) beside it, the one-line description, the one primary action and a `MoreMenu`. Then a header strip, one framed horizontal `MetadataList` of at most five facts (owner, governing date with its time state, latest result, current revision and who recorded it). Then `TabList` tabs `Evidence`, `Details`, `Mappings`, `History`, `Activity` (omit a tab the record type does not have; keep the order; counts as tab end content).
+- History: a vertical timeline of revisions, newest first. Each revision shows number, who recorded it, `DateText`, and only the fields that changed, with old and new values; unchanged fields stay behind a `Collapsible` named `Show full revision`.
+- The record replaces the list at every width. List and detail sit side by side (list about two fifths, the selected row keeping `aria-current`) only where comparing is the task: the Evidence inspector and the audit evidence review. Below 640 px a register row is one stacked column: the title link, then `CTL-01 · Daniel Okafor · Active`, then the result badge and the due text; the default columns need no horizontal scroll.
 - States: list and detail have separate skeletons; an empty register names the create action; an empty search says `No <records> match` with a `Clear filters` button; a record that is missing or in another workspace shows the same not-found `EmptyState`.
-- Focus: the selected record ID is in the URL and opens on load. Opening a record on mobile moves focus to the detail heading; Back restores focus to the row's title link. Arrow keys move between tabs; the active tab is in the URL.
+- Focus: opening a record moves focus to its heading; the breadcrumb and the browser Back restore focus to the row's title link. Arrow keys move between tabs; the active tab is in the URL.
 - Reference: the Evidence workspace (`apps/web/src/evidence/`) for URL selection, `aria-current` and focus return; search, filters, paging and revision diff: none yet, first built by IAN-59.
 
 ### 2. Create and edit forms
@@ -98,11 +108,15 @@ Use for installs, connector setup, framework activation and starter programs.
 
 Use for overdue, failed, expiring or unowned work across scopes, and for the Overview attention list.
 
-- Components: `Table`, `MultiSelector` (kind, owner, scope), `SegmentedControl` (`Mine` / `Everyone`), `Link`, `Timestamp`, `Icon`, `Text`, `Pagination`, `EmptyState`.
+- Components: `Table`, `MultiSelector` (kind, owner, scope), `SegmentedControl` (`Mine` / `Everyone`), `Link`, `Icon`, `Text`, `Pagination`, `EmptyState`, and from `apps/web/src/ui`: `Person`, `DueText`, `DateText`, `CheckResultBadge`.
 - One row per item: what needs attention (link to the record), why (time state or result per patterns 7 and 8), owner, governing date, and the record's own primary action as a secondary button. Order by urgency computed on the server (overdue before due soon, then by date); show the order in the header (`Oldest first`).
-- Overview shows the first page of the same query with `View all` to the full queue; counts carry their denominator (`4 of 31 controls overdue`).
+- The operator Home shows the first page of the same query with `View all` to the full queue; counts carry their denominator (`4 of 31 controls overdue`).
+- Operator Home, in this order: the work queue, oldest first; coverage as counts; recent activity. No percentages, no readiness score, no stage cards. The header is `Home` and one line with the workspace name and the next audit milestone; it has no primary button because each row carries its action.
+  - Needs attention: columns Item (title link, kind as supporting text), Why (time state or result per patterns 7 and 8: `Overdue · due 28 Nov 2026`, `Failed · checked 3 Dec 2026`, `Waiting since 1 Dec 2026`), Owner (`Person`) and Action (a secondary button that names its verb: `Review control`, `Upload evidence`, `Open check`, `Review policy`, `Respond`, `Assign owner`). `Mine` / `Everyone`, the count and order (`7 open · oldest first`), and `View all`.
+  - Coverage: one line of check results as outcome badges with counts (`11 controls with checks: Failed 2, Insufficient evidence 2, Passed 5, Not run 2`), then one row per active framework (`Requirements with a control: 55 of 61`, `Without a control: 6 requirements` linking to the gap filter, `Controls with failed checks: 2`), with the time of the counts in the section header.
+  - Recent activity: five sentences that start with a name (`Priya Shah approved Access control policy, revision 4`) and `View all`.
 - 1440 px: table. 360 px: each row stacks title, reason, owner and date; the action sits on its own line at full width.
-- States: skeleton rows; denied for roles without the queue; failure keeps the last list and its load time; empty says `Nothing needs attention` and names what is watched; a missing owner is itself a row (`No owner`), never a blank cell.
+- States: skeleton rows; denied for roles without the queue; failure keeps the last list and its load time; empty says `Nothing needs attention` and names what is watched; a missing owner is itself a row (`No owner`), never a blank cell. A new workspace's Home has one `EmptyState` per fact: an empty queue names what is watched, and empty coverage offers `Activate a framework` and, with no connector, `Connect GitHub` as the first-run setup (pattern 3), not warning cards.
 - Focus: completing an action from the queue removes the row and moves focus to the next row's title.
 - Reference: `apps/web/src/overdue-evidence/` (single kind, no filters); the cross-scope queue: none yet, first built by IAN-84.
 
@@ -110,7 +124,7 @@ Use for overdue, failed, expiring or unowned work across scopes, and for the Ove
 
 Use for workspace members, the people directory, handovers, leavers, onboarding and training.
 
-- Components: `Table`, `Avatar`, `Text`, `Code`, `TextInput`, `MultiSelector`, `Pagination`, `MoreMenu`, `Drawer`, `Timestamp`.
+- Components: `Table`, `Avatar`, `Text`, `Code`, `TextInput`, `MultiSelector`, `Pagination`, `MoreMenu`, `Drawer`, `DateText`.
 - Columns: name (`Avatar` initials, display name, email as supporting text), role in plain text, source (identity provider or manual), status per pattern 7 (active, ended), last relevant date. Member IDs appear only in the detail, in monospace with copy.
 - Row actions (`Change role`, `Hand over work`, `Remove`) live in a `MoreMenu`; `Remove` and `Revoke` follow pattern 11. The current user's row says `You` and cannot remove itself.
 - 1440 px: full-width table inside the register layout (pattern 1), person detail beside it. 360 px: name and role on the first line, status and date as supporting text; the `MoreMenu` stays at the row end with a 44 px target.
@@ -122,11 +136,12 @@ Use for workspace members, the people directory, handovers, leavers, onboarding 
 
 Use for what an auditor, tester or participant sees after sign-in.
 
-- Components: `AppShell`, `TopNav` (participant) or the workspace rail, `Heading`, `Text`, `List`, `ListItem`, `Link`, `Button`, `Timestamp`, `EmptyState`, `Banner`.
-- Start on the role's own work, not on Overview: auditor, the engagements they are invited to with period and access end; tester, their open findings; participant, the policies, requests and training assigned to them. Each list item names the action (`Acknowledge`, `Respond`, `Review`) and its due date (pattern 8).
+- Components: `AppShell`, `TopNav` (tester and participant) or the workspace rail, `Heading`, `Text`, `List`, `ListItem`, `Link`, `Button`, `EmptyState`, `Banner`, and from `apps/web/src/ui`: `PageHeader`, `Person`, `DueText`, `DateText`.
+- Start on the role's own work, not on Overview: auditor (`/audits`), the engagements they are invited to with workspace, period (`1 Jan–31 Dec 2026`), access end and the counts that need them (`12 items to review, 2 follow-ups answered`); tester (`/findings`), their assigned findings, oldest first, with due date and status; participant (`/tasks`), the policies, requests and training assigned to them. Each list item names the action (`Review`, `Record report`, `Acknowledge`, `Upload`, `Start`, `Respond`) and its due date (pattern 8).
+- Each role's Home has the operator Home's order (pattern 4): the queue, coverage as counts with denominators (`Reviewed 31 of 43 items`, `3 open, 1 waiting for retest, 9 closed`, `Acknowledged 6 of 8 policies`), then recent activity (answers to the auditor's follow-ups, newly pinned evidence). A role with one view has no sidebar: the tester and participant use `TopNav` with the workspace name, their view and the account menu. The participant's Home has no workspace ID bar.
 - Show who invited them and the workspace name; never show workspace-wide counts the role cannot open.
 - 1440 px: a single reading column with a sidebar only when the role has more than one view. 360 px: the same column; actions full width.
-- States: skeleton of the list; failure keeps the last list with `Retry`; denied never applies to a role's own start screen. Empty says what will arrive and who sends it (`Your compliance team assigns policies here`) and offers `Sign out`; expired access shows a warning `Banner` naming the end date and the inviting operator.
+- States: skeleton of the list; failure keeps the last list with `Retry`; denied never applies to a role's own start screen. One `EmptyState` per empty fact: it says what will arrive and who sends it (`No audits yet. Northwind Payments invites you to an audit here.`, `Your compliance team assigns policies here`) and offers `Sign out`; expired access shows a warning `Banner` naming the end date and the inviting operator.
 - Focus: after sign-in focus lands on the page heading; completing an item returns focus to the next open item.
 - Reference: none yet (current reviewer and participant screens are empty dead ends); first built by IAN-128.
 
@@ -153,13 +168,13 @@ Every status is a word plus an icon, readable in greyscale. Neutral by default; 
 
 Use wherever a date governs work.
 
-- Components: `Timestamp`, `Icon`, `Text`.
+- Components: `DueText`, `DateText`, `Icon`, `Text`.
 - States: Due soon · neutral, clock icon; Overdue · warning; Expired · warning; Stale (evidence older than its collection schedule) · warning; Period ended · neutral. The server computes the state against its clock and a documented setting; the web renders the result and never recomputes it.
 - Text pairs the state with the date: `Overdue · due 28 Nov 2026`, `Expires 14 Jan 2027`. Do not use relative phrases alone.
-- Timestamps: one concise UTC form in body text and tables, `3 Dec 2026, 02:48 UTC` (`Timestamp` with `timezoneID` UTC and the timezone shown), dates alone as `3 Dec 2026`. The element carries the full recorded ISO value in `dateTime`; never print microseconds in body text. Evidence observations keep the recorded precision in their detail view as the existing rules require.
+- Timestamps: one concise UTC form in body text and tables, `3 Dec 2026, 02:48 UTC` (`DateText` with a time), dates alone as `3 Dec 2026`. The element carries the full recorded ISO value in `dateTime`; never print microseconds in body text. Evidence observations keep the recorded precision in their detail view as the existing rules require.
 - 1440 px: state and date share the governing-date column. 360 px: state and date wrap to their own line under the title.
 - States: a missing date reads `No due date` (or `No review date`), never blank; loading, denied and failure follow the host pattern.
-- Focus: a `Timestamp` hover card opens on keyboard focus and is copyable; the visible text alone must carry the state.
+- Focus: statuses and dates are text, not controls; the visible text alone must carry the state and the date.
 - Reference: Overview ledger timestamps (`apps/web/src/WorkspaceOverview.tsx`); time states: none yet, first built by IAN-84.
 
 ### 9. Member and record pickers
@@ -253,7 +268,7 @@ Use to show a framework's requirements, the controls mapped to them, and require
 
 Use to show whether recurring evidence exists for each interval of an operating period.
 
-- Components: `Table`, `Text`, `Icon`, `Timestamp`, `DateRangeInput`, `Selector` (interval source), `Link`, `Banner`.
+- Components: `Table`, `Text`, `Icon`, `DateText`, `DateRangeInput`, `Selector` (interval source), `Link`, `Banner`.
 - Rows are controls or collection sources; columns are the intervals defined by each source's schedule (a documented setting). Each cell shows coverage text and icon per pattern 7 (`Covered`, `Not covered`, `Not assessed`) and links to the evidence for that interval. Intervals outside the audit period are not shown.
 
 | Region | 1440 px | 360 px |
@@ -301,7 +316,7 @@ Use for email and webhook notifications about due, overdue and failed work, per 
 
 Use for the workspace activity, a record's Activity tab and sign-in and export trails.
 
-- Components: `Table`, `TextInput`, `MultiSelector` (actor, action, record type), `DateRangeInput`, `Pagination`, `Link`, `Timestamp`, `Text`, `Code`, `EmptyState`.
+- Components: `Table`, `TextInput`, `MultiSelector` (actor, action, record type), `DateRangeInput`, `Pagination`, `Link`, `DateText`, `Text`, `Code`, `EmptyState`.
 - Each row: time, actor by name, action as a sentence (`Alex Kim approved Access policy revision 3`), the record as a link, and details behind a `Collapsible` when an event carries changed values. Newest first, server paged, filters in the URL.
 - 1440 px: columns time, actor, action, record. 360 px: time and actor on one line, sentence below; details collapse.
 - Loading: skeleton rows in the same columns; paging keeps the filters.
