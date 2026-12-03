@@ -83,6 +83,7 @@ pub(crate) struct AppState {
         control_register::applicability_statements::list,
         control_register::applicability_statements::create,
         control_register::applicability_statements::detail,
+        control_register::applicability_statements::export::download,
         control_register::create,
         control_register::revisions::list,
         control_register::revisions::append,
@@ -624,6 +625,11 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/program/applicability-statements/{id}",
             get(control_register::applicability_statements::detail),
+        )
+        .route(
+            "/program/applicability-statements/{id}/export",
+            post(control_register::applicability_statements::export::download)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route("/workspace/members", get(assignment_members::list))
         .route("/workspace/activity", get(workspace_activity::list))
