@@ -152,7 +152,7 @@ async fn closed_port() -> u16 {
 
 async fn member(pool: &PgPool, workspace: &str, member: &str, role: Role, email: Option<&str>) {
     crate::access::grant(
-        &mut *pool.acquire().await.unwrap(),
+        &mut pool.acquire().await.unwrap(),
         workspace,
         member,
         role,
@@ -161,7 +161,7 @@ async fn member(pool: &PgPool, workspace: &str, member: &str, role: Role, email:
     .await
     .unwrap();
     members::store::save_profile(
-        &mut *pool.acquire().await.unwrap(),
+        &mut pool.acquire().await.unwrap(),
         workspace,
         member,
         "Priya Shah",
