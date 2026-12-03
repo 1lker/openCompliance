@@ -43,6 +43,10 @@ pub(crate) struct ImportScope {
 }
 
 impl ImportScope {
+    pub(crate) fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
     fn account_for(&self, member: &Member) -> Option<&str> {
         (self.workspace == member.workspace_id).then_some(self.account_id.as_str())
     }

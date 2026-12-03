@@ -26,6 +26,7 @@ const labels: Record<WorkspaceView, string> = {
   roadmap: "Loading roadmap",
   github: "Loading GitHub connection",
   "google-workspace": "Loading Google Workspace",
+  "setup-check": "Running the setup check",
 };
 
 function PendingContent({ label, children }: { label: string; children: ReactNode }) {
@@ -297,6 +298,7 @@ const layout = {
   github: ConnectionPending,
   frameworks: () => <PendingRows count={5} framed />,
   "google-workspace": ConnectionPending,
+  "setup-check": () => <PendingRows count={6} framed />,
 };
 
 export function WorkspacePending({ view }: { view: WorkspaceView }) {

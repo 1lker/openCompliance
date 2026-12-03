@@ -1812,6 +1812,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace/setup-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSetupCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3014,6 +3030,11 @@ export interface components {
             asOf: string;
             groups: components["schemas"]["AttentionGroups"];
         };
+        /**
+         * @description What the operator should do next to reach a first check result.
+         * @enum {string}
+         */
+        NextStep: "fix_failed_probes" | "open_github_connection" | "enable_connector" | "open_evidence";
         Observation: {
             detail: string;
             id: string;
@@ -3348,6 +3369,31 @@ export interface components {
             parent: string | null;
             title: string;
         };
+        Probe: {
+            /**
+             * Format: int64
+             * @description Database clock minus this host's clock.
+             */
+            clockSkewSeconds?: number | null;
+            /** @description Stable machine-readable reason for the status. */
+            code: string;
+            /**
+             * Format: date-time
+             * @description When the served certificate stops being valid.
+             */
+            expiresAt?: string | null;
+            /**
+             * Format: int64
+             * @description Free space on the volume holding the evidence directory.
+             */
+            freeMebibytes?: number | null;
+            /** @description The next step to fix or understand the result. */
+            hint?: string | null;
+            id: components["schemas"]["ProbeId"];
+            status: components["schemas"]["Status"];
+        };
+        /** @enum {string} */
+        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "prowler_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
         /** @enum {string} */
         ProblemCode: "malformed_file" | "unsupported_format_version" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row";
         ProgramRisk: {
@@ -4000,6 +4046,15 @@ export interface components {
         SetActivation: components["schemas"]["WriteBinding"] & {
             active: boolean;
         };
+        SetupCheck: {
+            access: components["schemas"]["Member"];
+            /** Format: date-time */
+            checkedAt: string;
+            nextStep: components["schemas"]["NextStep"];
+            probes: components["schemas"]["Probe"][];
+            /** @description False when any probe failed. Warnings and skipped probes do not fail the check. */
+            ready: boolean;
+        };
         SignIn: {
             code: string;
         };
@@ -4065,6 +4120,8 @@ export interface components {
             access: components["schemas"]["Member"];
             statement: components["schemas"]["StatementHeader"];
         };
+        /** @enum {string} */
+        Status: "ok" | "warning" | "failed" | "skipped";
         SubmissionInput: {
             /** @enum {string} */
             kind: "existing";
@@ -13890,6 +13947,53 @@ export interface operations {
                 };
             };
             /** @description Needs-attention readiness could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getSetupCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Live results for sign-in, this workspace's connectors, the HTTPS endpoint, evidence storage and the database clock */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupCheck"];
+                };
+            };
+            /** @description A session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The setup check is only available to operators of a private workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The session could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

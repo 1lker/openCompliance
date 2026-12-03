@@ -1,7 +1,9 @@
 use std::{fs, net::TcpListener, os::unix::fs::PermissionsExt, process::Command};
 
+use axum::{Json, Router, http::StatusCode, response::IntoResponse, routing::get};
 use serde_json::{Value, json};
 use sqlx::{PgPool, migrate::Migrate};
+use tokio::task::JoinHandle;
 
 fn check(database: Option<&str>, settings: &[(&str, &str)]) -> (i32, Value) {
     let mut command = Command::new(env!("CARGO_BIN_EXE_open-compliance-api"));
@@ -418,4 +420,314 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
         .await
         .unwrap();
     read("incompatible", 1);
+}
+
+const OFFLINE_PREVIEW: &str = r#"{"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","googleWorkspace":"disabled","evidenceStore":"disabled","database":"unavailable"}"#;
+const OFFLINE_INVALID_ACCESS: &str = r#"{"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","googleWorkspace":"not_checked","evidenceStore":"disabled","database":"unavailable"}"#;
+const LIVE_SECRET: &str = "sentinel-client-secret-that-must-never-be-printed";
+
+fn run(args: &[&str], database: Option<&str>, settings: &[(&str, &str)]) -> (i32, String, String) {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_open-compliance-api"));
+    command.args(args).env_clear();
+    command.envs(settings.iter().copied());
+    if let Some(url) = database {
+        command.env("DATABASE_URL", url);
+    }
+    let output = command.output().unwrap();
+    (
+        output.status.code().unwrap(),
+        String::from_utf8(output.stdout).unwrap(),
+        String::from_utf8(output.stderr).unwrap(),
+    )
+}
+
+fn probe<'a>(report: &'a Value, id: &str) -> &'a Value {
+    report["live"]["probes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|probe| probe["id"] == id)
+        .unwrap_or_else(|| panic!("{id} is reported: {report}"))
+}
+
+#[test]
+fn offline_output_is_unchanged_byte_for_byte() {
+    for (settings, expected) in [
+        (&[][..], OFFLINE_PREVIEW),
+        (
+            &[(
+                "APP_ORIGIN",
+                "http://secret-user:secret-password@internal.example.invalid",
+            )][..],
+            OFFLINE_INVALID_ACCESS,
+        ),
+    ] {
+        let (exit, stdout, stderr) = run(&["check-deployment"], None, settings);
+        assert_eq!(
+            (exit, stdout.as_str(), stderr.as_str()),
+            (1, format!("{expected}\n").as_str(), "")
+        );
+    }
+}
+
+#[test]
+fn live_output_starts_with_the_offline_report_and_adds_the_probes() {
+    let (exit, stdout, stderr) = run(&["check-deployment", "--live"], None, &[]);
+    assert_eq!((exit, stderr.as_str()), (1, ""));
+    let prefix = OFFLINE_PREVIEW.strip_suffix('}').unwrap();
+    assert!(
+        stdout.starts_with(&format!("{prefix},\"live\":{{\"ready\":")),
+        "{stdout}"
+    );
+    assert_eq!(stdout.lines().count(), 1);
+    let report: Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(probe(&report, "tls_certificate")["status"], "skipped");
+    assert_eq!(probe(&report, "clock_skew")["code"], "database_unavailable");
+
+    let invalid = [(
+        "APP_ORIGIN",
+        "http://secret-user:secret-password@internal.example.invalid",
+    )];
+    let (exit, stdout, _) = run(&["check-deployment", "--live"], None, &invalid);
+    assert_eq!(
+        (exit, stdout.as_str()),
+        (1, format!("{OFFLINE_INVALID_ACCESS}\n").as_str())
+    );
+}
+
+fn oidc_settings<'a>(issuer: &'a str, store: &'a str, acr: &'a str) -> Vec<(&'a str, &'a str)> {
+    vec![
+        ("OPEN_COMPLIANCE_AUTH_MODE", "oidc"),
+        ("OPEN_COMPLIANCE_OIDC_ALLOW_LOOPBACK_HTTP", "true"),
+        ("OPEN_COMPLIANCE_OIDC_ISSUER", issuer),
+        ("OPEN_COMPLIANCE_OIDC_CLIENT_ID", "fixture-client"),
+        ("OPEN_COMPLIANCE_OIDC_CLIENT_SECRET", LIVE_SECRET),
+        ("OPEN_COMPLIANCE_OIDC_REQUIRED_ACR", acr),
+        ("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY", store),
+    ]
+}
+
+struct Issuer {
+    base: String,
+    task: JoinHandle<()>,
+}
+
+impl Drop for Issuer {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+async fn issuer(acr: &'static [&'static str]) -> Issuer {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}/realms/fixture", listener.local_addr().unwrap());
+    let document = json!({
+        "issuer": base,
+        "authorization_endpoint": format!("{base}/authorization"),
+        "token_endpoint": format!("{base}/token"),
+        "jwks_uri": format!("{base}/keys"),
+        "response_types_supported": ["code"],
+        "subject_types_supported": ["public"],
+        "id_token_signing_alg_values_supported": ["RS256"],
+        "acr_values_supported": acr,
+    });
+    let router = Router::new()
+        .route(
+            "/realms/fixture/.well-known/openid-configuration",
+            get(move || {
+                let document = document.clone();
+                async move { Json(document) }
+            }),
+        )
+        .route(
+            "/realms/fixture/keys",
+            get(|| async { Json(json!({"keys": []})) }),
+        );
+    let task = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    Issuer { base, task }
+}
+
+#[test]
+fn a_wrong_issuer_fails_the_live_check_with_the_discovery_reason_and_prints_no_secret() {
+    let closed = TcpListener::bind("127.0.0.1:0").unwrap();
+    let issuer = format!("http://{}/realms/fixture", closed.local_addr().unwrap());
+    drop(closed);
+    let store = tempfile::tempdir().unwrap();
+    fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let settings = oidc_settings(&issuer, store.path().to_str().unwrap(), "fixture-acr");
+    let (exit, stdout, stderr) = run(&["check-deployment", "--live"], None, &settings);
+    assert_eq!(exit, 1);
+    let report: Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(report["authentication"], "oidc_configured");
+    assert_eq!(probe(&report, "oidc_discovery")["status"], "failed");
+    assert_eq!(
+        probe(&report, "oidc_discovery")["code"],
+        "issuer_discovery_failed"
+    );
+    assert_eq!(probe(&report, "oidc_acr")["status"], "skipped");
+    assert_eq!(probe(&report, "evidence_directory")["status"], "ok");
+    for output in [&stdout, &stderr] {
+        assert!(!output.contains(LIVE_SECRET));
+    }
+}
+
+async fn healthcheck(port_state: Option<(StatusCode, &'static str)>) -> i32 {
+    let (bind, server) = match port_state {
+        Some((status, body)) => {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let bind = listener.local_addr().unwrap().to_string();
+            let router = Router::new().route(
+                "/api/health",
+                get(move || async move {
+                    (status, [("content-type", "application/json")], body).into_response()
+                }),
+            );
+            (
+                bind,
+                Some(tokio::spawn(async move {
+                    axum::serve(listener, router).await.unwrap()
+                })),
+            )
+        }
+        None => {
+            let closed = TcpListener::bind("127.0.0.1:0").unwrap();
+            (closed.local_addr().unwrap().to_string(), None)
+        }
+    };
+    let exit = tokio::task::spawn_blocking(move || {
+        run(&["healthcheck"], None, &[("APP_BIND", bind.as_str())]).0
+    })
+    .await
+    .unwrap();
+    if let Some(server) = server {
+        server.abort();
+    }
+    exit
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_container_healthcheck_follows_the_health_endpoint() {
+    assert_eq!(
+        healthcheck(Some((StatusCode::OK, r#"{"status":"ok"}"#))).await,
+        0
+    );
+    assert_eq!(
+        healthcheck(Some((
+            StatusCode::SERVICE_UNAVAILABLE,
+            r#"{"error":"database_unavailable"}"#
+        )))
+        .await,
+        1
+    );
+    assert_eq!(
+        healthcheck(Some((StatusCode::OK, r#"{"status":"starting"}"#))).await,
+        1
+    );
+    assert_eq!(healthcheck(None).await, 1);
+    assert_eq!(
+        run(&["healthcheck"], None, &[("APP_BIND", "not-an-address")]).0,
+        1
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires OPEN_COMPLIANCE_PREFLIGHT_TEST_DATABASE_URL pointing to a blank, disposable PostgreSQL DB"]
+async fn live_preflight_is_green_on_a_working_install_and_names_each_broken_dependency() {
+    let url = std::env::var("OPEN_COMPLIANCE_PREFLIGHT_TEST_DATABASE_URL").unwrap();
+    let pool = PgPool::connect(&url).await.unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    sqlx::query("INSERT INTO workspaces (id) VALUES ('northwind') ON CONFLICT DO NOTHING")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO workspace_members (workspace_id, member_id, role) VALUES ('northwind', 'priya-shah', 'operator') ON CONFLICT DO NOTHING")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let working = issuer(&["fixture-acr"]).await;
+    let other_levels = issuer(&["lower-assurance"]).await;
+    let store = tempfile::tempdir().unwrap();
+    fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let store_path = store.path().to_str().unwrap().to_owned();
+    let live = |base: &str, store: &str| {
+        let (base, store, url) = (base.to_owned(), store.to_owned(), url.clone());
+        async move {
+            let (exit, stdout, stderr) = tokio::task::spawn_blocking(move || {
+                let settings = oidc_settings(&base, &store, "fixture-acr");
+                run(&["check-deployment", "--live"], Some(&url), &settings)
+            })
+            .await
+            .unwrap();
+            assert_eq!(stderr, "");
+            (exit, serde_json::from_str::<Value>(&stdout).unwrap())
+        }
+    };
+    let link = |issuer: String| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query("INSERT INTO oidc_identities (workspace_id, issuer, subject, member_id) VALUES ('northwind', $1, 'priya', 'priya-shah') ON CONFLICT DO NOTHING")
+                .bind(issuer)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+    };
+
+    let (exit, report) = live(&working.base, &store_path).await;
+    assert_eq!(
+        probe(&report, "active_operator")["code"],
+        "operator_not_linked"
+    );
+    assert_eq!(exit, 1);
+
+    link(working.base.clone()).await;
+    link(other_levels.base.clone()).await;
+    let (exit, report) = live(&working.base, &store_path).await;
+    assert_eq!(exit, 0, "{report}");
+    assert_eq!(report["live"]["ready"], true);
+    for (id, status) in [
+        ("oidc_discovery", "ok"),
+        ("oidc_acr", "ok"),
+        ("evidence_directory", "ok"),
+        ("clock_skew", "ok"),
+        ("active_operator", "ok"),
+        ("tls_certificate", "skipped"),
+        ("github_app", "skipped"),
+    ] {
+        assert_eq!(probe(&report, id)["status"], status, "{id}");
+    }
+
+    let (exit, report) = live(&other_levels.base, &store_path).await;
+    assert_eq!(exit, 1);
+    assert_eq!(probe(&report, "oidc_discovery")["status"], "ok");
+    assert_eq!(probe(&report, "oidc_acr")["code"], "acr_not_advertised");
+
+    let wrong_issuer = format!("{}/missing", working.base);
+    let (exit, report) = live(&wrong_issuer, &store_path).await;
+    assert_eq!(exit, 1);
+    assert_eq!(
+        probe(&report, "oidc_discovery")["code"],
+        "issuer_discovery_failed"
+    );
+
+    fs::create_dir_all(store.path().join("objects")).unwrap();
+    fs::set_permissions(store.path(), fs::Permissions::from_mode(0o500)).unwrap();
+    let writable_anyway = tempfile::Builder::new().tempfile_in(store.path()).is_ok();
+    let (exit, report) = live(&working.base, &store_path).await;
+    fs::set_permissions(store.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    if !writable_anyway {
+        assert_eq!(exit, 1);
+        assert_eq!(probe(&report, "evidence_directory")["status"], "failed");
+    }
+
+    sqlx::query("DELETE FROM workspace_members WHERE workspace_id = 'northwind'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (exit, report) = live(&working.base, &store_path).await;
+    assert_eq!(exit, 1);
+    assert_eq!(
+        probe(&report, "active_operator")["code"],
+        "no_active_operator"
+    );
 }
