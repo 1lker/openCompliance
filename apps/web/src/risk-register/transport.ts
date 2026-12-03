@@ -5,9 +5,13 @@ import type { paths } from "../generated/schema";
 import { decodeScopeEntrySummary, isProgramRecordId, listProgramRecords, trimProgramText } from "../program-scope/transport";
 
 type Endpoint = paths["/api/program/risks"];
+type Revisions = paths["/api/program/risks/{id}/revisions"];
 type Create = Endpoint["post"]["requestBody"]["content"]["application/json"];
+type Revise = Revisions["post"]["requestBody"]["content"]["application/json"];
 export type Risk = Endpoint["get"]["responses"][200]["content"]["application/json"]["risks"][number];
 export type RiskDefinition = Required<Omit<Create, "workspaceId" | "memberId" | "requestId">>;
+export type RiskScopeSelection = Risk["scopeEntries"][number] & { description?: string };
+type RiskWriteResult = { status: 200 | 201; risk: Risk };
 type RiskLevel = NonNullable<Risk["likelihood"]>;
 type TreatmentStrategy = NonNullable<Risk["treatment"]>["strategy"];
 type RiskDraft = Omit<RiskDefinition, "likelihood" | "impact" | "treatment"> & {
@@ -74,10 +78,14 @@ function decodeTreatment(value: unknown): Risk["treatment"] {
 function decodeRisk(value: unknown): Risk {
   const {
     id, title, riskStatement, ownerMemberId, ownerActive, scopeEntries, likelihood, impact, treatment, createdAt, createdByMemberId,
+    revision, revisedAt, revisedByMemberId,
   } = record(value);
   if (!isProgramRecordId(id) || !validText(title, 160) || !validText(riskStatement, 2000)
     || !isValidMemberId(ownerMemberId) || typeof ownerActive !== "boolean" || !isValidMemberId(createdByMemberId)
     || typeof createdAt !== "string" || !Number.isFinite(Date.parse(createdAt))
+    || typeof revision !== "number" || !Number.isInteger(revision) || revision < 1 || revision > 2147483647
+    || typeof revisedAt !== "string" || !Number.isFinite(Date.parse(revisedAt)) || !isValidMemberId(revisedByMemberId)
+    || (revision === 1 && (revisedAt !== createdAt || revisedByMemberId !== createdByMemberId))
     || !riskLevel(likelihood) || !riskLevel(impact) || !Array.isArray(scopeEntries) || scopeEntries.length > 30) {
     throw new ControlScopeError();
   }
@@ -91,6 +99,7 @@ function decodeRisk(value: unknown): Risk {
   return {
     id, title, riskStatement, ownerMemberId, ownerActive, scopeEntries: entries,
     likelihood, impact, treatment: decodeTreatment(treatment), createdAt, createdByMemberId,
+    revision, revisedAt, revisedByMemberId,
   };
 }
 
@@ -98,18 +107,61 @@ export function listRisks(access: WorkspaceAccess, before: string | null, signal
   return listProgramRecords(risksPath, "risks", decodeRisk, access, before, signal);
 }
 
-export async function createRisk(access: WorkspaceAccess, input: RiskDefinition, requestId: string, signal: AbortSignal) {
-  const body: Create = { ...input, workspaceId: access.workspaceId, memberId: access.memberId, requestId };
-  const { payload, status } = await requestControlResponse(risksPath, access, {
+function revisionsPath(id: string) {
+  return `${risksPath}/${encodeURIComponent(id)}/revisions`;
+}
+
+export function sameRiskOrigin(current: Risk, other: Risk) {
+  return current.id === other.id && current.createdAt === other.createdAt && current.createdByMemberId === other.createdByMemberId;
+}
+
+export async function listRiskRevisions(access: WorkspaceAccess, current: Risk, before: string | null, signal: AbortSignal) {
+  const query = before === null ? "" : `?${new URLSearchParams({ before })}`;
+  const { payload, status } = await requestControlResponse(revisionsPath(current.id) + query, access, { signal });
+  const { revisions, nextBefore } = payload;
+  if (status !== 200 || !Array.isArray(revisions) || revisions.length > 30) throw new ControlScopeError();
+  const snapshots = revisions.map(decodeRisk);
+  let bound = before === null ? Infinity : Number(before);
+  for (const snapshot of snapshots) {
+    if (snapshot.revision >= bound || !sameRiskOrigin(current, snapshot)) throw new ControlScopeError();
+    bound = snapshot.revision;
+  }
+  const last = snapshots.at(-1);
+  if (nextBefore !== null && (!last || nextBefore !== String(last.revision))) throw new ControlScopeError();
+  return { revisions: snapshots, nextBefore };
+}
+
+async function writeRisk(
+  path: string, access: WorkspaceAccess, input: RiskDefinition, body: Create | Revise, signal: AbortSignal,
+): Promise<RiskWriteResult> {
+  const { payload, status } = await requestControlResponse(path, access, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,
   });
   if (status !== 200 && status !== 201) throw new ControlScopeError();
   const risk = decodeRisk(payload.risk);
-  if (risk.createdByMemberId !== access.memberId || risk.ownerMemberId !== input.ownerMemberId
+  if (risk.revisedByMemberId !== access.memberId || risk.ownerMemberId !== input.ownerMemberId
     || (status === 201 && !risk.ownerActive) || risk.title !== input.title || risk.riskStatement !== input.riskStatement
     || risk.likelihood !== input.likelihood || risk.impact !== input.impact
     || risk.treatment?.strategy !== input.treatment?.strategy || risk.treatment?.rationale !== input.treatment?.rationale
     || risk.scopeEntries.length !== input.scopeEntryIds.length
     || risk.scopeEntries.some((entry, index) => entry.id !== input.scopeEntryIds[index])) throw new ControlScopeError();
-  return risk;
+  return { status, risk };
+}
+
+export async function createRisk(access: WorkspaceAccess, input: RiskDefinition, requestId: string, signal: AbortSignal) {
+  const body: Create = { ...input, workspaceId: access.workspaceId, memberId: access.memberId, requestId };
+  const result = await writeRisk(risksPath, access, input, body, signal);
+  if (result.risk.revision !== 1 || result.risk.createdByMemberId !== access.memberId) throw new ControlScopeError();
+  return result;
+}
+
+export async function reviseRisk(
+  access: WorkspaceAccess, current: Risk, input: RiskDefinition, requestId: string, signal: AbortSignal,
+) {
+  const body: Revise = {
+    ...input, workspaceId: access.workspaceId, memberId: access.memberId, requestId, expectedRevision: current.revision,
+  };
+  const result = await writeRisk(revisionsPath(current.id), access, input, body, signal);
+  if (!sameRiskOrigin(current, result.risk) || result.risk.revision !== current.revision + 1) throw new ControlScopeError();
+  return result;
 }

@@ -64,6 +64,8 @@ Record a risk statement and its responsible workspace operator when the risk is 
 
 The risk retains the original recorder, owner ID, time, and associated scope. Owner availability follows current operator membership in that workspace. Reuse the same request ID as the original recorder to retry an unchanged risk.
 
+A reassessment records a complete new risk revision and retains its recorded owner, scope entries, assessment, treatment plan, operator, and time. The register shows the newest revision. Submit the expected revision and a request ID when recording a reassessment. Retries return their original revisions, and new writes require the current revision. History remains available even when a prior owner leaves the workspace.
+
 ## Framework packs
 
 Operators can record a citation on the current definition revision of a control. Choose SOC 2, ISO 27001, NIST CSF, or CIS Controls and enter the edition and reference code as identifiers. Use ASCII letters or digits with single `.`, `_`, or `-` separators between groups. Edition identifiers accept 1–32 characters and are stored in lowercase. Reference codes accept 1–64 characters and are stored in uppercase. Each mapping keeps the submitting operator and recorded time. Earlier revisions retain their mappings, and reattaching the same canonical citation to the same revision returns the original record. A citation records the operator’s mapping only. Framework text and assessment outcomes are outside this record.

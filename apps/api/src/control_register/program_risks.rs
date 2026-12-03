@@ -21,21 +21,29 @@ use crate::{
     api_error, valid_id,
 };
 
-const FIELDS: &str = "risk.id::text AS id, risk.title, risk.risk_statement, risk.owner_member_id,
-    risk.likelihood, risk.impact, risk.created_at, risk.created_by_member_id,
+pub(crate) mod revisions;
+
+const FIELDS: &str = "risk.id::text AS id, snapshot.title, snapshot.risk_statement, snapshot.owner_member_id,
+    snapshot.likelihood, snapshot.impact, risk.created_at, risk.created_by_member_id,
+    snapshot.revision, snapshot.revised_at, snapshot.revised_by_member_id,
     EXISTS (SELECT 1 FROM workspace_members owner
-            WHERE owner.workspace_id=risk.workspace_id AND owner.member_id=risk.owner_member_id
+            WHERE owner.workspace_id=risk.workspace_id AND owner.member_id=snapshot.owner_member_id
               AND owner.role='operator') AS owner_active,
-    CASE WHEN risk.treatment_strategy IS NULL THEN 'null'::jsonb ELSE
-        jsonb_build_object('strategy', risk.treatment_strategy, 'rationale', risk.treatment_rationale)
+    CASE WHEN snapshot.treatment_strategy IS NULL THEN 'null'::jsonb ELSE
+        jsonb_build_object('strategy', snapshot.treatment_strategy, 'rationale', snapshot.treatment_rationale)
     END AS treatment,
     COALESCE(scope.entries,'[]'::jsonb) AS scope_entries";
 const SCOPE_JOIN: &str = "LEFT JOIN LATERAL (
     SELECT jsonb_agg(jsonb_build_object('id', entry.id::text, 'kind', entry.kind, 'name', entry.name)
                      ORDER BY entry.id) AS entries
-    FROM program_risk_scope_entries pin
-    JOIN program_scope_entries entry ON (entry.workspace_id,entry.id)=(pin.workspace_id,pin.scope_entry_id)
-    WHERE pin.workspace_id=risk.workspace_id AND pin.risk_id=risk.id
+    FROM (
+        SELECT scope_entry_id FROM program_risk_scope_entries
+        WHERE workspace_id=risk.workspace_id AND risk_id=risk.id AND snapshot.revision=1
+        UNION ALL
+        SELECT scope_entry_id FROM program_risk_revision_scope_entries
+        WHERE workspace_id=risk.workspace_id AND risk_id=risk.id AND revision=snapshot.revision
+    ) pin
+    JOIN program_scope_entries entry ON (entry.workspace_id,entry.id)=(risk.workspace_id,pin.scope_entry_id)
 ) scope ON TRUE";
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
@@ -142,6 +150,9 @@ struct ProgramRisk {
     treatment: Option<RiskTreatment>,
     created_at: DateTime<Utc>,
     created_by_member_id: String,
+    revision: i32,
+    revised_at: DateTime<Utc>,
+    revised_by_member_id: String,
 }
 
 impl ProgramRisk {
@@ -199,7 +210,13 @@ pub(crate) async fn list(
              SELECT * FROM program_risks
              WHERE workspace_id=$1 AND ($2::bigint IS NULL OR id < $2)
              ORDER BY id DESC LIMIT $3
-         ) risk {SCOPE_JOIN} ORDER BY risk.id DESC"
+         ) risk
+         JOIN LATERAL (
+             SELECT * FROM program_risk_snapshots
+             WHERE (workspace_id,risk_id)=(risk.workspace_id,risk.id)
+             ORDER BY revision DESC LIMIT 1
+         ) snapshot ON TRUE
+         {SCOPE_JOIN} ORDER BY risk.id DESC"
     ))
     .bind(&member.workspace_id)
     .bind(before)
@@ -246,24 +263,7 @@ pub(crate) async fn create(
     let (status, risk) = if let Some(existing) = existing {
         (StatusCode::OK, existing)
     } else {
-        access::require_workspace_role(
-            &mut tx,
-            &member.workspace_id,
-            &input.owner_member_id,
-            Role::Operator,
-        )
-        .await?;
-        let entries = sqlx::query_scalar::<_, i64>(
-            "SELECT id FROM program_scope_entries WHERE workspace_id=$1 AND id=ANY($2) ORDER BY id FOR SHARE",
-        )
-        .bind(&member.workspace_id)
-        .bind(&scope_ids)
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(access::unavailable)?;
-        if entries != scope_ids {
-            return Err(not_found());
-        }
+        require_active_scope(&mut tx, &member, &input.owner_member_id, &scope_ids).await?;
         let created = sqlx::query_scalar::<_, i64>(
             "INSERT INTO program_risks (workspace_id,title,risk_statement,owner_member_id,active_owner_member_id,
                  likelihood,impact,treatment_strategy,treatment_rationale,created_by_member_id,request_id)
@@ -322,7 +322,10 @@ async fn by_request(
     request_id: &str,
 ) -> Result<Option<ProgramRisk>, ApiFailure> {
     sqlx::query_as(&format!(
-        "SELECT {FIELDS} FROM program_risks risk {SCOPE_JOIN}
+        "SELECT {FIELDS} FROM program_risks risk
+         JOIN program_risk_snapshots snapshot
+           ON (snapshot.workspace_id,snapshot.risk_id,snapshot.revision)=(risk.workspace_id,risk.id,1)
+         {SCOPE_JOIN}
          WHERE risk.workspace_id=$1 AND risk.created_by_member_id=$2 AND risk.request_id=$3"
     ))
     .bind(&member.workspace_id)
@@ -331,4 +334,31 @@ async fn by_request(
     .fetch_optional(connection)
     .await
     .map_err(access::unavailable)
+}
+
+async fn require_active_scope(
+    connection: &mut PgConnection,
+    member: &Member,
+    owner_member_id: &str,
+    scope_ids: &[i64],
+) -> Result<(), ApiFailure> {
+    access::require_workspace_role(
+        connection,
+        &member.workspace_id,
+        owner_member_id,
+        Role::Operator,
+    )
+    .await?;
+    let entries = sqlx::query_scalar::<_, i64>(
+        "SELECT id FROM program_scope_entries WHERE workspace_id=$1 AND id=ANY($2) ORDER BY id FOR SHARE",
+    )
+    .bind(&member.workspace_id)
+    .bind(scope_ids)
+    .fetch_all(connection)
+    .await
+    .map_err(access::unavailable)?;
+    if entries != scope_ids {
+        return Err(not_found());
+    }
+    Ok(())
 }

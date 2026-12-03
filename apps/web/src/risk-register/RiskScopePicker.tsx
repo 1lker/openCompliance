@@ -7,13 +7,14 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
-import { listScopeEntries, scopeKinds, type ScopeEntry } from "../program-scope/transport";
+import { listScopeEntries, scopeKinds } from "../program-scope/transport";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
+import type { RiskScopeSelection } from "./transport";
 
 type PickerProps = {
   access: WorkspaceAccess;
-  selected: ScopeEntry[];
-  onChange: (selected: ScopeEntry[]) => void;
+  selected: RiskScopeSelection[];
+  onChange: (selected: RiskScopeSelection[]) => void;
   onAccessError: (failure: unknown) => void;
   disabled: boolean;
 };
@@ -63,7 +64,7 @@ export default function RiskScopePicker(props: PickerProps) {
             <ListItem key={entry.id} label={<Text weight="semibold">{entry.name}</Text>} description={(
               <VStack gap={1} hAlign="start">
                 <Text type="supporting">{scopeKinds[entry.kind]} · {entry.id}</Text>
-                <Text as="p" style={descriptionStyle}>{entry.description}</Text>
+                {entry.description && <Text as="p" style={descriptionStyle}>{entry.description}</Text>}
                 <Button label={`Remove ${entry.name} (${entry.id})`} variant="ghost" isDisabled={disabled}
                   onClick={() => onChange(selected.filter(({ id }) => id !== entry.id))} />
               </VStack>

@@ -644,6 +644,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/risks/{id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listProgramRiskRevisions"];
+        put?: never;
+        post: operations["appendProgramRiskRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/scope": {
         parameters: {
             query?: never;
@@ -1285,6 +1301,11 @@ export interface components {
             likelihood: null | components["schemas"]["RiskLevel"];
             ownerActive: boolean;
             ownerMemberId: string;
+            /** Format: date-time */
+            revisedAt: string;
+            revisedByMemberId: string;
+            /** Format: int32 */
+            revision: number;
             riskStatement: string;
             scopeEntries: components["schemas"]["RiskScopeEntry"][];
             title: string;
@@ -1298,6 +1319,11 @@ export interface components {
         ProgramRiskResponse: {
             access: components["schemas"]["Member"];
             risk: components["schemas"]["ProgramRisk"];
+        };
+        ProgramRiskRevisionPage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            revisions: components["schemas"]["ProgramRisk"][];
         };
         /** @enum {string} */
         Reachability: "reachable";
@@ -1403,6 +1429,23 @@ export interface components {
         ReviseControl: components["schemas"]["CreateControl"] & {
             /** Format: int32 */
             expectedRevision: number;
+        };
+        ReviseProgramRisk: {
+            /** Format: int32 */
+            expectedRevision: number;
+            impact?: null | components["schemas"]["RiskLevel"];
+            likelihood?: null | components["schemas"]["RiskLevel"];
+            memberId: string;
+            ownerMemberId: string;
+            requestId: string;
+            /** @description Up to 2,000 characters after trimming. */
+            riskStatement: string;
+            /** @description Up to 30 program scope entry IDs. */
+            scopeEntryIds?: string[];
+            /** @description Up to 160 characters after trimming. */
+            title: string;
+            treatment?: null | components["schemas"]["RiskTreatment"];
+            workspaceId: string;
         };
         RevisionPage: {
             access: components["schemas"]["Member"];
@@ -4877,6 +4920,158 @@ export interface operations {
                 };
             };
             /** @description The risk could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listProgramRiskRevisions: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding history page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 immutable risk revisions, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramRiskRevisionPage"];
+                };
+            };
+            /** @description Invalid risk ID or revision cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk revisions could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    appendProgramRiskRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviseProgramRisk"];
+            };
+        };
+        responses: {
+            /** @description Original saved revision for the exact request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramRiskResponse"];
+                };
+            };
+            /** @description New risk reassessment recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramRiskResponse"];
+                };
+            };
+            /** @description Invalid revision, risk fields or identifiers */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk, scope entry or owner unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Expected revision is stale or request ID belongs to a different reassessment */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk revision could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;
