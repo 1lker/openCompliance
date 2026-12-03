@@ -194,7 +194,7 @@ export default function ScopedControlEvidence({
               options={scopePage.items.map((entry) => ({
                 value: entry.id,
                 label: entry.name,
-                description: `${scopeKinds[entry.kind]} · Scope ${entry.id}`,
+                description: scopeKinds[entry.kind],
               }))}
               renderValue={(option) =>
                 typeof option.description === "string"
