@@ -1414,7 +1414,7 @@
             }
           },
           "404": {
-            "description": "Check or owner unavailable in scope",
+            "description": "Check, owner or selected control revision unavailable in scope",
             "content": {
               "application/json": {
                 "schema": {
@@ -6900,6 +6900,16 @@
           "decision"
         ],
         "properties": {
+          "compensatingControl": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CompensatingControl"
+              }
+            ]
+          },
           "decision": {
             "oneOf": [
               {
@@ -7112,6 +7122,44 @@
             ]
           }
         }
+      },
+      "CompensatingControl": {
+        "type": "object",
+        "required": [
+          "controlId",
+          "controlRevision",
+          "controlTitle"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "controlTitle": {
+            "type": "string"
+          }
+        }
+      },
+      "CompensatingControlInput": {
+        "type": "object",
+        "required": [
+          "controlId",
+          "controlRevision"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          }
+        },
+        "additionalProperties": false
       },
       "ConnectionStatus": {
         "type": "object",
@@ -8699,6 +8747,16 @@
           "expiresAt"
         ],
         "properties": {
+          "compensatingControl": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CompensatingControlInput"
+              }
+            ]
+          },
           "evidenceRevisionDigest": {
             "type": "string"
           },

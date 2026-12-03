@@ -30,6 +30,14 @@ function ExceptionRecord({ proposal }: { proposal: CheckException }) {
         <MetadataListItem label="Proposed"><CheckTimestamp value={proposal.proposedAt} /></MetadataListItem>
         <MetadataListItem label="Expires at (UTC)"><CheckTimestamp value={proposal.expiresAt} /></MetadataListItem>
         <MetadataListItem label="Proposal rationale"><Text className="auditor-prose">{proposal.reason}</Text></MetadataListItem>
+        {proposal.compensatingControl && (
+          <MetadataListItem label="Compensating control">
+            <VStack gap={1}>
+              <Text weight="semibold">{proposal.compensatingControl.controlTitle}</Text>
+              <Text type="supporting">Control revision {proposal.compensatingControl.controlRevision}</Text>
+            </VStack>
+          </MetadataListItem>
+        )}
         {decision && (
           <>
             <MetadataListItem label="Recorded decision">{statusLabels[decision.decision]}</MetadataListItem>
@@ -85,7 +93,8 @@ export default function ExceptionGovernance({
       )}
       {vm.status === "unavailable" && (
         <Banner status="warning" role="alert" title="Exception access unavailable"
-          endContent={<Button label="Retry exception" variant="secondary" className="exception-action" onClick={() => void vm.reload()} />} />
+          endContent={<Button label="Retry exception" variant="secondary" className="exception-action"
+            isDisabled={vm.rechecking} onClick={() => void vm.reload()} />} />
       )}
       {vm.conflict && (
         <Banner status="warning" role="alert"
