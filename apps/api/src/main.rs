@@ -252,6 +252,7 @@ pub(crate) struct AppState {
         vendors::list,
         vendors::create,
         vendors::detail,
+        vendors::revisions,
         vendors::edit,
         vendors::answer_tier,
         vendors::approve,
@@ -1297,7 +1298,9 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route("/vendors/{id}", get(vendors::detail))
         .route(
             "/vendors/{id}/revisions",
-            post(vendors::edit).layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+            get(vendors::revisions)
+                .post(vendors::edit)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/vendors/{id}/tier",
@@ -1315,7 +1318,11 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             "/vendors/{id}/offboarding",
             post(vendors::offboard).layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
-        .route("/vendors/{id}/reviews", post(vendors::reviews::record))
+        .route(
+            "/vendors/{id}/reviews",
+            post(vendors::reviews::record)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
         .route(
             "/program/risks/{id}/vendor-findings",
             get(vendors::reviews::for_risk),

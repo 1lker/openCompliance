@@ -37,10 +37,12 @@ pub(crate) enum WorkKind {
     PolicyAcknowledgement,
     Finding,
     Engagement,
+    VendorReview,
+    VendorCertificate,
 }
 
 impl WorkKind {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 10] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -49,6 +51,8 @@ impl WorkKind {
         Self::PolicyAcknowledgement,
         Self::Finding,
         Self::Engagement,
+        Self::VendorReview,
+        Self::VendorCertificate,
     ];
 
     const fn as_str(self) -> &'static str {
@@ -61,6 +65,8 @@ impl WorkKind {
             Self::PolicyAcknowledgement => "policy_acknowledgement",
             Self::Finding => "finding",
             Self::Engagement => "engagement",
+            Self::VendorReview => "vendor_review",
+            Self::VendorCertificate => "vendor_certificate",
         }
     }
 
@@ -80,6 +86,7 @@ pub(crate) enum WorkAction {
     AcknowledgePolicy,
     RecordReport,
     ReviewAudit,
+    RecordVendorReview,
 }
 
 impl WorkAction {
@@ -92,6 +99,7 @@ impl WorkAction {
             Self::AcknowledgePolicy => "acknowledge_policy",
             Self::RecordReport => "record_report",
             Self::ReviewAudit => "review_audit",
+            Self::RecordVendorReview => "record_vendor_review",
         }
     }
 }

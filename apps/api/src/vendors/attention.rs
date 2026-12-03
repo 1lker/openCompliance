@@ -1,7 +1,7 @@
 //! When a vendor needs attention: its review is due soon or overdue, or the certificate from its
 //! latest review is expiring or expired. The rule is defined once here, against the database's
 //! UTC date and the deployment's due-soon window (`OPEN_COMPLIANCE_DUE_SOON_DAYS`), and used by
-//! the register, Overview and any later reader such as notifications.
+//! the register, Overview and the vendor owner's My work, which feeds notifications.
 
 use crate::control_register::{TODAY_UTC, date_overdue};
 
@@ -14,28 +14,41 @@ pub(crate) const LATEST_CERTIFICATE: &str = "LEFT JOIN LATERAL (
         ORDER BY review.reviewed_on DESC,review.id DESC LIMIT 1
     ) certificate ON TRUE";
 
+/// SQL: the date that governs the review of vendor revision `vendor`, its next review date, or
+/// NULL when it has none or the vendor has ended.
+pub(crate) fn review_due_on(vendor: &str) -> String {
+    format!("CASE WHEN {vendor}.status<>'ended' THEN {vendor}.next_review_on END")
+}
+
+/// SQL: the expiry date of the certificate `certificate` of vendor revision `vendor`, or NULL
+/// when it has none or the vendor has ended.
+pub(crate) fn certificate_due_on(vendor: &str, certificate: &str) -> String {
+    format!("CASE WHEN {vendor}.status<>'ended' THEN {certificate}.certificate_expires_on END")
+}
+
 /// SQL: the review state of vendor revision `vendor`. `due` is the placeholder of the due-soon
 /// window in days, NULL when the deployment sets none.
 pub(crate) fn review_state(vendor: &str, due: &str) -> String {
+    let on = review_due_on(vendor);
     format!(
-        "CASE WHEN {vendor}.next_review_on IS NULL OR {vendor}.status='ended' THEN 'not_scheduled'
+        "CASE WHEN {on} IS NULL THEN 'not_scheduled'
               WHEN {overdue} THEN 'overdue'
-              WHEN {due}::integer IS NOT NULL AND {vendor}.next_review_on<={TODAY_UTC}+{due}::integer THEN 'due_soon'
+              WHEN {due}::integer IS NOT NULL AND {on}<={TODAY_UTC}+{due}::integer THEN 'due_soon'
               ELSE 'upcoming' END",
-        overdue = date_overdue(&format!("{vendor}.next_review_on")),
+        overdue = date_overdue(&on),
     )
 }
 
 /// SQL: the state of the certificate `certificate` of vendor revision `vendor`. A certificate is
 /// expired from the day after its expiry date.
 pub(crate) fn certificate_state(vendor: &str, certificate: &str, due: &str) -> String {
+    let on = certificate_due_on(vendor, certificate);
     format!(
-        "CASE WHEN {certificate}.certificate_expires_on IS NULL OR {vendor}.status='ended' THEN 'no_certificate'
+        "CASE WHEN {on} IS NULL THEN 'no_certificate'
               WHEN {expired} THEN 'expired'
-              WHEN {due}::integer IS NOT NULL
-                   AND {certificate}.certificate_expires_on<={TODAY_UTC}+{due}::integer THEN 'expiring'
+              WHEN {due}::integer IS NOT NULL AND {on}<={TODAY_UTC}+{due}::integer THEN 'expiring'
               ELSE 'valid' END",
-        expired = date_overdue(&format!("{certificate}.certificate_expires_on")),
+        expired = date_overdue(&on),
     )
 }
 

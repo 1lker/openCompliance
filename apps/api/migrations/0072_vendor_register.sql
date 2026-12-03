@@ -115,24 +115,13 @@ CREATE TABLE vendor_findings (
     title text NOT NULL CHECK (length(title) BETWEEN 1 AND 160),
     description text CHECK (length(description) BETWEEN 1 AND 2000),
     risk_id bigint,
-    -- The remediation task opened for this finding, when one is.
+    -- The remediation task opened for this finding. Its foreign key is added when findings link
+    -- to remediation tasks.
     remediation_task_id bigint,
     PRIMARY KEY (workspace_id, id),
     FOREIGN KEY (workspace_id, review_id) REFERENCES vendor_reviews (workspace_id, id),
     FOREIGN KEY (workspace_id, risk_id) REFERENCES program_risks (workspace_id, id)
 );
-
--- Remediation tasks live in github_remediations, or in remediation_tasks once that table is renamed;
--- the key references whichever this database has, and a later rename keeps it.
-DO $$
-BEGIN
-    EXECUTE format(
-        'ALTER TABLE vendor_findings ADD CONSTRAINT vendor_findings_remediation_task
-             FOREIGN KEY (workspace_id, remediation_task_id) REFERENCES %I (workspace_id, id)',
-        CASE WHEN to_regclass('remediation_tasks') IS NULL THEN 'github_remediations' ELSE 'remediation_tasks' END
-    );
-END
-$$;
 
 CREATE INDEX vendor_findings_review ON vendor_findings (workspace_id, review_id);
 CREATE INDEX vendor_findings_risk ON vendor_findings (workspace_id, risk_id) WHERE risk_id IS NOT NULL;

@@ -92,9 +92,8 @@ pub(crate) struct RecordVendorReview {
     /// Up to 2,000 characters.
     #[serde(default)]
     notes: Option<String>,
-    /// Up to 30 findings.
+    /// Findings of the review; the request body limit bounds how many fit.
     #[serde(default)]
-    #[schema(max_items = 30)]
     findings: Vec<FindingInput>,
 }
 
@@ -107,7 +106,7 @@ impl RecordVendorReview {
                 return Err(invalid());
             }
         }
-        if self.findings.len() > PAGE_SIZE || !(1..=9999).contains(&self.reviewed_on.year()) {
+        if !(1..=9999).contains(&self.reviewed_on.year()) {
             return Err(invalid());
         }
         for finding in &mut self.findings {
@@ -339,7 +338,7 @@ async fn optional_version(
     responses(
         (status = 200, description = "Original review for the exact request", body = VendorReviewResponse),
         (status = 201, description = "VendorReview recorded; the vendor's next review date moves by its tier's interval", body = VendorReviewResponse),
-        (status = 400, description = "Invalid fields, a review date after today, or the review does not examine what the vendor's tier requires", body = ApiError),
+        (status = 400, description = "Invalid fields, a review date after today (review_date_in_future), or a review that does not examine what the vendor's tier requires (review_evidence_required)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
         (status = 404, description = "Vendor, document version or risk unavailable in this workspace", body = ApiError),
@@ -379,10 +378,14 @@ pub(crate) async fn record(
             let tier = draft
                 .tier
                 .ok_or_else(|| api_error(StatusCode::CONFLICT, "tier_required"))?;
-            if input.reviewed_on > today(&mut tx).await?
-                || !tiering::rule()?.review_complete(tier, &input.examined())
-            {
-                return Err(invalid());
+            if input.reviewed_on > today(&mut tx).await? {
+                return Err(api_error(StatusCode::BAD_REQUEST, "review_date_in_future"));
+            }
+            if !tiering::rule()?.review_complete(tier, &input.examined()) {
+                return Err(api_error(
+                    StatusCode::BAD_REQUEST,
+                    "review_evidence_required",
+                ));
             }
             let report = optional_version(&mut tx, &member, input.report.as_ref()).await?;
             let questionnaire =

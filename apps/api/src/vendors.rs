@@ -23,7 +23,8 @@ use crate::{
     access::{self, Member, Role},
     api_error,
     control_register::{
-        PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, invalid, not_found, positive_id, text,
+        ControlQuery, PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, invalid, not_found, positive_id,
+        text,
     },
     my_work::DueSoonWindow,
     valid_id,
@@ -366,6 +367,18 @@ pub(crate) struct VendorDetail {
     reviews: Vec<reviews::VendorReview>,
     /// Up to 30 revisions, newest first.
     revisions: Vec<Vendor>,
+    /// Pass to `GET /api/vendors/{id}/revisions` for older revisions; null when there are none.
+    #[schema(required = true)]
+    revisions_next_before: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct VendorRevisionPage {
+    access: Member,
+    revisions: Vec<Vendor>,
+    #[schema(required = true)]
+    next_before: Option<String>,
 }
 
 #[derive(Clone, Copy, Default, Deserialize, PartialEq, ToSchema)]
@@ -493,6 +506,11 @@ pub(crate) struct EditVendor {
     revision: VendorRevisionBinding,
     #[serde(flatten)]
     fields: VendorFields,
+    /// Why the vendor receives personal data without a data processing agreement, up to 2,000
+    /// characters. Replaces the recorded reason. An approved or in-use vendor that shares personal
+    /// data needs either this or a data processing agreement reference.
+    #[serde(default)]
+    dpa_exemption_reason: Option<String>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -745,19 +763,7 @@ pub(crate) async fn detail(
     readable_vendor(&mut tx, &member, reader, id).await?;
     let due = due_soon_days(window);
     let vendor = current(&mut tx, &member, id, due).await?;
-    let revisions = sqlx::query_as::<_, Vendor>(&format!(
-        "SELECT {} FROM vendor_revisions v {joins}
-         WHERE (v.workspace_id,v.vendor_id)=($1,$2) ORDER BY v.revision DESC LIMIT $3",
-        vendor_fields("$4"),
-        joins = vendor_joins()
-    ))
-    .bind(&member.workspace_id)
-    .bind(id)
-    .bind(PAGE_SIZE as i64)
-    .bind(due)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(access::unavailable)?;
+    let (revisions, revisions_next_before) = revision_page(&mut tx, &member, id, None, due).await?;
     let reviews = reviews::latest(&mut tx, &member, id).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(VendorDetail {
@@ -766,6 +772,81 @@ pub(crate) async fn detail(
         vendor,
         reviews,
         revisions,
+        revisions_next_before,
+    }))
+}
+
+/// Up to one page of the vendor's revisions older than `before`, newest first, and the cursor
+/// of the next page.
+async fn revision_page(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    before: Option<i32>,
+    due: Option<i32>,
+) -> Result<(Vec<Vendor>, Option<String>), ApiFailure> {
+    let mut revisions = sqlx::query_as::<_, Vendor>(&format!(
+        "SELECT {} FROM vendor_revisions v {joins}
+         WHERE (v.workspace_id,v.vendor_id)=($1,$2) AND ($3::integer IS NULL OR v.revision<$3)
+         ORDER BY v.revision DESC LIMIT $4",
+        vendor_fields("$5"),
+        joins = vendor_joins()
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(before)
+    .bind((PAGE_SIZE + 1) as i64)
+    .bind(due)
+    .fetch_all(connection)
+    .await
+    .map_err(access::unavailable)?;
+    let next_before = if revisions.len() > PAGE_SIZE {
+        revisions.truncate(PAGE_SIZE);
+        revisions.last().map(|vendor| vendor.revision.to_string())
+    } else {
+        None
+    };
+    Ok((revisions, next_before))
+}
+
+#[utoipa::path(
+    get, path = "/api/vendors/{id}/revisions", operation_id = "listVendorRevisions",
+    params(
+        ("id" = String, Path, description = "Vendor ID"),
+        ("before" = Option<String>, Query, description = "Use revisionsNextBefore from the vendor, or nextBefore from the preceding history page")
+    ),
+    responses(
+        (status = 200, description = "Up to 30 vendor revisions, newest first", body = VendorRevisionPage),
+        (status = 400, description = "Invalid vendor ID or revision cursor", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "This role cannot read the vendor, or the vendor is not selected in the reviewer's engagement", body = ApiError),
+        (status = 404, description = "Vendor not found in this workspace", body = ApiError),
+        (status = 500, description = "Vendor revisions could not be read", body = ApiError)
+    )
+)]
+pub(crate) async fn revisions(
+    State(state): State<AppState>,
+    window: Option<Extension<DueSoonWindow>>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    query: Result<Query<ControlQuery>, QueryRejection>,
+) -> Result<Json<VendorRevisionPage>, ApiFailure> {
+    let (mut tx, member, reader) = vendor_member(&state, &headers, false).await?;
+    let id = positive_id(&id)?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    let before = query
+        .before
+        .as_deref()
+        .map(|value| i32::try_from(positive_id(value)?).map_err(|_| invalid()))
+        .transpose()?;
+    readable_vendor(&mut tx, &member, reader, id).await?;
+    let (revisions, next_before) =
+        revision_page(&mut tx, &member, id, before, due_soon_days(window)).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(VendorRevisionPage {
+        access: member,
+        revisions,
+        next_before,
     }))
 }
 
@@ -1121,7 +1202,7 @@ pub(crate) async fn today(connection: &mut PgConnection) -> Result<NaiveDate, Ap
     responses(
         (status = 200, description = "Original revision for the exact request", body = VendorResponse),
         (status = 201, description = "Vendor details revised", body = VendorResponse),
-        (status = 400, description = "Invalid fields, or personal data shared by an approved vendor without a data processing agreement reference or recorded reason", body = ApiError),
+        (status = 400, description = "Invalid fields, or personal data shared by an approved or in-use vendor without a data processing agreement reference or recorded reason (dpa_reference_required)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused", body = ApiError),
         (status = 404, description = "Vendor or owner unavailable in this workspace", body = ApiError),
@@ -1139,8 +1220,10 @@ pub(crate) async fn edit(
     let writer = writer(&state, &headers).await?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     input.fields.normalize()?;
+    input.dpa_exemption_reason = optional_text(input.dpa_exemption_reason.as_deref(), TEXT_MAX)?;
     let digest = request_digest("edit", &input)?;
     let fields = &input.fields;
+    let reason = &input.dpa_exemption_reason;
     revise(
         writer,
         window,
@@ -1153,6 +1236,7 @@ pub(crate) async fn edit(
         |mut draft, _, _| {
             draft.require_open()?;
             fields.apply(&mut draft);
+            draft.dpa_exemption_reason.clone_from(reason);
             Ok(draft)
         },
     )
