@@ -925,3 +925,5 @@ async fn manual_evidence_is_scoped_metadata_and_replays_its_original_control_rev
 }
 
 mod activity;
+
+mod framework_references;
