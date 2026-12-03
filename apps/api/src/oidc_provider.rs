@@ -11,9 +11,9 @@ use openidconnect::{
 
 use serde::{Deserialize, Serialize};
 
-const MAX_RESPONSE_BYTES: usize = 256 * 1024;
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+pub(crate) const MAX_RESPONSE_BYTES: usize = 256 * 1024;
+pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
+pub(crate) const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
 type DiscoveredClient = CoreClient<
     EndpointSet,

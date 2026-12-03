@@ -140,6 +140,9 @@ impl EvidenceRevision {
 
 pub(crate) mod exceptions;
 
+/// Longest text a follow-up request may carry, in characters.
+pub(crate) const FOLLOW_UP_TEXT_LIMIT: usize = 2000;
+
 type ReviewResult = Result<Json<ReviewResponse>, ReviewFailure>;
 type MutationResult = Result<(StatusCode, Json<ReviewMutationResponse>), ReviewFailure>;
 
@@ -300,7 +303,7 @@ pub(crate) async fn request_follow_up(
     payload: Result<Json<CreateFollowUpRequest>, JsonRejection>,
 ) -> MutationResult {
     let Json(payload) = payload.map_err(|_| invalid("invalid_request"))?;
-    let prompt = text(payload.prompt, 2000, "prompt_required")?;
+    let prompt = text(payload.prompt, FOLLOW_UP_TEXT_LIMIT, "prompt_required")?;
     let observation_id = payload
         .observation_id
         .map(|value| text(value, 256, "invalid_observation"))
@@ -512,7 +515,7 @@ async fn mutate(
     ))
 }
 
-async fn authorize(
+pub(crate) async fn authorize(
     state: &AppState,
     headers: &HeaderMap,
     id: &str,
@@ -643,7 +646,11 @@ fn positive_id(value: &str) -> Result<i64, ReviewFailure> {
         .ok_or_else(|| invalid("invalid_request"))
 }
 
-fn text(value: String, max: usize, reason: &'static str) -> Result<String, ReviewFailure> {
+pub(crate) fn text(
+    value: String,
+    max: usize,
+    reason: &'static str,
+) -> Result<String, ReviewFailure> {
     let value = value.trim();
     if value.is_empty()
         || value.chars().count() > max
