@@ -6,7 +6,7 @@ import { Icon, type IconName } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import type { Check, CheckStatus } from "./api";
+import type { CheckStatus, Overview } from "./api";
 import "./workspace-overview.css";
 
 const results: Record<
@@ -90,30 +90,8 @@ function shareLabel(count: number, total: number) {
   return `${Math.round((count / total) * 100)}% of checks`;
 }
 
-function latestTimestamp(checks: Check[]): string | undefined {
-  let latest: Check | undefined;
-  let latestMs = -Infinity;
-  for (const check of checks) {
-    const ms = Date.parse(check.checkedAt);
-    if (Number.isFinite(ms) && ms > latestMs) {
-      latest = check;
-      latestMs = ms;
-    }
-  }
-  return latest?.checkedAt ?? checks[0]?.checkedAt;
-}
-
-export default function WorkspaceOverview({ checks }: { checks: Check[] }) {
-  const counts = { passed: 0, failed: 0, insufficient_evidence: 0 };
-  const repositories = new Set<string>();
-  for (const check of checks) {
-    counts[check.status] += 1;
-    repositories.add(check.repository);
-  }
-
-  const total = checks.length;
-  const repositoryCount = repositories.size;
-  const latestCheckedAt = latestTimestamp(checks);
+export default function WorkspaceOverview({ overview }: { overview: Overview }) {
+  const { total, passed, failed, insufficientEvidence, repositoryCount, latestCheckedAt, recentChecks } = overview;
   const metrics: MetricSpec[] = [
     {
       label: "Total checks",
@@ -124,27 +102,26 @@ export default function WorkspaceOverview({ checks }: { checks: Check[] }) {
     },
     {
       label: "Failed",
-      count: counts.failed,
+      count: failed,
       icon: "close",
       tone: "failed",
-      meta: shareLabel(counts.failed, total),
+      meta: shareLabel(failed, total),
     },
     {
       label: "Insufficient evidence",
-      count: counts.insufficient_evidence,
+      count: insufficientEvidence,
       icon: "warning",
       tone: "insufficient",
-      meta: shareLabel(counts.insufficient_evidence, total),
+      meta: shareLabel(insufficientEvidence, total),
     },
     {
       label: "Passed",
-      count: counts.passed,
+      count: passed,
       icon: "check",
       tone: "passed",
-      meta: shareLabel(counts.passed, total),
+      meta: shareLabel(passed, total),
     },
   ];
-  const recent = checks.slice(0, 5);
 
   return (
     <VStack gap={5} className="workspace-overview">
@@ -191,7 +168,7 @@ export default function WorkspaceOverview({ checks }: { checks: Check[] }) {
           <Heading level={2} id="recent-checks-heading">Recent checks</Heading>
           <HStack gap={3} vAlign="center" wrap="wrap">
             <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-              Showing {recent.length} of {total}
+              Showing {recentChecks.length} of {total}
             </Text>
             <Link href="/?view=evidence" hasUnderline>View all checks</Link>
           </HStack>
@@ -204,7 +181,7 @@ export default function WorkspaceOverview({ checks }: { checks: Check[] }) {
             <span className="overview-ledger-header-end">Outcome</span>
           </div>
           <ul className="overview-ledger-list">
-            {recent.map((check) => (
+            {recentChecks.map((check) => (
               <li key={check.id} className="overview-ledger-row">
                 <div className="overview-ledger-primary">
                   <Link

@@ -16,7 +16,7 @@ import GitHubConnection from "./GitHubConnection";
 import GitHubSchedule from "./GitHubSchedule";
 import { OverviewRemediationSection } from "./remediation";
 import Roadmap from "./Roadmap";
-import { isProtectedView } from "./workspace-session/selectors";
+import { isProtectedView, isReadyWorkspaceState } from "./workspace-session/selectors";
 import { useWorkspaceSession } from "./workspace-session/useWorkspaceSession";
 import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
 import WorkspaceOverview, { CheckTimestamp } from "./WorkspaceOverview";
@@ -41,6 +41,7 @@ function WorkspaceApp({
     roleRestricted,
     needsTesterHomeRedirect,
     state,
+    overview,
     access,
     sessionResolved,
     sessionKey,
@@ -181,9 +182,10 @@ function WorkspaceApp({
       />
     );
   } else {
+    const overviewChecks = overview?.recentChecks ?? [];
     content = (
       <>
-        {checks.length > 0 ? <WorkspaceOverview checks={checks} /> : (
+        {overview && overview.total > 0 ? <WorkspaceOverview overview={overview} /> : (
           <EmptyState title="No checks yet" description="Recorded check results will appear here." headingLevel={2} />
         )}
         {view === "overview" && access?.role === "operator" && (
@@ -192,7 +194,7 @@ function WorkspaceApp({
             <OverviewRemediationSection
               key={`remediation:${sessionKey}`}
               access={access}
-              checks={checks}
+              checks={overviewChecks}
               onAccessChange={onAccessChange}
             />
           </>
@@ -229,7 +231,7 @@ function WorkspaceApp({
         {signOutState.error && (
           <Banner status="error" role="alert" title={signOutState.error} />
         )}
-        {protectedView && (state.kind === "ready" || state.kind === "session_ready") && state.stale && !verifyingNavigation && !hideProtectedContent && (
+        {protectedView && isReadyWorkspaceState(state) && state.stale && !verifyingNavigation && !hideProtectedContent && (
           <VStack as="section" gap={0} aria-label="Workspace refresh status">
             <Banner
               status="warning"

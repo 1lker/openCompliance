@@ -1,3 +1,4 @@
+import { isManualEvidence } from "../controls/manualEvidenceTransport";
 import {
   isAuditEngagement,
   isAuditFeedbackEvent,
@@ -15,6 +16,7 @@ import {
   type AuditEngagement,
   type AuditEngagementDetail,
   type AuditEngagementPage,
+  type AuditManualEvidence,
   type AuditFeedbackEvent,
   type AuditFeedbackPage,
   type AuditFeedbackThread,
@@ -23,9 +25,17 @@ import {
   type EngagementActor,
   type ExternalFindingDetails,
   type ExternalFindingPage,
+  type ManualEvidenceSelection,
   type ReviewResponse,
   type WriteAuditFeedback,
 } from "./types";
+
+function isManualSelection(value: unknown): value is ManualEvidenceSelection {
+  const id = /^[1-9][0-9]*$/;
+  return isRecord(value)
+    && typeof value.controlId === "string" && id.test(value.controlId)
+    && typeof value.manualEvidenceId === "string" && id.test(value.manualEvidenceId);
+}
 
 async function parseErrorResponse(response: Response): Promise<EngagementApiError> {
   let code: string | undefined;
@@ -97,15 +107,36 @@ export async function getAuditEngagement(
   if (!isRecord(payload)
     || !isMember(payload.access)
     || !isAuditEngagement(payload.engagement)
+    || payload.engagement.id !== id
+    || payload.engagement.workspaceId !== payload.access.workspaceId
     || !Array.isArray(payload.selections)
-    || !payload.selections.every(isAuditSelection)) {
+    || !payload.selections.every(isAuditSelection)
+    || (payload.manualEvidenceSelections !== undefined
+      && (!Array.isArray(payload.manualEvidenceSelections)
+        || payload.selections.length + payload.manualEvidenceSelections.length > 50
+        || !payload.manualEvidenceSelections.every(isManualSelection)))) {
     throw new Error("Invalid audit engagement detail");
   }
   return {
     access: payload.access,
     engagement: payload.engagement,
     selections: payload.selections,
+    manualEvidenceSelections: payload.manualEvidenceSelections,
   };
+}
+
+export async function readAuditManualEvidence(
+  engagementId: string,
+  { controlId, manualEvidenceId }: ManualEvidenceSelection,
+  signal: AbortSignal,
+): Promise<AuditManualEvidence> {
+  const path = `/api/audit-engagements/${encodeURIComponent(engagementId)}/controls/${encodeURIComponent(controlId)}/manual-evidence/${encodeURIComponent(manualEvidenceId)}`;
+  const payload = await fetchJson(path, { method: "GET", signal });
+  if (!isRecord(payload) || !isMember(payload.access) || !isManualEvidence(payload.evidence)
+    || payload.evidence.id !== manualEvidenceId) {
+    throw new Error("Invalid pinned manual evidence");
+  }
+  return { access: payload.access, evidence: payload.evidence };
 }
 
 export async function revokeAuditEngagement(

@@ -1,9 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import type { Check } from "../src/api";
+import type { Check, Overview } from "../src/api";
 
 const checksPath = "**/api/checks";
+const overviewPath = "**/api/overview";
 const evidencePath = "/?view=evidence";
 const recordedAt = "2026-10-15T14:20:17.123456Z";
 const checkedAt = "2026-10-15T14:20:32.654321Z";
@@ -71,21 +72,61 @@ async function expectAccessible(page: Page) {
   expect(violations).toEqual([]);
 }
 
+function summarizeOverview(checks: readonly Check[]): Overview {
+  let passed = 0;
+  let failed = 0;
+  let insufficientEvidence = 0;
+  let latestCheckedAt: string | null = null;
+  let latestMs = -Infinity;
+  const repositories = new Set<string>();
+  for (const check of checks) {
+    if (check.status === "passed") passed += 1;
+    else if (check.status === "failed") failed += 1;
+    else insufficientEvidence += 1;
+    repositories.add(check.repository);
+    const ms = Date.parse(check.checkedAt);
+    if (Number.isFinite(ms) && ms > latestMs) {
+      latestMs = ms;
+      latestCheckedAt = check.checkedAt;
+    }
+  }
+  return {
+    total: checks.length,
+    passed,
+    failed,
+    insufficientEvidence,
+    repositoryCount: repositories.size,
+    latestCheckedAt,
+    recentChecks: checks.slice(0, 5).map(({ id, title, repository, checkedAt: ts, status }) => ({
+      id,
+      title,
+      repository,
+      checkedAt: ts,
+      status,
+    })),
+  };
+}
+
 test("shows real check totals and links directly to recent evidence", async ({ page }) => {
-  await page.route(checksPath, (route) => route.fulfill({
-    json: {
-      checks: [
-        ...sampleChecks,
-        { ...failedCheck, id: "check-45", title: "Service change approval" },
-        { ...incompleteCheck, id: "check-46", title: "Access policy change approval" },
-        { ...incompleteCheck, id: "check-47", title: "Data retention change approval" },
-      ],
-    },
+  const overviewChecks: Check[] = [
+    ...sampleChecks,
+    { ...failedCheck, id: "check-45", title: "Service change approval" },
+    { ...incompleteCheck, id: "check-46", title: "Access policy change approval" },
+    { ...incompleteCheck, id: "check-47", title: "Data retention change approval" },
+  ];
+  let checksRequests = 0;
+  await page.route(overviewPath, (route) => route.fulfill({
+    json: summarizeOverview(overviewChecks),
   }));
+  await page.route(checksPath, (route) => {
+    checksRequests += 1;
+    return route.fulfill({ json: { checks: overviewChecks } });
+  });
   await page.goto("/");
 
   await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
+  expect(checksRequests).toBe(0);
   const metrics = page.getByRole("region", { name: "Check results", exact: true }).getByRole("term");
   await expect(metrics).toHaveCount(4);
   const totals = await metrics.evaluateAll((terms) => Object.fromEntries(terms.map((term) => [

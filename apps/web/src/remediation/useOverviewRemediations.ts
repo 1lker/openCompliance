@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { ApiError, type Check, type WorkspaceAccess } from "../api";
+import { ApiError, type WorkspaceAccess } from "../api";
 import { mergeScheduleRuns, selectAssignableFailures } from "./selectors";
 import {
   loadRemediationPage,
@@ -11,6 +11,7 @@ import type {
   EligibleFailureCandidate,
   EligibleProofCandidate,
   OverviewLoadState,
+  RemediationCheckRef,
   RemediationTask,
   RunsFetchErrorKind,
   ScheduleRun,
@@ -20,7 +21,7 @@ import { useRemediationMutations } from "./useRemediationMutations";
 
 export interface UseOverviewRemediationsOptions {
   access: WorkspaceAccess;
-  checks: readonly Check[];
+  checks: readonly RemediationCheckRef[];
   onAccessChange: (error?: ApiError) => void;
 }
 

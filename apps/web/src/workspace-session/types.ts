@@ -1,4 +1,4 @@
-import type { Evidence, WorkspaceAccess } from "../api";
+import type { Evidence, Overview, WorkspaceAccess } from "../api";
 import type { ConfirmedReview404 } from "../AuditorReview";
 
 export type WorkspaceView =
@@ -14,6 +14,7 @@ export type ProtectedView = "overview" | "evidence" | "engagements" | "findings"
 
 export type WorkspaceState =
   | { kind: "loading" }
+  | { kind: "overview_ready"; overview: Overview; loadedAt: string; stale?: boolean }
   | { kind: "ready"; evidence: Evidence; loadedAt: string; stale?: boolean }
   | { kind: "session_ready"; loadedAt: string; stale?: boolean }
   | { kind: "sign_in" }

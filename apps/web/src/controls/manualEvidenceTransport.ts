@@ -13,7 +13,7 @@ const reference = /^[A-Za-z0-9._-]{1,160}$/;
 const digest = /^sha256:[a-f0-9]{64}$/;
 const recordId = /^[1-9][0-9]*$/;
 
-function isEvidence(value: unknown): value is ManualEvidence {
+export function isManualEvidence(value: unknown): value is ManualEvidence {
   if (typeof value !== "object" || value === null) return false;
   const evidence = value as Record<string, unknown>;
   return typeof evidence.id === "string" && recordId.test(evidence.id)
@@ -46,7 +46,7 @@ export async function listManualEvidence(
 ): Promise<EvidencePage> {
   const query = before ? `?${new URLSearchParams({ before })}` : "";
   const { evidence, nextBefore } = await requestControlPayload(evidencePath(controlId) + query, access, { signal });
-  if (!Array.isArray(evidence) || !evidence.every(isEvidence)
+  if (!Array.isArray(evidence) || !evidence.every(isManualEvidence)
     || (nextBefore !== null && (typeof nextBefore !== "string" || !recordId.test(nextBefore)))) {
     throw new Error("Invalid manual evidence page");
   }
@@ -68,7 +68,7 @@ export async function recordManualEvidence(
     body: JSON.stringify(body),
     signal,
   });
-  if (!isEvidence(evidence) || evidence.submittedByMemberId !== access.memberId || evidence.controlRevision !== expectedRevision
+  if (!isManualEvidence(evidence) || evidence.submittedByMemberId !== access.memberId || evidence.controlRevision !== expectedRevision
     || evidence.title !== metadata.title || evidence.evidenceOn !== metadata.evidenceOn
     || evidence.documentReference !== metadata.documentReference || evidence.documentDigest !== metadata.documentDigest) {
     throw new ControlScopeError();
