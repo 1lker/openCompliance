@@ -12,8 +12,9 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    EvidenceRevision, ReviewErrorBody, ReviewFailure, authorize, database_error, evidence_revision,
-    invalid, not_found, store as reviews, store_error, text, valid_revision,
+    CheckLock, EvidenceRevision, ReviewErrorBody, ReviewFailure, authorize, authorize_member,
+    database_error, evidence_revision, invalid, not_found, require_check, store as reviews,
+    store_error, text, valid_revision,
 };
 use crate::{
     AppState,
@@ -50,6 +51,22 @@ struct ExceptionDecision {
     decided_at: DateTime<Utc>,
 }
 
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct CompensatingControl {
+    control_id: String,
+    control_revision: i32,
+    control_title: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CompensatingControlInput {
+    control_id: String,
+    #[schema(minimum = 1)]
+    control_revision: i32,
+}
+
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct CheckException {
@@ -65,6 +82,9 @@ struct CheckException {
     #[sqlx(json)]
     #[schema(required = true)]
     decision: Option<ExceptionDecision>,
+    #[sqlx(json)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    compensating_control: Option<CompensatingControl>,
 }
 
 const EXCEPTION_SELECT: &str = "SELECT p.id::text AS id, p.evidence_revision_digest, p.owner_member_id,
@@ -74,9 +94,16 @@ const EXCEPTION_SELECT: &str = "SELECT p.id::text AS id, p.evidence_revision_dig
             WHEN d.decision='approved' THEN 'approved' ELSE 'pending' END::check_exception_state AS state,
        CASE WHEN d.decision IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
             'decision',d.decision,'reason',d.reason,'decidedByMemberId',d.decided_by_member_id,'decidedAt',d.decided_at
-       ) END AS decision
+       ) END AS decision,
+       CASE WHEN p.compensating_control_id IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
+            'controlId',p.compensating_control_id::text,'controlRevision',p.compensating_control_revision,
+            'controlTitle',CASE WHEN p.compensating_control_revision=1 THEN control.title ELSE revision.definition->>'title' END
+       ) END AS compensating_control
      FROM check_exception_proposals p
      LEFT JOIN check_exception_decisions d ON (d.workspace_id,d.check_id,d.exception_id)=(p.workspace_id,p.check_id,p.id)
+     LEFT JOIN program_controls control ON (control.workspace_id,control.id)=(p.workspace_id,p.compensating_control_id)
+     LEFT JOIN program_control_revisions revision
+       ON (revision.workspace_id,revision.control_id,revision.revision)=(p.workspace_id,p.compensating_control_id,p.later_control_revision)
      WHERE p.workspace_id=$1 AND p.check_id=$2";
 
 #[derive(Deserialize)]
@@ -95,6 +122,7 @@ pub(crate) struct ProposeException {
     owner_member_id: String,
     reason: String,
     expires_at: DateTime<Utc>,
+    compensating_control: Option<CompensatingControlInput>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -170,7 +198,7 @@ pub(crate) async fn read(
         (status = 400, description = "Invalid proposal or expiry", body = ReviewErrorBody),
         (status = 401, description = "Sign-in required", body = ReviewErrorBody),
         (status = 403, description = "Origin, actor or operator role refused", body = ReviewErrorBody),
-        (status = 404, description = "Check or owner unavailable in scope", body = ReviewErrorBody),
+        (status = 404, description = "Check, owner or selected control revision unavailable in scope", body = ReviewErrorBody),
         (status = 409, description = "Stale revision, ineligible check or conflicting proposal", body = ReviewErrorBody),
         (status = 500, description = "Exception could not be recorded", body = ReviewErrorBody)
     )
@@ -181,7 +209,8 @@ pub(crate) async fn propose(
     headers: HeaderMap,
     payload: Result<Json<ProposeException>, JsonRejection>,
 ) -> Result<(StatusCode, Json<ExceptionResponse>), ReviewFailure> {
-    let (mut tx, member) = authorize(&state, &headers, &id, true).await?;
+    let (mut tx, member) = authorize_member(&state, &headers, true).await?;
+    require_check(&mut tx, &member, &id, CheckLock::None).await?;
     let Json(input) = payload.map_err(|_| invalid("invalid_request"))?;
     validate(
         &member,
@@ -198,6 +227,19 @@ pub(crate) async fn propose(
     let reason = text(input.reason, 2000, "invalid_reason")?;
     let expires_at = DateTime::<Utc>::from_timestamp_micros(input.expires_at.timestamp_micros())
         .ok_or_else(|| invalid("invalid_expiry"))?;
+    let mut control_pin = None;
+    let mut control_available = true;
+    if let Some(control) = &input.compensating_control {
+        if control.control_revision < 1 {
+            return Err(invalid("invalid_request"));
+        }
+        let control_id = positive_id(&control.control_id)?;
+        control_pin = Some((control_id, control.control_revision));
+        // Acquire the referenced control key before the check row, as control evidence links can take both.
+        control_available =
+            lock_control_revision(&mut tx, &member, control_id, control.control_revision).await?;
+    }
+    require_check(&mut tx, &member, &id, CheckLock::Write).await?;
     let previous = sqlx::query_as::<_, CheckException>(&format!(
         "{EXCEPTION_SELECT} AND p.proposed_by_member_id=$3 AND p.request_id=$4"
     ))
@@ -213,6 +255,14 @@ pub(crate) async fn propose(
             || saved.owner_member_id != input.owner_member_id
             || saved.reason != reason
             || saved.expires_at != expires_at
+            || saved
+                .compensating_control
+                .as_ref()
+                .map(|control| (control.control_id.as_str(), control.control_revision))
+                != input
+                    .compensating_control
+                    .as_ref()
+                    .map(|control| (control.control_id.as_str(), control.control_revision))
         {
             return Err(conflict("request_id_reused"));
         }
@@ -225,6 +275,9 @@ pub(crate) async fn propose(
             StatusCode::OK,
             Json(response(member, id, digest, current, Some(saved))),
         ));
+    }
+    if !control_available {
+        return Err(not_found());
     }
     let revision = require_current(&state, &mut tx, &member, &id, &digest).await?;
     if by_revision(&mut tx, &member, &id, &digest).await?.is_some() {
@@ -249,10 +302,11 @@ pub(crate) async fn propose(
     .map_err(store_error)?;
     let inserted = sqlx::query_scalar::<_,i64>(
         "INSERT INTO check_exception_proposals (workspace_id,check_id,evidence_revision_digest,owner_member_id,
-             reason,expires_at,proposed_by_member_id,request_id)
-         SELECT $1,$2,$3,$4,$5,$6,$7,$8 WHERE $6::timestamptz>statement_timestamp() RETURNING id"
+             reason,expires_at,proposed_by_member_id,request_id,compensating_control_id,compensating_control_revision)
+         SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10 WHERE $6::timestamptz>statement_timestamp() RETURNING id"
     ).bind(&member.workspace_id).bind(&id).bind(&digest).bind(&input.owner_member_id)
       .bind(&reason).bind(expires_at).bind(&member.member_id).bind(&input.request_id)
+      .bind(control_pin.map(|(control_id,_)|control_id)).bind(control_pin.map(|(_,revision)|revision))
       .fetch_optional(&mut *tx).await.map_err(database_error)?;
     if inserted.is_none() {
         return Err(invalid("invalid_expiry"));
@@ -467,6 +521,22 @@ async fn require_current(
         return Err(conflict("exception_not_eligible"));
     }
     Ok(revision)
+}
+
+async fn lock_control_revision(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    revision: i32,
+) -> Result<bool, ReviewFailure> {
+    let available=sqlx::query_scalar::<_,bool>(
+        "SELECT true FROM program_controls control
+         WHERE control.workspace_id=$1 AND control.id=$2 AND ($3::integer=1 OR EXISTS (
+             SELECT 1 FROM program_control_revisions revision
+             WHERE (revision.workspace_id,revision.control_id,revision.revision)=(control.workspace_id,control.id,$3)
+         )) FOR KEY SHARE",
+    ).bind(&member.workspace_id).bind(id).bind(revision).fetch_optional(connection).await.map_err(database_error)?;
+    Ok(available.is_some())
 }
 
 async fn by_revision(

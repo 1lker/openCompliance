@@ -172,6 +172,7 @@ async fn check_exceptions_retain_failed_receipts_and_require_an_independent_acti
     assert_eq!(left.1, right.1);
     let original = &left.1["exception"];
     assert_eq!(original["state"], "pending");
+    assert!(original.get("compensatingControl").is_none());
     assert_eq!(original["ownerMemberId"], "owner");
     assert_eq!(original["proposedByMemberId"], "operator");
     assert_eq!(original["reason"], canonical["reason"]);
@@ -416,3 +417,5 @@ async fn bundled_failed_example_requires_explicit_example_mode_for_exception_act
     assert_eq!(denied["eligible"], false);
     assert_eq!(denied["exception"], pending["exception"]);
 }
+
+mod compensating_control;

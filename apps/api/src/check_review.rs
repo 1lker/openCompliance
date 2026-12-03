@@ -513,6 +513,21 @@ async fn authorize(
     id: &str,
     write: bool,
 ) -> Result<(Transaction<'static, Postgres>, Member), ReviewFailure> {
+    let (mut tx, member) = authorize_member(state, headers, write).await?;
+    let lock = if write {
+        CheckLock::Write
+    } else {
+        CheckLock::Read
+    };
+    require_check(&mut tx, &member, id, lock).await?;
+    Ok((tx, member))
+}
+
+async fn authorize_member(
+    state: &AppState,
+    headers: &HeaderMap,
+    write: bool,
+) -> Result<(Transaction<'static, Postgres>, Member), ReviewFailure> {
     state.access.require_private_mode()?;
     if write {
         state.access.require_origin(headers)?;
@@ -535,25 +550,40 @@ async fn authorize(
             return Err(sign_in_required());
         }
     }
+    Ok((tx, member))
+}
+
+enum CheckLock {
+    None,
+    Read,
+    Write,
+}
+
+async fn require_check(
+    connection: &mut sqlx::PgConnection,
+    member: &Member,
+    id: &str,
+    lock: CheckLock,
+) -> Result<(), ReviewFailure> {
     if member.role == Role::Reviewer {
         sqlx::query_scalar::<_, i32>(
             "SELECT 1 FROM review_grants WHERE workspace_id = $1 AND check_id = $2 AND member_id = $3 FOR SHARE"
-        ).bind(&member.workspace_id).bind(id).bind(&member.member_id).fetch_optional(&mut *tx)
+        ).bind(&member.workspace_id).bind(id).bind(&member.member_id).fetch_optional(&mut *connection)
             .await.map_err(database_error)?.ok_or_else(not_found)?;
     }
-    let lock = if write {
-        "SELECT 1 FROM checks WHERE workspace_id = $1 AND id = $2 FOR UPDATE"
-    } else {
-        "SELECT 1 FROM checks WHERE workspace_id = $1 AND id = $2 FOR SHARE"
+    let query = match lock {
+        CheckLock::None => "SELECT 1 FROM checks WHERE workspace_id = $1 AND id = $2",
+        CheckLock::Read => "SELECT 1 FROM checks WHERE workspace_id = $1 AND id = $2 FOR SHARE",
+        CheckLock::Write => "SELECT 1 FROM checks WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
     };
-    sqlx::query_scalar::<_, i32>(lock)
+    sqlx::query_scalar::<_, i32>(query)
         .bind(&member.workspace_id)
         .bind(id)
-        .fetch_optional(&mut *tx)
+        .fetch_optional(connection)
         .await
         .map_err(database_error)?
         .ok_or_else(not_found)?;
-    Ok((tx, member))
+    Ok(())
 }
 
 pub(crate) async fn evidence_revision(
