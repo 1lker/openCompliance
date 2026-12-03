@@ -166,7 +166,6 @@ export function useCheckRemediation({
         if (remediationResult.status === "found") {
           setState({
             kind: "ready",
-            owners: remediationResult.owners,
             remediationStatus: "found",
             remediationNextBefore: null,
             task: remediationResult.task,
@@ -177,7 +176,6 @@ export function useCheckRemediation({
         } else if (remediationResult.status === "incomplete") {
           setState({
             kind: "ready",
-            owners: remediationResult.owners,
             remediationStatus: "incomplete",
             remediationNextBefore: remediationResult.nextBefore,
             task: null,
@@ -188,7 +186,6 @@ export function useCheckRemediation({
         } else {
           setState({
             kind: "ready",
-            owners: remediationResult.owners,
             remediationStatus: "absent",
             remediationNextBefore: null,
             task: null,
@@ -316,7 +313,6 @@ export function useCheckRemediation({
         if (nextResult.status === "found") {
           return {
             ...current,
-            owners: nextResult.owners,
             remediationStatus: "found",
             remediationNextBefore: null,
             task: nextResult.task,
@@ -325,7 +321,6 @@ export function useCheckRemediation({
         if (nextResult.status === "incomplete") {
           return {
             ...current,
-            owners: nextResult.owners,
             remediationStatus: "incomplete",
             remediationNextBefore: nextResult.nextBefore,
             task: null,
@@ -333,7 +328,6 @@ export function useCheckRemediation({
         }
         return {
           ...current,
-          owners: nextResult.owners,
           remediationStatus: "absent",
           remediationNextBefore: null,
           task: null,

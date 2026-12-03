@@ -154,10 +154,10 @@ async fn seed_limit_run(
 }
 
 #[tokio::test]
-#[ignore = "requires openssl and OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_CAPTURE_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
 async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous_windows() {
     let pool = sqlx::PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+        &std::env::var("OPEN_COMPLIANCE_CAPTURE_POLICY_TEST_DATABASE_URL").unwrap(),
     )
     .await
     .unwrap();

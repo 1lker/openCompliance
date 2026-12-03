@@ -1,0 +1,284 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { Heading } from "@astryxdesign/core/Heading";
+import { HStack } from "@astryxdesign/core/HStack";
+import { Icon } from "@astryxdesign/core/Icon";
+import { Link } from "@astryxdesign/core/Link";
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { Table } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { useToast } from "@astryxdesign/core/Toast";
+import { TreeList, type TreeListItemData } from "@astryxdesign/core/TreeList";
+import { VStack } from "@astryxdesign/core/VStack";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { ApiError, WorkspaceAccess } from "../api";
+import { CheckTimestamp } from "../WorkspaceOverview";
+import { WorkspacePending } from "../WorkspaceFeedback";
+import MapControlDrawer, { type MapStart } from "./MapControlDrawer";
+import { OriginLabel, packHref } from "./pack-display";
+import { readGaps, type GapView as Gaps, type PackKey, type Requirement } from "./transport";
+import { useFrameworkResource, useIsNarrow } from "./useFrameworkPacks";
+import "./framework-packs.css";
+
+type Filter = "all" | "no_control" | "mapped";
+
+function NoControl() {
+  return (
+    <HStack gap={1} vAlign="center" className="framework-no-control">
+      <Icon icon="warning" color="warning" size="sm" />
+      <Text>No control</Text>
+    </HStack>
+  );
+}
+
+function Code({ children }: { children: string }) {
+  return <Text className="framework-mono">{children}</Text>;
+}
+
+function visibleIdentifiers(requirements: Requirement[], filter: Filter, query: string) {
+  const byId = new Map(requirements.map((requirement) => [requirement.identifier, requirement]));
+  const needle = query.trim().toLowerCase();
+  const keep = new Set<string>();
+  for (const requirement of requirements) {
+    if (requirement.state === "section") continue;
+    if (filter !== "all" && requirement.state !== filter) continue;
+    if (needle && !`${requirement.identifier} ${requirement.title}`.toLowerCase().includes(needle)) continue;
+    let current: Requirement | undefined = requirement;
+    while (current && !keep.has(current.identifier)) {
+      keep.add(current.identifier);
+      current = current.parent ? byId.get(current.parent) : undefined;
+    }
+  }
+  return keep;
+}
+
+function buildTree(requirements: Requirement[], keep: Set<string>, selected: string | null, open: (id: string) => void) {
+  const children = new Map<string | null, Requirement[]>();
+  for (const requirement of requirements) {
+    if (!keep.has(requirement.identifier)) continue;
+    const siblings = children.get(requirement.parent ?? null) ?? [];
+    siblings.push(requirement);
+    children.set(requirement.parent ?? null, siblings);
+  }
+  const node = (requirement: Requirement): TreeListItemData => {
+    const nested = children.get(requirement.identifier);
+    return {
+      id: requirement.identifier,
+      label: <Text><Code>{requirement.identifier}</Code> {requirement.title}</Text>,
+      endContent: requirement.state === "no_control" ? <NoControl />
+        : requirement.state === "mapped" ? <Text type="supporting" className="framework-count">{requirement.controls.length} mapped</Text>
+          : undefined,
+      isSelected: requirement.identifier === selected,
+      isExpanded: true,
+      onClick: () => open(requirement.identifier),
+      ...(nested ? { children: nested.map(node) } : {}),
+    };
+  };
+  return (children.get(null) ?? []).map(node);
+}
+
+function MappedControls({ requirement, narrow, onMap }: { requirement: Requirement; narrow: boolean; onMap: () => void }) {
+  const rows = requirement.controls.map((control) => ({ ...control }));
+  const applicability = (value: string) => (value === "excluded" ? "Excluded" : "Applicable");
+  return (
+    <VStack as="section" gap={2} aria-labelledby="framework-mapped-heading">
+      <HStack gap={3} wrap="wrap" hAlign="between" vAlign="center">
+        <Heading id="framework-mapped-heading" level={4}>Mapped controls</Heading>
+        <Button label="Map control" variant="secondary" size="sm" onClick={onMap} />
+      </HStack>
+      <Table
+        data={rows}
+        idKey="controlId"
+        emptyState={<EmptyState title="No control mapped" description="Map a control to cover this requirement." isCompact />}
+        columns={narrow ? [
+          {
+            key: "title", header: "Control",
+            renderCell: (control) => (
+              <VStack gap={1}>
+                <Link href={`/?view=controls&control=${encodeURIComponent(control.controlId)}`} hasUnderline>{control.title}</Link>
+                <Text type="supporting">{applicability(control.applicability)} · mapped <CheckTimestamp value={control.mappedAt} compact /></Text>
+              </VStack>
+            ),
+          },
+        ] : [
+          { key: "title", header: "Control", renderCell: (control) => <Link href={`/?view=controls&control=${encodeURIComponent(control.controlId)}`} hasUnderline>{control.title}</Link> },
+          { key: "applicability", header: "Applicability", renderCell: (control) => <Text>{applicability(control.applicability)}</Text> },
+          { key: "mappedAt", header: "Mapped", renderCell: (control) => <Text type="supporting"><CheckTimestamp value={control.mappedAt} compact /></Text> },
+        ]}
+      />
+    </VStack>
+  );
+}
+
+export default function GapView({ access, pack, requirement, onNavigateSearch, onAccessChange }: {
+  access: WorkspaceAccess;
+  pack: PackKey;
+  requirement: string | null;
+  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const read = useCallback((signal: AbortSignal) => readGaps(access, pack, signal), [access, pack.origin, pack.framework, pack.edition]); // eslint-disable-line react-hooks/exhaustive-deps
+  const gaps = useFrameworkResource<Gaps>(read, onAccessChange);
+  const showToast = useToast();
+  const narrow = useIsNarrow();
+  const [filter, setFilter] = useState<Filter>("all");
+  const [query, setQuery] = useState("");
+  const [mapOpen, setMapOpen] = useState(false);
+  const [mapStart, setMapStart] = useState<MapStart>({ requirement: null, controlId: null });
+  const detailHeading = useRef<HTMLHeadingElement>(null);
+  const lastRequirement = useRef<string | null>(null);
+
+  const open = useCallback((id: string | null) => {
+    onNavigateSearch(packHref(pack, id ?? undefined).slice(1));
+  }, [onNavigateSearch, pack]);
+
+  const view = gaps.data?.value;
+  const detailShown = Boolean(view?.requirements.some((item) => item.identifier === requirement));
+
+  // On narrow screens the detail replaces the tree: move focus to its heading, and back to the node on return.
+  useLayoutEffect(() => {
+    if (!window.matchMedia("(max-width: 1023px)").matches) return;
+    if (detailShown && requirement !== lastRequirement.current) {
+      detailHeading.current?.focus();
+      lastRequirement.current = requirement;
+    } else if (!requirement && lastRequirement.current) {
+      document.querySelector<HTMLElement>(`[data-tree-id="${CSS.escape(lastRequirement.current)}"]`)?.focus();
+      lastRequirement.current = null;
+    }
+  }, [requirement, detailShown]);
+
+  const requirements = view?.requirements ?? [];
+  const keep = useMemo(() => visibleIdentifiers(requirements, filter, query), [requirements, filter, query]);
+  const tree = useMemo(() => buildTree(requirements, keep, requirement, open), [requirements, keep, requirement, open]);
+
+  if (gaps.status === "unavailable") {
+    return <EmptyState title="Framework unavailable" headingLevel={2}
+      description="This framework is not available in the current workspace."
+      actions={<Link href="/?view=frameworks" hasUnderline>All frameworks</Link>} />;
+  }
+  if (!view) {
+    if (gaps.status === "error" && gaps.failureCode === "pack_inactive") {
+      return <EmptyState title="Framework not active" headingLevel={2}
+        description="Activate this framework from the frameworks list to see its requirements."
+        actions={<Link href="/?view=frameworks" hasUnderline>All frameworks</Link>} />;
+    }
+    return gaps.status === "error" ? (
+      <Banner status="error" role="alert" title="Could not load requirements."
+        endContent={<Button label="Retry" variant="secondary" onClick={() => void gaps.load()} />} />
+    ) : <WorkspacePending view="frameworks" />;
+  }
+
+  const selected = requirements.find((item) => item.identifier === requirement);
+  const parent = selected?.parent ? requirements.find((item) => item.identifier === selected.parent) : undefined;
+  const total = view.counts.noControl + view.counts.mapped;
+  const shown = requirements.filter((item) => item.state !== "section" && keep.has(item.identifier)).length;
+  const startMapping = (start: MapStart) => { setMapStart(start); setMapOpen(true); };
+
+  return (
+    <VStack gap={4} className="framework-packs" data-has-detail={selected ? "true" : undefined}>
+      <HStack as="header" gap={3} wrap="wrap" hAlign="between" vAlign="center" className="framework-strip">
+        <VStack gap={2}>
+          <HStack gap={3} wrap="wrap" vAlign="center">
+            <Heading level={2}>{view.pack.name}</Heading>
+            <OriginLabel pack={view.pack} />
+          </HStack>
+          <MetadataList orientation="horizontal" aria-label="Framework summary">
+            <MetadataListItem label="Edition"><Text>{view.pack.edition}</Text></MetadataListItem>
+            {view.pack.activation && (
+              <MetadataListItem label="Active since"><Text><CheckTimestamp value={view.pack.activation.recordedAt} compact /></Text></MetadataListItem>
+            )}
+            <MetadataListItem label="Requirements"><Text className="framework-count">{total}</Text></MetadataListItem>
+            <MetadataListItem label="No control">
+              {view.counts.noControl > 0
+                ? <HStack gap={1} vAlign="center"><Icon icon="warning" color="warning" size="sm" /><Text className="framework-count">{view.counts.noControl}</Text></HStack>
+                : <Text className="framework-count">0</Text>}
+            </MetadataListItem>
+            <MetadataListItem label="Mapped"><Text className="framework-count">{view.counts.mapped}</Text></MetadataListItem>
+          </MetadataList>
+        </VStack>
+        <Button label="Map control" variant="primary" className="framework-strip-action"
+          onClick={() => startMapping({ requirement: selected && selected.state !== "section" ? selected.identifier : null, controlId: null })} />
+      </HStack>
+      {gaps.status === "error" && (
+        <Banner status="error" role="alert" title="Could not refresh requirements."
+          description={<>Showing results loaded <CheckTimestamp value={gaps.data!.loadedAt.toISOString()} compact />.</>}
+          endContent={<Button label="Retry" variant="secondary" onClick={() => void gaps.load()} />} />
+      )}
+      <HStack gap={3} wrap="wrap" vAlign="end" className="framework-filters">
+        <TextInput label="Search requirements" value={query} onChange={setQuery} />
+        <SegmentedControl label="Requirement state" value={filter} onChange={(value) => setFilter(value as Filter)}>
+          <SegmentedControlItem value="all" label="All" />
+          <SegmentedControlItem value="no_control" label="No control" />
+          <SegmentedControlItem value="mapped" label="Mapped" />
+        </SegmentedControl>
+        <Text type="supporting" role="status" className="framework-result-count">
+          {shown === total ? `${total} requirements` : `${shown} of ${total} requirements`}
+        </Text>
+      </HStack>
+      <HStack gap={4} className="framework-gap-layout">
+        <VStack gap={2} className="framework-tree">
+          {tree.length ? <TreeList items={tree} density="compact" header={<Heading level={3}>Requirements</Heading>} />
+            : <EmptyState title="No requirements match" headingLevel={2}
+              actions={<Button label="Clear filters" variant="secondary" onClick={() => { setFilter("all"); setQuery(""); }} />} />}
+        </VStack>
+        {selected && (
+          <VStack gap={4} className="framework-detail" as="section" aria-labelledby="framework-requirement-heading">
+            <Button label="Back to requirements" variant="ghost" className="framework-detail-back" onClick={() => open(null)} />
+            <VStack gap={2}>
+              <Heading id="framework-requirement-heading" level={3} ref={detailHeading} tabIndex={-1}>
+                <Code>{selected.identifier}</Code> {selected.title}
+              </Heading>
+              {parent && <Text type="supporting">Section <Code>{parent.identifier}</Code> {parent.title}</Text>}
+              {selected.description && <Text as="p">{selected.description}</Text>}
+            </VStack>
+            {selected.state === "section"
+              ? <Text type="supporting">A section groups requirements. Map controls to the requirements inside it.</Text>
+              : <MappedControls requirement={selected} narrow={narrow}
+                onMap={() => startMapping({ requirement: selected.identifier, controlId: null })} />}
+          </VStack>
+        )}
+      </HStack>
+      {view.unmappedCitations.length > 0 && (
+        <VStack gap={2} as="section" aria-labelledby="framework-citations-heading">
+          <Heading id="framework-citations-heading" level={3}>Unmapped citations</Heading>
+          <Text type="supporting">Free-text citations on controls that are not yet mapped to this framework. They stay on the control as recorded.</Text>
+          <Table
+            data={view.unmappedCitations.map((citation) => ({ ...citation, key: `${citation.controlId}:${citation.edition}:${citation.referenceCode}` }))}
+            idKey="key"
+            columns={[
+              { key: "controlTitle", header: "Control", renderCell: (citation) => <Text>{citation.controlTitle}</Text> },
+              {
+                key: "referenceCode", header: "Citation",
+                renderCell: (citation) => (
+                  <VStack gap={1}>
+                    <Code>{citation.referenceCode}</Code>
+                    <Text type="supporting">{citation.edition} edition</Text>
+                  </VStack>
+                ),
+              },
+              {
+                key: "requirementIdentifier", header: "Action",
+                renderCell: (citation) => citation.requirementIdentifier
+                  ? <Button label="Map" size="sm" variant="secondary" aria-label={`Map ${citation.controlTitle} to ${citation.requirementIdentifier}`}
+                    onClick={() => startMapping({ requirement: citation.requirementIdentifier, controlId: citation.controlId })} />
+                  : <Text type="supporting">No matching requirement</Text>,
+              },
+            ]}
+          />
+        </VStack>
+      )}
+      <MapControlDrawer access={access} pack={pack} requirements={requirements} start={mapStart} isOpen={mapOpen}
+        onClose={() => setMapOpen(false)}
+        onMapped={(identifier, title) => {
+          setMapOpen(false);
+          showToast({ body: `${title} mapped to ${identifier}.`, isAutoHide: true });
+          open(identifier);
+          void gaps.load();
+        }}
+        onScopeFailure={gaps.rejectScope} />
+    </VStack>
+  );
+}

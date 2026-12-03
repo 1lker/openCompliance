@@ -12,7 +12,8 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id, program_scope::ScopeKind,
+    ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id,
+    program_scope::{ScopeKind, lock_active_entries},
     text,
 };
 use crate::{
@@ -44,7 +45,7 @@ const SCOPE_JOIN: &str = "LEFT JOIN LATERAL (
         SELECT scope_entry_id FROM program_risk_revision_scope_entries
         WHERE workspace_id=risk.workspace_id AND risk_id=risk.id AND revision=snapshot.revision
     ) pin
-    JOIN program_scope_entries entry ON (entry.workspace_id,entry.id)=(risk.workspace_id,pin.scope_entry_id)
+    JOIN program_scope_current_entries entry ON (entry.workspace_id,entry.id)=(risk.workspace_id,pin.scope_entry_id)
 ) scope ON TRUE";
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
@@ -350,16 +351,5 @@ async fn require_active_scope(
         Role::Operator,
     )
     .await?;
-    let entries = sqlx::query_scalar::<_, i64>(
-        "SELECT id FROM program_scope_entries WHERE workspace_id=$1 AND id=ANY($2) ORDER BY id FOR SHARE",
-    )
-    .bind(&member.workspace_id)
-    .bind(scope_ids)
-    .fetch_all(connection)
-    .await
-    .map_err(access::unavailable)?;
-    if entries != scope_ids {
-        return Err(not_found());
-    }
-    Ok(())
+    lock_active_entries(connection, member, scope_ids).await
 }

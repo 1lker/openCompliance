@@ -179,7 +179,7 @@ test.describe("Mocked shell & role-scoped navigation", () => {
       page,
       "alpha",
       "Operator",
-      ["Overview", "Evidence", "Audit engagements", "External findings", "Roadmap", "GitHub connection"],
+      ["Overview", "Evidence", "Audit engagements", "External findings", "Roadmap", "GitHub connection", "Google Workspace"],
       [],
     );
     await expectZeroAxeViolations(page);
@@ -216,12 +216,14 @@ test.describe("Mocked shell & role-scoped navigation", () => {
       "alpha",
       "Reviewer",
       ["Overview", "Evidence", "Audit engagements", "Roadmap"],
-      ["External findings", "GitHub connection"],
+      ["External findings", "GitHub connection", "Google Workspace"],
     );
     await page.goto("/?view=findings");
     await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Back to overview", exact: true })).toBeVisible();
     await page.goto("/?view=github");
+    await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+    await page.goto("/?view=google-workspace");
     await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
@@ -248,12 +250,12 @@ test.describe("Mocked shell & role-scoped navigation", () => {
       "alpha",
       "Tester",
       ["External findings", "Roadmap"],
-      ["Overview", "Evidence", "Audit engagements", "GitHub connection"],
+      ["Overview", "Evidence", "Audit engagements", "GitHub connection", "Google Workspace"],
     );
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
 
-    for (const restricted of ["/?view=evidence", "/?view=engagements", "/?view=github"]) {
+    for (const restricted of ["/?view=evidence", "/?view=engagements", "/?view=github", "/?view=google-workspace"]) {
       await page.goto(restricted);
       await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
       await expect(page.getByRole("link", { name: "Go to external findings", exact: true })).toBeVisible();
@@ -360,7 +362,7 @@ test.describe("Isolated Docker Compose role & fixture boundaries", () => {
         opPage,
         "alpha",
         "Operator",
-        ["Overview", "Evidence", "Audit engagements", "External findings", "Roadmap", "GitHub connection"],
+        ["Overview", "Evidence", "Audit engagements", "External findings", "Roadmap", "GitHub connection", "Google Workspace"],
         [],
       );
       await expectZeroAxeViolations(opPage);
@@ -398,7 +400,7 @@ test.describe("Isolated Docker Compose role & fixture boundaries", () => {
         "alpha",
         "Reviewer",
         ["Overview", "Evidence", "Audit engagements", "Roadmap"],
-        ["External findings", "GitHub connection"],
+        ["External findings", "GitHub connection", "Google Workspace"],
       );
       await expectZeroAxeViolations(audPage);
       await expectNoHorizontalOverflow(audPage);
@@ -425,7 +427,7 @@ test.describe("Isolated Docker Compose role & fixture boundaries", () => {
         "alpha",
         "Tester",
         ["External findings", "Roadmap"],
-        ["Overview", "Evidence", "Audit engagements", "GitHub connection"],
+        ["Overview", "Evidence", "Audit engagements", "GitHub connection", "Google Workspace"],
       );
       await expectZeroAxeViolations(testerPage);
       await expectNoHorizontalOverflow(testerPage);

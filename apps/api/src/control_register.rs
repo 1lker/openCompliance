@@ -17,7 +17,7 @@ use crate::{
     api_error, oidc_store, valid_id,
 };
 
-const PAGE_SIZE: usize = 30;
+pub(crate) const PAGE_SIZE: usize = 30;
 const CONTROL_FIELDS: &str = "SELECT c.id::text AS id, c.created_by_member_id, c.created_at,
            snapshot.definition, snapshot.revision, snapshot.revised_by_member_id, snapshot.revised_at,
            EXISTS (
@@ -398,7 +398,7 @@ async fn by_request(
     .map_err(access::unavailable)
 }
 
-async fn operator(
+pub(crate) async fn operator(
     state: &AppState,
     headers: &HeaderMap,
     write: bool,
@@ -453,4 +453,4 @@ pub(crate) fn not_found() -> ApiFailure {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -23,8 +23,11 @@ import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
 import MembersView, { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
 import ExternalFindings from "./ExternalFindings";
 import GitHubConnection from "./GitHubConnection";
+import GoogleWorkspaceConnector from "./google-workspace/GoogleWorkspaceConnector";
 import OperatorOverviewWorkflow from "./overview-workflow/OperatorOverviewWorkflow";
 import PolicyLibrary from "./policies/PolicyLibrary";
+import FrameworkPacks from "./framework-packs/FrameworkPacks";
+import { frameworkHeaderAction } from "./framework-packs/PackImportAction";
 import AssignedPolicies from "./policy-acknowledgements/AssignedPolicies";
 import ParticipantShell from "./policy-acknowledgements/ParticipantShell";
 import ProgramScope from "./program-scope/ProgramScope";
@@ -81,6 +84,7 @@ function WorkspaceApp({
     onAccessChange,
   } = useWorkspaceSession();
   const [memberAddRequest, setMemberAddRequest] = useState(0);
+  const [googleHeaderAction, setGoogleHeaderAction] = useState<ReactNode>(null);
 
   if ((!sessionResolved || (protectedView && state.kind === "loading")) && !access) {
     return <WorkspaceEntryPending appearanceMenu={appearanceMenu} />;
@@ -93,7 +97,18 @@ function WorkspaceApp({
       <ParticipantShell workspaceId={access.workspaceId} appearanceMenu={appearanceMenu}
         signOutControl={<WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} />}>
         {signOutState.error && <Banner status="error" role="alert" title={signOutState.error} />}
-        {roleRestricted ? <EmptyState title="Assigned policies unavailable" headingLevel={2} />
+        {view === "google-workspace" ? (
+          <EmptyState
+            title="View unavailable"
+            description="This view is not available for your current workspace role."
+            headingLevel={2}
+            actions={
+              <Link href={views["assigned-policies"].href} hasUnderline onClick={navigate}>
+                Go to assigned policies
+              </Link>
+            }
+          />
+        ) : roleRestricted ? <EmptyState title="Assigned policies unavailable" headingLevel={2} />
           : search !== "?view=assigned-policies" || verifyingNavigation || hideProtectedContent || state.kind === "loading"
             ? <WorkspacePending view="assigned-policies" />
             : state.kind === "session_ready"
@@ -162,6 +177,17 @@ function WorkspaceApp({
         <GitHubConnection key={sessionKey} />
       </>
     );
+  } else if (view === "google-workspace" && access?.role === "operator") {
+    content = verifyingNavigation ? (
+      <WorkspacePending view="google-workspace" />
+    ) : (
+      <GoogleWorkspaceConnector
+        key={sessionKey}
+        access={access}
+        onAccessChange={onAccessChange}
+        onHeaderAction={setGoogleHeaderAction}
+      />
+    );
   } else if (view === "engagements" && access) {
     content = (
       <AuditEngagements
@@ -208,10 +234,15 @@ function WorkspaceApp({
       <MembersView key={sessionKey} access={access} addRequest={memberAddRequest} onAccessChange={onAccessChange} />
     );
   } else if (view === "program-scope" && access?.role === "operator") {
-    content = verifyingNavigation ? (
-      <WorkspacePending view="program-scope" />
-    ) : (
-      <ProgramScope key={sessionKey} access={access} onAccessChange={onAccessChange} />
+    content = (
+      <ProgramScope
+        key={sessionKey}
+        access={access}
+        search={search}
+        verifyingNavigation={verifyingNavigation}
+        onNavigateSearch={onNavigateSearch}
+        onAccessChange={onAccessChange}
+      />
     );
   } else if (view === "risk-register" && access?.role === "operator") {
     content = verifyingNavigation ? (
@@ -235,6 +266,13 @@ function WorkspaceApp({
     content = (
       <EvidenceDocuments key={sessionKey} access={access} search={search}
         onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
+    );
+  } else if (view === "frameworks" && access?.role === "operator") {
+    content = verifyingNavigation ? (
+      <WorkspacePending view="frameworks" />
+    ) : (
+      <FrameworkPacks key={sessionKey} access={access} search={search} onNavigateSearch={onNavigateSearch}
+        onAccessChange={onAccessChange} />
     );
   } else if (focusedException && access?.role === "operator") {
     content = verifyingNavigation ? <WorkspacePending view="evidence" /> : (
@@ -309,7 +347,9 @@ function WorkspaceApp({
           <WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} isCompact />
         )}
         onNavigate={navigate}
-        actions={access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
+        actions={access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (
+          googleHeaderAction
+        ) : access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
           <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
         ) : evidenceDocuments && access?.role === "operator" && !hideProtectedContent ? (
           <UploadDocumentAction />
@@ -323,7 +363,9 @@ function WorkspaceApp({
             bundleAvailable={selected.bundleAvailable === true}
             onEnd={endSession}
           />
-        ) : undefined}
+        ) : access?.role === "operator" && view === "frameworks" && !verifyingNavigation && !hideProtectedContent
+          ? frameworkHeaderAction(search, { access, onNavigateSearch, onAccessChange })
+          : undefined}
       >
         {signOutState.error && (
           <Banner status="error" role="alert" title={signOutState.error} />

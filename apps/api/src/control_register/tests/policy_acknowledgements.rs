@@ -404,13 +404,12 @@ fn participant_provisioning_never_accepts_a_check_grant_argument() {
 }
 
 #[tokio::test]
-#[ignore = "requires a dedicated disposable PostgreSQL DB for the signed OIDC policy"]
+#[ignore = "requires OPEN_COMPLIANCE_SIGNED_POLICY_TEST_DATABASE_URL for a dedicated disposable PostgreSQL DB"]
 async fn signed_policy_participant_uses_provisioned_identity_and_current_oidc_policy() {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
-    )
-    .await
-    .unwrap();
+    let pool =
+        PgPool::connect(&std::env::var("OPEN_COMPLIANCE_SIGNED_POLICY_TEST_DATABASE_URL").unwrap())
+            .await
+            .unwrap();
     sqlx::migrate!().run(&pool).await.unwrap();
     let workspace = access::random_token().unwrap();
     let issuer = "https://fixture.invalid/realms/workspace";

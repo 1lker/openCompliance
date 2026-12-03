@@ -19,6 +19,8 @@ const signInHeadings: Record<ProtectedView, string> = {
   "assigned-policies": "Sign in to view assigned policies",
   members: "Sign in to manage members",
   activity: "Sign in to view activity",
+  frameworks: "Sign in to view frameworks",
+  "google-workspace": "Sign in to view Google Workspace",
 };
 
 export default function WorkspaceSignIn({

@@ -181,7 +181,7 @@ pub(crate) async fn append(
     finish_write(tx, member, control, &input.definition, StatusCode::CREATED).await
 }
 
-pub(super) async fn current_revision(
+pub(crate) async fn current_revision(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
@@ -197,7 +197,7 @@ pub(super) async fn current_revision(
     .map_err(access::unavailable)
 }
 
-pub(super) async fn require_control(
+pub(crate) async fn require_control(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
