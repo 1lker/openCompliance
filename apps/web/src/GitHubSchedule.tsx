@@ -198,6 +198,7 @@ export default function GitHubSchedule({
   const [older, setOlder] = useState(false);
   const [backfill, setBackfill] = useState<Run>();
   const pending = useRef(false);
+  const scheduleOpener = useRef<HTMLButtonElement>(null);
   const revalidation = useRef<object | null>(null);
   const retriedInitialAuth = useRef(false);
   const lifetime = useRef<AbortController | null>(null);
@@ -325,7 +326,10 @@ export default function GitHubSchedule({
       setSummary(next);
       setOlder(action === "older");
       setBackfill(undefined);
-      if (action === "save") setEditing(false);
+      if (action === "save") {
+        setEditing(false);
+        scheduleOpener.current?.focus();
+      }
     } catch (failure) {
       if (signal.aborted) return;
       if (isAccessError(failure)) {
@@ -353,10 +357,13 @@ export default function GitHubSchedule({
           <HStack gap={2} wrap="wrap">
             {summary.configured && (
               <Button
+                ref={scheduleOpener}
                 label={enabled ? "Edit schedule" : "Enable schedule"}
                 variant="secondary"
                 isDisabled={busy !== undefined}
                 onClick={() => {
+                  // WebKit does not focus a clicked button; the drawer returns focus to it on close.
+                  scheduleOpener.current?.focus();
                   setError("");
                   setEditing(true);
                 }}
@@ -510,6 +517,7 @@ export default function GitHubSchedule({
           onClose={() => {
             setEditing(false);
             setError("");
+            scheduleOpener.current?.focus();
           }}
         />
       )}

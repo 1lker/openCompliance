@@ -108,6 +108,7 @@ test("manages the schedule and pages one UTC run history page at a time", async 
   await expect(editDrawer.getByLabel("Interval (hours)")).toHaveValue("12");
   await editDrawer.getByRole("button", { name: "Cancel" }).click();
   await expect(editDrawer).toBeHidden();
+  await expect(panel.getByRole("button", { name: "Edit schedule" })).toBeFocused();
 
   const history = panel.getByRole("region", { name: "Run history" });
   await expect(history.getByText("Failed", { exact: true })).toBeVisible();
