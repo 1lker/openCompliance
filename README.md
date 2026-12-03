@@ -50,6 +50,8 @@ docker compose -p open-compliance-external -f compose.yaml -f compose.external-p
   run --rm --no-deps app check-deployment
 ```
 
+A new external database reports `empty` until the app applies its first migrations. Run the deployment check before starting against an existing database.
+
 The overlay mounts the URL as a read-only Compose secret and leaves the bundled database inactive. Run it under a separate Compose project. The external host must be reachable from the app container. For direct binary or custom container deployments, configure exactly one of `DATABASE_URL` and `DATABASE_URL_FILE`. Use the external database's backup and restore tooling. [Recovery procedures](docs/workspace-recovery.md)
 
 ### Run the change approval example
