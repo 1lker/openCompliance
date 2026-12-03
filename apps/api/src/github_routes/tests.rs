@@ -671,9 +671,10 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
     sqlx::query("UPDATE github_check_schedules SET start_at = $2::text::timestamptz, next_due_at = $3::text::timestamptz WHERE workspace_id = $1")
         .bind(&scheduled_workspace).bind(from).bind(until).execute(&pool).await.unwrap();
 
+    let catch_up = crate::github_schedule::settings().unwrap();
     let (first_delivery, repeat_delivery) = tokio::join!(
-        crate::github_schedule::run_once(&state),
-        crate::github_schedule::run_once(&state)
+        crate::github_schedule::run_once(&state, &catch_up),
+        crate::github_schedule::run_once(&state, &catch_up)
     );
     assert_ne!(first_delivery.unwrap(), repeat_delivery.unwrap());
     let (status, complete) = schedule_history(&scheduled_router, &scheduled_cookie, path).await;
@@ -707,7 +708,11 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
     assert_eq!(other_history["runs"], json!([]));
 
     source_unavailable.store(true, Ordering::Relaxed);
-    assert!(crate::github_schedule::run_once(&state).await.unwrap());
+    assert!(
+        crate::github_schedule::run_once(&state, &catch_up)
+            .await
+            .unwrap()
+    );
     let (_, unavailable) = schedule_history(&scheduled_router, &scheduled_cookie, path).await;
     assert_eq!(unavailable["runs"].as_array().unwrap().len(), 2);
     assert_eq!(unavailable["runs"][0]["result"], "insufficient_evidence");
@@ -786,7 +791,11 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(backfill["checkpoint"], backfill_end);
-    assert!(crate::github_schedule::run_once(&state).await.unwrap());
+    assert!(
+        crate::github_schedule::run_once(&state, &catch_up)
+            .await
+            .unwrap()
+    );
     let (_, caught_up) = schedule_history(&scheduled_router, &scheduled_cookie, path).await;
     let runs = caught_up["runs"].as_array().unwrap();
     assert_eq!(runs.len(), 6);
@@ -805,7 +814,11 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
         post_fixture(&scheduled_router, &scheduled_cookie, path, settings(false)).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(paused["schedule"]["enabled"], false);
-    assert!(!crate::github_schedule::run_once(&state).await.unwrap());
+    assert!(
+        !crate::github_schedule::run_once(&state, &catch_up)
+            .await
+            .unwrap()
+    );
     assert_eq!(paused["runs"], caught_up["runs"]);
 
     source_unavailable.store(false, Ordering::Relaxed);
@@ -819,11 +832,19 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
         .bind(&scheduled_workspace).execute(&pool).await.unwrap();
     let list_count = list_reads.load(Ordering::Relaxed);
     switch_policy.store(true, Ordering::Relaxed);
-    assert!(!crate::github_schedule::run_once(&state).await.unwrap());
+    assert!(
+        !crate::github_schedule::run_once(&state, &catch_up)
+            .await
+            .unwrap()
+    );
     assert!(!switch_policy.load(Ordering::Relaxed));
     let after_revocation = list_reads.load(Ordering::Relaxed);
     assert!(after_revocation > list_count);
-    assert!(!crate::github_schedule::run_once(&state).await.unwrap());
+    assert!(
+        !crate::github_schedule::run_once(&state, &catch_up)
+            .await
+            .unwrap()
+    );
     assert_eq!(list_reads.load(Ordering::Relaxed), after_revocation);
     let run_count: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM github_scheduled_check_runs WHERE workspace_id = $1",

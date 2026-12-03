@@ -15843,6 +15843,61 @@
           "stale"
         ]
       },
+      "CoverageLag": {
+        "type": "object",
+        "description": "How far complete collection trails the database clock.",
+        "required": [
+          "state",
+          "coveredThrough",
+          "behindSince",
+          "asOf",
+          "incompleteRuns",
+          "lastIncompleteReason"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Database time the state was computed at."
+          },
+          "behindSince": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Start of uncovered time: the checkpoint, or the schedule start before one."
+          },
+          "coveredThrough": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Exclusive end of the last complete window; null before the first one."
+          },
+          "incompleteRuns": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Consecutive incomplete runs since the last complete run."
+          },
+          "lastIncompleteReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Reason recorded by the latest of those incomplete runs."
+          },
+          "state": {
+            "$ref": "#/components/schemas/CoverageState"
+          }
+        }
+      },
+      "CoverageState": {
+        "type": "string",
+        "enum": [
+          "not_started",
+          "current",
+          "behind"
+        ]
+      },
       "CoverageWindow": {
         "type": "object",
         "required": [
@@ -22308,11 +22363,23 @@
           "memberId",
           "configured",
           "requiresScopeRefresh",
+          "coverage",
           "runs"
         ],
         "properties": {
           "configured": {
             "type": "boolean"
+          },
+          "coverage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CoverageLag",
+                "description": "How far complete collection trails now; null without an enabled schedule."
+              }
+            ]
           },
           "memberId": {
             "type": "string"

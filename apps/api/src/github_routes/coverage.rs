@@ -10,6 +10,7 @@ use super::{CollectionCoverage, Connection, CoverageWindow, operator};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, AccessPolicy, Member},
+    collection_catch_up::is_behind,
     github_window_store::{RECORDED_COVERAGE_FIELDS, RecordedWindow},
 };
 
@@ -161,8 +162,11 @@ pub(crate) async fn read(
         (None, _) => CoverageFreshness::Unknown,
         (Some(_), None) => CoverageFreshness::Unscheduled,
         (Some(checkpoint), Some(cadence))
-            if checkpoint
-                < snapshot.as_of - TimeDelta::hours(i64::from(cadence.interval_hours)) =>
+            if is_behind(
+                checkpoint,
+                snapshot.as_of,
+                TimeDelta::hours(i64::from(cadence.interval_hours)),
+            ) =>
         {
             CoverageFreshness::Stale
         }

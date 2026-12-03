@@ -1102,15 +1102,19 @@ test("maintains >= 3:1 field and control border contrast at rest, hover, and foc
   await expect(page.getByRole("heading", { name: "Overview", exact: true, level: 1 })).toBeVisible();
   const scopeSelector = page.getByRole("combobox", { name: "Program scope" });
   await expect(scopeSelector).toBeVisible();
-  const intervalInput = page.getByLabel("Interval (hours)");
-  await expect(intervalInput).toBeVisible();
-  const intervalBox = intervalInput.locator("xpath=ancestor::div[1]");
-
   for (const mode of ["light", "dark"] as const) {
     await applyThemeChoice(page, mode, mode, "teal");
     await expectBorderedFieldAA(scopeSelector, scopeSelector, `Overview Program scope Selector (${mode})`);
+  }
+  await page.getByRole("region", { name: "GitHub schedule" }).getByRole("button", { name: "Edit schedule" }).click();
+  const intervalInput = page.getByRole("dialog", { name: "Edit schedule" }).getByLabel("Interval (hours)");
+  await expect(intervalInput).toBeVisible();
+  const intervalBox = intervalInput.locator("xpath=ancestor::div[1]");
+  for (const mode of ["light", "dark"] as const) {
+    await applyThemeChoice(page, mode, mode, "teal");
     await expectBorderedFieldAA(intervalBox, intervalInput, `Overview Interval TextInput (${mode})`);
   }
+  await page.keyboard.press("Escape");
 
   // 3. Evidence + Check Exceptions: Exception owner Selector, Proposal rationale TextArea, and .exception-expiry-input
   await page.goto("/?view=evidence&check=check-44");
