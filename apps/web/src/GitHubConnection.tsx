@@ -15,6 +15,7 @@ import ConnectionVerification from "./github-connection/ConnectionVerification";
 import GitHubWindow from "./GitHubWindow";
 import { evidenceHref } from "./WorkspaceOverview";
 import { WorkspacePending } from "./WorkspaceFeedback";
+import { views } from "./workspace-nav";
 
 const connectorPath = "/api/connectors/github";
 const maxPullRequestNumber = 4_294_967_295;
@@ -230,6 +231,7 @@ export default function GitHubConnection() {
                 <Code>{state.connection.repository}</Code>
               </MetadataListItem>
             </MetadataList>
+            <Button label="Manage connectors" variant="secondary" href={views.connectors.href} />
             <ConnectionVerification
               scope={state.connection}
               signal={state.signal}

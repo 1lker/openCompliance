@@ -1,0 +1,173 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { components } from "../src/generated/schema";
+
+type Connector = components["schemas"]["ConnectorInventoryItem"];
+type ResourceCheck = components["schemas"]["ConnectorResourceCheck"];
+
+const inventoryPath = /\/api\/connectors\/inventory$/;
+const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
+const reviewer = { workspaceId: "northwind", memberId: "marcus-lee", role: "reviewer" } satisfies WorkspaceAccess;
+
+const github: Connector = {
+  provider: "github",
+  collection: "connected",
+  health: "healthy",
+  resources: ["northwind/payments-api", "northwind/web-portal"],
+  secretReference: { source: "file", reference: "/run/secrets/github_app_key" },
+  previousSecretReference: null,
+  rotatedAt: null,
+  disconnected: null,
+  lastAttemptAt: "2026-12-03T06:00:00Z",
+  lastCompleteRunAt: "2026-12-03T06:00:00Z",
+  lastRunCoverage: "complete",
+  nextRunAt: "2026-12-04T06:00:00Z",
+  actions: { validate: true, changeScope: true, rotateSecret: true },
+};
+
+const google: Connector = {
+  provider: "google_workspace",
+  collection: "connected",
+  health: "degraded",
+  resources: ["C01abc", "112233"],
+  secretReference: { source: "file", reference: "/run/secrets/google_workspace_client_secret" },
+  previousSecretReference: null,
+  rotatedAt: null,
+  disconnected: null,
+  lastAttemptAt: "2026-12-02T15:20:00Z",
+  lastCompleteRunAt: "2026-11-28T10:00:00Z",
+  lastRunCoverage: "incomplete",
+  nextRunAt: null,
+  actions: { validate: false, changeScope: false, rotateSecret: false },
+};
+
+const lostAccess: ResourceCheck[] = [
+  { resource: "northwind/payments-api", reachable: true, problem: null, missingPermissions: [] },
+  {
+    resource: "northwind/web-portal", reachable: false, problem: "missing_permission",
+    missingPermissions: ["metadata:read", "pull_requests:read"],
+  },
+];
+
+async function mockSession(page: Page, access: WorkspaceAccess) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+}
+
+async function expectAccessible(page: Page) {
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(results.violations.map(({ id }) => id)).toEqual([]);
+}
+
+async function openInventory(page: Page, connectors: Connector[]) {
+  await mockSession(page, operator);
+  let reads = 0;
+  await page.route(inventoryPath, (route) => {
+    reads += 1;
+    return route.fulfill({ json: { access: operator, connectors } });
+  });
+  await page.goto("/?view=connectors");
+  await expect(page.getByRole("heading", { name: "Connectors", level: 1 })).toBeVisible();
+  return () => reads;
+}
+
+async function openMenu(page: Page, provider: string) {
+  await page.getByRole("button", { name: `Actions for ${provider}` }).click();
+}
+
+test("lists every enabled connector with its selection, health and last complete run", async ({ page }) => {
+  const reads = await openInventory(page, [github, google]);
+  const table = page.getByRole("table", { name: "Connectors" });
+  await expect(table.getByRole("row")).toHaveCount(3);
+  await expect(table).toContainText("northwind/payments-api");
+  await expect(table).toContainText("C01abc");
+  await expect(page.getByText("2 connectors")).toBeVisible();
+  expect(reads()).toBe(1);
+  await expectAccessible(page);
+});
+
+test("validate reports the repository the credential lost and the one it still reaches", async ({ page }) => {
+  await openInventory(page, [github, google]);
+  let validated = 0;
+  await page.route("**/api/connectors/inventory/github/validate", (route) => {
+    validated += 1;
+    return route.fulfill({
+      json: { access: operator, connector: { ...github, health: "degraded" }, resources: lostAccess },
+    });
+  });
+  await page.getByRole("button", { name: "Validate GitHub" }).click();
+  const result = page.getByRole("region", { name: "GitHub validation" });
+  await expect(result.getByRole("listitem")).toHaveCount(2);
+  await expect(result.getByRole("listitem").nth(1)).toContainText("northwind/web-portal");
+  expect(validated).toBe(1);
+  await expectAccessible(page);
+});
+
+test("rotates a secret reference in a drawer and keeps the previous one until a run completes", async ({ page }) => {
+  await openInventory(page, [github]);
+  let body: unknown;
+  await page.route("**/api/connectors/inventory/github/secret-reference", async (route) => {
+    body = route.request().postDataJSON();
+    await route.fulfill({
+      json: {
+        access: operator,
+        connector: {
+          ...github,
+          secretReference: { source: "file", reference: "github_app_key_2026" },
+          previousSecretReference: "/run/secrets/github_app_key",
+          rotatedAt: "2026-12-03T09:00:00Z",
+        },
+        resources: lostAccess.slice(0, 1),
+      },
+    });
+  });
+  await openMenu(page, "GitHub");
+  await page.getByRole("menuitem", { name: "Rotate secret" }).click();
+  const drawer = page.getByRole("dialog", { name: "Rotate secret" });
+  await drawer.getByRole("textbox", { name: "Secret reference" }).fill("github_app_key_2026");
+  await drawer.getByRole("button", { name: "Rotate secret" }).click();
+  await expect(drawer).toBeHidden();
+  expect(body).toEqual({ reference: "github_app_key_2026" });
+  await expect(page.getByRole("table", { name: "Connectors" })).toContainText("Previous reference kept");
+});
+
+test("disconnect asks first, names the consequence and keeps the row", async ({ page }) => {
+  await openInventory(page, [github, google]);
+  let disconnected = 0;
+  await page.route("**/api/connectors/inventory/github/disconnect", (route) => {
+    disconnected += 1;
+    return route.fulfill({
+      json: {
+        access: operator,
+        connector: {
+          ...github, collection: "disconnected", health: "disconnected", nextRunAt: null,
+          disconnected: { at: "2026-12-03T09:10:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
+          actions: { validate: false, changeScope: false, rotateSecret: false },
+        },
+      },
+    });
+  });
+  await openMenu(page, "GitHub");
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Disconnect GitHub?" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Disconnect" }).click();
+  await expect(dialog).toBeHidden();
+  expect(disconnected).toBe(1);
+  const table = page.getByRole("table", { name: "Connectors" });
+  await expect(table).toContainText("Priya Shah");
+  await expect(table.getByRole("row")).toHaveCount(3);
+});
+
+test("reviewers have no connectors view", async ({ page }) => {
+  await mockSession(page, reviewer);
+  let reads = 0;
+  await page.route(inventoryPath, (route) => {
+    reads += 1;
+    return route.fulfill({ status: 403, json: { error: "operator_required" } });
+  });
+  await page.goto("/?view=connectors");
+  await expect(page.getByRole("link", { name: "Connectors" })).toHaveCount(0);
+  expect(reads).toBe(0);
+});

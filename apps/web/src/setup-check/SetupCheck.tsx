@@ -186,6 +186,7 @@ function Results({ result }: { result: SetupCheckResult }) {
           Sign-in, connectors, the HTTPS endpoint and evidence storage, tested live from this server at <DateText value={result.checkedAt} withTime />.
         </Text>
         <Text>{summary(result.probes)}</Text>
+        <Button label="Manage connectors" variant="secondary" href={views.connectors.href} />
       </VStack>
       {groups.map((group) => {
         const probes = group.ids.flatMap((id) => result.probes.filter((probe) => probe.id === id));

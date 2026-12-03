@@ -1,0 +1,109 @@
+import { isRecord, type WorkspaceAccess } from "../api";
+import { requestControlPayload } from "../controls/transport";
+import type { components } from "../generated/schema";
+
+export type Connector = components["schemas"]["ConnectorInventoryItem"];
+export type ConnectorProvider = components["schemas"]["ConnectorProvider"];
+export type ConnectorHealth = components["schemas"]["ConnectorInventoryHealth"];
+export type ResourceCheck = components["schemas"]["ConnectorResourceCheck"];
+export type ResourceProblem = components["schemas"]["ConnectorResourceProblem"];
+export type Validation = { connector: Connector; resources: ResourceCheck[] };
+
+export const INVENTORY_PATH = "/api/connectors/inventory";
+
+export const providerLabels: Record<ConnectorProvider, string> = {
+  github: "GitHub",
+  google_workspace: "Google Workspace",
+};
+
+/** What a provider's selected resources are, in the operator's words. */
+export const resourceLabels: Record<ConnectorProvider, string> = {
+  github: "Repositories",
+  google_workspace: "Customer and users",
+};
+
+const healthStates: readonly ConnectorHealth[] = ["unchecked", "healthy", "degraded", "failing", "disconnected"];
+
+function isTime(value: unknown): value is string | null {
+  return value === null || (typeof value === "string" && Number.isFinite(Date.parse(value)));
+}
+
+function isConnector(value: unknown): value is Connector {
+  return isRecord(value)
+    && (value.provider === "github" || value.provider === "google_workspace")
+    && (value.collection === "connected" || value.collection === "disconnected")
+    && healthStates.includes(value.health as ConnectorHealth)
+    && Array.isArray(value.resources) && value.resources.every((item) => typeof item === "string")
+    && isRecord(value.secretReference) && typeof value.secretReference.reference === "string"
+    && (value.secretReference.source === "file" || value.secretReference.source === "setting")
+    && (value.previousSecretReference === null || typeof value.previousSecretReference === "string")
+    && isTime(value.rotatedAt) && isTime(value.lastAttemptAt) && isTime(value.lastCompleteRunAt)
+    && isTime(value.nextRunAt)
+    && (value.lastRunCoverage === null || value.lastRunCoverage === "complete" || value.lastRunCoverage === "incomplete")
+    && (value.disconnected === null || (isRecord(value.disconnected) && isTime(value.disconnected.at)
+      && isRecord(value.disconnected.by) && typeof value.disconnected.by.id === "string"
+      && typeof value.disconnected.by.displayName === "string" && typeof value.disconnected.by.active === "boolean"))
+    && isRecord(value.actions) && typeof value.actions.validate === "boolean"
+    && typeof value.actions.changeScope === "boolean" && typeof value.actions.rotateSecret === "boolean";
+}
+
+function isResourceCheck(value: unknown): value is ResourceCheck {
+  return isRecord(value) && typeof value.resource === "string" && typeof value.reachable === "boolean"
+    && Array.isArray(value.missingPermissions);
+}
+
+function decodeValidation(payload: Record<string, unknown>): Validation {
+  if (!isConnector(payload.connector) || !Array.isArray(payload.resources) || !payload.resources.every(isResourceCheck)) {
+    throw new Error("Invalid connector validation");
+  }
+  return { connector: payload.connector, resources: payload.resources };
+}
+
+function decodeConnector(payload: Record<string, unknown>): Connector {
+  if (!isConnector(payload.connector)) throw new Error("Invalid connector");
+  return payload.connector;
+}
+
+function write(access: WorkspaceAccess, path: string, method: "POST" | "PUT", body?: object) {
+  return requestControlPayload(path, access, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+}
+
+const actionPath = (provider: ConnectorProvider, action: string) => `${INVENTORY_PATH}/${provider}/${action}`;
+
+export async function loadInventory(access: WorkspaceAccess, signal: AbortSignal): Promise<Connector[]> {
+  const payload = await requestControlPayload(INVENTORY_PATH, access, { signal });
+  if (!Array.isArray(payload.connectors) || !payload.connectors.every(isConnector)) {
+    throw new Error("Invalid connector inventory");
+  }
+  return payload.connectors;
+}
+
+export async function validateConnector(access: WorkspaceAccess, provider: ConnectorProvider): Promise<Validation> {
+  return decodeValidation(await write(access, actionPath(provider, "validate"), "POST"));
+}
+
+export async function changeScope(access: WorkspaceAccess, provider: ConnectorProvider, resources: string[]): Promise<Connector> {
+  return decodeConnector(await write(access, actionPath(provider, "scope"), "PUT", { resources }));
+}
+
+export async function rotateSecretReference(access: WorkspaceAccess, provider: ConnectorProvider, reference: string): Promise<Validation> {
+  return decodeValidation(await write(access, actionPath(provider, "secret-reference"), "PUT", { reference }));
+}
+
+export async function setConnected(access: WorkspaceAccess, provider: ConnectorProvider, connected: boolean): Promise<Connector> {
+  return decodeConnector(await write(access, actionPath(provider, connected ? "reconnect" : "disconnect"), "POST"));
+}
+
+/** GitHub repositories as `owner/name`, one per line or separated by commas. */
+export function parseRepositories(text: string): string[] | null {
+  const items = text.split(/[\n,]/).map((item) => item.trim()).filter(Boolean);
+  const valid = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+  if (items.length === 0 || items.some((item) => !valid.test(item) || item.split("/").some((part) => part === "." || part === ".."))) {
+    return null;
+  }
+  return [...new Map(items.map((item) => [item.toLowerCase(), item])).values()];
+}

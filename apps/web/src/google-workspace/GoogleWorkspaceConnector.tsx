@@ -12,6 +12,7 @@ import GoogleDirectoryRunSection from "./GoogleDirectoryRunSection";
 import GoogleWorkspaceSetupGuidance from "./GoogleWorkspaceSetupGuidance";
 import { useGoogleWorkspaceConnector } from "./useGoogleWorkspaceConnector";
 import "./google-workspace.css";
+import { views } from "../workspace-nav";
 
 export default function GoogleWorkspaceConnector({
   access,
@@ -101,6 +102,7 @@ export default function GoogleWorkspaceConnector({
       <Text as="p" color="secondary">
         Checks that every selected Google Workspace super-admin has 2-Step Verification enforced.
       </Text>
+      <Button label="Manage connectors" variant="secondary" href={views.connectors.href} />
 
       {viewState.refreshFailed && (
         <Banner

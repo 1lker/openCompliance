@@ -1,0 +1,27 @@
+.connectors-table-frame {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.connectors-table-frame button[data-connector-actions] {
+  min-block-size: var(--spacing-11);
+  min-inline-size: var(--spacing-11);
+}
+
+.connectors-resources {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.connectors-resource {
+  overflow-wrap: anywhere;
+}
+
+.connectors-drawer-form {
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+  min-block-size: 0;
+}

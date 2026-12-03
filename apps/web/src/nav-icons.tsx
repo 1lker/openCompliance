@@ -89,3 +89,15 @@ export function SetupCheckIcon(props: SVGProps<SVGSVGElement>) {
     </NavIcon>
   );
 }
+
+/** A plug: the connectors that collect evidence from other systems. */
+export function ConnectorsIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <path d="M9 2v5" />
+      <path d="M15 2v5" />
+      <path d="M6 7h12v4a6 6 0 0 1-12 0V7Z" />
+      <path d="M12 17v5" />
+    </NavIcon>
+  );
+}

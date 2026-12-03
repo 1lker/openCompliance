@@ -24,6 +24,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   frameworks: "Sign in to view frameworks",
   "google-workspace": "Sign in to view Google Workspace",
   "setup-check": "Sign in to run the setup check",
+  connectors: "Sign in to manage connectors",
 };
 
 export default function WorkspaceSignIn({
