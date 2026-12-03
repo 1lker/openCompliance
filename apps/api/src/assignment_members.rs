@@ -56,15 +56,8 @@ pub(crate) async fn list(
     headers: HeaderMap,
     query: Result<Query<MemberQuery>, QueryRejection>,
 ) -> Result<Json<MemberPage>, ApiFailure> {
-    state.access.require_private_mode()?;
-    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
-    let access = access::member(&mut tx, &state.access, &headers)
-        .await?
-        .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "sign_in_required"))?;
+    let (mut tx, access) = access::workspace_operator(&state, &headers).await?;
     let not_found = || api_error(StatusCode::NOT_FOUND, "not_found");
-    if access.role != Role::Operator || access.workspace_id == access::DEMO_WORKSPACE {
-        return Err(not_found());
-    }
     let invalid = || api_error(StatusCode::BAD_REQUEST, "invalid_request");
     let Query(query) = query.map_err(|_| invalid())?;
     if query.workspace_id != access.workspace_id {

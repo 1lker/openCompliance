@@ -22,6 +22,7 @@ mod oidc_provider;
 mod oidc_routes;
 mod oidc_store;
 mod portable_bundle;
+mod workspace_activity;
 
 use std::{
     env,
@@ -77,6 +78,7 @@ pub(crate) struct AppState {
         export_bundle,
         access::current_session,
         assignment_members::list,
+        workspace_activity::list,
         control_register::list,
         control_register::create,
         control_register::revisions::list,
@@ -563,6 +565,7 @@ fn app(state: AppState, web_dist: &Path) -> Router {
                 .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route("/workspace/members", get(assignment_members::list))
+        .route("/workspace/activity", get(workspace_activity::list))
         .route(
             "/controls",
             get(control_register::list)
