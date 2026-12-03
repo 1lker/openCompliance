@@ -262,7 +262,8 @@
           "title": "Compensating controls and exception approvals",
           "description": "Track rationale, owner, expiry, approval, and retest while preserving the original result.",
           "status": "in_progress",
-          "pullRequest": 76
+          "pullRequest": 76,
+          "relatedPullRequests": [77]
         },
         {
           "id": "remediation-workflows",
