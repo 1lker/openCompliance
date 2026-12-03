@@ -2549,7 +2549,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Evidence snapshot retained for a recorded review, exception or retest",
+            "description": "Evidence snapshot retained for a recorded review, exception, retest, or operator-accessible control evidence link",
             "content": {
               "application/json": {
                 "schema": {
@@ -4414,6 +4414,195 @@
           },
           "500": {
             "description": "Manual evidence could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/controls/{id}/prowler-evidence": {
+      "get": {
+        "tags": [
+          "control_register::prowler"
+        ],
+        "operationId": "listProwlerControlEvidence",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 retained Prowler evidence records across control revisions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProwlerEvidencePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID or page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Prowler evidence could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "control_register::prowler"
+        ],
+        "operationId": "attachProwlerControlEvidence",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachProwlerEvidence"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original scanner report attachment for the exact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProwlerEvidenceResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Reported scanner result attached to the current control revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProwlerEvidenceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, unsupported, suppressed, incomplete-format, or out-of-scope report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control or import unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale control revision, changed request, or duplicate report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Prowler evidence could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -8768,6 +8957,43 @@
         },
         "additionalProperties": false
       },
+      "AttachProwlerEvidence": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "expectedRevision",
+          "report"
+        ],
+        "properties": {
+          "collectionComplete": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Operator-reported completeness. Omission records unknown coverage."
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "report": {
+            "type": "string",
+            "description": "Exact UTF-8 Prowler JSON-OCSF report text, up to 256 KiB."
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "AttachScopeEntry": {
         "type": "object",
         "required": [
@@ -11209,6 +11435,13 @@
           }
         }
       },
+      "FreshnessAtImport": {
+        "type": "string",
+        "enum": [
+          "recent",
+          "stale"
+        ]
+      },
       "GitHubCollectionWindow": {
         "type": "object",
         "required": [
@@ -12508,6 +12741,115 @@
         },
         "additionalProperties": false
       },
+      "ProwlerEvidence": {
+        "type": "object",
+        "required": [
+          "id",
+          "controlRevision",
+          "scannerVersion",
+          "accountId",
+          "checkId",
+          "resourceId",
+          "observedAt",
+          "sourceDigest",
+          "reportedVerdict",
+          "reportedCoverage",
+          "freshnessAtImport",
+          "submittedByMemberId",
+          "recordedAt"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "checkId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "freshnessAtImport": {
+            "$ref": "#/components/schemas/FreshnessAtImport"
+          },
+          "id": {
+            "type": "string"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reportedCoverage": {
+            "$ref": "#/components/schemas/ReportedCoverage"
+          },
+          "reportedVerdict": {
+            "$ref": "#/components/schemas/ReportedVerdict"
+          },
+          "resourceId": {
+            "type": "string"
+          },
+          "scannerVersion": {
+            "type": "string"
+          },
+          "sourceDigest": {
+            "type": "string"
+          },
+          "submittedByMemberId": {
+            "type": "string"
+          }
+        }
+      },
+      "ProwlerEvidencePage": {
+        "type": "object",
+        "required": [
+          "access",
+          "evidence",
+          "configuredAccountId",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "configuredAccountId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProwlerEvidence"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ProwlerEvidenceResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "evidence"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/ProwlerEvidence"
+          }
+        }
+      },
       "PublishPolicy": {
         "type": "object",
         "required": [
@@ -12950,6 +13292,21 @@
           "resolved",
           "still_open",
           "inconclusive"
+        ]
+      },
+      "ReportedCoverage": {
+        "type": "string",
+        "enum": [
+          "complete",
+          "partial",
+          "unknown"
+        ]
+      },
+      "ReportedVerdict": {
+        "type": "string",
+        "enum": [
+          "pass",
+          "fail"
         ]
       },
       "ResolveFollowUpRequest": {

@@ -42,6 +42,18 @@ The app resumes persisted work after a restart and records each due run once. Se
 
 If a run exceeds the pull request limit, choose **Backfill a shorter window** from its history entry. Use the recorded UTC start or the current checkpoint and choose an earlier UTC cutoff. A complete backfill advances the checkpoint for the next scheduled run while preserving the original result. Run `scripts/test-scheduled-checks.sh` to exercise scheduling, identity changes, and source failures with a synthetic GitHub source and disposable PostgreSQL in Docker.
 
+## Import a Prowler report
+
+Set `OPEN_COMPLIANCE_PROWLER_WORKSPACE` to the existing workspace ID and `OPEN_COMPLIANCE_PROWLER_AWS_ACCOUNT` to its 12-digit commercial AWS account ID. Set both to enable imports for that workspace and account. Previously saved results remain readable by the workspace operators when import is disabled.
+
+Run Prowler 5.53.0 using your own authorized AWS configuration and request a JSON-OCSF report for just this check. [Pinned report format](https://github.com/prowler-cloud/prowler/blob/5.53.0/docs/user-guide/cli/tutorials/reporting.mdx) · [Pinned check](https://github.com/prowler-cloud/prowler/blob/5.53.0/prowler/providers/aws/services/s3/s3_account_level_public_access_blocks/s3_account_level_public_access_blocks.py)
+
+```sh
+prowler aws --checks s3_account_level_public_access_blocks -M json-ocsf
+```
+
+The control evidence endpoint accepts the original UTF-8 report text containing one result for the configured account. An operator can state whether collection was complete or partial, or leave coverage unknown. The attachment retains the scanner verdict, observation time, source SHA-256, and exact control revision. Observations older than 24 hours are labeled stale at import and remain available in history. Keep the original file separately if auditors need it. Open Compliance stores a bounded projection of the report and has no AWS credential or scanner process for this import. The reported verdict and collection claim are retained as submitted evidence, independent of control readiness or auditor disposition.
+
 ## Google Workspace setup
 
 The Google Workspace connector is planned. Its installation guide will identify the exact API, consent screen, scopes, and callback URL before it accepts a credential.

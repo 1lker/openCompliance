@@ -174,6 +174,13 @@
           "relatedPullRequests": [83]
         },
         {
+          "id": "IAN-52",
+          "title": "Open the evidence pinned to a control",
+          "description": "Open the exact check receipt saved to a control revision after the check changes. Retain the original result and its access restrictions.",
+          "status": "in_progress",
+          "pullRequest": 92
+        },
+        {
           "id": "readiness-dashboard",
           "title": "Readiness and coverage dashboard",
           "description": "Overview shows overdue evidence requests, source coverage, scoped control evidence gaps, and time-limited check exceptions with links to their pinned evidence.",
@@ -211,8 +218,16 @@
         {
           "id": "identity-connectors",
           "title": "Identity directory integrations",
-          "description": "Choose an identity provider with a design partner to verify multi-factor authentication, group access, and offboarding.",
-          "status": "planned"
+          "description": "Start with read-only Google Workspace 2-Step Verification for selected active super-admins. Verify live collection in a consenting test tenant before extending checks to group access and offboarding.",
+          "status": "in_progress",
+          "pullRequest": 93
+        },
+        {
+          "id": "IAN-53",
+          "title": "Import scoped scanner findings",
+          "description": "Attach one versioned Prowler AWS report to an exact control revision. Retain the source digest, observed account, and reported outcome separately from coverage and readiness.",
+          "status": "in_progress",
+          "pullRequest": 94
         },
         {
           "id": "cloud-connectors",
