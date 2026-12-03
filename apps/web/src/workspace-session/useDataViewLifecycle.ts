@@ -1,0 +1,322 @@
+import { useEffect, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { ApiError, loadChecks, loadOverview, type WorkspaceAccess } from "../api";
+import { accessFailure, sameAccess } from "./selectors";
+import { monitorSession } from "./sessionMonitor";
+import type { PendingSessionDenial, WorkspaceState, WorkspaceView } from "./types";
+
+export function useDataViewLifecycle({
+  view,
+  checkView,
+  protectedView,
+  attempt,
+  navRevision,
+  access,
+  scopeRevision,
+  authClock,
+  latestStartedDataSeqRef,
+  inFlightDataSeq,
+  inFlightDataControllerRef,
+  confirmedDataSeq,
+  latestSession200SeqRef,
+  minGateDataSeqRef,
+  pendingSessionDenialRef,
+  sessionGateActiveRef,
+  verifiedNavRevisionRef,
+  updateSessionGate,
+  resetScopeWatermarks,
+  clearReviewedCheckMap,
+  clearReviewScope,
+  discardScope,
+  onFailure,
+  setAccess,
+  setSessionResolved,
+  setVerifiedNavRevision,
+  setState,
+  setAttempt,
+}: {
+  view: WorkspaceView;
+  checkView: boolean;
+  protectedView: boolean;
+  attempt: number;
+  navRevision: number;
+  access: WorkspaceAccess | undefined;
+  scopeRevision: RefObject<number>;
+  authClock: RefObject<number>;
+  latestStartedDataSeqRef: RefObject<number>;
+  inFlightDataSeq: RefObject<number>;
+  inFlightDataControllerRef: RefObject<AbortController | undefined>;
+  confirmedDataSeq: RefObject<number>;
+  latestSession200SeqRef: RefObject<number>;
+  minGateDataSeqRef: RefObject<number>;
+  pendingSessionDenialRef: RefObject<PendingSessionDenial | undefined>;
+  sessionGateActiveRef: RefObject<boolean>;
+  verifiedNavRevisionRef: RefObject<number>;
+  updateSessionGate: (active: boolean) => void;
+  resetScopeWatermarks: () => void;
+  clearReviewedCheckMap: () => void;
+  clearReviewScope: () => void;
+  discardScope: (state: WorkspaceState) => void;
+  onFailure: (error: unknown) => void;
+  setAccess: Dispatch<SetStateAction<WorkspaceAccess | undefined>>;
+  setSessionResolved: Dispatch<SetStateAction<boolean>>;
+  setVerifiedNavRevision: Dispatch<SetStateAction<number>>;
+  setState: Dispatch<SetStateAction<WorkspaceState>>;
+  setAttempt: Dispatch<SetStateAction<number>>;
+}) {
+  useEffect(() => {
+    if (!checkView) {
+      if (pendingSessionDenialRef.current) {
+        const pending = pendingSessionDenialRef.current;
+        pendingSessionDenialRef.current = undefined;
+        updateSessionGate(false);
+        pending.apply();
+      } else if (sessionGateActiveRef.current) {
+        updateSessionGate(false);
+        clearReviewScope();
+        setState((current) =>
+          current.kind === "ready" || current.kind === "overview_ready"
+            ? { kind: "loading" }
+            : current,
+        );
+      }
+      return;
+    }
+
+    const targetView = view === "overview" ? "overview" : "evidence";
+    const controller = new AbortController();
+    const revision = scopeRevision.current;
+    const startedNav = navRevision;
+    const requestSeq = ++authClock.current;
+    latestStartedDataSeqRef.current = requestSeq;
+    inFlightDataSeq.current = requestSeq;
+    inFlightDataControllerRef.current = controller;
+    const active = () => !controller.signal.aborted && revision === scopeRevision.current;
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
+
+    const settleInFlight = () => {
+      if (inFlightDataSeq.current === requestSeq) {
+        inFlightDataSeq.current = 0;
+        inFlightDataControllerRef.current = undefined;
+      }
+    };
+
+    const isSuperseded = () => (
+      !active()
+      || requestSeq < minGateDataSeqRef.current
+      || requestSeq < latestStartedDataSeqRef.current
+    );
+
+    const applyAuthorizedResult = (
+      responseAccess: WorkspaceAccess | null | undefined,
+      nextState: WorkspaceState,
+    ) => {
+      if (responseAccess != null) {
+        confirmedDataSeq.current = Math.max(confirmedDataSeq.current, requestSeq);
+        pendingSessionDenialRef.current = undefined;
+        updateSessionGate(false);
+      } else if (pendingSessionDenialRef.current) {
+        const pending = pendingSessionDenialRef.current;
+        pendingSessionDenialRef.current = undefined;
+        updateSessionGate(false);
+        pending.apply();
+        return;
+      } else if (sessionGateActiveRef.current) {
+        updateSessionGate(false);
+      }
+      clearReviewedCheckMap();
+      setAccess((current) =>
+        current && responseAccess && sameAccess(current, responseAccess)
+          ? current
+          : responseAccess ?? undefined,
+      );
+      setSessionResolved(true);
+      setVerifiedNavRevision((current) => Math.max(current, startedNav));
+      setState(nextState);
+    };
+
+    const handleLoadError = (error: unknown) => {
+      settleInFlight();
+      if (isSuperseded()) return;
+      const failure = accessFailure(error);
+      if (failure.kind === "sign_in" || failure.kind === "denied") {
+        discardScope(failure);
+      } else if (pendingSessionDenialRef.current) {
+        const pending = pendingSessionDenialRef.current;
+        pendingSessionDenialRef.current = undefined;
+        updateSessionGate(false);
+        pending.apply();
+      } else if (sessionGateActiveRef.current) {
+        updateSessionGate(false);
+        clearReviewScope();
+        setSessionResolved(true);
+        setState(failure);
+      } else {
+        setSessionResolved(true);
+        setState((current) => {
+          const sameViewReady =
+            (targetView === "overview" && current.kind === "overview_ready")
+            || (targetView === "evidence" && current.kind === "ready");
+          return sameViewReady && verifiedNavRevisionRef.current >= startedNav
+            ? { ...current, stale: true }
+            : failure;
+        });
+      }
+    };
+
+    if (targetView === "overview") {
+      void loadOverview(signal).then((overview) => {
+        settleInFlight();
+        if (isSuperseded()) return;
+        applyAuthorizedResult(overview.access, {
+          kind: "overview_ready",
+          overview,
+          loadedAt: new Date().toISOString(),
+        });
+      }, handleLoadError);
+    } else {
+      void loadChecks(signal).then((evidence) => {
+        settleInFlight();
+        if (isSuperseded()) return;
+        applyAuthorizedResult(evidence.access, {
+          kind: "ready",
+          evidence,
+          loadedAt: new Date().toISOString(),
+        });
+      }, handleLoadError);
+    }
+
+    return () => {
+      controller.abort();
+      settleInFlight();
+    };
+  }, [
+    view,
+    checkView,
+    attempt,
+    navRevision,
+    authClock,
+    clearReviewScope,
+    clearReviewedCheckMap,
+    confirmedDataSeq,
+    discardScope,
+    inFlightDataControllerRef,
+    inFlightDataSeq,
+    latestStartedDataSeqRef,
+    minGateDataSeqRef,
+    pendingSessionDenialRef,
+    scopeRevision,
+    sessionGateActiveRef,
+    setAccess,
+    setSessionResolved,
+    setState,
+    setVerifiedNavRevision,
+    updateSessionGate,
+    verifiedNavRevisionRef,
+  ]);
+
+  useEffect(() => {
+    if (protectedView && !access) return;
+    const revision = scopeRevision.current;
+    const supersedePreSessionDataFetch = () => {
+      minGateDataSeqRef.current = Math.max(
+        minGateDataSeqRef.current,
+        latestSession200SeqRef.current + 1,
+      );
+      if (inFlightDataSeq.current < minGateDataSeqRef.current) {
+        inFlightDataControllerRef.current?.abort();
+        inFlightDataControllerRef.current = undefined;
+        inFlightDataSeq.current = 0;
+        setAttempt((value) => value + 1);
+      }
+    };
+
+    return monitorSession(
+      () => ++authClock.current,
+      (activeSeq) => activeSeq < confirmedDataSeq.current || activeSeq < inFlightDataSeq.current,
+      (next, sessionSeq) => {
+        if (revision !== scopeRevision.current || sessionSeq < confirmedDataSeq.current) return;
+        if (access && sameAccess(access, next)) {
+          latestSession200SeqRef.current = Math.max(latestSession200SeqRef.current, sessionSeq);
+          setSessionResolved(true);
+          if (pendingSessionDenialRef.current && pendingSessionDenialRef.current.seq < sessionSeq) {
+            pendingSessionDenialRef.current = undefined;
+          }
+          if (sessionGateActiveRef.current) supersedePreSessionDataFetch();
+          return;
+        }
+        const applySwitch = () => {
+          resetScopeWatermarks();
+          clearReviewScope();
+          setAccess(next);
+          setSessionResolved(true);
+          setState({ kind: "loading" });
+          setAttempt((value) => value + 1);
+        };
+        if (inFlightDataSeq.current > sessionSeq) {
+          if (!pendingSessionDenialRef.current || sessionSeq >= pendingSessionDenialRef.current.seq) {
+            pendingSessionDenialRef.current = { seq: sessionSeq, apply: applySwitch };
+          }
+          updateSessionGate(true);
+          return;
+        }
+        applySwitch();
+      },
+      (error, sessionSeq) => {
+        if (revision !== scopeRevision.current || sessionSeq < confirmedDataSeq.current) return;
+        if (!protectedView && !access) {
+          setSessionResolved(true);
+          return;
+        }
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403 || error.status === 404)) {
+          if (sessionSeq < latestSession200SeqRef.current) {
+            if (confirmedDataSeq.current <= latestSession200SeqRef.current) {
+              updateSessionGate(true);
+              supersedePreSessionDataFetch();
+            }
+            return;
+          }
+          const applyDenial = error.status === 404
+            ? () => {
+              discardScope({ kind: "loading" });
+              setAttempt((value) => value + 1);
+            }
+            : () => discardScope(accessFailure(error));
+          if (inFlightDataSeq.current > sessionSeq) {
+            if (!pendingSessionDenialRef.current || sessionSeq >= pendingSessionDenialRef.current.seq) {
+              pendingSessionDenialRef.current = { seq: sessionSeq, apply: applyDenial };
+            }
+            updateSessionGate(true);
+            return;
+          }
+          applyDenial();
+          return;
+        }
+        if (inFlightDataSeq.current <= sessionSeq && sessionSeq >= latestSession200SeqRef.current) {
+          onFailure(error);
+        }
+      },
+      !protectedView,
+    );
+  }, [
+    protectedView,
+    access,
+    authClock,
+    clearReviewScope,
+    confirmedDataSeq,
+    discardScope,
+    inFlightDataControllerRef,
+    inFlightDataSeq,
+    latestSession200SeqRef,
+    minGateDataSeqRef,
+    onFailure,
+    pendingSessionDenialRef,
+    resetScopeWatermarks,
+    scopeRevision,
+    sessionGateActiveRef,
+    setAccess,
+    setAttempt,
+    setSessionResolved,
+    setState,
+    updateSessionGate,
+  ]);
+}

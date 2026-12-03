@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import type { Check, WorkspaceAccess } from "../src/api";
+import type { Check, Overview, WorkspaceAccess } from "../src/api";
 
 const project = process.env.OPEN_COMPLIANCE_AUDIT_TEST_PROJECT;
 const repoRoot = new URL("../../../", import.meta.url);
@@ -16,6 +16,25 @@ const sampleCheck: Check = {
   rule: "Independent review required before merge.",
   observations: [],
 };
+
+function buildOverview(access: WorkspaceAccess, checks: readonly Check[]): Overview {
+  return {
+    access,
+    total: checks.length,
+    passed: checks.filter((entry) => entry.status === "passed").length,
+    failed: checks.filter((entry) => entry.status === "failed").length,
+    insufficientEvidence: checks.filter((entry) => entry.status === "insufficient_evidence").length,
+    repositoryCount: new Set(checks.map((entry) => entry.repository)).size,
+    latestCheckedAt: checks[0]?.checkedAt ?? null,
+    recentChecks: checks.slice(0, 5).map(({ id, title, repository, checkedAt, status }) => ({
+      id,
+      title,
+      repository,
+      checkedAt,
+      status,
+    })),
+  };
+}
 
 const roadmapPayload = {
   milestones: [
@@ -107,6 +126,7 @@ test.describe("Mocked shell & role-scoped navigation", () => {
   test.skip(Boolean(project), "Run without Compose project for mocked shell verification.");
 
   test("public TopNav shows only Overview, Evidence, and Roadmap while protected sign-in supports engagements and findings", async ({ page }) => {
+    await page.route("**/api/overview", (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
     await page.route("**/api/checks", (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
     await page.route("**/api/session", (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
     await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
@@ -138,11 +158,14 @@ test.describe("Mocked shell & role-scoped navigation", () => {
   test("scopes SideNav links and badge for operator across Light and Dark modes", async ({ page }) => {
     const activeAccess: WorkspaceAccess = { workspaceId: "alpha", memberId: "alpha-operator", role: "operator" };
 
+    await page.route("**/api/overview", (route) =>
+      route.fulfill({ json: buildOverview(activeAccess, [sampleCheck]) }));
     await page.route("**/api/checks", (route) =>
       route.fulfill({ json: { access: activeAccess, checks: [sampleCheck] } }));
     await page.route("**/api/session", (route) => route.fulfill({ json: activeAccess }));
     await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-    await page.route("**/api/connectors/github/schedule", (route) => route.fulfill({ status: 404 }));
+    await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ status: 404 }));
+    await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
     await page.route("**/api/audit-engagements*", (route) =>
       route.fulfill({ json: { access: activeAccess, engagements: [], nextAfter: null } }));
     await page.route("**/api/external-findings*", (route) =>
@@ -178,6 +201,8 @@ test.describe("Mocked shell & role-scoped navigation", () => {
   test("scopes SideNav links and badge for reviewer and blocks findings/github views", async ({ page }) => {
     const activeAccess: WorkspaceAccess = { workspaceId: "alpha", memberId: "alpha-auditor", role: "reviewer" };
 
+    await page.route("**/api/overview", (route) =>
+      route.fulfill({ json: buildOverview(activeAccess, [sampleCheck]) }));
     await page.route("**/api/checks", (route) =>
       route.fulfill({ json: { access: activeAccess, checks: [sampleCheck] } }));
     await page.route("**/api/session", (route) => route.fulfill({ json: activeAccess }));
@@ -205,6 +230,8 @@ test.describe("Mocked shell & role-scoped navigation", () => {
   test("scopes SideNav links and badge for tester and normalizes / to External findings", async ({ page }) => {
     const activeAccess: WorkspaceAccess = { workspaceId: "alpha", memberId: "alpha-tester", role: "tester" };
 
+    await page.route("**/api/overview", (route) =>
+      route.fulfill({ json: buildOverview(activeAccess, []) }));
     await page.route("**/api/checks", (route) =>
       route.fulfill({ json: { access: activeAccess, checks: [] } }));
     await page.route("**/api/session", (route) => route.fulfill({ json: activeAccess }));
@@ -240,6 +267,10 @@ test.describe("Mocked shell & role-scoped navigation", () => {
     let releaseSession: (() => void) | undefined;
 
     const operatorAccess: WorkspaceAccess = { workspaceId: "alpha", memberId: "alpha-operator", role: "operator" };
+    await page.route("**/api/overview", (route) => {
+      if (active === "expired") return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+      return route.fulfill({ json: buildOverview(operatorAccess, [sampleCheck]) });
+    });
     await page.route("**/api/checks", (route) => {
       if (active === "expired") return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
       return route.fulfill({ json: { access: operatorAccess, checks: [sampleCheck] } });
@@ -250,7 +281,8 @@ test.describe("Mocked shell & role-scoped navigation", () => {
       return route.fulfill({ json: operatorAccess });
     });
     await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
-    await page.route("**/api/connectors/github/schedule", (route) => route.fulfill({ status: 404 }));
+    await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ status: 404 }));
+    await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
     await page.route("**/api/audit-engagements*", (route) =>
       route.fulfill({ json: { access: operatorAccess, engagements: [], nextAfter: null } }));
     await page.route("**/api/external-findings*", (route) =>

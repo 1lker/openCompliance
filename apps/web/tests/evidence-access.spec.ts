@@ -305,6 +305,14 @@ test("refreshes authorized checks when re-issued access for the same reviewer na
   const signIn = (code: string) => page.request.post("/api/session", { headers, data: { code } });
   const compact = (page.viewportSize()?.width ?? 1440) < 1024;
   const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  let overviewGets = 0;
+  let checksGets = 0;
+  page.on("request", (request) => {
+    if (request.method() !== "GET") return;
+    const pathname = new URL(request.url()).pathname;
+    if (pathname === "/api/overview") overviewGets += 1;
+    if (pathname === "/api/checks") checksGets += 1;
+  });
 
   const startLeakWatch = (targetSearch: string, forbidden: string[]) => page.evaluate(({ expectedSearch, terms }) => {
     const leaks: string[] = [];
@@ -339,7 +347,13 @@ test("refreshes authorized checks when re-issued access for the same reviewer na
   const revokedLink = page.getByRole("link", { name: /Alpha internal check/ });
   await expect(revokedLink).toBeVisible();
   await expect(page.getByRole("link", { name: /Alpha shared check/ })).toBeVisible();
-  const timeOrigin = await page.evaluate(() => performance.timeOrigin);
+  expect(overviewGets).toBeGreaterThanOrEqual(1);
+  expect(checksGets).toBe(0);
+  const spaMarker = await page.evaluate(() => {
+    const win = window as unknown as { __spaMarker?: string };
+    win.__spaMarker ??= `${Date.now()}-${Math.random()}`;
+    return win.__spaMarker;
+  });
   const originalSidebar = compact ? undefined : await sidebar.elementHandle();
 
   // Revoke and re-issue access for the EXACT SAME { workspaceId, memberId, role } with only "shared".
@@ -364,7 +378,8 @@ test("refreshes authorized checks when re-issued access for the same reviewer na
   await expect(page.getByText("Alpha internal check")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toHaveCount(0);
   expect(await readLeaks()).toEqual([]);
-  expect(await page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);
+  expect(checksGets).toBeGreaterThanOrEqual(1);
+  expect(await page.evaluate(() => (window as unknown as { __spaMarker?: string }).__spaMarker)).toBe(spaMarker);
   if (originalSidebar) {
     expect(await sidebar.evaluate((element, original) => element === original, originalSidebar)).toBe(true);
   }
@@ -384,11 +399,15 @@ test("refreshes authorized checks when re-issued access for the same reviewer na
   await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
   expect(await readLeaks()).toEqual([]);
 
+  const checksBeforeOverviewBack = checksGets;
+  const overviewsBeforeBack = overviewGets;
   await startLeakWatch("", ["Alpha internal check"]);
   await page.goBack();
   await expect(page).toHaveURL("/");
   await expect(page.getByRole("link", { name: /Alpha shared check/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /Alpha internal check/ })).toHaveCount(0);
+  expect(overviewGets).toBeGreaterThan(overviewsBeforeBack);
+  expect(checksGets).toBe(checksBeforeOverviewBack);
   expect(await readLeaks()).toEqual([]);
 
   await startLeakWatch("?view=evidence&check=private", ["Alpha internal check", "Download evidence"]);
@@ -396,7 +415,7 @@ test("refreshes authorized checks when re-issued access for the same reviewer na
   await expect(page).toHaveURL("/?view=evidence&check=private");
   await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
   expect(await readLeaks()).toEqual([]);
-  expect(await page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);
+  expect(await page.evaluate(() => (window as unknown as { __spaMarker?: string }).__spaMarker)).toBe(spaMarker);
   if (originalSidebar) {
     expect(await sidebar.evaluate((element, original) => element === original, originalSidebar)).toBe(true);
   }

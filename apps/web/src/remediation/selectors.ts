@@ -1,8 +1,8 @@
-import type { Check } from "../api";
 import { RemediationApiError } from "./transport";
 import type {
   EligibleFailureCandidate,
   EligibleProofCandidate,
+  RemediationCheckRef,
   RemediationHistoryEntry,
   RemediationTask,
   ScheduleRun,
@@ -86,9 +86,7 @@ export function mergeScheduleRuns(
   return merged;
 }
 
-type CheckMetadata = Pick<Check, "id" | "title" | "repository" | "status">;
-
-function linkedChecks(run: ScheduleRun, legacyChecksById: ReadonlyMap<string, CheckMetadata>): CheckMetadata[] {
+function linkedChecks(run: ScheduleRun, legacyChecksById: ReadonlyMap<string, RemediationCheckRef>): RemediationCheckRef[] {
   return run.checks ?? run.checkIds.map((id) => legacyChecksById.get(id)).filter((check) => check !== undefined);
 }
 
@@ -101,7 +99,7 @@ export function selectEligibleProofCandidates(
   task: Pick<RemediationTask, "failureCheckId" | "failureRunId" | "observedAt">,
   failureRun: ScheduleRun | null,
   runs: readonly ScheduleRun[],
-  checks: readonly CheckMetadata[],
+  checks: readonly RemediationCheckRef[],
 ): EligibleProofCandidate[] {
   if (!failureRun?.sourceScope) return [];
   const failedObservedMs = Date.parse(task.observedAt);
@@ -147,7 +145,7 @@ export function selectEligibleProofCandidates(
 export function selectAssignableFailures(
   runs: readonly ScheduleRun[],
   tasks: readonly RemediationTask[],
-  checks: readonly CheckMetadata[],
+  checks: readonly RemediationCheckRef[],
 ): EligibleFailureCandidate[] {
   const verifiedChecks = new Set(
     tasks.filter((task) => task.proof != null).map((task) => task.failureCheckId),
