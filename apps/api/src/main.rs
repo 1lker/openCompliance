@@ -26,6 +26,7 @@ mod oidc_provider;
 mod oidc_routes;
 mod oidc_store;
 mod portable_bundle;
+mod setup_check;
 mod workspace_activity;
 
 use std::{
@@ -63,6 +64,8 @@ use checks::{Check, CheckCursor, CheckDetail, CheckSummaries, Checks, Overview};
 use evidence_store::EvidenceStore;
 
 static MIGRATIONS: Migrator = sqlx::migrate!();
+
+const DEFAULT_BIND: &str = "127.0.0.1:3000";
 
 #[derive(Clone)]
 pub(crate) struct AppState {
@@ -194,7 +197,8 @@ pub(crate) struct AppState {
         framework_packs::packs::set_activation,
         framework_packs::gaps::requirements,
         framework_packs::gaps::map,
-        framework_packs::gaps::for_control
+        framework_packs::gaps::for_control,
+        setup_check::read
     ),
     components(schemas(Health, ApiError)),
     info(title = "Open Compliance API")
@@ -226,6 +230,20 @@ async fn main() -> Result<(), Box<dyn Error>> {
         let report = deployment_check::inspect().await;
         println!("{}", serde_json::to_string(&report)?);
         if !report.ready() {
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    if arguments == ["check-deployment", "--live"] {
+        let output = deployment_check::inspect_live().await;
+        println!("{}", serde_json::to_string(&output)?);
+        if !output.ready() {
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
+    if arguments == ["healthcheck"] {
+        if !deployment_check::container_health::healthy().await {
             std::process::exit(1);
         }
         return Ok(());
@@ -398,7 +416,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         checks::seed_demo(&pool).await?;
     }
 
-    let bind = env::var("APP_BIND").unwrap_or_else(|_| "127.0.0.1:3000".into());
+    let bind = env::var("APP_BIND").unwrap_or_else(|_| DEFAULT_BIND.into());
     let web_dist = env::var("WEB_DIST").unwrap_or_else(|_| "apps/web/dist".into());
     let listener = TcpListener::bind(bind).await?;
     tracing::info!(address = %listener.local_addr()?, "Listening");
@@ -534,7 +552,7 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "usage: open-compliance-api [--print-openapi | check-deployment | verify-recovery | verify-bundle <path> | verify-google-directory <file> <sha256:digest> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
+            "usage: open-compliance-api [--print-openapi | check-deployment [--live] | healthcheck | verify-recovery | verify-bundle <path> | verify-google-directory <file> <sha256:digest> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
         )
     };
     let valid_subject = members::types::valid_subject;
@@ -947,6 +965,7 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             post(members::routes::deactivate).layer(DefaultBodyLimit::max(1024)),
         )
         .route("/workspace/activity", get(workspace_activity::list))
+        .route("/workspace/setup-check", get(setup_check::read))
         .route(
             "/controls",
             get(control_register::list)

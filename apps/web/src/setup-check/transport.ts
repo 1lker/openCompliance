@@ -1,0 +1,77 @@
+import { ApiError, decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
+import type { components } from "../generated/schema";
+import { sameAccess } from "../workspace-session/selectors";
+
+export type SetupProbe = components["schemas"]["Probe"];
+export type SetupCheckResult = Omit<components["schemas"]["SetupCheck"], "access"> & { access: WorkspaceAccess };
+export type ProbeId = SetupProbe["id"];
+export type ProbeStatus = SetupProbe["status"];
+
+export class SetupCheckScopeError extends Error {}
+
+const probeIds = new Set<string>([
+  "oidc_discovery", "oidc_acr", "github_app", "github_workspace", "google_client", "google_workspace",
+  "prowler_workspace", "tls_certificate", "evidence_directory", "clock_skew", "active_operator",
+]);
+const probeStatuses = new Set<string>(["ok", "warning", "failed", "skipped"]);
+const nextSteps = new Set<string>(["fix_failed_probes", "open_github_connection", "enable_connector", "open_evidence"]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function optionalNumber(value: unknown): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value === "number" && Number.isSafeInteger(value)) return value;
+  throw new Error("Invalid setup check measurement");
+}
+
+function decodeProbe(value: unknown): SetupProbe {
+  if (!isRecord(value) || typeof value.id !== "string" || !probeIds.has(value.id)
+    || typeof value.status !== "string" || !probeStatuses.has(value.status)
+    || typeof value.code !== "string" || (value.hint !== undefined && typeof value.hint !== "string")
+    || (value.expiresAt !== undefined && (typeof value.expiresAt !== "string" || !Number.isFinite(Date.parse(value.expiresAt))))) {
+    throw new Error("Invalid setup check probe");
+  }
+  return {
+    id: value.id as ProbeId,
+    status: value.status as ProbeStatus,
+    code: value.code,
+    hint: value.hint as string | undefined,
+    expiresAt: value.expiresAt as string | undefined,
+    clockSkewSeconds: optionalNumber(value.clockSkewSeconds),
+    freeMebibytes: optionalNumber(value.freeMebibytes),
+  };
+}
+
+// The server bounds every probe, so the request needs no timeout of its own.
+export async function loadSetupCheck(access: WorkspaceAccess, signal: AbortSignal): Promise<SetupCheckResult> {
+  const response = await fetch("/api/workspace/setup-check", { cache: "no-store", signal });
+  if (!response.ok) throw new ApiError(response.status);
+  let payload: unknown;
+  try {
+    payload = JSON.parse(await response.text());
+  } catch {
+    throw new SetupCheckScopeError();
+  }
+  if (!isRecord(payload)) throw new SetupCheckScopeError();
+  let responseAccess: WorkspaceAccess;
+  try {
+    responseAccess = decodeWorkspaceAccess(payload.access);
+  } catch {
+    throw new SetupCheckScopeError();
+  }
+  if (!sameAccess(access, responseAccess)) throw new SetupCheckScopeError();
+  if (typeof payload.checkedAt !== "string" || !Number.isFinite(Date.parse(payload.checkedAt))
+    || typeof payload.ready !== "boolean" || !Array.isArray(payload.probes)
+    || typeof payload.nextStep !== "string" || !nextSteps.has(payload.nextStep)) {
+    throw new Error("Invalid setup check");
+  }
+  return {
+    access: responseAccess,
+    checkedAt: payload.checkedAt,
+    ready: payload.ready,
+    probes: payload.probes.map(decodeProbe),
+    nextStep: payload.nextStep as SetupCheckResult["nextStep"],
+  };
+}

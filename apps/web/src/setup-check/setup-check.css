@@ -1,0 +1,5 @@
+.setup-check-detail {
+  min-inline-size: 0;
+  max-inline-size: 72ch;
+  overflow-wrap: anywhere;
+}

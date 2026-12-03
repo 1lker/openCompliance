@@ -16,7 +16,8 @@ export type WorkspaceView =
   | "activity"
   | "roadmap"
   | "github"
-  | "frameworks";
+  | "frameworks"
+  | "setup-check";
 
 export type ProtectedView = Exclude<WorkspaceView, "roadmap" | "github">;
 

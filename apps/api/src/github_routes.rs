@@ -68,6 +68,11 @@ impl Connection {
             name: &self.name,
         }
     }
+
+    /// The pieces that prove the installation can read the configured repository.
+    pub(crate) fn verification_parts(&self) -> (&GitHubTransport, &AppCredentials, Repository<'_>) {
+        (&self.transport, &self.credentials, self.repository())
+    }
 }
 
 pub(crate) fn configure(

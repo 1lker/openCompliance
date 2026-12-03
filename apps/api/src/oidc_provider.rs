@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 const MAX_RESPONSE_BYTES: usize = 256 * 1024;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+pub(crate) const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
 type DiscoveredClient = CoreClient<
     EndpointSet,
@@ -63,6 +63,17 @@ pub(crate) struct Provider {
     client: DiscoveredClient,
     http: BoundedHttp,
     required_acr: Option<String>,
+    advertised_acr: Option<Vec<String>>,
+}
+
+/// Whether the provider's discovery document lists the authentication context class sign-in requires.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AcrAdvertisement {
+    NotRequired,
+    Listed,
+    NotListed,
+    /// The provider does not publish `acr_values_supported`, which the specification makes optional.
+    Unpublished,
 }
 
 pub(crate) struct LoginAttempt {
@@ -142,6 +153,12 @@ impl Provider {
             .filter(|endpoint| http.allows(endpoint.url()))
             .cloned()
             .ok_or(Error::Discovery)?;
+        let advertised_acr = metadata.acr_values_supported().map(|values| {
+            values
+                .iter()
+                .map(|value| value.as_str().to_owned())
+                .collect::<Vec<_>>()
+        });
         let client = CoreClient::from_provider_metadata(
             metadata,
             ClientId::new(config.client_id.to_owned()),
@@ -157,7 +174,19 @@ impl Provider {
             client,
             http,
             required_acr: config.required_acr.map(str::to_owned),
+            advertised_acr,
         })
+    }
+
+    pub(crate) fn acr_advertisement(&self) -> AcrAdvertisement {
+        match (&self.required_acr, &self.advertised_acr) {
+            (None, _) => AcrAdvertisement::NotRequired,
+            (Some(_), None) => AcrAdvertisement::Unpublished,
+            (Some(required), Some(values)) if values.iter().any(|value| value == required) => {
+                AcrAdvertisement::Listed
+            }
+            (Some(_), Some(_)) => AcrAdvertisement::NotListed,
+        }
     }
 
     pub(crate) fn begin(&self) -> LoginAttempt {

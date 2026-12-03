@@ -4,9 +4,9 @@ use std::fmt;
 
 use oauth2::{
     AuthType, AuthUrl, AuthorizationCode, ClientId, ClientSecret, CsrfToken, EndpointNotSet,
-    EndpointSet, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, Scope as OAuthScope,
-    TokenResponse, TokenUrl,
-    basic::{BasicClient, BasicTokenType},
+    EndpointSet, PkceCodeChallenge, PkceCodeVerifier, RedirectUrl, RequestTokenError,
+    Scope as OAuthScope, TokenResponse, TokenUrl,
+    basic::{BasicClient, BasicErrorResponseType, BasicTokenType},
 };
 use url::Url;
 
@@ -17,6 +17,9 @@ use super::{
 
 const AUTHORIZATION: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN: &str = "https://oauth2.googleapis.com/token";
+/// Well-formed placeholders: Google validates the client before it looks at the grant.
+const PLACEHOLDER_CODE: &str = "open-compliance-client-check";
+const PLACEHOLDER_VERIFIER: &str = "open-compliance-client-check-open-compliance-client-check";
 
 type Client = BasicClient<EndpointSet, EndpointNotSet, EndpointNotSet, EndpointNotSet, EndpointSet>;
 
@@ -39,6 +42,15 @@ impl fmt::Display for Error {
     }
 }
 impl std::error::Error for Error {}
+
+/// What Google's token endpoint says about the configured client credentials.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ClientStatus {
+    Accepted,
+    Rejected,
+    Unexpected,
+    Unreachable,
+}
 
 pub struct OAuth {
     client: Client,
@@ -91,6 +103,36 @@ impl OAuth {
             .set_pkce_challenge(challenge)
             .url()
             .0)
+    }
+
+    /// Redeems a placeholder code to learn whether Google recognises the client ID and secret.
+    /// A recognised client answers `invalid_grant`; a wrong ID or secret answers `invalid_client`.
+    pub async fn check_client(&self, secret: &ClientSecret) -> ClientStatus {
+        let Ok(http) = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(REQUEST_TIMEOUT)
+            .build()
+        else {
+            return ClientStatus::Unreachable;
+        };
+        let result = self
+            .client
+            .clone()
+            .set_client_secret(secret.clone())
+            .exchange_code(AuthorizationCode::new(PLACEHOLDER_CODE.to_owned()))
+            .set_pkce_verifier(PkceCodeVerifier::new(PLACEHOLDER_VERIFIER.to_owned()))
+            .request_async(&http)
+            .await;
+        match result {
+            Err(RequestTokenError::ServerResponse(response)) => match response.error() {
+                BasicErrorResponseType::InvalidGrant => ClientStatus::Accepted,
+                BasicErrorResponseType::InvalidClient
+                | BasicErrorResponseType::UnauthorizedClient => ClientStatus::Rejected,
+                _ => ClientStatus::Unexpected,
+            },
+            Err(RequestTokenError::Request(_)) => ClientStatus::Unreachable,
+            Err(_) | Ok(_) => ClientStatus::Unexpected,
+        }
     }
 
     pub async fn exchange(
@@ -153,7 +195,7 @@ impl DirectoryGrant {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::{Form, Json, Router, routing::post};
+    use axum::{Form, Json, Router, http::StatusCode, routing::post};
     use serde_json::json;
     use std::collections::HashMap;
     use tokio::net::TcpListener;
@@ -233,5 +275,59 @@ mod tests {
                 .await;
             assert_eq!(result.err(), error, "{code}");
         }
+    }
+
+    #[tokio::test]
+    async fn check_client_tells_a_recognised_client_from_a_rejected_one() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let endpoint = format!("http://{}/token", listener.local_addr().unwrap());
+        let app = Router::new().route(
+            "/token",
+            post(async |Form(form): Form<HashMap<String, String>>| {
+                assert_eq!(form["grant_type"], "authorization_code");
+                assert_eq!(form["client_id"], "fixture-client");
+                match form["client_secret"].as_str() {
+                    "accepted" => (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({"error": "invalid_grant"})),
+                    ),
+                    "rejected" => (
+                        StatusCode::UNAUTHORIZED,
+                        Json(json!({"error": "invalid_client"})),
+                    ),
+                    "unauthorized" => (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({"error": "unauthorized_client"})),
+                    ),
+                    _ => (
+                        StatusCode::BAD_REQUEST,
+                        Json(json!({"error": "invalid_request"})),
+                    ),
+                }
+            }),
+        );
+        tokio::spawn(axum::serve(listener, app).into_future());
+        let mut oauth = OAuth::new("fixture-client", REDIRECT).unwrap();
+        oauth.client = oauth.client.set_token_uri(TokenUrl::new(endpoint).unwrap());
+        for (secret, expected) in [
+            ("accepted", ClientStatus::Accepted),
+            ("rejected", ClientStatus::Rejected),
+            ("unauthorized", ClientStatus::Rejected),
+            ("other", ClientStatus::Unexpected),
+        ] {
+            let status = oauth.check_client(&ClientSecret::new(secret.into())).await;
+            assert_eq!(status, expected, "{secret}");
+        }
+
+        let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let unreachable = format!("http://{}/token", closed.local_addr().unwrap());
+        drop(closed);
+        oauth.client = oauth
+            .client
+            .set_token_uri(TokenUrl::new(unreachable).unwrap());
+        let status = oauth
+            .check_client(&ClientSecret::new("accepted".into()))
+            .await;
+        assert_eq!(status, ClientStatus::Unreachable);
     }
 }

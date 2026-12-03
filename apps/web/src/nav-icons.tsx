@@ -67,3 +67,12 @@ export function MembersIcon(props: SVGProps<SVGSVGElement>) {
     </NavIcon>
   );
 }
+
+/** A pulse line: the live health of this installation's setup. */
+export function SetupCheckIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+    </NavIcon>
+  );
+}

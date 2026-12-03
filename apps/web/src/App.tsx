@@ -28,6 +28,8 @@ import AssignedPolicies from "./policy-acknowledgements/AssignedPolicies";
 import ParticipantShell from "./policy-acknowledgements/ParticipantShell";
 import ProgramScope from "./program-scope/ProgramScope";
 import RiskRegister from "./risk-register/RiskRegister";
+import SetupCheck, { SetupCheckAction } from "./setup-check/SetupCheck";
+import { useSetupCheck } from "./setup-check/useSetupCheck";
 import Roadmap from "./Roadmap";
 import { isProtectedView, isReadyWorkspaceState } from "./workspace-session/selectors";
 import { useWorkspaceSession } from "./workspace-session/useWorkspaceSession";
@@ -35,6 +37,9 @@ import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
 import WorkspaceOverview, { CheckTimestamp } from "./WorkspaceOverview";
 import WorkspaceShell, { views } from "./WorkspaceShell";
 import WorkspaceSignIn from "./WorkspaceSignIn";
+
+const accessGuidance =
+  "Ask a workspace operator for a sign-in code. Operators issue codes on the deployment host; the README's Evidence access section has the steps.";
 
 function WorkspaceApp({
   appearanceMenu,
@@ -80,6 +85,12 @@ function WorkspaceApp({
   } = useWorkspaceSession();
   const [memberAddRequest, setMemberAddRequest] = useState(0);
 
+  const setupCheck = useSetupCheck(
+    view === "setup-check" && access?.role === "operator" ? access : undefined,
+    sessionKey,
+    onAccessChange,
+  );
+
   if ((!sessionResolved || (protectedView && state.kind === "loading")) && !access) {
     return <WorkspaceEntryPending appearanceMenu={appearanceMenu} />;
   }
@@ -115,9 +126,14 @@ function WorkspaceApp({
         status="warning"
         role="alert"
         title={<Heading level={2}>{checkView ? "Evidence access unavailable" : "Workspace access unavailable"}</Heading>}
-        description={checkView
-          ? "You do not have permission to view these checks."
-          : "You do not have permission to view this workspace area."}
+        description={(
+          <>
+            {checkView
+              ? "You do not have permission to view these checks."
+              : "You do not have permission to view this workspace area."} {accessGuidance}
+            {view !== "overview" && <> <Link href={views.overview.href} hasUnderline>Back to overview</Link></>}
+          </>
+        )}
       />
     );
   } else if (protectedView && state.kind === "error") {
@@ -202,6 +218,12 @@ function WorkspaceApp({
       <WorkspacePending view="members" />
     ) : (
       <MembersView key={sessionKey} access={access} addRequest={memberAddRequest} onAccessChange={onAccessChange} />
+    );
+  } else if (view === "setup-check" && access?.role === "operator") {
+    content = verifyingNavigation ? (
+      <WorkspacePending view="setup-check" />
+    ) : (
+      <SetupCheck state={setupCheck.state} onRerun={setupCheck.rerun} />
     );
   } else if (view === "program-scope" && access?.role === "operator") {
     content = verifyingNavigation ? (
@@ -299,6 +321,8 @@ function WorkspaceApp({
         onNavigate={navigate}
         actions={access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
           <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
+        ) : access?.role === "operator" && view === "setup-check" && !verifyingNavigation && !roleRestricted ? (
+          <SetupCheckAction state={setupCheck.state} onRerun={setupCheck.rerun} />
         ) : access && view === "evidence" && !focusedException && selected && !hideProtectedContent && access.role !== "tester" ? (
           <EvidenceExportAction
             key={`${sessionKey}:${selected.id}`}
