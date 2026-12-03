@@ -108,9 +108,10 @@ pub(crate) struct StatementHeader {
     title: String,
     created_at: DateTime<Utc>,
     created_by_member_id: String,
-    /// The author by display name.
-    #[sqlx(json)]
-    created_by: PersonRef,
+    /// The author by display name; left out of the statement export, which keeps its format.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    created_by: Option<PersonRef>,
     entry_count: i32,
 }
 

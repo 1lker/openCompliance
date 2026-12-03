@@ -15404,10 +15404,7 @@
           "periodUntil",
           "periodState",
           "createdByMemberId",
-          "createdAt",
-          "reviewer",
-          "createdBy",
-          "revokedBy"
+          "createdAt"
         ],
         "properties": {
           "createdAt": {
@@ -15415,7 +15412,14 @@
             "format": "date-time"
           },
           "createdBy": {
-            "$ref": "#/components/schemas/PersonRef"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
           },
           "createdByMemberId": {
             "type": "string"
@@ -15436,8 +15440,15 @@
             "format": "date"
           },
           "reviewer": {
-            "$ref": "#/components/schemas/PersonRef",
-            "description": "The reviewer by display name."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The reviewer by display name. People by name are left out of the handoff export, which\nkeeps its format."
+              }
+            ]
           },
           "reviewerMemberId": {
             "type": "string"
@@ -25607,7 +25618,6 @@
           "title",
           "createdAt",
           "createdByMemberId",
-          "createdBy",
           "entryCount"
         ],
         "properties": {
@@ -25616,8 +25626,15 @@
             "format": "date-time"
           },
           "createdBy": {
-            "$ref": "#/components/schemas/PersonRef",
-            "description": "The author by display name."
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The author by display name; left out of the statement export, which keeps its format."
+              }
+            ]
           },
           "createdByMemberId": {
             "type": "string"

@@ -111,7 +111,10 @@ pub(crate) async fn read_snapshot(
     }
     Ok(ApplicabilityStatementExport {
         format_version: 1,
-        statement,
+        statement: StatementHeader {
+            created_by: None,
+            ..statement
+        },
         entries,
     })
 }

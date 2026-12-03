@@ -2394,7 +2394,7 @@ export interface components {
         AuditEngagement: {
             /** Format: date-time */
             createdAt: string;
-            createdBy: components["schemas"]["PersonRef"];
+            createdBy?: null | components["schemas"]["PersonRef"];
             createdByMemberId: string;
             id: string;
             /** Format: date */
@@ -2403,12 +2403,11 @@ export interface components {
             periodState: components["schemas"]["PeriodState"];
             /** Format: date */
             periodUntil: string;
-            /** @description The reviewer by display name. */
-            reviewer: components["schemas"]["PersonRef"];
+            reviewer?: null | components["schemas"]["PersonRef"];
             reviewerMemberId: string;
             /** Format: date-time */
             revokedAt?: string | null;
-            revokedBy: null | components["schemas"]["PersonRef"];
+            revokedBy?: null | components["schemas"]["PersonRef"];
             revokedByMemberId?: string | null;
             title: string;
             workspaceId: string;
@@ -5194,8 +5193,7 @@ export interface components {
         StatementHeader: {
             /** Format: date-time */
             createdAt: string;
-            /** @description The author by display name. */
-            createdBy: components["schemas"]["PersonRef"];
+            createdBy?: null | components["schemas"]["PersonRef"];
             createdByMemberId: string;
             /** Format: int32 */
             entryCount: number;

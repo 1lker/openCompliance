@@ -198,7 +198,12 @@ pub(crate) async fn export(
     };
     let handoff = Handoff {
         format_version: 1,
-        engagement,
+        engagement: AuditEngagement {
+            reviewer: None,
+            created_by: None,
+            revoked_by: None,
+            ..engagement
+        },
         checks,
         reports,
         manual_evidence,

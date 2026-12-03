@@ -127,12 +127,15 @@ pub(crate) struct AuditEngagement {
     created_at: DateTime<Utc>,
     revoked_by_member_id: Option<String>,
     revoked_at: Option<DateTime<Utc>>,
-    /// The reviewer by display name.
-    #[sqlx(json)]
-    reviewer: PersonRef,
-    #[sqlx(json)]
-    created_by: PersonRef,
-    #[schema(required = true)]
+    /// The reviewer by display name. People by name are left out of the handoff export, which
+    /// keeps its format.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    reviewer: Option<PersonRef>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    created_by: Option<PersonRef>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     #[sqlx(json(nullable))]
     revoked_by: Option<PersonRef>,
 }
