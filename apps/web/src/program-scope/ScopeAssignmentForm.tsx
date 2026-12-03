@@ -48,9 +48,15 @@ export default function ScopeAssignmentForm({ access, revision, busy, error, onA
           {records.page?.items.length === 0 && <Text as="p" color="secondary">No scope entries yet. Add an entry in Program scope.</Text>}
           <ScopePageActions label="scope entries" status={records.status} hasOlder={cursor !== null}
             disabled={busy} load={() => void records.load(cursor)} />
+          {selected && (
+            <Text as="p" id="selected-scope-description" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+              {selected.description}
+            </Text>
+          )}
           {error && <Text as="p" role="alert">{error}</Text>}
           <HStack gap={2} wrap="wrap">
-            <Button type="submit" label="Save scope assignment" isDisabled={locked || !selected} isLoading={busy} />
+            <Button type="submit" label="Save scope assignment" isDisabled={locked || !selected} isLoading={busy}
+              aria-describedby={selected ? "selected-scope-description" : undefined} />
             <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={cancel} />
           </HStack>
         </VStack>

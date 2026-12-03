@@ -219,6 +219,46 @@ test("clears program scope on a mismatched or missing actor and blocks anonymous
   expect(reads).toBe(operatorReads);
 });
 
+test("previews distinct coverage for entries with the same name and type before assigning the exact entry", async ({ page }) => {
+  await mockSession(page);
+  const internal: Entry = {
+    ...environment, id: "21",
+    description: `Internal deployments only.\n${"a".repeat(320)}`,
+  };
+  await page.route("**/api/controls", (route) => route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
+  await page.route(scopePath, (route) => route.fulfill({ json: { access: operator, entries: [environment, internal], nextBefore: null } }));
+  const writes: Attach[] = [];
+  await page.route(assignmentPath, (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, links: [], nextBefore: null } });
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ status: 201, json: { access: operator, link: {
+      ...historical, scopeEntry: internal, controlRevision: control.revision, linkedByMemberId: operator.memberId,
+    } } });
+  });
+  const section = await openControl(page);
+  await section.getByRole("button", { name: "Assign scope entry", exact: true }).click();
+  const form = section.getByRole("region", { name: "Assign scope entry", exact: true });
+  const picker = form.getByRole("combobox", { name: /^Scope entry/ });
+  const submit = form.getByRole("button", { name: "Save scope assignment" });
+  await picker.click();
+  await page.getByRole("option", { name: /^Production/ }).filter({ hasText: /Environment · 22/ }).click();
+  await expect(form.getByText(environment.description, { exact: true })).toBeVisible();
+  await picker.click();
+  await page.getByRole("option", { name: /^Production/ }).filter({ hasText: /Environment · 21/ }).click();
+  const preview = form.getByText(internal.description, { exact: true });
+  await expect(preview).toBeVisible();
+  await expect(preview).toHaveJSProperty("textContent", internal.description);
+  await expect(form.getByText(environment.description, { exact: true })).toHaveCount(0);
+  await expect(submit).toHaveAccessibleDescription(internal.description.replace("\n", " "));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  expect(writes).toHaveLength(0);
+  await submit.click();
+  await expect(section.getByRole("status").filter({ hasText: "Scope entry assigned." })).toBeVisible();
+  expect(writes).toEqual([{
+    workspaceId: operator.workspaceId, memberId: operator.memberId, expectedRevision: control.revision, scopeEntryId: internal.id,
+  }]);
+});
+
 test("accepts the original assignment actor on an exact replay and drops history after an invalid receipt", async ({ page }) => {
   await mockSession(page);
   await page.route("**/api/controls", (route) => route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
