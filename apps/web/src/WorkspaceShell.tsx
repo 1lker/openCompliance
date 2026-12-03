@@ -31,6 +31,7 @@ export const views = {
   engagements: { label: "Audit engagements", href: "/?view=engagements" },
   findings: { label: "External findings", href: "/?view=findings" },
   controls: { label: "Controls", href: "/?view=controls" },
+  "program-scope": { label: "Program scope", href: "/?view=program-scope" },
   activity: { label: "Activity", href: "/?view=activity" },
   roadmap: { label: "Roadmap", href: "/?view=roadmap" },
 } as const;
@@ -42,12 +43,13 @@ const viewIcons: Record<(typeof views)[ViewKey]["label"], IconName> = {
   "Audit engagements": "checkDouble",
   "External findings": "search",
   Controls: "wrench",
+  "Program scope": "funnel",
   Activity: "clock",
   Roadmap: "calendar",
 };
 const publicViewKeys: readonly ViewKey[] = ["overview", "evidence", "roadmap"];
 const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> = {
-  operator: ["overview", "evidence", "engagements", "findings", "controls", "activity", "roadmap"],
+  operator: ["overview", "evidence", "engagements", "findings", "controls", "program-scope", "activity", "roadmap"],
   reviewer: ["overview", "evidence", "engagements", "roadmap"],
   tester: ["findings", "roadmap"],
 };
