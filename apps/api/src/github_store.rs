@@ -330,14 +330,9 @@ async fn store(
             coverage,
             recorded_at,
         );
-        connector_contract::store::record_collection(
-            &mut *write,
-            workspace,
-            &check_id,
-            &collection,
-        )
-        .await
-        .map_err(|_| StoreError::Database)?;
+        connector_contract::store::record_collection(&mut write, workspace, &check_id, &collection)
+            .await
+            .map_err(|_| StoreError::Database)?;
     } else {
         let existing: CaptureLocation = sqlx::query_as(
             "SELECT record, artifact_digest FROM github_change_captures
