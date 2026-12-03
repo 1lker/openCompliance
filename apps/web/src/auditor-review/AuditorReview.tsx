@@ -11,6 +11,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useState } from "react";
 import type { ApiError, Check, WorkspaceAccess } from "../api";
+import ExceptionGovernance from "../check-exceptions/ExceptionGovernance";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { DispositionSection } from "./DispositionSection";
 import { FollowUpComposer } from "./FollowUpComposer";
@@ -53,6 +54,7 @@ export default function AuditorReview({
     inspectedDigest,
     reloadGeneration,
     reloadReview,
+    revalidateSession,
     toggleSnapshot,
     closeSnapshot,
     retrySnapshot,
@@ -213,6 +215,21 @@ export default function AuditorReview({
               />
 
               <Divider />
+
+              {state.review.evidence.status === "failed" && access.workspaceId !== "demo" && (
+                <>
+                  <ExceptionGovernance
+                    key={`${access.workspaceId}:${access.memberId}:${access.role}:${checkId}:${state.review.evidenceRevisionDigest}`}
+                    access={access}
+                    checkId={checkId}
+                    digest={state.review.evidenceRevisionDigest}
+                    revalidateSession={revalidateSession}
+                    onCheckUnavailable={onAccessChange}
+                    reloadEvidence={() => reloadReview(false)}
+                  />
+                  <Divider />
+                </>
+              )}
 
               <VStack as="section" gap={3} aria-labelledby="follow-ups-heading">
                 <FollowUpComposer

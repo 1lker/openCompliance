@@ -1,0 +1,23 @@
+.exception-expiry-input {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  inline-size: min(100%, 20rem);
+  min-block-size: var(--spacing-11);
+  padding-inline: var(--spacing-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-element);
+  background: var(--color-background-surface);
+  color: inherit;
+  font: inherit;
+}
+
+.exception-expiry-input:focus-visible {
+  outline: 2px solid var(--color-border-emphasized);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .exception-action {
+    min-block-size: var(--spacing-11);
+  }
+}

@@ -27,6 +27,12 @@ The first release proves one end-to-end control. A self-hosted install collects 
 - Support manual evidence and documented attestations alongside automated checks. Visible states include the last run, covered scope, source freshness, and missing evidence. Treat evidence review, automated test output, and formal conclusion as separate fields. [Vanta automated test evidence](https://help.vanta.com/en/articles/11345529-automated-test-evidence) · [Drata custom tests](https://help.drata.com/en/articles/13401776-create-and-publish-custom-tests) · [CISO Assistant evidence revisions](https://github.com/intuitem/ciso-assistant-community/blob/main/product-docs/concepts/evidence.md)
 - Acceptance: pass duplicate-job and partial-failure cases, stale evidence, exception expiry, auditable review revisions, and scoped reviewer export. A model-assisted draft retains source and prompt provenance and requires an operator decision.
 
+### Time-limited check exceptions
+
+For a failed GitHub change-approval check, an operator can propose an exception against the exact evidence revision. The proposal records the reason, responsible operator, and UTC expiry. A reviewer with access to the check can approve or reject it. The proposer and owner cannot decide that proposal. PostgreSQL time determines when a pending or approved exception expires, and the recorded decision remains visible after expiry. The labeled approval example supports the same workflow in its dedicated workspace with private loopback example mode enabled.
+
+The check retains its original outcome, observations, and review history. Remediation and later passing proof remain separate records.
+
 ### Manual control evidence
 
 An operator can record a title, evidence date, opaque custodian document reference, and SHA-256 of the exact document bytes against the current control revision. The custodian retains the document. The record preserves the submitter and recording time separately from the evidence date. The control's evaluation and reviewer access are managed separately.

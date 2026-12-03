@@ -1,0 +1,155 @@
+import { ApiError, decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
+import { isValidMemberId } from "../assignment-members/transport";
+import { trimProgramText } from "../program-scope/transport";
+import { sameAccess } from "../workspace-session/selectors";
+
+export type Decision = "approved" | "rejected";
+type ExceptionState = "pending" | "approved" | "rejected" | "expired";
+type Proposal = { ownerMemberId: string; reason: string; expiresAt: string };
+type RecordedDecision = { decision: Decision; reason: string; decidedByMemberId: string; decidedAt: string };
+export type CheckException = Proposal & {
+  id: string;
+  proposedByMemberId: string;
+  proposedAt: string;
+  state: ExceptionState;
+  decision: RecordedDecision | null;
+};
+type ExceptionResponse = { eligible: boolean; exception: CheckException | null; serverClockOffset: number };
+export type ExceptionScope = { access: WorkspaceAccess; checkId: string; digest: string };
+export type ExceptionDraft =
+  | { kind: "proposal"; proposal: Proposal }
+  | { kind: "decision"; exceptionId: string; decision: Decision; reason: string };
+
+export class ExceptionScopeError extends Error {
+  constructor(readonly recheckSession = false) { super(); }
+}
+export class ExceptionApiError extends ApiError {
+  constructor(status: number, readonly code?: string) { super(status); }
+}
+
+const digestPattern = /^sha256:[0-9a-f]{64}$/;
+const timestampPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|\+00:00)$/;
+const exceptionIdPattern = /^[1-9][0-9]{0,18}$/;
+const invalidReasonCharacter = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/;
+
+export function normalizeReason(value: string) {
+  const reason = trimProgramText(value);
+  return reason && !invalidReasonCharacter.test(reason) && [...reason].length <= 2000 ? reason : undefined;
+}
+
+export function parseUtcExpiry(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(value)) return;
+  const parsed = new Date(`${value}Z`);
+  if (!Number.isFinite(parsed.getTime()) || !parsed.toISOString().startsWith(value)) return;
+  return parsed.toISOString();
+}
+
+function record(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new ExceptionScopeError();
+  return value as Record<string, unknown>;
+}
+
+function timestamp(value: unknown): value is string {
+  return typeof value === "string" && timestampPattern.test(value) && Number.isFinite(Date.parse(value));
+}
+
+function exceptionId(value: unknown): value is string {
+  return typeof value === "string" && exceptionIdPattern.test(value) && BigInt(value) <= 9223372036854775807n;
+}
+
+function reasonText(value: unknown): value is string {
+  return typeof value === "string" && normalizeReason(value) === value;
+}
+
+function decodeDecision(value: unknown): RecordedDecision | null {
+  if (value === null) return null;
+  const { decision, reason, decidedByMemberId, decidedAt } = record(value);
+  if ((decision !== "approved" && decision !== "rejected") || !reasonText(reason)
+    || !isValidMemberId(decidedByMemberId) || !timestamp(decidedAt)) throw new ExceptionScopeError();
+  return { decision, reason, decidedByMemberId, decidedAt };
+}
+
+function decodeException(value: unknown): CheckException | null {
+  if (value === null) return null;
+  const { id, ownerMemberId, proposedByMemberId, proposedAt, reason, expiresAt, state, decision } = record(value);
+  if (!exceptionId(id) || !isValidMemberId(ownerMemberId) || !isValidMemberId(proposedByMemberId)
+    || !timestamp(proposedAt) || !timestamp(expiresAt) || !reasonText(reason)
+    || (state !== "pending" && state !== "approved" && state !== "rejected" && state !== "expired")) {
+    throw new ExceptionScopeError();
+  }
+  const recorded = decodeDecision(decision);
+  if ((state === "pending" && recorded !== null) || (state === "approved" && recorded?.decision !== "approved")
+    || (state === "rejected" && recorded?.decision !== "rejected") || (state === "expired" && recorded?.decision === "rejected")) {
+    throw new ExceptionScopeError();
+  }
+  return { id, ownerMemberId, proposedByMemberId, proposedAt, reason, expiresAt, state, decision: recorded };
+}
+
+function endpoint({ access, checkId, digest }: ExceptionScope) {
+  if ((access.role !== "operator" && access.role !== "reviewer") || access.workspaceId === "demo"
+    || !checkId || !digestPattern.test(digest)) throw new ExceptionScopeError();
+  return `/api/checks/${encodeURIComponent(checkId)}/exceptions`;
+}
+
+async function request(scope: ExceptionScope, path: string, signal: AbortSignal, body?: object): Promise<ExceptionResponse> {
+  const response = await fetch(path, {
+    method: body ? "POST" : "GET", cache: "no-store", mode: "same-origin", credentials: "same-origin", redirect: "error",
+    ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
+    signal,
+  });
+  const text = await response.text();
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    if (!response.ok) throw new ExceptionApiError(response.status);
+    throw new ExceptionScopeError();
+  }
+  if (!response.ok) {
+    const error = value && typeof value === "object" && "error" in value ? value.error : undefined;
+    throw new ExceptionApiError(response.status, typeof error === "string" ? error : undefined);
+  }
+  const { access, checkId, evidenceRevisionDigest, eligible, exception } = record(value);
+  let actual: WorkspaceAccess;
+  try {
+    actual = decodeWorkspaceAccess(access);
+  } catch {
+    throw new ExceptionScopeError();
+  }
+  if (!sameAccess(actual, scope.access)) throw new ExceptionScopeError(true);
+  if (checkId !== scope.checkId || evidenceRevisionDigest !== scope.digest
+    || typeof eligible !== "boolean" || (response.status !== 200 && (!body || response.status !== 201))) {
+    throw new ExceptionScopeError();
+  }
+  const serverTime = Date.parse(response.headers.get("date") ?? "");
+  const serverClockOffset = Number.isFinite(serverTime) ? serverTime - Date.now() : 0;
+  return { eligible, exception: decodeException(exception), serverClockOffset };
+}
+
+export function loadCheckException(scope: ExceptionScope, signal: AbortSignal) {
+  const query = new URLSearchParams({ evidenceRevisionDigest: scope.digest });
+  return request(scope, `${endpoint(scope)}?${query}`, signal);
+}
+
+export async function saveCheckException(scope: ExceptionScope, draft: ExceptionDraft, requestId: string, signal: AbortSignal) {
+  const { access, digest } = scope;
+  const path = endpoint(scope);
+  const binding = { workspaceId: access.workspaceId, memberId: access.memberId, requestId, evidenceRevisionDigest: digest };
+  if (draft.kind === "decision" && !exceptionId(draft.exceptionId)) throw new ExceptionScopeError();
+  const result = draft.kind === "proposal"
+    ? await request(scope, path, signal, { ...binding, ...draft.proposal })
+    : await request(scope, `${path}/${encodeURIComponent(draft.exceptionId)}/decision`, signal,
+      { ...binding, decision: draft.decision, reason: draft.reason });
+  const saved = result.exception;
+  if (!saved) throw new ExceptionScopeError();
+  if (draft.kind === "proposal") {
+    if (saved.ownerMemberId !== draft.proposal.ownerMemberId || saved.proposedByMemberId !== access.memberId
+      || saved.reason !== draft.proposal.reason || Date.parse(saved.expiresAt) !== Date.parse(draft.proposal.expiresAt)) {
+      throw new ExceptionScopeError();
+    }
+  } else if (saved.id !== draft.exceptionId || saved.decision?.decision !== draft.decision
+    || saved.decision.reason !== draft.reason || saved.decision.decidedByMemberId !== access.memberId) {
+    throw new ExceptionScopeError();
+  }
+  return result;
+}

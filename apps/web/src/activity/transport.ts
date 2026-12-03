@@ -7,6 +7,11 @@ type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["c
 export type ActivityEvent = components["schemas"]["ActivityEvent"] & { applicabilityStatementId: string | null };
 export const statementExported = "applicability_statement_exported";
 export const auditStatementRead = "audit_applicability_statement_read";
+export const checkExceptionEventLabels = new Map([
+  ["check_exception_proposed", "Check exception proposed"],
+  ["check_exception_approved", "Check exception approved"],
+  ["check_exception_rejected", "Check exception rejected"],
+]);
 
 export class ActivityScopeError extends Error {}
 
@@ -47,6 +52,10 @@ function decodeEvent(value: unknown): ActivityEvent {
   const otherTargets = [checkId, externalFindingId, auditEngagementId, auditItemId];
   if (control.controlId !== null && otherTargets.some((target) => target !== null)) {
     throw new Error("Invalid activity control target");
+  }
+  if (checkExceptionEventLabels.has(kind) && (checkId === null || checkId.startsWith("sha256:")
+    || externalFindingId !== null || auditEngagementId !== null || auditItemId !== null)) {
+    throw new Error("Invalid activity exception target");
   }
   if (kind === statementExported || kind === auditStatementRead) {
     const engagementValid = kind === auditStatementRead

@@ -1,0 +1,418 @@
+use std::num::NonZeroU64;
+
+use chrono::{Duration, Utc};
+
+use super::*;
+use crate::{
+    github_approval::Outcome,
+    github_store,
+    github_transport::{Capture, Repository},
+};
+
+async fn login(
+    app: &Router,
+    pool: &PgPool,
+    workspace: &str,
+    member: &str,
+    role: Role,
+    check: Option<&str>,
+) -> String {
+    sign_in(
+        app,
+        access::issue_code(pool, workspace, member, role, check)
+            .await
+            .unwrap(),
+    )
+    .await
+}
+
+async fn failed_check(pool: &PgPool, workspace: &str, number: u64, example: bool) -> String {
+    let snapshot = serde_json::from_value(json!({"authorId":1,"mergedAt":"2026-01-08T12:00:00Z",
+        "headSha":"abcdabcdabcdabcdabcdabcdabcdabcdabcdabcd","reviewsComplete":true,
+        "dismissalHistoryComplete":true,"reviews":[],"dismissals":[]}))
+    .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    let number = NonZeroU64::new(number).unwrap();
+    let captured = if example {
+        github_store::store_example(&mut tx, None, workspace, number, snapshot).await
+    } else {
+        github_store::store_capture(
+            &mut tx,
+            None,
+            workspace,
+            &Repository {
+                owner: "fixture",
+                name: "approval",
+            },
+            number,
+            Capture {
+                repository_id: NonZeroU64::new(61),
+                snapshot,
+                review_failure: None,
+                dismissal_failure: None,
+            },
+        )
+        .await
+    }
+    .unwrap();
+    assert_eq!(captured.outcome, Outcome::Failed);
+    tx.commit().await.unwrap();
+    captured.check_id
+}
+
+async fn digest(app: &Router, operator: &str, check_id: &str) -> String {
+    let (status, review) = call(
+        app,
+        &format!("/api/checks/{check_id}/review"),
+        operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{review}");
+    assert_eq!(review["evidence"]["status"], "failed");
+    review["evidenceRevisionDigest"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn check_exceptions_retain_failed_receipts_and_require_an_independent_active_grant() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let mut operator = login(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    let owner = login(&app, &pool, &workspace, "owner", Role::Operator, None).await;
+    let foreign = login(
+        &app,
+        &pool,
+        &foreign_workspace,
+        "operator",
+        Role::Operator,
+        None,
+    )
+    .await;
+    let check = failed_check(&pool, &workspace, 1, false).await;
+    let check_digest = digest(&app, &operator, &check).await;
+    let reviewer = login(
+        &app,
+        &pool,
+        &workspace,
+        "reviewer",
+        Role::Reviewer,
+        Some(&check),
+    )
+    .await;
+    let ungranted = login(&app, &pool, &workspace, "ungranted", Role::Reviewer, None).await;
+    let route = format!("/api/checks/{check}/exceptions");
+    let read = format!("{route}?evidenceRevisionDigest={check_digest}");
+    let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    let (_, initial) = call(&app, &read, &operator, None).await;
+    assert_eq!(initial["eligible"], true);
+    assert!(initial["exception"].is_null());
+    assert_eq!(call(&app, &read, &ungranted, None).await, hidden);
+    assert_eq!(call(&app, &read, &foreign, None).await, hidden);
+    let expires = (Utc::now() + Duration::days(1)).to_rfc3339();
+    let proposal = json!({"workspaceId":workspace,"memberId":"operator","requestId":"proposal",
+        "evidenceRevisionDigest":check_digest,"ownerMemberId":"owner","reason":"  Document the temporary release exception. ","expiresAt":expires});
+    assert_eq!(
+        call(&app, &route, &owner, Some(proposal.clone())).await,
+        (StatusCode::FORBIDDEN, json!({"error":"session_changed"}))
+    );
+    let mut wrong_role = proposal.clone();
+    wrong_role["memberId"] = json!("reviewer");
+    assert_eq!(
+        call(&app, &route, &reviewer, Some(wrong_role)).await,
+        (
+            StatusCode::FORBIDDEN,
+            json!({"error":"operator_role_required"})
+        )
+    );
+    let mut invalid_owner = proposal.clone();
+    invalid_owner["ownerMemberId"] = json!("reviewer");
+    assert_eq!(
+        call(&app, &route, &operator, Some(invalid_owner)).await,
+        hidden
+    );
+    let mut elapsed = proposal.clone();
+    elapsed["expiresAt"] = json!("2020-01-01T00:00:00Z");
+    assert_eq!(
+        call(&app, &route, &operator, Some(elapsed)).await,
+        (StatusCode::BAD_REQUEST, json!({"error":"invalid_expiry"}))
+    );
+    let mut canonical = proposal.clone();
+    canonical["reason"] = json!("Document the temporary release exception.");
+    let (left, right) = tokio::join!(
+        call(&app, &route, &operator, Some(proposal.clone())),
+        call(&app, &route, &operator, Some(canonical.clone()))
+    );
+    assert!(
+        matches!(
+            (left.0, right.0),
+            (StatusCode::CREATED, StatusCode::OK) | (StatusCode::OK, StatusCode::CREATED)
+        ),
+        "{left:?} {right:?}"
+    );
+    assert_eq!(left.1, right.1);
+    let original = &left.1["exception"];
+    assert_eq!(original["state"], "pending");
+    assert_eq!(original["ownerMemberId"], "owner");
+    assert_eq!(original["proposedByMemberId"], "operator");
+    assert_eq!(original["reason"], canonical["reason"]);
+    let id = original["id"].as_str().unwrap();
+    let decision_path = format!("{route}/{id}/decision");
+    let approval = json!({"workspaceId":workspace,"memberId":"reviewer","requestId":"decision",
+        "evidenceRevisionDigest":check_digest,"decision":"approved","reason":"  Recorded temporary acceptance. "});
+    assert_eq!(
+        call(&app, &decision_path, &ungranted, Some(approval.clone())).await,
+        hidden
+    );
+    assert_eq!(
+        call(&app, &decision_path, &foreign, Some(approval.clone())).await,
+        hidden
+    );
+    for member in ["operator", "owner"] {
+        access::revoke(&pool, &workspace, member).await.unwrap();
+        let reissued = login(
+            &app,
+            &pool,
+            &workspace,
+            member,
+            Role::Reviewer,
+            Some(&check),
+        )
+        .await;
+        let mut same_person = approval.clone();
+        same_person["memberId"] = json!(member);
+        assert_eq!(
+            call(&app, &decision_path, &reissued, Some(same_person)).await,
+            (
+                StatusCode::FORBIDDEN,
+                json!({"error":"independent_reviewer_required"})
+            )
+        );
+        access::revoke(&pool, &workspace, member).await.unwrap();
+        let restored = login(&app, &pool, &workspace, member, Role::Operator, None).await;
+        if member == "operator" {
+            operator = restored;
+        }
+    }
+    let mut normalized = approval.clone();
+    normalized["reason"] = json!("Recorded temporary acceptance.");
+    let (first, replay) = tokio::join!(
+        call(&app, &decision_path, &reviewer, Some(approval.clone())),
+        call(&app, &decision_path, &reviewer, Some(normalized))
+    );
+    assert_eq!(first, replay);
+    assert_eq!(first.0, StatusCode::OK, "{first:?}");
+    assert_eq!(first.1["exception"]["state"], "approved");
+    assert_eq!(
+        first.1["exception"]["decision"]["decidedByMemberId"],
+        "reviewer"
+    );
+    let mut changed = approval.clone();
+    changed["decision"] = json!("rejected");
+    assert_eq!(
+        call(&app, &decision_path, &reviewer, Some(changed.clone())).await,
+        (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
+    );
+    changed["requestId"] = json!("other-decision");
+    assert_eq!(
+        call(&app, &decision_path, &reviewer, Some(changed)).await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"exception_already_decided"})
+        )
+    );
+
+    sqlx::query("UPDATE check_exception_proposals SET proposed_at=statement_timestamp()-interval '1 day',expires_at=statement_timestamp() WHERE workspace_id=$1 AND check_id=$2")
+        .bind(&workspace).bind(&check).execute(&pool).await.unwrap();
+    let (_, expired) = call(&app, &read, &operator, None).await;
+    assert_eq!(expired["exception"]["state"], "expired");
+    assert_eq!(
+        expired["exception"]["decision"],
+        first.1["exception"]["decision"]
+    );
+    sqlx::query(
+        "UPDATE checks SET description='Later local metadata' WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(&workspace)
+    .bind(&check)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_ne!(digest(&app, &operator, &check).await, check_digest);
+    let mut stale = proposal;
+    stale["requestId"] = json!("stale-proposal");
+    assert_eq!(
+        call(&app, &route, &operator, Some(stale)).await,
+        (StatusCode::CONFLICT, json!({"error":"revision_changed"}))
+    );
+    let (status, archive) = call(&app, &decision_path, &reviewer, Some(approval.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{archive}");
+    assert_eq!(archive["eligible"], false);
+    assert_eq!(archive["exception"]["state"], "expired");
+    let receipt = format!("/api/checks/{check}/review/revisions/{check_digest}");
+    // The exception receipt is sealed even though the independent review history is unchanged.
+    let pinned: Value=sqlx::query_scalar("SELECT evidence FROM review_evidence_receipts WHERE workspace_id=$1 AND check_id=$2 AND evidence_revision_digest=$3")
+        .bind(&workspace).bind(&check).bind(&check_digest).fetch_one(&pool).await.unwrap();
+    assert_eq!(pinned["status"], "failed");
+    assert_ne!(pinned["description"], "Later local metadata");
+    let (status, retained) = call(&app, &receipt, &reviewer, None).await;
+    assert_eq!(status, StatusCode::OK, "{retained}");
+    assert_eq!(retained["evidence"], pinned);
+    assert_eq!(call(&app, &receipt, &foreign, None).await, hidden);
+    access::revoke(&pool, &workspace, "reviewer").await.unwrap();
+    assert_eq!(
+        call(&app, &decision_path, &reviewer, Some(approval)).await,
+        (
+            StatusCode::UNAUTHORIZED,
+            json!({"error":"sign_in_required"})
+        )
+    );
+    let counts: (i64,i64,i64)=sqlx::query_as(
+        "SELECT (SELECT count(*) FROM access_events WHERE workspace_id=$1 AND kind='check_exception_proposed'),
+                (SELECT count(*) FROM access_events WHERE workspace_id=$1 AND kind='check_exception_approved'),
+                (SELECT count(*) FROM review_dispositions WHERE workspace_id=$1)"
+    ).bind(&workspace).fetch_one(&pool).await.unwrap();
+    assert_eq!(counts, (1, 1, 0));
+
+    let pending_check = failed_check(&pool, &workspace, 3, false).await;
+    let pending_digest = digest(&app, &operator, &pending_check).await;
+    let pending_route = format!("/api/checks/{pending_check}/exceptions");
+    let reviewer = login(
+        &app,
+        &pool,
+        &workspace,
+        "reviewer",
+        Role::Reviewer,
+        Some(&pending_check),
+    )
+    .await;
+    let mut pending = canonical.clone();
+    pending["evidenceRevisionDigest"] = json!(pending_digest);
+    let (status, pending) = call(&app, &pending_route, &operator, Some(pending)).await;
+    assert_eq!(status, StatusCode::CREATED, "{pending}");
+    let pending_id = pending["exception"]["id"].as_str().unwrap();
+    sqlx::query("UPDATE check_exception_proposals SET proposed_at=statement_timestamp()-interval '1 day',expires_at=statement_timestamp() WHERE workspace_id=$1 AND check_id=$2")
+        .bind(&workspace).bind(&pending_check).execute(&pool).await.unwrap();
+    let expired_decision = json!({"workspaceId":workspace,"memberId":"reviewer","requestId":"expired-decision",
+        "evidenceRevisionDigest":pending_digest,"decision":"rejected","reason":"The proposal expired."});
+    assert_eq!(
+        call(
+            &app,
+            &format!("{pending_route}/{pending_id}/decision"),
+            &reviewer,
+            Some(expired_decision)
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error":"exception_expired"}))
+    );
+    let (_, expired_pending) = call(
+        &app,
+        &format!("{pending_route}?evidenceRevisionDigest={pending_digest}"),
+        &reviewer,
+        None,
+    )
+    .await;
+    assert_eq!(expired_pending["exception"]["state"], "expired");
+    assert!(expired_pending["exception"]["decision"].is_null());
+
+    let example = failed_check(&pool, &workspace, 2, true).await;
+    let example_digest = digest(&app, &operator, &example).await;
+    let route = format!("/api/checks/{example}/exceptions");
+    let (_, synthetic) = call(
+        &app,
+        &format!("{route}?evidenceRevisionDigest={example_digest}"),
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(synthetic["eligible"], false);
+    canonical["evidenceRevisionDigest"] = json!(example_digest);
+    assert_eq!(
+        call(&app, &route, &operator, Some(canonical)).await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"exception_not_eligible"})
+        )
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn bundled_failed_example_requires_explicit_example_mode_for_exception_actions() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    crate::approval_example::seed(&pool, None).await.unwrap();
+    let workspace = crate::approval_example::WORKSPACE;
+    let mut state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let default_app = crate::app(state.clone(), Path::new("unused"));
+    let operator = login(
+        &default_app,
+        &pool,
+        workspace,
+        "example-operator",
+        Role::Operator,
+        None,
+    )
+    .await;
+    let (_, list) = call(&default_app, "/api/checks", &operator, None).await;
+    let failed = list["checks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|check| check["status"] == "failed")
+        .unwrap();
+    let id = failed["id"].as_str().unwrap();
+    let digest = digest(&default_app, &operator, id).await;
+    let route = format!("/api/checks/{id}/exceptions");
+    let read = format!("{route}?evidenceRevisionDigest={digest}");
+    let input = json!({"workspaceId":workspace,"memberId":"example-operator","requestId":"example-exception",
+        "evidenceRevisionDigest":digest,"ownerMemberId":"example-operator","reason":"Exercise the labeled example only.",
+        "expiresAt":(Utc::now()+Duration::days(1)).to_rfc3339()});
+    let (_, disabled) = call(&default_app, &read, &operator, None).await;
+    assert_eq!(disabled["eligible"], false);
+    assert_eq!(
+        call(&default_app, &route, &operator, Some(input.clone())).await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"exception_not_eligible"})
+        )
+    );
+    state.access.approval_example = true;
+    let example_app = crate::app(state, Path::new("unused"));
+    let (status, pending) = call(&example_app, &route, &operator, Some(input)).await;
+    assert_eq!(status, StatusCode::CREATED, "{pending}");
+    assert_eq!(pending["eligible"], true);
+    assert_eq!(pending["exception"]["state"], "pending");
+    let (_, denied) = call(&default_app, &read, &operator, None).await;
+    assert_eq!(denied["eligible"], false);
+    assert_eq!(denied["exception"], pending["exception"]);
+}

@@ -261,7 +261,8 @@
           "id": "exception-governance",
           "title": "Compensating controls and exception approvals",
           "description": "Track rationale, owner, expiry, approval, and retest while preserving the original result.",
-          "status": "planned"
+          "status": "in_progress",
+          "pullRequest": 76
         },
         {
           "id": "remediation-workflows",

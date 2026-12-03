@@ -1,0 +1,86 @@
+import { Button } from "@astryxdesign/core/Button";
+import { Field } from "@astryxdesign/core/Field";
+import { Heading } from "@astryxdesign/core/Heading";
+import { HStack } from "@astryxdesign/core/HStack";
+import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
+import { Text } from "@astryxdesign/core/Text";
+import { TextArea } from "@astryxdesign/core/TextArea";
+import { VStack } from "@astryxdesign/core/VStack";
+import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import type { ApiError, WorkspaceAccess } from "../api";
+import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
+import { normalizeReason, parseUtcExpiry, type CheckException, type Decision, type ExceptionDraft } from "./transport";
+
+export default function ExceptionForm({ access, proposal, busy, error, onOwnerAccessError, save, cancel }: {
+  access: WorkspaceAccess;
+  proposal?: CheckException | null;
+  busy: boolean;
+  error: string;
+  onOwnerAccessError: (failure?: ApiError) => void;
+  save: (draft: ExceptionDraft) => void;
+  cancel: () => void;
+}) {
+  const [ownerMemberId, setOwner] = useState("");
+  const [members, setMembers] = useState<ReadonlySet<string>>(() => new Set());
+  const [expiry, setExpiry] = useState("");
+  const [decision, setDecision] = useState<Decision>();
+  const [reason, setReason] = useState("");
+  const [validation, setValidation] = useState("");
+  const expiryId = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => { heading.current?.focus(); }, []);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const rationale = normalizeReason(reason);
+    if (!rationale) { setValidation("Enter a rationale of up to 2,000 characters."); return; }
+    if (proposal) {
+      if (!decision) { setValidation("Choose Approve or Reject."); return; }
+      setValidation("");
+      save({ kind: "decision", exceptionId: proposal.id, decision, reason: rationale });
+      return;
+    }
+    if (!members.has(ownerMemberId)) { setValidation("Choose an active operator as the exception owner."); return; }
+    const expiresAt = parseUtcExpiry(expiry);
+    if (!expiresAt) { setValidation("Enter a valid UTC date and time."); return; }
+    setValidation("");
+    save({ kind: "proposal", proposal: { ownerMemberId, reason: rationale, expiresAt } });
+  }
+
+  return (
+    <VStack as="section" aria-labelledby="check-exception-form-heading" gap={3} className="auditor-form-surface">
+      <Heading id="check-exception-form-heading" level={5} ref={heading} tabIndex={-1}>
+        {proposal ? "Record exception decision" : "Propose exception"}
+      </Heading>
+      <form noValidate onSubmit={submit}>
+        <VStack gap={3} maxWidth="42rem">
+          {proposal ? (
+            <RadioList label="Decision" value={decision ?? ""} isRequired isDisabled={busy}
+              onChange={(value) => { if (value === "approved" || value === "rejected") setDecision(value); }}>
+              <RadioListItem value="approved" label="Approve" />
+              <RadioListItem value="rejected" label="Reject" />
+            </RadioList>
+          ) : (
+            <AssignmentMemberSelector access={access} role="operator" label="Exception owner" value={ownerMemberId}
+              onChange={setOwner} onReturnedIdsChange={setMembers} onAuthFailure={onOwnerAccessError} isRequired isDisabled={busy} />
+          )}
+          <TextArea label={proposal ? "Decision rationale" : "Proposal rationale"} value={reason} onChange={setReason}
+            rows={3} isRequired isDisabled={busy} />
+          {!proposal && (
+            <Field label="Expires at (UTC)" inputID={expiryId} width="100%" isRequired isDisabled={busy}>
+              <input id={expiryId} type="datetime-local" value={expiry} onChange={(event) => setExpiry(event.target.value)}
+                required disabled={busy} className="exception-expiry-input" />
+            </Field>
+          )}
+          {(validation || error) && <Text as="p" role="alert">{validation || error}</Text>}
+          <HStack gap={2} wrap="wrap">
+            <Button type="submit" label={proposal ? "Save exception decision" : "Submit exception proposal"}
+              className="exception-action" isDisabled={busy} isLoading={busy} />
+            <Button type="button" label="Cancel" variant="ghost" className="exception-action" isDisabled={busy} onClick={cancel} />
+          </HStack>
+        </VStack>
+      </form>
+    </VStack>
+  );
+}
