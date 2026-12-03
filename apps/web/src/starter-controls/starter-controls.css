@@ -5,3 +5,8 @@
 .starter-codes {
   overflow-wrap: anywhere;
 }
+
+/* Selection is carried by the checkbox; a selected row keeps only a faint tint. */
+.starter-option[data-selected="selected"] {
+  background-color: var(--color-background-muted);
+}

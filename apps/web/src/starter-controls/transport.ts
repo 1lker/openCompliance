@@ -8,6 +8,7 @@ export type LibraryPack = components["schemas"]["LibraryPack"];
 export type Adoption = components["schemas"]["Adoption"];
 export type ControlListProblem = components["schemas"]["PackProblem"];
 export type ControlListFormat = "csv" | "json";
+export type MappingUpdate = components["schemas"]["MappingUpdate"];
 
 const libraryPath = "/api/starter-controls";
 
@@ -57,20 +58,32 @@ export type ImportResult = { adoption: Adoption } | { problems: ControlListProbl
 export async function importControlList(access: WorkspaceAccess, input: {
   format: ControlListFormat; content: string; ownerMemberId: string; requestId: string;
 }, signal: AbortSignal): Promise<ImportResult> {
-  const response = await fetch(`${libraryPath}/imports`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, signal, cache: "no-store",
-    body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, ...input }),
+  try {
+    const { payload } = await requestControlResponse(`${libraryPath}/imports`, access, {
+      method: "POST", headers: { "Content-Type": "application/json" }, signal,
+      body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, ...input }),
+    });
+    if (!isAdoption(payload.adoption)) throw new ControlScopeError();
+    return { adoption: payload.adoption };
+  } catch (failure) {
+    if (failure instanceof ControlApiError && failure.status === 422
+      && isRecord(failure.payload) && Array.isArray(failure.payload.problems)) {
+      return { problems: failure.payload.problems as ControlListProblem[] };
+    }
+    throw failure;
+  }
+}
+
+/** Maps an adopted control to the requirements the library offers for frameworks activated after adoption, as a new revision. */
+export async function applyMappingUpdate(access: WorkspaceAccess, update: MappingUpdate, input: {
+  libraryVersion: number; requirements: MappingUpdate["requirements"]; requestId: string;
+}, signal: AbortSignal): Promise<void> {
+  const { payload } = await requestControlResponse(`${libraryPath}/controls/${encodeURIComponent(update.controlId)}/library-update`, access, {
+    method: "POST", headers: { "Content-Type": "application/json" }, signal,
+    body: JSON.stringify({
+      workspaceId: access.workspaceId, memberId: access.memberId, requestId: input.requestId,
+      expectedRevision: update.currentRevision, libraryVersion: input.libraryVersion, fields: [], requirements: input.requirements,
+    }),
   });
-  const payload: unknown = await response.json().catch(() => undefined);
-  if (response.status === 422 && isRecord(payload) && Array.isArray(payload.problems)) {
-    return { problems: payload.problems as ControlListProblem[] };
-  }
-  if (!response.ok) {
-    throw new ControlApiError(response.status, isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined);
-  }
-  if (!isRecord(payload) || !isRecord(payload.access) || payload.access.workspaceId !== access.workspaceId
-    || payload.access.memberId !== access.memberId || !isAdoption(payload.adoption)) {
-    throw new ControlScopeError();
-  }
-  return { adoption: payload.adoption };
+  if (payload.controlId !== update.controlId || typeof payload.revision !== "number") throw new ControlScopeError();
 }

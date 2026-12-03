@@ -16,7 +16,7 @@ const controlsPath = "/api/controls";
 export class ControlScopeError extends Error {}
 
 export class ControlApiError extends ApiError {
-  constructor(status: number, readonly code?: string) {
+  constructor(status: number, readonly code?: string, readonly payload?: unknown) {
     super(status);
   }
 }
@@ -76,7 +76,7 @@ async function request(path: string, options: RequestInit): Promise<{ payload: u
   const response = await fetch(path, { ...options, cache: "no-store" });
   const payload: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
-    throw new ControlApiError(response.status, isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined);
+    throw new ControlApiError(response.status, isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined, payload);
   }
   return { payload, status: response.status };
 }

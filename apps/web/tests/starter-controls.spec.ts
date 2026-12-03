@@ -7,6 +7,7 @@ type Pack = components["schemas"]["PackSummary"];
 type Library = components["schemas"]["StarterLibrary"];
 type Entry = components["schemas"]["OfferedEntry"];
 type Adoption = components["schemas"]["Adoption"];
+type MappingUpdate = components["schemas"]["MappingUpdate"];
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const recordedAt = "2026-12-03T10:00:00Z";
@@ -38,7 +39,7 @@ const entries: Entry[] = [
     ["CC6.2", "CC6.3"], ["A.5.18", "A.8.2"], { evidenceType: "recurring_manual_evidence", reviewInterval: "quarterly" }),
   entry("roles-and-responsibilities", "Security roles and responsibilities",
     "Each security and privacy responsibility has a named owner with the authority and time to carry it out.",
-    ["CC1.3", "CC1.5"], ["7", "A.5.2"], { evidenceType: "policy" }),
+    ["CC1.3", "CC1.5"], ["5", "A.5.2"], { evidenceType: "policy" }),
   entry("backups", "Backups and restore tests", "Production data is backed up on a schedule and restores are tested and recorded.",
     ["CC7.5"], ["A.8.13"], { evidenceType: "recurring_manual_evidence", reviewInterval: "quarterly" }),
   entry("physical-access", "Physical access to sites", "Sites have defined perimeters, entry is controlled and logged.",
@@ -47,7 +48,14 @@ const entries: Entry[] = [
     ["CC9.2"], ["A.5.19", "A.5.20"], { status: "adopted", controlId: "41" }),
 ];
 
-function library(): Library {
+const isoUpdates: MappingUpdate[] = [
+  { controlId: "41", entryId: "supplier-security", title: "Supplier security review", currentRevision: 1,
+    requirements: [{ framework: iso.framework, edition: iso.edition, identifier: "A.5.19" }, { framework: iso.framework, edition: iso.edition, identifier: "A.5.20" }] },
+  { controlId: "42", entryId: "incident-response", title: "Incident response", currentRevision: 3,
+    requirements: [{ framework: iso.framework, edition: iso.edition, identifier: "A.5.24" }] },
+];
+
+function library(mappingUpdates: MappingUpdate[] = []): Library {
   return {
     access: operator, version: 1, name: "Open Compliance starter controls", note: "Written by the Open Compliance project.",
     packs: [
@@ -56,6 +64,7 @@ function library(): Library {
       { framework: gdpr.framework, edition: gdpr.edition, name: gdpr.name, active: false },
     ],
     entries,
+    mappingUpdates,
   };
 }
 
@@ -157,7 +166,7 @@ test("imports a control list and lists row problems when it is malformed", async
   await page.route("**/api/starter-controls/imports", (route) => route.fulfill({
     status: 422,
     json: { error: "invalid_control_list", problems: [
-      { code: "invalid_review_interval", line: 3, identifier: null },
+      { code: "invalid_review_interval", line: 3, identifier: "fortnightly" },
       { code: "unknown_requirement", line: 4, identifier: "CC99.1" },
     ] },
   }));
@@ -173,8 +182,77 @@ test("imports a control list and lists row problems when it is malformed", async
   await shot(page, "step-import");
   await drawer.getByRole("button", { name: "Import controls" }).click();
   const problems = drawer.getByRole("list", { name: "Problems" });
-  await expect(problems.getByText("Line 3")).toBeVisible();
+  await expect(problems.getByText("Line 3 · fortnightly")).toBeVisible();
   await expect(problems.getByText("Line 4 · CC99.1")).toBeVisible();
   await expect(drawer.getByRole("alert")).toContainText("Nothing was imported");
   await shot(page, "step-import-problems");
+});
+
+test("offers the mappings of a framework activated after adoption as a new revision of each adopted control", async ({ page }) => {
+  await mockWorkspace(page);
+  let reads = 0;
+  await page.route("**/api/starter-controls", (route) => {
+    reads += 1;
+    return route.fulfill({ json: library(reads === 1 ? isoUpdates : []) });
+  });
+  const writes: { url: string; body: Record<string, unknown> }[] = [];
+  await page.route("**/api/starter-controls/controls/*/library-update", (route) => {
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    writes.push({ url: route.request().url(), body });
+    const controlId = route.request().url().split("/").at(-2);
+    return route.fulfill({ status: 201, json: { access: operator, controlId, revision: Number(body.expectedRevision) + 1, libraryVersion: 1 } });
+  });
+  await page.goto("/?view=frameworks");
+  await page.locator("header.workspace-page-header").getByRole("button", { name: "Add starter controls" }).click();
+  const drawer = page.getByRole("dialog", { name: "Add starter controls" });
+  await expect(drawer.getByText("2 controls already in this workspace can also be mapped to ISO/IEC 27001.")).toBeVisible();
+  await drawer.getByRole("button", { name: "Review mappings" }).click();
+  await expect(drawer.getByText("2 of 2 selected")).toBeVisible();
+  await expect(drawer.getByText("ISO/IEC 27001: A.5.19, A.5.20")).toBeVisible();
+  expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations).toEqual([]);
+  await drawer.getByRole("button", { name: "Add mappings" }).click();
+
+  await expect(page.getByText("Mappings added to 2 controls.").first()).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Review mappings" })).toBeHidden();
+  await expect(drawer.getByRole("group", { name: "Frameworks" })).toBeVisible();
+  expect(reads).toBe(2);
+  expect(writes.map((write) => write.url.replace(/^.*\/controls\//, ""))).toEqual(["41/library-update", "42/library-update"]);
+  expect(writes.map((write) => write.body)).toMatchObject([
+    {
+      workspaceId: operator.workspaceId, memberId: operator.memberId, expectedRevision: 1, libraryVersion: 1, fields: [],
+      requirements: isoUpdates[0]!.requirements,
+    },
+    { expectedRevision: 3, fields: [], requirements: isoUpdates[1]!.requirements },
+  ]);
+});
+
+test("reloads the starter set and starts a new request when the selection is out of date", async ({ page }) => {
+  await mockWorkspace(page);
+  let reads = 0;
+  await page.route("**/api/starter-controls", (route) => {
+    reads += 1;
+    return route.fulfill({ json: library() });
+  });
+  const requestIds: string[] = [];
+  await page.route("**/api/starter-controls/adoptions", (route) => {
+    const body = route.request().postDataJSON() as { requestId: string; entryIds: string[] };
+    requestIds.push(body.requestId);
+    if (requestIds.length === 1) return route.fulfill({ status: 409, json: { error: "library_changed" } });
+    return route.fulfill({ status: 201, json: { access: operator, adoption: adoption(body.entryIds) } });
+  });
+  await page.goto("/?view=frameworks");
+  await page.locator("header.workspace-page-header").getByRole("button", { name: "Add starter controls" }).click();
+  const drawer = page.getByRole("dialog", { name: "Add starter controls" });
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await drawer.getByRole("button", { name: "Create 5 controls" }).click();
+  await expect(drawer.getByRole("alert")).toContainText("Nothing was created");
+  await expect(drawer.getByRole("group", { name: "Frameworks" })).toBeVisible();
+  await expect.poll(() => reads).toBe(2);
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await drawer.getByRole("button", { name: "Create 5 controls" }).click();
+  await expect(drawer).toBeHidden();
+  expect(requestIds).toHaveLength(2);
+  expect(requestIds[1]).not.toBe(requestIds[0]);
 });

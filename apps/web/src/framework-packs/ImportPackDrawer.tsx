@@ -37,7 +37,7 @@ export const problemText: Record<PackProblem["code"], string> = {
   no_controls: "The list has no controls",
   invalid_objective: "Objective is empty or too long",
   invalid_scope: "Scope is empty or too long",
-  invalid_review_interval: "Review interval must be monthly, quarterly, half_yearly or yearly",
+  invalid_review_interval: "Review interval must be monthly, quarterly, half-yearly or yearly",
   unknown_requirement: "No active framework has this requirement",
   ambiguous_requirement: "More than one active framework has this requirement",
 };
