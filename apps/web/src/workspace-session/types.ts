@@ -10,6 +10,7 @@ export type WorkspaceView =
   | "program-scope"
   | "risk-register"
   | "applicability-statements"
+  | "policies"
   | "activity"
   | "roadmap"
   | "github";

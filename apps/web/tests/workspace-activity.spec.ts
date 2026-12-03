@@ -130,7 +130,7 @@ test("reads activity only after authorization and retries history by exact curso
   }
 });
 
-test("shows control event labels and revisions alongside legacy activity", async ({ page }) => {
+test("shows control and policy revision targets alongside legacy activity", async ({ page }) => {
   await mockSession(page, () => operator);
   const kinds = [
     ["control_evidence_submission_reviewed", "Control evidence submission reviewed", 1],
@@ -151,7 +151,15 @@ test("shows control event labels and revisions alongside legacy activity", async
     ...first, id: String(60 - index), kind, memberId: operator.memberId, controlId, controlRevision,
     ...privateFields,
   }));
+  const policyKinds = [
+    ["policy_revision_published", "Policy revision published"],
+    ["policy_revision_reviewed", "Policy revision reviewed"],
+    ["policy_revision_recorded", "Policy revision recorded"],
+  ] as const;
+  const policyId = "9223372036854775807";
   await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
+    ...policyKinds.map(([kind], index) => ({ ...first, id: String(72 - index), kind, policyId, policyRevision: 3,
+      memberId: operator.memberId, title: "private policy title", content: "private policy text" })),
     ...events,
     { ...first, id: "6" },
     { ...older, id: "5", controlId: null, controlRevision: null },
@@ -159,13 +167,20 @@ test("shows control event labels and revisions alongside legacy activity", async
 
   await page.goto("/?view=activity");
   const list = activityList(page);
-  await expect(list.getByRole("listitem")).toHaveCount(9);
+  await expect(list.getByRole("listitem")).toHaveCount(12);
   for (const [, label, revision] of kinds) {
     const row = list.getByRole("listitem").filter({ hasText: label });
     await expect(row).toContainText(`Control: ${controlId}`);
     await expect(row).toContainText(`Revision: ${revision}`);
     await expect(row).toContainText(`Member: ${operator.memberId}`);
     for (const value of Object.values(privateFields)) await expect(row).not.toContainText(value);
+  }
+  for (const [, label] of policyKinds) {
+    const row = list.getByRole("listitem").filter({ hasText: label });
+    await expect(row).toContainText(`Policy: ${policyId}`);
+    await expect(row).toContainText("Revision: 3");
+    await expect(row).not.toContainText("Control:");
+    await expect(row).not.toContainText("private policy");
   }
   const legacy = list.getByRole("listitem").filter({ hasText: /Access revoked|Pinned check viewed/ });
   await expect(legacy).toHaveCount(2);
@@ -174,7 +189,7 @@ test("shows control event labels and revisions alongside legacy activity", async
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
-test("rejects incomplete, invalid and unexpected control targets", async ({ page }) => {
+test("rejects incomplete, invalid and unexpected control or policy targets", async ({ page }) => {
   await mockSession(page, () => operator);
   const invalid = { ...first, id: "9007199254740994", kind: "control_created", memberId: "invalid-event-member" };
   const invalidTargets = [
@@ -184,6 +199,11 @@ test("rejects incomplete, invalid and unexpected control targets", async ({ page
     { controlId: "12", controlRevision: 2147483648 },
     { controlId: "12", controlRevision: 1, checkId: "unexpected-check" },
     { controlId: "12", controlRevision: 1, kind: "signed_in" },
+    { policyId: "12", kind: "policy_revision_reviewed" },
+    { policyId: "12", policyRevision: 2147483648, kind: "policy_revision_published" },
+    { policyId: "12", policyRevision: 1, kind: "signed_in" },
+    { policyId: "12", policyRevision: 1, kind: "policy_revision_recorded", checkId: "unexpected-check" },
+    { policyId: "12", policyRevision: 1, kind: "policy_revision_reviewed", applicabilityStatementId: "7" },
   ] as const;
   let target: (typeof invalidTargets)[number] = invalidTargets[0];
   await page.route(activityPath, (route) => {

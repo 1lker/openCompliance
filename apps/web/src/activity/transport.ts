@@ -4,7 +4,11 @@ import { sameAccess } from "../workspace-session/selectors";
 import { controlEventLabels } from "./controlEventLabels";
 
 type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["content"]["application/json"];
-export type ActivityEvent = components["schemas"]["ActivityEvent"] & { applicabilityStatementId: string | null };
+export type ActivityEvent = components["schemas"]["ActivityEvent"] & {
+  applicabilityStatementId: string | null;
+  policyId: string | null;
+  policyRevision: number | null;
+};
 export const statementExported = "applicability_statement_exported";
 export const auditStatementRead = "audit_applicability_statement_read";
 export const checkExceptionEventLabels = new Map([
@@ -12,6 +16,11 @@ export const checkExceptionEventLabels = new Map([
   ["check_exception_approved", "Check exception approved"],
   ["check_exception_rejected", "Check exception rejected"],
   ["check_exception_retest_linked", "Verified exception retest linked"],
+]);
+export const policyEventLabels = new Map([
+  ["policy_revision_recorded", "Policy revision recorded"],
+  ["policy_revision_reviewed", "Policy revision reviewed"],
+  ["policy_revision_published", "Policy revision published"],
 ]);
 
 export class ActivityScopeError extends Error {}
@@ -29,16 +38,30 @@ function isTargetId(value: unknown): value is string | null {
     && (/^[a-zA-Z0-9_.-]{1,256}$/.test(value) || /^sha256:[0-9a-f]{64}$/.test(value)));
 }
 
+function isRevision(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 2147483647;
+}
+
 function decodeControlTarget(kind: string, { controlId, controlRevision }: Record<string, unknown>): Pick<ActivityEvent, "controlId" | "controlRevision"> {
   if (!controlEventLabels.has(kind)) {
     if ((controlId === undefined && controlRevision === undefined) || (controlId === null && controlRevision === null)) {
       return { controlId: null, controlRevision: null };
     }
-  } else if (isPositiveId(controlId) && typeof controlRevision === "number"
-    && Number.isInteger(controlRevision) && controlRevision > 0 && controlRevision <= 2147483647) {
+  } else if (isPositiveId(controlId) && isRevision(controlRevision)) {
     return { controlId, controlRevision };
   }
   throw new Error("Invalid activity control target");
+}
+
+function decodePolicyTarget(kind: string, { policyId, policyRevision }: Record<string, unknown>): Pick<ActivityEvent, "policyId" | "policyRevision"> {
+  if (!policyEventLabels.has(kind)) {
+    if ((policyId === undefined && policyRevision === undefined) || (policyId === null && policyRevision === null)) {
+      return { policyId: null, policyRevision: null };
+    }
+  } else if (isPositiveId(policyId) && isRevision(policyRevision)) {
+    return { policyId, policyRevision };
+  }
+  throw new Error("Invalid activity policy target");
 }
 
 function decodeEvent(value: unknown): ActivityEvent {
@@ -50,10 +73,13 @@ function decodeEvent(value: unknown): ActivityEvent {
     throw new Error("Invalid activity event");
   }
   const control = decodeControlTarget(kind, value);
+  const policy = decodePolicyTarget(kind, value);
   const otherTargets = [checkId, externalFindingId, auditEngagementId, auditItemId];
   if (control.controlId !== null && otherTargets.some((target) => target !== null)) {
     throw new Error("Invalid activity control target");
   }
+  if (policy.policyId !== null && (control.controlId !== null || applicabilityStatementId != null
+    || otherTargets.some((target) => target !== null))) throw new Error("Invalid activity policy target");
   if (checkExceptionEventLabels.has(kind) && (checkId === null || checkId.startsWith("sha256:")
     || externalFindingId !== null || auditEngagementId !== null || auditItemId !== null)) {
     throw new Error("Invalid activity exception target");
@@ -68,7 +94,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     throw new Error("Invalid activity statement target");
   }
   return {
-    id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, ...control,
+    id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, ...control, ...policy,
     applicabilityStatementId: typeof applicabilityStatementId === "string" ? applicabilityStatementId : null,
   };
 }

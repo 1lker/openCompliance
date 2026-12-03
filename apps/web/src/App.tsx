@@ -16,6 +16,7 @@ import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
 import ExternalFindings from "./ExternalFindings";
 import GitHubConnection from "./GitHubConnection";
 import GitHubSchedule from "./GitHubSchedule";
+import PolicyLibrary from "./policies/PolicyLibrary";
 import ProgramScope from "./program-scope/ProgramScope";
 import { OverviewRemediationSection } from "./remediation";
 import RiskRegister from "./risk-register/RiskRegister";
@@ -183,6 +184,12 @@ function WorkspaceApp({
       <WorkspacePending view="applicability-statements" />
     ) : (
       <ApplicabilityStatements key={sessionKey} access={access} onAccessChange={onAccessChange} />
+    );
+  } else if (view === "policies" && access?.role === "operator") {
+    content = verifyingNavigation ? (
+      <WorkspacePending view="policies" />
+    ) : (
+      <PolicyLibrary key={sessionKey} access={access} onAccessChange={onAccessChange} />
     );
   } else if (view === "evidence" && requestedId !== null && !requested) {
     content = (

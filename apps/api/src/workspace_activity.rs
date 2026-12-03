@@ -44,6 +44,10 @@ struct ActivityEvent {
     control_revision: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     applicability_statement_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    policy_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    policy_revision: Option<i32>,
 }
 
 impl ActivityEvent {
@@ -100,7 +104,8 @@ pub(crate) async fn list(
         "SELECT id::text AS id, occurred_at AS recorded_at, kind, member_id, check_id,
                 external_finding_id, audit_engagement_id, audit_item_id,
                 control_id::text AS control_id, control_revision,
-                applicability_statement_id::text AS applicability_statement_id
+                applicability_statement_id::text AS applicability_statement_id,
+                policy_id::text AS policy_id, policy_revision
          FROM access_events WHERE workspace_id=$1 {cursor}
          ORDER BY access_events.id DESC LIMIT $2"
     );
