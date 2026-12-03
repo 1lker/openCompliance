@@ -92,7 +92,7 @@ test("own approval needs the single-operator choice and an effective date", asyn
   await drawer.getByLabel("Review reason").fill("Ready for the deployment team.");
   await drawer.getByLabel("Effective from").fill("2027-01-04");
   await drawer.getByRole("button", { name: "Record review", exact: true }).press("Enter");
-  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer.locator("p[role=alert]")).toBeVisible();
   expect(reviews).toEqual([]);
   if (evidenceDirectory && info.project.name.startsWith("chromium")) {
     await page.screenshot({ path: `${evidenceDirectory}/policy-approval-drawer-${page.viewportSize()!.width}.png` });
@@ -110,7 +110,7 @@ test("a minor change cannot be saved without a reason", async ({ page }) => {
   await drawer.getByLabel("Policy text").fill("Purpose.\n\nAccess is reviewed monthly.");
   await drawer.getByRole("radio", { name: /^Minor/ }).check();
   await drawer.getByRole("button", { name: "Save draft", exact: true }).press("Enter");
-  await expect(drawer.getByRole("alert")).toBeVisible();
+  await expect(drawer.locator("p[role=alert]")).toBeVisible();
   expect(revisions).toEqual([]);
   await drawer.getByLabel("Reason for a minor change").fill("Wording only.");
   await drawer.getByRole("button", { name: "Save draft", exact: true }).press("Enter");
