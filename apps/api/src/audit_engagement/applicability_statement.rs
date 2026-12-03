@@ -3,7 +3,9 @@ use axum::{
     extract::{Path, Query, State, rejection::QueryRejection},
     http::HeaderMap,
 };
-use sqlx::PgConnection;
+use serde::Serialize;
+use sqlx::{FromRow, PgConnection};
+use utoipa::ToSchema;
 
 use super::{
     AccessMode, AuditEngagement, AuditTarget, actor, engagement_in_scope, event, invalid, not_found,
@@ -14,7 +16,7 @@ use crate::{
     control_register::{
         ControlQuery,
         applicability_statements::{
-            StatementDetail, StatementHeader,
+            MAX_STATEMENT_RECEIPT_LINKS, StatementDetail, StatementHeader,
             export::{ApplicabilityStatementExport, read_snapshot, require_complete_header},
             read_header, read_page,
         },
@@ -87,6 +89,44 @@ pub(super) async fn snapshot(
         Some(id) => read_snapshot(connection, member, id).await.map(Some),
         None => Ok(None),
     }
+}
+
+#[derive(FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct StatementReceiptLink {
+    control_id: String,
+    control_revision: i32,
+    link_id: String,
+    check_id: String,
+    evidence_revision_digest: String,
+}
+
+pub(super) async fn selected_receipt_links(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+) -> Result<Vec<StatementReceiptLink>, ApiFailure> {
+    let links = sqlx::query_as(
+        "SELECT frozen.control_id::text,entry.control_revision,frozen.link_id::text,
+                frozen.check_id,frozen.evidence_revision_digest
+         FROM audit_engagement_applicability_statements statement
+         JOIN applicability_statement_receipt_links frozen USING (workspace_id,statement_id)
+         JOIN applicability_statement_entries entry USING (workspace_id,statement_id,control_id)
+         JOIN audit_engagement_checks selected
+           ON (selected.workspace_id,selected.engagement_id,selected.check_id,selected.evidence_revision_digest)
+            = (statement.workspace_id,statement.engagement_id,frozen.check_id,frozen.evidence_revision_digest)
+         WHERE statement.workspace_id=$1 AND statement.engagement_id=$2
+         ORDER BY frozen.control_id,frozen.link_id LIMIT $3",
+    )
+    .bind(&engagement.workspace_id)
+    .bind(&engagement.id)
+    .bind(MAX_STATEMENT_RECEIPT_LINKS + 1)
+    .fetch_all(connection)
+    .await
+    .map_err(access::unavailable)?;
+    if links.len() > MAX_STATEMENT_RECEIPT_LINKS as usize {
+        return Err(super::handoff::too_large());
+    }
+    Ok(links)
 }
 
 #[utoipa::path(

@@ -1070,5 +1070,6 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
 }
 
 mod applicability_statement;
+mod statement_receipt_links;
 
 mod github_window_sample;

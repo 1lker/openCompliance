@@ -2106,6 +2106,8 @@ export interface components {
             githubWindowSample?: null | components["schemas"]["GitHubWindowSample"];
             manualEvidence?: components["schemas"]["SelectedManualEvidence"][];
             reports: components["schemas"]["Report"][];
+            /** @description Frozen links on the selected statement whose exact receipt this engagement also selects. */
+            statementReceiptLinks?: components["schemas"]["StatementReceiptLink"][];
         };
         /** @enum {string} */
         Health: "ok";
@@ -2822,6 +2824,14 @@ export interface components {
             access: components["schemas"]["Member"];
             nextBefore: string | null;
             statements: components["schemas"]["StatementHeader"][];
+        };
+        StatementReceiptLink: {
+            checkId: string;
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            evidenceRevisionDigest: string;
+            linkId: string;
         };
         StatementResponse: {
             access: components["schemas"]["Member"];
@@ -7925,7 +7935,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description A selected revision exceeds 30 framework citations */
+            /** @description A selected revision exceeds 30 framework citations or the statement exceeds 1,000 linked receipts */
             422: {
                 headers: {
                     [name: string]: unknown;

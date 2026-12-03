@@ -23,6 +23,7 @@ use crate::{
 pub(crate) mod export;
 
 const MAX_ENTRIES: usize = 250;
+pub(crate) const MAX_STATEMENT_RECEIPT_LINKS: i64 = 1000;
 const MAX_CITATIONS_PER_ENTRY: i64 = 30;
 const HEADER_FIELDS: &str = "statement.id::text AS id, statement.title, statement.created_at, statement.created_by_member_id,
     (SELECT count(*)::integer FROM applicability_statement_entries entry
@@ -269,7 +270,7 @@ pub(crate) async fn read_page(
         (status = 403, description = "Origin or session binding refused", body = ApiError),
         (status = 404, description = "Statement creation or a selected control revision unavailable in this scope", body = ApiError),
         (status = 409, description = "Request ID belongs to a different statement", body = ApiError),
-        (status = 422, description = "A selected revision exceeds 30 framework citations", body = ApiError),
+        (status = 422, description = "A selected revision exceeds 30 framework citations or the statement exceeds 1,000 linked receipts", body = ApiError),
         (status = 500, description = "Statement could not be recorded", body = ApiError)
     )
 )]
@@ -378,6 +379,26 @@ pub(crate) async fn create(
                 return Err(api_error(
                     StatusCode::UNPROCESSABLE_ENTITY,
                     "statement_too_many_framework_citations",
+                ));
+            }
+            let captured = sqlx::query(
+                "INSERT INTO applicability_statement_receipt_links
+                    (workspace_id,statement_id,control_id,link_id,check_id,evidence_revision_digest)
+                 SELECT entry.workspace_id,entry.statement_id,entry.control_id,link.id,link.check_id,link.evidence_revision_digest
+                 FROM applicability_statement_entries entry
+                 JOIN control_evidence_links link USING (workspace_id,control_id,control_revision)
+                 WHERE entry.workspace_id=$1 AND entry.statement_id=$2 LIMIT $3",
+            )
+            .bind(&member.workspace_id)
+            .bind(id)
+            .bind(MAX_STATEMENT_RECEIPT_LINKS + 1)
+            .execute(&mut *tx)
+            .await
+            .map_err(access::unavailable)?;
+            if captured.rows_affected() > MAX_STATEMENT_RECEIPT_LINKS as u64 {
+                return Err(api_error(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "statement_too_many_receipt_links",
                 ));
             }
             StatusCode::CREATED

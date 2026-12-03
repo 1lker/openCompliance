@@ -6095,7 +6095,7 @@
             }
           },
           "422": {
-            "description": "A selected revision exceeds 30 framework citations",
+            "description": "A selected revision exceeds 30 framework citations or the statement exceeds 1,000 linked receipts",
             "content": {
               "application/json": {
                 "schema": {
@@ -12090,6 +12090,14 @@
             "items": {
               "$ref": "#/components/schemas/Report"
             }
+          },
+          "statementReceiptLinks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatementReceiptLink"
+            },
+            "description": "Frozen links on the selected statement whose exact receipt this engagement also selects.",
+            "maxItems": 1000
           }
         }
       },
@@ -14884,6 +14892,34 @@
             "items": {
               "$ref": "#/components/schemas/StatementHeader"
             }
+          }
+        }
+      },
+      "StatementReceiptLink": {
+        "type": "object",
+        "required": [
+          "controlId",
+          "controlRevision",
+          "linkId",
+          "checkId",
+          "evidenceRevisionDigest"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "evidenceRevisionDigest": {
+            "type": "string"
+          },
+          "linkId": {
+            "type": "string"
           }
         }
       },
