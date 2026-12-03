@@ -3594,6 +3594,16 @@
               }
             }
           },
+          "409": {
+            "description": "The connector is disconnected or its selection leaves out the configured repository",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "GitHub rate limited the call",
             "content": {
@@ -4024,7 +4034,7 @@
             }
           },
           "409": {
-            "description": "Checkpoint conflict or changed backfill scope",
+            "description": "Checkpoint conflict, changed backfill scope, a disconnected connector or a selection without the configured repository",
             "content": {
               "application/json": {
                 "schema": {
@@ -4135,6 +4145,9 @@
           },
           "404": {
             "description": "Connector unavailable"
+          },
+          "409": {
+            "description": "The connector is disconnected; nothing was stored"
           },
           "502": {
             "description": "Exchange failed"
@@ -4247,6 +4260,454 @@
           },
           "404": {
             "description": "Connector unavailable in this workspace"
+          },
+          "409": {
+            "description": "The connector is disconnected"
+          }
+        }
+      }
+    },
+    "/api/connectors/inventory": {
+      "get": {
+        "tags": [
+          "connector_inventory::routes"
+        ],
+        "operationId": "listConnectorInventory",
+        "responses": {
+          "200": {
+            "description": "Enabled connectors with their selected resources, secret references, health and run times",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorInventory"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in public demo mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/inventory/{provider}/disconnect": {
+      "post": {
+        "tags": [
+          "connector_inventory::routes"
+        ],
+        "operationId": "disconnectConnector",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "github or google_workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Collection stopped; every earlier run, check and receipt stays readable and exportable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorChange"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or request origin was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such connector in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/inventory/{provider}/reconnect": {
+      "post": {
+        "tags": [
+          "connector_inventory::routes"
+        ],
+        "operationId": "reconnectConnector",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "github or google_workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Collection may start again with the recorded selection and secret reference",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorChange"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or request origin was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such connector in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/inventory/{provider}/scope": {
+      "put": {
+        "tags": [
+          "connector_inventory::routes"
+        ],
+        "operationId": "changeConnectorScope",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "github or google_workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectorScopeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The connector with its new resource selection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorChange"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or empty selection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or request origin was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such connector in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected or its scope is set by the deployment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/inventory/{provider}/secret-reference": {
+      "put": {
+        "tags": [
+          "connector_inventory::routes"
+        ],
+        "operationId": "rotateConnectorSecretReference",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "github or google_workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectorSecretReferenceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The new reference passed a dry read and serves the next run; the replaced one is kept until then",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorValidation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The reference leaves the secret directory or is not a regular file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or request origin was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such connector in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected, its selection changed during the dry read, no secret directory is configured, or the provider does not rotate here",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The reference cannot be read or its credential does not reach every selected resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/connectors/inventory/{provider}/validate": {
+      "post": {
+        "tags": [
+          "connector_inventory::routes"
+        ],
+        "operationId": "validateConnector",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "github or google_workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Which selected resources the current credential reaches and which permissions are missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorValidation"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or request origin was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such connector in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The connector is disconnected or cannot be validated here",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The current secret reference cannot be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -16871,6 +17332,41 @@
           }
         }
       },
+      "ConnectorActions": {
+        "type": "object",
+        "description": "What an operator can change for a provider in this version.",
+        "required": [
+          "validate",
+          "changeScope",
+          "rotateSecret"
+        ],
+        "properties": {
+          "changeScope": {
+            "type": "boolean"
+          },
+          "rotateSecret": {
+            "type": "boolean"
+          },
+          "validate": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ConnectorChange": {
+        "type": "object",
+        "required": [
+          "access",
+          "connector"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "connector": {
+            "$ref": "#/components/schemas/ConnectorInventoryItem"
+          }
+        }
+      },
       "ConnectorCheckExportV1": {
         "type": "object",
         "required": [
@@ -16896,6 +17392,32 @@
         },
         "additionalProperties": false
       },
+      "ConnectorCollectedResource": {
+        "type": "object",
+        "description": "The one resource a provider's runs read when it reads only one of its selection.",
+        "required": [
+          "resource",
+          "selected"
+        ],
+        "properties": {
+          "resource": {
+            "type": "string"
+          },
+          "selected": {
+            "type": "boolean",
+            "description": "False when the selection leaves it out: then no run starts and no next run is shown."
+          }
+        }
+      },
+      "ConnectorCollectionState": {
+        "type": "string",
+        "description": "Whether a provider may collect for a workspace. Other features, such as a rule catalog\nthat marks rules of an unavailable source, read this instead of the settings.",
+        "enum": [
+          "not_configured",
+          "connected",
+          "disconnected"
+        ]
+      },
       "ConnectorCoverage": {
         "type": "string",
         "enum": [
@@ -16914,6 +17436,22 @@
           "out_of_licence"
         ]
       },
+      "ConnectorDisconnection": {
+        "type": "object",
+        "required": [
+          "at",
+          "by"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "$ref": "#/components/schemas/ConnectorPerson"
+          }
+        }
+      },
       "ConnectorHealth": {
         "type": "string",
         "enum": [
@@ -16924,12 +17462,314 @@
           "revoked"
         ]
       },
+      "ConnectorInventory": {
+        "type": "object",
+        "required": [
+          "access",
+          "connectors"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "connectors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorInventoryItem"
+            }
+          }
+        }
+      },
+      "ConnectorInventoryHealth": {
+        "type": "string",
+        "description": "Connection health as the inventory shows it, separate from coverage and check results.",
+        "enum": [
+          "unchecked",
+          "healthy",
+          "degraded",
+          "failing",
+          "disconnected"
+        ]
+      },
+      "ConnectorInventoryItem": {
+        "type": "object",
+        "required": [
+          "provider",
+          "collection",
+          "health",
+          "resources",
+          "secretReference",
+          "previousSecretReference",
+          "rotatedAt",
+          "disconnected",
+          "lastAttemptAt",
+          "lastCompleteRunAt",
+          "lastRunCoverage",
+          "nextRunAt",
+          "collectedResource",
+          "secretProblem",
+          "actions"
+        ],
+        "properties": {
+          "actions": {
+            "$ref": "#/components/schemas/ConnectorActions"
+          },
+          "collectedResource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorCollectedResource",
+                "description": "GitHub collects only the deployment's repository; null for a provider that reads\nevery selected resource."
+              }
+            ]
+          },
+          "collection": {
+            "$ref": "#/components/schemas/ConnectorCollectionState"
+          },
+          "disconnected": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorDisconnection"
+              }
+            ]
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorInventoryHealth"
+          },
+          "lastAttemptAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastCompleteRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Only a run with complete coverage advances this time."
+          },
+          "lastRunCoverage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorRunCoverage"
+              }
+            ]
+          },
+          "nextRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "previousSecretReference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The reference replaced by the last rotation, kept until the new one completes a run."
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Repositories for GitHub; the customer and selected users for Google Workspace."
+          },
+          "rotatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "secretProblem": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorSecretProblem",
+                "description": "Set while the active secret reference cannot serve source calls; health is failing."
+              }
+            ]
+          },
+          "secretReference": {
+            "$ref": "#/components/schemas/ConnectorSecretReference"
+          }
+        }
+      },
+      "ConnectorPerson": {
+        "type": "object",
+        "required": [
+          "id",
+          "displayName",
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        }
+      },
       "ConnectorProvider": {
         "type": "string",
         "enum": [
           "github",
           "google_workspace"
         ]
+      },
+      "ConnectorResourceCheck": {
+        "type": "object",
+        "required": [
+          "resource",
+          "reachable",
+          "problem",
+          "missingPermissions"
+        ],
+        "properties": {
+          "missingPermissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Read permissions the credential must grant when a permission is missing."
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorResourceProblem"
+              }
+            ]
+          },
+          "reachable": {
+            "type": "boolean"
+          },
+          "resource": {
+            "type": "string"
+          }
+        }
+      },
+      "ConnectorResourceProblem": {
+        "type": "string",
+        "enum": [
+          "missing_permission",
+          "credential_invalid",
+          "rate_limited",
+          "unreachable"
+        ]
+      },
+      "ConnectorRunCoverage": {
+        "type": "string",
+        "enum": [
+          "complete",
+          "incomplete"
+        ]
+      },
+      "ConnectorScopeRequest": {
+        "type": "object",
+        "required": [
+          "resources"
+        ],
+        "properties": {
+          "resources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "GitHub repositories as `owner/name`."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConnectorSecretProblem": {
+        "type": "string",
+        "description": "Why the active secret reference cannot serve source calls.",
+        "enum": [
+          "unreadable",
+          "refused",
+          "invalid_key"
+        ]
+      },
+      "ConnectorSecretReference": {
+        "type": "object",
+        "required": [
+          "source",
+          "reference"
+        ],
+        "properties": {
+          "reference": {
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ConnectorSecretSource"
+          }
+        }
+      },
+      "ConnectorSecretReferenceRequest": {
+        "type": "object",
+        "required": [
+          "reference"
+        ],
+        "properties": {
+          "reference": {
+            "type": "string",
+            "description": "A file name inside the connector secret directory, or an absolute path inside it."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConnectorSecretSource": {
+        "type": "string",
+        "enum": [
+          "file",
+          "setting"
+        ]
+      },
+      "ConnectorValidation": {
+        "type": "object",
+        "required": [
+          "access",
+          "connector",
+          "resources"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "connector": {
+            "$ref": "#/components/schemas/ConnectorInventoryItem"
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorResourceCheck"
+            }
+          }
+        }
       },
       "Control": {
         "allOf": [

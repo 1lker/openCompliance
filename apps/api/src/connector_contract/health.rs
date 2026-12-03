@@ -65,6 +65,30 @@ pub(crate) async fn record(
     Ok(())
 }
 
+/// Records health only when it differs from the latest recorded state and reason.
+pub(crate) async fn record_change(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    change: HealthChange,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO connector_health_events (workspace_id, provider, state, reason)
+         SELECT $1, $2, $3, $4
+         WHERE (SELECT (state, reason) IS NOT DISTINCT FROM ($3, $4)
+                FROM connector_health_events
+                WHERE workspace_id = $1 AND provider = $2
+                ORDER BY id DESC LIMIT 1) IS NOT TRUE",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .bind(change.state.as_str())
+    .bind(change.reason.map(CoverageReason::as_str))
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
 /// The latest recorded state; a provider with no history is not configured.
 pub(crate) async fn current(
     connection: &mut PgConnection,

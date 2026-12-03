@@ -740,6 +740,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listConnectorInventory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/inventory/{provider}/disconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["disconnectConnector"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/inventory/{provider}/reconnect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reconnectConnector"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/inventory/{provider}/scope": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["changeConnectorScope"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/inventory/{provider}/secret-reference": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["rotateConnectorSecretReference"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/inventory/{provider}/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["validateConnector"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/controls": {
         parameters: {
             query?: never;
@@ -2715,6 +2811,16 @@ export interface components {
             reachability: components["schemas"]["Reachability"];
             workspaceId: string;
         };
+        /** @description What an operator can change for a provider in this version. */
+        ConnectorActions: {
+            changeScope: boolean;
+            rotateSecret: boolean;
+            validate: boolean;
+        };
+        ConnectorChange: {
+            access: components["schemas"]["Member"];
+            connector: components["schemas"]["ConnectorInventoryItem"];
+        };
         ConnectorCheckExportV1: {
             checkId: string;
             format: string;
@@ -2722,14 +2828,106 @@ export interface components {
             record: Record<string, never>;
             workspaceId: string;
         };
+        /** @description The one resource a provider's runs read when it reads only one of its selection. */
+        ConnectorCollectedResource: {
+            resource: string;
+            /** @description False when the selection leaves it out: then no run starts and no next run is shown. */
+            selected: boolean;
+        };
+        /**
+         * @description Whether a provider may collect for a workspace. Other features, such as a rule catalog
+         *     that marks rules of an unavailable source, read this instead of the settings.
+         * @enum {string}
+         */
+        ConnectorCollectionState: "not_configured" | "connected" | "disconnected";
         /** @enum {string} */
         ConnectorCoverage: "complete" | "partial" | "unknown";
         /** @enum {string} */
         ConnectorCoverageReason: "missing_permission" | "pagination_gap" | "rate_limit" | "source_unavailable" | "out_of_licence";
+        ConnectorDisconnection: {
+            /** Format: date-time */
+            at: string;
+            by: components["schemas"]["ConnectorPerson"];
+        };
         /** @enum {string} */
         ConnectorHealth: "not_configured" | "configured" | "verified" | "degraded" | "revoked";
+        ConnectorInventory: {
+            access: components["schemas"]["Member"];
+            connectors: components["schemas"]["ConnectorInventoryItem"][];
+        };
+        /**
+         * @description Connection health as the inventory shows it, separate from coverage and check results.
+         * @enum {string}
+         */
+        ConnectorInventoryHealth: "unchecked" | "healthy" | "degraded" | "failing" | "disconnected";
+        ConnectorInventoryItem: {
+            actions: components["schemas"]["ConnectorActions"];
+            collectedResource: null | components["schemas"]["ConnectorCollectedResource"];
+            collection: components["schemas"]["ConnectorCollectionState"];
+            disconnected: null | components["schemas"]["ConnectorDisconnection"];
+            health: components["schemas"]["ConnectorInventoryHealth"];
+            /** Format: date-time */
+            lastAttemptAt: string | null;
+            /**
+             * Format: date-time
+             * @description Only a run with complete coverage advances this time.
+             */
+            lastCompleteRunAt: string | null;
+            lastRunCoverage: null | components["schemas"]["ConnectorRunCoverage"];
+            /** Format: date-time */
+            nextRunAt: string | null;
+            /** @description The reference replaced by the last rotation, kept until the new one completes a run. */
+            previousSecretReference: string | null;
+            provider: components["schemas"]["ConnectorProvider"];
+            /** @description Repositories for GitHub; the customer and selected users for Google Workspace. */
+            resources: string[];
+            /** Format: date-time */
+            rotatedAt: string | null;
+            secretProblem: null | components["schemas"]["ConnectorSecretProblem"];
+            secretReference: components["schemas"]["ConnectorSecretReference"];
+        };
+        ConnectorPerson: {
+            active: boolean;
+            displayName: string;
+            id: string;
+        };
         /** @enum {string} */
         ConnectorProvider: "github" | "google_workspace";
+        ConnectorResourceCheck: {
+            /** @description Read permissions the credential must grant when a permission is missing. */
+            missingPermissions: string[];
+            problem: null | components["schemas"]["ConnectorResourceProblem"];
+            reachable: boolean;
+            resource: string;
+        };
+        /** @enum {string} */
+        ConnectorResourceProblem: "missing_permission" | "credential_invalid" | "rate_limited" | "unreachable";
+        /** @enum {string} */
+        ConnectorRunCoverage: "complete" | "incomplete";
+        ConnectorScopeRequest: {
+            /** @description GitHub repositories as `owner/name`. */
+            resources: string[];
+        };
+        /**
+         * @description Why the active secret reference cannot serve source calls.
+         * @enum {string}
+         */
+        ConnectorSecretProblem: "unreadable" | "refused" | "invalid_key";
+        ConnectorSecretReference: {
+            reference: string;
+            source: components["schemas"]["ConnectorSecretSource"];
+        };
+        ConnectorSecretReferenceRequest: {
+            /** @description A file name inside the connector secret directory, or an absolute path inside it. */
+            reference: string;
+        };
+        /** @enum {string} */
+        ConnectorSecretSource: "file" | "setting";
+        ConnectorValidation: {
+            access: components["schemas"]["Member"];
+            connector: components["schemas"]["ConnectorInventoryItem"];
+            resources: components["schemas"]["ConnectorResourceCheck"][];
+        };
         Control: components["schemas"]["ControlDefinition"] & {
             /** Format: date-time */
             createdAt: string;
@@ -8387,6 +8585,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description The connector is disconnected or its selection leaves out the configured repository */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description GitHub rate limited the call */
             429: {
                 headers: {
@@ -8763,7 +8970,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Checkpoint conflict or changed backfill scope */
+            /** @description Checkpoint conflict, changed backfill scope, a disconnected connector or a selection without the configured repository */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8867,6 +9074,13 @@ export interface operations {
             };
             /** @description Connector unavailable */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The connector is disconnected; nothing was stored */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9013,6 +9227,381 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description The connector is disconnected */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listConnectorInventory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Enabled connectors with their selected resources, secret references, health and run times */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorInventory"];
+                };
+            };
+            /** @description A session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access is required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in public demo mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    disconnectConnector: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description github or google_workspace */
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Collection stopped; every earlier run, check and receipt stays readable and exportable */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorChange"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access or request origin was refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such connector in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reconnectConnector: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description github or google_workspace */
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Collection may start again with the recorded selection and secret reference */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorChange"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access or request origin was refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such connector in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    changeConnectorScope: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description github or google_workspace */
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectorScopeRequest"];
+            };
+        };
+        responses: {
+            /** @description The connector with its new resource selection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorChange"];
+                };
+            };
+            /** @description Invalid or empty selection */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access or request origin was refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such connector in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected or its scope is set by the deployment */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    rotateConnectorSecretReference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description github or google_workspace */
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectorSecretReferenceRequest"];
+            };
+        };
+        responses: {
+            /** @description The new reference passed a dry read and serves the next run; the replaced one is kept until then */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorValidation"];
+                };
+            };
+            /** @description The reference leaves the secret directory or is not a regular file */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access or request origin was refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such connector in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected, its selection changed during the dry read, no secret directory is configured, or the provider does not rotate here */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The reference cannot be read or its credential does not reach every selected resource */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    validateConnector: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description github or google_workspace */
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Which selected resources the current credential reaches and which permissions are missing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorValidation"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator access or request origin was refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such connector in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The connector is disconnected or cannot be validated here */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The current secret reference cannot be read */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
         };
     };

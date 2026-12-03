@@ -12,6 +12,7 @@ import {
 } from "../src/google-workspace/transport";
 import type { NarrowedGoogleRecordedRun } from "../src/google-workspace/types";
 import { scanAccessibility } from "./support/accessibility";
+import { connector, disconnected, routeInventory } from "./support/connectorInventory";
 import { routeChecks } from "./support/checkRoutes";
 import { contractProperties, contractValues, googleLatestReply } from "./support/google-contract";
 
@@ -500,6 +501,38 @@ test.describe("Google Workspace Directory operator screen", () => {
     await expect(page.getByRole("button", { name: "Start collection" })).toHaveCount(0);
     await expect(page.getByText(/\bConnected\b/i)).toHaveCount(0);
     expect(connectorRequests).toBe(0);
+    await expectZeroAxeViolations(page);
+    await expectNoHorizontalOverflow(page);
+  });
+
+  test("turns off Start collection and links to Connectors while Google Workspace is disconnected", async ({ page }) => {
+    let item = connector("google_workspace");
+    await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
+    await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: true } }));
+    await page.route("**/api/connectors/google-workspace/latest", (route) =>
+      route.fulfill({ json: googleLatestReply(completePassedRun, "verified") }),
+    );
+    const reads = await routeInventory(page, operatorAccess, () => [item]);
+    const start = page.getByRole("button", { name: "Start collection", exact: true });
+    const link = page.getByRole("link", { name: "Open Connectors" });
+    const health = page.getByRole("main").getByText("Connected", { exact: true });
+
+    await page.goto("/?view=google-workspace");
+    await expect(start).toBeEnabled();
+    await expect(link).toHaveCount(0);
+    await expect(health).toBeVisible();
+    expect(reads()).toBe(1);
+
+    item = disconnected("google_workspace");
+    await page.reload();
+    await expect(link).toHaveAttribute("href", "/?view=connectors");
+    const notice = page.getByRole("status").filter({ has: link });
+    await expect(notice).toContainText("Priya Shah");
+    await expect(notice.locator('time[datetime="2026-12-03T09:10:00Z"]')).toHaveCount(1);
+    await expect(start).toBeDisabled();
+    // The inventory's disconnection replaces the last recorded health, as on Connectors.
+    await expect(health).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Export collection", exact: true })).toBeEnabled();
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
   });
