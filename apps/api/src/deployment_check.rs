@@ -1,11 +1,11 @@
-use std::time::Duration;
+use std::{io, time::Duration};
 
 use serde::Serialize;
-use sqlx::{ConnectOptions, Connection, PgConnection, postgres::PgPoolOptions};
+use sqlx::{ConnectOptions, Connection, PgConnection, PgPool, postgres::PgPoolOptions};
 
 use crate::{
-    MIGRATIONS, configured_evidence_store, database_options, github_routes, oidc_routes,
-    oidc_routes::AuthenticationMode, oidc_store, runtime_access_configuration,
+    MIGRATIONS, configured_evidence_store, connector_inventory, database_options, github_routes,
+    oidc_routes, oidc_routes::AuthenticationMode, oidc_store, runtime_access_configuration,
 };
 
 pub(crate) mod container_health;
@@ -52,6 +52,38 @@ impl OptionalConfiguration {
     fn valid(self) -> bool {
         matches!(self, Self::Disabled | Self::Configured)
     }
+
+    /// The server starts with a GitHub key it cannot read, so `configure` accepts one. The
+    /// check holds the connection to the key it would sign with: the inventory's active
+    /// reference after a rotation, else the environment key. One that is missing or holds no
+    /// RSA private key is invalid.
+    async fn github(result: io::Result<Option<github_routes::Connection>>) -> Self {
+        let Ok(Some(connection)) = result else {
+            return Self::from_result(result);
+        };
+        let pool = check_pool();
+        let key = tokio::time::timeout(
+            DATABASE_CHECK_TIMEOUT,
+            connector_inventory::github::key_in_force(&connection, pool.as_ref()),
+        )
+        .await
+        .unwrap_or_else(|_| connection.bootstrap_key());
+        if key.credentials.is_ok() {
+            Self::Configured
+        } else {
+            Self::Invalid
+        }
+    }
+}
+
+/// A lazy single-connection pool for the checks that read the database, when one is configured.
+fn check_pool() -> Option<PgPool> {
+    database_options().ok().map(|options| {
+        PgPoolOptions::new()
+            .max_connections(1)
+            .acquire_timeout(DATABASE_CHECK_TIMEOUT)
+            .connect_lazy_with(options.disable_statement_logging())
+    })
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -117,12 +149,7 @@ pub(crate) async fn inspect_live() -> LiveOutput {
     let live = match runtime_access_configuration() {
         Ok(runtime) => {
             let target = live::Target::from_environment(&runtime.policy);
-            let pool = database_options().ok().map(|options| {
-                PgPoolOptions::new()
-                    .max_connections(1)
-                    .acquire_timeout(DATABASE_CHECK_TIMEOUT)
-                    .connect_lazy_with(options.disable_statement_logging())
-            });
+            let pool = check_pool();
             Some(live::run(&target, pool.as_ref(), live::Scope::Installation).await)
         }
         Err(_) => None,
@@ -153,10 +180,11 @@ pub(crate) async fn inspect() -> Report {
                         } else {
                             Authentication::Preview
                         },
-                        OptionalConfiguration::from_result(github_routes::configure(
+                        OptionalConfiguration::github(github_routes::configure(
                             &runtime.policy,
                             oidc,
-                        )),
+                        ))
+                        .await,
                         OptionalConfiguration::from_result(crate::google_routes::Config::load(
                             &runtime.policy,
                             oidc,

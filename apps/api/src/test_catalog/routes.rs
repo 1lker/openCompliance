@@ -17,6 +17,7 @@ use crate::{
     access::{self, Member, Role},
     api_error,
     connector_contract::{Provider, health},
+    connector_inventory::{self, CollectionState, github},
     control_register::not_found,
     page_cursor::{AfterQuery, after_cursor},
 };
@@ -45,24 +46,33 @@ fn viewer(member: &Member) -> Viewer<'_> {
 }
 
 /// Configured sources: the deployment's GitHub connection for this workspace and a
-/// Google Workspace connection with recorded health.
+/// Google Workspace connection with recorded health, each only while the connector
+/// inventory lets it collect. A disconnected source, or GitHub with its configured
+/// repository left out of the selection, reads as disabled.
 async fn sources(
     state: &AppState,
     tx: &mut Transaction<'static, Postgres>,
     workspace: &str,
 ) -> Result<Sources, ApiFailure> {
     let mut configured = Vec::new();
-    if state
+    if let Some(connection) = state
         .github
-        .as_ref()
-        .is_some_and(|connection| connection.workspace() == workspace)
+        .as_deref()
+        .filter(|connection| connection.workspace() == workspace)
+        && github::collecting(tx, connection)
+            .await
+            .map_err(access::unavailable)?
     {
         configured.push(Provider::Github);
     }
-    if health::current(tx, workspace, Provider::GoogleWorkspace)
+    let google = health::current(tx, workspace, Provider::GoogleWorkspace)
         .await
         .map_err(access::unavailable)?
-        != health::HealthState::NotConfigured
+        != health::HealthState::NotConfigured;
+    if connector_inventory::collection_state(tx, workspace, Provider::GoogleWorkspace, google)
+        .await
+        .map_err(access::unavailable)?
+        == CollectionState::Connected
     {
         configured.push(Provider::GoogleWorkspace);
     }
