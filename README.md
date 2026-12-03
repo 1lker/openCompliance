@@ -39,6 +39,8 @@ The command prints one JSON object containing only status labels. It exits 0 whe
 
 Origin, sign-in, and optional connector settings use the same local validators as startup. On a current database, implicit preview sign-in and the approval example also check the saved authentication policy. The example requires a database that has never used shared sign-in. The evidence store check validates its directory configuration. Provider discovery, live connection verification, artifact reference checks, and validation of every database object are outside this check.
 
+Run `verify-recovery` on an isolated restore before opening it to users. It checks private artifact bytes and confirms that sign-in state was excluded. [Recovery verification](docs/workspace-recovery.md#verify-an-isolated-restore)
+
 ### Use external PostgreSQL
 
 Store the provider's PostgreSQL connection URL on the Docker host as a single line in a private file. The app container runs as UID/GID `10001`. Give that identity read access to the file and restrict access to it on the host. For a server outside a private local network, use `sslmode=verify-full` in the URL and the hostname on the server certificate. If the provider requires a custom CA, mount it read-only in the app container and supply its container path with `sslrootcert`.
