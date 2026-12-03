@@ -23,6 +23,7 @@ mod google_routes;
 mod oidc_provider;
 mod oidc_routes;
 mod oidc_store;
+mod page_cursor;
 mod portable_bundle;
 mod workspace_activity;
 
