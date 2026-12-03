@@ -15,6 +15,7 @@ import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
 import ExternalFindings from "./ExternalFindings";
 import GitHubConnection from "./GitHubConnection";
 import GitHubSchedule from "./GitHubSchedule";
+import ProgramScope from "./program-scope/ProgramScope";
 import { OverviewRemediationSection } from "./remediation";
 import Roadmap from "./Roadmap";
 import { isProtectedView, isReadyWorkspaceState } from "./workspace-session/selectors";
@@ -162,6 +163,12 @@ function WorkspaceApp({
       <WorkspacePending view="activity" />
     ) : (
       <WorkspaceActivity key={sessionKey} access={access} onAccessChange={onAccessChange} />
+    );
+  } else if (view === "program-scope" && access?.role === "operator") {
+    content = verifyingNavigation ? (
+      <WorkspacePending view="program-scope" />
+    ) : (
+      <ProgramScope key={sessionKey} access={access} onAccessChange={onAccessChange} />
     );
   } else if (view === "evidence" && requestedId !== null && !requested) {
     content = (

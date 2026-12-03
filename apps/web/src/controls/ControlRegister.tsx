@@ -9,6 +9,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import ControlScopeAssignments from "../program-scope/ControlScopeAssignments";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import ControlDefinitionForm from "./ControlDefinitionForm";
 import ControlEvidence from "./ControlEvidence";
@@ -34,8 +35,10 @@ export default function ControlRegister({
   const [showEvidence, setShowEvidence] = useState(false);
   const [showManualEvidence, setShowManualEvidence] = useState(false);
   const [showFrameworkReferences, setShowFrameworkReferences] = useState(false);
+  const [showScopeAssignments, setShowScopeAssignments] = useState(false);
   const [staleManualPins, setStaleManualPins] = useState<Set<string>>(() => new Set());
   const [staleFrameworkPins, setStaleFrameworkPins] = useState<Set<string>>(() => new Set());
+  const [staleScopePins, setStaleScopePins] = useState<Set<string>>(() => new Set());
   const [announcement, setAnnouncement] = useState("");
   const newControl = useRef<HTMLButtonElement>(null);
   const editControl = useRef<HTMLButtonElement>(null);
@@ -52,6 +55,7 @@ export default function ControlRegister({
       setShowEvidence(false);
       setShowManualEvidence(false);
       setShowFrameworkReferences(false);
+      setShowScopeAssignments(false);
     }
     setSelectedId(control.id);
     if (control.id === selectedId && detailHeading.current) {
@@ -232,6 +236,13 @@ export default function ControlRegister({
                 aria-controls={showFrameworkReferences ? "control-framework-references" : undefined}
                 onClick={() => setShowFrameworkReferences((visible) => !visible)}
               />
+              <Button
+                label={showScopeAssignments ? "Hide scope assignments" : "View scope assignments"}
+                variant="ghost"
+                aria-expanded={showScopeAssignments}
+                aria-controls={showScopeAssignments ? "control-scope-assignments" : undefined}
+                onClick={() => setShowScopeAssignments((visible) => !visible)}
+              />
             </HStack>
             {showHistory && (
               <ControlHistory
@@ -270,6 +281,17 @@ export default function ControlRegister({
                 onAccessError={handleHistoryError}
                 onReloadControl={reloadSelectedControl}
                 onStaleControl={() => setStaleFrameworkPins((pins) => new Set([...pins, selectedPin]))}
+              />
+            )}
+            {showScopeAssignments && selectedPin && (
+              <ControlScopeAssignments
+                key={`scope:${selectedPin}`}
+                access={access}
+                control={selected}
+                needsReload={staleScopePins.has(selectedPin)}
+                onAccessError={handleHistoryError}
+                onReloadControl={reloadSelectedControl}
+                onStaleControl={() => setStaleScopePins((pins) => new Set([...pins, selectedPin]))}
               />
             )}
           </VStack>
