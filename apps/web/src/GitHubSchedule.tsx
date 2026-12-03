@@ -1,40 +1,28 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
+import { Icon } from "@astryxdesign/core/Icon";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
-import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, loadSession, type WorkspaceAccess } from "./api";
 import type { components } from "./generated/schema";
+import { CollectionCoverageText } from "./collection-coverage/CollectionCoverageText";
+import { isCoverageLag, RUN_REASONS } from "./collection-coverage/coverageText";
 import GitHubWindow from "./GitHubWindow";
+import ScheduleDrawer, { isInterval } from "./github-schedule/ScheduleDrawer";
 import type { ScheduleSnapshot } from "./overview-workflow/workflowState";
-import { CheckResult, CheckTimestamp, evidenceHref } from "./WorkspaceOverview";
+import { DateText } from "./ui/DateText";
+import "./ui/icons";
+import { CheckResult, evidenceHref } from "./WorkspaceOverview";
 
 const schedulePath = "/api/connectors/github/schedule";
-const maxIntervalHours = 168;
 const defaultIntervalHours = 24;
-const runMessages = new Map([
-  ["checkpoint_ahead", "The collection checkpoint already reached this cutoff."],
-  ["checkpoint_changed", "Another collection advanced the checkpoint."],
-  ["evidence_unavailable", "Some captured evidence could not be read."],
-  ["no_changes", "No pull requests merged during this window."],
-  ["source_rate_limited", "GitHub rate limited collection."],
-  ["source_unavailable", "GitHub was unavailable during collection."],
-  ["source_timeout", "GitHub collection timed out."],
-  ["source_window_limit", "The window exceeded the pull request limit."],
-  ["source_page_limit", "GitHub comparison pagination reached its limit."],
-  ["source_scope_unavailable", "GitHub denied a permission needed for collection."],
-  ["source_scope_changed", "The connected repository changed. Update the schedule to use it."],
-  ["source_authentication_failed", "GitHub App authentication failed."],
-  ["source_coverage_incomplete", "GitHub returned incomplete source data."],
-]);
 
 type Schedule = components["schemas"]["ScheduleSettings"];
 type Run = components["schemas"]["ScheduleRun"];
@@ -48,10 +36,6 @@ function isRecord(input: unknown): input is Record<string, unknown> {
 
 function isTimestamp(value: unknown): value is string {
   return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function isInterval(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= maxIntervalHours;
 }
 
 function isSchedule(value: unknown): value is Schedule {
@@ -100,6 +84,7 @@ async function readSummary(signal: AbortSignal, before?: string, update?: Update
     typeof payload.workspaceId !== "string" ||
     typeof payload.memberId !== "string" ||
     (payload.schedule !== null && !isSchedule(payload.schedule)) ||
+    (payload.coverage != null && !isCoverageLag(payload.coverage)) ||
     !Array.isArray(payload.runs) ||
     !payload.runs.every(isRun) ||
     (payload.nextBefore !== null && (typeof payload.nextBefore !== "string" || !payload.nextBefore))
@@ -112,6 +97,7 @@ async function readSummary(signal: AbortSignal, before?: string, update?: Update
     configured: payload.configured,
     requiresScopeRefresh: payload.requiresScopeRefresh,
     schedule: payload.schedule,
+    coverage: payload.coverage ?? null,
     runs: payload.runs,
     nextBefore: payload.nextBefore,
   };
@@ -139,12 +125,12 @@ function sameAccess(
 }
 
 function RunRow({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
-  const explanation = run.reason ? runMessages.get(run.reason) : undefined;
+  const explanation = run.reason ? RUN_REASONS.get(run.reason) : undefined;
   return (
     <ListItem
       label={
         <Text weight="semibold">
-          Due <CheckTimestamp value={run.dueAt} />
+          Due <DateText value={run.dueAt} withTime />
         </Text>
       }
       description={
@@ -154,17 +140,19 @@ function RunRow({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
               <Text type="supporting">Result</Text>
               <CheckResult status={run.result} />
             </HStack>
-            <HStack as="span" gap={1} vAlign="center">
+            <HStack as="span" gap={1} vAlign="center" className="oc-status-text">
               <Text type="supporting">Coverage</Text>
-              <Badge
-                label={run.complete ? "Complete" : "Incomplete"}
-                variant={run.complete ? "neutral" : "warning"}
+              <Icon
+                icon={run.complete ? "oc:coverageCurrent" : "warning"}
+                size="sm"
+                color={run.complete ? "secondary" : "warning"}
               />
+              <Text type="body">{run.complete ? "Complete" : "Incomplete"}</Text>
             </HStack>
           </HStack>
           <Text type="supporting" color="secondary">
-            Observed <CheckTimestamp value={run.observedAt} /> · Window{" "}
-            <CheckTimestamp value={run.windowFrom} /> to <CheckTimestamp value={run.windowUntil} /> · Rule
+            Observed <DateText value={run.observedAt} withTime /> · Window{" "}
+            <DateText value={run.windowFrom} withTime /> to <DateText value={run.windowUntil} withTime /> · Rule
             version {run.ruleVersion}
           </Text>
           {explanation && (
@@ -201,7 +189,7 @@ export default function GitHubSchedule({
 }) {
   const { workspaceId, memberId, role } = access;
   const [summary, setSummary] = useState<Summary>();
-  const [interval, setInterval] = useState(String(defaultIntervalHours));
+  const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState<Action>();
   const [initialError, setInitialError] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
@@ -210,11 +198,10 @@ export default function GitHubSchedule({
   const [older, setOlder] = useState(false);
   const [backfill, setBackfill] = useState<Run>();
   const pending = useRef(false);
+  const scheduleOpener = useRef<HTMLButtonElement>(null);
   const revalidation = useRef<object | null>(null);
   const retriedInitialAuth = useRef(false);
   const lifetime = useRef<AbortController | null>(null);
-  const intervalHours = Number(interval.trim());
-  const valid = /^[0-9]+$/.test(interval.trim()) && isInterval(intervalHours);
   const enabled = summary?.schedule?.enabled === true;
   const canBackfill = summary?.configured === true && !summary.requiresScopeRefresh;
   const backfillSignal = lifetime.current?.signal;
@@ -273,7 +260,6 @@ export default function GitHubSchedule({
         retriedInitialAuth.current = false;
         setUnavailable(false);
         setSummary(next);
-        setInterval(String(next.schedule?.intervalHours ?? defaultIntervalHours));
       },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
@@ -298,6 +284,7 @@ export default function GitHubSchedule({
         configured: summary.configured,
         enabled: summary.schedule?.enabled === true,
         requiresScopeRefresh: summary.requiresScopeRefresh,
+        coverage: summary.coverage,
       });
       return;
     }
@@ -312,16 +299,16 @@ export default function GitHubSchedule({
     onSnapshot({ phase: "loading" });
   }, [initialError, onSnapshot, summary, unavailable]);
 
-  async function run(action: Action) {
+  async function run(action: Action, intervalHours?: number) {
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted || !summary || pending.current) return;
-    if (action === "save" && (!summary.configured || !valid)) return;
+    if (action === "save" && (!summary.configured || !isInterval(intervalHours))) return;
     if (action === "disable" && !summary.schedule?.enabled) return;
     if (action === "older" && !summary.nextBefore) return;
 
     const before = action === "older" ? summary.nextBefore ?? undefined : undefined;
     const update =
-      action === "save"
+      action === "save" && intervalHours !== undefined
         ? { workspaceId, memberId, intervalHours, enabled: true }
         : action === "disable" && summary.schedule
           ? { workspaceId, memberId, intervalHours: summary.schedule.intervalHours, enabled: false }
@@ -339,7 +326,10 @@ export default function GitHubSchedule({
       setSummary(next);
       setOlder(action === "older");
       setBackfill(undefined);
-      if (update) setInterval(String(next.schedule?.intervalHours ?? defaultIntervalHours));
+      if (action === "save") {
+        setEditing(false);
+        scheduleOpener.current?.focus();
+      }
     } catch (failure) {
       if (signal.aborted) return;
       if (isAccessError(failure)) {
@@ -350,11 +340,6 @@ export default function GitHubSchedule({
       pending.current = false;
       if (!signal.aborted) setBusy(undefined);
     }
-  }
-
-  function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    void run("save");
   }
 
   return (
@@ -368,6 +353,33 @@ export default function GitHubSchedule({
         <Heading level={2} id="github-schedule-heading" tabIndex={-1}>
           GitHub schedule
         </Heading>
+        {summary && (summary.configured || enabled) && (
+          <HStack gap={2} wrap="wrap">
+            {summary.configured && (
+              <Button
+                ref={scheduleOpener}
+                label={enabled ? "Edit schedule" : "Enable schedule"}
+                variant="secondary"
+                isDisabled={busy !== undefined}
+                onClick={() => {
+                  // WebKit does not focus a clicked button; the drawer returns focus to it on close.
+                  scheduleOpener.current?.focus();
+                  setError("");
+                  setEditing(true);
+                }}
+              />
+            )}
+            {enabled && (
+              <Button
+                label="Disable schedule"
+                variant="secondary"
+                isLoading={busy === "disable"}
+                isDisabled={busy !== undefined}
+                onClick={() => void run("disable")}
+              />
+            )}
+          </HStack>
+        )}
       </HStack>
 
       {!summary ? (
@@ -409,52 +421,21 @@ export default function GitHubSchedule({
           {(summary.configured || summary.schedule) && (
             <MetadataList columns="multi">
               <MetadataListItem label="Schedule">
-                <Badge label={enabled ? "Enabled" : "Disabled"} />
+                <Text type="body">{enabled ? "Enabled" : "Disabled"}</Text>
               </MetadataListItem>
               {summary.configured && enabled && !summary.requiresScopeRefresh && summary.schedule?.nextRunAt && (
                 <MetadataListItem label="Next run">
-                  <CheckTimestamp value={summary.schedule.nextRunAt} />
+                  <DateText value={summary.schedule.nextRunAt} withTime />
+                </MetadataListItem>
+              )}
+              {summary.coverage && (
+                <MetadataListItem label="Coverage">
+                  <CollectionCoverageText coverage={summary.coverage} />
                 </MetadataListItem>
               )}
             </MetadataList>
           )}
-          {(summary.configured || enabled) && (
-            <form onSubmit={save}>
-              <VStack gap={3} maxWidth="26rem">
-                {summary.configured && (
-                  <TextInput
-                    label="Interval (hours)"
-                    type="text"
-                    inputMode="numeric"
-                    description="Enter a whole number from 1 to 168."
-                    value={interval}
-                    onChange={setInterval}
-                    isDisabled={busy !== undefined}
-                  />
-                )}
-                <HStack gap={2} wrap="wrap">
-                  {summary.configured && (
-                    <Button
-                      type="submit"
-                      label={enabled ? "Update schedule" : "Enable schedule"}
-                      variant="primary"
-                      isLoading={busy === "save"}
-                      isDisabled={!valid || busy !== undefined}
-                    />
-                  )}
-                  {enabled && (
-                    <Button
-                      label="Disable schedule"
-                      isLoading={busy === "disable"}
-                      isDisabled={busy !== undefined}
-                      onClick={() => void run("disable")}
-                    />
-                  )}
-                </HStack>
-              </VStack>
-            </form>
-          )}
-          {error && (
+          {error && !editing && (
             <Text as="p" role="alert">
               {error}
             </Text>
@@ -524,6 +505,21 @@ export default function GitHubSchedule({
             )}
           </VStack>
         </VStack>
+      )}
+      {summary?.configured && (
+        <ScheduleDrawer
+          isOpen={editing}
+          enabled={enabled}
+          intervalHours={summary.schedule?.intervalHours ?? defaultIntervalHours}
+          busy={busy === "save"}
+          error={editing ? error : ""}
+          onSave={(hours) => void run("save", hours)}
+          onClose={() => {
+            setEditing(false);
+            setError("");
+            scheduleOpener.current?.focus();
+          }}
+        />
       )}
     </VStack>
   );

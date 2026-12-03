@@ -1,7 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
 
 type Coverage = components["schemas"]["RecordedConnectionCoverage"];
 type Window = components["schemas"]["RecordedCoverageWindow"];
@@ -83,7 +83,7 @@ test("shows an exact complete zero or positive count, separate from freshness an
   await expect(panel.getByText("1 pull request captured", { exact: true })).toBeVisible();
   await expect(refresh).toBeFocused();
   expect(forbidden).toEqual([]);
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });

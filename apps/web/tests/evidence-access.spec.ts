@@ -2,7 +2,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import { expect, test, type Page } from "@playwright/test";
-import AxeBuilder from "@axe-core/playwright";
+import { scanAccessibility } from "./support/accessibility";
 
 const project = process.env.OPEN_COMPLIANCE_ACCESS_TEST_PROJECT;
 
@@ -58,7 +58,7 @@ test("operators and reviewers see their scope in the browser", async ({ page, br
   const reviewerCode = codeFor(reviewer, "reviewer");
   await page.goto("/?view=evidence");
   await expect(page.getByRole("heading", { name: "Sign in to view evidence" })).toBeVisible();
-  const accessibility = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
   await page.getByLabel("Access code").fill(operatorCode);
   await page.getByLabel("Access code").press("Enter");

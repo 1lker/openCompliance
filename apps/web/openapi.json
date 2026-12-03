@@ -12358,6 +12358,456 @@
         }
       }
     },
+    "/api/starter-controls": {
+      "get": {
+        "tags": [
+          "control_register::starter_controls::adoption"
+        ],
+        "operationId": "listStarterControls",
+        "responses": {
+          "200": {
+            "description": "The starter control library with each entry's adoption state in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StarterLibrary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Starter controls unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The library could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/starter-controls/adoptions": {
+      "post": {
+        "tags": [
+          "control_register::starter_controls::adoption"
+        ],
+        "operationId": "adoptStarterControls",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdoptStarterControls"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The adoption already recorded for this request ID; nothing new was created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Controls created at revision 1 with their requirement mappings; deselected entries recorded as not adopted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Starter controls, a pack or the owner unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Library changed since the preview, pack inactive, entry already adopted or not offered, or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The adoption could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/starter-controls/controls/{id}/library-update": {
+      "get": {
+        "tags": [
+          "control_register::starter_controls::updates"
+        ],
+        "operationId": "readStarterControlLibraryUpdate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What a newer library version or a framework activated after adoption would add to this adopted control; empty when there is nothing to apply",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryUpdate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope or not adopted from the library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The difference could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "control_register::starter_controls::updates"
+        ],
+        "operationId": "applyStarterControlLibraryUpdate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyLibraryUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The update already applied for this request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppliedLibraryUpdate"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Chosen library changes and mappings recorded as a new control revision; other fields keep the operator's text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppliedLibraryUpdate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, an empty selection, or a field or requirement the update does not offer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope or not adopted from the library",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Library or revision changed, nothing to apply, or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The update could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/starter-controls/imports": {
+      "post": {
+        "tags": [
+          "control_register::starter_controls::import"
+        ],
+        "operationId": "importControlList",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportControls"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The import already recorded for this request ID; nothing new was created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Every row created as a control at revision 1 with its requirement mappings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdoptionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request envelope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Starter controls or the owner unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID reused for a different import",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The import is larger than this server accepts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The list failed validation; nothing was created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidControlList"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The import could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/test-catalog": {
       "get": {
         "tags": [
@@ -13334,6 +13784,155 @@
         },
         "additionalProperties": false
       },
+      "AddedRequirement": {
+        "type": "object",
+        "required": [
+          "framework",
+          "edition",
+          "identifier",
+          "packActive"
+        ],
+        "properties": {
+          "edition": {
+            "type": "string"
+          },
+          "framework": {
+            "type": "string"
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "packActive": {
+            "type": "boolean",
+            "description": "Only requirements of active packs can be mapped when the update is applied."
+          }
+        }
+      },
+      "AdoptStarterControls": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WriteBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "libraryVersion",
+              "packs",
+              "entryIds",
+              "ownerMemberId"
+            ],
+            "properties": {
+              "entryIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Entries to create controls from. Every other entry offered for these packs is recorded as not adopted."
+              },
+              "libraryVersion": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The library version the operator previewed."
+              },
+              "ownerMemberId": {
+                "type": "string"
+              },
+              "packs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PackRef"
+                },
+                "description": "Active shipped packs to adopt for; created controls are mapped to these packs only."
+              }
+            }
+          }
+        ]
+      },
+      "AdoptedControl": {
+        "type": "object",
+        "required": [
+          "entryId",
+          "controlId",
+          "title"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "entryId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The library entry the control came from; absent for imported controls."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "Adoption": {
+        "type": "object",
+        "required": [
+          "id",
+          "libraryVersion",
+          "ownerMemberId",
+          "recordedByMemberId",
+          "recordedAt",
+          "created",
+          "notAdopted"
+        ],
+        "properties": {
+          "created": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdoptedControl"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "libraryVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Library version the controls came from; absent for imports."
+          },
+          "notAdopted": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotAdoptedEntry"
+            }
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedByMemberId": {
+            "type": "string"
+          }
+        }
+      },
+      "AdoptionResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "adoption"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "adoption": {
+            "$ref": "#/components/schemas/Adoption"
+          }
+        }
+      },
       "ApiError": {
         "type": "object",
         "required": [
@@ -13411,6 +14010,72 @@
             "$ref": "#/components/schemas/StatementHeader"
           }
         }
+      },
+      "AppliedLibraryUpdate": {
+        "type": "object",
+        "required": [
+          "access",
+          "controlId",
+          "revision",
+          "libraryVersion"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "libraryVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ApplyLibraryUpdate": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WriteBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "expectedRevision",
+              "libraryVersion",
+              "fields",
+              "requirements"
+            ],
+            "properties": {
+              "expectedRevision": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "fields": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/UpdateField"
+                },
+                "description": "Changed fields to take from the library; every other field keeps the control's text."
+              },
+              "libraryVersion": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The library version the operator read the difference from."
+              },
+              "requirements": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RequirementRef"
+                },
+                "description": "Offered requirements of active frameworks to map. The other offered requirements are\nrecorded as declined and not offered again."
+              }
+            }
+          }
+        ]
       },
       "AssignPolicyAcknowledgement": {
         "type": "object",
@@ -15163,6 +15828,48 @@
           }
         }
       },
+      "ControlListSource": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "`{\"formatVersion\":1,\"controls\":[{\"title\",\"objective\",\"scope\",\"reviewInterval\",\"requirements\":[...]}]}`.",
+            "required": [
+              "content",
+              "format"
+            ],
+            "properties": {
+              "content": {
+                "type": "string"
+              },
+              "format": {
+                "type": "string",
+                "enum": [
+                  "json"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Rows of title, objective, scope, review interval and requirement codes separated by\nsemicolons; an optional header row is skipped.",
+            "required": [
+              "content",
+              "format"
+            ],
+            "properties": {
+              "content": {
+                "type": "string"
+              },
+              "format": {
+                "type": "string",
+                "enum": [
+                  "csv"
+                ]
+              }
+            }
+          }
+        ]
+      },
       "ControlPage": {
         "type": "object",
         "required": [
@@ -15284,6 +15991,61 @@
           "unscheduled",
           "current",
           "stale"
+        ]
+      },
+      "CoverageLag": {
+        "type": "object",
+        "description": "How far complete collection trails the database clock.",
+        "required": [
+          "state",
+          "coveredThrough",
+          "behindSince",
+          "asOf",
+          "incompleteRuns",
+          "lastIncompleteReason"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Database time the state was computed at."
+          },
+          "behindSince": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Start of uncovered time: the checkpoint, or the schedule start before one."
+          },
+          "coveredThrough": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Exclusive end of the last complete window; null before the first one."
+          },
+          "incompleteRuns": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Consecutive incomplete runs since the last complete run."
+          },
+          "lastIncompleteReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Reason recorded by the latest of those incomplete runs."
+          },
+          "state": {
+            "$ref": "#/components/schemas/CoverageState"
+          }
+        }
+      },
+      "CoverageState": {
+        "type": "string",
+        "enum": [
+          "not_started",
+          "current",
+          "behind"
         ]
       },
       "CoverageWindow": {
@@ -16154,6 +16916,38 @@
           }
         }
       },
+      "EntryMapping": {
+        "type": "object",
+        "description": "Requirement codes of one framework pack edition.",
+        "required": [
+          "framework",
+          "edition",
+          "requirements"
+        ],
+        "properties": {
+          "edition": {
+            "type": "string"
+          },
+          "framework": {
+            "type": "string"
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "EntryStatus": {
+        "type": "string",
+        "enum": [
+          "available",
+          "adopted",
+          "not_adopted"
+        ]
+      },
       "EvidenceLink": {
         "type": "object",
         "required": [
@@ -16447,6 +17241,15 @@
           }
         }
       },
+      "EvidenceType": {
+        "type": "string",
+        "enum": [
+          "automated_rule",
+          "recurring_manual_evidence",
+          "policy",
+          "record"
+        ]
+      },
       "ExampleRoster": {
         "type": "object",
         "required": [
@@ -16732,6 +17535,37 @@
             "$ref": "#/components/schemas/ManualFeedbackTarget"
           }
         ]
+      },
+      "FieldChange": {
+        "type": "object",
+        "required": [
+          "field",
+          "adopted",
+          "library",
+          "current",
+          "edited"
+        ],
+        "properties": {
+          "adopted": {
+            "type": "string",
+            "description": "The library text the control was adopted or last updated from."
+          },
+          "current": {
+            "type": "string",
+            "description": "The control's current text."
+          },
+          "edited": {
+            "type": "boolean",
+            "description": "True when the operator changed this field after adoption."
+          },
+          "field": {
+            "$ref": "#/components/schemas/UpdateField"
+          },
+          "library": {
+            "type": "string",
+            "description": "The text in the newer library version."
+          }
+        }
       },
       "Finding": {
         "type": "object",
@@ -17696,6 +18530,28 @@
           "implemented"
         ]
       },
+      "ImportControls": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WriteBinding"
+          },
+          {
+            "$ref": "#/components/schemas/ControlListSource"
+          },
+          {
+            "type": "object",
+            "required": [
+              "ownerMemberId"
+            ],
+            "properties": {
+              "ownerMemberId": {
+                "type": "string",
+                "description": "Owner of every imported control."
+              }
+            }
+          }
+        ]
+      },
       "ImportPack": {
         "allOf": [
           {
@@ -17820,6 +18676,25 @@
           }
         ]
       },
+      "InvalidControlList": {
+        "type": "object",
+        "required": [
+          "error",
+          "problems"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PackProblem"
+            },
+            "description": "Problems in file order; `line` is the CSV line or the 1-based control position in JSON."
+          }
+        }
+      },
       "InvalidPack": {
         "type": "object",
         "required": [
@@ -17835,6 +18710,131 @@
             "items": {
               "$ref": "#/components/schemas/PackProblem"
             }
+          }
+        }
+      },
+      "LibraryEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "objective",
+          "scope",
+          "evidenceType",
+          "reviewInterval",
+          "mappings"
+        ],
+        "properties": {
+          "automatedRule": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Identifier of the shipped automated rule that checks this control."
+          },
+          "evidenceType": {
+            "$ref": "#/components/schemas/EvidenceType"
+          },
+          "id": {
+            "type": "string",
+            "description": "Stable across library versions."
+          },
+          "mappings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EntryMapping"
+            }
+          },
+          "objective": {
+            "type": "string"
+          },
+          "reviewInterval": {
+            "$ref": "#/components/schemas/ReviewInterval"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LibraryPack": {
+        "type": "object",
+        "required": [
+          "framework",
+          "edition",
+          "name",
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "description": "Active in this workspace; only active packs can be chosen for adoption."
+          },
+          "edition": {
+            "type": "string"
+          },
+          "framework": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "LibraryUpdate": {
+        "type": "object",
+        "required": [
+          "access",
+          "controlId",
+          "entryId",
+          "adoptedVersion",
+          "libraryVersion",
+          "currentRevision",
+          "entryWithdrawn",
+          "changes",
+          "addedRequirements"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "addedRequirements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddedRequirement"
+            }
+          },
+          "adoptedVersion": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Library version the control was adopted from or last updated to."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldChange"
+            }
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "currentRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "entryId": {
+            "type": "string"
+          },
+          "entryWithdrawn": {
+            "type": "boolean",
+            "description": "True when the newer library no longer has this entry; the control stays as it is."
+          },
+          "libraryVersion": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -18187,6 +19187,39 @@
           }
         }
       },
+      "MappingUpdate": {
+        "type": "object",
+        "description": "An adopted control the library maps to requirements of active frameworks that the control\nis not mapped to yet, with no text change to review.",
+        "required": [
+          "controlId",
+          "entryId",
+          "title",
+          "currentRevision",
+          "requirements"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "currentRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "entryId": {
+            "type": "string"
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequirementRef"
+            }
+          },
+          "title": {
+            "type": "string",
+            "description": "The control's current title."
+          }
+        }
+      },
       "Member": {
         "type": "object",
         "required": [
@@ -18437,6 +19470,21 @@
           "open_evidence"
         ]
       },
+      "NotAdoptedEntry": {
+        "type": "object",
+        "required": [
+          "entryId",
+          "title"
+        ],
+        "properties": {
+          "entryId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "Observation": {
         "type": "object",
         "required": [
@@ -18464,6 +19512,32 @@
             "type": "string"
           }
         }
+      },
+      "OfferedEntry": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/LibraryEntry"
+          },
+          {
+            "type": "object",
+            "required": [
+              "status",
+              "controlId"
+            ],
+            "properties": {
+              "controlId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The control created from this entry."
+              },
+              "status": {
+                "$ref": "#/components/schemas/EntryStatus"
+              }
+            }
+          }
+        ]
       },
       "OneTimeCode": {
         "type": "object",
@@ -18788,6 +19862,22 @@
               "null"
             ],
             "minimum": 0
+          }
+        }
+      },
+      "PackRef": {
+        "type": "object",
+        "description": "A framework pack edition named in a request.",
+        "required": [
+          "framework",
+          "edition"
+        ],
+        "properties": {
+          "edition": {
+            "type": "string"
+          },
+          "framework": {
+            "type": "string"
           }
         }
       },
@@ -19758,7 +20848,13 @@
           "invalid_description",
           "missing_parent",
           "parent_cycle",
-          "malformed_row"
+          "malformed_row",
+          "no_controls",
+          "invalid_objective",
+          "invalid_scope",
+          "invalid_review_interval",
+          "unknown_requirement",
+          "ambiguous_requirement"
         ]
       },
       "ProgramRisk": {
@@ -20693,7 +21789,8 @@
           "parent",
           "description",
           "state",
-          "controls"
+          "controls",
+          "notAdopted"
         ],
         "properties": {
           "controls": {
@@ -20711,6 +21808,13 @@
           "identifier": {
             "type": "string"
           },
+          "notAdopted": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotAdoptedEntry"
+            },
+            "description": "Starter controls for this requirement the team chose not to adopt."
+          },
           "parent": {
             "type": [
               "string",
@@ -20724,6 +21828,27 @@
             "type": "string"
           }
         }
+      },
+      "RequirementRef": {
+        "type": "object",
+        "description": "A requirement of a shipped framework pack edition, by code.",
+        "required": [
+          "framework",
+          "edition",
+          "identifier"
+        ],
+        "properties": {
+          "edition": {
+            "type": "string"
+          },
+          "framework": {
+            "type": "string"
+          },
+          "identifier": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "RequirementState": {
         "type": "string",
@@ -20978,6 +22103,15 @@
               }
             }
           }
+        ]
+      },
+      "ReviewInterval": {
+        "type": "string",
+        "enum": [
+          "monthly",
+          "quarterly",
+          "half_yearly",
+          "yearly"
         ]
       },
       "ReviewMutationResponse": {
@@ -21379,11 +22513,23 @@
           "memberId",
           "configured",
           "requiresScopeRefresh",
+          "coverage",
           "runs"
         ],
         "properties": {
           "configured": {
             "type": "boolean"
+          },
+          "coverage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CoverageLag",
+                "description": "How far complete collection trails now; null without an enabled schedule."
+              }
+            ]
           },
           "memberId": {
             "type": "string"
@@ -22181,6 +23327,53 @@
         "properties": {
           "workspaceId": {
             "type": "string"
+          }
+        }
+      },
+      "StarterLibrary": {
+        "type": "object",
+        "required": [
+          "access",
+          "version",
+          "name",
+          "note",
+          "packs",
+          "entries",
+          "mappingUpdates"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferedEntry"
+            }
+          },
+          "mappingUpdates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MappingUpdate"
+            },
+            "description": "Adopted controls the library maps to requirements of frameworks activated after\nadoption; each is applied as a new revision through the library update."
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "packs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LibraryPack"
+            },
+            "description": "Shipped packs the library maps to."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -23089,6 +24282,14 @@
             "description": "The pack requirement whose identifier matches the citation, if any."
           }
         }
+      },
+      "UpdateField": {
+        "type": "string",
+        "enum": [
+          "title",
+          "objective",
+          "scope"
+        ]
       },
       "UpdatePolicyGovernance": {
         "type": "object",

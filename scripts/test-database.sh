@@ -63,6 +63,8 @@ trap 'exit 143' TERM
 
 # The live preflight test migrates and seeds a blank database of its own: <prefix>_preflight.
 per_run="$per_run preflight"
+# The scheduled collection catch-up tests activate a sign-in policy of their own: <prefix>_collection_policy.
+per_run="$per_run collection_policy"
 
 main="${prefix}_main"
 if ! database_exists "$main"; then
@@ -81,6 +83,7 @@ OPEN_COMPLIANCE_CAPTURE_POLICY_TEST_DATABASE_URL="$server_url/${prefix}_capture_
 OPEN_COMPLIANCE_VERIFY_POLICY_TEST_DATABASE_URL="$server_url/${prefix}_verify_policy" \
 OPEN_COMPLIANCE_WRITER_POLICY_TEST_DATABASE_URL="$server_url/${prefix}_writer_policy" \
 OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL="$server_url/${prefix}_purge_policy" \
+OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL="$server_url/${prefix}_collection_policy" \
 OPEN_COMPLIANCE_EXAMPLE_TEST_DATABASE_URL="$server_url/${prefix}_example" \
 OPEN_COMPLIANCE_PREFLIGHT_TEST_DATABASE_URL="$server_url/${prefix}_preflight" \
     cargo test --locked --workspace -- --include-ignored
