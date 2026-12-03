@@ -1,0 +1,42 @@
+import { ApiError, isRecord, type WorkspaceAccess } from "../api";
+import { ControlApiError, ControlScopeError } from "../controls/transport";
+import type { components } from "../generated/schema";
+
+export type TestCatalog = components["schemas"]["TestCatalog"];
+export type TestCatalogEntry = components["schemas"]["TestCatalogEntry"];
+export type TestScopeState = components["schemas"]["TestScopeState"];
+export type UnknownTestRule = components["schemas"]["UnknownTestRule"];
+export type TestRuleDetail = components["schemas"]["TestRuleDetail"];
+export type TestRun = components["schemas"]["TestRun"];
+export type TestCadence = components["schemas"]["TestCadence"];
+export type TestRuleVersion = components["schemas"]["TestRuleVersion"];
+export type CoverageReason = components["schemas"]["ConnectorCoverageReason"];
+
+const catalogPath = "/api/test-catalog";
+
+async function read(path: string, access: WorkspaceAccess, signal: AbortSignal) {
+  if (access.role !== "operator" && access.role !== "reviewer") throw new ControlScopeError();
+  const response = await fetch(path, { signal, cache: "no-store" });
+  const payload: unknown = await response.json().catch(() => undefined);
+  if (!response.ok) {
+    throw new ControlApiError(response.status, isRecord(payload) && typeof payload.error === "string" ? payload.error : undefined);
+  }
+  if (!isRecord(payload) || !isRecord(payload.access) || payload.access.workspaceId !== access.workspaceId
+    || payload.access.memberId !== access.memberId || payload.access.role !== access.role) {
+    throw new ControlScopeError();
+  }
+  return payload;
+}
+
+export async function readCatalog(access: WorkspaceAccess, signal: AbortSignal): Promise<TestCatalog> {
+  const payload = await read(catalogPath, access, signal);
+  if (!Array.isArray(payload.entries) || !Array.isArray(payload.unknown)) throw new ApiError(500);
+  return payload as TestCatalog;
+}
+
+export async function readRule(access: WorkspaceAccess, ruleId: string, after: string | null, signal: AbortSignal): Promise<TestRuleDetail> {
+  const query = after ? `?${new URLSearchParams({ after })}` : "";
+  const payload = await read(`${catalogPath}/${encodeURIComponent(ruleId)}${query}`, access, signal);
+  if (!isRecord(payload.entry) || !Array.isArray(payload.runs) || !Array.isArray(payload.controls)) throw new ApiError(500);
+  return payload as TestRuleDetail;
+}
