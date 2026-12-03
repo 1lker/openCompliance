@@ -227,9 +227,9 @@
           "id": "IAN-53",
           "title": "Import scoped scanner findings",
           "description": "Attach one versioned Prowler AWS report to an exact control revision. Retain the source digest, observed account, and reported outcome separately from coverage and readiness.",
-          "status": "in_progress",
+          "status": "done",
           "pullRequest": 94,
-          "relatedPullRequests": [97]
+          "relatedPullRequests": [97, 99, 100, 104]
         },
         {
           "id": "cloud-connectors",
