@@ -812,6 +812,7 @@ fn earlier_upload(bytes: &[u8]) -> Upload {
         content_type: "application/pdf".into(),
         file_name: "access review.pdf".into(),
         uploaded_by_member_id: "operator".into(),
+        uploaded_by: person("operator"),
         uploaded_at: Utc::now(),
     };
     Upload {
@@ -820,12 +821,22 @@ fn earlier_upload(bytes: &[u8]) -> Upload {
             title: "Access review".into(),
             classification: Classification::Confidential,
             owner_member_id: "accountable".into(),
+            owner: person("accountable"),
             created_by_member_id: "operator".into(),
+            created_by: person("operator"),
             created_at: Utc::now(),
             version_count: 1,
             current_version: version.clone(),
         },
         version,
+    }
+}
+
+fn person(id: &str) -> PersonRef {
+    PersonRef {
+        id: id.into(),
+        display_name: String::new(),
+        active: true,
     }
 }
 
