@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 
 use super::*;
-use crate::evidence_store::EvidenceStore;
+use crate::{evidence_documents::settings::DocumentLimits, evidence_store::EvidenceStore};
 
 const FIRST: &[u8] = b"%PDF-1.7 synthetic access review, version one";
 const SECOND: &[u8] = b"%PDF-1.7 synthetic access review, version two";
@@ -37,9 +37,7 @@ async fn request(
         .await
         .unwrap();
     let status = response.status();
-    let bytes = to_bytes(response.into_body(), 16 * 1024 * 1024)
-        .await
-        .unwrap();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     (status, bytes.to_vec())
 }
 
@@ -65,6 +63,7 @@ async fn json_request(
 struct Fixture {
     _root: TempDir,
     app: Router,
+    pool: PgPool,
     workspace: String,
     operator: String,
     auditor: String,
@@ -101,6 +100,104 @@ impl Fixture {
     fn actor(&self, member: &str) -> Value {
         json!({"workspaceId":self.workspace,"memberId":member})
     }
+
+    /// Uploads a new document, pins version 1 to the control and returns its document and pin IDs.
+    async fn pinned_document(&self, name: &str, bytes: &[u8]) -> (String, String) {
+        let (status, uploaded) = request(
+            &self.app,
+            Method::POST,
+            &format!(
+                "/api/documents?workspaceId={}&memberId=operator&requestId=upload-{name}&title={name}\
+                 &classification=confidential&ownerMemberId=operator&fileName={name}.pdf&sha256={}",
+                self.workspace,
+                digest(bytes)
+            ),
+            &self.operator,
+            Some("application/pdf"),
+            bytes.to_vec(),
+        )
+        .await;
+        let uploaded: Value = serde_json::from_slice(&uploaded).unwrap();
+        assert_eq!(status, StatusCode::CREATED, "{uploaded}");
+        let document = uploaded["document"]["id"].as_str().unwrap().to_owned();
+        let (status, pinned) = call(
+            &self.app,
+            &self.pins(&self.control),
+            &self.operator,
+            Some(json!({
+                "workspaceId":self.workspace, "memberId":"operator", "requestId":format!("pin-{name}"),
+                "expectedRevision":1, "documentId":document, "version":1, "evidenceOn":"2026-01-12",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{pinned}");
+        (document, pinned["pin"]["id"].as_str().unwrap().to_owned())
+    }
+
+    async fn engagement_selecting(&self, name: &str, pins: &[&str]) -> String {
+        let selections: Vec<Value> = pins
+            .iter()
+            .map(|pin| json!({"controlId":self.control,"pinId":pin}))
+            .collect();
+        let (status, engagement) = call(
+            &self.app,
+            ENGAGEMENTS,
+            &self.operator,
+            Some(json!({
+                "workspaceId":self.workspace, "memberId":"operator", "requestId":name,
+                "title":name, "periodFrom":"2026-01-10", "periodUntil":"2026-01-20",
+                "reviewerMemberId":"auditor", "selections":[], "documentVersionSelections":selections,
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{engagement}");
+        engagement["id"].as_str().unwrap().to_owned()
+    }
+
+    async fn export(&self, engagement: &str) -> (StatusCode, Value) {
+        json_request(
+            &self.app,
+            Method::POST,
+            &format!("{ENGAGEMENTS}/{engagement}/export"),
+            &self.auditor,
+            Some(self.actor("auditor")),
+        )
+        .await
+    }
+
+    /// Engagement-scoped document downloads recorded for the reviewer, oldest first.
+    async fn engagement_downloads(&self, engagement: &str) -> Vec<(i64, i32)> {
+        sqlx::query_as(
+            "SELECT document_id, document_version FROM access_events
+             WHERE workspace_id = $1 AND member_id = 'auditor' AND kind = 'document_downloaded'
+               AND audit_engagement_id = $2
+             ORDER BY id",
+        )
+        .bind(&self.workspace)
+        .bind(engagement)
+        .fetch_all(&self.pool)
+        .await
+        .unwrap()
+    }
+}
+
+/// Decodes every shipped version and checks it against its frozen digest, as an offline verifier does.
+fn verify_offline(handoff: &Value) -> Vec<(String, Option<Vec<u8>>)> {
+    handoff["documentVersions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| {
+            let content = item["contentBase64"]
+                .as_str()
+                .map(|encoded| STANDARD.decode(encoded).unwrap());
+            if let Some(content) = &content {
+                assert_eq!(digest(content), item["digest"]);
+                assert_eq!(content.len() as u64, item["sizeBytes"].as_u64().unwrap());
+            }
+            (item["documentId"].as_str().unwrap().to_owned(), content)
+        })
+        .collect()
 }
 
 /// A control pinned to version 1 of a document, an engagement that selected that pin, and then
@@ -253,6 +350,7 @@ async fn fixture() -> Fixture {
     Fixture {
         _root: root,
         app,
+        pool,
         workspace,
         operator,
         auditor,
@@ -473,6 +571,143 @@ async fn handoff_carries_selected_version_bytes_that_verify_offline() {
     assert_eq!(content, FIRST);
     assert_eq!(digest(&content), documents[0]["digest"]);
     assert_eq!(documents[0]["version"], 1);
+    let document: i64 = f.document.parse().unwrap();
+    assert_eq!(f.engagement_downloads(&f.engagement).await, [(document, 1)]);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn handoff_ships_documents_at_the_upload_limit_and_verifies_offline() {
+    let f = fixture().await;
+    let at_limit = |fill: u8| {
+        let mut bytes = b"%PDF-1.7 ".to_vec();
+        bytes.resize(DocumentLimits::default().max_bytes(), fill);
+        bytes
+    };
+    let first = at_limit(b'a');
+    let second_bytes = at_limit(b'b');
+    let (first_document, first_pin) = f.pinned_document("signed-policy", &first).await;
+    let (second_document, second_pin) = f.pinned_document("risk-register", &second_bytes).await;
+
+    let single = f.engagement_selecting("single", &[&first_pin]).await;
+    let (status, handoff) = f.export(&single).await;
+    assert_eq!(status, StatusCode::OK, "{}", handoff["error"]);
+    assert_eq!(
+        verify_offline(&handoff),
+        [(first_document.clone(), Some(first.clone()))]
+    );
+
+    let both = f
+        .engagement_selecting("both", &[&first_pin, &second_pin])
+        .await;
+    let (status, handoff) = f.export(&both).await;
+    assert_eq!(status, StatusCode::OK, "{}", handoff["error"]);
+    assert_eq!(
+        verify_offline(&handoff),
+        [
+            (first_document.clone(), Some(first)),
+            (second_document.clone(), Some(second_bytes.clone())),
+        ]
+    );
+    let downloads = |documents: &[&str]| -> Vec<(i64, i32)> {
+        documents
+            .iter()
+            .map(|id| (id.parse().unwrap(), 1))
+            .collect()
+    };
+    assert_eq!(
+        f.engagement_downloads(&both).await,
+        downloads(&[&first_document, &second_document])
+    );
+
+    let withdraw = format!("{ENGAGEMENTS}/{both}/documents/{first_document}/versions/1/withdraw");
+    let (status, _) = call(&f.app, &withdraw, &f.operator, Some(f.actor("operator"))).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, handoff) = f.export(&both).await;
+    assert_eq!(status, StatusCode::OK, "{}", handoff["error"]);
+    assert_eq!(
+        verify_offline(&handoff),
+        [
+            (first_document.clone(), None),
+            (second_document.clone(), Some(second_bytes)),
+        ]
+    );
+    assert_eq!(
+        f.engagement_downloads(&both).await,
+        downloads(&[&first_document, &second_document, &second_document])
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn selection_stays_on_the_version_and_digest_of_its_pin() {
+    let f = fixture().await;
+    let document: i64 = f.document.parse().unwrap();
+    let stored = |version: i32| {
+        sqlx::query_scalar::<_, String>(
+            "SELECT content_digest FROM evidence_document_versions
+             WHERE workspace_id = $1 AND document_id = $2 AND version = $3",
+        )
+        .bind(&f.workspace)
+        .bind(document)
+        .bind(version)
+        .fetch_one(&f.pool)
+    };
+    let (first, second) = (stored(1).await.unwrap(), stored(2).await.unwrap());
+    let refused = |result: Result<sqlx::postgres::PgQueryResult, sqlx::Error>| match result {
+        Err(sqlx::Error::Database(error)) => error.is_foreign_key_violation(),
+        _ => false,
+    };
+    let retarget = |version: i32, digest: String| {
+        sqlx::query(
+            "UPDATE audit_engagement_document_versions SET document_version = $3, content_digest = $4
+             WHERE workspace_id = $1 AND engagement_id = $2",
+        )
+        .bind(&f.workspace)
+        .bind(&f.engagement)
+        .bind(version)
+        .bind(digest)
+        .execute(&f.pool)
+    };
+    // Another existing version with its own digest still is not what the pin froze.
+    assert!(refused(retarget(2, second.clone()).await));
+    // The pinned version under another version's digest matches neither the pin nor the version.
+    assert!(refused(retarget(1, second.clone()).await));
+    let pin_with = |digest: String, request: &'static str| {
+        sqlx::query(
+            "INSERT INTO control_document_pins (workspace_id, control_id, control_revision, document_id,
+                 document_version, content_digest, evidence_on, pinned_by_member_id, request_id)
+             VALUES ($1, $2, 1, $3, 1, $4, '2026-01-12', 'operator', $5)",
+        )
+        .bind(&f.workspace)
+        .bind(f.control.parse::<i64>().unwrap())
+        .bind(document)
+        .bind(digest)
+        .bind(request)
+        .execute(&f.pool)
+    };
+    assert!(refused(pin_with(second.clone(), "other-digest").await));
+    let rewrite = sqlx::query(
+        "UPDATE control_document_pins SET document_version = 2, content_digest = $3
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(f.pin.parse::<i64>().unwrap())
+    .bind(&second)
+    .execute(&f.pool)
+    .await;
+    assert!(refused(rewrite));
+    let (status, bytes) = request(
+        &f.app,
+        Method::GET,
+        &f.download(1),
+        &f.auditor,
+        None,
+        Vec::new(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(digest(&bytes), format!("sha256:{first}"));
 }
 
 #[tokio::test]

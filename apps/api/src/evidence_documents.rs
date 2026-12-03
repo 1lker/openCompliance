@@ -659,13 +659,45 @@ pub(crate) async fn record(
     document: Option<i64>,
     version: Option<i32>,
 ) -> Result<(), ApiFailure> {
+    insert_event(connection, member, kind, None, document, version).await
+}
+
+/// Records a version read through an audit engagement, naming the engagement it was read for.
+pub(crate) async fn record_engagement_download(
+    connection: &mut PgConnection,
+    member: &Member,
+    engagement_id: &str,
+    document: i64,
+    version: i32,
+) -> Result<(), ApiFailure> {
+    insert_event(
+        connection,
+        member,
+        "document_downloaded",
+        Some(engagement_id),
+        Some(document),
+        Some(version),
+    )
+    .await
+}
+
+async fn insert_event(
+    connection: &mut PgConnection,
+    member: &Member,
+    kind: &str,
+    engagement_id: Option<&str>,
+    document: Option<i64>,
+    version: Option<i32>,
+) -> Result<(), ApiFailure> {
     sqlx::query(
-        "INSERT INTO access_events (workspace_id, member_id, kind, document_id, document_version)
-         VALUES ($1,$2,$3,$4,$5)",
+        "INSERT INTO access_events
+             (workspace_id, member_id, kind, audit_engagement_id, document_id, document_version)
+         VALUES ($1,$2,$3,$4,$5,$6)",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(kind)
+    .bind(engagement_id)
     .bind(document)
     .bind(version)
     .execute(connection)

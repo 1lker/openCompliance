@@ -90,6 +90,18 @@ impl SelectedDocumentVersion {
     pub(super) fn stored_digest(&self) -> &str {
         self.digest.trim_start_matches("sha256:")
     }
+
+    pub(super) fn document_id(&self) -> Result<i64, ApiFailure> {
+        positive_id(&self.document_id)
+    }
+
+    pub(super) fn version(&self) -> i32 {
+        self.version
+    }
+
+    pub(super) fn size_bytes(&self) -> Option<usize> {
+        usize::try_from(self.size_bytes).ok()
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -149,12 +161,12 @@ pub(crate) async fn download(
         tracing::error!("Selected evidence document bytes are missing or changed");
         api_error(StatusCode::INTERNAL_SERVER_ERROR, "document_unavailable")
     })?;
-    evidence_documents::record(
+    evidence_documents::record_engagement_download(
         &mut tx,
         &member,
-        "document_downloaded",
-        Some(document),
-        Some(version),
+        &engagement.id,
+        document,
+        version,
     )
     .await?;
     tx.commit().await.map_err(access::unavailable)?;
