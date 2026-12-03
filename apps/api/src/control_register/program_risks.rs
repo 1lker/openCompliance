@@ -22,6 +22,7 @@ use crate::{
 };
 
 pub(crate) mod revisions;
+pub(crate) mod treatment_controls;
 
 const FIELDS: &str = "risk.id::text AS id, snapshot.title, snapshot.risk_statement, snapshot.owner_member_id,
     snapshot.likelihood, snapshot.impact, risk.created_at, risk.created_by_member_id,

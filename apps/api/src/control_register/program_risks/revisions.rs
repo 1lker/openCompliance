@@ -183,14 +183,7 @@ pub(crate) async fn append(
         }
         (StatusCode::OK, saved)
     } else {
-        let current = sqlx::query_scalar::<_, i32>(
-            "SELECT COALESCE(max(revision),1) FROM program_risk_revisions WHERE workspace_id=$1 AND risk_id=$2",
-        )
-        .bind(&member.workspace_id)
-        .bind(id)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(access::unavailable)?;
+        let current = current_revision(&mut tx, &member, id).await?;
         if current != expected_revision {
             return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
         }
@@ -245,7 +238,22 @@ pub(crate) async fn append(
     ))
 }
 
-async fn require_risk(
+pub(super) async fn current_revision(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<i32, ApiFailure> {
+    sqlx::query_scalar(
+        "SELECT COALESCE(max(revision),1) FROM program_risk_revisions WHERE workspace_id=$1 AND risk_id=$2",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_one(connection)
+    .await
+    .map_err(access::unavailable)
+}
+
+pub(super) async fn require_risk(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,

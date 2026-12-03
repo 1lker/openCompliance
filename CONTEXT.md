@@ -13,3 +13,4 @@
 - **Risk** — a potential event or condition that could harm an objective within the program scope.
 - **Risk assessment** — a recorded judgment about how likely a risk is and what impact it could have.
 - **Risk treatment** — the planned response to an assessed risk, such as mitigating, accepting, avoiding, or transferring it.
+- **Treatment control** — a control chosen as part of the planned response to a specific risk assessment.

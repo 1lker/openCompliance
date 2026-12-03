@@ -660,6 +660,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/risks/{id}/treatment-controls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRiskTreatmentControls"];
+        put?: never;
+        post: operations["attachRiskTreatmentControl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/scope": {
         parameters: {
             query?: never;
@@ -1230,6 +1246,18 @@ export interface components {
         };
         /** @enum {string} */
         HistoryKind: "assigned" | "verified";
+        LinkTreatmentControl: {
+            controlId: string;
+            /**
+             * Format: int32
+             * @description Exact current or historical control revision to link.
+             */
+            controlRevision: number;
+            /** Format: int32 */
+            expectedRiskRevision: number;
+            memberId: string;
+            workspaceId: string;
+        };
         ManualEvidence: {
             /** Format: int32 */
             controlRevision: number;
@@ -1583,6 +1611,27 @@ export interface components {
             openedAt: string;
             ownerMemberId?: string | null;
             proof?: null | components["schemas"]["VerifiedProof"];
+        };
+        TreatmentControlLink: {
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            controlTitle: string;
+            id: string;
+            /** Format: date-time */
+            linkedAt: string;
+            linkedByMemberId: string;
+            /** Format: int32 */
+            riskRevision: number;
+        };
+        TreatmentControlPage: {
+            access: components["schemas"]["Member"];
+            links: components["schemas"]["TreatmentControlLink"][];
+            nextBefore: string | null;
+        };
+        TreatmentControlResponse: {
+            access: components["schemas"]["Member"];
+            link: components["schemas"]["TreatmentControlLink"];
         };
         VerifiedProof: {
             checkId: string;
@@ -5072,6 +5121,158 @@ export interface operations {
                 };
             };
             /** @description Risk revision could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listRiskTreatmentControls: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 treatment controls across risk revisions, newest links first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TreatmentControlPage"];
+                };
+            };
+            /** @description Invalid risk ID or page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Treatment controls could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    attachRiskTreatmentControl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Risk ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkTreatmentControl"];
+            };
+        };
+        responses: {
+            /** @description The exact treatment-control link already exists */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TreatmentControlResponse"];
+                };
+            };
+            /** @description Control revision linked to the current risk revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TreatmentControlResponse"];
+                };
+            };
+            /** @description Invalid risk, control or revision identifiers */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Risk or control revision unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The current risk revision changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The treatment control could not be linked */
             500: {
                 headers: {
                     [name: string]: unknown;

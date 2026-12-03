@@ -1,0 +1,219 @@
+use axum::{
+    Json,
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
+    http::{HeaderMap, StatusCode},
+};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::FromRow;
+use utoipa::ToSchema;
+
+use super::revisions::{current_revision, require_risk};
+use crate::{
+    ApiError, ApiFailure, AppState,
+    access::{self, Member},
+    api_error,
+    control_register::{ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id},
+};
+
+const FIELDS: &str = "link.id::text AS id, link.risk_revision, link.control_id::text AS control_id,
+    link.control_revision, link.linked_at, link.linked_by_member_id,
+    CASE WHEN link.control_revision=1 THEN control.title ELSE revision.definition->>'title' END AS control_title";
+const CONTROL_JOIN: &str = "JOIN program_controls control ON (control.workspace_id,control.id)=(link.workspace_id,link.control_id)
+    LEFT JOIN program_control_revisions revision
+      ON (revision.workspace_id,revision.control_id,revision.revision)=(link.workspace_id,link.control_id,link.control_revision)";
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct LinkTreatmentControl {
+    workspace_id: String,
+    member_id: String,
+    expected_risk_revision: i32,
+    control_id: String,
+    /// Exact current or historical control revision to link.
+    control_revision: i32,
+}
+
+impl LinkTreatmentControl {
+    fn validate(&self, member: &Member) -> Result<i64, ApiFailure> {
+        if self.workspace_id != member.workspace_id {
+            return Err(not_found());
+        }
+        if self.member_id != member.member_id {
+            return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+        }
+        if self.expected_risk_revision < 1 || self.control_revision < 1 {
+            return Err(invalid());
+        }
+        positive_id(&self.control_id)
+    }
+}
+
+#[derive(FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct TreatmentControlLink {
+    id: String,
+    risk_revision: i32,
+    control_id: String,
+    control_revision: i32,
+    control_title: String,
+    linked_at: DateTime<Utc>,
+    linked_by_member_id: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct TreatmentControlResponse {
+    access: Member,
+    link: TreatmentControlLink,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TreatmentControlPage {
+    access: Member,
+    links: Vec<TreatmentControlLink>,
+    #[schema(required = true)]
+    next_before: Option<String>,
+}
+
+#[utoipa::path(
+    get, path = "/api/program/risks/{id}/treatment-controls", operation_id = "listRiskTreatmentControls",
+    params(
+        ("id" = String, Path, description = "Risk ID"),
+        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page")
+    ),
+    responses(
+        (status = 200, description = "Up to 30 treatment controls across risk revisions, newest links first", body = TreatmentControlPage),
+        (status = 400, description = "Invalid risk ID or page cursor", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 404, description = "Risk unavailable in this scope", body = ApiError),
+        (status = 500, description = "Treatment controls could not be read", body = ApiError)
+    )
+)]
+pub(crate) async fn list(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    query: Result<Query<ControlQuery>, QueryRejection>,
+) -> Result<Json<TreatmentControlPage>, ApiFailure> {
+    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let id = positive_id(&id)?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    let before = query.before.as_deref().map(positive_id).transpose()?;
+    require_risk(&mut tx, &member, id, false).await?;
+    let mut links = sqlx::query_as::<_, TreatmentControlLink>(&format!(
+        "SELECT {FIELDS} FROM risk_treatment_controls link {CONTROL_JOIN}
+         WHERE link.workspace_id=$1 AND link.risk_id=$2 AND ($3::bigint IS NULL OR link.id < $3)
+         ORDER BY link.id DESC LIMIT $4"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(before)
+    .bind((PAGE_SIZE + 1) as i64)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let next_before = if links.len() > PAGE_SIZE {
+        links.truncate(PAGE_SIZE);
+        links.last().map(|link| link.id.clone())
+    } else {
+        None
+    };
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(TreatmentControlPage {
+        access: member,
+        links,
+        next_before,
+    }))
+}
+
+#[utoipa::path(
+    post, path = "/api/program/risks/{id}/treatment-controls", operation_id = "attachRiskTreatmentControl",
+    params(("id" = String, Path, description = "Risk ID")), request_body = LinkTreatmentControl,
+    responses(
+        (status = 200, description = "The exact treatment-control link already exists", body = TreatmentControlResponse),
+        (status = 201, description = "Control revision linked to the current risk revision", body = TreatmentControlResponse),
+        (status = 400, description = "Invalid risk, control or revision identifiers", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin or session binding refused", body = ApiError),
+        (status = 404, description = "Risk or control revision unavailable in this scope", body = ApiError),
+        (status = 409, description = "The current risk revision changed", body = ApiError),
+        (status = 500, description = "The treatment control could not be linked", body = ApiError)
+    )
+)]
+pub(crate) async fn attach(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<LinkTreatmentControl>, JsonRejection>,
+) -> Result<(StatusCode, Json<TreatmentControlResponse>), ApiFailure> {
+    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let id = positive_id(&id)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    let control_id = input.validate(&member)?;
+    require_risk(&mut tx, &member, id, false).await?;
+    // Take the control's foreign-key lock before holding the risk row.
+    sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM program_controls control
+         WHERE control.workspace_id=$1 AND control.id=$2 AND ($3::integer=1 OR EXISTS (
+             SELECT 1 FROM program_control_revisions revision
+             WHERE (revision.workspace_id,revision.control_id,revision.revision)=(control.workspace_id,control.id,$3)
+         )) FOR KEY SHARE",
+    )
+    .bind(&member.workspace_id)
+    .bind(control_id)
+    .bind(input.control_revision)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?
+    .ok_or_else(not_found)?;
+    require_risk(&mut tx, &member, id, true).await?;
+    let existing = sqlx::query_as::<_, TreatmentControlLink>(&format!(
+        "SELECT {FIELDS} FROM risk_treatment_controls link {CONTROL_JOIN}
+         WHERE link.workspace_id=$1 AND link.risk_id=$2 AND link.risk_revision=$3
+           AND link.control_id=$4 AND link.control_revision=$5"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(input.expected_risk_revision)
+    .bind(control_id)
+    .bind(input.control_revision)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+
+    let (status, link) = if let Some(link) = existing {
+        (StatusCode::OK, link)
+    } else {
+        if current_revision(&mut tx, &member, id).await? != input.expected_risk_revision {
+            return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
+        }
+        let link = sqlx::query_as(&format!(
+            "WITH added AS (
+                INSERT INTO risk_treatment_controls (workspace_id,risk_id,risk_revision,control_id,control_revision,linked_by_member_id)
+                VALUES ($1,$2,$3,$4,$5,$6) RETURNING *
+             ) SELECT {FIELDS} FROM added link {CONTROL_JOIN}"
+        ))
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(input.expected_risk_revision)
+        .bind(control_id)
+        .bind(input.control_revision)
+        .bind(&member.member_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
+        (StatusCode::CREATED, link)
+    };
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok((
+        status,
+        Json(TreatmentControlResponse {
+            access: member,
+            link,
+        }),
+    ))
+}
