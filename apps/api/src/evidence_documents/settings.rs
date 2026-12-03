@@ -4,6 +4,7 @@ use axum::http::{HeaderMap, header};
 use serde::Serialize;
 use utoipa::ToSchema;
 
+use super::file_type;
 use crate::{evidence_store::MAX_OBJECT_BYTES, oidc_routes::setting};
 
 pub(crate) const MAX_BYTES_SETTING: &str = "OPEN_COMPLIANCE_DOCUMENT_MAX_BYTES";
@@ -37,6 +38,11 @@ impl Default for DocumentLimits {
 impl DocumentLimits {
     pub(crate) fn max_bytes(&self) -> usize {
         self.max_bytes
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_max_bytes(self, max_bytes: usize) -> Self {
+        Self { max_bytes, ..self }
     }
 
     /// The declared media type without parameters, when the allow-list contains it.
@@ -74,9 +80,11 @@ pub(crate) fn configure() -> io::Result<DocumentLimits> {
                 .split(',')
                 .map(|item| item.trim().to_ascii_lowercase())
                 .collect();
-            if !types.iter().all(|item| valid_media_type(item)) {
+            if !types.iter().all(|item| verifiable(item)) {
+                let supported: Vec<&str> = file_type::verifiable_types().collect();
                 return Err(io::Error::other(format!(
-                    "{CONTENT_TYPES_SETTING} must list media types such as application/pdf"
+                    "{CONTENT_TYPES_SETTING} must list media types from: {}",
+                    supported.join(", ")
                 )));
             }
             types
@@ -88,14 +96,9 @@ pub(crate) fn configure() -> io::Result<DocumentLimits> {
     })
 }
 
-fn valid_media_type(value: &str) -> bool {
-    let token = |part: &str| {
-        !part.is_empty()
-            && part
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || b"!#$&-^_.+".contains(&byte))
-    };
-    matches!(value.split_once('/'), Some((kind, subtype)) if token(kind) && token(subtype))
+/// A media type whose file names and leading bytes the server can check.
+fn verifiable(value: &str) -> bool {
+    file_type::verifiable_types().any(|media_type| media_type == value)
 }
 
 #[cfg(test)]
@@ -123,11 +126,16 @@ mod tests {
     }
 
     #[test]
-    fn media_types_need_a_type_and_subtype() {
-        assert!(valid_media_type("application/pdf"));
-        assert!(valid_media_type("application/vnd.ms-excel"));
-        for invalid in ["", "pdf", "/pdf", "text/", "text/plain;x=1", "a b/c"] {
-            assert!(!valid_media_type(invalid));
+    fn only_types_the_server_can_verify_are_allowed() {
+        assert!(DEFAULT_CONTENT_TYPES.iter().all(|item| verifiable(item)));
+        for refused in [
+            "",
+            "pdf",
+            "text/plain;x=1",
+            "text/html",
+            "application/vnd.ms-excel",
+        ] {
+            assert!(!verifiable(refused), "{refused}");
         }
     }
 }

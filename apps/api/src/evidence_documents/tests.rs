@@ -91,6 +91,13 @@ fn new_document(workspace: &str, request: &str, title: &str, sha256: &str) -> St
     )
 }
 
+fn with_file_name(path: String, file_name: &str) -> String {
+    path.replace(
+        "fileName=access%20review.pdf",
+        &format!("fileName={file_name}"),
+    )
+}
+
 fn new_version(workspace: &str, id: &str, request: &str, sha256: &str) -> String {
     format!(
         "{DOCUMENTS}/{id}/versions?workspaceId={workspace}&memberId=operator&requestId={request}\
@@ -141,17 +148,15 @@ async fn documents_keep_hashed_immutable_versions_behind_object_authorization() 
     let store = EvidenceStore::open(root.path().to_path_buf()).unwrap();
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
-    let app = crate::app(
-        AppState {
-            pool: pool.clone(),
-            evidence_store: Some(store.clone()),
-            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
-            oidc: None,
-            github: None,
-        },
-        FilePath::new("unused"),
-    )
-    .layer(Extension(DocumentLimits::default()));
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: Some(store.clone()),
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state.clone(), FilePath::new("unused"))
+        .layer(Extension(DocumentLimits::default()));
     let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
     let _ = sign_in(&pool, &app, &workspace, "accountable", Role::Operator).await;
     let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
@@ -193,7 +198,8 @@ async fn documents_keep_hashed_immutable_versions_behind_object_authorization() 
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body["error"], "document_empty");
-    let oversized = vec![b'a'; MAX_OBJECT_BYTES + 1];
+    let mut oversized = first.clone();
+    oversized.resize(MAX_OBJECT_BYTES + 1, b' ');
     let (status, body) = upload(
         &app,
         &new_document(
@@ -203,12 +209,63 @@ async fn documents_keep_hashed_immutable_versions_behind_object_authorization() 
             &digest(&oversized),
         ),
         &operator,
-        "text/plain",
+        "application/pdf",
         oversized,
     )
     .await;
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
     assert_eq!(body["error"], "document_too_large");
+    let limited = crate::app(state.clone(), FilePath::new("unused")).layer(Extension(
+        DocumentLimits::default().with_max_bytes(first.len() - 1),
+    ));
+    let (status, body) = upload(
+        &limited,
+        &new_document(&workspace, "limited", "Access%20review", &digest(&first)),
+        &operator,
+        "application/pdf",
+        first.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(body["error"], "document_too_large");
+
+    // The file name and the leading bytes must both match the declared type.
+    let html = b"<!DOCTYPE html><script>alert(1)</script>".to_vec();
+    let executable = b"MZ\x90\x00\x03 synthetic executable".to_vec();
+    for (request, file_name, content_type, bytes) in [
+        ("html-as-text", "report.txt", "text/plain", &html),
+        ("html-name", "report.html", "text/plain", &html),
+        (
+            "exe-as-pdf",
+            "invoice.pdf.exe",
+            "application/pdf",
+            &executable,
+        ),
+        ("exe-name", "invoice.pdf.exe", "application/pdf", &first),
+        ("exe-bytes", "invoice.pdf", "application/pdf", &executable),
+        ("pdf-as-png", "chart.png", "image/png", &first),
+    ] {
+        let path = with_file_name(
+            new_document(&workspace, request, "Access%20review", &digest(bytes)),
+            file_name,
+        );
+        let (status, body) = upload(&app, &path, &operator, content_type, bytes.clone()).await;
+        assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE, "{request}");
+        assert_eq!(body["error"], "document_type_not_allowed", "{request}");
+    }
+    for (request, file_name) in [
+        ("bidi-override", "invoice%E2%80%AEfdp.pdf"),
+        ("bidi-isolate", "invoice%E2%81%A6fdp.pdf"),
+        ("control", "invoice%07.pdf"),
+    ] {
+        let path = with_file_name(
+            new_document(&workspace, request, "Access%20review", &digest(&first)),
+            file_name,
+        );
+        let (status, body) = upload(&app, &path, &operator, "application/pdf", first.clone()).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{request}");
+        assert_eq!(body["error"], "invalid_request", "{request}");
+    }
     assert_eq!(object_count(root.path()), 0);
     assert_eq!(
         sqlx::query_scalar::<_, i64>(
@@ -322,8 +379,28 @@ async fn documents_keep_hashed_immutable_versions_behind_object_authorization() 
         )
         .await;
         assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, body) = upload(
+            &app,
+            &new_document(&workspace, "denied", "Access%20review", &digest(&first)),
+            cookie,
+            "application/pdf",
+            first.clone(),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(body["error"], "document_access_denied");
     }
-    assert_eq!(denied_events(&pool, &workspace).await, denied_before + 12);
+    assert_eq!(denied_events(&pool, &workspace).await, denied_before + 15);
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM evidence_documents WHERE workspace_id=$1"
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        1
+    );
     assert_eq!(
         sqlx::query_scalar::<_, i64>(
             "SELECT count(*) FROM access_events
@@ -359,6 +436,36 @@ async fn documents_keep_hashed_immutable_versions_behind_object_authorization() 
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, body) = upload(
+        &app,
+        &new_document(&workspace, "foreign", "Access%20review", &digest(&first)),
+        &foreign,
+        "application/pdf",
+        first.clone(),
+    )
+    .await;
+    assert_eq!(
+        (status, body),
+        (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM evidence_documents WHERE request_id='foreign'
+             AND workspace_id IN ($1, $2)"
+        )
+        .bind(&workspace)
+        .bind(&foreign_workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        0
+    );
+    let (status, foreign_page) = json_of(get(&app, DOCUMENTS, Some(&foreign)).await).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        (&foreign_page["total"], &foreign_page["documents"]),
+        (&json!(0), &json!([]))
+    );
     let (status, _) = json_of(get(&app, &format!("{DOCUMENTS}/{id}"), None).await).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
@@ -405,6 +512,45 @@ async fn documents_keep_hashed_immutable_versions_behind_object_authorization() 
         let bytes = restored.read(stored).await.unwrap();
         assert_eq!(digest(&bytes), digest(original));
     }
+
+    // Text passes as UTF-8 under its own extension and downloads under the stored name.
+    let csv = "control,owner\nAccess review,Priya Shah\n"
+        .as_bytes()
+        .to_vec();
+    let (status, created) = upload(
+        &app,
+        &with_file_name(
+            new_document(&workspace, "csv", "Owners", &digest(&csv)),
+            "owners.CSV",
+        ),
+        &operator,
+        "text/csv",
+        csv.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let response = get(
+        &app,
+        &format!(
+            "{DOCUMENTS}/{}/versions/1/download",
+            created["document"]["id"].as_str().unwrap()
+        ),
+        Some(&operator),
+    )
+    .await;
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "text/csv");
+    assert!(
+        response.headers()[header::CONTENT_DISPOSITION]
+            .to_str()
+            .unwrap()
+            .starts_with("attachment; filename=\"owners.CSV\";")
+    );
+    assert_eq!(
+        to_bytes(response.into_body(), MAX_OBJECT_BYTES)
+            .await
+            .unwrap(),
+        csv
+    );
 }
 
 async fn denied_events(pool: &PgPool, workspace: &str) -> i64 {

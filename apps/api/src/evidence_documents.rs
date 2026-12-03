@@ -1,10 +1,9 @@
+use std::{future::poll_fn, pin::Pin};
+
 use axum::{
     Extension, Json,
-    body::Bytes,
-    extract::{
-        Path, Query, State,
-        rejection::{BytesRejection, QueryRejection},
-    },
+    body::{Body, Bytes, HttpBody},
+    extract::{Path, Query, State, rejection::QueryRejection},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
@@ -22,6 +21,7 @@ use crate::{
     oidc_store, valid_id,
 };
 
+mod file_type;
 pub(crate) mod settings;
 
 use settings::DocumentLimits;
@@ -298,17 +298,17 @@ pub(crate) async fn detail(
         ("fileName" = String, Query, description = "Original file name"),
         ("sha256" = String, Query, description = "SHA-256 of the file computed by the client, prefixed with sha256:")
     ),
-    request_body(content = Vec<u8>, description = "The original file bytes. Content-Type must be on the allow-list.", content_type = "application/octet-stream"),
+    request_body(content = Vec<u8>, description = "The original file bytes. Content-Type must be on the allow-list, and the file name extension and leading bytes must match it.", content_type = "application/octet-stream"),
     responses(
         (status = 200, description = "Original upload for the exact request", body = DocumentUpload),
         (status = 201, description = "Document and its first version stored", body = DocumentUpload),
-        (status = 400, description = "Invalid metadata, empty file, or the declared hash does not match the bytes", body = ApiError),
+        (status = 400, description = "Invalid metadata, a file name with control or bidirectional characters, an empty file, or the declared hash does not match the bytes", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused; a role refusal is recorded", body = ApiError),
         (status = 404, description = "Documents or the requested owner are unavailable in this scope", body = ApiError),
         (status = 409, description = "Request ID already belongs to a different upload", body = ApiError),
         (status = 413, description = "File exceeds the configured size limit", body = ApiError),
-        (status = 415, description = "File type is not on the allow-list", body = ApiError),
+        (status = 415, description = "File type is not on the allow-list, or the file name or leading bytes do not match it", body = ApiError),
         (status = 500, description = "Document could not be stored", body = ApiError),
         (status = 503, description = "Private document storage is not configured", body = ApiError)
     )
@@ -318,7 +318,7 @@ pub(crate) async fn upload(
     Extension(limits): Extension<DocumentLimits>,
     headers: HeaderMap,
     query: Result<Query<NewDocument>, QueryRejection>,
-    body: Result<Bytes, BytesRejection>,
+    body: Body,
 ) -> Result<(StatusCode, Json<DocumentUpload>), ApiFailure> {
     let (mut tx, member) = documents_operator(&state, &headers, true, None).await?;
     let Query(input) = query.map_err(|_| invalid())?;
@@ -330,7 +330,7 @@ pub(crate) async fn upload(
     )?;
     let title = text(&input.title, TITLE_LIMIT)?;
     let store = storage(&state)?;
-    let received = receive(&limits, &headers, &input.file_name, &input.sha256, body)?;
+    let received = receive(&limits, &headers, &input.file_name, &input.sha256, body).await?;
 
     if let Some(upload) = upload_by_request(&mut tx, &member, &input.request_id).await? {
         let same = upload.document.title == title
@@ -386,17 +386,17 @@ pub(crate) async fn upload(
         ("fileName" = String, Query, description = "Original file name"),
         ("sha256" = String, Query, description = "SHA-256 of the file computed by the client, prefixed with sha256:")
     ),
-    request_body(content = Vec<u8>, description = "The original file bytes. Content-Type must be on the allow-list.", content_type = "application/octet-stream"),
+    request_body(content = Vec<u8>, description = "The original file bytes. Content-Type must be on the allow-list, and the file name extension and leading bytes must match it.", content_type = "application/octet-stream"),
     responses(
         (status = 200, description = "Original version for the exact request", body = DocumentUpload),
         (status = 201, description = "New immutable version stored; earlier versions are unchanged", body = DocumentUpload),
-        (status = 400, description = "Invalid metadata, empty file, or the declared hash does not match the bytes", body = ApiError),
+        (status = 400, description = "Invalid metadata, a file name with control or bidirectional characters, an empty file, or the declared hash does not match the bytes", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session binding or role refused; a role refusal is recorded", body = ApiError),
         (status = 404, description = "Document not found in this workspace", body = ApiError),
         (status = 409, description = "Request ID already belongs to a different upload", body = ApiError),
         (status = 413, description = "File exceeds the configured size limit", body = ApiError),
-        (status = 415, description = "File type is not on the allow-list", body = ApiError),
+        (status = 415, description = "File type is not on the allow-list, or the file name or leading bytes do not match it", body = ApiError),
         (status = 500, description = "Version could not be stored", body = ApiError),
         (status = 503, description = "Private document storage is not configured", body = ApiError)
     )
@@ -407,7 +407,7 @@ pub(crate) async fn upload_version(
     Path(id): Path<String>,
     headers: HeaderMap,
     query: Result<Query<NewVersion>, QueryRejection>,
-    body: Result<Bytes, BytesRejection>,
+    body: Body,
 ) -> Result<(StatusCode, Json<DocumentUpload>), ApiFailure> {
     let id = positive_id(&id)?;
     let (mut tx, member) = documents_operator(&state, &headers, true, Some(id)).await?;
@@ -420,7 +420,7 @@ pub(crate) async fn upload_version(
         &input.request_id,
     )?;
     let store = storage(&state)?;
-    let received = receive(&limits, &headers, &input.file_name, &input.sha256, body)?;
+    let received = receive(&limits, &headers, &input.file_name, &input.sha256, body).await?;
 
     if let Some(upload) = upload_by_request(&mut tx, &member, &input.request_id).await? {
         let same = upload.document.id == id.to_string() && received.matches(&upload.version);
@@ -692,41 +692,38 @@ fn storage(state: &AppState) -> Result<&EvidenceStore, ApiFailure> {
     })
 }
 
-/// Checks type, size and the declared hash before anything is stored.
-fn receive(
+/// Checks name, type, size, content and the declared hash before anything is stored.
+async fn receive(
     limits: &DocumentLimits,
     headers: &HeaderMap,
     file_name: &str,
     declared: &str,
-    body: Result<Bytes, BytesRejection>,
+    body: Body,
 ) -> Result<Received, ApiFailure> {
     let file_name = text(file_name, FILE_NAME_LIMIT)?;
-    if file_name.chars().any(char::is_control) {
+    if file_name.chars().any(file_type::unsafe_name_character) {
         return Err(invalid());
     }
     let declared = declared
         .strip_prefix(DIGEST_PREFIX)
         .filter(|digest| evidence_store::validate_digest(digest).is_ok())
         .ok_or_else(invalid)?;
-    let content_type = limits.allowed_type(headers).ok_or_else(|| {
+    let type_not_allowed = || {
         api_error(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
             "document_type_not_allowed",
         )
-    })?;
-    let too_large = || api_error(StatusCode::PAYLOAD_TOO_LARGE, "document_too_large");
-    let bytes = body.map_err(|rejection| {
-        if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
-            too_large()
-        } else {
-            invalid()
-        }
-    })?;
+    };
+    let content_type = limits
+        .allowed_type(headers)
+        .filter(|content_type| file_type::name_matches(content_type, &file_name))
+        .ok_or_else(type_not_allowed)?;
+    let bytes = read_limited(body, limits.max_bytes()).await?;
     if bytes.is_empty() {
         return Err(api_error(StatusCode::BAD_REQUEST, "document_empty"));
     }
-    if bytes.len() > limits.max_bytes() {
-        return Err(too_large());
+    if !file_type::content_matches(&content_type, &bytes) {
+        return Err(type_not_allowed());
     }
     let digest = evidence_store::sha256(&bytes);
     if digest != declared {
@@ -738,6 +735,24 @@ fn receive(
         file_name,
         bytes,
     })
+}
+
+/// Reads the request body, refusing it as soon as it exceeds the configured size limit.
+async fn read_limited(mut body: Body, max_bytes: usize) -> Result<Bytes, ApiFailure> {
+    let mut bytes = Vec::new();
+    while let Some(frame) = poll_fn(|context| Pin::new(&mut body).poll_frame(context)).await {
+        let Ok(data) = frame.map_err(|_| invalid())?.into_data() else {
+            continue;
+        };
+        if data.len() > max_bytes - bytes.len() {
+            return Err(api_error(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "document_too_large",
+            ));
+        }
+        bytes.extend_from_slice(&data);
+    }
+    Ok(Bytes::from(bytes))
 }
 
 impl Received {

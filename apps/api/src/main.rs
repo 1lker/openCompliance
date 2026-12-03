@@ -956,15 +956,12 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route("/workspace/activity", get(workspace_activity::list))
         .route(
             "/documents",
-            get(evidence_documents::list)
-                .post(evidence_documents::upload)
-                .layer(DefaultBodyLimit::max(evidence_store::MAX_OBJECT_BYTES)),
+            get(evidence_documents::list).post(evidence_documents::upload),
         )
         .route("/documents/{id}", get(evidence_documents::detail))
         .route(
             "/documents/{id}/versions",
-            post(evidence_documents::upload_version)
-                .layer(DefaultBodyLimit::max(evidence_store::MAX_OBJECT_BYTES)),
+            post(evidence_documents::upload_version),
         )
         .route(
             "/documents/{id}/versions/{version}/download",

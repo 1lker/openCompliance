@@ -9,9 +9,11 @@ Documents need the private evidence directory. Start the app with `-f compose.ev
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `OPEN_COMPLIANCE_DOCUMENT_MAX_BYTES` | `8388608` (8 MiB, the evidence store's object limit) | Largest accepted file, from 1 byte up to the store limit. |
-| `OPEN_COMPLIANCE_DOCUMENT_CONTENT_TYPES` | `application/pdf,image/png,image/jpeg,text/plain,text/csv` | Comma-separated media types accepted for upload. |
+| `OPEN_COMPLIANCE_DOCUMENT_CONTENT_TYPES` | `application/pdf,image/png,image/jpeg,text/plain,text/csv` | Comma-separated media types accepted for upload, chosen from the default list. The server only accepts types it can verify from the file itself. |
 
 The app reads both settings at startup and refuses to start with an invalid value. The server refuses a file before storing anything when it is empty, larger than the limit, not on the allow-list, or when the SHA-256 the client declares differs from the hash of the bytes it received. Each refusal returns its reason.
+
+The declared media type alone never decides what is stored. The file name must end in an extension of that type (`.pdf`; `.png`; `.jpg` or `.jpeg`; `.txt`; `.csv`), and the leading bytes must match it: the PDF, PNG and JPEG signatures, or, for plain text and CSV, valid UTF-8 without NUL bytes that does not open with HTML, XML or SVG markup. So an HTML page labelled `text/plain` and a program named `invoice.pdf.exe` are both refused. File names with control characters or Unicode bidirectional controls (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069) are refused, because they can make a name display differently from what is saved. The size limit applies while the body is read, after the session and role checks.
 
 ## Access
 
