@@ -45,6 +45,10 @@
   white-space: normal;
 }
 
+.scope-workspace time:not(.check-timestamp) {
+  white-space: nowrap;
+}
+
 .scope-lifecycle-icon {
   flex-shrink: 0;
   margin-block-start: var(--spacing-0-5, 2px);

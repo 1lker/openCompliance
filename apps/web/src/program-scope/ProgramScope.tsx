@@ -14,6 +14,7 @@ import { buildScopeSearch, parseScopeRoute, type ScopeRoute } from "./route";
 import ScopeEntryDetail, { type DetailState } from "./ScopeEntryDetail";
 import ScopeEntryForm from "./ScopeEntryForm";
 import { ScopePageActions } from "./ScopeRecords";
+import { formatScopeDay } from "./ScopeStatus";
 import ScopeTable from "./ScopeTable";
 import {
   createScopeEntry, listScopeRegister, listScopeRevisions, readScopeEntry, readScopeOpenWork, retireScopeEntry,
@@ -194,7 +195,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       (requestId, signal) => retireScopeEntry(access, target, input, requestId, signal),
       (entry) => {
         setRetiring(false);
-        setNotice(entry.status === "retired" ? `${entry.name} is retired.` : `${entry.name} retires on ${input.retiredOn}.`);
+        setNotice(entry.status === "retired" ? `${entry.name} is retired.` : `${entry.name} retires on ${formatScopeDay(input.retiredOn)}.`);
         records.remember(entry);
         focusDetail.current = true;
         void loadDetail(entry.id);
@@ -221,8 +222,11 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       <div className={`scope-layout${selectedId ? " has-selection" : ""}`}>
         <VStack gap={3} className="scope-list-panel">
           {items.length > 0 && (
-            <ScopeTable entries={items} selectedId={selectedId} anchorId={anchorId} anchorRef={selectedButton}
-              onSelect={(entry) => select(entry)} />
+            <>
+              <Text type="supporting">Showing {items.length} {items.length === 1 ? "entry" : "entries"}</Text>
+              <ScopeTable entries={items} selectedId={selectedId} anchorId={anchorId} anchorRef={selectedButton}
+                onSelect={(entry) => select(entry)} />
+            </>
           )}
           {records.page && items.length === 0 && (
             <EmptyState headingLevel={2}

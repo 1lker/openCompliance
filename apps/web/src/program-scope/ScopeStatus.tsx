@@ -41,11 +41,11 @@ export function ScopeLifecycle({ entry }: { entry: Pick<ScopeRegisterEntry, "sta
   );
 }
 
-/** In-scope dates of a period, with the last in-scope day when it is retired. */
+/** In-scope dates of a period, with the last in-scope day when it is retired; inherits the surrounding text style. */
 export function ScopeDates({ from, retiredOn }: { from: string; retiredOn: string | null }) {
   return (
-    <Text type="supporting">
+    <span>
       <ScopeDay value={from} />{" – "}{retiredOn ? <ScopeDay value={lastInScopeDay(retiredOn)} /> : "no end date"}
-    </Text>
+    </span>
   );
 }

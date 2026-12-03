@@ -323,11 +323,14 @@ test("retires an entry from its detail with a required reason and lists open req
 
   await page.goto("/?view=program-scope");
   const table = page.getByRole("table", { name: "Scope entries" });
+  await expect(page.getByText("Showing 2 entries")).toBeVisible();
   await table.getByRole("button", { name: environment.name }).click();
   const heading = page.getByRole("heading", { name: environment.name, level: 2 });
   await expect(heading).toBeVisible();
   await expect(page.getByRole("heading", { name: "In-scope periods" })).toBeVisible();
   await expect(page.getByText("08:11:35.777237")).toHaveCount(0);
+  await expect(page.locator("#scope-entry-detail code")).toHaveCount(0);
+  await expect(page.locator("#scope-entry-detail")).toContainText("Entered by prior-operator on 1 Jan 2026");
   await page.screenshot({ path: `test-results/ian-105/program-scope-detail-${info.project.name}.png`, fullPage: true });
 
   await page.getByRole("button", { name: `More actions for ${environment.name}` }).click();
@@ -339,6 +342,7 @@ test("retires an entry from its detail with a required reason and lists open req
   expect(retirements).toHaveLength(0);
   await dialog.getByLabel(/First day out of scope/).fill(retiredOn);
   await dialog.getByRole("textbox", { name: /^Reason/ }).fill(" Region closed. ");
+  await expect(dialog.getByText("31 Dec 2026", { exact: true })).toBeVisible();
   await page.screenshot({ path: `test-results/ian-105/program-scope-retire-${info.project.name}.png`, fullPage: true });
   await dialog.getByRole("button", { name: "Retire entry" }).click();
   await expect(dialog).toBeHidden();
@@ -346,7 +350,7 @@ test("retires an entry from its detail with a required reason and lists open req
     workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.stringMatching(/^[a-f0-9]{32}$/),
     periodId: "7", retiredOn, reason: "Region closed.",
   }]);
-  await expect(page.getByRole("status").filter({ hasText: "retires on" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: `${environment.name} retires on 31 Dec 2026.` })).toBeVisible();
   await expect(heading).toBeFocused();
   await expect(page.locator("#scope-entry-detail")).toContainText("Retires on");
   const back = page.getByRole("button", { name: "Back to program scope" });

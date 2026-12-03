@@ -68,7 +68,7 @@ export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error
                   assignments and collected evidence stay recorded, so earlier periods still show it in scope.
                 </Text>
                 <FormLayout defaultOptionality="required">
-                  <DateInput label="First day out of scope (UTC)" presentation="native" isRequired isDisabled={busy}
+                  <DateInput label="First day out of scope (UTC)" presentation="native" format={formatScopeDay} isRequired isDisabled={busy}
                     value={(retiredOn || undefined) as ISODateString | undefined} onChange={(value) => setRetiredOn(value ?? "")}
                     description={`UTC, first excluded day. A future day takes effect on that day. In scope since ${formatScopeDay(entry.inScopeFrom)}.`}
                     status={submitted && dayError ? { type: "error", message: dayError } : undefined} />
