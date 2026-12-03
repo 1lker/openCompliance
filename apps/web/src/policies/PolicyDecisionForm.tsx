@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { DateInput } from "@astryxdesign/core/DateInput";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -16,8 +17,8 @@ export function PolicyReviewForm({ revision, busy, error, onSave, onCancel, memb
   memberId: string; onSave: (review: PolicyReview) => void;
 }) {
   const own = revision.createdByMemberId === memberId;
-  const [effectiveFrom, setEffectiveFrom] = useState("");
-  const [nextReviewOn, setNextReviewOn] = useState("");
+  const [effectiveFrom, setEffectiveFrom] = useState<ISODateString>();
+  const [nextReviewOn, setNextReviewOn] = useState<ISODateString>();
   const [singleOperator, setSingleOperator] = useState(false);
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -37,7 +38,7 @@ export function PolicyReviewForm({ revision, busy, error, onSave, onCancel, memb
     else if (approving && own && !singleOperator) setValidation("You wrote this revision. Ask another operator to approve it, or confirm a single-operator approval.");
     else {
       setValidation("");
-      onSave(approving ? { decision, reason: normalized, effectiveFrom, nextReviewOn: nextReviewOn || null, singleOperator }
+      onSave(approving ? { decision, reason: normalized, effectiveFrom, nextReviewOn: nextReviewOn ?? null, singleOperator }
         : { decision, reason: normalized });
     }
   }

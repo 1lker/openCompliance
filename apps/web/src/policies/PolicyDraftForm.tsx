@@ -48,7 +48,7 @@ export default function PolicyDraftForm({ initial, busy, error, onSave, onCancel
           <TextInput label="Policy title" value={title} onChange={setTitle} isDisabled={busy} isRequired />
           <TextArea label="Policy text" value={content} onChange={setContent} rows={12} isDisabled={busy} isRequired />
           {initial && (
-            <RadioList label="Change class" value={changeClass} isRequired isDisabled={busy} width="100%"
+            <RadioList label="Change class" value={changeClass ?? ""} isRequired isDisabled={busy} width="100%"
               onChange={(value) => setChangeClass(value as PolicyChange["changeClass"])}>
               <RadioListItem value="material" label="Material" description="People must acknowledge the new revision." align="first-line" />
               <RadioListItem value="minor" label="Minor" description="Wording or formatting only; a reason is required." align="first-line" />
