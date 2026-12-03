@@ -1,0 +1,326 @@
+use axum::{
+    Json,
+    extract::{
+        Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
+    http::{HeaderMap, StatusCode},
+};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::{FromRow, PgConnection, Postgres, Transaction};
+use utoipa::ToSchema;
+
+use crate::{
+    ApiError, ApiFailure, AppState,
+    access::{self, Member, Role},
+    api_error, oidc_store, valid_id,
+};
+
+const PAGE_SIZE: usize = 30;
+const CONTROL_SELECT: &str = "SELECT c.id::text AS id, c.title, c.objective, c.scope,
+           c.owner_member_id, c.applicability, c.applicability_rationale, c.next_review_on,
+           c.created_by_member_id, c.created_at,
+           EXISTS (
+               SELECT 1 FROM workspace_members owner
+               WHERE owner.workspace_id = c.workspace_id AND owner.member_id = c.owner_member_id
+                 AND owner.role = 'operator'
+           ) AS owner_active
+     FROM program_controls c WHERE c.workspace_id = $1";
+
+#[derive(Clone, Copy, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "control_applicability", rename_all = "snake_case")]
+enum Applicability {
+    Applicable,
+    Excluded,
+}
+
+#[derive(Deserialize, FromRow, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct ControlDefinition {
+    title: String,
+    objective: String,
+    scope: String,
+    owner_member_id: String,
+    applicability: Applicability,
+    applicability_rationale: Option<String>,
+    next_review_on: NaiveDate,
+}
+
+impl ControlDefinition {
+    fn normalize(&mut self) -> Result<(), ApiFailure> {
+        self.title = text(&self.title, 160)?;
+        self.objective = text(&self.objective, 2000)?;
+        self.scope = text(&self.scope, 2000)?;
+        self.applicability_rationale = self
+            .applicability_rationale
+            .as_deref()
+            .filter(|reason| !reason.trim().is_empty())
+            .map(|reason| text(reason, 2000))
+            .transpose()?;
+        if self.applicability == Applicability::Excluded && self.applicability_rationale.is_none() {
+            return Err(api_error(
+                StatusCode::BAD_REQUEST,
+                "exclusion_rationale_required",
+            ));
+        }
+        if !valid_id(&self.owner_member_id) || !(1..=9999).contains(&self.next_review_on.year()) {
+            return Err(invalid());
+        }
+        Ok(())
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CreateControl {
+    workspace_id: String,
+    member_id: String,
+    request_id: String,
+    #[serde(flatten)]
+    definition: ControlDefinition,
+}
+
+#[derive(FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct Control {
+    id: String,
+    #[serde(flatten)]
+    #[sqlx(flatten)]
+    definition: ControlDefinition,
+    created_by_member_id: String,
+    created_at: DateTime<Utc>,
+    owner_active: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct ControlResponse {
+    access: Member,
+    control: Control,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ControlQuery {
+    before: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ControlPage {
+    access: Member,
+    controls: Vec<Control>,
+    #[schema(required = true)]
+    next_before: Option<String>,
+}
+
+#[utoipa::path(
+    get, path = "/api/controls", operation_id = "listControls",
+    params(("before" = Option<String>, Query, description = "Use nextBefore from the preceding page")),
+    responses(
+        (status = 200, description = "Up to 30 control definitions in the active operator workspace, newest first", body = ControlPage),
+        (status = 400, description = "Invalid page cursor", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 404, description = "Controls unavailable in this scope", body = ApiError),
+        (status = 500, description = "Controls could not be read", body = ApiError)
+    )
+)]
+pub(crate) async fn list(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<ControlQuery>, QueryRejection>,
+) -> Result<Json<ControlPage>, ApiFailure> {
+    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    let before = query.before.as_deref().map(positive_id).transpose()?;
+    let mut controls = sqlx::query_as::<_, Control>(&format!(
+        "{CONTROL_SELECT} AND ($2::bigint IS NULL OR c.id < $2) ORDER BY c.id DESC LIMIT $3"
+    ))
+    .bind(&member.workspace_id)
+    .bind(before)
+    .bind((PAGE_SIZE + 1) as i64)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let next_before = if controls.len() > PAGE_SIZE {
+        controls.truncate(PAGE_SIZE);
+        controls.last().map(|control| control.id.clone())
+    } else {
+        None
+    };
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(ControlPage {
+        access: member,
+        controls,
+        next_before,
+    }))
+}
+
+#[utoipa::path(
+    post, path = "/api/controls", operation_id = "createControl",
+    request_body = CreateControl,
+    responses(
+        (status = 200, description = "Existing control for the exact request", body = ControlResponse),
+        (status = 201, description = "Control definition recorded", body = ControlResponse),
+        (status = 400, description = "Invalid definition or excluded applicability has no rationale", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin or session binding refused", body = ApiError),
+        (status = 404, description = "Controls or the requested operator owner are unavailable in this scope", body = ApiError),
+        (status = 409, description = "Request ID already belongs to a different definition", body = ApiError),
+        (status = 500, description = "Control definition could not be recorded", body = ApiError)
+    )
+)]
+pub(crate) async fn create(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    payload: Result<Json<CreateControl>, JsonRejection>,
+) -> Result<(StatusCode, Json<ControlResponse>), ApiFailure> {
+    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let Json(mut input) = payload.map_err(|_| invalid())?;
+    if input.workspace_id != member.workspace_id {
+        return Err(not_found());
+    }
+    if input.member_id != member.member_id {
+        return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+    }
+    if !valid_id(&input.request_id) {
+        return Err(invalid());
+    }
+    input.definition.normalize()?;
+    if let Some(control) = by_request(&mut tx, &member, &input.request_id).await? {
+        return finish_create(tx, member, control, &input.definition, StatusCode::OK).await;
+    }
+
+    let definition = &input.definition;
+    access::require_workspace_role(
+        &mut tx,
+        &member.workspace_id,
+        &definition.owner_member_id,
+        Role::Operator,
+    )
+    .await?;
+    let created = sqlx::query(
+        "INSERT INTO program_controls
+            (workspace_id, title, objective, scope, owner_member_id, applicability,
+             applicability_rationale, next_review_on, created_by_member_id, request_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+         ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING",
+    )
+    .bind(&member.workspace_id)
+    .bind(&definition.title)
+    .bind(&definition.objective)
+    .bind(&definition.scope)
+    .bind(&definition.owner_member_id)
+    .bind(definition.applicability)
+    .bind(&definition.applicability_rationale)
+    .bind(definition.next_review_on)
+    .bind(&member.member_id)
+    .bind(&input.request_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(access::unavailable)?
+    .rows_affected()
+        == 1;
+    let control = by_request(&mut tx, &member, &input.request_id)
+        .await?
+        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+    let status = if created {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    finish_create(tx, member, control, definition, status).await
+}
+
+async fn finish_create(
+    tx: Transaction<'_, Postgres>,
+    member: Member,
+    control: Control,
+    expected: &ControlDefinition,
+    status: StatusCode,
+) -> Result<(StatusCode, Json<ControlResponse>), ApiFailure> {
+    if &control.definition != expected {
+        return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+    }
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok((
+        status,
+        Json(ControlResponse {
+            access: member,
+            control,
+        }),
+    ))
+}
+
+async fn by_request(
+    connection: &mut PgConnection,
+    member: &Member,
+    request_id: &str,
+) -> Result<Option<Control>, ApiFailure> {
+    sqlx::query_as(&format!(
+        "{CONTROL_SELECT} AND c.created_by_member_id = $2 AND c.request_id = $3"
+    ))
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(access::unavailable)
+}
+
+async fn operator(
+    state: &AppState,
+    headers: &HeaderMap,
+    write: bool,
+) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
+    state.access.require_private_mode()?;
+    if write {
+        state.access.require_origin(headers)?;
+    }
+    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let sign_in_required = || api_error(StatusCode::UNAUTHORIZED, "sign_in_required");
+    let member = access::member(&mut tx, &state.access, headers)
+        .await?
+        .ok_or_else(sign_in_required)?;
+    if member.role != Role::Operator || member.workspace_id == access::DEMO_WORKSPACE {
+        return Err(not_found());
+    }
+    if write {
+        let current = match &state.access.oidc {
+            Some(policy) => oidc_store::require_current_policy(&mut tx, policy.generation).await,
+            None => oidc_store::require_preview_policy(&mut tx).await,
+        }
+        .map_err(access::unavailable)?;
+        if !current {
+            return Err(sign_in_required());
+        }
+    }
+    Ok((tx, member))
+}
+
+fn text(value: &str, maximum: usize) -> Result<String, ApiFailure> {
+    let value = value.trim();
+    if value.is_empty() || value.contains('\0') || value.chars().count() > maximum {
+        return Err(invalid());
+    }
+    Ok(value.to_owned())
+}
+
+fn positive_id(value: &str) -> Result<i64, ApiFailure> {
+    value
+        .parse()
+        .ok()
+        .filter(|id: &i64| *id > 0 && id.to_string() == value)
+        .ok_or_else(invalid)
+}
+
+fn invalid() -> ApiFailure {
+    api_error(StatusCode::BAD_REQUEST, "invalid_request")
+}
+
+fn not_found() -> ApiFailure {
+    api_error(StatusCode::NOT_FOUND, "not_found")
+}
+
+#[cfg(test)]
+mod tests;

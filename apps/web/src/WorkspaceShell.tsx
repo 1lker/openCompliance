@@ -27,14 +27,33 @@ import "./workspace-shell.css";
 export const views = {
   overview: { label: "Overview", href: "/" },
   evidence: { label: "Evidence", href: "/?view=evidence" },
+  engagements: { label: "Audit engagements", href: "/?view=engagements" },
+  findings: { label: "External findings", href: "/?view=findings" },
+  controls: { label: "Controls", href: "/?view=controls" },
   roadmap: { label: "Roadmap", href: "/?view=roadmap" },
 } as const;
-type View = keyof typeof views | "github";
-const viewIcons: Record<(typeof views)[keyof typeof views]["label"], IconName> = {
+type ViewKey = keyof typeof views;
+type View = ViewKey | "github";
+const viewIcons: Record<(typeof views)[ViewKey]["label"], IconName> = {
   Overview: "viewColumns",
   Evidence: "copy",
+  "Audit engagements": "checkDouble",
+  "External findings": "search",
+  Controls: "wrench",
   Roadmap: "calendar",
 };
+const publicViewKeys: readonly ViewKey[] = ["overview", "evidence", "roadmap"];
+const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> = {
+  operator: ["overview", "evidence", "engagements", "findings", "controls", "roadmap"],
+  reviewer: ["overview", "evidence", "engagements", "roadmap"],
+  tester: ["findings", "roadmap"],
+};
+const roleLabels: Record<WorkspaceAccess["role"], string> = {
+  operator: "Operator",
+  reviewer: "Reviewer",
+  tester: "Tester",
+};
+const wideViews = new Set<View>(["evidence", "engagements", "findings"]);
 
 const compactNavQuery = "(width < 1024px)";
 
@@ -122,9 +141,11 @@ function RailTopToggle({ onExpandActivate }: { onExpandActivate: () => void }) {
 
 function WorkspaceRailHeader({
   isCompact,
+  headingHref,
   expandFocusPendingRef,
 }: {
   isCompact: boolean;
+  headingHref: string;
   expandFocusPendingRef: RefObject<boolean>;
 }) {
   const { isCollapsed } = useSideNavCollapse();
@@ -142,7 +163,7 @@ function WorkspaceRailHeader({
     <SideNavHeading
       icon={<WorkspaceBrandMark />}
       heading="Open Compliance"
-      headingHref="/"
+      headingHref={headingHref}
       headerEndContent={
         showInlineCollapse ? (
           <Tooltip content="Collapse sidebar" placement="below">
@@ -255,21 +276,31 @@ export default function WorkspaceShell({
 }) {
   const isCompact = useIsCompactNav();
   const expandFocusPendingRef = useRef(false);
-  const links = Object.values(views).map(({ label, href }) => ({
-    label,
-    href,
-    isSelected: view !== "github" && views[view].href === href,
-  }));
-  const roleLabel = access
-    ? (access.role === "operator" ? "Operator" : "Reviewer")
-    : undefined;
+  const mapLinks = (keys: readonly ViewKey[]) =>
+    keys.map((key) => ({
+      label: views[key].label,
+      href: views[key].href,
+      isSelected: view === key,
+    }));
+  const sideNavLinks = access
+    ? mapLinks(roleViewKeys[access.role].filter((key) => key !== "controls" || access.workspaceId !== "demo"))
+    : [];
+  const publicLinks = mapLinks(publicViewKeys);
+  const roleLabel = access ? roleLabels[access.role] : undefined;
+  const headingHref = access?.role === "tester" ? views.findings.href : "/";
 
   const signedInSideNav = access && roleLabel ? (
     <SideNav
       aria-label="Workspace navigation"
       className="workspace-sidebar"
       collapsible={!isCompact ? { hasButton: false } : false}
-      header={<WorkspaceRailHeader isCompact={isCompact} expandFocusPendingRef={expandFocusPendingRef} />}
+      header={
+        <WorkspaceRailHeader
+          isCompact={isCompact}
+          headingHref={headingHref}
+          expandFocusPendingRef={expandFocusPendingRef}
+        />
+      }
       topContent={!isCompact ? (
         <RailTopToggle onExpandActivate={() => { expandFocusPendingRef.current = true; }} />
       ) : undefined}
@@ -285,7 +316,7 @@ export default function WorkspaceShell({
       }
     >
       <SideNavSection title="Workspace" className="workspace-sidebar-section">
-        {links.map((link) => (
+        {sideNavLinks.map((link) => (
           <SideNavItem
             key={link.href}
             {...link}
@@ -340,7 +371,7 @@ export default function WorkspaceShell({
       heading={<TopNavHeading heading="Open Compliance" />}
       centerContent={
         <HStack gap={1} wrap="wrap" justify="center" className="workspace-nav-links">
-          {links.map((link) => <TopNavItem key={link.href} {...link} onClick={onNavigate} />)}
+          {publicLinks.map((link) => <TopNavItem key={link.href} {...link} onClick={onNavigate} />)}
         </HStack>
       }
       endContent={appearanceMenu}
@@ -348,7 +379,7 @@ export default function WorkspaceShell({
   ) : undefined;
 
   const pageWidthClass = access
-    ? (view === "evidence" ? "evidence-page evidence-page-wide" : "evidence-page evidence-page-editorial")
+    ? (wideViews.has(view) ? "evidence-page evidence-page-wide" : "evidence-page evidence-page-editorial")
     : "evidence-page";
 
   return (

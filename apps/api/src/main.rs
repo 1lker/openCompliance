@@ -1,9 +1,11 @@
 mod access;
 mod approval_example;
+mod assignment_members;
 mod audit_engagement;
 mod check_review;
 mod check_review_store;
 mod checks;
+mod control_register;
 mod evidence_store;
 mod external_findings;
 mod github_approval;
@@ -74,12 +76,16 @@ pub(crate) struct AppState {
         export_check,
         export_bundle,
         access::current_session,
+        assignment_members::list,
+        control_register::list,
+        control_register::create,
         access::sign_in,
         access::sign_out,
         oidc_routes::options,
         oidc_routes::start,
         oidc_routes::callback,
         github_routes::status,
+        github_routes::verify,
         github_routes::capture,
         github_routes::capture_window,
         github_schedule::history,
@@ -434,6 +440,10 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route("/health", get(health))
         .route("/connectors/github", get(github_routes::status))
         .route(
+            "/connectors/github/verify",
+            post(github_routes::verify).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
             "/connectors/github/capture",
             post(github_routes::capture).layer(DefaultBodyLimit::max(1024)),
         )
@@ -523,6 +533,13 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             get(audit_engagement::feedback::thread),
         )
         .route("/overview", get(workspace_overview))
+        .route("/workspace/members", get(assignment_members::list))
+        .route(
+            "/controls",
+            get(control_register::list)
+                .post(control_register::create)
+                .layer(DefaultBodyLimit::max(32 * 1024)),
+        )
         .route("/checks", get(list_checks))
         .route("/check-summaries", get(list_check_summaries))
         .route("/checks/{id}", get(check_detail))

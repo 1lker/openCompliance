@@ -1,4 +1,4 @@
-use std::{fmt, num::NonZeroU64, time::Duration};
+use std::{collections::BTreeMap, fmt, num::NonZeroU64, time::Duration};
 
 use chrono::Utc;
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
@@ -19,7 +19,7 @@ const PAGE_SIZE: usize = 100;
 const MAX_PAGES: usize = 20;
 const MAX_BODY: usize = 8 * 1024 * 1024;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum SourceError {
     Configuration,
@@ -136,6 +136,13 @@ pub(crate) struct GitHubTransport {
     api: Url,
 }
 
+#[derive(Deserialize)]
+struct InstallationToken {
+    token: String,
+    #[serde(default)]
+    permissions: BTreeMap<String, String>,
+}
+
 impl GitHubTransport {
     pub(crate) fn new() -> Result<Self, SourceError> {
         Self::with_api(Url::parse(API).expect("GitHub API URL is valid"))
@@ -163,7 +170,8 @@ impl GitHubTransport {
         let token = self
             .installation_token(credentials, repository.name, false)
             .await?;
-        self.read_snapshot(&token, &repository, number, None).await
+        self.read_snapshot(&token.token, &repository, number, None)
+            .await
     }
 
     async fn installation_token(
@@ -171,7 +179,7 @@ impl GitHubTransport {
         credentials: &AppCredentials,
         repository: &str,
         needs_metadata: bool,
-    ) -> Result<String, SourceError> {
+    ) -> Result<InstallationToken, SourceError> {
         #[derive(Serialize)]
         struct Restrictions<'a> {
             repositories: [&'a str; 1],
@@ -182,10 +190,6 @@ impl GitHubTransport {
             pull_requests: &'static str,
             #[serde(skip_serializing_if = "Option::is_none")]
             metadata: Option<&'static str>,
-        }
-        #[derive(Deserialize)]
-        struct InstallationToken {
-            token: String,
         }
         let installation = credentials.installation_id().to_string();
         let endpoint = self.url(&["app", "installations", &installation, "access_tokens"]);
@@ -205,7 +209,7 @@ impl GitHubTransport {
         if result.token.is_empty() {
             return Err(SourceError::InvalidResponse);
         }
-        Ok(result.token)
+        Ok(result)
     }
 
     async fn read_snapshot(

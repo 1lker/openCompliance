@@ -5,12 +5,22 @@ import type { ReactNode } from "react";
 import { EvidenceSignIn } from "./EvidenceAccess";
 import "./login.css";
 
+type SignInView = "overview" | "evidence" | "engagements" | "findings" | "controls";
+
+const signInHeadings: Record<SignInView, string> = {
+  overview: "Sign in to Open Compliance",
+  evidence: "Sign in to view evidence",
+  engagements: "Sign in to view audit engagements",
+  findings: "Sign in to view external findings",
+  controls: "Sign in to view controls",
+};
+
 export default function WorkspaceSignIn({
   view,
   onSuccess,
   appearanceMenu,
 }: {
-  view: "overview" | "evidence";
+  view: SignInView;
   onSuccess: () => void;
   appearanceMenu: ReactNode;
 }) {
@@ -22,9 +32,7 @@ export default function WorkspaceSignIn({
       </header>
       <main className="workspace-sign-in-main">
         <VStack className="workspace-sign-in-panel" gap={4}>
-          <Heading level={1}>
-            {view === "overview" ? "Sign in to Open Compliance" : "Sign in to view evidence"}
-          </Heading>
+          <Heading level={1}>{signInHeadings[view]}</Heading>
           <EvidenceSignIn onSuccess={onSuccess} showHeading={false} />
         </VStack>
       </main>

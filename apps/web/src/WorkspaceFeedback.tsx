@@ -7,11 +7,14 @@ import type { ReactNode } from "react";
 import "./login.css";
 import "./workspace-feedback.css";
 
-type WorkspaceView = "overview" | "evidence" | "roadmap" | "github";
+type WorkspaceView = "overview" | "evidence" | "engagements" | "findings" | "controls" | "roadmap" | "github";
 
 const labels: Record<WorkspaceView, string> = {
   overview: "Loading workspace overview",
   evidence: "Loading evidence",
+  engagements: "Loading audit engagements",
+  findings: "Loading external findings",
+  controls: "Loading controls",
   roadmap: "Loading roadmap",
   github: "Loading GitHub connection",
 };
@@ -169,6 +172,63 @@ function EvidencePending() {
   );
 }
 
+function SplitWorkspacePending({ panelWidth, rowCount }: { panelWidth: string; rowCount: number }) {
+  return (
+    <div className="evidence-layout">
+      <div className="evidence-list-panel workspace-feedback-panel">
+        <div className="workspace-feedback-panel-header">
+          <Placeholder width={panelWidth} height={5} />
+        </div>
+        <div className="workspace-feedback-column-strip">
+          <Placeholder width="min(65%, 6rem)" height={3} />
+          <Placeholder width="min(100%, 4.5rem)" height={3} />
+        </div>
+        <PendingRows count={4} framed />
+      </div>
+
+      <VStack gap={6} className="evidence-detail-sheet workspace-feedback-sheet">
+        <VStack gap={3}>
+          <Placeholder width="min(82%, 17rem)" height={6} />
+          <div className="workspace-feedback-badges">
+            <Placeholder width="6.5rem" height={5} radius="rounded" />
+            <Placeholder width="8.5rem" height={5} radius={1} />
+          </div>
+          <VStack gap={1}>
+            <Placeholder width="94%" />
+            <Placeholder width="68%" />
+          </VStack>
+        </VStack>
+
+        <div className="evidence-metadata-panel workspace-feedback-metadata">
+          <VStack gap={1}>
+            <Placeholder width="min(80%, 5.5rem)" height={3} />
+            <Placeholder width="min(90%, 11rem)" />
+          </VStack>
+          <VStack gap={1}>
+            <Placeholder width="min(80%, 5rem)" height={3} />
+            <Placeholder width="min(95%, 12rem)" />
+          </VStack>
+        </div>
+
+        <Divider />
+
+        <VStack gap={3}>
+          <Placeholder width="min(70%, 9rem)" height={5} />
+          <PendingRows count={rowCount} />
+        </VStack>
+      </VStack>
+    </div>
+  );
+}
+
+function EngagementsPending() {
+  return <SplitWorkspacePending panelWidth="min(70%, 9.5rem)" rowCount={3} />;
+}
+
+function FindingsPending() {
+  return <SplitWorkspacePending panelWidth="min(70%, 9rem)" rowCount={2} />;
+}
+
 function RoadmapPending() {
   return (
     <VStack className="roadmap-content" gap={6}>
@@ -213,6 +273,9 @@ function ConnectionPending() {
 const layout = {
   overview: OverviewPending,
   evidence: EvidencePending,
+  engagements: EngagementsPending,
+  findings: FindingsPending,
+  controls: FindingsPending,
   roadmap: RoadmapPending,
   github: ConnectionPending,
 };

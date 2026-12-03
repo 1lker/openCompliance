@@ -1,0 +1,321 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ApiError, WorkspaceAccess } from "../api";
+import { isAuthError, isNotFoundError, sameAccess, selectionKey, selectionMatches } from "./helpers";
+import {
+  exportAuditHandoff,
+  getAuditEngagement,
+  readAuditCheckRevision,
+  readAuditExternalReport,
+  revokeAuditEngagement,
+} from "./transport";
+import {
+  EngagementApiError,
+  type AuditCheckEvidence,
+  type AuditEngagementDetail,
+  type AuditReportEvidence,
+  type AuditSelection,
+} from "./types";
+
+/** Owns engagement detail loading, pinned evidence reads, revocation, and handoff export. */
+export function useEngagementDetail({
+  access,
+  engagementId,
+  requestedItem,
+  detailRefreshNonce,
+  onRevoked,
+  onEngagementMissing,
+  onAuthFailure,
+}: {
+  access: WorkspaceAccess;
+  engagementId: string;
+  requestedItem?: AuditSelection | "invalid";
+  detailRefreshNonce: number;
+  onRevoked: () => void;
+  onEngagementMissing: () => void;
+  onAuthFailure: (error?: ApiError) => void;
+}) {
+  const [detail, setDetail] = useState<AuditEngagementDetail>();
+  const [detailLoadedAt, setDetailLoadedAt] = useState<string>();
+  const [detailLoading, setDetailLoading] = useState(true);
+  const [detailError, setDetailError] = useState("");
+  const [detailStale, setDetailStale] = useState(false);
+  const [detailMissing, setDetailMissing] = useState(false);
+
+  const [checkEvidence, setCheckEvidence] = useState<AuditCheckEvidence>();
+  const [reportEvidence, setReportEvidence] = useState<AuditReportEvidence>();
+  const [evidenceLoading, setEvidenceLoading] = useState(false);
+  const [evidenceError, setEvidenceError] = useState("");
+
+  const [localRefresh, setLocalRefresh] = useState(0);
+  const [evidenceRetry, setEvidenceRetry] = useState(0);
+
+  const [revokeOpen, setRevokeOpen] = useState(false);
+  const [revokeBusy, setRevokeBusy] = useState(false);
+  const [revokeError, setRevokeError] = useState("");
+
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportError, setExportError] = useState("");
+
+  const controllerRef = useRef<AbortController | null>(null);
+  const hasDetailRef = useRef(false);
+  const probedMissingKeyRef = useRef<string | undefined>(undefined);
+  const onAuthFailureRef = useRef(onAuthFailure);
+  onAuthFailureRef.current = onAuthFailure;
+  const onEngagementMissingRef = useRef(onEngagementMissing);
+  onEngagementMissingRef.current = onEngagementMissing;
+
+  useEffect(() => {
+    hasDetailRef.current = false;
+    probedMissingKeyRef.current = undefined;
+    setDetail(undefined);
+    setDetailLoadedAt(undefined);
+    setDetailLoading(true);
+    setDetailError("");
+    setDetailStale(false);
+    setDetailMissing(false);
+    setCheckEvidence(undefined);
+    setReportEvidence(undefined);
+    setEvidenceError("");
+    setRevokeOpen(false);
+    setRevokeError("");
+    setExportError("");
+  }, [access.memberId, access.role, access.workspaceId, engagementId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    setDetailLoading(!hasDetailRef.current);
+    setDetailError("");
+    setDetailStale(false);
+    setDetailMissing(false);
+
+    void getAuditEngagement(
+      engagementId,
+      AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+    ).then(
+      (nextDetail) => {
+        if (controller.signal.aborted) return;
+        if (!sameAccess(nextDetail.access, access)) {
+          onAuthFailureRef.current();
+          return;
+        }
+        hasDetailRef.current = true;
+        setDetail(nextDetail);
+        setDetailLoadedAt(new Date().toISOString());
+        setDetailLoading(false);
+      },
+      (failure: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isAuthError(failure)) {
+          onAuthFailureRef.current(failure);
+          return;
+        }
+        if (isNotFoundError(failure)) {
+          hasDetailRef.current = false;
+          setDetail(undefined);
+          setDetailLoading(false);
+          setDetailMissing(true);
+          onEngagementMissingRef.current();
+          return;
+        }
+        setDetailLoading(false);
+        if (hasDetailRef.current) {
+          setDetailStale(true);
+        } else {
+          setDetailError("Could not load this audit engagement.");
+        }
+      },
+    );
+
+    return () => controller.abort();
+  }, [access, detailRefreshNonce, engagementId, localRefresh]);
+
+  const activeSelection = useMemo(() => {
+    if (!detail || requestedItem === "invalid") return undefined;
+    if (requestedItem) {
+      return detail.selections.find((entry) => selectionMatches(entry, requestedItem));
+    }
+    return detail.selections[0];
+  }, [detail, requestedItem]);
+
+  const isInvalidItem = Boolean(
+    detail && (requestedItem === "invalid" || (requestedItem !== undefined && activeSelection === undefined)),
+  );
+  const hasDetail = Boolean(detail);
+  const activeSelectionKey = activeSelection ? selectionKey(activeSelection) : undefined;
+  const activeSelectionRef = useRef(activeSelection);
+  activeSelectionRef.current = activeSelection;
+
+  useEffect(() => {
+    const currentSelection = activeSelectionRef.current;
+    setCheckEvidence(undefined);
+    setReportEvidence(undefined);
+    setEvidenceError("");
+    if (!hasDetail || !currentSelection || !activeSelectionKey) {
+      setEvidenceLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setEvidenceLoading(true);
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
+
+    const request = currentSelection.kind === "check"
+      ? readAuditCheckRevision(
+          engagementId,
+          currentSelection.checkId,
+          currentSelection.evidenceRevisionDigest,
+          signal,
+        ).then((response) => {
+          if (controller.signal.aborted) return;
+          if (!sameAccess(response.access, access)) {
+            onAuthFailureRef.current();
+            return;
+          }
+          probedMissingKeyRef.current = undefined;
+          setCheckEvidence(response);
+          setEvidenceLoading(false);
+        })
+      : readAuditExternalReport(
+          engagementId,
+          currentSelection.findingId,
+          currentSelection.reportId,
+          signal,
+        ).then((response) => {
+          if (controller.signal.aborted) return;
+          if (!sameAccess(response.access, access)) {
+            onAuthFailureRef.current();
+            return;
+          }
+          probedMissingKeyRef.current = undefined;
+          setReportEvidence(response);
+          setEvidenceLoading(false);
+        });
+
+    void request.catch((failure: unknown) => {
+      if (controller.signal.aborted) return;
+      if (isAuthError(failure)) {
+        onAuthFailureRef.current(failure);
+        return;
+      }
+      if (isNotFoundError(failure)) {
+        setEvidenceLoading(false);
+        setEvidenceError(
+          currentSelection.kind === "check"
+            ? "This pinned check revision is no longer available."
+            : "This pinned external report is no longer available.",
+        );
+        if (probedMissingKeyRef.current !== activeSelectionKey) {
+          probedMissingKeyRef.current = activeSelectionKey;
+          setLocalRefresh((v) => v + 1);
+        }
+        return;
+      }
+      setEvidenceLoading(false);
+      setEvidenceError(
+        currentSelection.kind === "check"
+          ? "Could not load pinned check evidence."
+          : "Could not load pinned external report.",
+      );
+    });
+
+    return () => controller.abort();
+  }, [access, activeSelectionKey, engagementId, evidenceRetry, hasDetail]);
+
+  const refreshDetail = useCallback(() => setLocalRefresh((v) => v + 1), []);
+  const retryEvidence = useCallback(() => {
+    probedMissingKeyRef.current = undefined;
+    setEvidenceRetry((v) => v + 1);
+  }, []);
+
+  const confirmRevoke = useCallback(async () => {
+    const signal = controllerRef.current?.signal;
+    if (!signal || signal.aborted || revokeBusy) return;
+    setRevokeBusy(true);
+    setRevokeError("");
+    try {
+      const updated = await revokeAuditEngagement(
+        engagementId,
+        { workspaceId: access.workspaceId, memberId: access.memberId },
+        AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+      );
+      if (signal.aborted) return;
+      setRevokeOpen(false);
+      setDetail((prev) => (prev ? { ...prev, engagement: updated } : prev));
+      onRevoked();
+    } catch (failure: unknown) {
+      if (signal.aborted) return;
+      setRevokeOpen(false);
+      if (isAuthError(failure)) {
+        onAuthFailure(failure);
+        return;
+      }
+      setRevokeError("Could not revoke engagement access. Try again.");
+    } finally {
+      if (!signal.aborted) setRevokeBusy(false);
+    }
+  }, [access.memberId, access.workspaceId, engagementId, onAuthFailure, onRevoked, revokeBusy]);
+
+  const handleExportHandoff = useCallback(async () => {
+    const signal = controllerRef.current?.signal;
+    if (!signal || signal.aborted || exportBusy) return;
+    setExportBusy(true);
+    setExportError("");
+    try {
+      const blob = await exportAuditHandoff(
+        engagementId,
+        { workspaceId: access.workspaceId, memberId: access.memberId },
+        AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+      );
+      if (signal.aborted) return;
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "open-compliance-audit-handoff.json";
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    } catch (failure: unknown) {
+      if (signal.aborted) return;
+      if (isAuthError(failure)) {
+        onAuthFailure(failure);
+        return;
+      }
+      if (isNotFoundError(failure)) {
+        refreshDetail();
+        return;
+      }
+      if (failure instanceof EngagementApiError && failure.status === 422) {
+        setExportError("This handoff exceeds the maximum export size.");
+      } else {
+        setExportError("Could not export audit handoff.");
+      }
+    } finally {
+      if (!signal.aborted) setExportBusy(false);
+    }
+  }, [access.memberId, access.workspaceId, engagementId, exportBusy, onAuthFailure, refreshDetail]);
+
+  return {
+    detail,
+    detailLoadedAt,
+    detailLoading,
+    detailError,
+    detailStale,
+    detailMissing,
+    activeSelection,
+    isInvalidItem,
+    checkEvidence,
+    reportEvidence,
+    evidenceLoading,
+    evidenceError,
+    revokeOpen,
+    setRevokeOpen,
+    revokeBusy,
+    revokeError,
+    exportBusy,
+    exportError,
+    refreshDetail,
+    retryEvidence,
+    confirmRevoke,
+    handleExportHandoff,
+  };
+}

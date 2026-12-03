@@ -1,0 +1,138 @@
+import type { MouseEvent } from "react";
+import { ApiError, type Check, type WorkspaceAccess } from "../api";
+import type { ConfirmedReview404 } from "../AuditorReview";
+import type { ProtectedView, VerifiedReview404, WorkspaceState, WorkspaceView } from "./types";
+
+export function parseView(search: string): WorkspaceView {
+  const requestedView = new URLSearchParams(search).get("view");
+  return requestedView === "evidence"
+    || requestedView === "engagements"
+    || requestedView === "findings"
+    || requestedView === "controls"
+    || requestedView === "roadmap"
+    || requestedView === "github"
+    ? requestedView
+    : "overview";
+}
+
+export function isCheckView(view: WorkspaceView): view is "overview" | "evidence" {
+  return view === "overview" || view === "evidence";
+}
+
+export function isSessionView(view: WorkspaceView): view is "engagements" | "findings" | "controls" {
+  return view === "engagements" || view === "findings" || view === "controls";
+}
+
+export function isProtectedView(view: WorkspaceView): view is ProtectedView {
+  return isCheckView(view) || isSessionView(view);
+}
+
+export function isRoleRestricted(
+  access: WorkspaceAccess | undefined,
+  view: WorkspaceView,
+): boolean {
+  if (!access) return false;
+  return (
+    (view === "controls" && (access.role !== "operator" || access.workspaceId === "demo"))
+    || (access.role === "tester"
+      && (view === "overview" || view === "evidence" || view === "engagements" || view === "github"))
+    || (access.role === "reviewer" && (view === "findings" || view === "github"))
+  );
+}
+
+export function accessFailure(error: unknown): WorkspaceState {
+  if (error instanceof ApiError && error.status === 401) return { kind: "sign_in" };
+  if (error instanceof ApiError && error.status === 403) return { kind: "denied" };
+  return { kind: "error" };
+}
+
+export function sameAccess(current: WorkspaceAccess, next: WorkspaceAccess): boolean {
+  return (
+    current.workspaceId === next.workspaceId
+    && current.memberId === next.memberId
+    && current.role === next.role
+  );
+}
+
+export function resolveInternalNavigationTarget(
+  event: MouseEvent,
+  origin: string,
+): { pathname: string; search: string } | null {
+  if (
+    event.defaultPrevented
+    || event.button !== 0
+    || event.metaKey
+    || event.ctrlKey
+    || event.shiftKey
+    || event.altKey
+  ) {
+    return null;
+  }
+  const link = event.currentTarget instanceof HTMLAnchorElement
+    ? event.currentTarget
+    : event.target instanceof Element
+      ? event.target.closest<HTMLAnchorElement>("a[href]")
+      : null;
+  if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) {
+    return null;
+  }
+  const destination = new URL(link.href);
+  if (destination.origin !== origin || destination.pathname !== "/" || destination.hash) {
+    return null;
+  }
+  const requested = destination.searchParams.get("view");
+  if (
+    requested !== null
+    && requested !== "evidence"
+    && requested !== "engagements"
+    && requested !== "findings"
+    && requested !== "controls"
+    && requested !== "roadmap"
+    && requested !== "github"
+  ) {
+    return null;
+  }
+  return { pathname: destination.pathname, search: destination.search };
+}
+
+export function selectWorkspaceChecks(
+  state: WorkspaceState,
+  reviewedByCheckId: Record<string, Check>,
+  view: WorkspaceView,
+  search: string,
+): {
+  checks: Check[];
+  requestedId: string | null;
+  requested: Check | undefined;
+  selected: Check | undefined;
+} {
+  const requestedId = view === "evidence" ? new URLSearchParams(search).get("check") : null;
+  const rawChecks = state.kind === "ready" ? state.evidence.checks : [];
+  const checks = rawChecks.map((entry) => reviewedByCheckId[entry.id] ?? entry);
+  const requested = checks.find((entry) => entry.id === requestedId);
+  const selected = requestedId === null ? checks[0] : requested;
+  return { checks, requestedId, requested, selected };
+}
+
+export function resolveConfirmedReview404(
+  verifiedReview404: VerifiedReview404 | undefined,
+  access: WorkspaceAccess | undefined,
+  selected: Check | undefined,
+  navRevision: number,
+): ConfirmedReview404 | undefined {
+  if (
+    !verifiedReview404
+    || !access
+    || !selected
+    || verifiedReview404.workspaceId !== access.workspaceId
+    || verifiedReview404.memberId !== access.memberId
+    || verifiedReview404.role !== access.role
+    || verifiedReview404.checkId !== selected.id
+    || verifiedReview404.navRevision !== navRevision
+  ) {
+    return undefined;
+  }
+  return verifiedReview404.kind === "review"
+    ? { kind: "review", navRevision: verifiedReview404.navRevision }
+    : { kind: "snapshot", digest: verifiedReview404.digest, navRevision: verifiedReview404.navRevision };
+}

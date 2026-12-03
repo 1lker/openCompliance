@@ -1,0 +1,110 @@
+import { Badge } from "@astryxdesign/core/Badge";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Code } from "@astryxdesign/core/Code";
+import { Heading } from "@astryxdesign/core/Heading";
+import { HStack } from "@astryxdesign/core/HStack";
+import { List, ListItem } from "@astryxdesign/core/List";
+import { Spinner } from "@astryxdesign/core/Spinner";
+import { Text } from "@astryxdesign/core/Text";
+import { VStack } from "@astryxdesign/core/VStack";
+import { CheckTimestamp } from "../WorkspaceOverview";
+import { DispositionBadge, FeedbackKindBadge } from "./EngagementBadges";
+import { formatSelectionLabel, roleLabel } from "./helpers";
+import type { AuditFeedbackEvent, AuditSelection } from "./types";
+
+export function EngagementFeedbackSection({
+  entries,
+  nextBefore,
+  loading,
+  loadingMore,
+  error,
+  onRetry,
+  onLoadOlder,
+  onInspectSelection,
+  onOpenFollowUp,
+}: {
+  entries: AuditFeedbackEvent[];
+  nextBefore: string | null;
+  loading: boolean;
+  loadingMore: boolean;
+  error: string;
+  onRetry: () => void;
+  onLoadOlder: () => void;
+  onInspectSelection: (selection: AuditSelection) => void;
+  onOpenFollowUp: (followUpId: string) => void;
+}) {
+  return (
+    <VStack as="section" gap={3} aria-labelledby="feedback-ledger-heading">
+      <Heading level={3} id="feedback-ledger-heading">Feedback ledger</Heading>
+      {loading && entries.length === 0 && <Spinner label="Loading feedback ledger" />}
+      {error && (
+        <Banner
+          status="error"
+          role="alert"
+          title={error}
+          endContent={<Button label="Retry" onClick={onRetry} />}
+        />
+      )}
+      {!loading && !error && entries.length === 0 && (
+        <Text as="p" color="secondary">No feedback events have been recorded for this engagement.</Text>
+      )}
+      {entries.length > 0 && (
+        <List density="balanced" hasDividers edge="flush">
+          {entries.map((entry) => {
+            const targetThreadId = entry.kind === "follow_up" ? entry.id : entry.followUpId ?? undefined;
+            return (
+              <ListItem
+                key={entry.id}
+                label={
+                  <HStack gap={2} wrap="wrap" vAlign="center">
+                    <FeedbackKindBadge kind={entry.kind} />
+                    {entry.disposition && <DispositionBadge disposition={entry.disposition} />}
+                    <Code color="secondary" className="engagements-code">
+                      <bdi>{entry.authorMemberId}</bdi>
+                    </Code>
+                    <Badge variant="neutral" label={roleLabel(entry.authorRole)} />
+                  </HStack>
+                }
+                description={
+                  <VStack as="span" gap={1.5}>
+                    {entry.message && <Text className="engagements-pre">{entry.message}</Text>}
+                    <Text type="supporting" color="secondary">
+                      Item: {formatSelectionLabel(entry.selection)} · <CheckTimestamp value={entry.recordedAt} />
+                    </Text>
+                    <HStack as="span" gap={2} wrap="wrap">
+                      <Button
+                        label={`Inspect ${formatSelectionLabel(entry.selection)}`}
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => onInspectSelection(entry.selection)}
+                      />
+                      {targetThreadId && (
+                        <Button
+                          label={`Open thread ${targetThreadId}`}
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => onOpenFollowUp(targetThreadId)}
+                        />
+                      )}
+                    </HStack>
+                  </VStack>
+                }
+              />
+            );
+          })}
+        </List>
+      )}
+      {nextBefore && (
+        <Button
+          label="Load older feedback"
+          variant="secondary"
+          size="sm"
+          className="engagements-touch-action"
+          isLoading={loadingMore}
+          onClick={onLoadOlder}
+        />
+      )}
+    </VStack>
+  );
+}

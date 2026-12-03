@@ -1,0 +1,329 @@
+import { ApiError, type Check, type Observation, type WorkspaceAccess } from "../api";
+import type {
+  AuditEngagement,
+  AuditFeedbackEvent,
+  AuditFeedbackKind,
+  AuditSelection,
+  ExternalFinding,
+  ExternalReport,
+  ParsedEngagementParams,
+  RecordedDisposition,
+  ReportOutcome,
+} from "./types";
+
+const VALID_ID_PATTERN = /^[a-z0-9_-]{1,64}$/;
+const SHA256_PATTERN = /^sha256:[0-9a-f]{64}$/;
+const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
+export function isTimestamp(value: unknown): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+export function isRole(value: unknown): value is WorkspaceAccess["role"] {
+  return value === "operator" || value === "reviewer" || value === "tester";
+}
+
+export function isMember(value: unknown): value is WorkspaceAccess {
+  return isRecord(value)
+    && isNonEmptyString(value.workspaceId)
+    && isNonEmptyString(value.memberId)
+    && isRole(value.role);
+}
+
+function isRecordedDisposition(value: unknown): value is RecordedDisposition {
+  return value === "accepted" || value === "follow_up_requested" || value === "exception_noted";
+}
+
+function isFeedbackKind(value: unknown): value is AuditFeedbackKind {
+  return value === "disposition" || value === "follow_up" || value === "response" || value === "resolution";
+}
+
+function isReportOutcome(value: unknown): value is ReportOutcome {
+  return value === "finding_confirmed"
+    || value === "resolved"
+    || value === "still_open"
+    || value === "inconclusive";
+}
+
+export function isAuditSelection(value: unknown): value is AuditSelection {
+  if (!isRecord(value)) return false;
+  if (value.kind === "check") {
+    return isNonEmptyString(value.checkId) && isNonEmptyString(value.evidenceRevisionDigest);
+  }
+  if (value.kind === "report") {
+    return isNonEmptyString(value.findingId) && isNonEmptyString(value.reportId);
+  }
+  return false;
+}
+
+export function isAuditEngagement(value: unknown): value is AuditEngagement {
+  return isRecord(value)
+    && isNonEmptyString(value.id)
+    && isNonEmptyString(value.workspaceId)
+    && isNonEmptyString(value.title)
+    && isNonEmptyString(value.reviewerMemberId)
+    && isValidIsoDate(value.periodFrom)
+    && isValidIsoDate(value.periodUntil)
+    && isNonEmptyString(value.createdByMemberId)
+    && isTimestamp(value.createdAt)
+    && (value.revokedAt === undefined || value.revokedAt === null || isTimestamp(value.revokedAt))
+    && (value.revokedByMemberId === undefined
+      || value.revokedByMemberId === null
+      || isNonEmptyString(value.revokedByMemberId));
+}
+
+export function isAuditFeedbackEvent(value: unknown): value is AuditFeedbackEvent {
+  return isRecord(value)
+    && isNonEmptyString(value.id)
+    && isFeedbackKind(value.kind)
+    && isAuditSelection(value.selection)
+    && (value.followUpId === undefined || value.followUpId === null || isNonEmptyString(value.followUpId))
+    && (value.disposition === undefined || value.disposition === null || isRecordedDisposition(value.disposition))
+    && (value.message === undefined || value.message === null || typeof value.message === "string")
+    && isNonEmptyString(value.authorMemberId)
+    && isRole(value.authorRole)
+    && isTimestamp(value.recordedAt);
+}
+
+export function isExternalReport(value: unknown): value is ExternalReport {
+  return isRecord(value)
+    && isNonEmptyString(value.id)
+    && isNonEmptyString(value.findingId)
+    && typeof value.revisionNumber === "number"
+    && Number.isInteger(value.revisionNumber)
+    && isNonEmptyString(value.recordedByMemberId)
+    && isValidIsoDate(value.assessedOn)
+    && isTimestamp(value.recordedAt)
+    && isNonEmptyString(value.documentReference)
+    && isNonEmptyString(value.documentDigest)
+    && typeof value.summary === "string"
+    && isReportOutcome(value.outcome);
+}
+
+export function isExternalFinding(value: unknown): value is ExternalFinding {
+  return isRecord(value)
+    && isNonEmptyString(value.id)
+    && isNonEmptyString(value.workspaceId)
+    && isNonEmptyString(value.title)
+    && typeof value.scope === "string"
+    && isNonEmptyString(value.createdByMemberId)
+    && isNonEmptyString(value.testerMemberId)
+    && isNonEmptyString(value.remediationOwnerMemberId)
+    && isTimestamp(value.createdAt);
+}
+
+function isObservation(value: unknown): value is Observation {
+  return isRecord(value)
+    && isNonEmptyString(value.id)
+    && typeof value.label === "string"
+    && typeof value.detail === "string"
+    && isTimestamp(value.recordedAt)
+    && typeof value.source === "string";
+}
+
+function isCheckStatus(value: unknown): value is Check["status"] {
+  return value === "passed" || value === "failed" || value === "insufficient_evidence";
+}
+
+/** Validates whether an opaque `Receipt.evidence` payload matches the standard `Check` shape. */
+export function parsePinnedCheckEvidence(evidence: unknown): Check | undefined {
+  if (!isRecord(evidence)) return undefined;
+  if (!isNonEmptyString(evidence.id)
+    || typeof evidence.title !== "string"
+    || typeof evidence.description !== "string"
+    || typeof evidence.repository !== "string"
+    || !isTimestamp(evidence.checkedAt)
+    || !isCheckStatus(evidence.status)
+    || typeof evidence.rule !== "string"
+    || !Array.isArray(evidence.observations)
+    || !evidence.observations.every(isObservation)) {
+    return undefined;
+  }
+  return {
+    id: evidence.id,
+    title: evidence.title,
+    description: evidence.description,
+    repository: evidence.repository,
+    checkedAt: evidence.checkedAt,
+    status: evidence.status,
+    rule: evidence.rule,
+    bundleAvailable: typeof evidence.bundleAvailable === "boolean" ? evidence.bundleAvailable : null,
+    observations: evidence.observations,
+  };
+}
+
+export function sameAccess(a: WorkspaceAccess, b: WorkspaceAccess): boolean {
+  return a.workspaceId === b.workspaceId && a.memberId === b.memberId && a.role === b.role;
+}
+
+export function isValidId(value: string): boolean {
+  return VALID_ID_PATTERN.test(value);
+}
+
+export function isValidSha256(value: string): boolean {
+  return SHA256_PATTERN.test(value);
+}
+
+export function isValidIsoDate(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const match = ISO_DATE_PATTERN.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+export function isValidTitle(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  const chars = [...trimmed];
+  if (chars.length > 160) return false;
+  return !chars.some((char) => {
+    const code = char.codePointAt(0) ?? 0;
+    return code < 0x20 || (code >= 0x7f && code <= 0x9f);
+  });
+}
+
+export function isValidFeedbackText(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  const chars = [...trimmed];
+  if (chars.length > 2000) return false;
+  return !chars.some((char) => {
+    const code = char.codePointAt(0) ?? 0;
+    if (char === "\n" || char === "\r" || char === "\t") return false;
+    return code < 0x20 || (code >= 0x7f && code <= 0x9f);
+  });
+}
+
+export function selectionKey(selection: AuditSelection): string {
+  return selection.kind === "check"
+    ? `check:${selection.checkId}:${selection.evidenceRevisionDigest}`
+    : `report:${selection.findingId}:${selection.reportId}`;
+}
+
+export function selectionMatches(a: AuditSelection, b: AuditSelection): boolean {
+  return selectionKey(a) === selectionKey(b);
+}
+
+function compareStrings(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** Deduplicates and sorts selections canonically to match backend request hashing. */
+export function canonicalizeSelections(selections: AuditSelection[]): AuditSelection[] {
+  const unique = new Map<string, AuditSelection>();
+  for (const selection of selections) {
+    unique.set(selectionKey(selection), selection);
+  }
+  return [...unique.values()].sort((left, right) => {
+    if (left.kind !== right.kind) {
+      return left.kind === "check" ? -1 : 1;
+    }
+    if (left.kind === "check" && right.kind === "check") {
+      return compareStrings(left.checkId, right.checkId)
+        || compareStrings(left.evidenceRevisionDigest, right.evidenceRevisionDigest);
+    }
+    if (left.kind === "report" && right.kind === "report") {
+      return compareStrings(left.findingId, right.findingId)
+        || compareStrings(left.reportId, right.reportId);
+    }
+    return 0;
+  });
+}
+
+/** Generates a `valid_id`-compliant request token (`1..64` chars in `[a-z0-9_-]`). */
+export function createRequestId(prefix: string): string {
+  const safePrefix = prefix.toLowerCase().replace(/[^a-z0-9_-]/g, "-").slice(0, 16) || "req";
+  const token = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID().toLowerCase()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  return `${safePrefix}-${token}`.slice(0, 64);
+}
+
+export function parseEngagementParams(search: string): ParsedEngagementParams {
+  const params = new URLSearchParams(search);
+  const engagementId = params.get("engagement") || undefined;
+  const followUpId = params.get("followUp") || undefined;
+  const itemKind = params.get("item");
+  let item: ParsedEngagementParams["item"];
+  if (itemKind === "check") {
+    const checkId = params.get("check");
+    const revision = params.get("revision");
+    item = checkId && revision
+      ? { kind: "check", checkId, evidenceRevisionDigest: revision }
+      : "invalid";
+  } else if (itemKind === "report") {
+    const findingId = params.get("finding");
+    const reportId = params.get("report");
+    item = findingId && reportId
+      ? { kind: "report", findingId, reportId }
+      : "invalid";
+  } else if (itemKind !== null) {
+    item = "invalid";
+  }
+  return { engagementId, item, followUpId };
+}
+
+export function buildEngagementsSearch({
+  engagementId,
+  item,
+  followUpId,
+}: {
+  engagementId?: string;
+  item?: AuditSelection;
+  followUpId?: string;
+}): string {
+  const params = new URLSearchParams({ view: "engagements" });
+  if (engagementId) params.set("engagement", engagementId);
+  if (item) {
+    if (item.kind === "check") {
+      params.set("item", "check");
+      params.set("check", item.checkId);
+      params.set("revision", item.evidenceRevisionDigest);
+    } else {
+      params.set("item", "report");
+      params.set("finding", item.findingId);
+      params.set("report", item.reportId);
+    }
+  }
+  if (followUpId) params.set("followUp", followUpId);
+  return `?${params.toString()}`;
+}
+
+export function focusNarrowHeading(heading: HTMLHeadingElement | null) {
+  if (!window.matchMedia("(min-width: 48rem)").matches) {
+    heading?.focus();
+  }
+}
+
+export function isAuthError(error: unknown): error is ApiError {
+  return error instanceof ApiError && (error.status === 401 || error.status === 403);
+}
+
+export function isNotFoundError(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
+}
+
+export function formatSelectionLabel(selection: AuditSelection): string {
+  return selection.kind === "check"
+    ? `Check ${selection.checkId}`
+    : `Finding ${selection.findingId} / Report ${selection.reportId}`;
+}
+
+export function roleLabel(role: WorkspaceAccess["role"]): string {
+  if (role === "operator") return "Operator";
+  if (role === "reviewer") return "Reviewer";
+  return "Tester";
+}

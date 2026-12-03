@@ -311,7 +311,8 @@ test("retries the request after a temporary server error", async ({ page }) => {
   await page.goto(evidencePath);
   await expect(page.getByRole("heading", { name: "Could not load evidence" })).toBeVisible();
   recovered = true;
-  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByRole("region", { name: "Could not load evidence", exact: true })
+    .getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByRole("heading", { name: approvedCheck.title, exact: true })).toBeVisible();
 });
 

@@ -47,14 +47,16 @@
           "title": "Authenticated evidence access",
           "description": "Require authenticated access and isolate workspace evidence before accepting real records.",
           "status": "done",
-          "pullRequest": 4
+          "pullRequest": 4,
+          "relatedPullRequests": [31]
         },
         {
           "id": "IAN-22",
           "title": "OpenID Connect sign-in and required MFA",
           "description": "Use a configurable OIDC provider and Keycloak as the self-hosted reference for shared deployments. Preserve explicit workspace permissions.",
-          "status": "in_progress",
-          "pullRequest": 6
+          "status": "done",
+          "pullRequest": 6,
+          "relatedPullRequests": [47]
         }
       ]
     },
@@ -69,7 +71,7 @@
           "description": "Collect reviews and dismissals from a scoped GitHub App installation. Verify expiry, missing scopes, pagination, retries, and date-window checkpoints.",
           "status": "in_progress",
           "pullRequest": 7,
-          "relatedPullRequests": [10]
+          "relatedPullRequests": [10, 42, 43, 45]
         },
         {
           "id": "IAN-9",
@@ -112,22 +114,24 @@
           "id": "IAN-12",
           "title": "Scheduled checks and remediation",
           "description": "Record recurring results, assign remediation, and retest exceptions.",
-          "status": "in_progress",
-          "pullRequest": 17
+          "status": "done",
+          "pullRequest": 23,
+          "relatedPullRequests": [17, 19, 20, 26]
         },
         {
           "id": "IAN-13",
-          "title": "Independent review",
-          "description": "Let a tester or auditor inspect evidence, request follow-up, and record a conclusion separately from the check.",
-          "status": "in_progress",
-          "pullRequest": 24,
-          "relatedPullRequests": [22]
+          "title": "Security finding retest and auditor review",
+          "description": "Take an assigned external finding through a dated tester retest and a scoped auditor disposition, with linked follow-up and separate check results.",
+          "status": "done",
+          "pullRequest": 40,
+          "relatedPullRequests": [22, 24, 27, 28, 29, 41]
         },
         {
           "id": "IAN-18",
           "title": "Source-linked AI evidence requests",
-          "description": "Draft a follow-up from the available evidence and record the operator's decision.",
-          "status": "planned"
+          "description": "Draft a source-linked follow-up for a check with insufficient evidence, then record the operator's decision.",
+          "status": "in_progress",
+          "pullRequest": 36
         }
       ]
     },
@@ -146,7 +150,9 @@
           "id": "program-scope",
           "title": "Scope and control ownership",
           "description": "Define systems, entities, environments, control owners, review periods, and applicability.",
-          "status": "planned"
+          "status": "in_progress",
+          "pullRequest": 46,
+          "relatedPullRequests": [48]
         },
         {
           "id": "risk-register",
@@ -177,7 +183,9 @@
           "id": "connector-health",
           "title": "Connector setup, health, and credential lifecycle",
           "description": "Select resources and read scopes. Show expiry, permission changes, rate limits, partial sync, and last complete collection.",
-          "status": "planned"
+          "status": "in_progress",
+          "pullRequest": 42,
+          "relatedPullRequests": [43, 45]
         },
         {
           "id": "connector-setup-guides",
@@ -333,21 +341,23 @@
           "description": "Set audit scope and milestones. Give independent reviewers limited access to samples, requests, and findings.",
           "status": "in_progress",
           "pullRequest": 28,
-          "relatedPullRequests": [29]
+          "relatedPullRequests": [29, 40]
         },
         {
           "id": "external-security-review",
           "title": "Independent testing and retest tracking",
           "description": "Record external assessment scope, findings, remediation, retest evidence, and the tester’s conclusion.",
           "status": "in_progress",
-          "pullRequest": 27
+          "pullRequest": 27,
+          "relatedPullRequests": [40]
         },
         {
           "id": "audit-export",
           "title": "Audit handoff and report exports",
           "description": "Export a scoped evidence index, control mappings, test records, and independent reports with references and revision history.",
           "status": "in_progress",
-          "pullRequest": 30
+          "pullRequest": 30,
+          "relatedPullRequests": [34, 40]
         },
         {
           "id": "IAN-15",
@@ -372,7 +382,9 @@
           "id": "workspace-admin",
           "title": "Workspace membership and SSO",
           "description": "Manage invitations and reviewer access. Add identity-provider sign-in and lifecycle control when a shared installation needs them.",
-          "status": "planned"
+          "status": "in_progress",
+          "pullRequest": 39,
+          "relatedPullRequests": [6, 44]
         },
         {
           "id": "production-deployment",

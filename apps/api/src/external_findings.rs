@@ -242,10 +242,7 @@ pub(crate) async fn create(
         (&input.tester_member_id, Role::Tester),
         (&input.remediation_owner_member_id, Role::Operator),
     ] {
-        sqlx::query_scalar::<_, bool>(
-            "SELECT true FROM workspace_members WHERE workspace_id = $1 AND member_id = $2 AND role = $3 FOR SHARE",
-        ).bind(&member.workspace_id).bind(id).bind(role).fetch_optional(&mut *tx)
-            .await.map_err(access::unavailable)?.ok_or_else(not_found)?;
+        access::require_workspace_role(&mut tx, &member.workspace_id, id, role).await?;
     }
     let finding = sqlx::query_as::<_, Finding>(
         "INSERT INTO external_findings
