@@ -644,6 +644,55 @@ test("renders truncated history notice, retains history after owner removal, and
   await expectAccessible(page);
 });
 
+test("uses recorded checks outside the five recent checks and excludes unknown or non-failing run links", async ({ page }) => {
+  const summarize = ({ id, title, repository, checkedAt, status }: Check) => ({ id, title, repository, checkedAt, status });
+  const recentChecks = Array.from({ length: 5 }, (_, index) => ({
+    ...laterPassedCheck,
+    id: `recent-check-${index + 1}`,
+    checkedAt: `2026-11-28T0${index}:00:00Z`,
+  }));
+  const runs: ScheduleRun[] = [
+    {
+      ...laterPassedRun,
+      checkIds: [laterPassedCheckId, "unknown-proof"],
+      checks: [summarize(laterPassedCheck)],
+    },
+    {
+      ...failedRun,
+      checkIds: [failedCheckId, earlierPassedCheckId, "unknown-failure"],
+      checks: [summarize(failedCheck), summarize(earlierPassedCheck)],
+    },
+  ];
+  const task: RemediationTask = {
+    id: "101", failureRunId: failedRun.id, failureCheckId: failedCheckId, observedAt: failedAt,
+    openedAt: failedAt, assignedAt: failedAt, ownerMemberId: scope.memberId,
+    proof: null, history: [], historyTruncated: false,
+  };
+  const access = { ...scope, role: "operator" };
+  await page.route("**/api/checks", (route) => route.fulfill({ json: { access, checks: recentChecks } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+  await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ json: {
+    ...scope, configured: true, requiresScopeRefresh: false, schedule: null, runs, nextBefore: null,
+  } }));
+  await page.route("**/api/remediations/github", (route) => route.fulfill({ json: {
+    ...scope, owners: [scope.memberId], tasks: [task], nextBefore: null,
+  } }));
+
+  await page.goto("/");
+  const section = page.getByRole("region", { name: "GitHub remediations", exact: true });
+  await section.getByRole("button", { name: "Assign failed run" }).click();
+  await section.getByRole("combobox", { name: "Failed scheduled run check" }).click();
+  const options = page.getByRole("option");
+  await expect(options).toHaveCount(1);
+  await expect(options.first()).toContainText(failedCheckId);
+  await page.keyboard.press("Escape");
+
+  await section.getByRole("button", { name: "Verify with passing run" }).click();
+  await section.getByRole("combobox", { name: "Later passing run check" }).click();
+  await expect(options).toHaveCount(1);
+  await expect(options.first()).toContainText(laterPassedCheckId);
+});
+
 test("keeps remediation read-only for reviewers without calling operator-only APIs", async ({ page }) => {
   const reviewerAccess = { workspaceId: scope.workspaceId, memberId: "auditor-1", role: "reviewer" as const };
   let remediationRequests = 0;

@@ -687,10 +687,24 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
     assert_eq!(completed["result"], "passed");
     assert_eq!(completed["complete"], true);
     assert_eq!(completed["checkIds"], json!([check]));
+    assert_eq!(completed["checks"].as_array().unwrap().len(), 1);
+    let linked = completed["checks"][0].as_object().unwrap();
+    assert_eq!(
+        linked.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["checkedAt", "id", "repository", "status", "title"]
+    );
+    assert_eq!(linked["id"], check);
+    assert_eq!(linked["status"], "passed");
     assert_eq!(
         completed["sourceScope"],
         json!({"installationId": "2", "repositoryId": "987"})
     );
+    let other_cookie =
+        oidc_fixture_session(&pool, &state.access, &workspace, "schedule-reader").await;
+    let (status, other_history) = schedule_history(&scheduled_router, &other_cookie, path).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(other_history["workspaceId"], workspace);
+    assert_eq!(other_history["runs"], json!([]));
 
     source_unavailable.store(true, Ordering::Relaxed);
     assert!(crate::github_schedule::run_once(&state).await.unwrap());
