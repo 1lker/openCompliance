@@ -7,9 +7,10 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import type { Ref } from "react";
+import { useCallback, useState, type Ref } from "react";
 import type { ApiError, Check, CheckSummary, WorkspaceAccess } from "../api";
 import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from "../AuditorReview";
+import { FollowUpDraft } from "../check-drafts/FollowUpDraft";
 import { EvidenceRemediationWorkflow } from "../remediation";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
@@ -38,6 +39,11 @@ export function CheckDetail({
   onAccessChange?: (error?: ApiError) => void;
 }) {
   const canReviewCheck = access !== undefined && (access.role === "operator" || access.role === "reviewer");
+  const [shownRevision, setShownRevision] = useState<{ checkId: string; digest: string }>();
+  const syncEvidence = useCallback((evidence: Check, digest: string) => {
+    setShownRevision({ checkId: evidence.id, digest });
+    onEvidenceSynced?.(evidence);
+  }, [onEvidenceSynced]);
   return (
     <VStack as="article" id="check-detail" aria-labelledby="selected-check" gap={6} className="evidence-detail-sheet">
       <VStack as="header" gap={2}>
@@ -108,6 +114,19 @@ export function CheckDetail({
         </MetadataList>
       </VStack>
 
+      {access?.role === "operator" && onAccessChange && check.status === "insufficient_evidence" && (
+        <>
+          <Divider />
+          <FollowUpDraft
+            key={`${access.workspaceId}:${access.memberId}:${check.id}`}
+            access={access}
+            checkId={check.id}
+            evidenceRevisionDigest={shownRevision?.checkId === check.id ? shownRevision.digest : undefined}
+            onAccessChange={onAccessChange}
+          />
+        </>
+      )}
+
       {canReviewCheck && access && onAccessChange && check.status === "failed" && (
         <EvidenceRemediationWorkflow
           key={JSON.stringify([access.workspaceId, access.memberId, access.role, check.id])}
@@ -126,7 +145,7 @@ export function CheckDetail({
             checkId={check.id}
             access={access}
             confirmed404={confirmedReview404}
-            onEvidenceSynced={onEvidenceSynced}
+            onEvidenceSynced={syncEvidence}
             onReviewNotFound={onReviewNotFound}
             onAccessChange={onAccessChange}
           />

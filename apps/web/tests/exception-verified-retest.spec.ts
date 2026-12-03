@@ -1,9 +1,9 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Request } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import type { CheckException, VerifiedRetest } from "../src/check-exceptions/transport";
 import type { RemediationTask } from "../src/remediation/types";
+import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 
 const operator = { workspaceId: "retest-fixture", memberId: "operator-primary", role: "operator" } satisfies WorkspaceAccess;
@@ -130,7 +130,7 @@ test("links the same verified scheduled retest to the expired historical excepti
     workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.stringMatching(/^[a-z0-9_-]+$/),
     evidenceRevisionDigest: failedDigest, remediationId: task.id,
   });
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });

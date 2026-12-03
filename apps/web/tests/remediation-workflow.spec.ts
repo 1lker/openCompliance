@@ -1,4 +1,3 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import type { Check, Overview, WorkspaceAccess } from "../src/api";
@@ -9,6 +8,7 @@ import type {
   RemediationTask,
   ScheduleRun,
 } from "../src/remediation";
+import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 
 function toOverview(checks: readonly Check[], access: WorkspaceAccess): Overview {
@@ -259,20 +259,32 @@ const allRuns: ScheduleRun[] = [
 ];
 
 async function expectAccessible(page: Page) {
-  await page.evaluate(async () => {
-    const running = document.getAnimations().filter((animation) =>
-      animation.playState === "running" && Number.isFinite(animation.effect?.getComputedTiming().endTime),
-    );
-    await Promise.allSettled(running.map((animation) => animation.finished));
-  });
-  const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"])
-    .analyze();
+  const results = await scanAccessibility(page, (axe) =>
+    axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
   const violations = results.violations.map(({ id, nodes }) => ({
     id,
     nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })),
   }));
   expect(violations).toEqual([]);
+}
+
+type SessionGates = {
+  hold401: boolean;
+  notifyStarted?: () => void;
+  release?: () => void;
+  answered?: () => void;
+};
+
+// Lets a held `/api/session` 401 through, waits until the route has answered it and the page has rendered a
+// frame after that, so a check that the stale rejection signed nobody out runs after the page has acted on it.
+async function releaseHeldSessionRejection(page: Page, gates: SessionGates) {
+  const answered = new Promise<void>((resolve) => {
+    gates.answered = resolve;
+  });
+  gates.release?.();
+  gates.hold401 = false;
+  await answered;
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
 }
 
 async function expectNoHorizontalOverflow(page: Page) {
@@ -1749,11 +1761,7 @@ test("ignores outdated 401 session revalidations after a replacement request suc
   let failSchedule401 = false;
   let failOlderRemediation401 = false;
   let failVerify401 = false;
-  const sessionGates: {
-    hold401: boolean;
-    notifyStarted?: () => void;
-    release?: () => void;
-  } = {
+  const sessionGates: SessionGates = {
     hold401: false,
   };
 
@@ -1770,7 +1778,9 @@ test("ignores outdated 401 session revalidations after a replacement request suc
       await new Promise<void>((resolve) => {
         sessionGates.release = resolve;
       });
-      return route.fulfill({ status: 401, json: { error: "session_required" } });
+      await route.fulfill({ status: 401, json: { error: "session_required" } });
+      sessionGates.answered?.();
+      return;
     }
     return route.fulfill({ json: { ...scope, role: "operator" } });
   });
@@ -1852,9 +1862,7 @@ test("ignores outdated 401 session revalidations after a replacement request suc
   await section.getByRole("button", { name: "Refresh", exact: true }).click();
   await expect(section.getByRole("combobox", { name: "Later passing run check" })).toBeVisible();
 
-  sessionGates.release?.();
-  sessionGates.hold401 = false;
-  await page.waitForTimeout(50);
+  await releaseHeldSessionRejection(page, sessionGates);
   await expect(page.getByRole("heading", { name: /Sign in/ })).toHaveCount(0);
   await expect(section.getByRole("combobox", { name: "Later passing run check" })).toBeVisible();
 
@@ -1871,9 +1879,7 @@ test("ignores outdated 401 session revalidations after a replacement request suc
   await section.getByRole("button", { name: "Check for new runs" }).click();
   await expect(section.getByRole("combobox", { name: "Later passing run check" })).toBeVisible();
 
-  sessionGates.release?.();
-  sessionGates.hold401 = false;
-  await page.waitForTimeout(50);
+  await releaseHeldSessionRejection(page, sessionGates);
   await expect(page.getByRole("heading", { name: /Sign in/ })).toHaveCount(0);
   await expect(section.getByRole("combobox", { name: "Later passing run check" })).toBeVisible();
 
@@ -1894,9 +1900,7 @@ test("ignores outdated 401 session revalidations after a replacement request suc
   await remediation.getByRole("button", { name: "Refresh", exact: true }).click();
   await expect(remediation.getByRole("combobox", { name: "Later passing run check" })).toBeVisible();
 
-  sessionGates.release?.();
-  sessionGates.hold401 = false;
-  await page.waitForTimeout(50);
+  await releaseHeldSessionRejection(page, sessionGates);
   await expect(page.getByRole("heading", { name: /Sign in/ })).toHaveCount(0);
 
   // 2b. Evidence cross-slot: `Attach proof and verify` gets 401 -> starts delayed `/api/session` 401 -> `Check for new runs` succeeds (200 OK) -> delayed `/api/session` 401 resolves -> zero sign-out, and proof attaches cleanly!
@@ -1915,9 +1919,7 @@ test("ignores outdated 401 session revalidations after a replacement request suc
   await remediation.getByRole("button", { name: "Check for new runs" }).click();
   await expect(remediation.getByRole("combobox", { name: "Later passing run check" })).toBeEnabled();
 
-  sessionGates.release?.();
-  sessionGates.hold401 = false;
-  await page.waitForTimeout(50);
+  await releaseHeldSessionRejection(page, sessionGates);
   await expect(page.getByRole("heading", { name: /Sign in/ })).toHaveCount(0);
 
   await remediation.getByRole("button", { name: "Attach proof and verify" }).click();

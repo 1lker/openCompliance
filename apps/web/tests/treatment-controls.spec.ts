@@ -1,8 +1,8 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
 
 type Risk = components["schemas"]["ProgramRisk"];
 type LinkInput = components["schemas"]["LinkTreatmentControl"];
@@ -133,7 +133,7 @@ test("previews matching titles, pins an exact older revision and accepts the can
   expect(linkCursors.filter((cursor) => cursor !== null)).toEqual(["33"]);
   expect(controlCursors.filter((cursor) => cursor !== null)).toEqual(["18"]);
   expect(revisionCursors).toEqual(["3", "2"]);
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 

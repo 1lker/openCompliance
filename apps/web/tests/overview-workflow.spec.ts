@@ -1,4 +1,3 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Check, Overview, WorkspaceAccess } from "../src/api";
 import {
@@ -6,6 +5,7 @@ import {
   type WorkflowDerivationInput,
 } from "../src/overview-workflow/workflowState";
 import { resolveWorkflowNavGroups } from "../src/workspace-nav";
+import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 
 const coveredControls = {
@@ -357,10 +357,8 @@ async function expectNoOverflowAndAccessible(page: Page) {
   }));
   expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
 
-  const axe = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
-    .analyze();
-  expect(axe.violations.map(({ id }) => id)).toEqual([]);
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]));
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
 }
 
 test("groups signed-in navigation by workflow and restores mobile drawer focus on pointer open + Escape", async ({

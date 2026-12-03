@@ -1,8 +1,8 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { CreateAuditEngagement } from "../src/audit-engagements/types";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 
 const operator = { workspaceId: "audit-scope", memberId: "operator", role: "operator" } satisfies WorkspaceAccess;
@@ -142,7 +142,7 @@ test("assigned reviewer reads only the pinned statement and loses it on a later 
   await expect(details).toContainText("Not implemented");
   await expect(pinned.getByRole("button", { name: "Export statement" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Open follow-up" })).toHaveCount(0);
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   await details.getByRole("button", { name: "Load older statement controls" }).click();

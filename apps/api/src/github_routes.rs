@@ -69,6 +69,10 @@ impl Connection {
         }
     }
 
+    pub(crate) fn take_rate_limit_wait(&self) -> Option<Duration> {
+        self.transport.take_rate_limit_wait()
+    }
+
     /// The pieces that prove the installation can read the configured repository.
     pub(crate) fn verification_parts(&self) -> (&GitHubTransport, &AppCredentials, Repository<'_>) {
         (&self.transport, &self.credentials, self.repository())

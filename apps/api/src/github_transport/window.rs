@@ -237,8 +237,9 @@ impl GitHubTransport {
         repository: &Repository<'_>,
     ) -> Result<NonZeroU64, SourceError> {
         let endpoint = self.url(&["installation", "repositories"]);
-        let response =
-            Self::send(self.client.get(endpoint.clone()).bearer_auth(token), true).await?;
+        let response = self
+            .send(self.client.get(endpoint.clone()).bearer_auth(token), true)
+            .await?;
         let next = next_page(response.headers(), &endpoint, 1, &mut None)?;
         let scope: InstallationRepositories = decode(response).await?;
         let [metadata] = scope.repositories.as_slice() else {
@@ -323,7 +324,7 @@ impl GitHubTransport {
                 ("direction", "desc"),
             ])
             .query(&[("per_page", PAGE_SIZE), ("page", page)]);
-        let response = Self::send(request, true).await?;
+        let response = self.send(request, true).await?;
         let next = next_page(response.headers(), endpoint, page, last_page)?;
         let pulls: Vec<ListedPull> = decode(response).await?;
         if pulls.len() > PAGE_SIZE || (pulls.is_empty() && (page > 1 || next)) {

@@ -1,5 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { scanAccessibility } from "./support/accessibility";
 
 /**
  * The shared display components are tested through the gallery page, which only
@@ -302,7 +302,7 @@ for (const mode of ["light", "dark"] as const) {
   test(`has no accessibility violations in ${mode} mode`, async ({ page }) => {
     await openGallery(page, mode);
     await expect(page.locator("html")).toHaveAttribute("data-theme", mode);
-    const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag22aa"]).analyze();
+    const results = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag22aa"]));
     expect(results.violations).toEqual([]);
   });
 }

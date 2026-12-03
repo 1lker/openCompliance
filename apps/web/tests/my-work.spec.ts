@@ -1,7 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Overview, WorkspaceAccess } from "../src/api";
 import type { MyWork, WorkAction, WorkGroup, WorkItem, WorkKind } from "../src/my-work/transport";
+import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 
 const operator: WorkspaceAccess = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" };
@@ -229,8 +229,8 @@ test("shows the member's own work in groups, most urgent first, with a link to w
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
   }
   await expectNoHorizontalOverflow(page);
-  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
-  expect(axe.violations.map(({ id }) => id)).toEqual([]);
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]));
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
 test("lists decisions that wait on a reviewer by how long they have waited, never as overdue", async ({ page }) => {

@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Check, Overview, WorkspaceAccess } from "../src/api";
 import {
@@ -12,6 +11,7 @@ import {
   GOOGLE_DIRECTORY_RULE_VERSION,
 } from "../src/google-workspace/transport";
 import type { NarrowedGoogleRecordedRun } from "../src/google-workspace/types";
+import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 
 const operatorAccess: WorkspaceAccess = {
@@ -182,9 +182,8 @@ async function expectNoHorizontalOverflow(page: Page) {
 }
 
 async function expectZeroAxeViolations(page: Page) {
-  const accessibility = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"])
-    .analyze();
+  const accessibility = await scanAccessibility(page, (axe) =>
+    axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
   expect(
     accessibility.violations.map(({ id, nodes }) => ({
       id,

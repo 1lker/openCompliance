@@ -1,8 +1,8 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
 
 type Attach = components["schemas"]["AttachFrameworkReference"];
 type Reference = components["schemas"]["FrameworkReference"];
@@ -105,7 +105,7 @@ test("loads citations lazily, retries canonical input and keeps the original map
   await expect(list.getByRole("link")).toHaveCount(0);
   await expect(list).not.toContainText(privateFields.sourceUrl);
   await expect(list).not.toContainText(privateFields.standardText);
-  const accessibility = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });

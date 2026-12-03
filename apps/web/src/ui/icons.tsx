@@ -1,10 +1,13 @@
 import { registerIcons } from "@astryxdesign/core/Icon";
 import {
   Archive,
+  ArchiveX,
   Ban,
   BookOpen,
   Briefcase,
   Bug,
+  CalendarCheck,
+  CalendarClock,
   CalendarOff,
   CircleAlert,
   CircleDashed,
@@ -16,6 +19,7 @@ import {
   FileCheck,
   FileText,
   Gavel,
+  History,
   House,
   ListChecks,
   PencilLine,
@@ -62,10 +66,14 @@ const ocIcons = {
   "oc:revoked": <Ban {...iconProps} />,
   "oc:retired": <Archive {...iconProps} />,
   "oc:withdrawn": <Undo2 {...iconProps} />,
+  "oc:dismissed": <ArchiveX {...iconProps} />,
   "oc:periodEnded": <CalendarOff {...iconProps} />,
   "oc:connected": <Plug {...iconProps} />,
   "oc:notConnected": <Unplug {...iconProps} />,
   "oc:needsAttention": <CircleAlert {...iconProps} />,
+  "oc:coverageCurrent": <CalendarCheck {...iconProps} />,
+  "oc:coverageBehind": <History {...iconProps} />,
+  "oc:coverageNotStarted": <CalendarClock {...iconProps} />,
 } as const;
 
 export type OcIconName = keyof typeof ocIcons;
