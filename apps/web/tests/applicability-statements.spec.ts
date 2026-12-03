@@ -1,0 +1,231 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { Control } from "../src/controls/transport";
+import type { components } from "../src/generated/schema";
+
+type Create = components["schemas"]["CreateApplicabilityStatement"];
+type Header = components["schemas"]["StatementHeader"];
+type Entry = components["schemas"]["StatementEntry"];
+const statementsPath = /\/api\/program\/applicability-statements(?:\?|$)/;
+const controlsPath = /\/api\/controls(?:\?|$)/;
+const operator = { workspaceId: "statement-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
+const timestamp = "2026-12-02T10:11:12.123456Z";
+const current: Control = {
+  id: "93", title: "Current control definition", objective: "Review the current production release.",
+  scope: "Production releases", ownerMemberId: operator.memberId, ownerActive: true, applicability: "applicable",
+  applicabilityRationale: null, nextReviewOn: "2027-02-01", createdAt: timestamp, createdByMemberId: operator.memberId,
+  revision: 2, revisedAt: timestamp, revisedByMemberId: operator.memberId,
+};
+const historical: Control = {
+  ...current, revision: 1, title: "Original control definition", scope: `Legacy release scope.\n${"a".repeat(320)}`,
+  applicability: "excluded", applicabilityRationale: "The release process did not cover this environment.",
+};
+const catalogue = [current, ...Array.from({ length: 92 }, (_, index) => ({
+  ...current, id: String(92 - index), title: `Control title ${92 - index}`, scope: `Scope ${92 - index}`, revision: 1,
+}))];
+const header: Header = {
+  id: "48", title: "2026 applicability statement", entryCount: 1, createdAt: timestamp, createdByMemberId: operator.memberId,
+};
+
+function entry(control: Control, authored: Create["entries"][number]): Entry {
+  return {
+    controlId: control.id, controlRevision: control.revision, controlTitle: control.title, controlScope: control.scope,
+    applicability: control.applicability, controlApplicabilityRationale: control.applicabilityRationale ?? null,
+    rationale: authored.rationale ?? null, implementationStatus: authored.implementationStatus ?? null,
+  };
+}
+
+async function sessions(page: Page, session: () => WorkspaceAccess | undefined = () => operator) {
+  await page.route("**/api/session", (route) => {
+    const access = session();
+    return access ? route.fulfill({ json: access }) : route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+  });
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+}
+
+test("pins an earlier revision and authors its notes while bulk-adding 93 controls with a canonical retry", async ({ page }) => {
+  await sessions(page);
+  const writes: Create[] = [];
+  const catalogCursors: Array<string | null> = [];
+  const detailCursors: Array<string | null> = [];
+  let saved: Header | undefined;
+  let savedEntries: Entry[] = [];
+  await page.route(statementsPath, (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, statements: [], nextBefore: null } });
+    const input: Create = route.request().postDataJSON();
+    writes.push(input);
+    if (writes.length === 1) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    saved = { ...header, entryCount: input.entries.length };
+    savedEntries = [...input.entries].reverse().map((authored) => {
+      const control = authored.controlId === historical.id ? historical : catalogue.find(({ id }) => id === authored.controlId)!;
+      return entry(control, authored);
+    });
+    return route.fulfill({ status: 200, json: { access: operator, statement: saved } });
+  });
+  await page.route(controlsPath, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    catalogCursors.push(before);
+    const after = before === null ? catalogue : catalogue.filter(({ id }) => Number(id) < Number(before));
+    const controls = after.slice(0, 30);
+    return route.fulfill({ json: { access: operator, controls, nextBefore: after.length > 30 ? controls.at(-1)?.id : null } });
+  });
+  await page.route("**/api/controls/93/revisions?before=2", (route) =>
+    route.fulfill({ json: { access: operator, revisions: [historical], nextBefore: null } }));
+  await page.route(/\/api\/program\/applicability-statements\/48(?:\?|$)/, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    detailCursors.push(before);
+    const after = before === null ? savedEntries : savedEntries.filter(({ controlId }) => Number(controlId) < Number(before));
+    const entries = after.slice(0, 30);
+    return route.fulfill({ json: { access: operator, statement: saved, entries, nextBefore: after.length > 30 ? entries.at(-1)?.controlId : null } });
+  });
+  await page.goto("/?view=applicability-statements");
+  await expect(page.getByRole("heading", { name: "Statement of Applicability", exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No applicability statements yet" })).toBeVisible();
+  expect(catalogCursors).toHaveLength(0);
+  await page.getByRole("button", { name: "New statement" }).click();
+  const form = page.getByRole("region", { name: "New statement" });
+  await form.getByRole("textbox", { name: /^Title/ }).fill(` ${header.title} `);
+  await form.getByRole("button", { name: "Review Current control definition (control 93)" }).click();
+  const preview = form.getByRole("region", { name: "Control preview" });
+  await preview.getByRole("button", { name: "View older control revisions" }).click();
+  await preview.getByRole("combobox", { name: "Control revision", exact: true }).click();
+  await page.getByRole("option", { name: "Revision 1", exact: true }).click();
+  await expect(preview).toContainText(historical.title);
+  await expect(preview.getByText(historical.scope, { exact: true })).toHaveJSProperty("textContent", historical.scope);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await preview.getByRole("button", { name: "Add control revision" }).click();
+  const chosen = form.getByRole("list", { name: "Selected statement entries" });
+  await chosen.getByRole("button", { name: "Edit Original control definition (control 93)" }).click();
+  const rationale = "This release remains outside the current statement scope.";
+  await chosen.getByRole("textbox", { name: /^Statement rationale/ }).fill(` ${rationale} `);
+  await chosen.getByRole("combobox", { name: /^Implementation status/ }).click();
+  await page.getByRole("option", { name: "Not implemented", exact: true }).click();
+  await form.getByRole("button", { name: "Hide selected entries" }).click();
+
+  for (const total of [30, 60, 90, 93]) {
+    await form.getByRole("button", { name: "Add visible controls" }).click();
+    await expect(form.getByText(`${total} of 250 controls selected`, { exact: true })).toBeVisible();
+    if (total < 93) await form.getByRole("button", { name: "Next control page" }).click();
+  }
+  await form.getByRole("button", { name: "View selected entries" }).click();
+  const pinned = chosen.getByRole("listitem").filter({ hasText: historical.title });
+  await expect(pinned).toContainText("Revision 1");
+  await expect(pinned.getByRole("textbox", { name: /^Statement rationale/ })).toHaveValue(` ${rationale} `);
+  await expect(pinned.getByRole("combobox", { name: /^Implementation status/ })).toContainText("Not implemented");
+  await form.getByRole("button", { name: "Hide selected entries" }).click();
+  expect(writes).toHaveLength(0);
+  const save = form.getByRole("button", { name: "Save statement" });
+  await save.click();
+  await expect(form.getByRole("alert").filter({ hasText: "Could not save the statement." })).toBeVisible();
+  await form.getByRole("textbox", { name: /^Title/ }).fill(header.title);
+  await save.click();
+  await expect(page.getByRole("status").filter({ hasText: "Statement saved." })).toBeVisible();
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toEqual(writes[0]);
+  expect(writes[0]?.entries).toHaveLength(93);
+  expect(writes[0]?.entries.find(({ controlId }) => controlId === "93")).toEqual({
+    controlId: "93", controlRevision: 1, rationale, implementationStatus: "not_implemented",
+  });
+  expect(writes[0]?.entries.find(({ controlId }) => controlId === "92")).toEqual({
+    controlId: "92", controlRevision: 1, rationale: null, implementationStatus: null,
+  });
+  expect(catalogCursors).toEqual([null, "64", "34", "4"]);
+  const detail = page.getByRole("region", { name: "Statement details" });
+  const rows = detail.getByRole("list", { name: "Statement controls" });
+  const historicRow = rows.getByRole("listitem").filter({ hasText: historical.title });
+  await expect(historicRow).toContainText(historical.applicabilityRationale!);
+  await expect(historicRow).toContainText(rationale);
+  await expect(historicRow).toContainText("Implementation status");
+  await expect(historicRow).toContainText("Not implemented");
+  await expect(historicRow).toContainText("Source applicability");
+  await expect(detail).toContainText("Recorded by fixture-operator");
+  for (const count of [60, 90, 93]) {
+    await detail.getByRole("button", { name: "Load older statement controls" }).click();
+    await expect(detail.getByText(`Showing ${count} of 93 controls`, { exact: true })).toBeVisible();
+  }
+  await expect(rows.getByRole("listitem")).toHaveCount(93);
+  expect(detailCursors).toEqual([null, "64", "34", "4"]);
+});
+
+test("pages statement headers and aborts a previous detail response when another statement opens", async ({ page }) => {
+  await sessions(page);
+  const earlier = { ...header, id: "47", title: "Earlier statement" };
+  const selectedEntry = entry(current, { controlId: current.id, controlRevision: current.revision });
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let finish!: () => void;
+  const settled = new Promise<void>((resolve) => { finish = resolve; });
+  await page.route(statementsPath, (route) => {
+    const older = new URL(route.request().url()).searchParams.get("before") === "48";
+    return route.fulfill({ json: { access: operator, statements: older ? [earlier] : [header], nextBefore: older ? null : "48" } });
+  });
+  await page.route("**/api/program/applicability-statements/48", async (route) => {
+    try {
+      await held;
+      await route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    } catch {
+      // Opening the earlier statement can cancel the previous request.
+    } finally {
+      finish();
+    }
+  });
+  await page.route("**/api/program/applicability-statements/47", (route) => route.fulfill({
+    json: { access: operator, statement: earlier, entries: [selectedEntry], nextBefore: null },
+  }));
+  await page.goto("/?view=applicability-statements");
+  const list = page.getByRole("list", { name: "Applicability statements" });
+  const requested = page.waitForRequest("**/api/program/applicability-statements/48");
+  await list.getByRole("button", { name: header.title }).click();
+  await requested;
+  const details = page.getByRole("region", { name: "Statement details" });
+  try {
+    await page.getByRole("button", { name: "Load older statements" }).click();
+    await list.getByRole("button", { name: earlier.title }).click();
+    await expect(details.getByRole("heading", { name: earlier.title })).toBeVisible();
+    await expect(details.getByRole("list", { name: "Statement controls" })).toContainText(current.title);
+  } finally {
+    release();
+    await settled;
+  }
+  await expect(details.getByRole("heading", { name: earlier.title })).toBeVisible();
+  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
+});
+
+test("clears statement details on an unreadable older success and blocks restricted reads", async ({ page }) => {
+  let active: WorkspaceAccess | undefined = operator;
+  let reads = 0;
+  await sessions(page, () => active);
+  const larger = { ...header, entryCount: 31 };
+  await page.route(statementsPath, (route) => {
+    reads += 1;
+    return route.fulfill({ json: { access: operator, statements: [larger], nextBefore: null } });
+  });
+  await page.route(/\/api\/program\/applicability-statements\/48(?:\?|$)/, (route) => {
+    reads += 1;
+    return new URL(route.request().url()).searchParams.has("before")
+      ? route.fulfill({ status: 200, contentType: "text/html", body: "<p>Unexpected response</p>" })
+      : route.fulfill({ json: { access: operator, statement: larger, nextBefore: "64",
+        entries: catalogue.slice(0, 30).map((control) => entry(control, { controlId: control.id, controlRevision: control.revision })),
+      } });
+  });
+  await page.goto("/?view=applicability-statements");
+  await page.getByRole("button", { name: header.title, exact: true }).click();
+  await expect(page.getByRole("list", { name: "Statement controls" })).toContainText(current.title);
+  await page.getByRole("button", { name: "Load older statement controls" }).click();
+  await expect(page.getByRole("heading", { name: "Applicability statements unavailable" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Statement details" })).toHaveCount(0);
+  const operatorReads = reads;
+  active = undefined;
+  await page.goto("/?view=applicability-statements");
+  await expect(page.getByRole("heading", { name: "Sign in to view applicability statements" })).toBeVisible();
+  for (const restricted of [{ ...operator, role: "reviewer" }, { ...operator, role: "tester" }, { ...operator, workspaceId: "demo" }] as const) {
+    active = restricted;
+    await page.goto("/?view=applicability-statements");
+    await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
+    if (page.viewportSize()!.width < 1024) await page.getByRole("button", { name: "Open navigation" }).press("Enter");
+    await expect(page.getByRole("link", { name: "Applicability", exact: true })).toHaveCount(0);
+  }
+  expect(reads).toBe(operatorReads);
+});

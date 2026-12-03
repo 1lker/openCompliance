@@ -7,47 +7,21 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import type { WorkspaceAccess } from "../api";
+import { listControlChoices } from "../controls/controlChoices";
+import OlderControlRevisions from "../controls/OlderControlRevisions";
 import type { Control } from "../controls/transport";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
-import { listOlderTreatmentControlRevisions, listTreatmentControlChoices } from "./treatmentControlTransport";
 
 type OnAccessError = (failure: unknown) => void;
 const plainText = { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } as const;
-
-function OlderControlRevisions({ access, control, selected, onSelect, onAccessError, disabled }: {
-  access: WorkspaceAccess; control: Control; selected: Control;
-  onSelect: (control: Control) => void; onAccessError: OnAccessError; disabled: boolean;
-}) {
-  const read = useCallback((before: string | null, signal: AbortSignal) =>
-    listOlderTreatmentControlRevisions(access, control, before, signal), [access, control]);
-  const page = useScopeRecords(read, onAccessError);
-  const cursor = page.page?.nextBefore ?? null;
-  const choices = [control, ...(page.page?.items.map(({ snapshot }) => snapshot) ?? [])];
-
-  return (
-    <VStack id="older-treatment-control-revisions" gap={2}>
-      {page.page && (
-        <Selector label="Control revision" options={choices.map(({ revision }) => ({
-          value: String(revision), label: `Revision ${revision}`,
-        }))} value={String(selected.revision)} onChange={(value) => {
-          const match = choices.find(({ revision }) => String(revision) === value);
-          if (match) onSelect(match);
-        }} isDisabled={disabled || page.status === "loading"} width="100%" />
-      )}
-      {page.page?.items.length === 0 && <Text as="p" color="secondary">No older control revisions found.</Text>}
-      <ScopePageActions label="control revisions" status={page.status} hasOlder={cursor !== null}
-        disabled={disabled} load={() => void page.load(cursor)} />
-    </VStack>
-  );
-}
 
 export default function TreatmentControlForm({ access, riskRevision, busy, error, onAccessError, save, cancel }: {
   access: WorkspaceAccess; riskRevision: number; busy: boolean; error: string;
   onAccessError: OnAccessError; save: (control: Control) => void; cancel: () => void;
 }) {
   const read = useCallback((before: string | null, signal: AbortSignal) =>
-    listTreatmentControlChoices(access, before, signal), [access]);
+    listControlChoices(access, before, signal), [access]);
   const controls = useScopeRecords(read, onAccessError);
   const [controlId, setControlId] = useState<string>();
   const [historical, setHistorical] = useState<Control>();
@@ -90,7 +64,7 @@ export default function TreatmentControlForm({ access, riskRevision, busy, error
             </VStack>
           )}
           {current && selected && showOlder && (
-            <OlderControlRevisions key={current.id} access={access} control={current} selected={selected}
+            <OlderControlRevisions key={current.id} id="older-treatment-control-revisions" access={access} control={current} selected={selected}
               onSelect={setHistorical} onAccessError={onAccessError} disabled={locked} />
           )}
           {selected && (
