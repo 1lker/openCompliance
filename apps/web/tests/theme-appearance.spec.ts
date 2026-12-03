@@ -103,6 +103,7 @@ const sampleScopedControl: ScopeEvidenceControl = {
   evidenceStatus: "current",
   hasCurrentManualEvidence: true,
   hasCurrentCheckEvidence: true,
+  currentCheckOutcomes: { passed: 1, failed: 0, insufficientEvidence: 0 },
 };
 
 const sampleCompensatingControl: Control = {
