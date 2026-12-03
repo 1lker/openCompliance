@@ -8,6 +8,12 @@ RUN pnpm build
 FROM rust:1.95.0-bookworm@sha256:6258907abe69656e41cd992e0b705cdcfabcbbe3db374f92ed2d47121282d4a1 AS api
 WORKDIR /workspace
 COPY Cargo.toml Cargo.lock ./
+COPY apps/api/Cargo.toml apps/api/
+# Cache dependencies independently of application sources and SQL migrations.
+RUN mkdir -p apps/api/src && printf 'fn main() {}\n' > apps/api/src/main.rs \
+    && cargo build --locked --release -p open-compliance-api \
+    && cargo clean --release -p open-compliance-api \
+    && rm apps/api/src/main.rs
 COPY apps/api/ apps/api/
 RUN cargo build --locked --release -p open-compliance-api
 
