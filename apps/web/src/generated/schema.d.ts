@@ -1885,6 +1885,7 @@ export interface components {
         CheckSource: {
             coverage: components["schemas"]["ConnectorCoverage"];
             coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            health: null | components["schemas"]["ConnectorHealth"];
             provider: components["schemas"]["ConnectorProvider"];
             targetName: string;
         };
@@ -1899,6 +1900,7 @@ export interface components {
             /** Format: date-time */
             checkedAt: string;
             id: string;
+            provider?: null | components["schemas"]["ConnectorProvider"];
             repository: string;
             status: components["schemas"]["CheckStatus"];
             title: string;
@@ -2752,8 +2754,16 @@ export interface components {
             /** Format: int64 */
             passed: number;
             recentChecks: components["schemas"]["CheckSummary"][];
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Distinct repositories among checks whose source is not a Google Workspace tenant.
+             */
             repositoryCount: number;
+            /**
+             * Format: int64
+             * @description Distinct Google Workspace tenants among checks.
+             */
+            tenantCount: number;
             /** Format: int64 */
             total: number;
         };

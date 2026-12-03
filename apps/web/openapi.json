@@ -11658,7 +11658,8 @@
           "provider",
           "targetName",
           "coverage",
-          "coverageReasons"
+          "coverageReasons",
+          "health"
         ],
         "properties": {
           "coverage": {
@@ -11669,6 +11670,17 @@
             "items": {
               "$ref": "#/components/schemas/ConnectorCoverageReason"
             }
+          },
+          "health": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorHealth",
+                "description": "Latest recorded connection health of the provider; null when none is recorded."
+              }
+            ]
           },
           "provider": {
             "$ref": "#/components/schemas/ConnectorProvider"
@@ -11738,6 +11750,17 @@
           },
           "id": {
             "type": "string"
+          },
+          "provider": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorProvider",
+                "description": "Connector provider of the check's source; absent for checks recorded before the contract."
+              }
+            ]
           },
           "repository": {
             "type": "string"
@@ -15085,6 +15108,7 @@
           "failed",
           "insufficientEvidence",
           "repositoryCount",
+          "tenantCount",
           "latestCheckedAt",
           "recentChecks"
         ],
@@ -15126,7 +15150,13 @@
           },
           "repositoryCount": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Distinct repositories among checks whose source is not a Google Workspace tenant."
+          },
+          "tenantCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Distinct Google Workspace tenants among checks."
           },
           "total": {
             "type": "integer",
