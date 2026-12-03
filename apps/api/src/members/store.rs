@@ -54,7 +54,7 @@ async fn record(connection: &mut PgConnection, event: Event<'_>) -> Result<(), s
     Ok(())
 }
 
-async fn locked_role(
+pub(crate) async fn locked_role(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,
@@ -205,6 +205,35 @@ pub(crate) async fn link_identity(
     .map_err(Into::into)
 }
 
+/// Writes the profile of an active member and clears an earlier deactivation.
+pub(crate) async fn save_profile(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    display_name: &str,
+    contact_email: Option<&str>,
+    actor: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles
+             (workspace_id, member_id, display_name, contact_email, created_by_member_id, created_at)
+         VALUES ($1, $2, $3, $4, $5, statement_timestamp())
+         ON CONFLICT (workspace_id, member_id) DO UPDATE SET
+             display_name = EXCLUDED.display_name, contact_email = EXCLUDED.contact_email,
+             created_by_member_id = EXCLUDED.created_by_member_id,
+             created_at = statement_timestamp(),
+             deactivated_by_member_id = NULL, deactivated_at = NULL",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(display_name)
+    .bind(contact_email)
+    .bind(actor)
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
 /// Adds a member with a profile, then sets up their sign-in method. A member ID that was
 /// deactivated earlier can be added again; its earlier records keep their attribution.
 pub(crate) async fn add(
@@ -227,22 +256,14 @@ pub(crate) async fn add(
     if inserted.rows_affected() == 0 {
         return Err(MemberError::MemberExists);
     }
-    sqlx::query(
-        "INSERT INTO workspace_member_profiles
-             (workspace_id, member_id, display_name, contact_email, created_by_member_id, created_at)
-         VALUES ($1, $2, $3, $4, $5, statement_timestamp())
-         ON CONFLICT (workspace_id, member_id) DO UPDATE SET
-             display_name = EXCLUDED.display_name, contact_email = EXCLUDED.contact_email,
-             created_by_member_id = EXCLUDED.created_by_member_id,
-             created_at = statement_timestamp(),
-             deactivated_by_member_id = NULL, deactivated_at = NULL",
+    save_profile(
+        connection,
+        workspace,
+        member,
+        &input.display_name,
+        input.contact_email.as_deref(),
+        Some(actor),
     )
-    .bind(workspace)
-    .bind(member)
-    .bind(&input.display_name)
-    .bind(&input.contact_email)
-    .bind(actor)
-    .execute(&mut *connection)
     .await?;
     record(
         connection,

@@ -18,6 +18,8 @@ import FocusedCheckException from "./evidence/FocusedCheckException";
 import { parseExceptionTarget } from "./evidence/exceptionRoute";
 import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
 import MembersView, { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
+import ExampleRoleMenu from "./example-roles/ExampleRoleMenu";
+import ExampleRoleNotice from "./example-roles/ExampleRoleNotice";
 import ExternalFindings from "./ExternalFindings";
 import GitHubConnection from "./GitHubConnection";
 import GoogleWorkspaceConnector from "./google-workspace/GoogleWorkspaceConnector";
@@ -80,6 +82,7 @@ function WorkspaceApp({
     onAccessChange,
   } = useWorkspaceSession();
   const [memberAddRequest, setMemberAddRequest] = useState(0);
+  const roleSwitch = (layout: "rail" | "collapsed" | "topbar") => access && <ExampleRoleMenu access={access} layout={layout} />;
   const [googleHeaderAction, setGoogleHeaderAction] = useState<ReactNode>(null);
 
   if ((!sessionResolved || (protectedView && state.kind === "loading")) && !access) {
@@ -90,9 +93,11 @@ function WorkspaceApp({
   }
   if (access?.role === "participant") {
     return (
-      <ParticipantShell workspaceId={access.workspaceId} appearanceMenu={appearanceMenu}
+      <ParticipantShell access={access} appearanceMenu={appearanceMenu}
+        roleSwitchMenu={roleSwitch("topbar")}
         signOutControl={<WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} />}>
         {signOutState.error && <Banner status="error" role="alert" title={signOutState.error} />}
+        <ExampleRoleNotice />
         {view === "google-workspace" ? (
           <EmptyState
             title="View unavailable"
@@ -325,6 +330,8 @@ function WorkspaceApp({
         collapsedSignOutControl={access && (
           <WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} isCompact />
         )}
+        roleSwitchMenu={roleSwitch("rail")}
+        collapsedRoleSwitchMenu={roleSwitch("collapsed")}
         onNavigate={navigate}
         actions={access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (
           googleHeaderAction
@@ -345,6 +352,7 @@ function WorkspaceApp({
         {signOutState.error && (
           <Banner status="error" role="alert" title={signOutState.error} />
         )}
+        <ExampleRoleNotice />
         {protectedView && isReadyWorkspaceState(state) && state.stale && !verifyingNavigation && !hideProtectedContent && (
           <VStack as="section" gap={0} aria-label="Workspace refresh status">
             <Banner

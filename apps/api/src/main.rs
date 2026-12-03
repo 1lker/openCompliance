@@ -86,6 +86,8 @@ pub(crate) struct AppState {
         export_check,
         export_bundle,
         access::current_session,
+        approval_example::switch::roster_list,
+        approval_example::switch::switch,
         assignment_members::list,
         members::routes::list,
         members::routes::add,
@@ -436,6 +438,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
         oidc,
         github,
     };
+    if seed_example {
+        approval_example::content::seed(&state).await?;
+    }
     let scheduler = state
         .github
         .is_some()
@@ -1102,6 +1107,7 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             "/framework-packs/controls/{id}/requirements",
             get(framework_packs::gaps::for_control),
         )
+        .merge(approval_example::switch::routes(&state.access))
         .fallback(api_not_found)
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
