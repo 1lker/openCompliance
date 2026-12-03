@@ -854,3 +854,4 @@ mod harness;
 mod verify;
 mod window_clock;
 mod window_member_binding;
+mod writer_policy_lock;

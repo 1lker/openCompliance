@@ -1298,6 +1298,7 @@ async fn scoped_export(
     let member = access::member(&mut tx, &state.access, headers)
         .await?
         .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "sign_in_required"))?;
+    access::require_current_sign_in(&mut tx, &state.access).await?;
     let Json(payload) =
         payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
     if payload.workspace_id != member.workspace_id {

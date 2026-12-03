@@ -239,6 +239,21 @@ async fn session_member(
     .map_err(unavailable)
 }
 
+/// Hold the sign-in policy row in share mode until the transaction ends, so a change of
+/// sign-in mode cannot commit between the session check and this transaction's writes.
+/// Refuses a session issued under a mode that is no longer current.
+pub(crate) async fn require_current_sign_in(
+    connection: &mut PgConnection,
+    policy: &AccessPolicy,
+) -> Result<(), ApiFailure> {
+    let current = match &policy.oidc {
+        Some(config) => oidc_store::require_current_policy(connection, config.generation).await,
+        None => oidc_store::require_preview_policy(connection).await,
+    }
+    .map_err(unavailable)?;
+    if current { Ok(()) } else { Err(unauthorized()) }
+}
+
 pub(crate) async fn policy_participant(
     state: &AppState,
     headers: &HeaderMap,
@@ -256,14 +271,7 @@ pub(crate) async fn policy_participant(
         return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
     }
     if write {
-        let current = match &state.access.oidc {
-            Some(config) => oidc_store::require_current_policy(&mut tx, config.generation).await,
-            None => oidc_store::require_preview_policy(&mut tx).await,
-        }
-        .map_err(unavailable)?;
-        if !current {
-            return Err(unauthorized());
-        }
+        require_current_sign_in(&mut tx, &state.access).await?;
     }
     Ok((tx, member))
 }
