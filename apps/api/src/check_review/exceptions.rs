@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
+pub(crate) mod readiness;
 pub(crate) mod retest;
 
 use super::{
@@ -34,7 +35,7 @@ enum ExceptionDecisionKind {
     Rejected,
 }
 
-#[derive(Serialize, sqlx::Type, ToSchema)]
+#[derive(Deserialize, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "check_exception_state", rename_all = "snake_case")]
 enum ExceptionState {
@@ -106,11 +107,22 @@ struct CheckException {
     verified_retest: Option<VerifiedRetest>,
 }
 
-const EXCEPTION_SELECT: &str = "SELECT p.id::text AS id, p.evidence_revision_digest, p.owner_member_id,
-       p.proposed_by_member_id,p.proposed_at,p.reason,p.expires_at,
-       CASE WHEN d.decision='rejected' THEN 'rejected'
+macro_rules! exception_state_sql {
+    () => {
+        "CASE WHEN d.decision='rejected' THEN 'rejected'
             WHEN p.expires_at <= statement_timestamp() THEN 'expired'
-            WHEN d.decision='approved' THEN 'approved' ELSE 'pending' END::check_exception_state AS state,
+            WHEN d.decision='approved' THEN 'approved' ELSE 'pending' END::check_exception_state"
+    };
+}
+
+pub(super) const EXCEPTION_STATE: &str = exception_state_sql!();
+
+const EXCEPTION_SELECT: &str = concat!(
+    "SELECT p.id::text AS id, p.evidence_revision_digest, p.owner_member_id,
+       p.proposed_by_member_id,p.proposed_at,p.reason,p.expires_at,
+       ",
+    exception_state_sql!(),
+    " AS state,
        CASE WHEN d.decision IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
             'decision',d.decision,'reason',d.reason,'decidedByMemberId',d.decided_by_member_id,'decidedAt',d.decided_at
        ) END AS decision,
@@ -132,7 +144,8 @@ const EXCEPTION_SELECT: &str = "SELECT p.id::text AS id, p.evidence_revision_dig
      LEFT JOIN check_exception_retests retest ON (retest.workspace_id,retest.check_id,retest.exception_id)=(p.workspace_id,p.check_id,p.id)
      LEFT JOIN github_remediations task ON (task.workspace_id,task.id)=(retest.workspace_id,retest.remediation_id)
      LEFT JOIN github_scheduled_check_runs run ON (run.workspace_id,run.id)=(retest.workspace_id,retest.proof_run_id)
-     WHERE p.workspace_id=$1 AND p.check_id=$2";
+     WHERE p.workspace_id=$1 AND p.check_id=$2"
+);
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

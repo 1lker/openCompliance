@@ -1188,6 +1188,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace/readiness/exceptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listExceptionReadiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1760,6 +1776,48 @@ export interface components {
         };
         /** @enum {string} */
         ExceptionDecisionKind: "approved" | "rejected";
+        ExceptionReadinessCounts: {
+            /** Format: int64 */
+            approved: number;
+            /** Format: int64 */
+            expired: number;
+            /** Format: int64 */
+            pending: number;
+            /** Format: int64 */
+            rejected: number;
+        };
+        ExceptionReadinessCursor: {
+            checkId: string;
+            exceptionId: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        ExceptionReadinessPage: {
+            access: components["schemas"]["Member"];
+            /** Format: date-time */
+            asOf: string;
+            /** @description Operational state totals across both scopes and all pages at asOf. */
+            counts: components["schemas"]["ExceptionReadinessCounts"];
+            exceptions: components["schemas"]["ExceptionReadinessRow"][];
+            nextAfter: null | components["schemas"]["ExceptionReadinessCursor"];
+            scope: components["schemas"]["ExceptionReadinessScope"];
+        };
+        ExceptionReadinessRow: {
+            checkId: string;
+            checkTitle: string;
+            evidenceRevisionDigest: string;
+            exceptionId: string;
+            /** Format: date-time */
+            expiresAt: string;
+            hasVerifiedRetest: boolean;
+            ownerActive: boolean;
+            ownerMemberId: string;
+            pinnedCheckResult: components["schemas"]["PinnedExceptionCheckResult"];
+            recordedDecision: null | components["schemas"]["ExceptionDecisionKind"];
+            state: components["schemas"]["ExceptionState"];
+        };
+        /** @enum {string} */
+        ExceptionReadinessScope: "open" | "closed";
         ExceptionResponse: {
             access: components["schemas"]["Member"];
             checkId: string;
@@ -2035,6 +2093,8 @@ export interface components {
             collectionRunId: string;
             samples: components["schemas"]["GitHubWindowSampleCheck"][];
         };
+        /** @enum {string} */
+        PinnedExceptionCheckResult: "failed";
         PolicyAcknowledgementAssignment: {
             /** Format: date-time */
             acknowledgedAt: string | null;
@@ -9365,6 +9425,71 @@ export interface operations {
                 };
             };
             /** @description Overdue evidence work could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listExceptionReadiness: {
+        parameters: {
+            query?: {
+                /** @description Open (default) for pending and approved, closed for expired and rejected */
+                scope?: components["schemas"]["ExceptionReadinessScope"];
+                /** @description UTC expiry from nextAfter */
+                afterExpiresAt?: string;
+                /** @description Exception ID from nextAfter */
+                afterExceptionId?: string;
+                /** @description Check ID from nextAfter */
+                afterCheckId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 exceptions ordered by ascending UTC expiry, exception ID, and check ID, with unpaged operational state counts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExceptionReadinessPage"];
+                };
+            };
+            /** @description Invalid scope or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Exception readiness unavailable for this role */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Exception readiness could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

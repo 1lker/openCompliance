@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { useWorkspaceSignOut } from "../EvidenceAccess";
+import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import {
   accessFailure,
   hasProtectedStateScope,
@@ -82,8 +83,9 @@ export function useWorkspaceSession() {
   );
   const participant = access?.role === "participant";
   const view = participant ? "assigned-policies" : requestedView;
-  const checkView = isCheckView(view);
-  const sessionView = isSessionView(view);
+  const focusedException = view === "evidence" && isFocusedExceptionRoute(search);
+  const checkView = isCheckView(view) && !focusedException;
+  const sessionView = isSessionView(view) || focusedException;
   const protectedView = isProtectedView(view);
 
   const {
@@ -247,11 +249,13 @@ export function useWorkspaceSession() {
   }, [clearSelectionFocus, restoreSelectionFocus, verifyingNavigation, hideProtectedContent, state.kind, view, selected]);
 
   const shellView: WorkspaceView = needsTesterHomeRedirect ? "findings" : view;
-  const roleRestricted = isRoleRestricted(access, view);
+  const roleRestricted = isRoleRestricted(access, view)
+    || (focusedException && access !== undefined && (access.role !== "operator" || access.workspaceId === "demo"));
 
   return {
     search,
     view,
+    focusedException,
     shellView,
     checkView,
     protectedView,

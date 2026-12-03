@@ -3,7 +3,7 @@ import { ApiError } from "../api";
 import { createReviewRequestId } from "../auditor-review/transport";
 import {
   ExceptionApiError, ExceptionScopeError, loadCheckException, saveCheckException,
-  type ExceptionDraft, type ExceptionScope,
+  type ExceptionDraft, type ExceptionResponse, type ExceptionScope,
 } from "./transport";
 
 const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
@@ -14,9 +14,10 @@ export function useCheckException(
   revalidateSession: (error?: ApiError, signal?: AbortSignal) => Promise<boolean>,
   onCheckUnavailable: () => void,
   historical: boolean,
+  initial?: ExceptionResponse,
 ) {
-  const [data, setData] = useState<Awaited<ReturnType<typeof loadCheckException>>>();
-  const [status, setStatus] = useState<"loading" | "ready" | "error" | "unavailable">("loading");
+  const [data, setData] = useState(initial);
+  const [status, setStatus] = useState<"loading" | "ready" | "error" | "unavailable">(initial ? "ready" : "loading");
   const [formOpen, setFormOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [rechecking, setRechecking] = useState(false);
@@ -42,7 +43,8 @@ export function useCheckException(
     setSaving(false);
     setConfirmation("");
     setStatus("unavailable");
-    if (failure instanceof ApiError && failure.status === 404) accessActions.current.onCheckUnavailable();
+    if ((failure instanceof ApiError && failure.status === 404)
+      || (scope.expectedExceptionId && failure instanceof ExceptionScopeError && !failure.recheckSession)) accessActions.current.onCheckUnavailable();
     else if (failure instanceof ApiError || failure.recheckSession) {
       scopeProbe.current = scopeSignal;
       setRechecking(true);
@@ -56,7 +58,7 @@ export function useCheckException(
       }
     }
     return true;
-  }, []);
+  }, [scope.expectedExceptionId]);
   const ownerAccessError = useCallback((failure?: ApiError) => {
     const signal = lifetime.current?.signal;
     if (signal) void rejectScope(failure ?? new ExceptionScopeError(true), signal);
@@ -94,9 +96,9 @@ export function useCheckException(
     lifetime.current = controller;
     pending.current = null;
     scopeProbe.current = null;
-    void reload();
+    if (!initial) void reload();
     return () => controller.abort();
-  }, [reload]);
+  }, [initial, reload]);
 
   const proposal = data?.exception;
   const clockOffset = data?.serverClockOffset ?? 0;

@@ -313,6 +313,21 @@ function parseReviewedEvidenceReceipt(
   };
 }
 
+function canonicalEvidence(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalEvidence).join(",")}]`;
+  if (isRecord(value)) return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonicalEvidence(value[key])}`).join(",")}}`;
+  return JSON.stringify(value);
+}
+
+async function verifyReceiptWorkspace(workspaceId: string, value: unknown, receipt: ReviewedEvidenceReceipt) {
+  if (!isRecord(value)) throw new Error("Invalid reviewed evidence receipt payload");
+  const tuple = `[${JSON.stringify(workspaceId)},${canonicalEvidence(value.evidence)},${JSON.stringify(receipt.captureDigest ?? null)}]`;
+  const bytes = new TextEncoder().encode(`oc-check-revision-v1\0${tuple}`);
+  const hash = await crypto.subtle.digest("SHA-256", bytes);
+  const digest = `sha256:${Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+  if (digest !== receipt.evidenceRevisionDigest) throw new ReviewApiError(404, "receipt_digest_mismatch");
+}
+
 async function throwReviewError(response: Response): Promise<never> {
   let code: string | undefined;
   let currentRevisionDigest: string | undefined;
@@ -350,6 +365,7 @@ export async function loadReviewedEvidenceRevision(
   checkId: string,
   digest: string,
   signal?: AbortSignal,
+  workspaceId?: string,
 ): Promise<ReviewedEvidenceReceipt> {
   const response = await fetch(
     `/api/checks/${encodeURIComponent(checkId)}/review/revisions/${encodeURIComponent(digest)}`,
@@ -359,7 +375,11 @@ export async function loadReviewedEvidenceRevision(
     },
   );
   if (!response.ok) return throwReviewError(response);
-  return parseReviewedEvidenceReceipt(await response.json(), checkId, digest);
+  const value: unknown = await response.json();
+  const receipt = parseReviewedEvidenceReceipt(value, checkId, digest);
+  if (workspaceId) await verifyReceiptWorkspace(workspaceId, value, receipt);
+  signal?.throwIfAborted();
+  return receipt;
 }
 
 export async function recordReviewDisposition(

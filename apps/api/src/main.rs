@@ -143,6 +143,7 @@ pub(crate) struct AppState {
         github_remediation::verify,
         check_review::read,
         check_review::exceptions::read,
+        check_review::exceptions::readiness::list,
         check_review::exceptions::propose,
         check_review::exceptions::decide,
         check_review::exceptions::retest::link,
@@ -826,6 +827,10 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/workspace/readiness/control-evidence",
             get(control_register::readiness::list),
+        )
+        .route(
+            "/workspace/readiness/exceptions",
+            get(check_review::exceptions::readiness::list),
         )
         .route("/workspace/members", get(assignment_members::list))
         .route("/workspace/activity", get(workspace_activity::list))

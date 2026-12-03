@@ -30,8 +30,8 @@ export type CheckException = Proposal & {
   decision: RecordedDecision | null;
   verifiedRetest?: VerifiedRetest;
 };
-type ExceptionResponse = { eligible: boolean; exception: CheckException | null; serverClockOffset: number };
-export type ExceptionScope = { access: WorkspaceAccess; checkId: string; digest: string };
+export type ExceptionResponse = { eligible: boolean; exception: CheckException | null; serverClockOffset: number };
+export type ExceptionScope = { access: WorkspaceAccess; checkId: string; digest: string; expectedExceptionId?: string };
 export type ExceptionDraft =
   | { kind: "proposal"; proposal: Proposal }
   | { kind: "decision"; exceptionId: string; decision: Decision; reason: string; compensatingControl?: CompensatingControl }
@@ -132,9 +132,10 @@ function decodeException(value: unknown): CheckException | null {
   };
 }
 
-function endpoint({ access, checkId, digest }: ExceptionScope) {
+function endpoint({ access, checkId, digest, expectedExceptionId }: ExceptionScope) {
   if ((access.role !== "operator" && access.role !== "reviewer") || access.workspaceId === "demo"
     || !checkId || !digestPattern.test(digest)) throw new ExceptionScopeError();
+  if (expectedExceptionId !== undefined && (access.role !== "operator" || !exceptionId(expectedExceptionId))) throw new ExceptionScopeError();
   return `/api/checks/${encodeURIComponent(checkId)}/exceptions`;
 }
 
@@ -172,6 +173,7 @@ async function request(scope: ExceptionScope, path: string, signal: AbortSignal,
   const serverClockOffset = Number.isFinite(serverTime) ? serverTime - Date.now() : 0;
   const decoded = decodeException(exception);
   if (decoded?.verifiedRetest?.proofCheckId === scope.checkId) throw new ExceptionScopeError();
+  if (scope.expectedExceptionId !== undefined && decoded?.id !== scope.expectedExceptionId) throw new ExceptionScopeError();
   return { eligible, exception: decoded, serverClockOffset };
 }
 

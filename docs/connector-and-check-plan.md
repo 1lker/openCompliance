@@ -31,6 +31,8 @@ The first release proves one end-to-end control. A self-hosted install collects 
 
 For a failed GitHub change-approval check, an operator can propose an exception against the exact evidence revision. The proposal records the reason, responsible operator, and UTC expiry. A reviewer with access to the check can approve or reject it. The proposer and owner cannot decide that proposal. PostgreSQL time determines when a pending or approved exception expires, and the recorded decision remains visible after expiry. The labeled approval example supports the same workflow in its dedicated workspace with private loopback example mode enabled.
 
+The operator readiness view groups pending and approved exceptions as open, and expired and rejected exceptions as closed. The recorded decision stays visible when an approval expires. Each row links to the exact saved failed receipt and shows whether the owner is still an active operator and a verified retest is linked.
+
 An operator may select one current or historical control revision as a compensating control when proposing an exception. The selection stays with that proposal, and reviewers see its saved title and revision through the existing check grant.
 
 The check retains its original outcome, observations, and review history. Remediation and later passing proof remain separate records. An operator can link one already verified scheduled remediation retest for the same immutable failed capture. The link preserves the original failed receipt and seals the current exact passing receipt at link time. The verifier and original verification time remain visible alongside the link author and time. A reviewer with the failed-check grant sees the saved proof summary. The passing check retains its own access rules.

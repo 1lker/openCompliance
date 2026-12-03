@@ -14,7 +14,7 @@ import { CheckResult, CheckTimestamp } from "../WorkspaceOverview";
 import { ReviewDispositionBadge } from "./ReviewBadges";
 import type { DispositionRevision, SnapshotState } from "./types";
 
-function HistoricalSnapshotPanel({
+export function HistoricalSnapshotPanel({
   snapshot,
   supplement,
   onClose,
@@ -22,7 +22,7 @@ function HistoricalSnapshotPanel({
 }: {
   snapshot: SnapshotState;
   supplement?: ReactNode;
-  onClose: () => void;
+  onClose?: () => void;
   onRetry: (digest: string) => void;
 }) {
   return (
@@ -33,7 +33,7 @@ function HistoricalSnapshotPanel({
             <Text as="span" className="auditor-review-eyebrow">Retained receipt</Text>
             <Heading level={4} id="historical-snapshot-heading">Historical evidence snapshot</Heading>
           </VStack>
-          <Button label="Close snapshot" variant="ghost" size="sm" onClick={onClose} />
+          {onClose && <Button label="Close snapshot" variant="ghost" size="sm" onClick={onClose} />}
         </HStack>
 
         {snapshot.kind === "loading" && (

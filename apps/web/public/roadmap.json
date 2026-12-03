@@ -176,10 +176,10 @@
         {
           "id": "readiness-dashboard",
           "title": "Readiness and coverage dashboard",
-          "description": "Overview shows overdue evidence requests, recorded GitHub coverage, and control evidence gaps by exact program scope. Add exceptions with links to their records.",
+          "description": "Overview shows overdue evidence requests, source coverage, scoped control evidence gaps, and time-limited check exceptions with links to their pinned evidence.",
           "status": "in_progress",
           "pullRequest": 84,
-          "relatedPullRequests": [85, 86]
+          "relatedPullRequests": [85, 86, 88]
         }
       ]
     },
@@ -267,7 +267,7 @@
           "description": "Track rationale, owner, expiry, approval, and retest while preserving the original result.",
           "status": "in_progress",
           "pullRequest": 76,
-          "relatedPullRequests": [77, 78]
+          "relatedPullRequests": [77, 78, 88]
         },
         {
           "id": "remediation-workflows",
