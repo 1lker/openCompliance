@@ -6,38 +6,34 @@ import { VStack } from "@astryxdesign/core/VStack";
 import type { ProwlerEvidence } from "../controls/prowlerEvidenceTransport";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import {
-  PeriodCoverageBadge,
+  PeriodAnswerBadge,
   ProwlerCoverageBadge,
   ProwlerFreshnessBadge,
   ProwlerVerdictBadge,
 } from "./EngagementBadges";
-import { prowlerObservedUtcDate } from "./helpers";
+import type { RecordPeriod } from "./types";
 
 export default function ProwlerEvidenceMetadata({
   controlId,
   controlTitle,
   evidence,
-  periodFrom,
-  periodUntil,
+  periodAnswer,
   showDisclaimer = false,
 }: {
   controlId: string;
   controlTitle?: string;
   evidence: ProwlerEvidence;
-  periodFrom?: string;
-  periodUntil?: string;
+  /** The server's period answer; `null` while it is being checked, omitted when no period applies. */
+  periodAnswer?: RecordPeriod | null;
   showDisclaimer?: boolean;
 }) {
-  const observedDate = prowlerObservedUtcDate(evidence.observedAt);
   return (
     <VStack gap={2}>
       <HStack gap={2} wrap="wrap" vAlign="center">
         <ProwlerVerdictBadge verdict={evidence.reportedVerdict} />
         <ProwlerCoverageBadge coverage={evidence.reportedCoverage} />
         <ProwlerFreshnessBadge freshness={evidence.freshnessAtImport} />
-        {periodFrom !== undefined && periodUntil !== undefined && (
-          <PeriodCoverageBadge date={observedDate} periodFrom={periodFrom} periodUntil={periodUntil} />
-        )}
+        {periodAnswer !== undefined && <PeriodAnswerBadge answer={periodAnswer ?? undefined} />}
       </HStack>
       {showDisclaimer && (
         <Text as="p" type="supporting" color="secondary">

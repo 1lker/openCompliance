@@ -2,16 +2,23 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Icon, type IconName } from "@astryxdesign/core/Icon";
 import { Skeleton, type SkeletonRadius } from "@astryxdesign/core/Skeleton";
+import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
-import { isValidIsoDate } from "./helpers";
+import type { ReactNode } from "react";
 import type { FreshnessAtImport, ReportedCoverage, ReportedVerdict } from "../controls/prowlerEvidenceTransport";
-import type { AuditFeedbackKind, RecordedDisposition, ReportOutcome } from "./types";
+import type {
+  AuditFeedbackKind,
+  GoverningDateKind,
+  RecordedDisposition,
+  RecordPeriod,
+  ReportOutcome,
+} from "./types";
 
 type BadgeTone = "neutral" | "warning" | "error";
 
 export type BadgeSpec = {
-  label: string;
+  label: ReactNode;
   icon: IconName;
   variant: BadgeTone;
   toneClass: string;
@@ -103,14 +110,21 @@ export function SemanticBadge({ spec }: { spec: BadgeSpec }) {
   );
 }
 
-export function EngagementStateBadge({ revoked }: { revoked: boolean }) {
+export function EngagementStateBadge({
+  revoked,
+  periodUntil,
+}: {
+  revoked: boolean;
+  periodUntil: string;
+}) {
+  const ended = !revoked && periodUntil <= new Date().toISOString().slice(0, 10);
   return (
     <SemanticBadge
       spec={
-        revoked
+        revoked || ended
           ? {
-              label: "Revoked",
-              icon: "close",
+              label: revoked ? "Revoked" : "Period ended",
+              icon: revoked ? "close" : "info",
               variant: "warning",
               toneClass: "engagements-badge-warning",
             }
@@ -125,36 +139,60 @@ export function EngagementStateBadge({ revoked }: { revoked: boolean }) {
   );
 }
 
-export function PeriodCoverageBadge({
-  date,
-  periodFrom,
-  periodUntil,
-}: {
-  date: string;
-  periodFrom: string;
-  periodUntil: string;
-}) {
-  if (!isValidIsoDate(periodFrom) || !isValidIsoDate(periodUntil) || periodFrom >= periodUntil) {
-    return null;
+const GOVERNING_DATE_LABELS: Record<GoverningDateKind, string> = {
+  pull_request_merged_on: "Merged",
+  checked_on: "Checked",
+  assessed_on: "Assessed",
+  evidence_on: "Evidence dated",
+  observed_on: "Observed",
+};
+
+/** The server's period answer for one record: what date governs it and whether that date is inside. */
+export function PeriodAnswerBadge({ answer }: { answer?: RecordPeriod }) {
+  if (!answer) {
+    return <Text as="span" type="supporting" color="secondary" role="status">Checking period</Text>;
   }
-  const inside = date >= periodFrom && date < periodUntil;
+  if (answer.status === "unavailable" || !answer.governingDate || !answer.governingDateKind) {
+    return (
+      <SemanticBadge
+        spec={{
+          label: "Unavailable",
+          icon: "warning",
+          variant: "warning",
+          toneClass: "engagements-badge-warning",
+        }}
+      />
+    );
+  }
+  const inside = answer.status === "in_period";
   return (
     <SemanticBadge
-      spec={
-        inside
-          ? {
-              label: "In period",
-              icon: "check",
-              variant: "neutral",
-              toneClass: "engagements-badge-neutral",
-            }
-          : {
-              label: "Outside period",
-              icon: "warning",
-              variant: "warning",
-              toneClass: "engagements-badge-warning",
-            }
-      }
+      spec={{
+        label: (
+          <>
+            {GOVERNING_DATE_LABELS[answer.governingDateKind]}{" "}
+            <time dateTime={answer.governingDate}>{answer.governingDate}</time>
+            {inside ? " · in period" : " · outside period"}
+          </>
+        ),
+        icon: inside ? "check" : "warning",
+        variant: inside ? "neutral" : "warning",
+        toneClass: inside ? "engagements-badge-neutral" : "engagements-badge-warning",
+      }}
+    />
+  );
+}
+
+/** Marks a row the server refused when the engagement was submitted. */
+export function RefusedBadge() {
+  return (
+    <SemanticBadge
+      spec={{
+        label: "Refused on submit",
+        icon: "warning",
+        variant: "warning",
+        toneClass: "engagements-badge-warning",
+      }}
     />
   );
 }

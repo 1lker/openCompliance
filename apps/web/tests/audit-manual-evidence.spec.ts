@@ -1,4 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
+import { mockPeriodPreview } from "./periodPreviewMock";
 import { expect, test, type Page } from "@playwright/test";
 import type { components } from "../src/generated/schema";
 
@@ -28,6 +29,10 @@ async function mockWorkspace(page: Page, access: typeof operator | typeof review
 
 test("operator pins scoped manual evidence explicitly and preserves the exact creation retry", async ({ page }) => {
   await mockWorkspace(page, operator);
+  await mockPeriodPreview(page, {
+    "23": { date: evidence.evidenceOn, kind: "evidence_on" },
+    "24": { date: "2026-12-01", kind: "evidence_on" },
+  });
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({
     json: { access: operator, memberIds: [reviewer.memberId], nextAfter: null },
   }));
@@ -85,9 +90,6 @@ test("operator pins scoped manual evidence explicitly and preserves the exact cr
   await confirmation.getByRole("button", { name: "Pin manual evidence" }).click();
   await expect(form.getByRole("heading", { name: "Pin evidence selections (1 / 50)" })).toBeVisible();
   const submit = form.getByRole("button", { name: "Create engagement", exact: true });
-  await form.getByLabel("Period start (UTC, inclusive)").fill("2026-11-02");
-  await expect(submit).toBeDisabled();
-  await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "Could not create the audit engagement" })).toBeVisible();
   await submit.click();

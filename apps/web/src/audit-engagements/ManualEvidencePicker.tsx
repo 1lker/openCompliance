@@ -5,18 +5,15 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { ManualEvidence } from "../controls/manualEvidenceTransport";
-import { PeriodCoverageBadge } from "./EngagementBadges";
-import { isValidIsoDate } from "./helpers";
+import { PeriodAnswerBadge } from "./EngagementBadges";
 import ManualEvidenceMetadata from "./ManualEvidenceMetadata";
 import type { SelectedManualEvidence } from "./types";
 import { useManualEvidenceCandidates } from "./useManualEvidenceCandidates";
-
-export function isManualEvidenceInPeriod(evidenceOn: string, from: string, until: string) {
-  return isValidIsoDate(from) && isValidIsoDate(until) && evidenceOn >= from && evidenceOn < until;
-}
+import { usePeriodPreview } from "./usePeriodPreview";
+import type { PeriodRecord } from "./types";
 
 export default function ManualEvidencePicker({
   access,
@@ -40,8 +37,15 @@ export default function ManualEvidencePicker({
   const candidates = useManualEvidenceCandidates(access, onAuthFailure);
   const [inspect, setInspect] = useState<ManualEvidence>();
   const control = candidates.selectedControl;
+  const records = useMemo<PeriodRecord[]>(() => control
+    ? (candidates.records?.evidence ?? []).map((item) => ({
+      kind: "manual_evidence", controlId: control.id, manualEvidenceId: item.id,
+    })) : [], [candidates.records, control]);
+  const preview = usePeriodPreview({ periodFrom, periodUntil, records, onAuthFailure });
+  const answerOf = (item: ManualEvidence) => control && preview.periodValid
+    ? preview.answerFor({ kind: "manual_evidence", controlId: control.id, manualEvidenceId: item.id }) : undefined;
   const canPin = (item: ManualEvidence) =>
-    !disabled && !atLimit && isManualEvidenceInPeriod(item.evidenceOn, periodFrom, periodUntil)
+    !disabled && !atLimit && answerOf(item)?.status === "in_period"
     && !selected.some(({ selection }) => selection.controlId === control?.id && selection.manualEvidenceId === item.id);
 
   return (
@@ -83,8 +87,7 @@ export default function ManualEvidencePicker({
         <HStack key={item.id} gap={2} wrap="wrap" justify="between" className="engagements-picker-row">
           <VStack gap={1}>
             <Text weight="semibold">{item.title}</Text>
-            <Text type="supporting" color="secondary">Evidence date: <time dateTime={item.evidenceOn}>{item.evidenceOn}</time></Text>
-            <PeriodCoverageBadge date={item.evidenceOn} periodFrom={periodFrom} periodUntil={periodUntil} />
+            {preview.periodValid && <PeriodAnswerBadge answer={answerOf(item)} />}
           </VStack>
           <Button label={`Review ${item.title}`} variant="secondary" className="engagements-touch-action"
             isDisabled={!canPin(item)} onClick={() => setInspect(item)} />

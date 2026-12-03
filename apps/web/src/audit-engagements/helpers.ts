@@ -10,7 +10,9 @@ import type {
   ExternalFinding,
   ExternalReport,
   ParsedEngagementParams,
+  PeriodRecord,
   ProwlerEvidenceSelection,
+  RecordPeriod,
   RecordedDisposition,
   ReportOutcome,
 } from "./types";
@@ -66,6 +68,38 @@ export function isAuditSelection(value: unknown): value is AuditSelection {
     return isNonEmptyString(value.findingId) && isNonEmptyString(value.reportId);
   }
   return false;
+}
+
+const PERIOD_STATUSES = ["in_period", "outside_period", "unavailable"];
+const GOVERNING_DATE_KINDS = [
+  "pull_request_merged_on", "checked_on", "assessed_on", "evidence_on", "observed_on",
+];
+const PERIOD_RECORD_KINDS = ["check", "report", "manual_evidence", "prowler"];
+
+/** Shape check for one per-record period answer returned by the API. */
+export function isRecordPeriod(value: unknown): value is RecordPeriod {
+  if (!isRecord(value) || !isRecord(value.record)) return false;
+  if (typeof value.status !== "string" || !PERIOD_STATUSES.includes(value.status)) return false;
+  if (typeof value.record.kind !== "string" || !PERIOD_RECORD_KINDS.includes(value.record.kind)) return false;
+  if (value.status === "unavailable") return value.governingDate === undefined;
+  return isValidIsoDate(value.governingDate)
+    && typeof value.governingDateKind === "string"
+    && GOVERNING_DATE_KINDS.includes(value.governingDateKind);
+}
+
+/** Identity of a record in period answers; check records with a digest are identified by revision. */
+export function periodKey(record: PeriodRecord): string {
+  switch (record.kind) {
+    case "check":
+      return record.evidenceRevisionDigest
+        ? `check:${record.checkId}:${record.evidenceRevisionDigest}` : `check:${record.checkId}`;
+    case "report":
+      return `report:${record.findingId}:${record.reportId}`;
+    case "manual_evidence":
+      return `manual:${record.controlId}:${record.manualEvidenceId}`;
+    case "prowler":
+      return `prowler:${record.controlId}:${record.controlRevision}:${record.prowlerEvidenceId}`;
+  }
 }
 
 export function isAuditEngagement(value: unknown): value is AuditEngagement {
@@ -251,18 +285,6 @@ export function canonicalizeSelections(selections: AuditSelection[]): AuditSelec
     }
     return 0;
   });
-}
-
-export function prowlerObservedUtcDate(observedAt: string): string {
-  const timestamp = Date.parse(observedAt);
-  if (!Number.isFinite(timestamp)) return "";
-  return new Date(timestamp).toISOString().slice(0, 10);
-}
-
-export function isProwlerEvidenceInPeriod(observedAt: string, from: string, until: string): boolean {
-  if (!isValidIsoDate(from) || !isValidIsoDate(until) || from >= until) return false;
-  const observedOn = prowlerObservedUtcDate(observedAt);
-  return isValidIsoDate(observedOn) && observedOn >= from && observedOn < until;
 }
 
 export function prowlerRecordKey(controlId: string, prowlerEvidenceId: string): string {

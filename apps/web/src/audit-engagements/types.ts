@@ -50,6 +50,11 @@ export type ExternalFindingDetails =
   paths["/api/external-findings/{id}"]["get"]["responses"][200]["content"]["application/json"];
 export type ExternalReport = components["schemas"]["Report"];
 export type ReportOutcome = components["schemas"]["ReportOutcome"];
+export type PeriodRecord = components["schemas"]["PeriodRecord"];
+export type RecordPeriod = components["schemas"]["RecordPeriod"];
+export type PeriodStatus = components["schemas"]["PeriodStatus"];
+export type GoverningDateKind = components["schemas"]["GoverningDateKind"];
+export type PeriodPreviewRequest = components["schemas"]["PeriodPreviewRequest"];
 export type ReviewResponse =
   paths["/api/checks/{id}/review"]["get"]["responses"][200]["content"]["application/json"];
 
@@ -87,7 +92,7 @@ export type FindingCandidateState = {
 
 /** API failure preserving HTTP status and optional server error code. */
 export class EngagementApiError extends ApiError {
-  constructor(status: number, readonly code?: string) {
+  constructor(status: number, readonly code?: string, readonly refused: readonly RecordPeriod[] = []) {
     super(status);
     this.name = "EngagementApiError";
   }

@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -13,6 +12,7 @@ import GitHubWindowPicker from "./GitHubWindowPicker";
 import { attachWindowSample, type SampleCheck, type WindowSample } from "./githubWindowTransport";
 import { isAuthError, selectionMatches } from "./helpers";
 import type { AuditEngagementDetail } from "./types";
+import { DigestCell } from "./DigestCell";
 
 export default function EngagementGitHubWindow({
   access, detail, onSelectSample, onAuthFailure, onRefresh,
@@ -98,7 +98,7 @@ export default function EngagementGitHubWindow({
                 variant="secondary" className="engagements-selection-button" onClick={() => onSelectSample(selection)}>
                 <VStack gap={0.5}>
                   <Text type="label" weight="semibold">Inspect sample {selection.checkId}</Text>{" "}
-                  <Code className="engagements-code">{selection.evidenceRevisionDigest}</Code>
+                  <DigestCell value={selection.evidenceRevisionDigest} />
                 </VStack>
               </Button>
             );

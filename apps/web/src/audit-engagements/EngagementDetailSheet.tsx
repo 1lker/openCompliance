@@ -205,7 +205,7 @@ export function EngagementDetailSheet({
         </HStack>
 
         <HStack gap={2} wrap="wrap" vAlign="center">
-          <EngagementStateBadge revoked={revoked} />
+          <EngagementStateBadge revoked={revoked} periodUntil={engagement.periodUntil} />
           <Code color="secondary" className="engagements-code">
             <bdi>{engagement.id}</bdi>
           </Code>

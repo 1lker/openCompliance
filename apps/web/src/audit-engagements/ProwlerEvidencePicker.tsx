@@ -6,25 +6,21 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { ProwlerEvidence } from "../controls/prowlerEvidenceTransport";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import {
-  PeriodCoverageBadge,
+  PeriodAnswerBadge,
   ProwlerCoverageBadge,
   ProwlerFreshnessBadge,
   ProwlerPinnedBadge,
   ProwlerVerdictBadge,
 } from "./EngagementBadges";
-import {
-  isProwlerEvidenceInPeriod,
-  isValidIsoDate,
-  prowlerObservedUtcDate,
-  prowlerRecordKey,
-} from "./helpers";
+import { prowlerRecordKey } from "./helpers";
 import ProwlerEvidenceMetadata from "./ProwlerEvidenceMetadata";
-import type { PinnedProwlerCandidate } from "./types";
+import type { PeriodRecord, PinnedProwlerCandidate } from "./types";
+import { usePeriodPreview } from "./usePeriodPreview";
 import { useProwlerEvidenceCandidates } from "./useProwlerEvidenceCandidates";
 
 type PickerProps = {
@@ -38,6 +34,15 @@ type PickerProps = {
   onRemove: (item: PinnedProwlerCandidate) => void;
   onAuthFailure: (failure?: ApiError) => void;
 };
+
+function periodRecord(controlId: string, item: ProwlerEvidence): PeriodRecord {
+  return {
+    kind: "prowler",
+    controlId,
+    controlRevision: item.controlRevision,
+    prowlerEvidenceId: item.id,
+  };
+}
 
 type InspectedCandidate = {
   controlId: string;
@@ -66,7 +71,17 @@ export function ProwlerEvidenceChoices({
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
   const previousInspectKey = useRef<string | undefined>(undefined);
 
-  const periodValid = isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil) && periodFrom < periodUntil;
+  const readyRecords = recordsState.kind === "ready" ? recordsState : undefined;
+  const periodRecords = useMemo<PeriodRecord[]>(
+    () => readyRecords
+      ? readyRecords.page.evidence.map((item) => periodRecord(readyRecords.control.id, item))
+      : [],
+    [readyRecords],
+  );
+  const preview = usePeriodPreview({ periodFrom, periodUntil, records: periodRecords, onAuthFailure });
+  const periodValid = preview.periodValid;
+  const answerOf = (controlId: string, item: ProwlerEvidence) =>
+    periodValid ? preview.answerFor(periodRecord(controlId, item)) : undefined;
   const activeControl = recordsState.kind === "idle" ? undefined : recordsState.control;
 
   const activeInspect =
@@ -103,16 +118,16 @@ export function ProwlerEvidenceChoices({
     return (
       !disabled
       && !atLimit
-      && isProwlerEvidenceInPeriod(item.observedAt, periodFrom, periodUntil)
+      && answerOf(controlId, item)?.status === "in_period"
       && !findPinned(controlId, item.id)
     );
   }
 
-  const loadedRecords = recordsState.kind === "ready" ? recordsState.page.evidence : [];
-  const hasAnyInPeriod =
-    recordsState.kind === "ready"
-    && periodValid
-    && loadedRecords.some((item) => isProwlerEvidenceInPeriod(item.observedAt, periodFrom, periodUntil));
+  const loadedRecords = readyRecords?.page.evidence ?? [];
+  const loadedAnswers = readyRecords ? loadedRecords.map((item) => answerOf(readyRecords.control.id, item)) : [];
+  const noneInPeriod = loadedAnswers.length > 0
+    && loadedAnswers.every((answer) => answer !== undefined && answer.status !== "in_period");
+  const activeAnswer = activeInspect ? answerOf(activeInspect.controlId, activeInspect.evidence) : undefined;
 
   return (
     <VStack
@@ -318,7 +333,7 @@ export function ProwlerEvidenceChoices({
             </Text>
           ) : (
             <>
-              {periodValid && !hasAnyInPeriod && (
+              {noneInPeriod && (
                 <Text as="p" type="supporting" color="secondary">
                   None of the loaded Prowler results for this control fall within the selected UTC period.
                 </Text>
@@ -326,7 +341,6 @@ export function ProwlerEvidenceChoices({
 
               {loadedRecords.map((item) => {
                 const pinnedItem = findPinned(recordsState.control.id, item.id);
-                const observedDate = prowlerObservedUtcDate(item.observedAt);
                 const revisionTag =
                   item.controlRevision === recordsState.control.revision
                     ? "current revision"
@@ -355,11 +369,7 @@ export function ProwlerEvidenceChoices({
                           <ProwlerVerdictBadge verdict={item.reportedVerdict} />
                           <ProwlerCoverageBadge coverage={item.reportedCoverage} />
                           <ProwlerFreshnessBadge freshness={item.freshnessAtImport} />
-                          <PeriodCoverageBadge
-                            date={observedDate}
-                            periodFrom={periodFrom}
-                            periodUntil={periodUntil}
-                          />
+                          {periodValid && <PeriodAnswerBadge answer={answerOf(recordsState.control.id, item)} />}
                           {pinnedItem && <ProwlerPinnedBadge />}
                         </HStack>
                         <Text type="supporting" color="secondary">
@@ -460,12 +470,10 @@ export function ProwlerEvidenceChoices({
             controlId={activeInspect.controlId}
             controlTitle={activeInspect.controlTitle}
             evidence={activeInspect.evidence}
-            periodFrom={periodFrom}
-            periodUntil={periodUntil}
+            periodAnswer={periodValid ? activeAnswer ?? null : undefined}
             showDisclaimer
           />
-          {periodValid
-            && !isProwlerEvidenceInPeriod(activeInspect.evidence.observedAt, periodFrom, periodUntil) && (
+          {activeAnswer?.status === "outside_period" && (
               <Banner
                 status="warning"
                 role="status"

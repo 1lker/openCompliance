@@ -101,7 +101,7 @@ export function EngagementList({
                 header: "Status",
                 width: pixel(112),
                 renderCell: (engagement) => (
-                  <EngagementStateBadge revoked={Boolean(engagement.revokedAt)} />
+                  <EngagementStateBadge revoked={Boolean(engagement.revokedAt)} periodUntil={engagement.periodUntil} />
                 ),
               },
             ]}

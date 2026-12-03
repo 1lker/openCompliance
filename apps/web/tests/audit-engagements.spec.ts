@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { mockPeriodPreview } from "./periodPreviewMock";
 
 const scope = { workspaceId: "alpha", memberId: "operator" };
 const reviewerScope = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" as const };
@@ -109,6 +110,12 @@ test("operator creates engagement with period checks, stable requestId retry, im
   let failRefreshAfterCreate = true;
   let listCalls = 0;
 
+  await mockPeriodPreview(page, {
+    "check-1": { date: "2026-01-12", kind: "checked_on" },
+    "check-outside": { date: "2026-01-25", kind: "checked_on" },
+    "report-1": { date: "2026-01-14", kind: "assessed_on" },
+    "report-2": { date: "2026-01-24", kind: "assessed_on" },
+  });
   await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
   await page.route("**/api/workspace/members*", (route) => {
     const role = new URL(route.request().url()).searchParams.get("role");
@@ -264,8 +271,8 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await page.getByLabel("Period end (UTC, exclusive)").fill("2026-01-20");
 
   // Checks picker indicates period coverage and resolves exact digest from /api/checks/{id}/review
-  await expect(page.getByText("In period", { exact: true })).toBeVisible();
-  await expect(page.getByText("Outside period", { exact: true })).toBeVisible();
+  await expect(page.getByText("Checked 2026-01-12 · in period")).toBeVisible();
+  await expect(page.getByText("Checked 2026-01-25 · outside period")).toBeVisible();
   await page.getByRole("button", { name: "Select Production change approval" }).click();
   await expect(page.getByLabel("Selected evidence items").getByText(digestA)).toBeVisible();
 
