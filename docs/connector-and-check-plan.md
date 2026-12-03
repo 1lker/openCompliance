@@ -68,6 +68,12 @@ A reassessment records a complete new risk revision and retains its recorded own
 
 Operators can link a specific control revision as a treatment control for the current risk revision. The link retains the selected title, operator, and recording time, including when either definition is revised. Attachments are explicit for each risk revision and describe the planned response. Check results and independent review dispositions remain separate records.
 
+## Statement of Applicability
+
+Operators can record a Statement of Applicability by explicitly selecting one current or historical revision per control. Each statement captures the original control title, scope, applicability, and rationale. Operators may add a separate rationale and report the implementation status for each entry. The statement preserves the selected definitions and authored fields as controls change. Implementation status records the operator's report alongside the control definition.
+
+Statements hold 1–250 controls, and list and detail pages return up to 30 records. Reuse the same request ID as the original operator to retry an unchanged statement. The order of selections does not affect retries.
+
 ## Framework packs
 
 Operators can record a citation on the current definition revision of a control. Choose SOC 2, ISO 27001, NIST CSF, or CIS Controls and enter the edition and reference code as identifiers. Use ASCII letters or digits with single `.`, `_`, or `-` separators between groups. Edition identifiers accept 1–32 characters and are stored in lowercase. Reference codes accept 1–64 characters and are stored in uppercase. Each mapping keeps the submitting operator and recorded time. Earlier revisions retain their mappings, and reattaching the same canonical citation to the same revision returns the original record. A citation records the operator’s mapping only. Framework text and assessment outcomes are outside this record.

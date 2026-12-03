@@ -628,6 +628,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/applicability-statements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listApplicabilityStatements"];
+        put?: never;
+        post: operations["createApplicabilityStatement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/applicability-statements/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getApplicabilityStatement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/risks": {
         parameters: {
             query?: never;
@@ -801,6 +833,14 @@ export interface components {
         };
         /** @enum {string} */
         Applicability: "applicable" | "excluded";
+        ApplicabilityEntryInput: {
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            implementationStatus?: null | components["schemas"]["ImplementationStatus"];
+            /** @description Optional statement rationale, up to 1,000 characters after trimming. */
+            rationale?: string | null;
+        };
         AssignRequest: {
             failureCheckId: string;
             failureRunId: string;
@@ -1060,6 +1100,15 @@ export interface components {
             /** Format: date-time */
             until: string;
         };
+        CreateApplicabilityStatement: {
+            /** @description Explicit selection of one revision per control. */
+            entries: components["schemas"]["ApplicabilityEntryInput"][];
+            memberId: string;
+            requestId: string;
+            /** @description Statement title, up to 160 characters after trimming. */
+            title: string;
+            workspaceId: string;
+        };
         CreateAuditEngagement: components["schemas"]["EngagementActor"] & {
             /** @description Manual metadata selections share the 50-item limit with selections. */
             manualEvidenceSelections?: components["schemas"]["ManualEvidenceSelection"][];
@@ -1246,6 +1295,8 @@ export interface components {
         };
         /** @enum {string} */
         HistoryKind: "assigned" | "verified";
+        /** @enum {string} */
+        ImplementationStatus: "not_implemented" | "in_progress" | "implemented";
         LinkTreatmentControl: {
             controlId: string;
             /**
@@ -1594,6 +1645,41 @@ export interface components {
         };
         StartLogin: {
             workspaceId: string;
+        };
+        StatementDetail: {
+            access: components["schemas"]["Member"];
+            entries: components["schemas"]["StatementEntry"][];
+            nextBefore: string | null;
+            statement: components["schemas"]["StatementHeader"];
+        };
+        StatementEntry: {
+            applicability: components["schemas"]["Applicability"];
+            controlApplicabilityRationale: string | null;
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            controlScope: string;
+            controlTitle: string;
+            implementationStatus: null | components["schemas"]["ImplementationStatus"];
+            rationale: string | null;
+        };
+        StatementHeader: {
+            /** Format: date-time */
+            createdAt: string;
+            createdByMemberId: string;
+            /** Format: int32 */
+            entryCount: number;
+            id: string;
+            title: string;
+        };
+        StatementPage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            statements: components["schemas"]["StatementHeader"][];
+        };
+        StatementResponse: {
+            access: components["schemas"]["Member"];
+            statement: components["schemas"]["StatementHeader"];
         };
         Task: {
             /** Format: date-time */
@@ -4823,6 +4909,214 @@ export interface operations {
                 };
             };
             /** @description Overview could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listApplicabilityStatements: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 workspace statement headers, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementPage"];
+                };
+            };
+            /** @description Invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Statements unavailable for this role */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Statements could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createApplicabilityStatement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateApplicabilityStatement"];
+            };
+        };
+        responses: {
+            /** @description Original statement for an identical request by this operator */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementResponse"];
+                };
+            };
+            /** @description Statement created from explicitly selected control revisions */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementResponse"];
+                };
+            };
+            /** @description Invalid statement, entry limits or repeated control */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Statement creation or a selected control revision unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID belongs to a different statement */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Statement could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getApplicabilityStatement: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding entry page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Statement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Statement header and up to 30 pinned controls, ordered by descending control ID */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementDetail"];
+                };
+            };
+            /** @description Invalid statement ID or page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Statement unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Statement could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

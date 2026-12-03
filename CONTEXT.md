@@ -14,3 +14,5 @@
 - **Risk assessment** — a recorded judgment about how likely a risk is and what impact it could have.
 - **Risk treatment** — the planned response to an assessed risk, such as mitigating, accepting, avoiding, or transferring it.
 - **Treatment control** — a control chosen as part of the planned response to a specific risk assessment.
+- **Statement of Applicability** — a record of chosen control revisions with their applicability, rationale, and reported implementation status.
+- **Implementation status** — the operator's recorded state of putting a selected control into practice for the statement's scope.
