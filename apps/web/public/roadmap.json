@@ -301,7 +301,8 @@
           "title": "Workspace and evidence audit log",
           "description": "Record who accessed, changed, approved, or exported evidence and configuration with timestamped events.",
           "status": "in_progress",
-          "pullRequest": 59
+          "pullRequest": 59,
+          "relatedPullRequests": [60]
         }
       ]
     },
