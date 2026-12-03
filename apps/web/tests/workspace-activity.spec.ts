@@ -3,6 +3,8 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 
+type ActivityEvent = components["schemas"]["ActivityEvent"];
+type LegacyEvent = Omit<ActivityEvent, "controlId" | "controlRevision">;
 const activityPath = /\/api\/workspace\/activity(?:\?|$)/;
 const operator = { workspaceId: "activity-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
 const first = {
@@ -14,7 +16,7 @@ const first = {
   externalFindingId: null,
   auditEngagementId: null,
   auditItemId: null,
-} satisfies components["schemas"]["ActivityEvent"];
+} satisfies LegacyEvent;
 const longCheckId = `check-${"a".repeat(250)}`;
 const older = {
   ...first,
@@ -24,7 +26,7 @@ const older = {
   checkId: longCheckId,
   auditEngagementId: "engagement-fixture",
   auditItemId: `sha256:${"b".repeat(64)}`,
-} satisfies components["schemas"]["ActivityEvent"];
+} satisfies LegacyEvent;
 
 function deferred() {
   let resolve!: () => void;
@@ -125,6 +127,80 @@ test("reads activity only after authorization and retries history by exact curso
     await page.addStyleTag({ content: "html { font-size: 200%; }" });
     await expect(pinned).toContainText(longCheckId);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+});
+
+test("shows four control event labels and revisions alongside legacy activity", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const kinds = [
+    ["control_manual_evidence_recorded", "Manual evidence recorded for control", 2],
+    ["control_evidence_attached", "Evidence linked to control", 2],
+    ["control_revised", "Control revised", 2],
+    ["control_created", "Control created", 1],
+  ] as const;
+  const controlId = "9007199254740993";
+  const privateFields = {
+    documentDigest: `sha256:${"f".repeat(64)}`,
+    documentReference: "fixture-private-reference",
+    payload: "fixture-private-payload",
+  };
+  const events = kinds.map(([kind, , controlRevision], index) => ({
+    ...first, id: String(60 - index), kind, memberId: operator.memberId, controlId, controlRevision,
+    ...privateFields,
+  }));
+  await page.route(activityPath, (route) => route.fulfill({ json: { access: operator, events: [
+    ...events,
+    { ...first, id: "6" },
+    { ...older, id: "5", controlId: null, controlRevision: null },
+  ], nextBefore: null } }));
+
+  await page.goto("/?view=activity");
+  const list = activityList(page);
+  await expect(list.getByRole("listitem")).toHaveCount(6);
+  for (const [, label, revision] of kinds) {
+    const row = list.getByRole("listitem").filter({ hasText: label });
+    await expect(row).toContainText(`Control: ${controlId}`);
+    await expect(row).toContainText(`Revision: ${revision}`);
+    await expect(row).toContainText(`Member: ${operator.memberId}`);
+    for (const value of Object.values(privateFields)) await expect(row).not.toContainText(value);
+  }
+  const legacy = list.getByRole("listitem").filter({ hasText: /Access revoked|Pinned check viewed/ });
+  await expect(legacy).toHaveCount(2);
+  await expect(legacy.filter({ hasText: /Control:|Revision:/ })).toHaveCount(0);
+  await expect(list.getByRole("link")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("rejects incomplete, invalid and unexpected control targets", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const invalid = { ...first, id: "9007199254740994", kind: "control_created", memberId: "invalid-event-member" };
+  const invalidTargets = [
+    { controlId: "12" },
+    { controlId: "9223372036854775808", controlRevision: 1 },
+    { controlId: "12", controlRevision: "1" },
+    { controlId: "12", controlRevision: 2147483648 },
+    { controlId: "12", controlRevision: 1, checkId: "unexpected-check" },
+    { controlId: "12", controlRevision: 1, kind: "signed_in" },
+  ] as const;
+  let target: (typeof invalidTargets)[number] = invalidTargets[0];
+  await page.route(activityPath, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    return route.fulfill({ json: before === first.id
+      ? { access: operator, events: [{ ...invalid, ...target }], nextBefore: null }
+      : { access: operator, events: [first], nextBefore: first.id } });
+  });
+
+  await page.goto("/?view=activity");
+  const list = activityList(page);
+  await expect(list).toContainText(first.memberId);
+  for (const invalidTarget of invalidTargets) {
+    target = invalidTarget;
+    const response = page.waitForResponse((item) => new URL(item.url()).searchParams.get("before") === first.id);
+    await page.getByRole("button", { name: /^(Load older activity|Retry loading older activity)$/ }).click();
+    expect((await response).status()).toBe(200);
+    await expect(page.getByRole("alert")).toHaveText("Could not load older activity.");
+    await expect(list.getByRole("listitem")).toHaveCount(1);
+    await expect(list).not.toContainText(invalid.memberId);
   }
 });
 

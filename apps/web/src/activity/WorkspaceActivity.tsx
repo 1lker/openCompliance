@@ -9,10 +9,12 @@ import { VStack } from "@astryxdesign/core/VStack";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import { controlEventLabels } from "./controlEventLabels";
 import type { ActivityEvent } from "./transport";
 import { useWorkspaceActivity } from "./useWorkspaceActivity";
 
 const labels = new Map([
+  ...controlEventLabels,
   ["access_issued", "Access granted"],
   ["access_revoked", "Access revoked"],
   ["audit_check_read", "Pinned check viewed"],
@@ -49,6 +51,8 @@ const targets = [
   ["External finding", "externalFindingId"],
   ["Audit engagement", "auditEngagementId"],
   ["Audit item", "auditItemId"],
+  ["Control", "controlId"],
+  ["Revision", "controlRevision"],
 ] as const;
 
 function ActivityId({ label, value }: { label: string; value: string }) {
@@ -71,7 +75,7 @@ function ActivityRow({ event }: { event: ActivityEvent }) {
           </HStack>
           {targets.some(([, field]) => event[field] !== null) && (
             <HStack gap={3} wrap="wrap">
-              {targets.map(([label, field]) => event[field] !== null && <ActivityId key={field} label={label} value={event[field]} />)}
+              {targets.map(([label, field]) => event[field] !== null && <ActivityId key={field} label={label} value={String(event[field])} />)}
             </HStack>
           )}
         </VStack>
