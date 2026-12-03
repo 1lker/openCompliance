@@ -1,3 +1,8 @@
+html, body {
+  background-color: var(--color-background-surface);
+  color: var(--color-text-primary);
+}
+
 .workspace-app {
   display: contents;
 }

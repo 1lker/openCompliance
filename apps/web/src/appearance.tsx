@@ -11,6 +11,7 @@ import { neutralTheme } from "@astryxdesign/theme-neutral/built";
 import { useEffect, useState } from "react";
 
 const storageKey = "open-compliance.appearance";
+const legacyStorageKey = "portable-compliance.appearance";
 const modeLabels = { light: "Light", dark: "Dark", system: "System" } as const;
 const accents = {
   monochrome: { label: "Monochrome", palette: neutralPalettes.neutral },
@@ -37,18 +38,30 @@ function isAccent(value: unknown): value is Accent {
   return typeof value === "string" && Object.hasOwn(accents, value);
 }
 
+function syncDocumentMode(mode: Mode) {
+  if (typeof document === "undefined") return;
+  if (mode === "system") {
+    document.documentElement.removeAttribute("data-theme");
+  } else {
+    document.documentElement.setAttribute("data-theme", mode);
+  }
+}
+
 function readAppearance(): Appearance {
   try {
     const saved = JSON.parse(
       window.localStorage.getItem(storageKey)
-        ?? window.localStorage.getItem("portable-compliance.appearance")
+        ?? window.localStorage.getItem(legacyStorageKey)
         ?? "null",
     ) as Partial<Appearance> | null;
-    return {
+    const appearance: Appearance = {
       mode: isMode(saved?.mode) ? saved.mode : defaultAppearance.mode,
       accent: isAccent(saved?.accent) ? saved.accent : defaultAppearance.accent,
     };
+    syncDocumentMode(appearance.mode);
+    return appearance;
   } catch {
+    syncDocumentMode(defaultAppearance.mode);
     return defaultAppearance;
   }
 }
@@ -77,12 +90,25 @@ export function useAppearance() {
   const [appearance, setAppearance] = useState(readAppearance);
 
   useEffect(() => {
+    syncDocumentMode(appearance.mode);
     try {
       window.localStorage.setItem(storageKey, JSON.stringify(appearance));
     } catch {
       // Browser storage can be unavailable. The current session still remembers its choice.
     }
   }, [appearance]);
+
+  useEffect(() => {
+    function onStorage(event: StorageEvent) {
+      if (event.key !== null && event.key !== storageKey && event.key !== legacyStorageKey) return;
+      const next = readAppearance();
+      setAppearance((current) =>
+        current.mode === next.mode && current.accent === next.accent ? current : next,
+      );
+    }
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
 
   return {
     appearance,
