@@ -8,7 +8,7 @@ import "../icons";
 import "../ui.css";
 
 /** The server computes the state against its clock; the web only renders it. */
-export type TimeState = "none" | "due_soon" | "overdue" | "expired" | "stale" | "period_ended";
+export type TimeState = "none" | "due_soon" | "waiting" | "overdue" | "expired" | "stale" | "period_ended";
 
 export const DEFAULT_NO_DATE_TEXT = "No due date";
 
@@ -21,6 +21,7 @@ type TimeForm = {
 /** Attention states are warning amber, the rest stay neutral; the text always carries the date. */
 const TIME_FORMS: Record<Exclude<TimeState, "none">, TimeForm> = {
   due_soon: { icon: "clock", tone: "secondary", text: (date) => <>Due {date}</> },
+  waiting: { icon: "clock", tone: "secondary", text: (date) => <>Waiting since {date}</> },
   overdue: { icon: "warning", tone: "warning", text: (date) => <>Overdue · due {date}</> },
   expired: { icon: "warning", tone: "warning", text: (date) => <>Expired {date}</> },
   stale: { icon: "warning", tone: "warning", text: (date) => <>Stale · collected {date}</> },

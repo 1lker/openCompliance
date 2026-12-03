@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApplicabilityIcon, FrameworksIcon, GoogleWorkspaceIcon, MembersIcon, PoliciesIcon } from "./nav-icons";
+import { ApplicabilityIcon, FrameworksIcon, GoogleWorkspaceIcon, MembersIcon, PoliciesIcon, SetupCheckIcon } from "./nav-icons";
 import { isRoleRestricted } from "./workspace-session/selectors";
 
 export const roleLabels: Record<WorkspaceAccess["role"], string> = {
@@ -12,6 +12,7 @@ export const roleLabels: Record<WorkspaceAccess["role"], string> = {
 };
 
 export const views = {
+  "my-work": { label: "My work", href: "/?view=my-work" },
   overview: { label: "Overview", href: "/" },
   evidence: { label: "Evidence", href: "/?view=evidence" },
   "google-workspace": { label: "Google Workspace", href: "/?view=google-workspace" },
@@ -27,6 +28,7 @@ export const views = {
   activity: { label: "Activity", href: "/?view=activity" },
   roadmap: { label: "Roadmap", href: "/?view=roadmap" },
   frameworks: { label: "Frameworks", href: "/?view=frameworks" },
+  "setup-check": { label: "Setup check", href: "/?view=setup-check" },
 } as const;
 
 export type ViewKey = keyof typeof views;
@@ -35,6 +37,7 @@ export type View = ViewKey | "github";
 export type NavIcon = IconName | ComponentType<SVGProps<SVGSVGElement>>;
 
 export const viewIcons: Record<View, NavIcon> = {
+  "my-work": "success",
   overview: "viewColumns",
   evidence: "copy",
   github: "wrench",
@@ -51,12 +54,14 @@ export const viewIcons: Record<View, NavIcon> = {
   activity: "clock",
   roadmap: "calendar",
   frameworks: FrameworksIcon,
+  "setup-check": SetupCheckIcon,
 };
 
 export const publicViewKeys: readonly ViewKey[] = ["overview", "evidence", "roadmap"];
 
 export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> = {
   operator: [
+    "my-work",
     "overview",
     "evidence",
     "google-workspace",
@@ -71,17 +76,23 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "activity",
     "roadmap",
     "frameworks",
+    "setup-check",
   ],
-  reviewer: ["overview", "evidence", "engagements", "roadmap"],
-  tester: ["findings", "roadmap"],
+  reviewer: ["my-work", "overview", "evidence", "engagements", "roadmap"],
+  tester: ["my-work", "findings", "roadmap"],
   participant: [],
 };
 
 export const workflowNavGroups: readonly {
-  id: "monitoring" | "controls" | "audits";
+  id: "work" | "monitoring" | "controls" | "audits";
   title: string;
   items: readonly View[];
 }[] = [
+  {
+    id: "work",
+    title: "Your work",
+    items: ["my-work"],
+  },
   {
     id: "monitoring",
     title: "Monitoring & evidence",
@@ -103,7 +114,7 @@ export const workflowNavGroups: readonly {
   {
     id: "audits",
     title: "Audits & review",
-    items: ["engagements", "findings", "members", "activity", "roadmap"],
+    items: ["engagements", "findings", "members", "activity", "roadmap", "setup-check"],
   },
 ];
 

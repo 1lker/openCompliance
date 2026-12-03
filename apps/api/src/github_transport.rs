@@ -412,6 +412,8 @@ impl GitHubTransport {
             StatusCode::TOO_MANY_REQUESTS => Err(SourceError::RateLimited),
             StatusCode::FORBIDDEN if rate_limited => Err(SourceError::RateLimited),
             StatusCode::FORBIDDEN | StatusCode::NOT_FOUND => Err(SourceError::ScopeDenied),
+            // GitHub refuses a token request for a repository outside the installation with 422.
+            StatusCode::UNPROCESSABLE_ENTITY if !retry_read => Err(SourceError::ScopeDenied),
             _ => Err(SourceError::Unavailable),
         }
     }

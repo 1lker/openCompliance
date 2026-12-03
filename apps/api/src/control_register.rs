@@ -40,6 +40,27 @@ const LATEST_CONTROL_REVISION: &str = "LEFT JOIN LATERAL (
              ORDER BY r.revision DESC LIMIT 1
          ) latest ON TRUE";
 
+/// SQL: today's calendar day in UTC on the database clock.
+pub(crate) const TODAY_UTC: &str = "(statement_timestamp() AT TIME ZONE 'UTC')::date";
+
+/// SQL predicate: a due or review date that is before today in UTC. Every overdue list
+/// uses this one definition so the same record is overdue everywhere.
+pub(crate) fn date_overdue(date: &str) -> String {
+    format!("{date} < {TODAY_UTC}")
+}
+
+/// SQL: one row per control in the workspace (`$1`) with its current revision number and
+/// definition, falling back to the original definition before the first revision.
+pub(crate) fn current_control_definitions() -> String {
+    format!(
+        "SELECT c.id,COALESCE(latest.revision,1) AS revision,
+                COALESCE(latest.definition,{ORIGINAL_DEFINITION}) AS definition
+         FROM program_controls c
+         {LATEST_CONTROL_REVISION}
+         WHERE c.workspace_id=$1"
+    )
+}
+
 /// SQL predicate: manual evidence is recorded on the given control revision.
 fn manual_evidence_on(workspace: &str, control: &str, revision: &str) -> String {
     format!(
@@ -421,7 +442,7 @@ pub(crate) async fn operator(
     Ok((tx, member))
 }
 
-fn text(value: &str, maximum: usize) -> Result<String, ApiFailure> {
+pub(crate) fn text(value: &str, maximum: usize) -> Result<String, ApiFailure> {
     let value = value.trim();
     if value.is_empty() || value.contains('\0') || value.chars().count() > maximum {
         return Err(invalid());

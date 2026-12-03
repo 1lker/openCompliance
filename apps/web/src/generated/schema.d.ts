@@ -852,6 +852,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listEvidenceDocuments"];
+        put?: never;
+        post: operations["uploadEvidenceDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getEvidenceDocument"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["uploadEvidenceDocumentVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{id}/versions/{version}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadEvidenceDocumentVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/example/roster": {
         parameters: {
             query?: never;
@@ -1118,6 +1182,38 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["changeMemberRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/my-work": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMyWork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/my-work/{group}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMyWorkGroup"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1780,6 +1876,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace/setup-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSetupCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1806,6 +1918,9 @@ export interface components {
             controlId: string | null;
             /** Format: int32 */
             controlRevision: number | null;
+            documentId?: string | null;
+            /** Format: int32 */
+            documentVersion?: number | null;
             externalFindingId: string | null;
             id: string;
             kind: string;
@@ -2169,6 +2284,8 @@ export interface components {
             access?: null | components["schemas"]["Member"];
             checks: components["schemas"]["Check"][];
         };
+        /** @enum {string} */
+        Classification: "internal" | "confidential" | "restricted";
         CollectionCadence: {
             /** Format: int32 */
             intervalHours: number;
@@ -2439,6 +2556,60 @@ export interface components {
             reviewerMemberId: string;
             /** Format: int32 */
             revisionNumber: number;
+        };
+        Document: {
+            classification: components["schemas"]["Classification"];
+            /** Format: date-time */
+            createdAt: string;
+            createdByMemberId: string;
+            currentVersion: components["schemas"]["DocumentVersion"];
+            id: string;
+            ownerMemberId: string;
+            title: string;
+            /** Format: int32 */
+            versionCount: number;
+        };
+        DocumentDetail: {
+            access: components["schemas"]["Member"];
+            document: components["schemas"]["Document"];
+            limits: components["schemas"]["DocumentLimits"];
+            nextBefore: string | null;
+            /** @description Newest first. */
+            versions: components["schemas"]["DocumentVersion"][];
+        };
+        /** @description Upload limits read once at startup. The size limit never exceeds the evidence store bound. */
+        DocumentLimits: {
+            contentTypes: string[];
+            maxBytes: number;
+        };
+        DocumentPage: {
+            access: components["schemas"]["Member"];
+            documents: components["schemas"]["Document"][];
+            limits: components["schemas"]["DocumentLimits"];
+            nextBefore: string | null;
+            /**
+             * Format: int64
+             * @description Documents matching the search and filter across all pages.
+             */
+            total: number;
+        };
+        DocumentUpload: {
+            access: components["schemas"]["Member"];
+            document: components["schemas"]["Document"];
+            version: components["schemas"]["DocumentVersion"];
+        };
+        DocumentVersion: {
+            contentType: string;
+            /** @description SHA-256 the server computed over the stored bytes, prefixed with sha256:. */
+            digest: string;
+            fileName: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** Format: date-time */
+            uploadedAt: string;
+            uploadedByMemberId: string;
+            /** Format: int32 */
+            version: number;
         };
         EngagementActor: {
             memberId: string;
@@ -2987,12 +3158,34 @@ export interface components {
             memberId: string;
             role: null | components["schemas"]["Role"];
         };
+        MyWork: {
+            access: components["schemas"]["Member"];
+            /** Format: date-time */
+            asOf: string;
+            /**
+             * Format: int32
+             * @description Days ahead of today that count as due soon; null when the deployment sets no window.
+             */
+            dueSoonDays: number | null;
+            groups: components["schemas"]["WorkGroups"];
+        };
+        MyWorkPage: {
+            access: components["schemas"]["Member"];
+            /** Format: date-time */
+            asOf: string;
+            group: components["schemas"]["WorkGroup"];
+        };
         NeedsAttention: {
             access: components["schemas"]["Member"];
             /** Format: date-time */
             asOf: string;
             groups: components["schemas"]["AttentionGroups"];
         };
+        /**
+         * @description What the operator should do next to reach a first check result.
+         * @enum {string}
+         */
+        NextStep: "fix_failed_probes" | "open_github_connection" | "enable_connector" | "open_evidence";
         Observation: {
             detail: string;
             id: string;
@@ -3327,6 +3520,31 @@ export interface components {
             parent: string | null;
             title: string;
         };
+        Probe: {
+            /**
+             * Format: int64
+             * @description Database clock minus this host's clock.
+             */
+            clockSkewSeconds?: number | null;
+            /** @description Stable machine-readable reason for the status. */
+            code: string;
+            /**
+             * Format: date-time
+             * @description When the served certificate stops being valid.
+             */
+            expiresAt?: string | null;
+            /**
+             * Format: int64
+             * @description Free space on the volume holding the evidence directory.
+             */
+            freeMebibytes?: number | null;
+            /** @description The next step to fix or understand the result. */
+            hint?: string | null;
+            id: components["schemas"]["ProbeId"];
+            status: components["schemas"]["Status"];
+        };
+        /** @enum {string} */
+        ProbeId: "oidc_discovery" | "oidc_acr" | "github_app" | "github_workspace" | "google_client" | "google_workspace" | "prowler_workspace" | "tls_certificate" | "evidence_directory" | "clock_skew" | "active_operator";
         /** @enum {string} */
         ProblemCode: "malformed_file" | "unsupported_format_version" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row";
         ProgramRisk: {
@@ -3980,6 +4198,15 @@ export interface components {
         SetActivation: components["schemas"]["WriteBinding"] & {
             active: boolean;
         };
+        SetupCheck: {
+            access: components["schemas"]["Member"];
+            /** Format: date-time */
+            checkedAt: string;
+            nextStep: components["schemas"]["NextStep"];
+            probes: components["schemas"]["Probe"][];
+            /** @description False when any probe failed. Warnings and skipped probes do not fail the check. */
+            ready: boolean;
+        };
         SignIn: {
             code: string;
         };
@@ -4045,6 +4272,8 @@ export interface components {
             access: components["schemas"]["Member"];
             statement: components["schemas"]["StatementHeader"];
         };
+        /** @enum {string} */
+        Status: "ok" | "warning" | "failed" | "skipped";
         SubmissionInput: {
             /** @enum {string} */
             kind: "existing";
@@ -4184,6 +4413,74 @@ export interface components {
         };
         /** @enum {string} */
         WindowStatus: "complete" | "incomplete";
+        /**
+         * @description What the member does to complete one kind of work. The web renders it as the row's button.
+         * @enum {string}
+         */
+        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "review_audit";
+        WorkGroup: {
+            /** @description One page of items in the group's order, at most 30. */
+            items: components["schemas"]["WorkItem"][];
+            /** @description Pass to `/api/my-work/{group}` for the next page; null on the last page. */
+            nextCursor: string | null;
+            /**
+             * Format: int64
+             * @description Every item in the group at asOf.
+             */
+            total: number;
+        };
+        WorkGroups: {
+            /** @description Dated work due within the configured window, soonest first. Empty when no window is configured. */
+            dueSoon: components["schemas"]["WorkGroup"];
+            /** @description Work with no date. */
+            noDate: components["schemas"]["WorkGroup"];
+            /** @description Dated work whose date is before today in UTC, oldest first. */
+            overdue: components["schemas"]["WorkGroup"];
+            /** @description Other dated work, soonest first. */
+            upcoming: components["schemas"]["WorkGroup"];
+            /** @description Work waiting on the member that has no deadline, longest waiting first. */
+            waiting: components["schemas"]["WorkGroup"];
+        };
+        WorkItem: {
+            checkId: string | null;
+            /** @description What is being asked, when the record carries it. */
+            detail: string | null;
+            /**
+             * Format: date
+             * @description UTC date the work is due; null when the work has no deadline.
+             */
+            dueOn: string | null;
+            evidenceRevisionDigest: string | null;
+            /** @description Record ID, unique within its kind. */
+            id: string;
+            kind: components["schemas"]["WorkKind"];
+            /** @description Control that holds an evidence request. */
+            parentId: string | null;
+            /** @description The action that completes the work, for the row's button. */
+            primaryAction: components["schemas"]["WorkAction"];
+            /**
+             * Format: int32
+             * @description Control revision the link opens.
+             */
+            revision: number | null;
+            /** @description Human name of the record the work belongs to. */
+            title: string;
+            /**
+             * Format: date
+             * @description UTC date the member was asked, for work that waits on them without a deadline; null otherwise.
+             */
+            waitingSince: string | null;
+        };
+        /**
+         * @description The kinds of work a member can be asked to do. Each kind has one module under `sources`.
+         * @enum {string}
+         */
+        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement";
+        /**
+         * @description The groups of the queue, in the order the web lists them.
+         * @enum {string}
+         */
+        WorkState: "overdue" | "due_soon" | "upcoming" | "waiting" | "no_date";
         WriteAuditFeedback: components["schemas"]["EngagementActor"] & components["schemas"]["AuditFeedbackAction"] & {
             /** @description Reuse this ID when retrying this exact submission. */
             requestId: string;
@@ -8641,6 +8938,489 @@ export interface operations {
             };
         };
     };
+    listEvidenceDocuments: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+                /** @description Text the document title contains, ignoring case */
+                search?: string;
+                /** @description Only documents with this classification */
+                classification?: components["schemas"]["Classification"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 private evidence documents, newest first, with their current version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentPage"];
+                };
+            };
+            /** @description Invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot open private documents; the attempt is recorded */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Documents unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Documents could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    uploadEvidenceDocument: {
+        parameters: {
+            query: {
+                /** @description Active workspace */
+                workspaceId: string;
+                /** @description Signed-in member */
+                memberId: string;
+                /** @description Idempotency key for this upload */
+                requestId: string;
+                /** @description Document title */
+                title: string;
+                /** @description Document classification */
+                classification: components["schemas"]["Classification"];
+                /** @description Operator who owns the document */
+                ownerMemberId: string;
+                /** @description Original file name */
+                fileName: string;
+                /** @description SHA-256 of the file computed by the client, prefixed with sha256: */
+                sha256: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The original file bytes. Content-Type must be on the allow-list, and the file name extension and leading bytes must match it. */
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description Original upload for the exact request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentUpload"];
+                };
+            };
+            /** @description Document and its first version stored */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentUpload"];
+                };
+            };
+            /** @description Invalid metadata, a file name with control or bidirectional characters, an empty file, or the declared hash does not match the bytes */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; a role refusal is recorded */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Documents or the requested owner are unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID already belongs to a different upload */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description File exceeds the configured size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description File type is not on the allow-list, or the file name or leading bytes do not match it */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Document could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Private document storage is not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getEvidenceDocument: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore to read older versions */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Document with up to 30 of its versions, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentDetail"];
+                };
+            };
+            /** @description Invalid document ID or version cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot open the document; the attempt is recorded */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Document not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Document could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    uploadEvidenceDocumentVersion: {
+        parameters: {
+            query: {
+                /** @description Active workspace */
+                workspaceId: string;
+                /** @description Signed-in member */
+                memberId: string;
+                /** @description Idempotency key for this upload */
+                requestId: string;
+                /** @description Original file name */
+                fileName: string;
+                /** @description SHA-256 of the file computed by the client, prefixed with sha256: */
+                sha256: string;
+            };
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description The original file bytes. Content-Type must be on the allow-list, and the file name extension and leading bytes must match it. */
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description Original version for the exact request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentUpload"];
+                };
+            };
+            /** @description New immutable version stored; earlier versions are unchanged */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentUpload"];
+                };
+            };
+            /** @description Invalid metadata, a file name with control or bidirectional characters, an empty file, or the declared hash does not match the bytes */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding or role refused; a role refusal is recorded */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Document not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID already belongs to a different upload */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description File exceeds the configured size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description File type is not on the allow-list, or the file name or leading bytes do not match it */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Version could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Private document storage is not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    downloadEvidenceDocumentVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+                /** @description Version number */
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stored bytes as an attachment, never rendered inline */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            /** @description Invalid document ID or version */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot download the document; the attempt is recorded */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Document version not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Stored bytes are missing or no longer match their hash */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Private document storage is not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getExampleRoster: {
         parameters: {
             query?: never;
@@ -9940,6 +10720,124 @@ export interface operations {
                 };
             };
             /** @description Role could not be changed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listMyWork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed-in member's own open work grouped as overdue, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyWork"];
+                };
+            };
+            /** @description The queue takes no parameters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description My work is unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description My work could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listMyWorkGroup: {
+        parameters: {
+            query?: {
+                /** @description Use nextCursor from the preceding page */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The group to read */
+                group: components["schemas"]["WorkState"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 of the signed-in member's own items in one group, continuing after the cursor */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyWorkPage"];
+                };
+            };
+            /** @description Unknown group or invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description My work is unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description My work could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -13684,6 +14582,53 @@ export interface operations {
                 };
             };
             /** @description Needs-attention readiness could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getSetupCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Live results for sign-in, this workspace's connectors, the HTTPS endpoint, evidence storage and the database clock */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupCheck"];
+                };
+            };
+            /** @description A session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The setup check is only available to operators of a private workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The session could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

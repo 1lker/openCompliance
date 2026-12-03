@@ -21,6 +21,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNo
 import type { WorkspaceAccess } from "./api";
 import ExampleWorkspaceTag from "./example-roles/ExampleWorkspaceTag";
 import { useExampleIdentity } from "./example-roles/useExampleRoster";
+import { PageHeader } from "./ui/PageHeader";
 import {
   publicViewKeys,
   resolveWorkflowNavGroups,
@@ -271,6 +272,7 @@ export default function WorkspaceShell({
   roleSwitchMenu,
   collapsedRoleSwitchMenu,
   actions,
+  description,
   onNavigate,
   children,
 }: {
@@ -284,6 +286,7 @@ export default function WorkspaceShell({
   roleSwitchMenu?: ReactNode;
   collapsedRoleSwitchMenu?: ReactNode;
   actions?: ReactNode;
+  description?: string;
   onNavigate?: (event: MouseEvent) => void;
   children: ReactNode;
 }) {
@@ -418,6 +421,13 @@ export default function WorkspaceShell({
       : "evidence-page evidence-page-editorial"
     : "evidence-page";
 
+  const title =
+    view === "github"
+      ? "GitHub connection"
+      : view === "applicability-statements"
+        ? "Statement of Applicability"
+        : views[view].label;
+
   return (
     <AppShell
       className={access ? "signed-workspace" : undefined}
@@ -432,16 +442,11 @@ export default function WorkspaceShell({
       topNav={access ? signedInCompactTopNav : publicTopNav}
     >
       <VStack gap={access ? 5 : 6} className={pageWidthClass}>
-        <WorkspacePageHeader
-          title={
-            view === "github"
-              ? "GitHub connection"
-              : view === "applicability-statements"
-                ? "Statement of Applicability"
-                : views[view].label
-          }
-          actions={actions}
-        />
+        {description ? (
+          <PageHeader title={title} description={description} secondaryActions={actions} />
+        ) : (
+          <WorkspacePageHeader title={title} actions={actions} />
+        )}
         {!access && <Divider />}
         {children}
       </VStack>

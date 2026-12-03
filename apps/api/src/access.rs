@@ -209,7 +209,7 @@ pub(crate) async fn member(
     }
 }
 
-async fn session_member(
+pub(crate) async fn session_member(
     connection: &mut PgConnection,
     policy: &AccessPolicy,
     headers: &HeaderMap,
@@ -287,6 +287,22 @@ pub(crate) async fn policy_participant(
     }
     if write {
         require_current_sign_in(&mut tx, &state.access).await?;
+    }
+    Ok((tx, member))
+}
+
+/// Any signed-in member of a private workspace, whatever their role. Callers apply their own role rules.
+pub(crate) async fn signed_in_member(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
+    state.access.require_private_mode()?;
+    let mut tx = state.pool.begin().await.map_err(unavailable)?;
+    let member = session_member(&mut tx, &state.access, headers)
+        .await?
+        .ok_or_else(unauthorized)?;
+    if member.workspace_id == DEMO_WORKSPACE {
+        return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
     }
     Ok((tx, member))
 }

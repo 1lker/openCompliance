@@ -13,11 +13,13 @@ export type WorkspaceView =
   | "policies"
   | "assigned-policies"
   | "members"
+  | "my-work"
   | "activity"
   | "roadmap"
   | "github"
   | "frameworks"
-  | "google-workspace";
+  | "google-workspace"
+  | "setup-check";
 
 export type ProtectedView = Exclude<WorkspaceView, "roadmap" | "github">;
 
@@ -27,7 +29,7 @@ export type WorkspaceState =
   | { kind: "ready"; evidence: Evidence; loadedAt: string; stale?: boolean }
   | { kind: "session_ready"; loadedAt: string; stale?: boolean }
   | { kind: "sign_in" }
-  | { kind: "denied" }
+  | { kind: "denied"; publicDemo?: true }
   | { kind: "error" };
 
 export type VerifiedReview404 = ConfirmedReview404 & {

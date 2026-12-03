@@ -73,20 +73,25 @@ impl Connection {
         self.transport.take_rate_limit_wait()
     }
 
-    #[cfg(test)]
-    pub(crate) fn synthetic(
-        workspace: &str,
-        repository: (&str, &str),
-        installation: NonZeroU64,
-        key: &[u8],
-        api: url::Url,
+    /// The pieces that prove the installation can read the configured repository.
+    pub(crate) fn verification_parts(&self) -> (&GitHubTransport, &AppCredentials, Repository<'_>) {
+        (&self.transport, &self.credentials, self.repository())
+    }
+}
+
+#[cfg(test)]
+impl Connection {
+    pub(crate) fn fixture(
+        workspace: String,
+        credentials: AppCredentials,
+        transport: GitHubTransport,
     ) -> Self {
         Self {
-            workspace: workspace.to_owned(),
-            owner: repository.0.to_owned(),
-            name: repository.1.to_owned(),
-            credentials: AppCredentials::new(NonZeroU64::MIN, installation, key).unwrap(),
-            transport: GitHubTransport::with_api(api).unwrap(),
+            workspace,
+            owner: "example".into(),
+            name: "app".into(),
+            credentials,
+            transport,
         }
     }
 }

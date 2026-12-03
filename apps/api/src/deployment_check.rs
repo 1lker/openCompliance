@@ -1,13 +1,15 @@
 use std::time::Duration;
 
 use serde::Serialize;
-use sqlx::{ConnectOptions, Connection, PgConnection};
+use sqlx::{ConnectOptions, Connection, PgConnection, postgres::PgPoolOptions};
 
 use crate::{
     MIGRATIONS, configured_evidence_store, database_options, github_routes, oidc_routes,
     oidc_routes::AuthenticationMode, oidc_store, runtime_access_configuration,
 };
 
+pub(crate) mod container_health;
+pub(crate) mod live;
 pub(crate) mod recovery;
 
 const DATABASE_CHECK_TIMEOUT: Duration = Duration::from_secs(5);
@@ -69,6 +71,7 @@ pub(crate) struct Report {
     authentication: Authentication,
     github: OptionalConfiguration,
     prowler: OptionalConfiguration,
+    due_soon_window: OptionalConfiguration,
     google_workspace: OptionalConfiguration,
     evidence_store: OptionalConfiguration,
     database: Database,
@@ -83,10 +86,46 @@ impl Report {
             )
             && self.github.valid()
             && self.prowler.valid()
+            && self.due_soon_window.valid()
             && self.google_workspace.valid()
             && self.evidence_store.valid()
             && matches!(self.database, Database::Current)
     }
+}
+
+/// The offline report followed by the live probes. The offline fields keep their order and
+/// values, so the output starts with exactly what `inspect` prints.
+#[derive(Serialize)]
+pub(crate) struct LiveOutput {
+    #[serde(flatten)]
+    offline: Report,
+    /// Absent when the access configuration is invalid and no target could be probed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    live: Option<live::Report>,
+}
+
+impl LiveOutput {
+    pub(crate) fn ready(&self) -> bool {
+        self.offline.ready() && self.live.as_ref().is_some_and(|live| live.ready)
+    }
+}
+
+pub(crate) async fn inspect_live() -> LiveOutput {
+    let offline = inspect().await;
+    let live = match runtime_access_configuration() {
+        Ok(runtime) => {
+            let target = live::Target::from_environment(&runtime.policy);
+            let pool = database_options().ok().map(|options| {
+                PgPoolOptions::new()
+                    .max_connections(1)
+                    .acquire_timeout(DATABASE_CHECK_TIMEOUT)
+                    .connect_lazy_with(options.disable_statement_logging())
+            });
+            Some(live::run(&target, pool.as_ref(), live::Scope::Installation).await)
+        }
+        Err(_) => None,
+    };
+    LiveOutput { offline, live }
 }
 
 pub(crate) async fn inspect() -> Report {
@@ -140,6 +179,7 @@ pub(crate) async fn inspect() -> Report {
             ),
         };
     let prowler = OptionalConfiguration::from_result(crate::control_register::prowler::configure());
+    let due_soon_window = OptionalConfiguration::from_result(crate::my_work::configure());
     let evidence_store = OptionalConfiguration::from_result(configured_evidence_store());
     let (database, preview_blocked) = tokio::time::timeout(
         DATABASE_CHECK_TIMEOUT,
@@ -155,6 +195,7 @@ pub(crate) async fn inspect() -> Report {
         authentication,
         github,
         prowler,
+        due_soon_window,
         google_workspace,
         evidence_store,
         database,

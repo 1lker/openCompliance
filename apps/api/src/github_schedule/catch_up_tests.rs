@@ -29,6 +29,7 @@ use super::*;
 use crate::{
     access::{AccessPolicy, OidcSessionPolicy, Role},
     collection_catch_up::CoverageState,
+    github_transport::{AppCredentials, GitHubTransport},
 };
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
@@ -221,12 +222,15 @@ async fn harness(merged: Vec<DateTime<Utc>>) -> Harness {
         .execute(&pool)
         .await
         .unwrap();
-    let connection = Connection::synthetic(
-        &workspace,
-        ("example", "app"),
-        NonZeroU64::new(INSTALLATION_ID).unwrap(),
-        &key.stdout,
-        api,
+    let connection = Connection::fixture(
+        workspace.clone(),
+        AppCredentials::new(
+            NonZeroU64::MIN,
+            NonZeroU64::new(INSTALLATION_ID).unwrap(),
+            &key.stdout,
+        )
+        .unwrap(),
+        GitHubTransport::with_api(api).unwrap(),
     );
     let state = AppState {
         pool: pool.clone(),
