@@ -191,6 +191,68 @@ impl Fixture {
         body
     }
 
+    /// Dates the control's creation, and so its original schedule, `on` (UTC noon).
+    async fn created_on(&self, control: i64, on: NaiveDate) {
+        sqlx::query(
+            "UPDATE program_controls SET created_at=($3::date+time '12:00') AT TIME ZONE 'UTC'
+             WHERE workspace_id=$1 AND id=$2",
+        )
+        .bind(&self.workspace)
+        .bind(control)
+        .bind(on)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+
+    /// Records the next revision with `interval` (or no schedule) through the route and dates it
+    /// `on` (UTC noon).
+    async fn revise_on(&self, control: i64, revision: i32, interval: Option<&str>, on: NaiveDate) {
+        let cadence = if interval.is_some() {
+            "periodic_manual"
+        } else {
+            "one_time_design"
+        };
+        let (status, body) = call(
+            &self.app,
+            &format!("{CONTROLS}/{control}/revisions"),
+            Some(&self.operator),
+            Some(json!({
+                "workspaceId":self.workspace,"memberId":"operator","requestId":format!("revision-{revision}"),
+                "expectedRevision":revision-1,"title":"Scheduled control","objective":"Review who can reach production",
+                "scope":"Payments platform","ownerMemberId":"owner","applicability":"applicable",
+                "nextReviewOn":"2028-01-01","evidenceCadence":cadence,"evidenceInterval":interval
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        sqlx::query(
+            "UPDATE program_control_revisions SET revised_at=($4::date+time '12:00') AT TIME ZONE 'UTC'
+             WHERE workspace_id=$1 AND control_id=$2 AND revision=$3",
+        )
+        .bind(&self.workspace)
+        .bind(control)
+        .bind(revision)
+        .bind(on)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+
+    /// The control's schedule periods that start by `through`, oldest first, as first and last day.
+    async fn schedule(&self, control: i64, through: NaiveDate) -> Vec<(NaiveDate, NaiveDate)> {
+        sqlx::query_as(
+            "SELECT lower(period),upper(period)-1
+             FROM control_evidence_schedule_periods($1,$2,$3) period",
+        )
+        .bind(&self.workspace)
+        .bind(control)
+        .bind(through)
+        .fetch_all(&self.pool)
+        .await
+        .unwrap()
+    }
+
     async fn request_rows(&self, control: i64) -> i64 {
         sqlx::query_scalar(
             "SELECT count(*) FROM control_evidence_requests WHERE workspace_id=$1 AND control_id=$2",
@@ -205,6 +267,38 @@ impl Fixture {
 
 fn previous(day: NaiveDate, months: u32) -> NaiveDate {
     day.checked_sub_months(Months::new(months)).unwrap()
+}
+
+fn day(year: i32, month: u32, day: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(year, month, day).unwrap()
+}
+
+/// Each period starts the day after the previous one ends: no day is in no period or in two.
+fn assert_contiguous(periods: &[(NaiveDate, NaiveDate)]) {
+    for pair in periods.windows(2) {
+        assert_eq!(
+            pair[0].1.checked_add_days(Days::new(1)),
+            Some(pair[1].0),
+            "{periods:?}"
+        );
+    }
+}
+
+/// The first and last day of each period of a period list response, oldest first.
+fn listed_periods(page: &Value) -> Vec<(NaiveDate, NaiveDate)> {
+    let mut periods: Vec<(NaiveDate, NaiveDate)> = page["periods"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|period| {
+            (
+                period["start"].as_str().unwrap().parse().unwrap(),
+                period["end"].as_str().unwrap().parse().unwrap(),
+            )
+        })
+        .collect();
+    periods.reverse();
+    periods
 }
 
 #[tokio::test]
@@ -979,20 +1073,14 @@ async fn periods_start_with_the_schedule_and_keep_their_cut_after_the_interval_c
         0
     );
     assert_eq!(fixture.request_rows(control).await, 1);
-    // Next year the yearly interval takes over.
-    let next_year = fixture
-        .period("yearly", current.1.checked_add_days(Days::new(1)).unwrap())
-        .await;
-    let ahead: Vec<(NaiveDate, NaiveDate)> = sqlx::query_as(
-        "SELECT lower(period),upper(period)-1 FROM control_evidence_schedule_periods($1,$2,$3) period",
-    )
-    .bind(&fixture.workspace)
-    .bind(control)
-    .bind(next_year.1)
-    .fetch_all(&fixture.pool)
-    .await
-    .unwrap();
-    assert_eq!(ahead, [current, next_year]);
+    // The yearly interval takes over the day after the month ends and runs to the end of that
+    // year, whatever month this runs in.
+    let next = current.1.checked_add_days(Days::new(1)).unwrap();
+    let next_year = fixture.period("yearly", next).await;
+    assert_eq!(
+        fixture.schedule(control, next_year.1).await,
+        [current, (next, next_year.1)]
+    );
 }
 
 #[tokio::test]
@@ -1061,4 +1149,313 @@ async fn the_database_refuses_overlapping_periods_for_one_control() {
         Some("23P01"),
         "{error}"
     );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_interval_change_mid_period_leaves_no_day_outside_a_period_and_none_in_two() {
+    let fixture = fixture().await;
+    let through = day(2026, 12, 31);
+    // Monthly to yearly on the 10th of every month of 2025: the month under way keeps its end
+    // date and the yearly interval runs from the next day to the end of 2025.
+    for month in 1..=12 {
+        let control = fixture
+            .control(
+                &format!("monthly-to-yearly-{month}"),
+                "periodic_manual",
+                Some("monthly"),
+                None,
+                None,
+            )
+            .await;
+        fixture.created_on(control, day(2024, 11, 20)).await;
+        fixture
+            .revise_on(control, 2, Some("yearly"), day(2025, month, 10))
+            .await;
+        let periods = fixture.schedule(control, through).await;
+        assert_contiguous(&periods);
+        let mut expected = vec![
+            (day(2024, 11, 1), day(2024, 11, 30)),
+            (day(2024, 12, 1), day(2024, 12, 31)),
+        ];
+        for earlier in 1..=month {
+            expected.push(fixture.period("monthly", day(2025, earlier, 1)).await);
+        }
+        if month < 12 {
+            expected.push((day(2025, month + 1, 1), day(2025, 12, 31)));
+        }
+        expected.push((day(2026, 1, 1), day(2026, 12, 31)));
+        assert_eq!(periods, expected, "change in month {month}");
+    }
+
+    // Monthly to quarterly on 10 February: March runs alone to the quarter's end.
+    let quarterly = fixture
+        .control(
+            "monthly-to-quarterly",
+            "periodic_manual",
+            Some("monthly"),
+            None,
+            None,
+        )
+        .await;
+    fixture.created_on(quarterly, day(2026, 1, 15)).await;
+    fixture
+        .revise_on(quarterly, 2, Some("quarterly"), day(2026, 2, 10))
+        .await;
+    assert_eq!(
+        fixture.schedule(quarterly, day(2026, 6, 30)).await,
+        [
+            (day(2026, 1, 1), day(2026, 1, 31)),
+            (day(2026, 2, 1), day(2026, 2, 28)),
+            (day(2026, 3, 1), day(2026, 3, 31)),
+            (day(2026, 4, 1), day(2026, 6, 30)),
+        ]
+    );
+
+    // Two changes within one month, then a schedule switched off and on again later.
+    let busy = fixture
+        .control(
+            "changes-in-one-month",
+            "periodic_manual",
+            Some("monthly"),
+            None,
+            None,
+        )
+        .await;
+    fixture.created_on(busy, day(2026, 1, 15)).await;
+    fixture
+        .revise_on(busy, 2, Some("yearly"), day(2026, 3, 10))
+        .await;
+    fixture
+        .revise_on(busy, 3, Some("half_yearly"), day(2026, 3, 20))
+        .await;
+    fixture.revise_on(busy, 4, None, day(2026, 8, 5)).await;
+    fixture
+        .revise_on(busy, 5, Some("monthly"), day(2026, 10, 20))
+        .await;
+    // The half year under way when the schedule was switched off keeps its end date, so the
+    // monthly schedule switched on within it starts the day after.
+    assert_eq!(
+        fixture.schedule(busy, day(2027, 1, 31)).await,
+        [
+            (day(2026, 1, 1), day(2026, 1, 31)),
+            (day(2026, 2, 1), day(2026, 2, 28)),
+            (day(2026, 3, 1), day(2026, 3, 31)),
+            (day(2026, 4, 1), day(2026, 6, 30)),
+            (day(2026, 7, 1), day(2026, 12, 31)),
+            (day(2027, 1, 1), day(2027, 1, 31)),
+        ]
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn periods_do_not_depend_on_the_end_date_and_every_listed_gap_can_be_requested() {
+    let fixture = fixture().await;
+    let control = fixture
+        .control(
+            "fixed-history",
+            "periodic_manual",
+            Some("monthly"),
+            None,
+            None,
+        )
+        .await;
+    fixture.created_on(control, day(2025, 7, 3)).await;
+    fixture
+        .revise_on(control, 2, Some("yearly"), day(2025, 10, 3))
+        .await;
+    fixture.link(control, 2).await;
+
+    let full = listed_periods(&fixture.periods(control, "").await);
+    assert_eq!(
+        full[..5],
+        [
+            (day(2025, 7, 1), day(2025, 7, 31)),
+            (day(2025, 8, 1), day(2025, 8, 31)),
+            (day(2025, 9, 1), day(2025, 9, 30)),
+            (day(2025, 10, 1), day(2025, 10, 31)),
+            (day(2025, 11, 1), day(2025, 12, 31)),
+        ]
+    );
+    assert_contiguous(&full);
+    let current = *full.last().unwrap();
+    assert!(
+        current.0 <= fixture.today && fixture.today <= current.1,
+        "{full:?}"
+    );
+    // An earlier end date returns the start of the same list, never a period of its own: none
+    // starts before the control existed.
+    for to in [
+        day(2025, 6, 30),
+        day(2025, 9, 15),
+        day(2025, 12, 31),
+        day(2026, 6, 30),
+    ] {
+        let shown = listed_periods(&fixture.periods(control, &format!("?to={to}")).await);
+        let prefix: Vec<_> = full
+            .iter()
+            .copied()
+            .filter(|period| period.0 <= to)
+            .collect();
+        assert_eq!(shown, prefix, "to={to}");
+    }
+    assert!(listed_periods(&fixture.periods(control, "?to=2025-06-30").await).is_empty());
+
+    let ask = |start: NaiveDate| {
+        json!({"workspaceId":fixture.workspace,"memberId":"operator","requestId":format!("ask-{start}"),
+            "expectedRevision":2,"periodStart":start})
+    };
+    let path = format!("{CONTROLS}/{control}/evidence-periods");
+    assert_eq!(
+        call(
+            &fixture.app,
+            &path,
+            Some(&fixture.operator),
+            Some(ask(day(2025, 1, 1)))
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    // Every gap the list shows can be asked for, the shortened yearly period included.
+    for (start, _) in &full[..full.len() - 1] {
+        let (status, body) = call(
+            &fixture.app,
+            &path,
+            Some(&fixture.operator),
+            Some(ask(*start)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{start}: {body}");
+    }
+    // The scheduler asks for the period containing today, and evidence dated today makes the
+    // control current.
+    assert_eq!(
+        job::run_for(&fixture.pool, None, Some(&fixture.workspace))
+            .await
+            .unwrap(),
+        1
+    );
+    let listed = fixture.periods(control, "").await;
+    assert!(
+        listed["periods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|period| period["request"].is_object()),
+        "{listed}"
+    );
+    let (status, body) = call(
+        &fixture.app,
+        &format!("{CONTROLS}/{control}/manual-evidence"),
+        Some(&fixture.operator),
+        Some(
+            json!({"workspaceId":fixture.workspace,"memberId":"operator","requestId":"today",
+            "expectedRevision":2,"title":"Access review","documentReference":"access-review-today",
+            "documentDigest":format!("sha256:{}","e".repeat(64)),"evidenceOn":fixture.today}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(fixture.row(control).await["freshness"]["state"], "current");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_existing_record_answers_a_period_request_only_when_dated_inside_its_period() {
+    let fixture = fixture().await;
+    let control = fixture
+        .control(
+            "existing-record",
+            "periodic_manual",
+            Some("monthly"),
+            None,
+            None,
+        )
+        .await;
+    let owner = sign_in(
+        &fixture.pool,
+        &fixture.app,
+        &fixture.workspace,
+        "owner",
+        Role::Operator,
+    )
+    .await;
+    let record = |request_id: &str, evidence_on: NaiveDate| {
+        json!({"workspaceId":fixture.workspace,"memberId":"owner","requestId":request_id,"expectedRevision":1,
+            "title":"Access review","documentReference":format!("access-review-{request_id}"),
+            "documentDigest":format!("sha256:{}","f".repeat(64)),"evidenceOn":evidence_on})
+    };
+    let mut recorded = Vec::new();
+    for (request_id, evidence_on) in [("old", day(2020, 1, 15)), ("current", fixture.today)] {
+        let (status, body) = call(
+            &fixture.app,
+            &format!("{CONTROLS}/{control}/manual-evidence"),
+            Some(&owner),
+            Some(record(request_id, evidence_on)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        recorded.push(body["evidence"]["id"].as_str().unwrap().to_owned());
+    }
+    job::run_for(&fixture.pool, None, Some(&fixture.workspace))
+        .await
+        .unwrap();
+    let request: String = sqlx::query_scalar(
+        "SELECT evidence_request_id::text FROM control_evidence_request_periods
+         WHERE workspace_id=$1 AND control_id=$2",
+    )
+    .bind(&fixture.workspace)
+    .bind(control)
+    .fetch_one(&fixture.pool)
+    .await
+    .unwrap();
+    let path = format!("{CONTROLS}/{control}/evidence-requests/{request}/submit");
+    let submit = |request_id: &str, evidence: &str| {
+        json!({"workspaceId":fixture.workspace,"memberId":"owner","requestId":request_id,
+            "submission":{"kind":"existing","manualEvidenceId":evidence}})
+    };
+    let open_requests = || async {
+        let (status, work) = call(&fixture.app, "/api/my-work", Some(&owner), None).await;
+        assert_eq!(status, StatusCode::OK, "{work}");
+        ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
+            .into_iter()
+            .flat_map(|group| work["groups"][group]["items"].as_array().unwrap().clone())
+            .filter(|item| item["kind"] == "evidence_request")
+            .count()
+    };
+    assert_eq!(open_requests().await, 1);
+
+    // A record of an activity from 2020 does not answer this month's request.
+    assert_eq!(
+        call(
+            &fixture.app,
+            &path,
+            Some(&owner),
+            Some(submit("old", &recorded[0]))
+        )
+        .await,
+        (
+            StatusCode::BAD_REQUEST,
+            json!({"error":"evidence_date_outside_period"})
+        )
+    );
+    assert_eq!(open_requests().await, 1);
+    let periods = fixture.periods(control, "").await;
+    assert_eq!(
+        periods["periods"][0]["request"]["submitted"], false,
+        "{periods}"
+    );
+
+    // A record dated inside the period does.
+    let (status, body) = call(
+        &fixture.app,
+        &path,
+        Some(&owner),
+        Some(submit("current", &recorded[1])),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(open_requests().await, 0);
 }

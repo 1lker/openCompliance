@@ -17319,7 +17319,7 @@
           "evidenceCount": {
             "type": "integer",
             "format": "int64",
-            "description": "Manual evidence records of any control revision dated within the period."
+            "description": "Evidence records (manual records and linked check results) of any control revision that\ncover the period and were valid on its last day, or today while it is under way."
           },
           "request": {
             "oneOf": [
@@ -17417,6 +17417,7 @@
           "dueOn",
           "requestedAt",
           "requestedByMemberId",
+          "requestedBy",
           "status",
           "overdue",
           "submission"
@@ -17479,6 +17480,10 @@
           "requestedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "requestedBy": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The requester by display name."
           },
           "requestedByMemberId": {
             "type": "string"
@@ -17571,6 +17576,7 @@
           "manualEvidenceId",
           "reviewedAt",
           "reviewedByMemberId",
+          "reviewedBy",
           "followUpRequestId"
         ],
         "properties": {
@@ -17593,6 +17599,10 @@
             "type": "string",
             "format": "date-time"
           },
+          "reviewedBy": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The reviewer by display name."
+          },
           "reviewedByMemberId": {
             "type": "string"
           }
@@ -17610,6 +17620,7 @@
         "required": [
           "submittedAt",
           "submittedByMemberId",
+          "submittedBy",
           "evidence"
         ],
         "properties": {
@@ -17619,6 +17630,10 @@
           "submittedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "submittedBy": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "The submitter by display name."
           },
           "submittedByMemberId": {
             "type": "string"

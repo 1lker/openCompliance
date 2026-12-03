@@ -141,7 +141,7 @@ pub(crate) struct ManualEvidence {
     title: String,
     document_reference: String,
     pub(crate) document_digest: String,
-    evidence_on: NaiveDate,
+    pub(crate) evidence_on: NaiveDate,
     #[serde(flatten)]
     #[sqlx(flatten)]
     dates: EvidenceDates,

@@ -2981,7 +2981,8 @@ export interface components {
             end: string;
             /**
              * Format: int64
-             * @description Manual evidence records of any control revision dated within the period.
+             * @description Evidence records (manual records and linked check results) of any control revision that
+             *     cover the period and were valid on its last day, or today while it is under way.
              */
             evidenceCount: number;
             request: null | components["schemas"]["PeriodRequest"];
@@ -3026,6 +3027,8 @@ export interface components {
             prompt: string;
             /** Format: date-time */
             requestedAt: string;
+            /** @description The requester by display name. */
+            requestedBy: components["schemas"]["PersonRef"];
             requestedByMemberId: string;
             review?: null | components["schemas"]["EvidenceRequestReview"];
             status: components["schemas"]["EvidenceRequestStatus"];
@@ -3051,6 +3054,8 @@ export interface components {
             reason: string;
             /** Format: date-time */
             reviewedAt: string;
+            /** @description The reviewer by display name. */
+            reviewedBy: components["schemas"]["PersonRef"];
             reviewedByMemberId: string;
         };
         /** @enum {string} */
@@ -3059,6 +3064,8 @@ export interface components {
             evidence: components["schemas"]["ManualEvidence"];
             /** Format: date-time */
             submittedAt: string;
+            /** @description The submitter by display name. */
+            submittedBy: components["schemas"]["PersonRef"];
             submittedByMemberId: string;
         };
         /**
