@@ -212,6 +212,23 @@ test("disconnect asks first, names the consequence and keeps the row", async ({ 
   await expect(table.getByRole("row")).toHaveCount(3);
 });
 
+test("names who disconnected a connector, also after they left or with no name set", async ({ page }) => {
+  const stopped = (by: { id: string; displayName: string; active: boolean }) => ({
+    collection: "disconnected" as const, health: "disconnected" as const, nextRunAt: null,
+    disconnected: { at: "2026-12-03T09:10:00Z", by },
+    actions: { validate: false, changeScope: false, rotateSecret: false },
+  });
+  await openInventory(page, [
+    { ...github, ...stopped({ id: "former-operator", displayName: "Marcus Lee", active: false }) },
+    { ...google, ...stopped({ id: "new-operator", displayName: "", active: true }) },
+  ]);
+  const table = page.getByRole("table", { name: "Connectors" });
+  await expect(table).toContainText("By Marcus Lee (left the workspace)");
+  await expect(table).toContainText("By Name not set");
+  await expect(table).not.toContainText("former-operator");
+  await expect(table).not.toContainText("new-operator");
+});
+
 test("reviewers have no connectors view", async ({ page }) => {
   await mockSession(page, reviewer);
   let reads = 0;
