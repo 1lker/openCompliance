@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use sqlx::PgConnection;
 use tower::ServiceExt;
 
-use super::{WORKSPACE, roster};
+use super::{WORKSPACE, program, program_content as text, roster};
 use crate::{AppState, access};
 
 /// The bundled approval snapshots were merged in January 2026.
@@ -24,25 +24,67 @@ const ACCESS_ENDS_ON: &str = "9999-12-31";
 /// Upper bound for one seeding response body.
 const RESPONSE_LIMIT: usize = 256 * 1024;
 
-struct Actor {
-    member_id: &'static str,
+pub(super) struct Actor {
+    pub(super) member_id: &'static str,
     cookie: String,
     origin: String,
 }
 
-/// Seeds the engagement, finding and policy each example role starts with.
-/// Safe to repeat: every write carries a fixed request ID, and a completed
-/// seed is detected by the participant's acknowledgement assignment.
+/// What the example still lacks. Each part has its own completion marker: the participant's
+/// acknowledgement assignment, the program's evidence request and the document's pin.
+#[derive(Clone, Copy)]
+pub(super) struct Pending {
+    pub(super) roles: bool,
+    pub(super) program: bool,
+    pub(super) document: bool,
+}
+
+impl Pending {
+    async fn read(state: &AppState) -> Result<Self, sqlx::Error> {
+        Ok(Self {
+            roles: !seeded(state).await?,
+            program: !program::seeded(&state.pool).await?,
+            document: state.evidence_store.is_some()
+                && !program::document_seeded(&state.pool).await?,
+        })
+    }
+
+    fn is_empty(self) -> bool {
+        !(self.roles || self.program || self.document)
+    }
+}
+
+/// Seeds the engagement, finding and policy each example role starts with, then the
+/// example's compliance program and, when private document storage is available, its
+/// document. Safe to repeat: every write carries a fixed request ID, a part that is complete is
+/// not run again, and the program takes what the workspace already holds as done.
 pub(crate) async fn seed(state: &AppState) -> Result<(), Box<dyn Error>> {
-    if seeded(state).await? {
+    run(state, Pending::read(state).await?).await
+}
+
+pub(super) async fn run(state: &AppState, pending: Pending) -> Result<(), Box<dyn Error>> {
+    if pending.is_empty() {
         return Ok(());
     }
     let operator = open(state, roster::OPERATOR).await?;
     let reviewer = open(state, roster::REVIEWER).await?;
+    let tester = open(state, roster::TESTER).await?;
     let app = crate::app(state.clone(), Path::new(""));
-    let result = seed_with(&app, state, &operator, &reviewer).await;
+    let result = async {
+        if pending.roles {
+            seed_with(&app, state, &operator, &reviewer).await?;
+        }
+        if pending.program {
+            program::seed(&app, state, &operator, &reviewer, &tester).await?;
+        }
+        if pending.document {
+            program::seed_document(&app, state, &operator).await?;
+        }
+        Ok::<(), Box<dyn Error>>(())
+    }
+    .await;
     let mut connection = state.pool.acquire().await?;
-    for actor in [&operator, &reviewer] {
+    for actor in [&operator, &reviewer, &tester] {
         close(&mut connection, &state.access, &actor.cookie).await?;
     }
     result
@@ -72,7 +114,7 @@ async fn seed_with(
         "/api/audit-engagements",
         json!({
             "workspaceId": WORKSPACE, "memberId": operator.member_id,
-            "requestId": "example-engagement",
+            "requestId": text::ENGAGEMENT_REQUEST,
             "title": "Example change approval review (synthetic)",
             "reviewerMemberId": roster::REVIEWER,
             "periodFrom": PERIOD_FROM, "periodUntil": PERIOD_UNTIL,
@@ -99,7 +141,7 @@ async fn seed_with(
         &format!("/api/audit-engagements/{engagement_id}/feedback"),
         json!({
             "workspaceId": WORKSPACE, "memberId": reviewer.member_id,
-            "requestId": "example-follow-up", "action": "follow_up",
+            "requestId": text::FOLLOW_UP_REQUEST, "action": "follow_up",
             "selection": follow_up_selection,
             "prompt": "Synthetic question: please confirm who approved the final commit.",
         }),
@@ -112,7 +154,7 @@ async fn seed_with(
         "/api/external-findings",
         json!({
             "workspaceId": WORKSPACE, "memberId": operator.member_id,
-            "requestId": "example-finding",
+            "requestId": text::FINDING_REQUEST,
             "title": "Example penetration test finding (synthetic)",
             "scope": "Synthetic scope: the example change approval service.",
             "testerMemberId": roster::TESTER,
@@ -218,7 +260,7 @@ async fn close(
     Ok(())
 }
 
-async fn send(
+pub(super) async fn send(
     app: &Router,
     actor: &Actor,
     path: &str,
@@ -227,24 +269,45 @@ async fn send(
     request(app, actor, Method::POST, path, Some(body)).await
 }
 
-async fn request(
+pub(super) async fn request(
     app: &Router,
     actor: &Actor,
     method: Method,
     path: &str,
     body: Option<Value>,
 ) -> Result<Value, Box<dyn Error>> {
+    let body = body.map(|value| ("application/json", value.to_string().into_bytes()));
+    call(app, actor, method, path, body).await
+}
+
+/// Posts raw file bytes with their media type, as a document upload does.
+pub(super) async fn upload(
+    app: &Router,
+    actor: &Actor,
+    path: &str,
+    content_type: &str,
+    bytes: Vec<u8>,
+) -> Result<Value, Box<dyn Error>> {
+    call(app, actor, Method::POST, path, Some((content_type, bytes))).await
+}
+
+async fn call(
+    app: &Router,
+    actor: &Actor,
+    method: Method,
+    path: &str,
+    body: Option<(&str, Vec<u8>)>,
+) -> Result<Value, Box<dyn Error>> {
     let mut builder = Request::builder()
         .method(method)
         .uri(path)
         .header(header::COOKIE, &actor.cookie);
-    if body.is_some() {
+    if let Some((content_type, _)) = &body {
         builder = builder
             .header(header::ORIGIN, &actor.origin)
-            .header(header::CONTENT_TYPE, "application/json");
+            .header(header::CONTENT_TYPE, *content_type);
     }
-    let request =
-        builder.body(body.map_or_else(Body::empty, |value| Body::from(value.to_string())))?;
+    let request = builder.body(body.map_or_else(Body::empty, |(_, bytes)| Body::from(bytes)))?;
     let response = app.clone().oneshot(request).await?;
     let status = response.status();
     let bytes = to_bytes(response.into_body(), RESPONSE_LIMIT).await?;
@@ -257,7 +320,7 @@ async fn request(
     Ok(serde_json::from_slice(&bytes)?)
 }
 
-fn string<'a>(value: &'a Value, key: &str) -> Result<&'a str, io::Error> {
+pub(super) fn string<'a>(value: &'a Value, key: &str) -> Result<&'a str, io::Error> {
     value[key]
         .as_str()
         .ok_or_else(|| io::Error::other(format!("seeding response is missing {key}")))

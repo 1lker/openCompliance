@@ -25,6 +25,16 @@ impl EvidenceStore {
         Ok(store)
     }
 
+    /// Opens the store at `root`, first creating the directory and any missing parents
+    /// owner-only.
+    pub(crate) fn create(root: PathBuf) -> io::Result<Self> {
+        DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&root)?;
+        Self::open(root)
+    }
+
     pub(crate) async fn write(&self, bytes: Vec<u8>) -> io::Result<String> {
         if bytes.len() > MAX_OBJECT_BYTES {
             return Err(invalid("evidence object exceeds 8 MiB"));
@@ -430,6 +440,25 @@ mod tests {
             archive.append(&header, bytes).unwrap();
         }
         archive.into_inner().unwrap()
+    }
+
+    #[test]
+    fn create_makes_the_directory_and_the_parents_it_creates_owner_only() {
+        let root = tempfile::tempdir().unwrap();
+        let parent = root.path().join("open-compliance");
+        let directory = parent.join("evidence");
+        EvidenceStore::create(directory.clone()).unwrap();
+        for created in [&parent, &directory] {
+            assert_eq!(
+                fs::metadata(created).unwrap().permissions().mode() & 0o777,
+                0o700,
+                "{created:?}"
+            );
+        }
+        EvidenceStore::create(directory.clone()).unwrap();
+
+        fs::set_permissions(&directory, fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(EvidenceStore::create(directory).is_err());
     }
 
     #[tokio::test]
