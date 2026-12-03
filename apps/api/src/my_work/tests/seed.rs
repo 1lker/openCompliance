@@ -310,8 +310,8 @@ pub(super) async fn acknowledgement(
     title: &str,
 ) -> i64 {
     let policy: i64 = sqlx::query_scalar(
-        "INSERT INTO program_policies (workspace_id,created_by_member_id,request_id)
-         VALUES ($1,'policy-owner',$2) RETURNING id",
+        "INSERT INTO program_policies (workspace_id,created_by_member_id,request_id,owner_member_id)
+         VALUES ($1,'policy-owner',$2,'policy-owner') RETURNING id",
     )
     .bind(workspace)
     .bind(title)
@@ -338,8 +338,9 @@ pub(super) async fn acknowledgement(
     .await
     .unwrap();
     sqlx::query(
-        "INSERT INTO program_policy_publications (workspace_id,policy_id,revision,published_by_member_id,request_id)
-         VALUES ($1,$2,1,'policy-owner','publish')",
+        "INSERT INTO program_policy_publications
+            (workspace_id,policy_id,revision,published_by_member_id,request_id,effective_from)
+         VALUES ($1,$2,1,'policy-owner','publish',(statement_timestamp() AT TIME ZONE 'UTC')::date)",
     )
     .bind(workspace)
     .bind(policy)
