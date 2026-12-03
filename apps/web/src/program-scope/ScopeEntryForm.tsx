@@ -1,6 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
+import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -45,16 +46,18 @@ export default function ScopeEntryForm({ editing, busy, error, save, close }: {
               <VStack gap={4}>
                 {error && <Banner status="error" role="alert" title={error} />}
                 {editing && <Text type="supporting">Saves revision {editing.revision + 1}. Earlier revisions stay in the history.</Text>}
-                <Selector label="Scope type" options={scopeOptions} value={kind} onChange={setKind} isRequired
-                  isDisabled={busy || editing !== undefined} width="100%"
-                  description={editing ? "The type of a recorded entry does not change." : undefined}
-                  status={submitted && !kind ? { type: "error", message: "Choose a scope type." } : undefined} />
-                <TextInput label="Name" value={name} onChange={setName} isRequired isDisabled={busy} data-autofocus
-                  description="Up to 120 characters."
-                  status={submitted && !input && name.trim() === "" ? { type: "error", message: "Enter a name." } : undefined} />
-                <TextArea label="Description" value={description} onChange={setDescription} isRequired isDisabled={busy}
-                  description="Up to 1,000 characters."
-                  status={submitted && !input && description.trim() === "" ? { type: "error", message: "Enter a description." } : undefined} />
+                <FormLayout defaultOptionality="required">
+                  <Selector label="Scope type" options={scopeOptions} value={kind} onChange={setKind} isRequired
+                    isDisabled={busy || editing !== undefined} width="100%"
+                    description={editing ? "The type of a recorded entry does not change." : undefined}
+                    status={submitted && !kind ? { type: "error", message: "Choose a scope type." } : undefined} />
+                  <TextInput label="Name" value={name} onChange={setName} isRequired isDisabled={busy} data-autofocus
+                    description="Up to 120 characters."
+                    status={submitted && !input && name.trim() === "" ? { type: "error", message: "Enter a name." } : undefined} />
+                  <TextArea label="Description" value={description} onChange={setDescription} isRequired isDisabled={busy}
+                    description="Up to 1,000 characters."
+                    status={submitted && !input && description.trim() === "" ? { type: "error", message: "Enter a description." } : undefined} />
+                </FormLayout>
               </VStack>
             </LayoutContent>
           )}

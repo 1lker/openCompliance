@@ -3,6 +3,7 @@ import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Button } from "@astryxdesign/core/Button";
 import { DateInput } from "@astryxdesign/core/DateInput";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
+import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { List, ListItem } from "@astryxdesign/core/List";
@@ -66,12 +67,14 @@ export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error
                   assigned to controls or risks, and its scoped readiness is no longer asked for. Its in-scope period,
                   assignments and collected evidence stay recorded, so earlier periods still show it in scope.
                 </Text>
-                <DateInput label="First day out of scope (UTC)" presentation="native" isRequired isDisabled={busy}
-                  value={(retiredOn || undefined) as ISODateString | undefined} onChange={(value) => setRetiredOn(value ?? "")}
-                  description={`UTC, first excluded day. A future day takes effect on that day. In scope since ${formatScopeDay(entry.inScopeFrom)}.`}
-                  status={submitted && dayError ? { type: "error", message: dayError } : undefined} />
-                <TextArea label="Reason" value={reason} onChange={setReason} isRequired isDisabled={busy}
-                  status={submitted && reasonError ? { type: "error", message: reasonError } : undefined} />
+                <FormLayout defaultOptionality="required">
+                  <DateInput label="First day out of scope (UTC)" presentation="native" isRequired isDisabled={busy}
+                    value={(retiredOn || undefined) as ISODateString | undefined} onChange={(value) => setRetiredOn(value ?? "")}
+                    description={`UTC, first excluded day. A future day takes effect on that day. In scope since ${formatScopeDay(entry.inScopeFrom)}.`}
+                    status={submitted && dayError ? { type: "error", message: dayError } : undefined} />
+                  <TextArea label="Reason" value={reason} onChange={setReason} isRequired isDisabled={busy}
+                    status={submitted && reasonError ? { type: "error", message: reasonError } : undefined} />
+                </FormLayout>
                 <VStack gap={2}>
                   <Text type="label" weight="semibold">Open evidence requests on assigned controls</Text>
                   {openWork === "loading" && <Spinner label="Loading open evidence requests" />}
