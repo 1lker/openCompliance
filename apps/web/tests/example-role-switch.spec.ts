@@ -168,3 +168,34 @@ test("a participant entered through the switch can leave from the top bar; a dir
   await departure;
   expect(switched).toEqual([{ memberId: "example-participant" }, { memberId: "example-operator" }]);
 });
+
+test("names the people in a finding by display name and keeps the ID for members the roster does not know", async ({ page }) => {
+  const tester = { workspaceId, memberId: "example-tester", role: "tester" } satisfies WorkspaceAccess;
+  const finding = {
+    id: "finding-1",
+    workspaceId,
+    title: "TLS 1.1 enabled on legacy ingress",
+    scope: "Verify external TLS termination.",
+    createdByMemberId: "example-operator",
+    testerMemberId: "example-tester",
+    remediationOwnerMemberId: "outside-owner",
+    createdAt: "2026-11-10T09:00:00Z",
+  };
+  await mockWorkspace(page, { access: tester });
+  await page.route(/\/api\/external-findings(\/|\?|$)/, (route) => {
+    const { pathname } = new URL(route.request().url());
+    return pathname === "/api/external-findings"
+      ? route.fulfill({ json: { findings: [finding], nextAfter: null } })
+      : route.fulfill({ json: { ...finding, reports: [], nextBeforeRevision: null } });
+  });
+
+  await page.goto("/?view=findings&finding=finding-1");
+  const detail = page.locator("#finding-detail");
+  await expect(detail.getByText("Lena Fischer")).toBeVisible();
+  await expect(detail.getByText("You", { exact: true })).toBeVisible();
+  await expect(detail.getByText("Priya Shah")).toBeVisible();
+  await expect(detail.getByText("Name not set")).toBeVisible();
+  await expect(detail.getByText("outside-owner")).toBeVisible();
+  await expect(detail.getByText("example-tester")).toHaveCount(0);
+  await expect(detail.getByText("example-operator")).toHaveCount(0);
+});
