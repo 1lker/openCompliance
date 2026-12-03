@@ -935,3 +935,5 @@ mod program_risks;
 mod program_risk_revisions;
 
 mod risk_treatment_controls;
+
+mod applicability_statements;

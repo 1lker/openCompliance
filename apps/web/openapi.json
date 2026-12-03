@@ -3885,6 +3885,255 @@
         }
       }
     },
+    "/api/program/applicability-statements": {
+      "get": {
+        "tags": [
+          "control_register::applicability_statements"
+        ],
+        "operationId": "listApplicabilityStatements",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 workspace statement headers, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Statements unavailable for this role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Statements could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "control_register::applicability_statements"
+        ],
+        "operationId": "createApplicabilityStatement",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateApplicabilityStatement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original statement for an identical request by this operator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Statement created from explicitly selected control revisions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid statement, entry limits or repeated control",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Statement creation or a selected control revision unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID belongs to a different statement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Statement could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/program/applicability-statements/{id}": {
+      "get": {
+        "tags": [
+          "control_register::applicability_statements"
+        ],
+        "operationId": "getApplicabilityStatement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Statement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding entry page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Statement header and up to 30 pinned controls, ordered by descending control ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatementDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid statement ID or page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Statement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Statement could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/program/risks": {
       "get": {
         "tags": [
@@ -5335,6 +5584,41 @@
           "excluded"
         ]
       },
+      "ApplicabilityEntryInput": {
+        "type": "object",
+        "required": [
+          "controlId",
+          "controlRevision"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1
+          },
+          "implementationStatus": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ImplementationStatus"
+              }
+            ]
+          },
+          "rationale": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional statement rationale, up to 1,000 characters after trimming."
+          }
+        },
+        "additionalProperties": false
+      },
       "AssignRequest": {
         "type": "object",
         "required": [
@@ -6406,6 +6690,44 @@
           }
         }
       },
+      "CreateApplicabilityStatement": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "title",
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicabilityEntryInput"
+            },
+            "description": "Explicit selection of one revision per control.",
+            "maxItems": 250,
+            "minItems": 1
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "title": {
+            "type": "string",
+            "description": "Statement title, up to 160 characters after trimming."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateAuditEngagement": {
         "allOf": [
           {
@@ -7167,6 +7489,14 @@
         "enum": [
           "assigned",
           "verified"
+        ]
+      },
+      "ImplementationStatus": {
+        "type": "string",
+        "enum": [
+          "not_implemented",
+          "in_progress",
+          "implemented"
         ]
       },
       "LinkTreatmentControl": {
@@ -8565,6 +8895,157 @@
         "properties": {
           "workspaceId": {
             "type": "string"
+          }
+        }
+      },
+      "StatementDetail": {
+        "type": "object",
+        "required": [
+          "access",
+          "statement",
+          "entries",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatementEntry"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "statement": {
+            "$ref": "#/components/schemas/StatementHeader"
+          }
+        }
+      },
+      "StatementEntry": {
+        "type": "object",
+        "required": [
+          "controlId",
+          "controlRevision",
+          "controlTitle",
+          "controlScope",
+          "applicability",
+          "controlApplicabilityRationale",
+          "rationale",
+          "implementationStatus"
+        ],
+        "properties": {
+          "applicability": {
+            "$ref": "#/components/schemas/Applicability"
+          },
+          "controlApplicabilityRationale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "controlScope": {
+            "type": "string"
+          },
+          "controlTitle": {
+            "type": "string"
+          },
+          "implementationStatus": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ImplementationStatus"
+              }
+            ]
+          },
+          "rationale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "StatementHeader": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "createdAt",
+          "createdByMemberId",
+          "entryCount"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdByMemberId": {
+            "type": "string"
+          },
+          "entryCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "StatementPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "statements",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "statements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatementHeader"
+            }
+          }
+        }
+      },
+      "StatementResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "statement"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "statement": {
+            "$ref": "#/components/schemas/StatementHeader"
           }
         }
       },

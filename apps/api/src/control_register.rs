@@ -33,6 +33,7 @@ const ORIGINAL_DEFINITION: &str = "jsonb_build_object(
     'nextReviewOn', c.next_review_on
 )";
 
+pub(crate) mod applicability_statements;
 pub(crate) mod evidence_links;
 pub(crate) mod framework_references;
 pub(crate) mod manual_evidence;
