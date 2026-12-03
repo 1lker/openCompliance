@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { mockPeriodPreview } from "./periodPreviewMock";
 
 const scope = { workspaceId: "alpha", memberId: "operator" };
 const reviewerScope = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" as const };
@@ -100,6 +101,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
       periodUntil: "2025-12-31",
       createdByMemberId: "operator",
       createdAt: "2025-12-15T08:00:00Z",
+      periodState: "ended",
       revokedAt: null,
       revokedByMemberId: null,
     },
@@ -109,6 +111,12 @@ test("operator creates engagement with period checks, stable requestId retry, im
   let failRefreshAfterCreate = true;
   let listCalls = 0;
 
+  await mockPeriodPreview(page, {
+    "check-1": { date: "2026-01-12", kind: "checked" },
+    "check-outside": { date: "2026-01-25", kind: "checked" },
+    "report-1": { date: "2026-01-14", kind: "assessed" },
+    "report-2": { date: "2026-01-24", kind: "assessed" },
+  });
   await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
   await page.route("**/api/workspace/members*", (route) => {
     const role = new URL(route.request().url()).searchParams.get("role");
@@ -180,6 +188,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
         periodUntil: body.periodUntil,
         createdByMemberId: "operator",
         createdAt: "2026-01-16T09:00:00Z",
+        periodState: "in_progress",
         revokedAt: null,
         revokedByMemberId: null,
       };
@@ -264,8 +273,8 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await page.getByLabel("Period end (UTC, exclusive)").fill("2026-01-20");
 
   // Checks picker indicates period coverage and resolves exact digest from /api/checks/{id}/review
-  await expect(page.getByText("In period", { exact: true })).toBeVisible();
-  await expect(page.getByText("Outside period", { exact: true })).toBeVisible();
+  await expect(page.getByText("Checked 12 Jan 2026 · in period")).toBeVisible();
+  await expect(page.getByText("Checked 25 Jan 2026 · outside period")).toBeVisible();
   await page.getByRole("button", { name: "Select Production change approval" }).click();
   await expect(page.getByLabel("Selected evidence items").getByText(digestA)).toBeVisible();
 
@@ -399,6 +408,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
               periodUntil: "2026-01-20",
               createdByMemberId: "operator",
               createdAt: "2026-01-15T08:00:00Z",
+              periodState: "in_progress",
               revokedAt: null,
               revokedByMemberId: null,
             },
@@ -420,6 +430,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
           periodUntil: "2026-01-20",
           createdByMemberId: "operator",
           createdAt: "2026-01-15T08:00:00Z",
+          periodState: "in_progress",
           revokedAt: null,
           revokedByMemberId: null,
         },
@@ -606,6 +617,7 @@ test("clears stale engagement state on access mismatch, handles direct URL 404, 
           periodUntil: "2026-01-31",
           createdByMemberId: "operator",
           createdAt: "2026-01-05T08:00:00Z",
+          periodState: "in_progress",
           revokedAt: null,
           revokedByMemberId: null,
         },
@@ -665,6 +677,7 @@ test("withholds cached engagements until the new same-session scope is loaded", 
     periodUntil: "2026-01-31",
     createdByMemberId: "operator",
     createdAt: "2026-01-05T08:00:00Z",
+    periodState: "in_progress",
     revokedAt: null,
     revokedByMemberId: null,
   };
@@ -717,6 +730,7 @@ test("displays pinned evidence 404 error without infinite refetch loop when enga
     periodUntil: "2026-01-20",
     createdByMemberId: "operator",
     createdAt: "2026-01-15T08:00:00Z",
+    periodState: "in_progress",
     revokedAt: null,
     revokedByMemberId: null,
   };

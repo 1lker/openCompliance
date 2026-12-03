@@ -16,7 +16,7 @@ import { useMemberPeople } from "../people/useMemberPeople";
 import { Person } from "../ui/Person";
 import { CalendarDate, CheckTimestamp } from "../WorkspaceOverview";
 import EngagementGitHubWindow from "./EngagementGitHubWindow";
-import { EngagementState } from "./EngagementBadges";
+import { EngagementAccessState, EngagementPeriodState } from "./EngagementStates";
 import { EngagementFeedbackSection } from "./EngagementFeedbackSection";
 import { FollowUpThreadPanel } from "./FollowUpThreadPanel";
 import { focusNarrowHeading, formatSelectionLabel, selectionKey, selectionMatches } from "./helpers";
@@ -207,7 +207,8 @@ export function EngagementDetailSheet({
         </HStack>
 
         <HStack gap={2} wrap="wrap" vAlign="center">
-          <EngagementState revoked={revoked} />
+          <EngagementAccessState revoked={revoked} />
+          <EngagementPeriodState state={engagement.periodState} />
         </HStack>
 
         <Button

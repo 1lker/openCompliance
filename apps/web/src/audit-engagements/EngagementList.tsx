@@ -6,7 +6,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import type { RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { CalendarDate, formatCalendarDate } from "../WorkspaceOverview";
-import { EngagementState } from "./EngagementBadges";
+import { EngagementAccessState, EngagementPeriodState } from "./EngagementStates";
 import type { AuditEngagement } from "./types";
 
 export function EngagementList({
@@ -104,9 +104,12 @@ export function EngagementList({
               {
                 key: "status",
                 header: "Status",
-                width: pixel(112),
+                width: pixel(152),
                 renderCell: (engagement) => (
-                  <EngagementState revoked={Boolean(engagement.revokedAt)} />
+                  <VStack gap={1}>
+                    <EngagementAccessState revoked={Boolean(engagement.revokedAt)} />
+                    <EngagementPeriodState state={engagement.periodState} />
+                  </VStack>
                 ),
               },
             ]}

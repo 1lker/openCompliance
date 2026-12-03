@@ -10,12 +10,12 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useMemberPeople } from "../people/useMemberPeople";
-import { Identifier } from "../ui/Identifier";
 import { Person } from "../ui/Person";
 import { CalendarDate, CheckResult, CheckTimestamp } from "../WorkspaceOverview";
 import { ReportOutcomeBadge } from "./EngagementBadges";
 import { parsePinnedCheckEvidence } from "./helpers";
 import type { AuditCheckEvidence, AuditReportEvidence, AuditSelection } from "./types";
+import { DigestCell } from "./DigestCell";
 
 export function PinnedEvidencePanel({
   selection,
@@ -81,7 +81,7 @@ export function PinnedEvidencePanel({
       return (
         <VStack gap={3} className="engagements-card-surface">
           <Heading level={4}>Pinned check receipt</Heading>
-          <Identifier value={checkEvidence.evidenceRevisionDigest} label="evidence revision" />
+          <DigestCell value={checkEvidence.evidenceRevisionDigest} label="evidence revision digest" />
           <pre className="engagements-raw-receipt">
             {JSON.stringify(checkEvidence.evidence, null, 2)}
           </pre>
@@ -108,11 +108,11 @@ export function PinnedEvidencePanel({
               <CheckTimestamp value={parsedCheck.checkedAt} />
             </MetadataListItem>
             <MetadataListItem label="Evidence revision">
-              <Identifier value={checkEvidence.evidenceRevisionDigest} label="evidence revision" />
+              <DigestCell value={checkEvidence.evidenceRevisionDigest} label="evidence revision digest" />
             </MetadataListItem>
             {checkEvidence.captureDigest && (
               <MetadataListItem label="Capture digest">
-                <Identifier value={checkEvidence.captureDigest} label="capture" />
+                <DigestCell value={checkEvidence.captureDigest} label="capture digest" />
               </MetadataListItem>
             )}
           </MetadataList>
@@ -184,7 +184,7 @@ export function PinnedEvidencePanel({
               <Code className="engagements-code"><bdi>{report.documentReference}</bdi></Code>
             </MetadataListItem>
             <MetadataListItem label="Document digest">
-              <Identifier value={report.documentDigest} label="document digest" />
+              <DigestCell value={report.documentDigest} label="document digest" />
             </MetadataListItem>
           </MetadataList>
         </div>

@@ -81,7 +81,7 @@ test.describe("Workflow navigation and path derivations", () => {
       "overview",
     );
     expect(opGroups.map((g) => ({ title: g.title, keys: g.items.map((i) => i.key) }))).toEqual([
-      { title: "Monitoring & evidence", keys: ["overview", "evidence", "github"] },
+      { title: "Monitoring & evidence", keys: ["overview", "evidence", "github", "google-workspace"] },
       {
         title: "Controls & governance",
         keys: ["controls", "program-scope", "risk-register", "applicability-statements", "policies", "frameworks"],
@@ -94,7 +94,7 @@ test.describe("Workflow navigation and path derivations", () => {
       "overview",
     );
     expect(demoOpGroups.map((g) => ({ title: g.title, keys: g.items.map((i) => i.key) }))).toEqual([
-      { title: "Monitoring & evidence", keys: ["overview", "evidence", "github"] },
+      { title: "Monitoring & evidence", keys: ["overview", "evidence", "github", "google-workspace"] },
       { title: "Audits & review", keys: ["engagements", "findings", "roadmap"] },
     ]);
 
@@ -608,7 +608,7 @@ test("holds Ready to scope and Coverage current while loading, unavailable, or m
     }),
   );
   await page.route("**/api/remediations/github*", (route) => route.fulfill({
-    json: { workspaceId: operatorAccess.workspaceId, memberId: operatorAccess.memberId, owners: [], tasks: [], nextBefore: null },
+    json: { workspaceId: operatorAccess.workspaceId, memberId: operatorAccess.memberId, tasks: [], nextBefore: null },
   }));
 
   // 1. Loading coverage & scope -> pending, never Coverage current or Ready to scope

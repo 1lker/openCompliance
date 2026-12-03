@@ -22,6 +22,7 @@ import ExampleRoleMenu from "./example-roles/ExampleRoleMenu";
 import ExampleRoleNotice from "./example-roles/ExampleRoleNotice";
 import ExternalFindings from "./ExternalFindings";
 import GitHubConnection from "./GitHubConnection";
+import GoogleWorkspaceConnector from "./google-workspace/GoogleWorkspaceConnector";
 import OperatorOverviewWorkflow from "./overview-workflow/OperatorOverviewWorkflow";
 import PolicyLibrary from "./policies/PolicyLibrary";
 import FrameworkPacks from "./framework-packs/FrameworkPacks";
@@ -82,6 +83,7 @@ function WorkspaceApp({
   } = useWorkspaceSession();
   const [memberAddRequest, setMemberAddRequest] = useState(0);
   const roleSwitch = (layout: "rail" | "collapsed" | "topbar") => access && <ExampleRoleMenu access={access} layout={layout} />;
+  const [googleHeaderAction, setGoogleHeaderAction] = useState<ReactNode>(null);
 
   if ((!sessionResolved || (protectedView && state.kind === "loading")) && !access) {
     return <WorkspaceEntryPending appearanceMenu={appearanceMenu} />;
@@ -96,7 +98,18 @@ function WorkspaceApp({
         signOutControl={<WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} />}>
         {signOutState.error && <Banner status="error" role="alert" title={signOutState.error} />}
         <ExampleRoleNotice />
-        {roleRestricted ? <EmptyState title="Assigned policies unavailable" headingLevel={2} />
+        {view === "google-workspace" ? (
+          <EmptyState
+            title="View unavailable"
+            description="This view is not available for your current workspace role."
+            headingLevel={2}
+            actions={
+              <Link href={views["assigned-policies"].href} hasUnderline onClick={navigate}>
+                Go to assigned policies
+              </Link>
+            }
+          />
+        ) : roleRestricted ? <EmptyState title="Assigned policies unavailable" headingLevel={2} />
           : search !== "?view=assigned-policies" || verifyingNavigation || hideProtectedContent || state.kind === "loading"
             ? <WorkspacePending view="assigned-policies" />
             : state.kind === "session_ready"
@@ -163,6 +176,17 @@ function WorkspaceApp({
         <GitHubConnection key={sessionKey} />
       </>
     );
+  } else if (view === "google-workspace" && access?.role === "operator") {
+    content = verifyingNavigation ? (
+      <WorkspacePending view="google-workspace" />
+    ) : (
+      <GoogleWorkspaceConnector
+        key={sessionKey}
+        access={access}
+        onAccessChange={onAccessChange}
+        onHeaderAction={setGoogleHeaderAction}
+      />
+    );
   } else if (view === "engagements" && access) {
     content = (
       <AuditEngagements
@@ -209,10 +233,15 @@ function WorkspaceApp({
       <MembersView key={sessionKey} access={access} addRequest={memberAddRequest} onAccessChange={onAccessChange} />
     );
   } else if (view === "program-scope" && access?.role === "operator") {
-    content = verifyingNavigation ? (
-      <WorkspacePending view="program-scope" />
-    ) : (
-      <ProgramScope key={sessionKey} access={access} onAccessChange={onAccessChange} />
+    content = (
+      <ProgramScope
+        key={sessionKey}
+        access={access}
+        search={search}
+        verifyingNavigation={verifyingNavigation}
+        onNavigateSearch={onNavigateSearch}
+        onAccessChange={onAccessChange}
+      />
     );
   } else if (view === "risk-register" && access?.role === "operator") {
     content = verifyingNavigation ? (
@@ -304,7 +333,9 @@ function WorkspaceApp({
         roleSwitchMenu={roleSwitch("rail")}
         collapsedRoleSwitchMenu={roleSwitch("collapsed")}
         onNavigate={navigate}
-        actions={access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
+        actions={access?.role === "operator" && view === "google-workspace" && !roleRestricted && !verifyingNavigation ? (
+          googleHeaderAction
+        ) : access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
           <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
         ) : access && view === "evidence" && !focusedException && selected && !hideProtectedContent && access.role !== "tester" ? (
           <EvidenceExportAction

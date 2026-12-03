@@ -1,19 +1,17 @@
 import { Badge } from "@astryxdesign/core/Badge";
 import { Divider } from "@astryxdesign/core/Divider";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Icon, type IconName } from "@astryxdesign/core/Icon";
 import { Skeleton, type SkeletonRadius } from "@astryxdesign/core/Skeleton";
-import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
-import { isValidIsoDate } from "./helpers";
+import type { ReactNode } from "react";
 import type { FreshnessAtImport, ReportedCoverage, ReportedVerdict } from "../controls/prowlerEvidenceTransport";
 import type { AuditFeedbackKind, RecordedDisposition, ReportOutcome } from "./types";
 
 type BadgeTone = "neutral" | "warning" | "error";
 
 export type BadgeSpec = {
-  label: string;
+  label: ReactNode;
   icon: IconName;
   variant: BadgeTone;
   toneClass: string;
@@ -101,50 +99,6 @@ export function SemanticBadge({ spec }: { spec: BadgeSpec }) {
       variant={spec.variant}
       icon={<Icon icon={spec.icon} />}
       label={<span className="result-label">{spec.label}</span>}
-    />
-  );
-}
-
-/** Lifecycle of an engagement: icon and text, never a status pill. */
-export function EngagementState({ revoked }: { revoked: boolean }) {
-  return (
-    <HStack as="span" gap={1} vAlign="center">
-      <Icon icon={revoked ? "close" : "check"} size="sm" />
-      <Text type="label">{revoked ? "Revoked" : "Active"}</Text>
-    </HStack>
-  );
-}
-
-export function PeriodCoverageBadge({
-  date,
-  periodFrom,
-  periodUntil,
-}: {
-  date: string;
-  periodFrom: string;
-  periodUntil: string;
-}) {
-  if (!isValidIsoDate(periodFrom) || !isValidIsoDate(periodUntil) || periodFrom >= periodUntil) {
-    return null;
-  }
-  const inside = date >= periodFrom && date < periodUntil;
-  return (
-    <SemanticBadge
-      spec={
-        inside
-          ? {
-              label: "In period",
-              icon: "check",
-              variant: "neutral",
-              toneClass: "engagements-badge-neutral",
-            }
-          : {
-              label: "Outside period",
-              icon: "warning",
-              variant: "warning",
-              toneClass: "engagements-badge-warning",
-            }
-      }
     />
   );
 }

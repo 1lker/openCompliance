@@ -2,7 +2,11 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, types::Json};
 use utoipa::ToSchema;
 
-use super::{AuditEngagement, MAX_SELECTIONS, not_found, selection_unavailable};
+use super::{
+    AuditEngagement, MAX_SELECTIONS, not_found,
+    period::{Governing, GoverningDateKind},
+    selection_unavailable,
+};
 use crate::{
     ApiFailure, access,
     control_register::{
@@ -14,9 +18,9 @@ use crate::{
 #[derive(Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct ProwlerEvidenceSelection {
-    control_id: String,
-    control_revision: i32,
-    prowler_evidence_id: String,
+    pub(super) control_id: String,
+    pub(super) control_revision: i32,
+    pub(super) prowler_evidence_id: String,
 }
 
 impl ProwlerEvidenceSelection {
@@ -33,6 +37,34 @@ pub(super) struct SelectedProwlerEvidence {
     control_id: String,
     #[sqlx(json)]
     evidence: ProwlerEvidence,
+}
+
+/// Governing date of a retained Prowler result: the UTC date it was observed.
+pub(super) async fn governing(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    control_id: &str,
+    control_revision: i32,
+    prowler_evidence_id: &str,
+) -> Result<Option<Governing>, ApiFailure> {
+    let (Ok(control), Ok(id)) = (positive_id(control_id), positive_id(prowler_evidence_id)) else {
+        return Ok(None);
+    };
+    Ok(sqlx::query_scalar::<_, chrono::DateTime<chrono::Utc>>(
+        "SELECT observed_at FROM control_prowler_evidence
+         WHERE workspace_id=$1 AND control_id=$2 AND id=$3 AND control_revision=$4",
+    )
+    .bind(workspace_id)
+    .bind(control)
+    .bind(id)
+    .bind(control_revision)
+    .fetch_optional(connection)
+    .await
+    .map_err(access::unavailable)?
+    .map(|time| Governing {
+        date: time.date_naive(),
+        kind: GoverningDateKind::Observed,
+    }))
 }
 
 pub(super) async fn attach(
@@ -54,8 +86,11 @@ pub(super) async fn attach(
     .await
     .map_err(access::unavailable)?
     .ok_or_else(not_found)?;
-    let observed_on = evidence.observed_at.date_naive();
-    if observed_on < engagement.period_from || observed_on >= engagement.period_until {
+    let governing = Governing {
+        date: evidence.observed_at.date_naive(),
+        kind: GoverningDateKind::Observed,
+    };
+    if !governing.inside(engagement.period_from, engagement.period_until) {
         return Err(selection_unavailable());
     }
     sqlx::query(
