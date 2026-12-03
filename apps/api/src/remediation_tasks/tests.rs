@@ -197,6 +197,36 @@ async fn google_failure_gets_a_task_and_an_exception_through_the_check_routes() 
         .await;
     assert_eq!(status, StatusCode::CREATED, "{proposed}");
     let exception = proposed["exception"]["id"].as_str().unwrap().to_owned();
+    // A decision on an evidence revision that changed after the proposal is refused.
+    sqlx::query(
+        "UPDATE checks SET description = description || ' (edited)' WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(&w)
+    .bind(&failed)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let (status, stale) = f
+        .call(
+            &format!("{route}/{exception}/decision"),
+            &reviewer,
+            Some(json!({"workspaceId":w,
+            "memberId":"reviewer","requestId":"decide-stale","evidenceRevisionDigest":digest,
+            "decision":"approved","reason":"Compensating review is in place."})),
+        )
+        .await;
+    assert_eq!(
+        (status, stale["error"].as_str()),
+        (StatusCode::CONFLICT, Some("revision_changed"))
+    );
+    sqlx::query(
+        "UPDATE checks SET description = left(description, -9) WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(&w)
+    .bind(&failed)
+    .execute(&f.pool)
+    .await
+    .unwrap();
     let (status, decided) = f
         .call(
             &format!("{route}/{exception}/decision"),
