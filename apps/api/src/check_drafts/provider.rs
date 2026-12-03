@@ -9,13 +9,18 @@ const URL_VARIABLE: &str = "OPEN_COMPLIANCE_DRAFT_MODEL_URL";
 const MODEL_VARIABLE: &str = "OPEN_COMPLIANCE_DRAFT_MODEL";
 const TOKEN_VARIABLE: &str = "OPEN_COMPLIANCE_DRAFT_MODEL_TOKEN";
 
+/// Answers a prompt in tests without a network.
+#[cfg(test)]
+pub(crate) type FakeResponder =
+    std::sync::Arc<dyn Fn(&str) -> Result<Completion, Error> + Send + Sync>;
+
 /// A model provider the operator configured explicitly. With no provider the
 /// feature reports that drafting is not set up and every check flow is unchanged.
 #[derive(Clone)]
 pub(crate) enum Provider {
     Http(HttpProvider),
     #[cfg(test)]
-    Fake(std::sync::Arc<dyn Fn(&str) -> Result<Completion, Error> + Send + Sync>),
+    Fake(FakeResponder),
 }
 
 #[derive(Clone)]
