@@ -204,8 +204,8 @@ pub(crate) async fn lock_claim(
 }
 
 /// Records the run, raises a collection alert when it makes the incomplete streak reach
-/// `alert_after` runs, and sets the next due time: one interval later, or the earlier
-/// resume time a catch-up asked for.
+/// `alert_after` runs, and sets the next due time: one interval later, or once the wait a
+/// catch-up asked for has passed, never sooner.
 pub(crate) async fn finish(
     transaction: &mut Transaction<'_, Postgres>,
     job: &Job,
@@ -276,8 +276,7 @@ pub(crate) async fn finish(
         "UPDATE github_check_schedules
          SET next_due_at = CASE WHEN $2::double precision IS NULL
                  THEN next_due_at + make_interval(hours => interval_hours)
-                 ELSE LEAST(next_due_at + make_interval(hours => interval_hours),
-                            GREATEST(next_due_at, statement_timestamp() + make_interval(secs => $2)))
+                 ELSE statement_timestamp() + make_interval(secs => $2)
              END,
              lease_expires_at = NULL
          WHERE workspace_id = $1",

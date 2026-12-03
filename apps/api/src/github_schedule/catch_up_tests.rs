@@ -497,6 +497,34 @@ async fn a_sixty_second_rate_limit_resumes_after_the_wait_without_duplicate_capt
     test.server.abort();
 }
 
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+async fn a_rate_limit_while_behind_is_not_retried_before_the_wait_passes() {
+    // The slot is six days behind: one regular interval later is still in the past.
+    let start = now() - TimeDelta::days(7);
+    let test = harness(merges(start, 59, TimeDelta::minutes(168))).await;
+    test.place(start, start + TimeDelta::days(1)).await;
+    test.source.rate_limit_pull.store(1, Ordering::Relaxed);
+    let settings = settings();
+    let before: DateTime<Utc> = sqlx::query_scalar("SELECT statement_timestamp()")
+        .fetch_one(&test.pool)
+        .await
+        .unwrap();
+
+    assert!(run_once(&test.state, &settings).await.unwrap());
+    let history = test.history().await;
+    assert!(!history.runs[0].complete);
+    assert_eq!(
+        history.runs[0].reason.as_deref(),
+        Some("source_rate_limited")
+    );
+    let wait = TimeDelta::seconds(i64::try_from(RATE_LIMIT_WAIT_SECONDS).unwrap());
+    assert!(test.next_due().await >= before + wait);
+    assert!(!run_once(&test.state, &settings).await.unwrap());
+    assert_eq!(test.history().await.runs.len(), 1);
+    test.server.abort();
+}
+
 async fn oidc_session(test: &Harness, member: &str, role: Role, check: Option<&str>) -> String {
     let policy = test.state.access.oidc.as_ref().unwrap();
     let mut tx = test.pool.begin().await.unwrap();

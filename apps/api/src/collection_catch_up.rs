@@ -4,7 +4,7 @@
 //! refuses a window as too large, the run splits it in half and records each complete
 //! part, so the checkpoint advances window by window. A rate limit is waited out inside
 //! the run when the wait fits the run budget; otherwise the run ends and the schedule
-//! resumes after the wait instead of a whole interval later.
+//! resumes once the wait has passed instead of a whole interval later.
 
 use std::{io, time::Duration};
 
@@ -137,7 +137,7 @@ pub(crate) trait WindowCollector {
 pub(crate) enum Resume {
     /// The schedule waits its regular interval.
     Interval,
-    /// The schedule resumes after this wait, unless the interval comes first.
+    /// The schedule resumes once this wait has passed, never sooner.
     After(Duration),
 }
 
