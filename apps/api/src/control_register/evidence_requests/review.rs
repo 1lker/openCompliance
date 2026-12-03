@@ -1,0 +1,287 @@
+use axum::{
+    Json,
+    extract::{Path, State, rejection::JsonRejection},
+    http::{HeaderMap, StatusCode},
+};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use sqlx::PgConnection;
+use utoipa::ToSchema;
+
+use super::{
+    EvidenceRequest, EvidenceRequestResponse, NewEvidenceRequest, bind_actor, by_id, insert_request,
+};
+use crate::{
+    ApiError, ApiFailure, AppState,
+    access::{self, Member, Role},
+    api_error,
+    control_register::{
+        ControlActivity, invalid, operator, positive_id, record_activity,
+        revisions::require_control, text,
+    },
+    valid_id,
+};
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct FollowUpRequest {
+    assignee_member_id: String,
+    prompt: String,
+    due_on: NaiveDate,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum ReviewInput {
+    Accepted {
+        reason: String,
+    },
+    FollowUpRequested {
+        reason: String,
+        #[serde(rename = "followUp")]
+        follow_up: FollowUpRequest,
+    },
+}
+
+impl ReviewInput {
+    fn normalize(&mut self) -> Result<(), ApiFailure> {
+        match self {
+            Self::Accepted { reason } => *reason = text(reason, 2000)?,
+            Self::FollowUpRequested { reason, follow_up } => {
+                *reason = text(reason, 2000)?;
+                follow_up.prompt = text(&follow_up.prompt, 2000)?;
+                if !valid_id(&follow_up.assignee_member_id)
+                    || !(1..=9999).contains(&follow_up.due_on.year())
+                {
+                    return Err(invalid());
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct ReviewEvidenceRequest {
+    workspace_id: String,
+    member_id: String,
+    request_id: String,
+    manual_evidence_id: String,
+    review: ReviewInput,
+}
+
+#[derive(Deserialize, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(
+    type_name = "control_evidence_request_review_kind",
+    rename_all = "snake_case"
+)]
+enum ReviewDecision {
+    Accepted,
+    FollowUpRequested,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct EvidenceRequestReview {
+    decision: ReviewDecision,
+    reason: String,
+    manual_evidence_id: String,
+    reviewed_at: DateTime<Utc>,
+    reviewed_by_member_id: String,
+    #[schema(required = true)]
+    follow_up_request_id: Option<String>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct EvidenceRequestParent {
+    request_id: String,
+    manual_evidence_id: String,
+}
+
+#[utoipa::path(
+    post, path="/api/controls/{id}/evidence-requests/{evidence_request_id}/review", operation_id="reviewControlEvidenceRequest",
+    params(("id"=String,Path,description="Control ID"),("evidence_request_id"=String,Path,description="Evidence request ID")),
+    request_body=ReviewEvidenceRequest,
+    responses(
+        (status=200, description="Original review for an exact retry", body=EvidenceRequestResponse),
+        (status=201, description="Workspace review of the submitted custody record and any linked follow-up", body=EvidenceRequestResponse),
+        (status=400, description="Invalid review or follow-up fields", body=ApiError),
+        (status=401, description="Sign-in required", body=ApiError),
+        (status=403, description="Origin or actor binding refused", body=ApiError),
+        (status=404, description="Control, request or assignee unavailable in this scope", body=ApiError),
+        (status=409, description="Submission or review unavailable for the requested action, or request ID reused", body=ApiError),
+        (status=500, description="Review could not be recorded", body=ApiError)
+    )
+)]
+pub(crate) async fn record(
+    State(state): State<AppState>,
+    Path((id, request_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    payload: Result<Json<ReviewEvidenceRequest>, JsonRejection>,
+) -> Result<(StatusCode, Json<EvidenceRequestResponse>), ApiFailure> {
+    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let control_id = positive_id(&id)?;
+    let request_id = positive_id(&request_id)?;
+    let Json(mut input) = payload.map_err(|_| invalid())?;
+    bind_actor(
+        &member,
+        &input.workspace_id,
+        &input.member_id,
+        &input.request_id,
+    )?;
+    let evidence_id = positive_id(&input.manual_evidence_id)?;
+    input.review.normalize()?;
+    let serialized =
+        serde_json::to_vec(&(request_id, evidence_id, &input.review)).map_err(|_| invalid())?;
+    let digest = Sha256::digest(serialized);
+    require_control(&mut tx, &member, control_id, false).await?;
+    let (recorded, eligible) = match replay(
+        &mut tx,
+        &member,
+        control_id,
+        request_id,
+        &input.request_id,
+        &digest,
+    )
+    .await?
+    {
+        Some(recorded) => (Some(recorded), Ok(())),
+        None => {
+            let eligible = if let ReviewInput::FollowUpRequested { follow_up, .. } = &input.review {
+                match access::require_workspace_role(
+                    &mut tx,
+                    &member.workspace_id,
+                    &follow_up.assignee_member_id,
+                    Role::Operator,
+                )
+                .await
+                {
+                    Err(error) if error.0 != StatusCode::NOT_FOUND => return Err(error),
+                    other => other,
+                }
+            } else {
+                Ok(())
+            };
+            require_control(&mut tx, &member, control_id, true).await?;
+            (
+                replay(
+                    &mut tx,
+                    &member,
+                    control_id,
+                    request_id,
+                    &input.request_id,
+                    &digest,
+                )
+                .await?,
+                eligible,
+            )
+        }
+    };
+    if let Some(request) = recorded {
+        tx.commit().await.map_err(access::unavailable)?;
+        return Ok((
+            StatusCode::OK,
+            Json(EvidenceRequestResponse {
+                access: member,
+                request,
+            }),
+        ));
+    }
+    let request = by_id(&mut tx, &member, control_id, request_id).await?;
+    let submission = request
+        .submission
+        .ok_or_else(|| api_error(StatusCode::CONFLICT, "evidence_request_not_submitted"))?;
+    if submission.evidence.id != input.manual_evidence_id {
+        return Err(api_error(
+            StatusCode::CONFLICT,
+            "evidence_submission_changed",
+        ));
+    }
+    if request.review.is_some() {
+        return Err(api_error(
+            StatusCode::CONFLICT,
+            "evidence_request_already_reviewed",
+        ));
+    }
+    eligible?;
+    let revision = request.control_revision;
+    let (decision, reason, follow_up_request_id) = match input.review {
+        ReviewInput::Accepted { reason } => (ReviewDecision::Accepted, reason, None),
+        ReviewInput::FollowUpRequested { reason, follow_up } => {
+            let nonce = access::random_token()
+                .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable"))?;
+            let child = insert_request(
+                &mut tx,
+                &member,
+                control_id,
+                NewEvidenceRequest {
+                    control_revision: revision,
+                    assignee_member_id: &follow_up.assignee_member_id,
+                    prompt: &follow_up.prompt,
+                    due_on: follow_up.due_on,
+                    request_id: &nonce,
+                },
+            )
+            .await?;
+            (ReviewDecision::FollowUpRequested, reason, Some(child))
+        }
+    };
+    sqlx::query(
+        "INSERT INTO control_evidence_request_reviews (workspace_id,control_id,evidence_request_id,control_revision,
+             manual_evidence_id,decision,reason,reviewed_by_member_id,follow_up_request_id,request_id,request_digest)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
+    ).bind(&member.workspace_id).bind(control_id).bind(request_id).bind(revision).bind(evidence_id)
+      .bind(decision).bind(reason).bind(&member.member_id).bind(follow_up_request_id).bind(input.request_id).bind(digest.as_slice())
+      .execute(&mut *tx).await.map_err(access::unavailable)?;
+    record_activity(
+        &mut tx,
+        &member,
+        control_id,
+        revision,
+        ControlActivity::EvidenceSubmissionReviewed,
+    )
+    .await?;
+    let request = by_id(&mut tx, &member, control_id, request_id).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok((
+        StatusCode::CREATED,
+        Json(EvidenceRequestResponse {
+            access: member,
+            request,
+        }),
+    ))
+}
+
+async fn replay(
+    connection: &mut PgConnection,
+    member: &Member,
+    control_id: i64,
+    request_id: i64,
+    nonce: &str,
+    digest: &[u8],
+) -> Result<Option<EvidenceRequest>, ApiFailure> {
+    let recorded: Option<(i64, Vec<u8>)> = sqlx::query_as(
+        "SELECT evidence_request_id,request_digest FROM control_evidence_request_reviews
+         WHERE workspace_id=$1 AND control_id=$2 AND reviewed_by_member_id=$3 AND request_id=$4",
+    )
+    .bind(&member.workspace_id)
+    .bind(control_id)
+    .bind(&member.member_id)
+    .bind(nonce)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
+    let Some((saved_id, saved_digest)) = recorded else {
+        return Ok(None);
+    };
+    if saved_id != request_id || saved_digest != digest {
+        return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+    }
+    by_id(connection, member, control_id, request_id)
+        .await
+        .map(Some)
+}

@@ -133,6 +133,7 @@ test("reads activity only after authorization and retries history by exact curso
 test("shows control event labels and revisions alongside legacy activity", async ({ page }) => {
   await mockSession(page, () => operator);
   const kinds = [
+    ["control_evidence_submission_reviewed", "Control evidence submission reviewed", 1],
     ["control_evidence_submitted", "Evidence submitted for control", 1],
     ["control_evidence_requested", "Evidence requested for control", 1],
     ["control_manual_evidence_recorded", "Manual evidence recorded for control", 2],
@@ -158,7 +159,7 @@ test("shows control event labels and revisions alongside legacy activity", async
 
   await page.goto("/?view=activity");
   const list = activityList(page);
-  await expect(list.getByRole("listitem")).toHaveCount(8);
+  await expect(list.getByRole("listitem")).toHaveCount(9);
   for (const [, label, revision] of kinds) {
     const row = list.getByRole("listitem").filter({ hasText: label });
     await expect(row).toContainText(`Control: ${controlId}`);

@@ -3667,6 +3667,206 @@
         }
       }
     },
+    "/api/controls/{id}/evidence-requests/{evidence_request_id}": {
+      "get": {
+        "tags": [
+          "control_register::evidence_requests"
+        ],
+        "operationId": "getControlEvidenceRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "evidence_request_id",
+            "in": "path",
+            "description": "Evidence request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Saved request, pinned scope and any retained submission and review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control or evidence request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Evidence request unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Evidence request could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/controls/{id}/evidence-requests/{evidence_request_id}/review": {
+      "post": {
+        "tags": [
+          "control_register::evidence_requests::review"
+        ],
+        "operationId": "reviewControlEvidenceRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "evidence_request_id",
+            "in": "path",
+            "description": "Evidence request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewEvidenceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original review for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceRequestResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Workspace review of the submitted custody record and any linked follow-up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid review or follow-up fields",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control, request or assignee unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Submission or review unavailable for the requested action, or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Review could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/controls/{id}/evidence-requests/{evidence_request_id}/submit": {
       "post": {
         "tags": [
@@ -8654,6 +8854,16 @@
             "type": "string",
             "format": "date"
           },
+          "followsUpOn": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvidenceRequestParent"
+              }
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -8669,6 +8879,16 @@
           },
           "requestedByMemberId": {
             "type": "string"
+          },
+          "review": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvidenceRequestReview"
+              }
+            ]
           },
           "status": {
             "$ref": "#/components/schemas/EvidenceRequestStatus"
@@ -8710,6 +8930,21 @@
           }
         }
       },
+      "EvidenceRequestParent": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "manualEvidenceId"
+        ],
+        "properties": {
+          "manualEvidenceId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          }
+        }
+      },
       "EvidenceRequestResponse": {
         "type": "object",
         "required": [
@@ -8722,6 +8957,41 @@
           },
           "request": {
             "$ref": "#/components/schemas/EvidenceRequest"
+          }
+        }
+      },
+      "EvidenceRequestReview": {
+        "type": "object",
+        "required": [
+          "decision",
+          "reason",
+          "manualEvidenceId",
+          "reviewedAt",
+          "reviewedByMemberId",
+          "followUpRequestId"
+        ],
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/ReviewDecision"
+          },
+          "followUpRequestId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "manualEvidenceId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "reviewedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reviewedByMemberId": {
+            "type": "string"
           }
         }
       },
@@ -8960,6 +9230,27 @@
             "type": "string"
           }
         }
+      },
+      "FollowUpRequest": {
+        "type": "object",
+        "required": [
+          "assigneeMemberId",
+          "prompt",
+          "dueOn"
+        ],
+        "properties": {
+          "assigneeMemberId": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "prompt": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "FollowUpResponse": {
         "type": "object",
@@ -10204,6 +10495,13 @@
           }
         ]
       },
+      "ReviewDecision": {
+        "type": "string",
+        "enum": [
+          "accepted",
+          "follow_up_requested"
+        ]
+      },
       "ReviewDisposition": {
         "type": "string",
         "enum": [
@@ -10230,6 +10528,34 @@
             "type": "string"
           }
         }
+      },
+      "ReviewEvidenceRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "manualEvidenceId",
+          "review"
+        ],
+        "properties": {
+          "manualEvidenceId": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "review": {
+            "$ref": "#/components/schemas/ReviewInput"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "ReviewFollowUp": {
         "type": "object",
@@ -10294,6 +10620,50 @@
             "$ref": "#/components/schemas/FollowUpStatus"
           }
         }
+      },
+      "ReviewInput": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "reason",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "accepted"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "reason",
+              "followUp",
+              "kind"
+            ],
+            "properties": {
+              "followUp": {
+                "$ref": "#/components/schemas/FollowUpRequest"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "follow_up_requested"
+                ]
+              },
+              "reason": {
+                "type": "string"
+              }
+            }
+          }
+        ]
       },
       "ReviewMutationResponse": {
         "oneOf": [
