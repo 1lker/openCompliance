@@ -452,6 +452,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/controls/{id}/framework-references": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listControlFrameworkReferences"];
+        put?: never;
+        post: operations["attachControlFrameworkReference"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/controls/{id}/manual-evidence": {
         parameters: {
             query?: never;
@@ -719,6 +735,17 @@ export interface components {
             /** Format: int32 */
             expectedRevision: number;
             memberId: string;
+            workspaceId: string;
+        };
+        AttachFrameworkReference: {
+            /** @description Operator-supplied edition identifier, stored in lowercase. */
+            edition: string;
+            /** Format: int32 */
+            expectedRevision: number;
+            framework: components["schemas"]["Framework"];
+            memberId: string;
+            /** @description Citation identifier within the edition, stored in uppercase. */
+            referenceCode: string;
             workspaceId: string;
         };
         AuditCheckEvidence: components["schemas"]["Receipt"] & {
@@ -1061,6 +1088,28 @@ export interface components {
         };
         /** @enum {string} */
         FollowUpStatus: "open" | "responded" | "resolved" | "superseded";
+        /** @enum {string} */
+        Framework: "soc2" | "iso27001" | "nist_csf" | "cis_controls";
+        FrameworkReference: {
+            /** Format: int32 */
+            controlRevision: number;
+            edition: string;
+            framework: components["schemas"]["Framework"];
+            id: string;
+            /** Format: date-time */
+            mappedAt: string;
+            mappedByMemberId: string;
+            referenceCode: string;
+        };
+        FrameworkReferencePage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            references: components["schemas"]["FrameworkReference"][];
+        };
+        FrameworkReferenceResponse: {
+            access: components["schemas"]["Member"];
+            reference: components["schemas"]["FrameworkReference"];
+        };
         Handoff: {
             checks: components["schemas"]["SelectedCheck"][];
             engagement: components["schemas"]["AuditEngagement"];
@@ -3516,6 +3565,158 @@ export interface operations {
                 };
             };
             /** @description The evidence revision or its link could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listControlFrameworkReferences: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 citation references across control revisions, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FrameworkReferencePage"];
+                };
+            };
+            /** @description Invalid control ID or page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Framework references could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    attachControlFrameworkReference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachFrameworkReference"];
+            };
+        };
+        responses: {
+            /** @description The canonical reference already exists on the requested revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FrameworkReferenceResponse"];
+                };
+            };
+            /** @description Citation recorded on the current control revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FrameworkReferenceResponse"];
+                };
+            };
+            /** @description Invalid control, framework edition or reference code */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The current control revision changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The reference could not be stored */
             500: {
                 headers: {
                     [name: string]: unknown;

@@ -54,6 +54,8 @@ An engagement can also select manual evidence records whose evidence date falls 
 
 ## Framework packs
 
+Operators can record a citation on the current definition revision of a control. Choose SOC 2, ISO 27001, NIST CSF, or CIS Controls and enter the edition and reference code as identifiers. Use ASCII letters or digits with single `.`, `_`, or `-` separators between groups. Edition identifiers accept 1–32 characters and are stored in lowercase. Reference codes accept 1–64 characters and are stored in uppercase. Each mapping keeps the submitting operator and recorded time. Earlier revisions retain their mappings, and reattaching the same canonical citation to the same revision returns the original record. A citation records the operator’s mapping only. Framework text and assessment outcomes are outside this record.
+
 Keep first-party checks and the versioned external references separate. Support SOC 2 time windows and evidence samples, ISO 27001 scope and Statement of Applicability, NIST CSF control mappings, and CIS IG1 prioritization before targeting sector workflows. Use OSCAL to exchange scoped catalogs and later assessment results. Ship third-party framework text only with the applicable permission. [AICPA criteria](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022) · [ISO 27001](https://www.iso.org/standard/27001) · [NIST CSF](https://www.nist.gov/cyberframework) · [OSCAL](https://pages.nist.gov/OSCAL/learn/concepts/layer/) · [CIS implementation groups](https://www.cisecurity.org/controls/implementation-groups) · [CIS reuse terms](https://www.cisecurity.org/terms-of-use-for-non-member-cis-products)
 
 ## Connector expansion

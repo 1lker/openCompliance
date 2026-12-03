@@ -2666,6 +2666,195 @@
         }
       }
     },
+    "/api/controls/{id}/framework-references": {
+      "get": {
+        "tags": [
+          "control_register::framework_references"
+        ],
+        "operationId": "listControlFrameworkReferences",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 citation references across control revisions, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameworkReferencePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID or page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Framework references could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "control_register::framework_references"
+        ],
+        "operationId": "attachControlFrameworkReference",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachFrameworkReference"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The canonical reference already exists on the requested revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameworkReferenceResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Citation recorded on the current control revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameworkReferenceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control, framework edition or reference code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The current control revision changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The reference could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/controls/{id}/manual-evidence": {
       "get": {
         "tags": [
@@ -4301,6 +4490,47 @@
         },
         "additionalProperties": false
       },
+      "AttachFrameworkReference": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "expectedRevision",
+          "framework",
+          "edition",
+          "referenceCode"
+        ],
+        "properties": {
+          "edition": {
+            "type": "string",
+            "description": "Operator-supplied edition identifier, stored in lowercase.",
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "framework": {
+            "$ref": "#/components/schemas/Framework"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "referenceCode": {
+            "type": "string",
+            "description": "Citation identifier within the edition, stored in uppercase.",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "AuditCheckEvidence": {
         "allOf": [
           {
@@ -5698,6 +5928,92 @@
           "resolved",
           "superseded"
         ]
+      },
+      "Framework": {
+        "type": "string",
+        "enum": [
+          "soc2",
+          "iso27001",
+          "nist_csf",
+          "cis_controls"
+        ]
+      },
+      "FrameworkReference": {
+        "type": "object",
+        "required": [
+          "id",
+          "controlRevision",
+          "framework",
+          "edition",
+          "referenceCode",
+          "mappedAt",
+          "mappedByMemberId"
+        ],
+        "properties": {
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "edition": {
+            "type": "string"
+          },
+          "framework": {
+            "$ref": "#/components/schemas/Framework"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mappedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "mappedByMemberId": {
+            "type": "string"
+          },
+          "referenceCode": {
+            "type": "string"
+          }
+        }
+      },
+      "FrameworkReferencePage": {
+        "type": "object",
+        "required": [
+          "access",
+          "references",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FrameworkReference"
+            }
+          }
+        }
+      },
+      "FrameworkReferenceResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "reference"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "reference": {
+            "$ref": "#/components/schemas/FrameworkReference"
+          }
+        }
       },
       "Handoff": {
         "type": "object",
