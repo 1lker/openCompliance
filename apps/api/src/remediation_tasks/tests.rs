@@ -162,7 +162,8 @@ fn opening(
     due: &str,
 ) -> Value {
     json!({"workspaceId":workspace,"memberId":"operator","requestId":request,
-           "sourceKind":kind,"sourceId":source,"ownerMemberId":owner,"dueOn":due})
+           "sourceKind":kind,"sourceId":source,"ownerMemberId":owner,"severity":"high","dueOn":due,
+           "dueReason":"Agreed with the owner."})
 }
 
 fn fix(workspace: &str, document: &str, version: i32) -> Value {
@@ -1247,6 +1248,8 @@ async fn earlier_github_tasks_and_exceptions_keep_their_records_in_the_shared_mo
     assert_eq!(shared["sourceKind"], "github_scheduled_check");
     assert_eq!(shared["owner"]["id"], "owner");
     assert_eq!(shared["dueOn"], Value::Null);
+    assert_eq!(shared["severity"], Value::Null);
+    assert_eq!(shared["defaultDueOn"], Value::Null);
     assert_eq!(shared["overdue"], false);
     assert_eq!(shared["history"][0]["owner"]["id"], "owner");
     // GitHub scheduled-check tasks keep their own proof: a later scheduled run, not a recorded fix.
@@ -1259,3 +1262,7 @@ async fn earlier_github_tasks_and_exceptions_keep_their_records_in_the_shared_mo
         .await;
     assert_eq!(status, StatusCode::CONFLICT);
 }
+
+mod exception_coverage;
+mod exception_length;
+mod severity;

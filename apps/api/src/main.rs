@@ -189,12 +189,14 @@ pub(crate) struct AppState {
         remediation_tasks::list,
         remediation_tasks::assign,
         remediation_tasks::fix,
+        remediation_tasks::due_dates,
         check_review::read,
         check_review::exceptions::read,
         check_review::exceptions::readiness::list,
         check_review::exceptions::propose,
         check_review::exceptions::decide,
         check_review::exceptions::retest::link,
+        check_review::exceptions::coverage::list,
         check_review::read_revision,
         check_review::disposition,
         check_review::request_follow_up,
@@ -798,8 +800,9 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             "/remediations",
             get(remediation_tasks::list)
                 .post(remediation_tasks::assign)
-                .layer(DefaultBodyLimit::max(1024)),
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
+        .route("/remediations/due-dates", get(remediation_tasks::due_dates))
         .route(
             "/remediations/{id}/fix",
             post(remediation_tasks::fix).layer(DefaultBodyLimit::max(1024)),
@@ -818,6 +821,10 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/checks/{id}/exceptions/{exception_id}/retest",
             post(check_review::exceptions::retest::link).layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/checks/{id}/exceptions/{exception_id}/covered-runs",
+            get(check_review::exceptions::coverage::list),
         )
         .route(
             "/checks/{id}/review/revisions/{digest}",

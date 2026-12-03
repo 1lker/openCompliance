@@ -19,13 +19,14 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
-    control_register::{invalid as invalid_request, positive_id},
+    control_register::{TEXT_MAX, invalid as invalid_request, positive_id, text},
     github_routes, valid_id,
 };
 
+pub(crate) mod constants;
 pub(crate) mod store;
 
-pub(crate) use store::{RemediationTask, SourceKind};
+pub(crate) use store::{DueDateDefaults, RemediationTask, Severity, SourceKind};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -55,8 +56,20 @@ pub(crate) struct AssignRemediationTask {
     /// The failed check, the check with the noted exception, or the finding.
     source_id: String,
     owner_member_id: String,
-    /// Day the fix is due (UTC). Fixed when the task is first recorded.
-    due_on: NaiveDate,
+    /// How urgent the fix is. Fixed when the task is first recorded.
+    severity: Severity,
+    /// Day the fix is due (UTC); the severity's default when absent. Fixed when the task is first
+    /// recorded.
+    due_on: Option<NaiveDate>,
+    /// Why the due date differs from the severity's default; required when it does.
+    due_reason: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct DueDateQuery {
+    source_kind: SourceKind,
+    source_id: String,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -121,11 +134,11 @@ pub(crate) async fn list(
     request_body = AssignRemediationTask,
     responses(
         (status = 200, description = "Task of the source's subject opened, reassigned, returned or replayed for the same request", body = RemediationTask),
-        (status = 400, description = "Invalid request, owner or a due date before today (UTC)", body = ApiError),
+        (status = 400, description = "Invalid request or owner, a due date before today (UTC), or a due date other than the default without a reason", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, session or operator role refused", body = ApiError),
         (status = 404, description = "Source unavailable in this workspace", body = ApiError),
-        (status = 409, description = "Source not failing or already fixed, due date fixed, or request reused", body = ApiError),
+        (status = 409, description = "Source not failing or already fixed, severity or due date fixed, or request reused", body = ApiError),
         (status = 500, description = "RemediationTask could not be recorded", body = ApiError)
     )
 )]
@@ -141,6 +154,11 @@ pub(crate) async fn assign(
     {
         return Err(invalid_request());
     }
+    let due_reason = input
+        .due_reason
+        .as_deref()
+        .map(|reason| text(reason, TEXT_MAX))
+        .transpose()?;
     let (mut tx, member) =
         mutation(&state, &headers, &input.workspace_id, &input.member_id).await?;
     let task = store::open(
@@ -151,13 +169,52 @@ pub(crate) async fn assign(
             source_kind: input.source_kind,
             source_id: input.source_id,
             owner_member_id: input.owner_member_id,
+            severity: input.severity,
             due_on: input.due_on,
+            due_reason,
         },
     )
     .await
     .map_err(store_error)?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(task))
+}
+
+#[utoipa::path(
+    get, path = "/api/remediations/due-dates", operation_id = "getRemediationDueDates",
+    params(("sourceKind" = SourceKind, Query, description = "Source kind of the record a task would be opened from"),
+           ("sourceId" = String, Query, description = "The failed check, the check with the noted exception, or the finding")),
+    responses(
+        (status = 200, description = "Default due date of each severity for a source that can take a task now", body = DueDateDefaults),
+        (status = 400, description = "Invalid source", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Operator role required", body = ApiError),
+        (status = 404, description = "Source unavailable in this workspace", body = ApiError),
+        (status = 409, description = "Source not failing or already fixed", body = ApiError),
+        (status = 500, description = "Due dates unavailable", body = ApiError)
+    )
+)]
+pub(crate) async fn due_dates(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<DueDateQuery>, QueryRejection>,
+) -> Result<Json<DueDateDefaults>, ApiFailure> {
+    let Query(query) = query.map_err(|_| invalid_request())?;
+    if !valid_check(&query.source_id) {
+        return Err(invalid_request());
+    }
+    let member = github_routes::operator(&state, &headers).await?;
+    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let defaults = store::due_date_defaults(
+        &mut tx,
+        &member.workspace_id,
+        query.source_kind,
+        &query.source_id,
+    )
+    .await
+    .map_err(store_error)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(defaults))
 }
 
 #[utoipa::path(
@@ -230,7 +287,11 @@ fn store_error(error: store::Error) -> ApiFailure {
         }
         store::Error::NotEligible => api_error(StatusCode::CONFLICT, "remediation_not_eligible"),
         store::Error::DueDateFixed => api_error(StatusCode::CONFLICT, "due_date_fixed"),
+        store::Error::SeverityFixed => api_error(StatusCode::CONFLICT, "severity_fixed"),
         store::Error::InvalidDueDate => api_error(StatusCode::BAD_REQUEST, "invalid_due_date"),
+        store::Error::DueReasonRequired => {
+            api_error(StatusCode::BAD_REQUEST, "due_reason_required")
+        }
         store::Error::Conflict => api_error(StatusCode::CONFLICT, "remediation_conflict"),
         store::Error::Storage(error) => access::unavailable(error),
     }

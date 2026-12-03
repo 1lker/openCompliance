@@ -144,7 +144,8 @@ pub(crate) const OPEN_REMEDIATIONS: &str =
 
 /// SQL: approved exceptions in the workspace (`$1`) that are past expiry while their check still
 /// fails (no later complete passing run of a connector check) and that have no verified retest or
-/// later approved renewal, with the evidence title as their human name.
+/// later approved exception of the same subject (a renewal may be proposed on a later run), with
+/// the evidence title as their human name.
 pub(crate) const EXPIRED_EXCEPTIONS: &str =
     "SELECT proposal.id,proposal.check_id,proposal.evidence_revision_digest,proposal.expires_at,
            proposal.owner_member_id,receipt.evidence->>'title' AS title
@@ -166,7 +167,9 @@ pub(crate) const EXPIRED_EXCEPTIONS: &str =
           SELECT 1 FROM check_exception_proposals later
           JOIN check_exception_decisions later_decision
             ON (later_decision.workspace_id,later_decision.check_id,later_decision.exception_id)=(later.workspace_id,later.check_id,later.id)
-          WHERE (later.workspace_id,later.check_id)=(proposal.workspace_id,proposal.check_id)
+          WHERE later.workspace_id=proposal.workspace_id
+            AND (later.check_id=proposal.check_id
+                 OR check_exception_subject($1,later.check_id)=check_exception_subject($1,proposal.check_id))
             AND later.id>proposal.id AND later_decision.decision='approved'
       )";
 

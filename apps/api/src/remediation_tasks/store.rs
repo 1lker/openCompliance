@@ -1,12 +1,16 @@
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Days, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, Postgres, Transaction};
 use utoipa::ToSchema;
 
+use super::constants::{
+    REMEDIATION_DUE_DAYS_CRITICAL, REMEDIATION_DUE_DAYS_HIGH, REMEDIATION_DUE_DAYS_LOW,
+    REMEDIATION_DUE_DAYS_MEDIUM,
+};
 use crate::{
     access::{self, Member},
     control_register::{
-        date_overdue,
+        TODAY_UTC, date_overdue,
         needs_attention::{OPERATOR_MEMBER, person_json},
     },
 };
@@ -19,7 +23,9 @@ pub(crate) enum Error {
     NotEligible,
     InvalidOwner,
     DueDateFixed,
+    SeverityFixed,
     InvalidDueDate,
+    DueReasonRequired,
     Conflict,
     Storage(sqlx::Error),
 }
@@ -53,13 +59,69 @@ impl SourceKind {
     }
 }
 
+/// How urgent a fix is, on the CVSS qualitative scale. The operator chooses it when opening a
+/// task; it sets the default due date and is fixed with the task.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub(crate) enum Severity {
+    Critical,
+    High,
+    Medium,
+    Low,
+}
+
+impl Severity {
+    const ALL: [Self; 4] = [Self::Critical, Self::High, Self::Medium, Self::Low];
+
+    fn due_days(self) -> u64 {
+        match self {
+            Self::Critical => REMEDIATION_DUE_DAYS_CRITICAL,
+            Self::High => REMEDIATION_DUE_DAYS_HIGH,
+            Self::Medium => REMEDIATION_DUE_DAYS_MEDIUM,
+            Self::Low => REMEDIATION_DUE_DAYS_LOW,
+        }
+    }
+
+    /// The default due date of a source discovered on `discovered`.
+    fn default_due_on(self, discovered: NaiveDate) -> Result<NaiveDate, Error> {
+        discovered
+            .checked_add_days(Days::new(self.due_days()))
+            .ok_or(Error::InvalidDueDate)
+    }
+}
+
 pub(crate) struct Opening {
     pub(crate) request_id: String,
     pub(crate) source_kind: SourceKind,
     /// The failed check, the check with the noted exception, or the finding.
     pub(crate) source_id: String,
     pub(crate) owner_member_id: String,
-    pub(crate) due_on: NaiveDate,
+    pub(crate) severity: Severity,
+    /// The chosen due date; the severity's default when absent.
+    pub(crate) due_on: Option<NaiveDate>,
+    /// Why the chosen due date differs from the default.
+    pub(crate) due_reason: Option<String>,
+}
+
+/// The default due date of each severity for one source, from the day it was discovered.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DueDateDefaults {
+    /// UTC day the source was discovered: the failing run, the finding's first report, or the
+    /// day the disposition was recorded.
+    discovered_on: NaiveDate,
+    /// Today in UTC by the server clock; a task cannot start with a due date before it.
+    today: NaiveDate,
+    /// One default per severity, most severe first.
+    defaults: Vec<SeverityDueDate>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SeverityDueDate {
+    severity: Severity,
+    due_on: NaiveDate,
 }
 
 pub(crate) enum Filter<'a> {
@@ -106,8 +168,14 @@ pub(crate) struct RemediationTask {
     #[sqlx(json)]
     owner: Option<RemediationPerson>,
     unowned: bool,
+    /// Chosen when the task was opened; absent on GitHub scheduled-check tasks.
+    severity: Option<Severity>,
+    /// The due date the severity gave by default; absent on GitHub scheduled-check tasks.
+    default_due_on: Option<NaiveDate>,
     /// Fixed when the task is first recorded; absent on GitHub tasks recorded before due dates.
     due_on: Option<NaiveDate>,
+    /// Why the due date differs from the default, when it does.
+    due_reason: Option<String>,
     overdue: bool,
     /// Verified once a later complete passing run of the subject exists (automated sources)
     /// or an operator recorded the fix with evidence (other sources).
@@ -148,6 +216,16 @@ pub(crate) struct RemediationHistoryEntry {
     actor: Option<RemediationPerson>,
     owner: Option<RemediationPerson>,
     recorded_at: DateTime<Utc>,
+    /// On the opening assignment: the severity, its default due date, the chosen due date and
+    /// the reason for a different date.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    severity: Option<Severity>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    default_due_on: Option<NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    due_on: Option<NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    due_reason: Option<String>,
 }
 
 /// A member by name; `active` is false once they left the workspace or its operator role.
@@ -177,7 +255,8 @@ fn task_select() -> String {
                 subject.repository AS target_name,
                 COALESCE(record.provider, CASE WHEN subject.id IS NOT NULL THEN 'github' END) AS provider,
                 COALESCE(subject.checked_at, finding.created_at, task.opened_at) AS failed_at,
-                {owner} AS owner, NOT {OPERATOR_MEMBER} AS unowned, task.due_on,
+                {owner} AS owner, NOT {OPERATOR_MEMBER} AS unowned, task.severity, task.default_due_on,
+                task.due_on, task.due_reason,
                 COALESCE(closure.proof_id IS NULL AND task.verified_at IS NULL AND {overdue}, false) AS overdue,
                 CASE WHEN task.verified_at IS NULL AND closure.proof_id IS NULL THEN 'open' ELSE 'verified' END AS status,
                 CASE WHEN task.fix_document_id IS NOT NULL THEN 'evidence'
@@ -194,7 +273,10 @@ fn task_select() -> String {
                 COALESCE((
                     SELECT jsonb_agg(jsonb_build_object(
                         'kind', entry.kind, 'actor', {actor}, 'owner', {entry_owner}, 'recordedAt', entry.recorded_at
-                    ) ORDER BY entry.recorded_at, entry.id)
+                    ) || jsonb_strip_nulls(jsonb_build_object(
+                        'severity', entry.severity, 'defaultDueOn', entry.default_due_on, 'dueOn', entry.due_on,
+                        'dueReason', entry.due_reason
+                    )) ORDER BY entry.recorded_at, entry.id)
                     FROM remediation_task_history entry
                     WHERE (entry.workspace_id, entry.task_id) = (task.workspace_id, task.id)
                 ), '[]'::jsonb) AS history
@@ -256,19 +338,27 @@ pub(crate) async fn list(
     Ok((tasks, next))
 }
 
-/// The subject key of a source and whether it can take a task now: a failed connector check
-/// that no later run has proved fixed, a check whose newest disposition notes an exception, or
-/// a finding whose newest report does not say it is resolved.
-async fn subject(
+/// A source that can take a task now: its subject key and the UTC day it was discovered.
+struct Source {
+    subject: String,
+    discovered_on: NaiveDate,
+}
+
+/// The subject key of a source, the day it was discovered and whether it can take a task now: a
+/// failed connector check that no later run has proved fixed (discovered when it ran), a check
+/// whose newest disposition notes an exception (discovered when that disposition was recorded),
+/// or a finding whose newest report does not say it is resolved (discovered on the assessment
+/// date of its first report, or the day it was recorded before any report).
+async fn source(
     tx: &mut Transaction<'_, Postgres>,
     workspace: &str,
     kind: SourceKind,
     source: &str,
-) -> Result<String, Error> {
+) -> Result<Source, Error> {
     let sql = match kind {
         SourceKind::GithubScheduledCheck => return Err(Error::NotEligible),
         SourceKind::ConnectorCheck => {
-            "SELECT connector_check_subject($1, c.id),
+            "SELECT connector_check_subject($1, c.id), (c.checked_at AT TIME ZONE 'UTC')::date,
                     c.status = 'failed' AND connector_check_fixed_by($1, c.id) IS NULL
              FROM checks c
              JOIN connector_check_records record ON (record.workspace_id, record.check_id) = (c.workspace_id, c.id)
@@ -276,13 +366,18 @@ async fn subject(
              FOR SHARE OF c"
         }
         SourceKind::ReviewDisposition => {
-            "SELECT d.check_id, d.disposition = 'exception_noted'
+            "SELECT d.check_id, (d.recorded_at AT TIME ZONE 'UTC')::date, d.disposition = 'exception_noted'
              FROM review_dispositions d
              WHERE d.workspace_id = $1 AND d.check_id = $2
              ORDER BY d.revision_number DESC LIMIT 1"
         }
         SourceKind::ExternalFinding => {
             "SELECT finding.id, COALESCE((
+                 SELECT report.assessed_on FROM external_finding_reports report
+                 WHERE (report.workspace_id, report.finding_id) = (finding.workspace_id, finding.id)
+                   AND report.outcome = 'finding_confirmed'
+                 ORDER BY report.revision_number LIMIT 1
+             ), (finding.created_at AT TIME ZONE 'UTC')::date), COALESCE((
                  SELECT report.outcome <> 'resolved' FROM external_finding_reports report
                  WHERE (report.workspace_id, report.finding_id) = (finding.workspace_id, finding.id)
                  ORDER BY report.revision_number DESC LIMIT 1
@@ -292,22 +387,61 @@ async fn subject(
              FOR SHARE OF finding"
         }
     };
-    let (subject, eligible) = sqlx::query_as::<_, (String, bool)>(sql)
+    let (subject, discovered_on, eligible) = sqlx::query_as::<_, (String, NaiveDate, bool)>(sql)
         .bind(workspace)
         .bind(source)
         .fetch_optional(&mut **tx)
         .await?
         .ok_or(Error::NotFound)?;
     if eligible {
-        Ok(subject)
+        Ok(Source {
+            subject,
+            discovered_on,
+        })
     } else {
         Err(Error::NotEligible)
     }
 }
 
+/// The default due date of every severity for a source that can take a task now.
+pub(crate) async fn due_date_defaults(
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    kind: SourceKind,
+    id: &str,
+) -> Result<DueDateDefaults, Error> {
+    let found = source(tx, workspace, kind, id).await?;
+    let today = sqlx::query_scalar::<_, NaiveDate>(&format!("SELECT {TODAY_UTC}"))
+        .fetch_one(&mut **tx)
+        .await?;
+    let defaults = Severity::ALL
+        .into_iter()
+        .map(|severity| {
+            Ok(SeverityDueDate {
+                severity,
+                due_on: severity.default_due_on(found.discovered_on)?,
+            })
+        })
+        .collect::<Result<_, Error>>()?;
+    Ok(DueDateDefaults {
+        discovered_on: found.discovered_on,
+        today,
+        defaults,
+    })
+}
+
+/// The severity and due dates recorded with the opening assignment of a task.
+struct OpeningTerms<'a> {
+    severity: Severity,
+    default_due_on: NaiveDate,
+    due_on: NaiveDate,
+    due_reason: Option<&'a str>,
+}
+
 /// Opens the task of a source's subject, or returns the subject's open task. A later failure of
-/// the same subject never opens a second task; a different owner reassigns it, and its due date
-/// stays fixed.
+/// the same subject never opens a second task; a different owner reassigns it, and its severity
+/// and due date stay fixed. Without a chosen date the task is due on the severity's default; a
+/// different date needs a reason, and no task starts overdue.
 pub(crate) async fn open(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
@@ -326,8 +460,20 @@ pub(crate) async fn open(
     .bind(&input.request_id)
     .execute(&mut **tx)
     .await?;
-    let prior = sqlx::query_as::<_, (i64, SourceKind, String, String, Option<NaiveDate>)>(
-        "SELECT entry.task_id, task.source_kind, task.source_id, entry.owner_member_id, task.due_on
+    let prior = sqlx::query_as::<
+        _,
+        (
+            i64,
+            SourceKind,
+            String,
+            String,
+            Option<Severity>,
+            Option<NaiveDate>,
+            Option<String>,
+        ),
+    >(
+        "SELECT entry.task_id, task.source_kind, task.source_id, entry.owner_member_id, task.severity,
+                task.due_on, task.due_reason
          FROM remediation_task_requests entry
          JOIN remediation_tasks task ON (task.workspace_id, task.id) = (entry.workspace_id, entry.task_id)
          WHERE entry.workspace_id = $1 AND entry.actor_member_id = $2 AND entry.request_id = $3",
@@ -337,7 +483,7 @@ pub(crate) async fn open(
     .bind(&input.request_id)
     .fetch_optional(&mut **tx)
     .await?;
-    if let Some((id, kind, source, owner, due_on)) = prior {
+    if let Some((id, kind, source, owner, severity, due_on, due_reason)) = prior {
         let requested = sqlx::query_scalar::<_, Option<String>>(
             "SELECT CASE WHEN $2 = 'connector_check' THEN connector_check_subject($1, $3) ELSE $3 END",
         )
@@ -349,14 +495,19 @@ pub(crate) async fn open(
         return if kind == input.source_kind
             && requested.as_deref() == Some(source.as_str())
             && owner == input.owner_member_id
-            && due_on == Some(input.due_on)
+            && severity == Some(input.severity)
+            && input.due_on.is_none_or(|due| due_on == Some(due))
+            && input
+                .due_reason
+                .as_ref()
+                .is_none_or(|reason| due_reason.as_ref() == Some(reason))
         {
             task(tx, workspace, id).await
         } else {
             Err(Error::Conflict)
         };
     }
-    let subject = subject(tx, workspace, input.source_kind, &input.source_id).await?;
+    let found = source(tx, workspace, input.source_kind, &input.source_id).await?;
     if access::require_workspace_role(
         tx,
         workspace,
@@ -375,45 +526,88 @@ pub(crate) async fn open(
     )
     .bind(workspace)
     .bind(input.source_kind)
-    .bind(&subject)
+    .bind(&found.subject)
     .execute(&mut **tx)
     .await?;
-    let existing = sqlx::query_as::<_, (i64, Option<NaiveDate>, Option<String>)>(&format!(
-        "SELECT task.id, task.due_on, task.owner_member_id FROM remediation_tasks task
+    let existing = sqlx::query_as::<
+        _,
+        (
+            i64,
+            Option<Severity>,
+            Option<NaiveDate>,
+            Option<String>,
+            Option<String>,
+        ),
+    >(&format!(
+        "SELECT task.id, task.severity, task.due_on, task.due_reason, task.owner_member_id
+         FROM remediation_tasks task
          WHERE task.workspace_id = $1 AND task.source_kind = $2 AND task.source_id = $3 AND {TASK_OPEN}
          ORDER BY task.id DESC LIMIT 1 FOR UPDATE"
     ))
     .bind(workspace)
     .bind(input.source_kind)
-    .bind(&subject)
+    .bind(&found.subject)
     .fetch_optional(&mut **tx)
     .await?;
     let id = match existing {
         None => {
+            let default_due_on = input.severity.default_due_on(found.discovered_on)?;
+            let due_on = input.due_on.unwrap_or(default_due_on);
+            if due_on != default_due_on && input.due_reason.is_none() {
+                return Err(Error::DueReasonRequired);
+            }
             let failure =
                 (input.source_kind == SourceKind::ConnectorCheck).then_some(&input.source_id);
             let id = sqlx::query_scalar::<_, i64>(&format!(
                 "INSERT INTO remediation_tasks
                      (workspace_id, source_kind, source_id, failure_check_id, owner_member_id, opened_by,
-                      assigned_by, due_on)
-                 SELECT $1, $2, $3, $4, $5, $6, $6, $7 WHERE NOT {} RETURNING id",
-                date_overdue("$7::date")
+                      assigned_by, severity, default_due_on, due_on, due_reason)
+                 SELECT $1, $2, $3, $4, $5, $6, $6, $7, $8, $9, $10 WHERE NOT {} RETURNING id",
+                date_overdue("$9::date")
             ))
             .bind(workspace)
             .bind(input.source_kind)
-            .bind(&subject)
+            .bind(&found.subject)
             .bind(failure)
             .bind(&input.owner_member_id)
             .bind(actor)
-            .bind(input.due_on)
+            .bind(input.severity)
+            .bind(default_due_on)
+            .bind(due_on)
+            .bind(input.due_reason.as_deref())
             .fetch_optional(&mut **tx)
             .await?
             .ok_or(Error::InvalidDueDate)?;
-            assigned(tx, workspace, id, actor, &input.owner_member_id).await?;
+            let terms = OpeningTerms {
+                severity: input.severity,
+                default_due_on,
+                due_on,
+                due_reason: input.due_reason.as_deref(),
+            };
+            assigned(
+                tx,
+                workspace,
+                id,
+                actor,
+                &input.owner_member_id,
+                Some(terms),
+            )
+            .await?;
             id
         }
-        Some((_, due_on, _)) if due_on != Some(input.due_on) => return Err(Error::DueDateFixed),
-        Some((id, _, owner)) => {
+        Some((_, severity, _, _, _)) if severity != Some(input.severity) => {
+            return Err(Error::SeverityFixed);
+        }
+        Some((_, _, due_on, due_reason, _))
+            if input.due_on.is_some_and(|due| due_on != Some(due))
+                || input
+                    .due_reason
+                    .as_ref()
+                    .is_some_and(|reason| due_reason.as_ref() != Some(reason)) =>
+        {
+            return Err(Error::DueDateFixed);
+        }
+        Some((id, _, _, _, owner)) => {
             if owner.as_deref() != Some(input.owner_member_id.as_str()) {
                 sqlx::query(
                     "UPDATE remediation_tasks SET owner_member_id = $3, assigned_by = $4,
@@ -426,7 +620,7 @@ pub(crate) async fn open(
                 .bind(actor)
                 .execute(&mut **tx)
                 .await?;
-                assigned(tx, workspace, id, actor, &input.owner_member_id).await?;
+                assigned(tx, workspace, id, actor, &input.owner_member_id, None).await?;
             }
             id
         }
@@ -451,15 +645,22 @@ async fn assigned(
     id: i64,
     actor: &str,
     owner: &str,
+    opening: Option<OpeningTerms<'_>>,
 ) -> Result<(), Error> {
     sqlx::query(
-        "INSERT INTO remediation_task_history (workspace_id, task_id, kind, actor_member_id, owner_member_id)
-         VALUES ($1, $2, 'assigned', $3, $4)",
+        "INSERT INTO remediation_task_history
+             (workspace_id, task_id, kind, actor_member_id, owner_member_id, severity, default_due_on, due_on,
+              due_reason)
+         VALUES ($1, $2, 'assigned', $3, $4, $5, $6, $7, $8)",
     )
     .bind(workspace)
     .bind(id)
     .bind(actor)
     .bind(owner)
+    .bind(opening.as_ref().map(|terms| terms.severity))
+    .bind(opening.as_ref().map(|terms| terms.default_due_on))
+    .bind(opening.as_ref().map(|terms| terms.due_on))
+    .bind(opening.as_ref().and_then(|terms| terms.due_reason))
     .execute(&mut **tx)
     .await?;
     Ok(())
