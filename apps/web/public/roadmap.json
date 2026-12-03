@@ -177,9 +177,9 @@
           "id": "IAN-52",
           "title": "Open the evidence pinned to a control",
           "description": "Open the exact check receipt saved to a control revision after the check changes. Retain the original result and its access restrictions.",
-          "status": "in_progress",
+          "status": "done",
           "pullRequest": 92,
-          "relatedPullRequests": [96]
+          "relatedPullRequests": [96, 102]
         },
         {
           "id": "readiness-dashboard",
