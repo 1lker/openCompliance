@@ -4052,6 +4052,9 @@
           "404": {
             "description": "Connector unavailable"
           },
+          "409": {
+            "description": "The connector is disconnected; nothing was stored"
+          },
           "502": {
             "description": "Exchange failed"
           }
@@ -4163,6 +4166,9 @@
           },
           "404": {
             "description": "Connector unavailable in this workspace"
+          },
+          "409": {
+            "description": "The connector is disconnected"
           }
         }
       }

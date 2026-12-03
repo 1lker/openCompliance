@@ -8942,6 +8942,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description The connector is disconnected; nothing was stored */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Exchange failed */
             502: {
                 headers: {
@@ -9079,6 +9086,13 @@ export interface operations {
             };
             /** @description Connector unavailable in this workspace */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The connector is disconnected */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
