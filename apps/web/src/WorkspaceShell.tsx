@@ -18,6 +18,7 @@ import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
+import AboutButton from "./about/AboutButton";
 import type { WorkspaceAccess } from "./api";
 import ExampleWorkspaceTag from "./example-roles/ExampleWorkspaceTag";
 import { useExampleIdentity } from "./example-roles/useExampleRoster";
@@ -223,6 +224,7 @@ function WorkspaceRailDock({
         </Tooltip>
         {isExampleWorkspace && collapsedRoleSwitchMenu}
         {collapsedAppearanceMenu}
+        <AboutButton layout="collapsed" />
         {collapsedSignOutControl}
       </VStack>
     );
@@ -255,6 +257,7 @@ function WorkspaceRailDock({
       <VStack gap={0.5} className="workspace-rail-utilities">
         {isExampleWorkspace && roleSwitchMenu && <HStack className="workspace-rail-utility">{roleSwitchMenu}</HStack>}
         <HStack className="workspace-rail-utility">{appearanceMenu}</HStack>
+        <AboutButton layout="rail" />
         {signOutControl}
       </VStack>
     </VStack>
