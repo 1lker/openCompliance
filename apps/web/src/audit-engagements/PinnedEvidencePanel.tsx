@@ -4,12 +4,15 @@ import { Code } from "@astryxdesign/core/Code";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import { formatBytes } from "../evidence-documents/transport";
 import { useMemberPeople } from "../people/useMemberPeople";
+import { DateText } from "../ui/DateText";
 import { CalendarDate, CheckResult, CheckTimestamp } from "../WorkspaceOverview";
 import { ReportOutcomeBadge } from "./EngagementBadges";
 import { parsePinnedCheckEvidence } from "./helpers";
@@ -17,6 +20,7 @@ import type { AuditCheckEvidence, AuditReportEvidence, AuditSelection } from "./
 import { DigestCell } from "./DigestCell";
 
 export function PinnedEvidencePanel({
+  engagementId,
   selection,
   checkEvidence,
   reportEvidence,
@@ -27,6 +31,7 @@ export function PinnedEvidencePanel({
   isInvalidItem,
   currentMemberId,
 }: {
+  engagementId: string;
   selection?: AuditSelection;
   checkEvidence?: AuditCheckEvidence;
   reportEvidence?: AuditReportEvidence;
@@ -179,11 +184,30 @@ export function PinnedEvidencePanel({
             <MetadataListItem label="Recorded by">
               {people(report.recordedByMemberId)}
             </MetadataListItem>
-            <MetadataListItem label="Document reference">
-              <Code className="engagements-code"><bdi>{report.documentReference}</bdi></Code>
-            </MetadataListItem>
-            <MetadataListItem label="Document digest">
-              <DigestCell value={report.documentDigest} label="document digest" />
+            {report.file ? (
+              <MetadataListItem label="Report file">
+                <VStack gap={1}>
+                  <Link
+                    href={`/api/audit-engagements/${encodeURIComponent(engagementId)}/findings/${encodeURIComponent(report.findingId)}/reports/${encodeURIComponent(report.id)}/file`}
+                    download
+                  >
+                    <bdi>{report.file.fileName}</bdi>
+                  </Link>
+                  <Text type="supporting" color="secondary" hasTabularNumbers>
+                    {formatBytes(report.file.sizeBytes)} · Uploaded <DateText value={report.file.uploadedAt} />
+                  </Text>
+                </VStack>
+              </MetadataListItem>
+            ) : (
+              <MetadataListItem label="Document reference">
+                <Code className="engagements-code"><bdi>{report.documentReference}</bdi></Code>
+              </MetadataListItem>
+            )}
+            <MetadataListItem label={report.file ? "Fingerprint" : "Document digest"}>
+              <DigestCell
+                value={report.documentDigest}
+                label={report.file ? "report fingerprint" : "document digest"}
+              />
             </MetadataListItem>
           </MetadataList>
         </div>

@@ -213,7 +213,7 @@ export async function uploadReportFile(
     method: "POST",
     headers: { "Content-Type": declaredContentType(file) || "application/octet-stream" },
     cache: "no-store",
-    body: file,
+    body: await file.arrayBuffer(),
     signal,
   });
   if (!response.ok) {

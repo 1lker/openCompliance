@@ -21,7 +21,7 @@ import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { ReportOutcomeBadge } from "./FindingsFeedback";
-import { RecordReportForm, type RecordReportFormProps } from "./RecordReportForm";
+import { RecordReportDrawer, type RecordReportDrawerProps } from "./RecordReportDrawer";
 import type { DetailState } from "./helpers";
 import { reportFileHref, type Report } from "./transport";
 
@@ -48,7 +48,7 @@ function ReportDocument({ report }: { report: Report }) {
   return (
     <VStack as="span" gap={1}>
       <Link href={reportFileHref(report.findingId, report.id)} download>
-        <bdi className="finding-file-name">{file.fileName}</bdi>
+        <bdi>{file.fileName}</bdi>
       </Link>
       <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
         {formatBytes(file.sizeBytes)} · Uploaded <DateText value={file.uploadedAt} />
@@ -68,7 +68,7 @@ export interface FindingDetailSheetProps {
   detailHeadingRef: Ref<HTMLHeadingElement>;
   loadingOlderReports: boolean;
   loadOlderReportsError: string;
-  reportFormProps: RecordReportFormProps;
+  reportFormProps: RecordReportDrawerProps;
   onBackToFindings: () => void;
   onBackFromUnavailable: () => void;
   onRetryDetail: () => void;
@@ -140,9 +140,18 @@ export function FindingDetailSheet({
       className="findings-detail-sheet"
     >
       <VStack as="header" gap={2}>
-        <Heading level={2} id="selected-finding" tabIndex={-1} ref={detailHeadingRef}>
-          {details.title}
-        </Heading>
+        <HStack gap={2} justify="between" vAlign="start" wrap="wrap">
+          <Heading level={2} id="selected-finding" tabIndex={-1} ref={detailHeadingRef}>
+            {details.title}
+          </Heading>
+          {isTester && (
+            <Button
+              label={reportFormProps.isRetest ? "Record retest" : "Record original report"}
+              variant="primary"
+              onClick={() => reportFormProps.onOpenChange(true)}
+            />
+          )}
+        </HStack>
         <HStack gap={2} wrap="wrap" vAlign="center">
           {details.reports[0] ? (
             <ReportOutcomeBadge outcome={details.reports[0].outcome} />
@@ -186,12 +195,7 @@ export function FindingDetailSheet({
         </Text>
       </VStack>
 
-      {isTester && (
-        <>
-          <Divider />
-          <RecordReportForm {...reportFormProps} />
-        </>
-      )}
+      {isTester && <RecordReportDrawer {...reportFormProps} />}
 
       <Divider />
 
@@ -207,7 +211,7 @@ export function FindingDetailSheet({
         {details.reports.length === 0 ? (
           <Text as="p" color="secondary">
             {isTester
-              ? "No reports recorded yet. Submit the original report above to begin the history."
+              ? "No reports recorded yet. Record the original report to begin the history."
               : "No reports recorded yet. Waiting for the assigned tester to record the original report."}
           </Text>
         ) : (

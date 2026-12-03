@@ -186,6 +186,8 @@ export default function ExternalFindings({
             loadingOlderReports={vm.loadingOlderReports}
             loadOlderReportsError={vm.loadOlderReportsError}
             reportFormProps={{
+              isOpen: vm.reportForm.isOpen,
+              onOpenChange: vm.reportForm.setOpen,
               isRetest: vm.reportForm.isRetest,
               latestReport: vm.reportForm.latestReport,
               assessedOn: vm.reportForm.assessedOn,

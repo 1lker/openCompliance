@@ -59,13 +59,6 @@
   border: 1px solid var(--color-border);
 }
 
-.findings-form-panel {
-  padding: var(--spacing-4);
-  border-radius: var(--radius-element);
-  background-color: var(--oc-subtle-bg, var(--color-background-body));
-  border: 1px solid var(--color-border);
-}
-
 .finding-trigger {
   min-block-size: var(--spacing-11);
   block-size: auto;

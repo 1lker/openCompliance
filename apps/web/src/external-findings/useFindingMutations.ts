@@ -84,6 +84,7 @@ export function useFindingMutations({
   const [documentDigest, setDocumentDigest] = useState("");
   const [reportSummary, setReportSummary] = useState("");
   const [retestOutcome, setRetestOutcome] = useState<RetestOutcome>("resolved");
+  const [reportDrawerOpen, setReportDrawerOpen] = useState(false);
   const [reportSubmitted, setReportSubmitted] = useState(false);
   const [submittingReport, setSubmittingReport] = useState(false);
   const [reportError, setReportError] = useState("");
@@ -124,6 +125,7 @@ export function useFindingMutations({
     setReportSubmitted(false);
     setSubmittingReport(false);
     setReportError("");
+    setReportDrawerOpen(false);
     reportPendingRef.current = false;
   }, []);
 
@@ -345,6 +347,8 @@ export function useFindingMutations({
       submit: submitCreateFinding,
     },
     reportForm: {
+      isOpen: reportDrawerOpen,
+      setOpen: setReportDrawerOpen,
       isRetest,
       latestReport,
       assessedOn,

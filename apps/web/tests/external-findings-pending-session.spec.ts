@@ -64,7 +64,7 @@ test("keeps a 404 undecided until the pending session check finishes", async ({ 
   });
 
   await page.goto("/?view=findings");
-  await expect(page.getByRole("heading", { name: "Record retest", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Record retest", exact: true })).toBeVisible();
 
   // Asking for older reports gets a 404 and starts a session check that stays pending.
   holding = true;
@@ -72,11 +72,12 @@ test("keeps a 404 undecided until the pending session check finishes", async ({ 
   await expect.poll(() => sessionChecks).toBe(1);
 
   // A report submitted meanwhile also gets a 404.
+  await page.getByRole("button", { name: "Record retest", exact: true }).click();
   await page.getByLabel(/Assessed on/i).fill("2026-10-21");
   await page.getByLabel(/External document reference/i).fill("NORTHWIND-RPT-2026-003.pdf");
   await page.getByLabel(/Document SHA-256 digest/i).fill(`sha256:${"c".repeat(64)}`);
   await page.getByLabel(/Report summary/i).fill("Retest after the configuration change.");
-  await page.getByRole("button", { name: "Record retest", exact: true }).click();
+  await page.getByRole("button", { name: "Record", exact: true }).click();
   await expect.poll(() => notFoundAnswers).toBe(2);
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 

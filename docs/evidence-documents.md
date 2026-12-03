@@ -31,7 +31,7 @@ Malware scanning is not provided. Retention and deletion of documents are not av
 
 ## Backup and restore
 
-`scripts/workspace-recovery.sh` includes every stored document version in `evidence.tar` and refuses a backup or restore whose archive lacks a document version the database references. Restore checks each archived file against its hash, and `verify-recovery` reads and hashes every stored document version before the restored app starts. See [Backup, restore, and upgrade](workspace-recovery.md).
+`scripts/workspace-recovery.sh` includes every stored document version and external report file in `evidence.tar` and refuses a backup or restore whose archive lacks one the database references. Restore checks each archived file against its hash, and `verify-recovery` reads and hashes every stored document version before the restored app starts. See [Backup, restore, and upgrade](workspace-recovery.md).
 
 ## Earlier manual evidence
 
