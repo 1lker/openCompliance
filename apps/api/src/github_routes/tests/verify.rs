@@ -636,12 +636,24 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
     let replacement_operator =
         oidc_fixture_session(&pool, &signed_in_state.access, &workspace, "replacement").await;
     let signed_in_router = crate::app(signed_in_state, Path::new("unused"));
+    let replacement_body = json!({"workspaceId":workspace,"memberId":"replacement"});
+    let hold_old_probe = || {
+        *upstream.probe.lock().unwrap() = Probe::PausedSuccess;
+        let router = signed_in_router.clone();
+        let cookie = replacement_operator.clone();
+        let body = replacement_body.clone();
+        tokio::spawn(async move { post_fixture(&router, &cookie, PATH, body).await })
+    };
+    let older = hold_old_probe();
+    tokio::time::timeout(Duration::from_secs(5), upstream.started.notified())
+        .await
+        .unwrap();
     *upstream.probe.lock().unwrap() = Probe::Replacement;
     let (status, verification) = post_fixture(
         &signed_in_router,
         &replacement_operator,
         PATH,
-        json!({"workspaceId": workspace, "memberId": "replacement"}),
+        replacement_body.clone(),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -652,12 +664,61 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
     );
     assert_eq!(replaced["coverage"]["checkpoint"], "2026-01-04T00:00:00Z");
     assert_eq!(replaced["memberId"], "replacement");
+    let replacement_identity = recorded_identity(&pool, &workspace).await.unwrap();
+    assert_eq!(replacement_identity["repository_id"], 52);
+
+    upstream.proceed.notify_one();
+    let (status, older_verification) = older.await.unwrap();
+    assert_eq!(status, StatusCode::OK);
+    let (_, after_older) = recorded(&signed_in_router, &replacement_operator).await;
+    assert_eq!(after_older["coverage"], replaced["coverage"]);
+    assert_eq!(after_older["lastVerifiedAt"], replaced["lastVerifiedAt"]);
+    assert_eq!(older_verification, verification);
+    assert_eq!(
+        recorded_identity(&pool, &workspace).await.unwrap(),
+        replacement_identity
+    );
+
+    let accepted_before_failure = hold_old_probe();
+    tokio::time::timeout(Duration::from_secs(5), upstream.started.notified())
+        .await
+        .unwrap();
+    *upstream.probe.lock().unwrap() = Probe::Unavailable;
+    assert_eq!(
+        post_fixture(
+            &signed_in_router,
+            &replacement_operator,
+            PATH,
+            replacement_body.clone()
+        )
+        .await,
+        (
+            StatusCode::BAD_GATEWAY,
+            json!({"error":"source_unavailable"})
+        )
+    );
+    assert_eq!(
+        recorded_identity(&pool, &workspace).await.unwrap(),
+        replacement_identity
+    );
+    upstream.proceed.notify_one();
+    let (status, accepted) = accepted_before_failure.await.unwrap();
+    assert_eq!(status, StatusCode::OK);
+    let (_, final_observation) = recorded(&signed_in_router, &replacement_operator).await;
+    assert_eq!(
+        final_observation["coverage"],
+        coverage_with_count(&accepted, Some(1))
+    );
+    assert_eq!(
+        final_observation["coverage"]["checkpoint"],
+        json!(checkpoint_near_now)
+    );
     assert_eq!(
         recorded_identity(&pool, &workspace).await.unwrap()["repository_id"],
-        52
+        51
     );
-    assert_eq!(upstream.tokens.load(Ordering::SeqCst), 11);
-    assert_eq!(upstream.metadata.load(Ordering::SeqCst), 8);
+    assert_eq!(upstream.tokens.load(Ordering::SeqCst), 14);
+    assert_eq!(upstream.metadata.load(Ordering::SeqCst), 11);
     server.abort();
 }
 

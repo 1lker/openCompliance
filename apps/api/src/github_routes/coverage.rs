@@ -7,10 +7,10 @@ use axum::{
 };
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::Serialize;
-use sqlx::{FromRow, Postgres, Transaction, types::Json as DbJson};
+use sqlx::{FromRow, PgPool, Postgres, Transaction, types::Json as DbJson};
 use utoipa::ToSchema;
 
-use super::{Connection, CoverageWindow, operator};
+use super::{CollectionCoverage, Connection, CoverageWindow, operator};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, AccessPolicy, Member},
@@ -18,6 +18,10 @@ use crate::{
     github_window_store::{RECORDED_COVERAGE_FIELDS, RecordedWindow},
     oidc_store,
 };
+
+const CHECKPOINT_JOIN: &str = "LEFT JOIN github_collection_checkpoints scope
+           ON (scope.workspace_id,scope.installation_id,scope.repository_id) =
+              (observation.workspace_id,observation.installation_id,observation.repository_id)";
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -131,9 +135,7 @@ pub(crate) async fn read(
          FROM (VALUES (1)) baseline(dummy)
          LEFT JOIN github_scope_observations observation
            ON observation.workspace_id=$1 AND observation.installation_id=$2::text::numeric AND observation.repository=$3
-         LEFT JOIN github_collection_checkpoints scope
-           ON (scope.workspace_id,scope.installation_id,scope.repository_id) =
-              (observation.workspace_id,observation.installation_id,observation.repository_id)
+         {CHECKPOINT_JOIN}
          LEFT JOIN github_check_schedules schedule
            ON (schedule.workspace_id,schedule.installation_id,schedule.repository_id) =
               (observation.workspace_id,observation.installation_id,observation.repository_id) AND schedule.enabled",
@@ -191,13 +193,21 @@ pub(crate) async fn read(
     }))
 }
 
+pub(super) async fn reserve_observation_order(pool: &PgPool) -> Result<i64, ApiFailure> {
+    sqlx::query_scalar("SELECT nextval('github_scope_observation_order')")
+        .fetch_one(pool)
+        .await
+        .map_err(access::unavailable)
+}
+
 pub(super) async fn record_observation(
     tx: &mut Transaction<'_, Postgres>,
     policy: &AccessPolicy,
     member: &Member,
     connection: &Connection,
     repository_id: NonZeroU64,
-) -> Result<(), ApiFailure> {
+    observation_order: i64,
+) -> Result<CollectionCoverage, ApiFailure> {
     let current = match &policy.oidc {
         Some(config) => oidc_store::require_current_policy(tx, config.generation).await,
         None => oidc_store::require_preview_policy(tx).await,
@@ -206,21 +216,45 @@ pub(super) async fn record_observation(
     if !current {
         return Err(api_error(StatusCode::UNAUTHORIZED, "sign_in_required"));
     }
+    let installation = connection.installation_id().to_string();
+    let repository = repository_label(connection);
     sqlx::query(
-        "INSERT INTO github_scope_observations (workspace_id,installation_id,repository,repository_id)
-         VALUES ($1,$2::text::numeric,$3,$4::text::numeric)
+        "INSERT INTO github_scope_observations
+             (workspace_id,installation_id,repository,repository_id,observation_order)
+         VALUES ($1,$2::text::numeric,$3,$4::text::numeric,$5)
          ON CONFLICT (workspace_id,installation_id,repository) DO UPDATE
-         SET repository_id=EXCLUDED.repository_id, verified_at=EXCLUDED.verified_at
-         WHERE github_scope_observations.verified_at<=EXCLUDED.verified_at",
+         SET repository_id=EXCLUDED.repository_id, verified_at=EXCLUDED.verified_at,
+             observation_order=EXCLUDED.observation_order
+         WHERE github_scope_observations.observation_order < EXCLUDED.observation_order",
     )
     .bind(&member.workspace_id)
-    .bind(connection.installation_id().to_string())
-    .bind(repository_label(connection))
+    .bind(&installation)
+    .bind(&repository)
     .bind(repository_id.to_string())
+    .bind(observation_order)
     .execute(&mut **tx)
     .await
     .map_err(access::unavailable)?;
-    Ok(())
+
+    // The upsert locks the scope row even when a newer successful probe won.
+    let (checkpoint, last_window): (Option<DateTime<Utc>>, Option<DbJson<RecordedWindow>>) =
+        sqlx::query_as(&format!(
+            "SELECT {RECORDED_COVERAGE_FIELDS}
+             FROM github_scope_observations observation
+             {CHECKPOINT_JOIN}
+             WHERE observation.workspace_id=$1
+               AND observation.installation_id=$2::text::numeric AND observation.repository=$3",
+        ))
+        .bind(&member.workspace_id)
+        .bind(&installation)
+        .bind(&repository)
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(access::unavailable)?;
+    Ok(CollectionCoverage {
+        checkpoint,
+        last_window: last_window.map(|window| window.0.into()),
+    })
 }
 
 fn repository_label(connection: &Connection) -> String {

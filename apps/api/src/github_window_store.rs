@@ -146,28 +146,6 @@ pub(crate) const RECORDED_COVERAGE_FIELDS: &str = "scope.checkpoint, (
              ORDER BY run.id DESC LIMIT 1
          ) AS last_window";
 
-pub(crate) async fn recorded_coverage(
-    transaction: &mut Transaction<'_, Postgres>,
-    workspace: &str,
-    installation_id: NonZeroU64,
-    repository_id: NonZeroU64,
-) -> Result<(Option<DateTime<Utc>>, Option<RecordedWindow>), sqlx::Error> {
-    let (checkpoint, latest): (Option<DateTime<Utc>>, Option<Json<RecordedWindow>>) =
-        sqlx::query_as(&format!(
-            "SELECT {RECORDED_COVERAGE_FIELDS}
-         FROM github_collection_checkpoints scope
-         WHERE scope.workspace_id = $1 AND scope.installation_id = $2::text::numeric
-           AND scope.repository_id = $3::text::numeric"
-        ))
-        .bind(workspace)
-        .bind(installation_id.to_string())
-        .bind(repository_id.to_string())
-        .fetch_optional(&mut **transaction)
-        .await?
-        .unwrap_or_default();
-    Ok((checkpoint, latest.map(|Json(window)| window)))
-}
-
 pub(crate) async fn preflight(
     transaction: &mut Transaction<'_, Postgres>,
     workspace: &str,
