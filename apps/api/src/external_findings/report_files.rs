@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
-use super::{authorize, event, invalid_request, not_found, scoped_finding};
+use super::{authorize, invalid_request, not_found, scoped_finding};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role},
@@ -90,19 +90,17 @@ pub(crate) async fn upload(
     query: Result<Query<NewReportFile>, QueryRejection>,
     body: Body,
 ) -> Result<(StatusCode, Json<ReportFile>), ApiFailure> {
-    let (mut tx, member) = authorize(&state, &headers, Some(Role::Tester)).await?;
-    let limits = evidence_documents::configured(limits);
-    let Query(input) = query.map_err(|_| invalid_request())?;
-    evidence_documents::bind_request(
-        &member,
-        &input.workspace_id,
-        &input.member_id,
-        &input.request_id,
-    )?;
-    scoped_finding(&mut tx, &member, &id, false).await?;
+    let input = query.ok().map(|Query(input)| input);
+    // The body streams with no pooled connection held: access is checked before it is read and
+    // again, in the transaction that stores it, after it arrived.
+    let (tx, _) = upload_scope(&state, &headers, &id, input.as_ref()).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    let input = input.ok_or_else(invalid_request)?;
     let store = evidence_documents::storage(&state)?;
+    let limits = evidence_documents::configured(limits);
     let received =
         evidence_documents::receive(&limits, &headers, &input.file_name, None, body).await?;
+    let (mut tx, member) = upload_scope(&state, &headers, &id, Some(&input)).await?;
     if let Some(file) = by_request(&mut tx, &member, &id, &input.request_id).await? {
         return replay(tx, file, &received);
     }
@@ -146,6 +144,25 @@ pub(crate) async fn upload(
         evidence_documents::discard_unreferenced(&state.pool, store, &digest).await;
     }
     outcome
+}
+
+/// The signed-in tester, bound to this upload request and assigned to the finding.
+async fn upload_scope(
+    state: &AppState,
+    headers: &HeaderMap,
+    finding_id: &str,
+    input: Option<&NewReportFile>,
+) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
+    let (mut tx, member) = authorize(state, headers, Some(Role::Tester)).await?;
+    let input = input.ok_or_else(invalid_request)?;
+    evidence_documents::bind_request(
+        &member,
+        &input.workspace_id,
+        &input.member_id,
+        &input.request_id,
+    )?;
+    scoped_finding(&mut tx, &member, finding_id, false).await?;
+    Ok((tx, member))
 }
 
 fn replay(
@@ -206,37 +223,54 @@ pub(crate) async fn download(
 ) -> Result<Response, ApiFailure> {
     let (mut tx, member) = authorize(&state, &headers, None).await?;
     scoped_finding(&mut tx, &member, &id, false).await?;
-    let response = stored(&state, &mut tx, &member.workspace_id, &id, &report_id).await?;
-    event(&mut tx, &member, "external_finding_read", Some(&id)).await?;
+    let response = stored(&state, &mut tx, &member, None, &id, &report_id).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(response)
 }
 
-/// The report's stored file as a download. A report without a stored file, or in another
+/// The report's stored file as a download, recorded with the finding, report and file, and the
+/// audit engagement it was read through, if any. A report without a stored file, or in another
 /// workspace, is reported like a missing one.
 pub(crate) async fn stored(
     state: &AppState,
     connection: &mut PgConnection,
-    workspace_id: &str,
+    member: &Member,
+    engagement_id: Option<&str>,
     finding_id: &str,
     report_id: &str,
 ) -> Result<Response, ApiFailure> {
-    let (digest, content_type, file_name) = sqlx::query_as::<_, (String, String, String)>(
-        "SELECT f.content_digest, f.content_type, f.file_name
-         FROM external_finding_reports r
-         JOIN external_finding_report_files f
-           ON (f.workspace_id, f.finding_id, f.id) = (r.workspace_id, r.finding_id, r.file_id)
-         WHERE (r.workspace_id, r.finding_id, r.id) = ($1, $2, $3)",
-    )
-    .bind(workspace_id)
-    .bind(finding_id)
-    .bind(report_id)
-    .fetch_optional(connection)
-    .await
-    .map_err(access::unavailable)?
-    .ok_or_else(not_found)?;
+    let (file_id, digest, content_type, file_name) =
+        sqlx::query_as::<_, (i64, String, String, String)>(
+            "SELECT f.id, f.content_digest, f.content_type, f.file_name
+             FROM external_finding_reports r
+             JOIN external_finding_report_files f
+               ON (f.workspace_id, f.finding_id, f.id) = (r.workspace_id, r.finding_id, r.file_id)
+             WHERE (r.workspace_id, r.finding_id, r.id) = ($1, $2, $3)",
+        )
+        .bind(&member.workspace_id)
+        .bind(finding_id)
+        .bind(report_id)
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(access::unavailable)?
+        .ok_or_else(not_found)?;
     let store = evidence_documents::storage(state)?;
     let bytes = evidence_documents::read_stored(store, &digest).await?;
+    sqlx::query(
+        "INSERT INTO access_events
+             (workspace_id, member_id, kind, audit_engagement_id, external_finding_id, audit_item_id,
+              report_file_id)
+         VALUES ($1, $2, 'external_report_file_downloaded', $3, $4, $5, $6)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(engagement_id)
+    .bind(finding_id)
+    .bind(report_id)
+    .bind(file_id)
+    .execute(connection)
+    .await
+    .map_err(access::unavailable)?;
     Ok(evidence_documents::attachment(
         &content_type,
         &file_name,

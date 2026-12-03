@@ -323,18 +323,23 @@ pub(crate) async fn upload(
     query: Result<Query<NewDocument>, QueryRejection>,
     body: Body,
 ) -> Result<(StatusCode, Json<DocumentUpload>), ApiFailure> {
-    let (mut tx, member) = documents_operator(&state, &headers, true, None).await?;
-    let limits = configured(limits);
-    let Query(input) = query.map_err(|_| invalid())?;
-    bind_request(
-        &member,
-        &input.workspace_id,
-        &input.member_id,
-        &input.request_id,
-    )?;
-    let title = text(&input.title, TITLE_LIMIT)?;
+    let input = query.ok().map(|Query(input)| input);
+    // The body streams with no pooled connection held: access is checked before it is read and
+    // again, in the transaction that stores it, after it arrived.
+    let (tx, _, _) = new_document_scope(&state, &headers, input.as_ref()).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    let input = input.ok_or_else(invalid)?;
     storage(&state)?;
-    let received = receive(&limits, &headers, &input.file_name, Some(&input.sha256), body).await?;
+    let limits = configured(limits);
+    let received = receive(
+        &limits,
+        &headers,
+        &input.file_name,
+        Some(&input.sha256),
+        body,
+    )
+    .await?;
+    let (mut tx, member, title) = new_document_scope(&state, &headers, Some(&input)).await?;
 
     if let Some(upload) = upload_by_request(&mut tx, &member, &input.request_id).await? {
         let same = same_document_upload(&upload, &title, &input, &received);
@@ -372,6 +377,24 @@ pub(crate) async fn upload(
     store_and_finish(&state, tx, member, id, 1, &input.request_id, received).await
 }
 
+/// The signed-in operator bound to this upload request, and the document title it names.
+async fn new_document_scope(
+    state: &AppState,
+    headers: &HeaderMap,
+    input: Option<&NewDocument>,
+) -> Result<(Transaction<'static, Postgres>, Member, String), ApiFailure> {
+    let (tx, member) = documents_operator(state, headers, true, None).await?;
+    let input = input.ok_or_else(invalid)?;
+    bind_request(
+        &member,
+        &input.workspace_id,
+        &input.member_id,
+        &input.request_id,
+    )?;
+    let title = text(&input.title, TITLE_LIMIT)?;
+    Ok((tx, member, title))
+}
+
 #[utoipa::path(
     post, path = "/api/documents/{id}/versions", operation_id = "uploadEvidenceDocumentVersion",
     params(
@@ -406,18 +429,23 @@ pub(crate) async fn upload_version(
     body: Body,
 ) -> Result<(StatusCode, Json<DocumentUpload>), ApiFailure> {
     let id = positive_id(&id)?;
-    let (mut tx, member) = documents_operator(&state, &headers, true, Some(id)).await?;
-    let limits = configured(limits);
-    workspace_document(&mut tx, &member, id, true).await?;
-    let Query(input) = query.map_err(|_| invalid())?;
-    bind_request(
-        &member,
-        &input.workspace_id,
-        &input.member_id,
-        &input.request_id,
-    )?;
+    let input = query.ok().map(|Query(input)| input);
+    // The body streams with no pooled connection or document lock held: access is checked before
+    // it is read and again, in the transaction that stores it, after it arrived.
+    let (tx, _) = new_version_scope(&state, &headers, id, input.as_ref(), false).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    let input = input.ok_or_else(invalid)?;
     storage(&state)?;
-    let received = receive(&limits, &headers, &input.file_name, Some(&input.sha256), body).await?;
+    let limits = configured(limits);
+    let received = receive(
+        &limits,
+        &headers,
+        &input.file_name,
+        Some(&input.sha256),
+        body,
+    )
+    .await?;
+    let (mut tx, member) = new_version_scope(&state, &headers, id, Some(&input), true).await?;
 
     if let Some(upload) = upload_by_request(&mut tx, &member, &input.request_id).await? {
         let same = upload.document.id == id.to_string() && received.matches(&upload.version);
@@ -433,6 +461,27 @@ pub(crate) async fn upload_version(
     .await
     .map_err(access::unavailable)?;
     store_and_finish(&state, tx, member, id, version, &input.request_id, received).await
+}
+
+/// The signed-in operator bound to this upload request, on a document of the workspace, locked
+/// when the version is about to be written.
+async fn new_version_scope(
+    state: &AppState,
+    headers: &HeaderMap,
+    id: i64,
+    input: Option<&NewVersion>,
+    lock: bool,
+) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
+    let (mut tx, member) = documents_operator(state, headers, true, Some(id)).await?;
+    workspace_document(&mut tx, &member, id, lock).await?;
+    let input = input.ok_or_else(invalid)?;
+    bind_request(
+        &member,
+        &input.workspace_id,
+        &input.member_id,
+        &input.request_id,
+    )?;
+    Ok((tx, member))
 }
 
 #[utoipa::path(
@@ -485,7 +534,10 @@ pub(crate) async fn download(
 }
 
 /// The stored bytes for a digest, checked against it on read.
-pub(crate) async fn read_stored(store: &EvidenceStore, digest: &str) -> Result<Vec<u8>, ApiFailure> {
+pub(crate) async fn read_stored(
+    store: &EvidenceStore,
+    digest: &str,
+) -> Result<Vec<u8>, ApiFailure> {
     store.read(digest).await.map_err(|_| {
         tracing::error!("Stored evidence document bytes are missing or changed");
         api_error(StatusCode::INTERNAL_SERVER_ERROR, "document_unavailable")

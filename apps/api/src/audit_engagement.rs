@@ -621,16 +621,10 @@ pub(crate) async fn read_report_file(
     let file = report_files::stored(
         &state,
         &mut tx,
-        &member.workspace_id,
+        &member,
+        Some(&engagement.id),
         &finding_id,
         &report_id,
-    )
-    .await?;
-    event(
-        &mut tx,
-        &member,
-        "audit_report_read",
-        AuditTarget::Report(&id, &finding_id, &report_id),
     )
     .await?;
     tx.commit().await.map_err(access::unavailable)?;

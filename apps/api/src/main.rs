@@ -396,9 +396,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     tracing_subscriber::fmt().with_writer(io::stderr).init();
     let options = database_options()?;
-    let pool = PgPoolOptions::new()
-        .max_connections(5)
-        .acquire_timeout(Duration::from_secs(3))
+    let pool = database_pool()
         .connect_with(options)
         .await
         .map_err(|_| io::Error::other("Could not connect to the configured PostgreSQL database"))?;
@@ -589,6 +587,14 @@ fn runtime_access_configuration() -> io::Result<RuntimeAccess> {
         seed_demo,
         seed_example,
     })
+}
+
+/// The server's connection pool. A request that waits longer than the acquire timeout for a
+/// connection fails, so no request may hold one while a client is still sending.
+fn database_pool() -> PgPoolOptions {
+    PgPoolOptions::new()
+        .max_connections(5)
+        .acquire_timeout(Duration::from_secs(3))
 }
 
 fn database_options() -> io::Result<PgConnectOptions> {

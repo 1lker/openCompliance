@@ -62,6 +62,9 @@ struct ActivityEvent {
     /// Member whose session an example role switch ended.
     #[serde(skip_serializing_if = "Option::is_none")]
     previous_member_id: Option<String>,
+    /// Stored report file a report file download read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    report_file_id: Option<String>,
 }
 
 impl ActivityEvent {
@@ -121,7 +124,8 @@ pub(crate) async fn list(
                 applicability_statement_id::text AS applicability_statement_id,
                 policy_id::text AS policy_id, policy_revision,
                 actor_member_id, previous_role, role, previous_member_id,
-                document_id::text AS document_id, document_version
+                document_id::text AS document_id, document_version,
+                report_file_id::text AS report_file_id
          FROM access_events WHERE workspace_id=$1 {cursor}
          ORDER BY access_events.id DESC LIMIT $2"
     );
