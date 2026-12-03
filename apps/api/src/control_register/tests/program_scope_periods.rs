@@ -313,7 +313,7 @@ async fn retired_scope_entries_keep_period_accurate_history() {
     // Evidence collected before retirement stays linked and readable.
     let (status, kept_links) = call(&app, &links, Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK, "{kept_links}");
-    assert_eq!(kept_links["links"][0]["id"].is_string(), true);
+    assert!(kept_links["links"][0]["id"].is_string());
     assert_eq!(kept_links["links"][0]["scopeEntry"]["id"], entry.as_str());
     let (status, kept_evidence) = call(&app, &manual, Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK, "{kept_evidence}");
