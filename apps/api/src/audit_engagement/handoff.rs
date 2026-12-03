@@ -35,6 +35,10 @@ struct Handoff {
     feedback: Vec<feedback::AuditFeedbackEvent>,
     #[serde(skip_serializing_if = "Option::is_none")]
     applicability_statement: Option<ApplicabilityStatementExport>,
+    /// Frozen links on the selected statement whose exact receipt this engagement also selects.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(max_items = 1000)]
+    statement_receipt_links: Vec<applicability_statement::StatementReceiptLink>,
     #[serde(skip_serializing_if = "Option::is_none")]
     github_window_sample: Option<github_window_sample::GitHubWindowSample>,
 }
@@ -160,6 +164,11 @@ pub(crate) async fn export(
                 error
             }
         })?;
+    let statement_receipt_links = if statement_id.is_some() && !checks.is_empty() {
+        applicability_statement::selected_receipt_links(&mut tx, &engagement).await?
+    } else {
+        Vec::new()
+    };
     let handoff = Handoff {
         format_version: 1,
         engagement,
@@ -168,6 +177,7 @@ pub(crate) async fn export(
         manual_evidence,
         feedback,
         applicability_statement,
+        statement_receipt_links,
         github_window_sample,
     };
     let mut bytes = BoundedBytes(Vec::new());
@@ -220,7 +230,7 @@ impl Write for BoundedBytes {
     }
 }
 
-fn too_large() -> ApiFailure {
+pub(super) fn too_large() -> ApiFailure {
     api_error(StatusCode::UNPROCESSABLE_ENTITY, "audit_handoff_too_large")
 }
 
