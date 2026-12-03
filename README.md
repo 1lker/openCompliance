@@ -186,9 +186,9 @@ Set `OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES` to the largest control list impor
 
 ## Notifications
 
-The server can tell people about work that needs them without opening the app: each member gets one email a day listing their overdue work, and the work due within `OPEN_COMPLIANCE_DUE_SOON_DAYS` (only overdue work when that is unset), by the same rule as **My work**. Operators are told once for each alert scheduled GitHub collection raises when it stays incomplete for `OPEN_COMPLIANCE_COLLECTION_INCOMPLETE_RUNS_ALERT` runs in a row; the next alert comes only after a complete run. Messages carry titles, due dates and a link into the app, which still requires sign-in. They never contain evidence, document references, digests or secrets. Deactivated members receive nothing, and members without a contact email are listed as suppressed.
+The server can tell people about work that needs them without opening the app: each member gets one email a day listing their overdue work, and the work due within `OPEN_COMPLIANCE_DUE_SOON_DAYS` (only overdue work when that is unset), by the same rule as **My work**. Operators are told once for each alert scheduled GitHub collection raises when it stays incomplete for `OPEN_COMPLIANCE_COLLECTION_INCOMPLETE_RUNS_ALERT` runs in a row; the next alert comes only after a complete run. Alerts raised before a channel was first set up are listed as not sent on that channel rather than arriving as a backlog. Messages carry titles, due dates and a link into the app, which still requires sign-in. They never contain evidence, document references, digests or secrets. Deactivated members receive nothing, and members without a contact email are listed as suppressed.
 
-With neither SMTP nor a webhook configured, nothing is sent and the app works as before. Operators see every delivery (sent, failed, suppressed, or pending with its next attempt) and can send a test message under **Notifications**. Reviewers, testers and participants cannot open it.
+With neither SMTP nor a webhook configured, nothing is sent and the app works as before. Operators see how each channel is doing and every delivery (sent, failed, suppressed, or pending with its next attempt), filtered by status, and can send a test message under **Notifications**. Reviewers, testers and participants cannot open it.
 
 | Setting | Effect |
 | --- | --- |
@@ -197,14 +197,14 @@ With neither SMTP nor a webhook configured, nothing is sent and the app works as
 | `OPEN_COMPLIANCE_SMTP_FROM` | Sender, such as `Open Compliance <compliance@example.com>` |
 | `OPEN_COMPLIANCE_SMTP_USERNAME`, `OPEN_COMPLIANCE_SMTP_PASSWORD_FILE` | Optional credentials; the password is read from the file |
 | `OPEN_COMPLIANCE_WEBHOOK_URL` | HTTPS endpoint that receives every message as JSON (plain HTTP only on a loopback address) |
-| `OPEN_COMPLIANCE_WEBHOOK_SECRET_FILE` | File holding the signing secret, at least 32 bytes |
+| `OPEN_COMPLIANCE_WEBHOOK_SECRET_FILE` | File holding the signing secret, at least 32 bytes: RFC 2104 advises an HMAC key no shorter than the hash output, which is 32 bytes for SHA-256 |
 | `OPEN_COMPLIANCE_NOTIFY_DIGEST_HOUR_UTC` | UTC hour (0–23) from which each day's digest is sent. Default `7` |
 | `OPEN_COMPLIANCE_NOTIFY_MAX_ATTEMPTS` | Attempts per message before it is recorded as failed. Default `3` |
 | `OPEN_COMPLIANCE_NOTIFY_RETRY_SECONDS` | Wait before the first retry; each later retry waits that long times the attempts made. Default `300` |
 
-Each SMTP or webhook attempt times out after 10 seconds, the same limit as other outbound requests. An unreachable relay or endpoint is retried up to the attempt limit and then shown as failed; the rest of the app is unaffected. An invalid value stops the server at startup and fails `check-deployment`.
+Each SMTP or webhook attempt, from connecting through TLS and the SMTP dialogue to the last reply, times out after 10 seconds, the same limit as other outbound requests. An unreachable or silent relay or endpoint is retried up to the attempt limit and then shown as failed; other messages keep going out and the rest of the app is unaffected. Delivery is at least once: a server that stops between sending a message and recording it sends it again, so receivers should ignore a `deliveryId` they have already handled. An invalid value stops the server at startup and fails `check-deployment`.
 
-Webhook requests are `POST` with a JSON body that has `"version": 1`, `event` (`work_digest`, `collection_incomplete` or `test`), `workspaceId`, `deliveryId`, `recipientMemberId`, `title` and `link`, plus `items` and `more` for a digest or `runs` and `raisedAt` for a collection alert. Each request carries `X-Open-Compliance-Timestamp` (Unix seconds) and `X-Open-Compliance-Signature: v1=<hex>`, the HMAC-SHA256 of `<timestamp>.<body>` with the secret. Receivers recompute it, compare in constant time and reject old timestamps.
+Webhook requests are `POST` with a JSON body that has `"version": 1`, `event` (`work_digest`, `collection_incomplete` or `test`), `workspaceId`, `deliveryId`, `recipientMemberId`, `title` and `link`, plus `items` and `more` for a digest or `runs` and `raisedAt` for a collection alert. Each request carries `X-Open-Compliance-Timestamp` (Unix seconds, taken when that request is sent) and `X-Open-Compliance-Signature: v1=<hex>`, the HMAC-SHA256 of `<timestamp>.<body>` with the secret. Receivers recompute it, compare in constant time and reject old timestamps.
 
 ## Shared sign-in with OIDC
 
