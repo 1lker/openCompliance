@@ -45,6 +45,12 @@ html, body {
   inline-size: auto;
 }
 
+.workspace-rail-utility-button:is(:active, [data-astryx-press="on"]),
+.workspace-rail-icon-button:is(:active, [data-astryx-press="on"]),
+.workspace-rail-icon-button[aria-expanded="true"] {
+  color: var(--color-text-primary);
+}
+
 .evidence-layout {
   display: grid;
   gap: var(--spacing-6);

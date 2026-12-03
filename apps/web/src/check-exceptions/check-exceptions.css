@@ -11,9 +11,21 @@
   font: inherit;
 }
 
+@media (hover: hover) {
+  .exception-expiry-input:hover:not(:disabled):not(:focus) {
+    border-color: var(--color-text-secondary);
+  }
+}
+
 .exception-expiry-input:is(:focus, :focus-visible) {
+  border-color: var(--color-accent);
   outline: var(--focus-outline-width, 2px) solid var(--focus-outline-color, var(--color-accent));
   outline-offset: 2px;
+}
+
+.exception-expiry-input:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 @media (pointer: coarse) {

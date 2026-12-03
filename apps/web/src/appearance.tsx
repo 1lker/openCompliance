@@ -8,7 +8,7 @@ import {
 import { defineTheme } from "@astryxdesign/core/theme";
 import { neutralPalettes } from "@astryxdesign/theme-neutral";
 import { neutralTheme } from "@astryxdesign/theme-neutral/built";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FocusEvent } from "react";
 
 const storageKey = "open-compliance.appearance";
 const legacyStorageKey = "portable-compliance.appearance";
@@ -66,13 +66,35 @@ function readAppearance(): Appearance {
   }
 }
 
+const emphasizedBorder: [string, string] = [
+  neutralPalettes.neutral.light["45"],
+  neutralPalettes.neutral.dark["60"],
+];
+
+const progressBarComponents = {
+  "progress-bar": {
+    base: {
+      "--color-background-muted": `light-dark(${neutralPalettes.neutral.light["85"]}, ${neutralPalettes.neutral.dark["35"]})`,
+    },
+  },
+} as const;
+
 function accentColors(value: Accent): [string, string] {
   if (value === "monochrome") {
     return [neutralPalettes.neutral.light["10"], neutralPalettes.neutral.dark["95"]];
   }
   const { palette } = accents[value];
-  return [palette.light["35"], palette.dark["80"]];
+  return [palette.light["35"], palette.dark["85"]];
 }
+
+const monochromeTheme = defineTheme({
+  name: "open-compliance-monochrome",
+  extends: neutralTheme,
+  tokens: {
+    "--color-border-emphasized": emphasizedBorder,
+  },
+  components: progressBarComponents,
+});
 
 function accentTheme(value: Exclude<Accent, "monochrome">) {
   const { palette } = accents[value];
@@ -86,14 +108,16 @@ function accentTheme(value: Exclude<Accent, "monochrome">) {
       "--color-accent-muted": [palette.light["90"], palette.dark["25"]],
       "--color-text-accent": accent,
       "--color-icon-accent": accent,
+      "--color-border-emphasized": emphasizedBorder,
     },
+    components: progressBarComponents,
   });
 }
 
 const themes = new Map(
   (Object.keys(accents) as Accent[]).map((value) => [
     value,
-    value === "monochrome" ? neutralTheme : accentTheme(value),
+    value === "monochrome" ? monochromeTheme : accentTheme(value),
   ] as const),
 );
 
@@ -124,7 +148,7 @@ export function useAppearance() {
   return {
     appearance,
     setAppearance,
-    theme: themes.get(appearance.accent) ?? neutralTheme,
+    theme: themes.get(appearance.accent) ?? monochromeTheme,
   };
 }
 
@@ -147,6 +171,59 @@ function AppearanceGlyph() {
   );
 }
 
+const defaultMenuMaxHeight = 520;
+
+function measureMenuMaxHeight(
+  trigger: HTMLElement | null,
+  placement?: "above" | "below" | "start" | "end",
+  alignment?: "start" | "center" | "end",
+): number {
+  if (typeof window === "undefined") return defaultMenuMaxHeight;
+  const viewportHeight = Math.min(
+    window.innerHeight,
+    window.visualViewport?.height ?? window.innerHeight,
+  );
+  const rem = parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16;
+  const gutter = rem;
+  const clearance = rem * 0.5;
+  const viewportCap = Math.floor(viewportHeight - 2 * gutter - clearance);
+  if (!trigger) return Math.max(140, Math.min(defaultMenuMaxHeight, viewportCap));
+
+  const rect = trigger.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) {
+    return Math.max(140, Math.min(defaultMenuMaxHeight, viewportCap));
+  }
+
+  let available: number;
+  if (placement === "start" || placement === "end") {
+    const roomAlignStart = Math.floor(viewportHeight - Math.max(gutter, rect.top) - gutter);
+    const roomAlignEnd = Math.floor(Math.min(viewportHeight - gutter, rect.bottom) - gutter);
+    const preferred = alignment === "end" ? roomAlignEnd : roomAlignStart;
+    const best = Math.max(roomAlignStart, roomAlignEnd);
+    available = preferred >= 220 ? preferred : best >= 180 ? best : viewportCap;
+  } else {
+    const roomAbove = Math.floor(rect.top - gutter - clearance);
+    const roomBelow = Math.floor(viewportHeight - rect.bottom - gutter - clearance);
+    const preferred = placement === "above" ? roomAbove : roomBelow;
+    const best = Math.max(roomAbove, roomBelow);
+    available = preferred >= 180 ? preferred : best >= 160 ? best : viewportCap;
+  }
+
+  return Math.max(140, Math.min(defaultMenuMaxHeight, available));
+}
+
+function ensureMenuItemVisible(menu: HTMLElement, item: HTMLElement) {
+  const pad = 4;
+  const menuRect = menu.getBoundingClientRect();
+  const itemRect = item.getBoundingClientRect();
+  if (menuRect.height <= 0 || itemRect.height <= 0) return;
+  if (itemRect.bottom > menuRect.bottom - pad) {
+    menu.scrollTop += itemRect.bottom - (menuRect.bottom - pad);
+  } else if (itemRect.top < menuRect.top + pad) {
+    menu.scrollTop -= (menuRect.top + pad) - itemRect.top;
+  }
+}
+
 export function AppearanceMenu({
   appearance,
   onChange,
@@ -164,9 +241,39 @@ export function AppearanceMenu({
   showIcon?: boolean;
   isIconOnly?: boolean;
 }) {
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [isOpen, setIsOpen] = useState(false);
+  const [menuMaxHeight, setMenuMaxHeight] = useState(defaultMenuMaxHeight);
+
+  const updateMaxHeight = useCallback(() => {
+    setMenuMaxHeight(measureMenuMaxHeight(triggerRef.current, placement, alignment));
+  }, [placement, alignment]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    updateMaxHeight();
+    window.addEventListener("resize", updateMaxHeight);
+    window.addEventListener("scroll", updateMaxHeight, true);
+    window.visualViewport?.addEventListener("resize", updateMaxHeight);
+    return () => {
+      window.removeEventListener("resize", updateMaxHeight);
+      window.removeEventListener("scroll", updateMaxHeight, true);
+      window.visualViewport?.removeEventListener("resize", updateMaxHeight);
+    };
+  }, [isOpen, updateMaxHeight]);
+
+  function handleMenuFocus(event: FocusEvent<HTMLDivElement>) {
+    const menu = event.currentTarget;
+    const target = event.target;
+    if (!(target instanceof HTMLElement) || target === menu) return;
+    ensureMenuItemVisible(menu, target);
+    window.requestAnimationFrame(() => ensureMenuItemVisible(menu, target));
+  }
+
   return (
     <DropdownMenu
       button={{
+        ref: triggerRef,
         label: "Appearance",
         variant: "ghost",
         size: "sm",
@@ -174,11 +281,18 @@ export function AppearanceMenu({
         isIconOnly,
         icon: showIcon || isIconOnly ? <AppearanceGlyph /> : undefined,
         tooltip: isIconOnly ? "Appearance" : undefined,
+        onFocus: updateMaxHeight,
+        onPointerDown: updateMaxHeight,
       }}
       alignment={alignment}
       placement={placement}
       menuWidth={192}
-      menuMaxHeight={520}
+      menuMaxHeight={menuMaxHeight}
+      onOpenChange={(nextOpen) => {
+        if (nextOpen) updateMaxHeight();
+        setIsOpen(nextOpen);
+      }}
+      onFocus={handleMenuFocus}
     >
       <DropdownMenuGroup title="Theme">
         <DropdownMenuRadioGroup
