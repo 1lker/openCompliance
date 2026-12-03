@@ -292,6 +292,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/checks/{id}/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getCheckDraft"];
+        put?: never;
+        post: operations["generateCheckDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/checks/{id}/drafts/{draftId}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["decideCheckDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/checks/{id}/exceptions": {
         parameters: {
             query?: never;
@@ -1840,6 +1872,31 @@ export interface components {
             access?: null | components["schemas"]["Member"];
             check: components["schemas"]["Check"];
         };
+        CheckDraft: {
+            citationState: components["schemas"]["CitationState"];
+            /** Format: date-time */
+            createdAt: string;
+            evidenceRevisionDigest: string;
+            /** @description Newest first. */
+            history: components["schemas"]["DraftEvent"][];
+            id: string;
+            model: string;
+            promptVersion: string;
+            sources: components["schemas"]["CitedSource"][];
+            status: components["schemas"]["DraftStatus"];
+            text: string;
+            /**
+             * Format: int32
+             * @description Citations that name no source the model was given.
+             */
+            unverifiedCitations: number;
+            /** Format: int32 */
+            version: number;
+        };
+        CheckDraftState: {
+            draft: null | components["schemas"]["CheckDraft"];
+            drafting: components["schemas"]["Drafting"];
+        };
         CheckException: {
             compensatingControl?: null | components["schemas"]["CompensatingControl"];
             decision: null | components["schemas"]["ExceptionDecision"];
@@ -1883,6 +1940,14 @@ export interface components {
         Checks: {
             access?: null | components["schemas"]["Member"];
             checks: components["schemas"]["Check"][];
+        };
+        /**
+         * @description Whether every citation points to a source the model was given.
+         * @enum {string}
+         */
+        CitationState: "cited" | "uncited" | "unverified";
+        CitedSource: components["schemas"]["DraftSource"] & {
+            cited: boolean;
         };
         CollectionCadence: {
             /** Format: int32 */
@@ -2082,6 +2147,16 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        DecideCheckDraft: components["schemas"]["DraftBinding"] & {
+            decision: components["schemas"]["DraftDecision"];
+            /** @description Required to edit; optional when approving with changes. */
+            text?: string | null;
+            /**
+             * Format: int32
+             * @description The draft version the operator reviewed.
+             */
+            version: number;
+        };
         DecideException: {
             decision: components["schemas"]["ExceptionDecisionKind"];
             evidenceRevisionDigest: string;
@@ -2101,6 +2176,41 @@ export interface components {
             /** Format: int32 */
             revisionNumber: number;
         };
+        /** @enum {string} */
+        DraftAction: "generated" | "edited" | "approved" | "dismissed";
+        DraftActor: {
+            active: boolean;
+            displayName: string;
+            id: string;
+        };
+        DraftBinding: {
+            memberId: string;
+            /** @description Reuse this token only when retrying the same action. */
+            requestId: string;
+            workspaceId: string;
+        };
+        /** @enum {string} */
+        DraftDecision: "edit" | "approve" | "dismiss";
+        DraftEvent: {
+            action: components["schemas"]["DraftAction"];
+            actor: components["schemas"]["DraftActor"];
+            /** Format: date-time */
+            recordedAt: string;
+            /** Format: int32 */
+            version: number;
+        };
+        DraftSource: {
+            detail: string;
+            id: string;
+            label: string;
+            /** Format: date-time */
+            recordedAt: string;
+            source: string;
+        };
+        /** @enum {string} */
+        DraftStatus: "pending" | "approved" | "dismissed";
+        /** @enum {string} */
+        Drafting: "available" | "not_configured";
         EngagementActor: {
             memberId: string;
             workspaceId: string;
@@ -2325,6 +2435,10 @@ export interface components {
             /** @description Requirements in pack order after filters; sections are kept for context. */
             requirements: components["schemas"]["Requirement"][];
             unmappedCitations: components["schemas"]["UnmappedCitation"][];
+        };
+        GenerateCheckDraft: components["schemas"]["DraftBinding"] & {
+            /** @description The check revision the operator is reading. */
+            evidenceRevisionDigest: string;
         };
         GitHubCollectionWindow: {
             collectionRunId: string;
@@ -4693,6 +4807,265 @@ export interface operations {
                 };
             };
             /** @description Bundle could not be prepared */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getCheckDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace check ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether drafting is set up and the latest follow-up request draft */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckDraftState"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Check unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Draft unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    generateCheckDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace check ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerateCheckDraft"];
+            };
+        };
+        responses: {
+            /** @description Draft already created for this request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckDraftState"];
+                };
+            };
+            /** @description Draft created and waiting for operator review */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckDraftState"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator role or session binding required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Check unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Evidence revision changed, request ID reused or check result is not insufficient evidence */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Draft unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Model provider failed or replied with an unusable draft */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No model provider is configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Model provider timed out */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    decideCheckDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace check ID */
+                id: string;
+                /** @description Decimal draft ID */
+                draftId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideCheckDraft"];
+            };
+        };
+        responses: {
+            /** @description Decision recorded or already recorded for this request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckDraftState"];
+                };
+            };
+            /** @description Invalid request or text */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator role or session binding required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Check or draft unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Draft changed or closed, citations unverified, evidence changed or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Draft unavailable */
             500: {
                 headers: {
                     [name: string]: unknown;

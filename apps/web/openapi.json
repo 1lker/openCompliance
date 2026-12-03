@@ -1520,6 +1520,326 @@
         }
       }
     },
+    "/api/checks/{id}/drafts": {
+      "get": {
+        "tags": [
+          "check_drafts"
+        ],
+        "operationId": "getCheckDraft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Workspace check ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Whether drafting is set up and the latest follow-up request draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckDraftState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator role required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Check unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Draft unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "check_drafts"
+        ],
+        "operationId": "generateCheckDraft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Workspace check ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateCheckDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Draft already created for this request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckDraftState"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Draft created and waiting for operator review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckDraftState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator role or session binding required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Check unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Evidence revision changed, request ID reused or check result is not insufficient evidence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Draft unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Model provider failed or replied with an unusable draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No model provider is configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Model provider timed out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/checks/{id}/drafts/{draftId}/decisions": {
+      "post": {
+        "tags": [
+          "check_drafts"
+        ],
+        "operationId": "decideCheckDraft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Workspace check ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "draftId",
+            "in": "path",
+            "description": "Decimal draft ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideCheckDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Decision recorded or already recorded for this request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckDraftState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator role or session binding required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Check or draft unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Draft changed or closed, citations unverified, evidence changed or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Draft unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/checks/{id}/exceptions": {
       "get": {
         "tags": [
@@ -11419,6 +11739,94 @@
           }
         }
       },
+      "CheckDraft": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "version",
+          "text",
+          "model",
+          "promptVersion",
+          "evidenceRevisionDigest",
+          "citationState",
+          "unverifiedCitations",
+          "sources",
+          "createdAt",
+          "history"
+        ],
+        "properties": {
+          "citationState": {
+            "$ref": "#/components/schemas/CitationState"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "evidenceRevisionDigest": {
+            "type": "string"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DraftEvent"
+            },
+            "description": "Newest first."
+          },
+          "id": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "promptVersion": {
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CitedSource"
+            }
+          },
+          "status": {
+            "$ref": "#/components/schemas/DraftStatus"
+          },
+          "text": {
+            "type": "string"
+          },
+          "unverifiedCitations": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Citations that name no source the model was given."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "CheckDraftState": {
+        "type": "object",
+        "required": [
+          "drafting",
+          "draft"
+        ],
+        "properties": {
+          "draft": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CheckDraft"
+              }
+            ]
+          },
+          "drafting": {
+            "$ref": "#/components/schemas/Drafting"
+          }
+        }
+      },
       "CheckException": {
         "type": "object",
         "required": [
@@ -11636,6 +12044,33 @@
             }
           }
         }
+      },
+      "CitationState": {
+        "type": "string",
+        "description": "Whether every citation points to a source the model was given.",
+        "enum": [
+          "cited",
+          "uncited",
+          "unverified"
+        ]
+      },
+      "CitedSource": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DraftSource"
+          },
+          {
+            "type": "object",
+            "required": [
+              "cited"
+            ],
+            "properties": {
+              "cited": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
       },
       "CollectionCadence": {
         "type": "object",
@@ -12421,6 +12856,37 @@
         },
         "additionalProperties": false
       },
+      "DecideCheckDraft": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DraftBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "version",
+              "decision"
+            ],
+            "properties": {
+              "decision": {
+                "$ref": "#/components/schemas/DraftDecision"
+              },
+              "text": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Required to edit; optional when approving with changes."
+              },
+              "version": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The draft version the operator reviewed."
+              }
+            }
+          }
+        ]
+      },
       "DecideException": {
         "type": "object",
         "required": [
@@ -12489,6 +12955,130 @@
             "format": "int32"
           }
         }
+      },
+      "DraftAction": {
+        "type": "string",
+        "enum": [
+          "generated",
+          "edited",
+          "approved",
+          "dismissed"
+        ]
+      },
+      "DraftActor": {
+        "type": "object",
+        "required": [
+          "id",
+          "displayName",
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        }
+      },
+      "DraftBinding": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "description": "Reuse this token only when retrying the same action."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "DraftDecision": {
+        "type": "string",
+        "enum": [
+          "edit",
+          "approve",
+          "dismiss"
+        ]
+      },
+      "DraftEvent": {
+        "type": "object",
+        "required": [
+          "version",
+          "action",
+          "actor",
+          "recordedAt"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/DraftAction"
+          },
+          "actor": {
+            "$ref": "#/components/schemas/DraftActor"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "DraftSource": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "detail",
+          "source",
+          "recordedAt"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      },
+      "DraftStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "approved",
+          "dismissed"
+        ]
+      },
+      "Drafting": {
+        "type": "string",
+        "enum": [
+          "available",
+          "not_configured"
+        ]
       },
       "EngagementActor": {
         "type": "object",
@@ -13384,6 +13974,25 @@
             }
           }
         }
+      },
+      "GenerateCheckDraft": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DraftBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "evidenceRevisionDigest"
+            ],
+            "properties": {
+              "evidenceRevisionDigest": {
+                "type": "string",
+                "description": "The check revision the operator is reading."
+              }
+            }
+          }
+        ]
       },
       "GitHubCollectionWindow": {
         "type": "object",
