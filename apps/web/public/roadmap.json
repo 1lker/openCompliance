@@ -33,7 +33,8 @@
           "title": "Workspace overview and appearance",
           "description": "Show current check totals and recent evidence on the home page. Keep outcome colors independent of the appearance accent.",
           "status": "done",
-          "pullRequest": 5
+          "pullRequest": 5,
+          "relatedPullRequests": [52]
         }
       ]
     },
