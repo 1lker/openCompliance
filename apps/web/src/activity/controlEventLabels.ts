@@ -5,4 +5,5 @@ export const controlEventLabels = new Map([
   ["control_manual_evidence_recorded", "Manual evidence recorded for control"],
   ["control_evidence_requested", "Evidence requested for control"],
   ["control_evidence_submitted", "Evidence submitted for control"],
+  ["control_evidence_submission_reviewed", "Control evidence submission reviewed"],
 ]);
