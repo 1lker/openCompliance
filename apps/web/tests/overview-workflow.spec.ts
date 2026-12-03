@@ -25,7 +25,7 @@ function baseWorkflowInput(overrides: Partial<WorkflowDerivationInput> = {}): Wo
       passed: 4,
       failed: 0,
       insufficientEvidence: 0,
-      repositoryCount: 2,
+      tenantCount: 0, repositoryCount: 2,
       latestCheckedAt: "2026-12-03T09:00:00Z",
       recentChecks: [
         {
@@ -140,7 +140,7 @@ test.describe("Workflow navigation and path derivations", () => {
           passed: 1,
           failed: 1,
           insufficientEvidence: 0,
-          repositoryCount: 1,
+          tenantCount: 0, repositoryCount: 1,
           latestCheckedAt: "2026-12-03T09:00:00Z",
           recentChecks: [
             {
@@ -334,7 +334,7 @@ function buildOverview(access: WorkspaceAccess, checks: readonly Check[]): Overv
     passed: checks.filter((c) => c.status === "passed").length,
     failed: checks.filter((c) => c.status === "failed").length,
     insufficientEvidence: checks.filter((c) => c.status === "insufficient_evidence").length,
-    repositoryCount: new Set(checks.map((c) => c.repository)).size,
+    tenantCount: 0, repositoryCount: new Set(checks.map((c) => c.repository)).size,
     latestCheckedAt: checks[0]?.checkedAt ?? null,
     recentChecks: checks.slice(0, 5).map(({ id, title, repository, checkedAt, status }) => ({
       id,

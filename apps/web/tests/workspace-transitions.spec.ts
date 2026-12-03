@@ -37,7 +37,7 @@ function toOverviewPayload(checks: readonly Check[], activeAccess?: WorkspaceAcc
     passed: checks.filter((entry) => entry.status === "passed").length,
     failed: checks.filter((entry) => entry.status === "failed").length,
     insufficientEvidence: checks.filter((entry) => entry.status === "insufficient_evidence").length,
-    repositoryCount: new Set(checks.map((entry) => entry.repository)).size,
+    tenantCount: 0, repositoryCount: new Set(checks.map((entry) => entry.repository)).size,
     latestCheckedAt,
     recentChecks: checks.slice(0, 5).map(({ id, title, repository, checkedAt, status }) => ({
       id,
@@ -1084,7 +1084,7 @@ test("renders Overview from GET /api/overview without fetching GET /api/checks a
     passed: 7,
     failed: 2,
     insufficientEvidence: 3,
-    repositoryCount: 4,
+    tenantCount: 0, repositoryCount: 4,
     latestCheckedAt: "2026-11-26T10:05:00Z",
     recentChecks: recentFive.map(({ id, title, repository, checkedAt, status }) => ({
       id,

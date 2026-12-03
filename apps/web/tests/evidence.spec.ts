@@ -99,7 +99,7 @@ function summarizeOverview(checks: readonly Check[]): Overview {
     passed,
     failed,
     insufficientEvidence,
-    repositoryCount: repositories.size,
+    tenantCount: 0, repositoryCount: repositories.size,
     latestCheckedAt,
     recentChecks: checks.slice(0, 5).map(({ id, title, repository, checkedAt: ts, status }) => ({
       id,

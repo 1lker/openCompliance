@@ -26,7 +26,7 @@ function toOverview(checks: readonly Check[], access: WorkspaceAccess): Overview
     passed: checks.filter((entry) => entry.status === "passed").length,
     failed: checks.filter((entry) => entry.status === "failed").length,
     insufficientEvidence: checks.filter((entry) => entry.status === "insufficient_evidence").length,
-    repositoryCount: new Set(checks.map((entry) => entry.repository)).size,
+    tenantCount: 0, repositoryCount: new Set(checks.map((entry) => entry.repository)).size,
     latestCheckedAt,
     recentChecks: checks.slice(0, 5).map(({ id, title, repository, checkedAt, status }) => ({
       id,
