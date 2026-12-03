@@ -5,7 +5,7 @@ use utoipa::ToSchema;
 
 use crate::{
     access::{DEMO_WORKSPACE, Member, Role},
-    connector_contract::{CoverageReason, CoverageState, Provider},
+    connector_contract::{CoverageReason, CoverageState, Provider, health::HealthState},
 };
 
 const CHECK_SCOPE: &str = "checks.workspace_id = $1
@@ -55,6 +55,9 @@ pub(crate) struct CheckSource {
     target_name: String,
     coverage: CoverageState,
     coverage_reasons: Vec<CoverageReason>,
+    /// Latest recorded connection health of the provider; null when none is recorded.
+    #[schema(required = true)]
+    health: Option<HealthState>,
 }
 
 impl Check {
@@ -80,7 +83,10 @@ pub(crate) struct Overview {
     passed: i64,
     failed: i64,
     insufficient_evidence: i64,
+    /// Distinct repositories among checks whose source is not a Google Workspace tenant.
     repository_count: i64,
+    /// Distinct Google Workspace tenants among checks.
+    tenant_count: i64,
     #[schema(required = true)]
     latest_checked_at: Option<DateTime<Utc>>,
     #[sqlx(json)]
@@ -98,6 +104,10 @@ pub(crate) struct CheckSummary {
     repository: String,
     checked_at: DateTime<Utc>,
     status: CheckStatus,
+    /// Connector provider of the check's source; absent for checks recorded before the contract.
+    #[sqlx(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    provider: Option<Provider>,
 }
 
 #[derive(Default, Serialize, ToSchema)]
@@ -158,7 +168,13 @@ pub(crate) async fn read(
                    'provider', record.provider,
                    'targetName', record.target_name,
                    'coverage', record.coverage,
-                   'coverageReasons', to_jsonb(record.coverage_reasons)
+                   'coverageReasons', to_jsonb(record.coverage_reasons),
+                   'health', (
+                       SELECT health.state FROM connector_health_events health
+                       WHERE health.workspace_id = checks.workspace_id
+                         AND health.provider = record.provider
+                       ORDER BY health.id DESC LIMIT 1
+                   )
                ) END AS source
         FROM checks
         LEFT JOIN connector_check_records record
@@ -242,7 +258,12 @@ pub(crate) async fn overview(
     sqlx::query_as(&format!(
         r#"
         WITH authorized AS NOT MATERIALIZED (
-            SELECT id, title, repository, checked_at, status FROM checks WHERE {CHECK_SCOPE}
+            SELECT checks.id, checks.title, checks.repository, checks.checked_at, checks.status,
+                   record.provider
+            FROM checks
+            LEFT JOIN connector_check_records record
+              ON record.workspace_id = checks.workspace_id AND record.check_id = checks.id
+            WHERE {CHECK_SCOPE}
         ), recent AS (
             SELECT * FROM authorized ORDER BY checked_at DESC, id LIMIT 5
         )
@@ -250,11 +271,14 @@ pub(crate) async fn overview(
                count(*) FILTER (WHERE status = 'passed') AS passed,
                count(*) FILTER (WHERE status = 'failed') AS failed,
                count(*) FILTER (WHERE status = 'insufficient_evidence') AS insufficient_evidence,
-               count(DISTINCT repository COLLATE "C") AS repository_count,
+               count(DISTINCT repository COLLATE "C")
+                   FILTER (WHERE provider IS DISTINCT FROM 'google_workspace') AS repository_count,
+               count(DISTINCT repository COLLATE "C")
+                   FILTER (WHERE provider = 'google_workspace') AS tenant_count,
                max(checked_at) AS latest_checked_at,
                (SELECT COALESCE(jsonb_agg(jsonb_build_object(
                    'id', id, 'title', title, 'repository', repository,
-                   'checkedAt', checked_at, 'status', status
+                   'checkedAt', checked_at, 'status', status, 'provider', provider
                ) ORDER BY checked_at DESC, id), '[]'::jsonb) FROM recent) AS recent_checks
         FROM authorized
         "#,
