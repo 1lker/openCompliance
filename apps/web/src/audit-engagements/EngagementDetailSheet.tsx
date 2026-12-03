@@ -20,6 +20,7 @@ import { EngagementFeedbackSection } from "./EngagementFeedbackSection";
 import { FollowUpThreadPanel } from "./FollowUpThreadPanel";
 import { focusNarrowHeading, formatSelectionLabel, selectionKey, selectionMatches } from "./helpers";
 import { PinnedEvidencePanel } from "./PinnedEvidencePanel";
+import PinnedDocumentVersions from "./PinnedDocumentVersions";
 import PinnedManualEvidence from "./PinnedManualEvidence";
 import PinnedProwlerEvidence from "./PinnedProwlerEvidence";
 import PinnedStatement from "./PinnedStatement";
@@ -170,6 +171,7 @@ export function EngagementDetailSheet({
   const manualSelections = canReadPinned ? detail.manualEvidenceSelections ?? [] : [];
   const prowlerEvidence = canReadPinned ? detail.prowlerEvidence ?? [] : [];
   const pinnedStatement = canReadPinned ? detail.applicabilityStatement : undefined;
+  const documentVersions = canReadPinned ? detail.documentVersions ?? [] : [];
 
   return (
     <VStack
@@ -272,9 +274,9 @@ export function EngagementDetailSheet({
 
       <Divider />
 
-      {((!pinnedStatement && !detail.githubWindowSample) || selections.length > 0 || manualSelections.length > 0 || prowlerEvidence.length > 0) && <VStack as="section" gap={3} aria-labelledby="selected-evidence-heading">
+      {((!pinnedStatement && !detail.githubWindowSample) || selections.length > 0 || manualSelections.length > 0 || prowlerEvidence.length > 0 || documentVersions.length > 0) && <VStack as="section" gap={3} aria-labelledby="selected-evidence-heading">
         <Heading level={3} id="selected-evidence-heading" ref={selectedEvidenceHeadingRef} tabIndex={-1}>
-          Selected evidence ({selections.length + manualSelections.length + prowlerEvidence.length})
+          Selected evidence ({selections.length + manualSelections.length + prowlerEvidence.length + documentVersions.length})
         </Heading>
         {selections.length > 0 && (
           <div className="engagements-selection-list">
@@ -301,7 +303,7 @@ export function EngagementDetailSheet({
           </div>
         )}
 
-        {(selections.length > 0 || isInvalidItem || (!manualSelections.length && !prowlerEvidence.length)) && <PinnedEvidencePanel
+        {(selections.length > 0 || isInvalidItem || (!manualSelections.length && !prowlerEvidence.length && !documentVersions.length)) && <PinnedEvidencePanel
           selection={activeSelection}
           checkEvidence={checkEvidence}
           reportEvidence={reportEvidence}
@@ -336,6 +338,17 @@ export function EngagementDetailSheet({
         )}
         {prowlerEvidence.length > 0 && (
           <PinnedProwlerEvidence items={prowlerEvidence} />
+        )}
+        {documentVersions.length > 0 && (
+          <PinnedDocumentVersions
+            key={`documents:${engagement.id}`}
+            access={access}
+            engagementId={engagement.id}
+            revoked={revoked}
+            items={documentVersions}
+            onChanged={refreshDetail}
+            onAuthFailure={onAuthFailure}
+          />
         )}
       </VStack>}
 
