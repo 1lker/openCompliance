@@ -10,6 +10,7 @@ export type TestRuleDetail = components["schemas"]["TestRuleDetail"];
 export type TestRun = components["schemas"]["TestRun"];
 export type TestCadence = components["schemas"]["TestCadence"];
 export type TestRuleVersion = components["schemas"]["TestRuleVersion"];
+export type TestRequirement = components["schemas"]["TestRequirement"];
 export type CoverageReason = components["schemas"]["ConnectorCoverageReason"];
 
 const catalogPath = "/api/test-catalog";

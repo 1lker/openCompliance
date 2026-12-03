@@ -14,7 +14,7 @@ import { useFrameworkResource, useIsNarrow } from "../framework-packs/useFramewo
 import { DateText } from "../ui/DateText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import { EntryState, lastCompleteRun, PROVIDER_LABELS, ScopeResult, testHref, versionLabel, cadenceText } from "./display";
+import { EntryState, lastCompleteRun, PROVIDER_LABELS, requirementsByFramework, ScopeResult, testHref, versionLabel, cadenceText } from "./display";
 import TestRecord from "./TestRecord";
 import { readCatalog, type TestCatalog as Catalog, type TestCatalogEntry, type UnknownTestRule } from "./transport";
 import "./test-catalog.css";
@@ -26,14 +26,19 @@ function LastCompleteRun({ entry }: { entry: TestCatalogEntry }) {
 
 function Requirements({ entry }: { entry: TestCatalogEntry }) {
   return (
-    <Text type="body">
-      {entry.requirements.map((requirement, index) => (
-        <span key={`${requirement.framework}/${requirement.identifier}`}>
-          {index > 0 && ", "}
-          <span className="test-catalog-mono" title={requirement.title}>{requirement.identifier}</span>
-        </span>
+    <VStack gap={1}>
+      {requirementsByFramework(entry.requirements).map((group) => (
+        <Text type="body" key={group.key}>
+          <Text type="supporting" color="secondary">{group.name}</Text>{" "}
+          {group.codes.map((requirement, index) => (
+            <span key={requirement.identifier}>
+              {index > 0 && ", "}
+              <span className="test-catalog-mono" title={requirement.title}>{requirement.identifier}</span>
+            </span>
+          ))}
+        </Text>
       ))}
-    </Text>
+    </VStack>
   );
 }
 
@@ -43,7 +48,7 @@ function UnknownRules({ rules, narrow }: { rules: UnknownTestRule[]; narrow: boo
     <VStack gap={2}>
       {rule.scopes.map((scope) => (
         <VStack gap={1} key={scope.targetId}>
-          <ScopeResult scope={scope} showTarget />
+          <ScopeResult scope={scope} showTarget ruleKnown={false} />
           <Text type="supporting" color="secondary"><DateText value={scope.checkedAt} withTime /></Text>
         </VStack>
       ))}

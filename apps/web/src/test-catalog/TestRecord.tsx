@@ -19,22 +19,31 @@ import { Identifier } from "../ui/Identifier";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import { cadenceText, EntryState, lastCompleteRun, PROVIDER_LABELS, reasonText, testHref, versionLabel } from "./display";
-import { readRule, type TestRuleDetail, type TestRuleVersion, type TestRun } from "./transport";
+import { cadenceText, EntryState, lastCompleteRun, PROVIDER_LABELS, PROVIDER_SETUP, reasonText, testHref, versionLabel } from "./display";
+import { readRule, type TestCatalogEntry, type TestRuleDetail, type TestRuleVersion, type TestRun } from "./transport";
 
 type Section = "runs" | "details" | "mappings" | "versions";
 
 function conditionItems(version: TestRuleVersion) {
   return [
-    <MetadataListItem key="checks" label="What it checks">{version.checks}</MetadataListItem>,
     <MetadataListItem key="passes" label="Passes when">{version.passesWhen}</MetadataListItem>,
     <MetadataListItem key="fails" label="Fails when">{version.failsWhen}</MetadataListItem>,
     <MetadataListItem key="insufficient" label="Insufficient evidence when">{version.insufficientWhen}</MetadataListItem>,
   ];
 }
 
-function Conditions({ version }: { version: TestRuleVersion }) {
-  return <MetadataList orientation="vertical">{conditionItems(version)}</MetadataList>;
+/** Labels sit beside their values on wide screens and above them on narrow ones. */
+function labelPosition(narrow: boolean) {
+  return { position: narrow ? "top" : "start" } as const;
+}
+
+function Conditions({ version, narrow }: { version: TestRuleVersion; narrow: boolean }) {
+  return (
+    <MetadataList orientation="vertical" label={labelPosition(narrow)}>
+      <MetadataListItem label="What it checks">{version.checks}</MetadataListItem>
+      {conditionItems(version)}
+    </MetadataList>
+  );
 }
 
 function RunResult({ run }: { run: TestRun }) {
@@ -52,16 +61,46 @@ function runVersion(run: TestRun) {
   return run.versionKnown ? versionLabel(run.ruleVersion) : "Unknown version";
 }
 
-function Runs({ runs, narrow, more, loadingMore, onMore }: {
+/** The run's receipt link: a GitHub run names its pull request, as GitHub does, then its title. */
+function RunLink({ run }: { run: TestRun }) {
+  if (run.pullRequest == null) {
+    return <Link href={evidenceHref(run.checkId)} hasUnderline><DateText value={run.checkedAt} withTime /></Link>;
+  }
+  return (
+    <VStack gap={1}>
+      <Link href={evidenceHref(run.checkId)} hasUnderline>Pull request #{run.pullRequest}</Link>
+      <Text type="supporting" color="secondary">{run.title} · <DateText value={run.checkedAt} withTime /></Text>
+    </VStack>
+  );
+}
+
+/** One empty state for a test without runs: what happens next, and where to act when this role can. */
+function NoRuns({ entry, operator }: { entry: TestCatalogEntry; operator: boolean }) {
+  if (entry.state === "disabled") {
+    const setup = PROVIDER_SETUP[entry.provider];
+    return (
+      <EmptyState title={`Connect ${PROVIDER_LABELS[entry.provider]} to run this test`} isCompact
+        description={operator
+          ? `Runs appear here once ${PROVIDER_LABELS[entry.provider]} is connected and collects its first result.`
+          : `Runs appear here once an operator connects ${PROVIDER_LABELS[entry.provider]}.`}
+        actions={operator ? <Link href={setup.href} hasUnderline>{setup.label}</Link> : undefined} />
+    );
+  }
+  return <EmptyState title="No runs yet" description="Runs appear here after the source collects its first result." isCompact />;
+}
+
+function Runs({ entry, runs, narrow, operator, more, loadingMore, onMore }: {
+  entry: TestCatalogEntry;
   runs: TestRun[];
   narrow: boolean;
+  operator: boolean;
   more: boolean;
   loadingMore: boolean;
   onMore: () => void;
 }) {
   const checked = (run: TestRun) => (
     <VStack gap={1}>
-      <Link href={evidenceHref(run.checkId)} hasUnderline><DateText value={run.checkedAt} withTime /></Link>
+      <RunLink run={run} />
       {narrow && <Text type="supporting" color="secondary">{run.targetName} · {runVersion(run)}</Text>}
       {narrow && <RunResult run={run} />}
     </VStack>
@@ -71,7 +110,7 @@ function Runs({ runs, narrow, more, loadingMore, onMore }: {
       <Table
         data={runs}
         idKey="checkId"
-        emptyState={<EmptyState title="No runs yet" description="Runs appear here after the source collects its first result." isCompact />}
+        emptyState={<NoRuns entry={entry} operator={operator} />}
         columns={narrow ? [{ key: "checkedAt", header: "Run", renderCell: checked }] : [
           { key: "checkedAt", header: "Run", renderCell: checked },
           { key: "target", header: "Scope", renderCell: (run: TestRun) => <Text type="body" className="test-catalog-mono">{run.targetName}</Text> },
@@ -114,7 +153,15 @@ function Mappings({ detail, reviewer }: { detail: TestRuleDetail; reviewer: bool
           data={entry.requirements.map((requirement) => ({ ...requirement, key: `${requirement.framework}/${requirement.identifier}` }))}
           idKey="key"
           columns={[
-            { key: "identifier", header: "Requirement", renderCell: (requirement) => <Text type="body" className="test-catalog-mono">{requirement.identifier}</Text> },
+            {
+              key: "identifier", header: "Requirement",
+              renderCell: (requirement) => (
+                <VStack gap={1}>
+                  <Text type="body" className="test-catalog-mono">{requirement.identifier}</Text>
+                  <Text type="supporting" color="secondary">{requirement.frameworkName}</Text>
+                </VStack>
+              ),
+            },
             { key: "title", header: "Title", renderCell: (requirement) => <Text type="body">{requirement.title}</Text> },
           ]}
         />
@@ -225,12 +272,13 @@ export default function TestRecord({ access, ruleId, onAccessChange }: {
         </TabList>
         {section === "runs" && (
           <VStack as="section" aria-label="Runs" gap={3}>
-            <Runs runs={runs} narrow={narrow} more={Boolean(nextAfter)} loadingMore={loadingMore} onMore={() => void loadOlder()} />
+            <Runs entry={entry} runs={runs} narrow={narrow} operator={access.role === "operator"} more={Boolean(nextAfter)}
+              loadingMore={loadingMore} onMore={() => void loadOlder()} />
           </VStack>
         )}
         {section === "details" && (
           <VStack as="section" aria-label="Details" gap={4}>
-            <MetadataList orientation="vertical">
+            <MetadataList orientation="vertical" label={labelPosition(narrow)}>
               {current && conditionItems(current)}
               <MetadataListItem label="How to fix a failure">{entry.howToFix}</MetadataListItem>
               <MetadataListItem label="Resource scope">{entry.resourceScope}</MetadataListItem>
@@ -257,7 +305,7 @@ export default function TestRecord({ access, ruleId, onAccessChange }: {
             {entry.versions.map((version, index) => (
               <VStack key={version.version} gap={2}>
                 <Heading level={3}>{versionLabel(version.version)}{index === 0 ? " · runs now" : ""}</Heading>
-                <Conditions version={version} />
+                <Conditions version={version} narrow={narrow} />
               </VStack>
             ))}
           </VStack>
