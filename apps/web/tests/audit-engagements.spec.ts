@@ -111,10 +111,10 @@ test("operator creates engagement with period checks, stable requestId retry, im
   let listCalls = 0;
 
   await mockPeriodPreview(page, {
-    "check-1": { date: "2026-01-12", kind: "checked_on" },
-    "check-outside": { date: "2026-01-25", kind: "checked_on" },
-    "report-1": { date: "2026-01-14", kind: "assessed_on" },
-    "report-2": { date: "2026-01-24", kind: "assessed_on" },
+    "check-1": { date: "2026-01-12", kind: "checked" },
+    "check-outside": { date: "2026-01-25", kind: "checked" },
+    "report-1": { date: "2026-01-14", kind: "assessed" },
+    "report-2": { date: "2026-01-24", kind: "assessed" },
   });
   await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
   await page.route("**/api/workspace/members*", (route) => {

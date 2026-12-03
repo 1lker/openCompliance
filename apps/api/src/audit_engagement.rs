@@ -719,7 +719,7 @@ fn effective_date(
     match capture {
         Some(capture) => capture.merged_on.map(|date| Governing {
             date,
-            kind: GoverningDateKind::PullRequestMergedOn,
+            kind: GoverningDateKind::PullRequestMerged,
         }),
         None => evidence
             .get("checkedAt")

@@ -230,42 +230,42 @@ async fn preview_and_creation_apply_one_period_rule_to_every_evidence_type() {
         "check-start",
         "in_period",
         Some("2026-01-10"),
-        Some("checked_on"),
+        Some("checked"),
     );
     expect(
         "checkId",
         "check-before",
         "outside_period",
         Some("2026-01-09"),
-        Some("checked_on"),
+        Some("checked"),
     );
     expect(
         "checkId",
         "check-last",
         "in_period",
         Some("2026-01-19"),
-        Some("checked_on"),
+        Some("checked"),
     );
     expect(
         "checkId",
         "check-end",
         "outside_period",
         Some("2026-01-20"),
-        Some("checked_on"),
+        Some("checked"),
     );
     expect(
         "checkId",
         &merged_before,
         "outside_period",
         Some("2026-01-09"),
-        Some("pull_request_merged_on"),
+        Some("pull_request_merged"),
     );
     expect(
         "checkId",
         &merged_inside,
         "in_period",
         Some("2026-01-10"),
-        Some("pull_request_merged_on"),
+        Some("pull_request_merged"),
     );
     expect("checkId", "check-withdrawn", "unavailable", None, None);
     expect(
@@ -273,28 +273,28 @@ async fn preview_and_creation_apply_one_period_rule_to_every_evidence_type() {
         manual[0]["manualEvidenceId"].as_str().unwrap(),
         "in_period",
         Some("2026-01-10"),
-        Some("evidence_on"),
+        Some("evidence_dated"),
     );
     expect(
         "manualEvidenceId",
         manual[1]["manualEvidenceId"].as_str().unwrap(),
         "outside_period",
         Some("2026-01-20"),
-        Some("evidence_on"),
+        Some("evidence_dated"),
     );
     expect(
         "prowlerEvidenceId",
         &prowler_ids[0],
         "in_period",
         Some("2026-01-19"),
-        Some("observed_on"),
+        Some("observed"),
     );
     expect(
         "prowlerEvidenceId",
         &prowler_ids[1],
         "outside_period",
         Some("2026-01-20"),
-        Some("observed_on"),
+        Some("observed"),
     );
     {
         let id = &report_ids[0];
@@ -303,7 +303,7 @@ async fn preview_and_creation_apply_one_period_rule_to_every_evidence_type() {
             id,
             "in_period",
             Some("2026-01-19"),
-            Some("assessed_on"),
+            Some("assessed"),
         );
     }
     {
@@ -313,7 +313,7 @@ async fn preview_and_creation_apply_one_period_rule_to_every_evidence_type() {
             id,
             "outside_period",
             Some("2026-01-20"),
-            Some("assessed_on"),
+            Some("assessed"),
         );
     }
 
@@ -355,7 +355,7 @@ async fn preview_and_creation_apply_one_period_rule_to_every_evidence_type() {
     let merged = find(&body["refused"], "checkId", &merged_before);
     assert_eq!(merged["status"], "outside_period");
     assert_eq!(merged["governingDate"], "2026-01-09");
-    assert_eq!(merged["governingDateKind"], "pull_request_merged_on");
+    assert_eq!(merged["governingDateKind"], "pull_request_merged");
     let withdrawn = find(&body["refused"], "checkId", "check-withdrawn");
     assert_eq!(withdrawn["status"], "unavailable");
     assert!(withdrawn.get("governingDate").is_none());

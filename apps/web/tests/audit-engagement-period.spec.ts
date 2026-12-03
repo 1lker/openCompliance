@@ -21,7 +21,7 @@ const withdrawnCheck = { ...githubCheck, id: "check-withdrawn", title: "Withdraw
 
 async function setUp(page: Page, requests: Array<Record<string, unknown>> = []) {
   await mockPeriodPreview(page, {
-    "check-github": { date: "2025-11-02", kind: "pull_request_merged_on" },
+    "check-github": { date: "2025-11-02", kind: "pull_request_merged" },
     "check-withdrawn": "unavailable",
   }, requests);
   await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
@@ -46,7 +46,7 @@ async function setUp(page: Page, requests: Array<Record<string, unknown>> = []) 
         error: "selection_unavailable",
         refused: [{
           record: { kind: "check", checkId: "check-github", evidenceRevisionDigest: digestA },
-          status: "outside_period", governingDate: "2025-11-02", governingDateKind: "pull_request_merged_on",
+          status: "outside_period", governingDate: "2025-11-02", governingDateKind: "pull_request_merged",
         }],
       },
     }));

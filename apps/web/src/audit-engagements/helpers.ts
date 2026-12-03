@@ -72,7 +72,7 @@ export function isAuditSelection(value: unknown): value is AuditSelection {
 
 const PERIOD_STATUSES = ["in_period", "outside_period", "unavailable"];
 const GOVERNING_DATE_KINDS = [
-  "pull_request_merged_on", "checked_on", "assessed_on", "evidence_on", "observed_on",
+  "pull_request_merged", "checked", "assessed", "evidence_dated", "observed",
 ];
 const PERIOD_RECORD_KINDS = ["check", "report", "manual_evidence", "prowler"];
 

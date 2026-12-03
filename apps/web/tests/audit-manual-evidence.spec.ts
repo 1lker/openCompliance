@@ -30,8 +30,8 @@ async function mockWorkspace(page: Page, access: typeof operator | typeof review
 test("operator pins scoped manual evidence explicitly and preserves the exact creation retry", async ({ page }) => {
   await mockWorkspace(page, operator);
   await mockPeriodPreview(page, {
-    "23": { date: evidence.evidenceOn, kind: "evidence_on" },
-    "24": { date: "2026-12-01", kind: "evidence_on" },
+    "23": { date: evidence.evidenceOn, kind: "evidence_dated" },
+    "24": { date: "2026-12-01", kind: "evidence_dated" },
   });
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({
     json: { access: operator, memberIds: [reviewer.memberId], nextAfter: null },

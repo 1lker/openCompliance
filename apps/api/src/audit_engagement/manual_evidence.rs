@@ -159,7 +159,7 @@ pub(super) async fn governing(
     .map_err(access::unavailable)?
     .map(|date| Governing {
         date,
-        kind: GoverningDateKind::EvidenceOn,
+        kind: GoverningDateKind::EvidenceDated,
     }))
 }
 
@@ -182,7 +182,7 @@ pub(super) async fn attach(
     .ok_or_else(not_found)?;
     let governing = Governing {
         date: evidence_on,
-        kind: GoverningDateKind::EvidenceOn,
+        kind: GoverningDateKind::EvidenceDated,
     };
     if !governing.inside(engagement.period_from, engagement.period_until) {
         return Err(selection_unavailable());

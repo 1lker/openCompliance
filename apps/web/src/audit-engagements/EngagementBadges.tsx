@@ -140,11 +140,11 @@ export function EngagementStateBadge({
 }
 
 const GOVERNING_DATE_LABELS: Record<GoverningDateKind, string> = {
-  pull_request_merged_on: "Merged",
-  checked_on: "Checked",
-  assessed_on: "Assessed",
-  evidence_on: "Evidence dated",
-  observed_on: "Observed",
+  pull_request_merged: "Merged",
+  checked: "Checked",
+  assessed: "Assessed",
+  evidence_dated: "Evidence dated",
+  observed: "Observed",
 };
 
 /** The server's period answer for one record: what date governs it and whether that date is inside. */

@@ -98,7 +98,7 @@ export default function EngagementGitHubWindow({
                 variant="secondary" className="engagements-selection-button" onClick={() => onSelectSample(selection)}>
                 <VStack gap={0.5}>
                   <Text type="label" weight="semibold">Inspect sample {selection.checkId}</Text>{" "}
-                  <DigestCell value={selection.evidenceRevisionDigest} />
+                  <DigestCell value={selection.evidenceRevisionDigest} isInline />
                 </VStack>
               </Button>
             );

@@ -28,15 +28,15 @@ pub(super) const SELECTION_UNAVAILABLE: &str = "selection_unavailable";
 #[serde(rename_all = "snake_case")]
 pub(crate) enum GoverningDateKind {
     /// UTC date the pull request behind a GitHub capture merged.
-    PullRequestMergedOn,
+    PullRequestMerged,
     /// UTC date a check without a GitHub capture was observed.
-    CheckedOn,
+    Checked,
     /// Date an external report was assessed.
-    AssessedOn,
+    Assessed,
     /// Date a custodian recorded manual evidence for.
-    EvidenceOn,
+    EvidenceDated,
     /// UTC date a retained Prowler result was observed.
-    ObservedOn,
+    Observed,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -49,7 +49,7 @@ impl Governing {
     pub(super) fn checked_at(time: DateTime<Utc>) -> Self {
         Self {
             date: time.date_naive(),
-            kind: GoverningDateKind::CheckedOn,
+            kind: GoverningDateKind::Checked,
         }
     }
 
@@ -339,7 +339,7 @@ async fn report_governing(
     .map_err(access::unavailable)?
     .map(|date| Governing {
         date,
-        kind: GoverningDateKind::AssessedOn,
+        kind: GoverningDateKind::Assessed,
     }))
 }
 

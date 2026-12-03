@@ -61,6 +61,46 @@ function prowlerRecord({ selection }: PinnedProwlerCandidate): PeriodRecord {
   };
 }
 
+/**
+ * One selected record. The remove control sits under the details so a narrow screen gives the
+ * digest and period answer the full row width; a refused row is a focus target for the form banner.
+ */
+function SelectedRow({
+  label,
+  detail,
+  answer,
+  removeLabel,
+  isDisabled,
+  onRemove,
+}: {
+  label: ReactNode;
+  detail: ReactNode;
+  answer?: { answer?: RecordPeriod; refused?: RecordPeriod };
+  removeLabel: string;
+  isDisabled: boolean;
+  onRemove: () => void;
+}) {
+  const refused = answer?.refused;
+  return (
+    <ListItem
+      label={label}
+      description={(
+        <VStack
+          gap={1}
+          hAlign="start"
+          className={refused ? "engagements-row-refused" : undefined}
+          tabIndex={refused ? -1 : undefined}
+          data-refused-row={refused ? "" : undefined}
+        >
+          {detail}
+          {answer && <RowPeriod answer={answer.answer} refused={refused} />}
+          <Button label={removeLabel} variant="secondary" size="sm" isDisabled={isDisabled} onClick={onRemove} />
+        </VStack>
+      )}
+    />
+  );
+}
+
 /** Period answer and refusal marker shown on a row, with the server's wording of both. */
 function RowPeriod({ answer, refused }: { answer?: RecordPeriod; refused?: RecordPeriod }) {
   return (
@@ -399,84 +439,51 @@ export function CreateEngagementSelectionPicker({
           <Text type="label" weight="semibold">Selected items</Text>
           <List density="compact" hasDividers edge="flush">
             {canonicalSelections.map((selection) => {
-              const key = selectionKey(selection);
               const record = selectionRecord(selection);
-              const refused = refusalFor(record);
               return (
-                <ListItem
-                  key={key}
+                <SelectedRow
+                  key={selectionKey(selection)}
                   label={formatSelectionLabel(selection)}
-                  description={
-                    <VStack
-                      gap={1}
-                      className={refused ? "engagements-row-refused" : undefined}
-                      tabIndex={refused ? -1 : undefined}
-                      data-refused-row={refused ? "" : undefined}
-                    >
-                      {selection.kind === "check" ? (
-                        <DigestCell value={selection.evidenceRevisionDigest} />
-                      ) : (
-                        <Code color="secondary" className="engagements-code">
-                          <bdi>{`${selection.findingId}/${selection.reportId}`}</bdi>
-                        </Code>
-                      )}
-                      {preview.periodValid && <RowPeriod answer={answerFor(record)} refused={refused} />}
-                    </VStack>
-                  }
-                  endContent={
-                    <Button
-                      label={`Remove ${formatSelectionLabel(selection)}`}
-                      variant="ghost"
-                      size="sm"
-                      isDisabled={submitting}
-                      onClick={() => onRemoveSelection(selection)}
-                    />
-                  }
+                  detail={selection.kind === "check" ? (
+                    <DigestCell value={selection.evidenceRevisionDigest} />
+                  ) : (
+                    <Code color="secondary" className="engagements-code">
+                      <bdi>{`${selection.findingId}/${selection.reportId}`}</bdi>
+                    </Code>
+                  )}
+                  answer={preview.periodValid ? { answer: answerFor(record), refused: refusalFor(record) } : undefined}
+                  removeLabel={`Remove ${formatSelectionLabel(selection)}`}
+                  isDisabled={submitting}
+                  onRemove={() => onRemoveSelection(selection)}
                 />
               );
             })}
             {manualEvidence.map((item) => {
               const record = manualRecord(item);
-              const refused = refusalFor(record);
               return (
-              <ListItem
-                key={`manual:${item.selection.controlId}:${item.selection.manualEvidenceId}`}
-                label={item.evidence.title}
-                description={(
-                  <VStack
-                    gap={1}
-                    className={refused ? "engagements-row-refused" : undefined}
-                    tabIndex={refused ? -1 : undefined}
-                    data-refused-row={refused ? "" : undefined}
-                  >
-                    <Text as="span" type="supporting" color="secondary">Manual evidence · Control {item.selection.controlId}</Text>
-                    {preview.periodValid && <RowPeriod answer={answerFor(record)} refused={refused} />}
-                  </VStack>
-                )}
-                endContent={<Button label={`Remove ${item.evidence.title}`} variant="ghost" size="sm"
-                  isDisabled={submitting} onClick={() => onRemoveManualEvidence(item)} />}
-              />
+                <SelectedRow
+                  key={`manual:${item.selection.controlId}:${item.selection.manualEvidenceId}`}
+                  label={item.evidence.title}
+                  detail={<Text as="span" type="supporting" color="secondary">Manual evidence · Control {item.selection.controlId}</Text>}
+                  answer={preview.periodValid ? { answer: answerFor(record), refused: refusalFor(record) } : undefined}
+                  removeLabel={`Remove ${item.evidence.title}`}
+                  isDisabled={submitting}
+                  onRemove={() => onRemoveManualEvidence(item)}
+                />
               );
             })}
             {prowlerEvidence.map((item) => {
               const record = prowlerRecord(item);
-              const refused = refusalFor(record);
               return (
-                <ListItem
+                <SelectedRow
                   key={`prowler:${prowlerSelectionKey(item.selection)}`}
-                  align="start"
-                  label={
+                  label={(
                     <Text weight="semibold" className="engagements-prowler-title">
                       Prowler {item.evidence.scannerVersion} · {item.evidence.checkId}
                     </Text>
-                  }
-                  description={
-                    <VStack
-                      gap={1}
-                      className={refused ? "engagements-row-refused" : undefined}
-                      tabIndex={refused ? -1 : undefined}
-                      data-refused-row={refused ? "" : undefined}
-                    >
+                  )}
+                  detail={(
+                    <VStack gap={1}>
                       <Text type="supporting" color="secondary">
                         Prowler result · Control {item.selection.controlId} · Revision {item.selection.controlRevision} · Result {item.selection.prowlerEvidenceId}
                       </Text>
@@ -485,19 +492,12 @@ export function CreateEngagementSelectionPicker({
                         <ProwlerCoverageBadge coverage={item.evidence.reportedCoverage} />
                         <ProwlerFreshnessBadge freshness={item.evidence.freshnessAtImport} />
                       </HStack>
-                      {preview.periodValid && <RowPeriod answer={answerFor(record)} refused={refused} />}
                     </VStack>
-                  }
-                  endContent={
-                    <Button
-                      type="button"
-                      label={`Remove Prowler result ${item.selection.prowlerEvidenceId}`}
-                      variant="ghost"
-                      size="sm"
-                      isDisabled={submitting}
-                      onClick={() => onRemoveProwlerEvidence(item)}
-                    />
-                  }
+                  )}
+                  answer={preview.periodValid ? { answer: answerFor(record), refused: refusalFor(record) } : undefined}
+                  removeLabel={`Remove Prowler result ${item.selection.prowlerEvidenceId}`}
+                  isDisabled={submitting}
+                  onRemove={() => onRemoveProwlerEvidence(item)}
                 />
               );
             })}
