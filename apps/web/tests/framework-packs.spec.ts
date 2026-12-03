@@ -35,7 +35,7 @@ function packs(isoActive: boolean) {
 }
 
 function requirement(identifier: string, title: string, parent: string | null, state: Requirement["state"]): Requirement {
-  return { identifier, title, parent, description: null, state, controls: [] };
+  return { identifier, title, parent, description: null, state, controls: [], notAdopted: [] };
 }
 
 function mappedTo(source: Control) {

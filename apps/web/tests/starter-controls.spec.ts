@@ -1,0 +1,180 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { components } from "../src/generated/schema";
+
+type Pack = components["schemas"]["PackSummary"];
+type Library = components["schemas"]["StarterLibrary"];
+type Entry = components["schemas"]["OfferedEntry"];
+type Adoption = components["schemas"]["Adoption"];
+
+const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
+const recordedAt = "2026-12-03T10:00:00Z";
+const soc2: Pack = {
+  origin: "shipped", framework: "aicpa-soc2-security", edition: "2017", name: "SOC 2 Security",
+  sourceNote: "Identifiers only.", licenceNote: "Titles are paraphrased.", requirementCount: 33, active: true,
+  activation: { active: true, recordedByMemberId: operator.memberId, recordedAt },
+  recorded: { recordedByMemberId: operator.memberId, recordedAt },
+};
+const iso: Pack = { ...soc2, framework: "iso-iec-27001", edition: "2022", name: "ISO/IEC 27001", requirementCount: 100 };
+const gdpr: Pack = { ...soc2, framework: "eu-gdpr", edition: "2016-679", name: "GDPR", requirementCount: 43, active: false, activation: null, recorded: null };
+
+function entry(id: string, title: string, objective: string, soc2Codes: string[], isoCodes: string[], extra: Partial<Entry> = {}): Entry {
+  const mappings = [
+    ...(soc2Codes.length ? [{ framework: soc2.framework, edition: soc2.edition, requirements: soc2Codes }] : []),
+    ...(isoCodes.length ? [{ framework: iso.framework, edition: iso.edition, requirements: isoCodes }] : []),
+  ];
+  return {
+    id, title, objective, scope: "Every system in program scope.", evidenceType: "record", reviewInterval: "yearly",
+    mappings, status: "available", controlId: null, ...extra,
+  };
+}
+
+const entries: Entry[] = [
+  entry("change-approval", "Independent approval of production changes",
+    "Every change merged to a production branch is approved by someone other than its author before release.",
+    ["CC5.2", "CC8.1"], ["A.8.32"], { evidenceType: "automated_rule", reviewInterval: "monthly", automatedRule: "github.change-approval@1" }),
+  entry("access-review", "Periodic access review", "System owners review who has access on a schedule and remove what is no longer needed.",
+    ["CC6.2", "CC6.3"], ["A.5.18", "A.8.2"], { evidenceType: "recurring_manual_evidence", reviewInterval: "quarterly" }),
+  entry("roles-and-responsibilities", "Security roles and responsibilities",
+    "Each security and privacy responsibility has a named owner with the authority and time to carry it out.",
+    ["CC1.3", "CC1.5"], ["7", "A.5.2"], { evidenceType: "policy" }),
+  entry("backups", "Backups and restore tests", "Production data is backed up on a schedule and restores are tested and recorded.",
+    ["CC7.5"], ["A.8.13"], { evidenceType: "recurring_manual_evidence", reviewInterval: "quarterly" }),
+  entry("physical-access", "Physical access to sites", "Sites have defined perimeters, entry is controlled and logged.",
+    ["CC6.4"], ["A.7.1", "A.7.2"]),
+  entry("supplier-security", "Supplier security review", "Suppliers are assessed before they are engaged and reviewed on a schedule.",
+    ["CC9.2"], ["A.5.19", "A.5.20"], { status: "adopted", controlId: "41" }),
+];
+
+function library(): Library {
+  return {
+    access: operator, version: 1, name: "Open Compliance starter controls", note: "Written by the Open Compliance project.",
+    packs: [
+      { framework: soc2.framework, edition: soc2.edition, name: soc2.name, active: true },
+      { framework: iso.framework, edition: iso.edition, name: iso.name, active: true },
+      { framework: gdpr.framework, edition: gdpr.edition, name: gdpr.name, active: false },
+    ],
+    entries,
+  };
+}
+
+async function mockWorkspace(page: Page) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, packs: [iso, soc2, gdpr], nextBefore: null },
+  }));
+  await page.route("**/api/starter-controls", (route) => route.fulfill({ json: library() }));
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({
+    json: { access: operator, memberIds: ["priya-shah", "daniel-okafor"], nextAfter: null },
+  }));
+}
+
+function adoption(entryIds: string[]): Adoption {
+  return {
+    id: "3", libraryVersion: 1, ownerMemberId: operator.memberId, recordedByMemberId: operator.memberId, recordedAt,
+    created: entryIds.map((id, index) => ({ entryId: id, controlId: String(50 + index), title: entries.find((item) => item.id === id)!.title })),
+    notAdopted: [{ entryId: "roles-and-responsibilities", title: "Security roles and responsibilities" }],
+  };
+}
+
+async function shot(page: Page, name: string) {
+  await page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: false });
+}
+
+test("adopts the previewed starter set for the active frameworks with one owner", async ({ page }) => {
+  await mockWorkspace(page);
+  const writes: Record<string, unknown>[] = [];
+  await page.route("**/api/starter-controls/adoptions", (route) => {
+    const body = route.request().postDataJSON() as { entryIds: string[] };
+    writes.push(body);
+    return route.fulfill({ status: 201, json: { access: operator, adoption: adoption(body.entryIds) } });
+  });
+
+  await page.goto("/?view=frameworks");
+  const header = page.locator("header.workspace-page-header");
+  await expect(header.getByRole("button", { name: "Import custom pack" })).toBeVisible();
+  await shot(page, "frameworks");
+  const opener = header.getByRole("button", { name: "Add starter controls" });
+  await opener.click();
+  const drawer = page.getByRole("dialog", { name: "Add starter controls" });
+  await expect(drawer).toBeVisible();
+
+  const frameworks = drawer.getByRole("group", { name: "Frameworks" });
+  await expect(frameworks.getByRole("checkbox", { name: "SOC 2 Security" })).toBeChecked();
+  await expect(frameworks.getByRole("checkbox", { name: "ISO/IEC 27001" })).toBeChecked();
+  await expect(frameworks.getByRole("checkbox", { name: "GDPR" })).toBeDisabled();
+  await shot(page, "step-frameworks");
+  await drawer.getByRole("button", { name: "Continue" }).click();
+
+  await expect(drawer.getByText("5 of 5 selected")).toBeVisible();
+  await drawer.getByRole("checkbox", { name: "Security roles and responsibilities" }).uncheck();
+  await expect(drawer.getByText("4 of 5 selected")).toBeVisible();
+  await shot(page, "step-controls");
+  await drawer.getByRole("button", { name: "Continue" }).click();
+
+  await expect(drawer.getByText(/Creates 4 controls mapped to SOC 2 Security and ISO\/IEC 27001\./)).toBeVisible();
+  await shot(page, "step-owner");
+  expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations).toEqual([]);
+  await drawer.getByRole("button", { name: "Create 4 controls" }).click();
+
+  await expect(page.getByText(/^4 controls created/).first()).toBeVisible();
+  await expect(drawer).toBeHidden();
+  await expect(opener).toBeFocused();
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({
+    workspaceId: operator.workspaceId, memberId: operator.memberId, libraryVersion: 1, ownerMemberId: operator.memberId,
+    packs: [{ framework: "aicpa-soc2-security", edition: "2017" }, { framework: "iso-iec-27001", edition: "2022" }],
+    entryIds: ["change-approval", "access-review", "backups", "physical-access"],
+  });
+});
+
+test("keeps the same request ID when creation is retried after a failure", async ({ page }) => {
+  await mockWorkspace(page);
+  const requestIds: string[] = [];
+  await page.route("**/api/starter-controls/adoptions", (route) => {
+    const body = route.request().postDataJSON() as { requestId: string; entryIds: string[] };
+    requestIds.push(body.requestId);
+    if (requestIds.length === 1) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    return route.fulfill({ status: 200, json: { access: operator, adoption: adoption(body.entryIds) } });
+  });
+  await page.goto("/?view=frameworks");
+  await page.locator("header.workspace-page-header").getByRole("button", { name: "Add starter controls" }).click();
+  const drawer = page.getByRole("dialog", { name: "Add starter controls" });
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await drawer.getByRole("button", { name: "Continue" }).click();
+  await drawer.getByRole("button", { name: "Create 5 controls" }).click();
+  await expect(drawer.getByRole("alert")).toContainText("Nothing was created");
+  await drawer.getByRole("button", { name: "Create 5 controls" }).click();
+  await expect(drawer).toBeHidden();
+  expect(requestIds).toHaveLength(2);
+  expect(requestIds[1]).toBe(requestIds[0]);
+});
+
+test("imports a control list and lists row problems when it is malformed", async ({ page }) => {
+  await mockWorkspace(page);
+  await page.route("**/api/starter-controls/imports", (route) => route.fulfill({
+    status: 422,
+    json: { error: "invalid_control_list", problems: [
+      { code: "invalid_review_interval", line: 3, identifier: null },
+      { code: "unknown_requirement", line: 4, identifier: "CC99.1" },
+    ] },
+  }));
+  await page.goto("/?view=frameworks");
+  await page.locator("header.workspace-page-header").getByRole("button", { name: "Add starter controls" }).click();
+  const drawer = page.getByRole("dialog", { name: "Add starter controls" });
+  await drawer.getByRole("radio", { name: "Import a list" }).click();
+  await expect(drawer.getByText("Choose a file to import.")).toBeVisible();
+  await drawer.locator('input[type="file"]').setInputFiles({
+    name: "controls.csv", mimeType: "text/csv",
+    buffer: Buffer.from("title,objective,scope,review_interval,requirements\nBackups,Back up data,Production,quarterly,CC7.5\n"),
+  });
+  await shot(page, "step-import");
+  await drawer.getByRole("button", { name: "Import controls" }).click();
+  const problems = drawer.getByRole("list", { name: "Problems" });
+  await expect(problems.getByText("Line 3")).toBeVisible();
+  await expect(problems.getByText("Line 4 · CC99.1")).toBeVisible();
+  await expect(drawer.getByRole("alert")).toContainText("Nothing was imported");
+  await shot(page, "step-import-problems");
+});

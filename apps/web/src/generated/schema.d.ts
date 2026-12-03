@@ -1508,6 +1508,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/starter-controls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listStarterControls"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/starter-controls/adoptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["adoptStarterControls"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/starter-controls/controls/{id}/library-update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readStarterControlLibraryUpdate"];
+        put?: never;
+        post: operations["applyStarterControlLibraryUpdate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/starter-controls/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["importControlList"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspace/activity": {
         parameters: {
             query?: never;
@@ -1659,6 +1723,49 @@ export interface components {
             role: components["schemas"]["Role"];
             workspaceId: string;
         };
+        AddedRequirement: {
+            edition: string;
+            framework: string;
+            identifier: string;
+            /** @description Only requirements of active packs are mapped when the update is applied. */
+            packActive: boolean;
+        };
+        AdoptStarterControls: components["schemas"]["WriteBinding"] & {
+            /** @description Entries to create controls from. Every other entry offered for these packs is recorded as not adopted. */
+            entryIds: string[];
+            /**
+             * Format: int32
+             * @description The library version the operator previewed.
+             */
+            libraryVersion: number;
+            ownerMemberId: string;
+            /** @description Active shipped packs to adopt for; created controls are mapped to these packs only. */
+            packs: components["schemas"]["PackRef"][];
+        };
+        AdoptedControl: {
+            controlId: string;
+            /** @description The library entry the control came from; absent for imported controls. */
+            entryId: string | null;
+            title: string;
+        };
+        Adoption: {
+            created: components["schemas"]["AdoptedControl"][];
+            id: string;
+            /**
+             * Format: int32
+             * @description Library version the controls came from; absent for imports.
+             */
+            libraryVersion: number | null;
+            notAdopted: components["schemas"]["NotAdoptedEntry"][];
+            ownerMemberId: string;
+            /** Format: date-time */
+            recordedAt: string;
+            recordedByMemberId: string;
+        };
+        AdoptionResponse: {
+            access: components["schemas"]["Member"];
+            adoption: components["schemas"]["Adoption"];
+        };
         ApiError: {
             error: string;
         };
@@ -1677,6 +1784,25 @@ export interface components {
             /** Format: int32 */
             formatVersion: number;
             statement: components["schemas"]["StatementHeader"];
+        };
+        AppliedLibraryUpdate: {
+            access: components["schemas"]["Member"];
+            controlId: string;
+            /** Format: int32 */
+            libraryVersion: number;
+            /** Format: int32 */
+            revision: number;
+        };
+        ApplyLibraryUpdate: components["schemas"]["WriteBinding"] & {
+            /** Format: int32 */
+            expectedRevision: number;
+            /** @description Changed fields to take from the library; every other field keeps the control's text. */
+            fields: components["schemas"]["UpdateField"][];
+            /**
+             * Format: int32
+             * @description The library version the operator read the difference from.
+             */
+            libraryVersion: number;
         };
         AssignPolicyAcknowledgement: {
             memberId: string;
@@ -2048,6 +2174,15 @@ export interface components {
             nextBefore: string | null;
             scopeEntry: components["schemas"]["ReadinessScopeEntry"];
         };
+        ControlListSource: {
+            content: string;
+            /** @enum {string} */
+            format: "json";
+        } | {
+            content: string;
+            /** @enum {string} */
+            format: "csv";
+        };
         ControlPage: {
             access: components["schemas"]["Member"];
             controls: components["schemas"]["Control"][];
@@ -2206,6 +2341,14 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        /** @description Requirement codes of one framework pack edition. */
+        EntryMapping: {
+            edition: string;
+            framework: string;
+            requirements: string[];
+        };
+        /** @enum {string} */
+        EntryStatus: "available" | "adopted" | "not_adopted";
         EvidenceLink: {
             checkId: string;
             checkTitle: string;
@@ -2280,6 +2423,8 @@ export interface components {
             submittedAt: string;
             submittedByMemberId: string;
         };
+        /** @enum {string} */
+        EvidenceType: "automated_rule" | "recurring_manual_evidence" | "policy" | "record";
         ExceptionDecision: {
             /** Format: date-time */
             decidedAt: string;
@@ -2349,6 +2494,17 @@ export interface components {
             workspaceId: string;
         };
         FeedbackSelection: components["schemas"]["AuditSelection"] | components["schemas"]["ManualFeedbackTarget"];
+        FieldChange: {
+            /** @description The library text the control was adopted or last updated from. */
+            adopted: string;
+            /** @description The control's current text. */
+            current: string;
+            /** @description True when the operator changed this field after adoption. */
+            edited: boolean;
+            field: components["schemas"]["UpdateField"];
+            /** @description The text in the newer library version. */
+            library: string;
+        };
         Finding: {
             /** Format: date-time */
             createdAt: string;
@@ -2567,6 +2723,10 @@ export interface components {
         HistoryKind: "assigned" | "verified";
         /** @enum {string} */
         ImplementationStatus: "not_implemented" | "in_progress" | "implemented";
+        ImportControls: components["schemas"]["WriteBinding"] & components["schemas"]["ControlListSource"] & {
+            /** @description Owner of every imported control. */
+            ownerMemberId: string;
+        };
         ImportPack: components["schemas"]["WriteBinding"] & components["schemas"]["ImportSource"];
         ImportPreview: {
             access: components["schemas"]["Member"];
@@ -2593,9 +2753,51 @@ export interface components {
             name: string;
             sourceNote: string;
         };
+        InvalidControlList: {
+            error: string;
+            /** @description Problems in file order; `line` is the CSV line or the 1-based control position in JSON. */
+            problems: components["schemas"]["PackProblem"][];
+        };
         InvalidPack: {
             error: string;
             problems: components["schemas"]["PackProblem"][];
+        };
+        LibraryEntry: {
+            /** @description Identifier of the shipped automated rule that checks this control. */
+            automatedRule?: string | null;
+            evidenceType: components["schemas"]["EvidenceType"];
+            /** @description Stable across library versions. */
+            id: string;
+            mappings: components["schemas"]["EntryMapping"][];
+            objective: string;
+            reviewInterval: components["schemas"]["ReviewInterval"];
+            scope: string;
+            title: string;
+        };
+        LibraryPack: {
+            /** @description Active in this workspace; only active packs can be chosen for adoption. */
+            active: boolean;
+            edition: string;
+            framework: string;
+            name: string;
+        };
+        LibraryUpdate: {
+            access: components["schemas"]["Member"];
+            addedRequirements: components["schemas"]["AddedRequirement"][];
+            /**
+             * Format: int32
+             * @description Library version the control was adopted from or last updated to.
+             */
+            adoptedVersion: number;
+            changes: components["schemas"]["FieldChange"][];
+            controlId: string;
+            /** Format: int32 */
+            currentRevision: number;
+            entryId: string;
+            /** @description True when the newer library no longer has this entry; the control stays as it is. */
+            entryWithdrawn: boolean;
+            /** Format: int32 */
+            libraryVersion: number;
         };
         LinkTreatmentControl: {
             controlId: string;
@@ -2738,6 +2940,10 @@ export interface components {
             asOf: string;
             groups: components["schemas"]["AttentionGroups"];
         };
+        NotAdoptedEntry: {
+            entryId: string;
+            title: string;
+        };
         Observation: {
             detail: string;
             id: string;
@@ -2745,6 +2951,11 @@ export interface components {
             /** Format: date-time */
             recordedAt: string;
             source: string;
+        };
+        OfferedEntry: components["schemas"]["LibraryEntry"] & {
+            /** @description The control created from this entry. */
+            controlId: string | null;
+            status: components["schemas"]["EntryStatus"];
         };
         OneTimeCode: {
             /** @description Shown once. Only its digest is stored. */
@@ -2837,6 +3048,11 @@ export interface components {
             code: components["schemas"]["ProblemCode"];
             identifier: string | null;
             line: number | null;
+        };
+        /** @description A framework pack edition named in a request. */
+        PackRef: {
+            edition: string;
+            framework: string;
         };
         PackResponse: {
             access: components["schemas"]["Member"];
@@ -2958,7 +3174,7 @@ export interface components {
             title: string;
         };
         /** @enum {string} */
-        ProblemCode: "malformed_file" | "unsupported_format_version" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row";
+        ProblemCode: "malformed_file" | "unsupported_format_version" | "invalid_framework" | "invalid_edition" | "invalid_name" | "invalid_note" | "unknown_legacy_framework" | "no_requirements" | "invalid_identifier" | "duplicate_identifier" | "empty_title" | "invalid_title" | "invalid_description" | "missing_parent" | "parent_cycle" | "malformed_row" | "no_controls" | "invalid_objective" | "invalid_scope" | "invalid_review_interval" | "unknown_requirement" | "ambiguous_requirement";
         ProgramRisk: {
             /** Format: date-time */
             createdAt: string;
@@ -3178,6 +3394,8 @@ export interface components {
             controls: components["schemas"]["MappedControl"][];
             description: string | null;
             identifier: string;
+            /** @description Starter controls for this requirement the team chose not to adopt. */
+            notAdopted: components["schemas"]["NotAdoptedEntry"][];
             parent: string | null;
             state: components["schemas"]["RequirementState"];
             title: string;
@@ -3242,6 +3460,8 @@ export interface components {
             kind: "follow_up_requested";
             reason: string;
         };
+        /** @enum {string} */
+        ReviewInterval: "monthly" | "quarterly" | "half_yearly" | "yearly";
         ReviewMutationResponse: components["schemas"]["ReviewResponse"] | components["schemas"]["ReplayAcknowledgement"];
         ReviewPolicy: {
             decision: components["schemas"]["PolicyReviewDecision"];
@@ -3558,6 +3778,16 @@ export interface components {
         StartLogin: {
             workspaceId: string;
         };
+        StarterLibrary: {
+            access: components["schemas"]["Member"];
+            entries: components["schemas"]["OfferedEntry"][];
+            name: string;
+            note: string;
+            /** @description Shipped packs the library maps to. */
+            packs: components["schemas"]["LibraryPack"][];
+            /** Format: int32 */
+            version: number;
+        };
         StateCounts: {
             mapped: number;
             noControl: number;
@@ -3679,6 +3909,8 @@ export interface components {
             /** @description The pack requirement whose identifier matches the citation, if any. */
             requirementIdentifier: string | null;
         };
+        /** @enum {string} */
+        UpdateField: "title" | "objective" | "scope";
         VerifiedProof: {
             checkId: string;
             /** Format: date-time */
@@ -12085,6 +12317,385 @@ export interface operations {
                 };
             };
             /** @description Session could not be ended */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listStarterControls: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The starter control library with each entry's adoption state in this workspace */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StarterLibrary"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Starter controls unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The library could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    adoptStarterControls: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdoptStarterControls"];
+            };
+        };
+        responses: {
+            /** @description The adoption already recorded for this request ID; nothing new was created */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdoptionResponse"];
+                };
+            };
+            /** @description Controls created at revision 1 with their requirement mappings; deselected entries recorded as not adopted */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdoptionResponse"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Starter controls, a pack or the owner unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Library changed since the preview, pack inactive, entry already adopted or not offered, or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The adoption could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readStarterControlLibraryUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What a newer library version would change in this adopted control; empty when the control follows the current version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryUpdate"];
+                };
+            };
+            /** @description Invalid control ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope or not adopted from the library */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The difference could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    applyStarterControlLibraryUpdate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyLibraryUpdate"];
+            };
+        };
+        responses: {
+            /** @description The update already applied for this request ID */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppliedLibraryUpdate"];
+                };
+            };
+            /** @description Chosen library changes recorded as a new control revision; other fields keep the operator's text */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppliedLibraryUpdate"];
+                };
+            };
+            /** @description Invalid input or a field the library did not change */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope or not adopted from the library */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Library or revision changed, nothing to apply, or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The update could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    importControlList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportControls"];
+            };
+        };
+        responses: {
+            /** @description The import already recorded for this request ID; nothing new was created */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdoptionResponse"];
+                };
+            };
+            /** @description Every row created as a control at revision 1 with its requirement mappings */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdoptionResponse"];
+                };
+            };
+            /** @description Invalid request envelope */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Starter controls or the owner unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID reused for a different import */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The list failed validation; nothing was created */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidControlList"];
+                };
+            };
+            /** @description The import could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;
