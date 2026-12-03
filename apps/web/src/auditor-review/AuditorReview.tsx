@@ -36,7 +36,8 @@ export default function AuditorReview({
   checkId: string;
   access: WorkspaceAccess;
   confirmed404?: ConfirmedReview404;
-  onEvidenceSynced: (evidence: Check) => void;
+  /** Receives the evidence now on screen and its revision. */
+  onEvidenceSynced: (evidence: Check, evidenceRevisionDigest: string) => void;
   onReviewNotFound: (checkId: string, scope: ReviewNotFoundScope) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {

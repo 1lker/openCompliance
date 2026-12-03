@@ -2,6 +2,7 @@ mod access;
 mod approval_example;
 mod assignment_members;
 mod audit_engagement;
+mod check_drafts;
 mod check_review;
 mod check_review_store;
 mod checks;
@@ -225,6 +226,9 @@ pub(crate) struct AppState {
         framework_packs::gaps::requirements,
         framework_packs::gaps::map,
         framework_packs::gaps::for_control,
+        check_drafts::read,
+        check_drafts::generate,
+        check_drafts::decide,
         my_work::list,
         my_work::list_group,
         setup_check::read
@@ -490,6 +494,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     if let Some(scope) = prowler {
         router = router.layer(Extension(scope));
+    }
+    match check_drafts::provider::Provider::from_env() {
+        Ok(Some(provider)) => router = router.layer(Extension(provider)),
+        Ok(None) => {}
+        Err(_) => tracing::warn!(
+            "Follow-up request drafting is off because the model provider configuration is incomplete or unsafe"
+        ),
     }
     if let Some(limits) = document_limits {
         router = router.layer(Extension(limits));
@@ -1164,6 +1175,16 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/framework-packs/controls/{id}/requirements",
             get(framework_packs::gaps::for_control),
+        )
+        .route(
+            "/checks/{id}/drafts",
+            get(check_drafts::read)
+                .post(check_drafts::generate)
+                .layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/checks/{id}/drafts/{draft_id}/decisions",
+            post(check_drafts::decide).layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route("/my-work", get(my_work::list))
         .route("/my-work/{group}", get(my_work::list_group))

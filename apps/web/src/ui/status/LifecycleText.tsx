@@ -15,7 +15,8 @@ export type Lifecycle =
   | "ended"
   | "revoked"
   | "retired"
-  | "withdrawn";
+  | "withdrawn"
+  | "dismissed";
 
 /** Lifecycle states are facts about a record, not outcomes: neutral, one icon each, no pill. */
 export const LIFECYCLE_FORMS: Record<Lifecycle, { label: string; icon: OcIconName }> = {
@@ -29,6 +30,7 @@ export const LIFECYCLE_FORMS: Record<Lifecycle, { label: string; icon: OcIconNam
   revoked: { label: "Revoked", icon: "oc:revoked" },
   retired: { label: "Retired", icon: "oc:retired" },
   withdrawn: { label: "Withdrawn", icon: "oc:withdrawn" },
+  dismissed: { label: "Dismissed", icon: "oc:dismissed" },
 };
 
 export function LifecycleText({ state }: { state: Lifecycle }) {
