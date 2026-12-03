@@ -54,8 +54,9 @@
           "id": "IAN-22",
           "title": "OpenID Connect sign-in and required MFA",
           "description": "Use a configurable OIDC provider and Keycloak as the self-hosted reference for shared deployments. Preserve explicit workspace permissions.",
-          "status": "in_progress",
-          "pullRequest": 6
+          "status": "done",
+          "pullRequest": 6,
+          "relatedPullRequests": [47]
         }
       ]
     },
