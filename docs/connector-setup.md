@@ -71,30 +71,18 @@ Exit 0 confirms the exact report digest and the scanner-derived account, resourc
 
 The on-demand Google Workspace connector collects Directory 2-Step Verification evidence for the configured roster. Configure the client and server-side secret using the on-demand consent settings below.
 
-1. Create or select a Google Cloud project owned by your organization. Enable the APIs listed by the connector. Directory checks will use the Admin SDK Directory API.
-2. For a web OAuth flow, configure the Google Auth Platform branding, audience, and data access. Add authorized test users when applicable. Have a Workspace administrator approve the required read-only access.
-3. Create an OAuth client of type **Web application**. Copy the complete callback URL from your Open Compliance installation into **Authorized redirect URIs** in Google Cloud. Use your deployment's public HTTPS origin for shared use.
-4. Enter the OAuth client ID in the connector configuration. Store the client secret in the server's secret source and select its reference in Open Compliance. The API and panel will show whether a credential is configured, the verified scope, connection health, and rotation status. Token exchanges and refresh will run on the server.
-
-Google Cloud Console credentials and raw Google tokens are separate from Open Compliance's workspace sign-in. Select a supported OAuth or administrator-approved delegated flow for the connector being installed. The Google Workspace API, OAuth client, and any administrator approval belong to the self-hoster. [Create a Google Cloud project](https://developers.google.com/workspace/guides/create-project) · [Create access credentials](https://developers.google.com/workspace/guides/create-credentials) · [Directory API scopes](https://developers.google.com/workspace/admin/directory/v1/guides/authorizing)
-
-## Credential management
-
-The planned operator panel will guide setup and support connection tests, rotation, disconnection, and audit events. It will expose nonsecret settings such as OAuth client ID and selected resources. It will reference a server-managed secret by name, keep secret values out of evidence and browser responses, and verify access with the connector's first scoped read. Reviewer access will remain separate from connector administration.
-
-Support local deployment with operator-managed secret files or service environment injection. Docker Compose deployments can use the same documented key names with their preferred secret manager. Credential rotation must revalidate the scope and preserve evidence from previous runs.
-
-## Optional Doppler injection
-
-Doppler can inject server environment variables for a deployment that already uses it. Use the dedicated Open Compliance workspace and its `open-compliance` project, with a config in the appropriate `dev`, `stg`, or `prd` environment. Authenticate the CLI to that workspace or use a service token scoped to one of its configs. Project names can repeat across workspaces, so verify the credential's workspace before selecting the project and config. Keep the credential on the host.
-
-Compose accepts `OPEN_COMPLIANCE_DATABASE_URL` as an optional direct override for the application. To keep the URL in a mounted file, use the external PostgreSQL overlay. [External PostgreSQL configuration](../README.md#use-external-postgresql) The defaults keep the synthetic demo usable without a secret manager. Connector-specific keys will be documented when each connector ships. After setting the desired server environment in Doppler, an authorized operator can run:
+1. Select an organization-owned Google Cloud project and enable the Admin SDK API.
+2. Configure the OAuth audience and request `https://www.googleapis.com/auth/admin.directory.user.readonly`. Have the consenting administrator confirm access to the selected Directory accounts.
+3. Create a **Web application** OAuth client. Register the exact public HTTPS origin followed by `/api/connectors/google-workspace/callback` as an authorized redirect URI.
+4. Configure shared OIDC sign-in for Open Compliance. Set the connector workspace ID, literal Google customer ID, comma-separated immutable user IDs, and client ID on the server. Put only the OAuth client secret value in a private file readable by the app container's UID 10001. Use the connector overlay to mount it read-only.
 
 ```sh
-doppler run --project open-compliance --config dev -- docker compose up -d
+export OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE=/secure/open-compliance/google-client-secret
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
+  -f compose.google-workspace.yaml run --rm --no-deps app check-deployment
 ```
 
-Use a config-scoped read-only service token for noninteractive deployments and keep it in the host or pipeline's secret store. Verify environment resolution without printing values, and recreate the app service after rotating a secret it reads at startup. [Doppler CLI](https://docs.doppler.com/docs/cli) · [Doppler service tokens](https://docs.doppler.com/docs/service-tokens)
+Use the same project and overlay files when starting the deployment. Add any database or CA overrides used by that installation. With a current database and valid shared sign-in settings, preflight reports `googleWorkspace: configured`. A live acceptance run also requires completing operator consent and verifying the resulting receipt against the selected test accounts. [Create a Google Cloud project](https://developers.google.com/workspace/guides/create-project) · [Create access credentials](https://developers.google.com/workspace/guides/create-credentials) · [Directory API scopes](https://developers.google.com/workspace/admin/directory/reference/rest/v1/users/get)
 
 ### On-demand Directory consent
 
@@ -115,3 +103,21 @@ docker run --rm --network none --read-only --user "$(id -u):$(id -g)" \
 ```
 
 The verifier checks the exact exported bytes, validates the selected scope, then recomputes the recorded rule version. Incomplete collections replay as insufficient evidence. The digest authenticates the bytes only to the extent that the recipient trusts its source.
+
+## Credential management
+
+The planned operator panel will guide setup and support connection tests, rotation, disconnection, and audit events. It will expose nonsecret settings such as OAuth client ID and selected resources. It will reference a server-managed secret by name, keep secret values out of evidence and browser responses, and verify access with the connector's first scoped read. Reviewer access will remain separate from connector administration.
+
+Support local deployment with operator-managed secret files or service environment injection. Docker Compose deployments can use the same documented key names with their preferred secret manager. Credential rotation must revalidate the scope and preserve evidence from previous runs.
+
+## Optional Doppler injection
+
+Doppler can inject server environment variables for a deployment that already uses it. Use the dedicated Open Compliance workspace and its `open-compliance` project, with a config in the appropriate `dev`, `stg`, or `prd` environment. Authenticate the CLI to that workspace or use a service token scoped to one of its configs. Project names can repeat across workspaces, so verify the credential's workspace before selecting the project and config. Keep the credential on the host.
+
+Compose accepts `OPEN_COMPLIANCE_DATABASE_URL` as an optional direct override for the application. To keep the URL in a mounted file, use the external PostgreSQL overlay. [External PostgreSQL configuration](../README.md#use-external-postgresql) The defaults keep the synthetic demo usable without a secret manager. Connector-specific keys will be documented when each connector ships. After setting the desired server environment in Doppler, an authorized operator can run:
+
+```sh
+doppler run --project open-compliance --config dev -- docker compose up -d
+```
+
+Use a config-scoped read-only service token for noninteractive deployments and keep it in the host or pipeline's secret store. Verify environment resolution without printing values, and recreate the app service after rotating a secret it reads at startup. [Doppler CLI](https://docs.doppler.com/docs/cli) · [Doppler service tokens](https://docs.doppler.com/docs/service-tokens)
