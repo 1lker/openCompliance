@@ -299,7 +299,7 @@ export default function GitHubSchedule({
   return (
     <VStack as="section" gap={4} className="workspace-overview" aria-labelledby="github-schedule-heading">
       <Divider />
-      <Heading level={2} id="github-schedule-heading">GitHub schedule</Heading>
+      <Heading level={2} id="github-schedule-heading" tabIndex={-1}>GitHub schedule</Heading>
       {!summary ? (
         initialError ? (
           <Banner status="error" title="Could not load the GitHub schedule" role="alert"

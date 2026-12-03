@@ -5,10 +5,12 @@ use tokio::sync::Notify;
 use super::*;
 
 const PATH: &str = "/api/connectors/github/verify";
+const COVERAGE_PATH: &str = "/api/connectors/github/coverage";
 
 #[derive(Clone, Copy)]
 enum Probe {
     Reachable,
+    Replacement,
     Authentication,
     MissingGrant,
     BroadGrant,
@@ -86,7 +88,12 @@ async fn installation_repositories(
         Probe::WrongRepository => "foreign/app",
         _ => "Example/App",
     };
-    Json(json!({"total_count":1,"repositories":[{"id":51,"full_name":repository}]})).into_response()
+    let id = if matches!(probe, Probe::Replacement) {
+        52
+    } else {
+        51
+    };
+    Json(json!({"total_count":1,"repositories":[{"id":id,"full_name":repository}]})).into_response()
 }
 
 async fn workspace_snapshot(pool: &sqlx::PgPool, workspace: &str) -> Value {
@@ -104,6 +111,59 @@ async fn workspace_snapshot(pool: &sqlx::PgPool, workspace: &str) -> Value {
     .fetch_one(pool)
     .await
     .unwrap()
+}
+
+async fn recorded(router: &Router, cookie: &str) -> (StatusCode, Value) {
+    let response = router
+        .clone()
+        .oneshot(
+            Request::get(COVERAGE_PATH)
+                .header(header::COOKIE, cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    (
+        response.status(),
+        serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap(),
+    )
+}
+
+fn coverage_with_count(response: &Value, count: Option<i64>) -> Value {
+    let mut coverage = response["coverage"].clone();
+    coverage["lastWindow"]["captured"] = json!(count);
+    coverage
+}
+
+fn fixture_capture(
+    repository_id: NonZeroU64,
+    review_failure: Option<SourceError>,
+) -> (NonZeroU64, crate::github_transport::Capture) {
+    (
+        NonZeroU64::new(7).unwrap(),
+        crate::github_transport::Capture {
+            repository_id: Some(repository_id),
+            review_failure,
+            dismissal_failure: None,
+            snapshot: serde_json::from_value(json!({
+                "authorId":1,"mergedAt":"2026-01-02T12:00:00Z",
+                "headSha":"abcdef0123abcdef0123abcdef0123abcdef0123",
+                "reviewsComplete":review_failure.is_none(),"dismissalHistoryComplete":true,
+                "reviews":[],"dismissals":[]
+            }))
+            .unwrap(),
+        },
+    )
+}
+
+async fn recorded_identity(pool: &sqlx::PgPool, workspace: &str) -> Option<Value> {
+    sqlx::query_scalar("SELECT to_jsonb(o) FROM github_scope_observations o WHERE workspace_id=$1")
+        .bind(workspace)
+        .fetch_optional(pool)
+        .await
+        .unwrap()
 }
 
 #[tokio::test]
@@ -186,10 +246,10 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
                 &key.stdout,
             )
             .unwrap(),
-            transport: GitHubTransport::with_api(api).unwrap(),
+            transport: GitHubTransport::with_api(api.clone()).unwrap(),
         })),
     };
-    let router = crate::app(state, Path::new("unused"));
+    let router = crate::app(state.clone(), Path::new("unused"));
     let operator = sign_in_fixture(&router, &code).await;
     let foreign = sign_in_fixture(&router, &foreign_code).await;
     let reviewer = sign_in_fixture(&router, &reviewer_code).await;
@@ -246,6 +306,22 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
         router.clone().oneshot(wrong_origin).await.unwrap().status(),
         StatusCode::FORBIDDEN
     );
+    assert_eq!(recorded(&router, "").await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(recorded(&router, &reviewer).await.0, StatusCode::FORBIDDEN);
+    let (foreign_status, other) = recorded(&router, &foreign).await;
+    assert_eq!(foreign_status, StatusCode::OK);
+    assert_eq!(other["workspaceId"], foreign_workspace);
+    assert_eq!(other["scopeStatus"], "not_configured");
+    assert_eq!(other["repository"], Value::Null);
+    assert_eq!(other["coverage"], Value::Null);
+    let (read_status, before) = recorded(&router, &operator).await;
+    assert_eq!(read_status, StatusCode::OK);
+    assert_eq!(before["repository"], "example/app");
+    assert_eq!(before["scopeStatus"], "unverified");
+    assert_eq!(before["freshness"], "unknown");
+    assert_eq!(before["coverage"], Value::Null);
+    assert_eq!(before["lastVerifiedAt"], Value::Null);
+    assert_eq!(recorded_identity(&pool, &workspace).await, None);
     assert_eq!(upstream.tokens.load(Ordering::SeqCst), 0);
 
     let success = post_fixture_response(&router, &operator, PATH, body.clone()).await;
@@ -261,6 +337,13 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
         })
     );
     assert_eq!(upstream.tokens.load(Ordering::SeqCst), 1);
+    let (read_status, verified_locally) = recorded(&router, &operator).await;
+    assert_eq!(read_status, StatusCode::OK);
+    assert_eq!(verified_locally["scopeStatus"], "recorded");
+    assert_eq!(verified_locally["memberId"], "operator");
+    assert_eq!(verified_locally["coverage"], verified["coverage"]);
+    assert_eq!(verified_locally["freshness"], "unknown");
+    assert!(verified_locally["lastVerifiedAt"].as_str().is_some());
     assert_eq!(upstream.metadata.load(Ordering::SeqCst), 1);
     assert_eq!(workspace_snapshot(&pool, &workspace).await, snapshot);
 
@@ -290,6 +373,13 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
             "lastWindow": {"from":from,"until":checkpoint,"recordedAt":complete_at,"complete":true,"reason":null}
         })
     );
+    let (_, complete_locally) = recorded(&router, &operator).await;
+    assert_eq!(
+        complete_locally["coverage"],
+        coverage_with_count(&complete, Some(0))
+    );
+    assert_eq!(complete_locally["freshness"], "unscheduled");
+    assert_eq!(complete_locally["cadence"], Value::Null);
     let failure_at = record_fixture_window(
         &pool,
         &workspace,
@@ -297,20 +387,9 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
         checkpoint..until,
         WindowCaptures {
             repository_id,
-            captures: vec![(
-                NonZeroU64::new(7).unwrap(),
-                crate::github_transport::Capture {
-                    repository_id: Some(repository_id),
-                    review_failure: Some(SourceError::RateLimited),
-                    dismissal_failure: None,
-                    snapshot: serde_json::from_value(json!({
-                        "authorId":1,"mergedAt":"2026-01-02T12:00:00Z",
-                        "headSha":"abcdef0123abcdef0123abcdef0123abcdef0123",
-                        "reviewsComplete":false,"dismissalHistoryComplete":true,
-                        "reviews":[],"dismissals":[]
-                    }))
-                    .unwrap(),
-                },
+            captures: vec![fixture_capture(
+                repository_id,
+                Some(SourceError::RateLimited),
             )],
             failure: None,
         },
@@ -337,6 +416,26 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
         .await;
     }
     let snapshot = workspace_snapshot(&pool, &workspace).await;
+    // Persist cadence separately; a recent attempt does not make an old checkpoint current.
+    sqlx::query(
+        "INSERT INTO github_check_schedules
+         (workspace_id,installation_id,repository_id,start_at,interval_hours,enabled,next_due_at)
+         VALUES ($1,2,51,'2026-01-01',24,true,'2026-01-03')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, stale) = recorded(&router, &operator).await;
+    assert_eq!(stale["freshness"], "stale");
+    assert_eq!(
+        stale["cadence"],
+        json!({"intervalHours":24,"nextDueAt":until})
+    );
+    assert_eq!(stale["coverage"]["checkpoint"], checkpoint);
+    assert_eq!(stale["coverage"]["lastWindow"]["complete"], false);
+    assert_eq!(upstream.tokens.load(Ordering::SeqCst), 2);
+
     let (status, partial) = post_fixture(&router, &operator, PATH, body.clone()).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
@@ -354,6 +453,95 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
     );
     assert_eq!(snapshot["captures"], 1);
     assert_eq!(workspace_snapshot(&pool, &workspace).await, snapshot);
+
+    let (_, partial_locally) = recorded(&router, &operator).await;
+    assert_eq!(
+        partial_locally["coverage"],
+        coverage_with_count(&partial, None)
+    );
+    let verified_identity = recorded_identity(&pool, &workspace).await.unwrap();
+    assert_eq!(verified_identity["repository_id"], 51);
+    assert_eq!(verified_identity["repository"], "example/app");
+    assert_eq!(upstream.tokens.load(Ordering::SeqCst), 3);
+
+    for (owner, name, installation, expected_scope) in [
+        ("Example", "APP", 2, "recorded"),
+        ("example", "replacement", 2, "unverified"),
+        ("example", "app", 3, "unverified"),
+    ] {
+        let changed = crate::app(
+            AppState {
+                github: Some(Arc::new(Connection {
+                    workspace: workspace.clone(),
+                    owner: owner.into(),
+                    name: name.into(),
+                    credentials: AppCredentials::new(
+                        NonZeroU64::new(1).unwrap(),
+                        NonZeroU64::new(installation).unwrap(),
+                        &key.stdout,
+                    )
+                    .unwrap(),
+                    transport: GitHubTransport::with_api(api.clone()).unwrap(),
+                })),
+                ..state.clone()
+            },
+            Path::new("unused"),
+        );
+        let (status, coverage) = recorded(&changed, &operator).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(coverage["scopeStatus"], expected_scope);
+        if expected_scope == "unverified" {
+            assert_eq!(coverage["coverage"], Value::Null);
+            assert_eq!(coverage["cadence"], Value::Null);
+            assert_eq!(coverage["lastVerifiedAt"], Value::Null);
+        } else {
+            assert_eq!(coverage["coverage"], partial_locally["coverage"]);
+        }
+    }
+
+    let checkpoint_near_now: DateTime<Utc> =
+        sqlx::query_scalar("SELECT statement_timestamp() - interval '1 hour'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    // A complete window with a captured failed check still advances the coverage horizon.
+    let recent_end = checkpoint_near_now.to_rfc3339_opts(chrono::SecondsFormat::Micros, true);
+    record_fixture_window(
+        &pool,
+        &workspace,
+        installed,
+        checkpoint..&recent_end,
+        WindowCaptures {
+            repository_id,
+            captures: vec![fixture_capture(repository_id, None)],
+            failure: None,
+        },
+    )
+    .await;
+    let snapshot = workspace_snapshot(&pool, &workspace).await;
+    let (_, current) = recorded(&router, &operator).await;
+    assert_eq!(current["freshness"], "current");
+    assert_eq!(current["coverage"]["lastWindow"]["complete"], true);
+    assert_eq!(current["coverage"]["lastWindow"]["captured"], 1);
+    assert_eq!(
+        current["coverage"]["checkpoint"],
+        json!(checkpoint_near_now)
+    );
+
+    for (repository, enabled) in [(52, true), (51, false)] {
+        sqlx::query(
+            "UPDATE github_check_schedules SET repository_id=$2::int, enabled=$3 WHERE workspace_id=$1",
+        )
+        .bind(&workspace)
+        .bind(repository)
+        .bind(enabled)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let (_, unscheduled) = recorded(&router, &operator).await;
+        assert_eq!(unscheduled["freshness"], "unscheduled");
+        assert_eq!(unscheduled["cadence"], Value::Null);
+    }
 
     for (probe, status, code) in [
         (
@@ -397,9 +585,16 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
     assert_eq!(upstream.metadata.load(Ordering::SeqCst), 6);
     assert_eq!(workspace_snapshot(&pool, &workspace).await, snapshot);
 
+    assert_eq!(
+        recorded_identity(&pool, &workspace).await,
+        Some(verified_identity.clone())
+    );
+    assert_eq!(recorded(&router, &foreign).await.1["coverage"], Value::Null);
+
     *upstream.probe.lock().unwrap() = Probe::PausedSuccess;
     let pending = tokio::spawn({
         let router = router.clone();
+        let operator = operator.clone();
         async move { post_fixture(&router, &operator, PATH, body).await }
     });
     tokio::time::timeout(Duration::from_secs(5), upstream.started.notified())
@@ -420,6 +615,110 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
             json!({"error":"sign_in_required"})
         )
     );
+    assert_eq!(
+        recorded(&router, &operator).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        recorded_identity(&pool, &workspace).await,
+        Some(verified_identity)
+    );
+    let generation = crate::oidc_store::activate_policy(&pool, Some(&[45; 32]), false)
+        .await
+        .unwrap()
+        .unwrap();
+    let mut signed_in_state = state;
+    signed_in_state.access.oidc = Some(access::OidcSessionPolicy {
+        issuer: "https://fixture.example.invalid".into(),
+        acr: "fixture".into(),
+        generation,
+    });
+    let replacement_operator =
+        oidc_fixture_session(&pool, &signed_in_state.access, &workspace, "replacement").await;
+    let signed_in_router = crate::app(signed_in_state, Path::new("unused"));
+    let replacement_body = json!({"workspaceId":workspace,"memberId":"replacement"});
+    let hold_old_probe = || {
+        *upstream.probe.lock().unwrap() = Probe::PausedSuccess;
+        let router = signed_in_router.clone();
+        let cookie = replacement_operator.clone();
+        let body = replacement_body.clone();
+        tokio::spawn(async move { post_fixture(&router, &cookie, PATH, body).await })
+    };
+    let older = hold_old_probe();
+    tokio::time::timeout(Duration::from_secs(5), upstream.started.notified())
+        .await
+        .unwrap();
+    *upstream.probe.lock().unwrap() = Probe::Replacement;
+    let (status, verification) = post_fixture(
+        &signed_in_router,
+        &replacement_operator,
+        PATH,
+        replacement_body.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, replaced) = recorded(&signed_in_router, &replacement_operator).await;
+    assert_eq!(
+        replaced["coverage"],
+        coverage_with_count(&verification, Some(0))
+    );
+    assert_eq!(replaced["coverage"]["checkpoint"], "2026-01-04T00:00:00Z");
+    assert_eq!(replaced["memberId"], "replacement");
+    let replacement_identity = recorded_identity(&pool, &workspace).await.unwrap();
+    assert_eq!(replacement_identity["repository_id"], 52);
+
+    upstream.proceed.notify_one();
+    let (status, older_verification) = older.await.unwrap();
+    assert_eq!(status, StatusCode::OK);
+    let (_, after_older) = recorded(&signed_in_router, &replacement_operator).await;
+    assert_eq!(after_older["coverage"], replaced["coverage"]);
+    assert_eq!(after_older["lastVerifiedAt"], replaced["lastVerifiedAt"]);
+    assert_eq!(older_verification, verification);
+    assert_eq!(
+        recorded_identity(&pool, &workspace).await.unwrap(),
+        replacement_identity
+    );
+
+    let accepted_before_failure = hold_old_probe();
+    tokio::time::timeout(Duration::from_secs(5), upstream.started.notified())
+        .await
+        .unwrap();
+    *upstream.probe.lock().unwrap() = Probe::Unavailable;
+    assert_eq!(
+        post_fixture(
+            &signed_in_router,
+            &replacement_operator,
+            PATH,
+            replacement_body.clone()
+        )
+        .await,
+        (
+            StatusCode::BAD_GATEWAY,
+            json!({"error":"source_unavailable"})
+        )
+    );
+    assert_eq!(
+        recorded_identity(&pool, &workspace).await.unwrap(),
+        replacement_identity
+    );
+    upstream.proceed.notify_one();
+    let (status, accepted) = accepted_before_failure.await.unwrap();
+    assert_eq!(status, StatusCode::OK);
+    let (_, final_observation) = recorded(&signed_in_router, &replacement_operator).await;
+    assert_eq!(
+        final_observation["coverage"],
+        coverage_with_count(&accepted, Some(1))
+    );
+    assert_eq!(
+        final_observation["coverage"]["checkpoint"],
+        json!(checkpoint_near_now)
+    );
+    assert_eq!(
+        recorded_identity(&pool, &workspace).await.unwrap()["repository_id"],
+        51
+    );
+    assert_eq!(upstream.tokens.load(Ordering::SeqCst), 14);
+    assert_eq!(upstream.metadata.load(Ordering::SeqCst), 11);
     server.abort();
 }
 

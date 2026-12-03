@@ -176,9 +176,10 @@
         {
           "id": "readiness-dashboard",
           "title": "Readiness and coverage dashboard",
-          "description": "Open overdue evidence requests from Overview. Add assessed scope, evidence gaps, source freshness, and exceptions with links to records.",
+          "description": "Overview shows overdue evidence requests and recorded GitHub coverage. Add assessed scope, evidence gaps, and exceptions with links to records.",
           "status": "in_progress",
-          "pullRequest": 84
+          "pullRequest": 84,
+          "relatedPullRequests": [85]
         }
       ]
     },
@@ -193,7 +194,7 @@
           "description": "Select resources and read scopes. Show expiry, permission changes, rate limits, partial sync, and last complete collection.",
           "status": "in_progress",
           "pullRequest": 42,
-          "relatedPullRequests": [43, 45]
+          "relatedPullRequests": [43, 45, 85]
         },
         {
           "id": "connector-setup-guides",

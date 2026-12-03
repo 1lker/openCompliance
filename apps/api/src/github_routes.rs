@@ -23,6 +23,8 @@ use crate::{
     oidc_routes::setting,
 };
 
+pub(crate) mod coverage;
+
 #[cfg(test)]
 mod tests;
 
@@ -378,6 +380,7 @@ pub(crate) async fn verify(
     }
     let connection = connection_for(&state, &member, &payload.workspace_id)?;
     let repository = connection.repository();
+    let observation_order = coverage::reserve_observation_order(&state.pool).await?;
     let outcome = tokio::time::timeout(
         Duration::from_secs(30),
         connection
@@ -392,23 +395,21 @@ pub(crate) async fn verify(
     let repository_id = outcome
         .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
         .map_err(source_error)?;
-    let (checkpoint, last_window) = github_window_store::recorded_coverage(
+    let coverage = coverage::record_observation(
         &mut tx,
-        &member.workspace_id,
-        connection.installation_id(),
+        &state.access,
+        &member,
+        connection,
         repository_id,
+        observation_order,
     )
-    .await
-    .map_err(access::unavailable)?;
+    .await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(ConnectionVerification {
         workspace_id: member.workspace_id,
         member_id: member.member_id,
         reachability: Reachability::Reachable,
-        coverage: CollectionCoverage {
-            checkpoint,
-            last_window: last_window.map(CoverageWindow::from),
-        },
+        coverage,
     }))
 }
 

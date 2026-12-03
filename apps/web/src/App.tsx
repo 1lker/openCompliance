@@ -15,6 +15,7 @@ import FocusedEvidenceRequest, { parseFocusedEvidenceRequest } from "./controls/
 import EvidenceWorkspace from "./evidence/EvidenceWorkspace";
 import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
 import ExternalFindings from "./ExternalFindings";
+import RecordedGitHubCoverage from "./github-connection/RecordedGitHubCoverage";
 import GitHubConnection from "./GitHubConnection";
 import GitHubSchedule from "./GitHubSchedule";
 import OverdueEvidenceRequests from "./overdue-evidence/OverdueEvidenceRequests";
@@ -248,7 +249,10 @@ function WorkspaceApp({
         {view === "overview" && access?.role === "operator" && (
           <>
             {access.workspaceId !== "demo" && (
-              <OverdueEvidenceRequests key={`overdue:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
+              <>
+                <OverdueEvidenceRequests key={`overdue:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
+                <RecordedGitHubCoverage key={`coverage:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
+              </>
             )}
             <GitHubSchedule key={`schedule:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
             <OverviewRemediationSection
