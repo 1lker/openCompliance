@@ -36,9 +36,13 @@ export function isControlDate(value: unknown): value is string {
 }
 
 export async function requestControlPayload(path: string, access: WorkspaceAccess, options: RequestInit) {
-  const { payload } = await request(path, options);
+  return (await requestControlResponse(path, access, options)).payload;
+}
+
+export async function requestControlResponse(path: string, access: WorkspaceAccess, options: RequestInit) {
+  const { payload, status } = await request(path, options);
   requireScope(payload, access);
-  return payload;
+  return { payload, status };
 }
 
 function isControl(value: unknown): value is Control {
