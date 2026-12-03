@@ -4140,7 +4140,9 @@
           "checkId",
           "externalFindingId",
           "auditEngagementId",
-          "auditItemId"
+          "auditItemId",
+          "controlId",
+          "controlRevision"
         ],
         "properties": {
           "auditEngagementId": {
@@ -4160,6 +4162,19 @@
               "string",
               "null"
             ]
+          },
+          "controlId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "controlRevision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
           },
           "externalFindingId": {
             "type": [

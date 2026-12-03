@@ -38,6 +38,10 @@ struct ActivityEvent {
     audit_engagement_id: Option<String>,
     #[schema(required = true)]
     audit_item_id: Option<String>,
+    #[schema(required = true)]
+    control_id: Option<String>,
+    #[schema(required = true)]
+    control_revision: Option<i32>,
 }
 
 impl ActivityEvent {
@@ -92,7 +96,8 @@ pub(crate) async fn list(
     let cursor = if before.is_some() { "AND id < $3" } else { "" };
     let statement = format!(
         "SELECT id::text AS id, occurred_at AS recorded_at, kind, member_id, check_id,
-                external_finding_id, audit_engagement_id, audit_item_id
+                external_finding_id, audit_engagement_id, audit_item_id,
+                control_id::text AS control_id, control_revision
          FROM access_events WHERE workspace_id=$1 {cursor}
          ORDER BY access_events.id DESC LIMIT $2"
     );

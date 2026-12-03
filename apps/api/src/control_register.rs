@@ -235,12 +235,12 @@ pub(crate) async fn create(
         Role::Operator,
     )
     .await?;
-    let created = sqlx::query(
+    let created = sqlx::query_scalar::<_, i64>(
         "INSERT INTO program_controls
             (workspace_id, title, objective, scope, owner_member_id, applicability,
              applicability_rationale, next_review_on, created_by_member_id, request_id)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-         ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING",
+         ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING RETURNING id",
     )
     .bind(&member.workspace_id)
     .bind(&definition.title)
@@ -252,20 +252,61 @@ pub(crate) async fn create(
     .bind(definition.next_review_on)
     .bind(&member.member_id)
     .bind(&input.request_id)
-    .execute(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?
-    .rows_affected()
-        == 1;
+    .map_err(access::unavailable)?;
     let control = by_request(&mut tx, &member, &input.request_id)
         .await?
         .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
-    let status = if created {
+    let status = if let Some(id) = created {
+        record_activity(
+            &mut tx,
+            &member,
+            id,
+            control.revision,
+            ControlActivity::Created,
+        )
+        .await?;
         StatusCode::CREATED
     } else {
         StatusCode::OK
     };
     finish_write(tx, member, control, definition, status).await
+}
+
+enum ControlActivity {
+    Created,
+    Revised,
+    EvidenceAttached,
+    ManualEvidenceRecorded,
+}
+
+async fn record_activity(
+    connection: &mut PgConnection,
+    member: &Member,
+    control_id: i64,
+    revision: i32,
+    activity: ControlActivity,
+) -> Result<(), ApiFailure> {
+    let kind = match activity {
+        ControlActivity::Created => "control_created",
+        ControlActivity::Revised => "control_revised",
+        ControlActivity::EvidenceAttached => "control_evidence_attached",
+        ControlActivity::ManualEvidenceRecorded => "control_manual_evidence_recorded",
+    };
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id,member_id,kind,control_id,control_revision)
+         VALUES ($1,$2,$3,$4,$5)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(kind)
+    .bind(control_id)
+    .bind(revision)
+    .execute(connection)
+    .await
+    .map_err(access::unavailable)?;
+    Ok(())
 }
 
 async fn finish_write(
