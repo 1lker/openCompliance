@@ -1,7 +1,7 @@
 import { ApiError, type Check, type Observation, type WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
-import { peopleOf } from "../people/personRecord";
+import { isPersonOf, peopleOf } from "../people/personRecord";
 import type {
   AuditEngagement,
   AuditFeedbackEvent,
@@ -163,6 +163,7 @@ export function isAuditFeedbackEvent(value: unknown): value is AuditFeedbackEven
     && (value.disposition === undefined || value.disposition === null || isRecordedDisposition(value.disposition))
     && (value.message === undefined || value.message === null || typeof value.message === "string")
     && isNonEmptyString(value.authorMemberId)
+    && (value.author === undefined || isPersonOf(value.author, value.authorMemberId))
     && isRole(value.authorRole)
     && isTimestamp(value.recordedAt);
 }

@@ -12,6 +12,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { FeedbackKindBadge, ThreadStatusBadge } from "./EngagementBadges";
 import {
@@ -282,9 +283,9 @@ export function FollowUpThreadPanel({
           <VStack gap={2} className="engagements-subpanel">
             <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
               <HStack gap={2} wrap="wrap" vAlign="center">
-                <Code color="secondary" className="engagements-code">
-                  <bdi>{thread.followUp.authorMemberId}</bdi>
-                </Code>
+                <Text type="supporting" color="secondary">
+                  <bdi>{personInSentence(thread.followUp.author ?? thread.followUp.authorMemberId)}</bdi>
+                </Text>
                 <Badge variant="neutral" label={roleLabel(thread.followUp.authorRole)} />
                 <Text type="supporting" color="secondary">
                   <CheckTimestamp value={thread.followUp.recordedAt} />
@@ -310,9 +311,9 @@ export function FollowUpThreadPanel({
                   label={
                     <HStack gap={2} wrap="wrap" vAlign="center">
                       <FeedbackKindBadge kind={entry.kind} />
-                      <Code color="secondary" className="engagements-code">
-                        <bdi>{entry.authorMemberId}</bdi>
-                      </Code>
+                      <Text type="supporting" color="secondary">
+                        <bdi>{personInSentence(entry.author ?? entry.authorMemberId)}</bdi>
+                      </Text>
                       <Badge variant="neutral" label={roleLabel(entry.authorRole)} />
                     </HStack>
                   }

@@ -3,7 +3,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
 import { useExampleRoster } from "../example-roles/useExampleRoster";
 import { Identifier } from "../ui/Identifier";
-import { Person, type PersonRecord } from "../ui/Person";
+import { INACTIVE_PERSON_LABEL, Person, type PersonRecord } from "../ui/Person";
 
 /** Supporting text that marks the signed-in member in a record. */
 export const SIGNED_IN_PERSON_LABEL = "You";
@@ -21,12 +21,15 @@ function UnnamedMember({ memberId, secondary }: { memberId: string; secondary?: 
   );
 }
 
-/** A person the record names: by name when the server sent one, else by member ID. */
-export function MemberPerson({ person, memberId, secondary }: {
-  person: PersonRecord | null | undefined; memberId: string; secondary?: string;
+/**
+ * A person the record names: by name when the server sent one, else by member ID. `active` is
+ * what the record says about the member when it carries only the ID.
+ */
+export function MemberPerson({ person, memberId, active, secondary }: {
+  person: PersonRecord | null | undefined; memberId: string; active?: boolean; secondary?: string;
 }) {
   if (person) return <Person person={person} secondary={secondary} />;
-  return <UnnamedMember memberId={memberId} secondary={secondary} />;
+  return <UnnamedMember memberId={memberId} secondary={active === false ? INACTIVE_PERSON_LABEL : secondary} />;
 }
 
 /**

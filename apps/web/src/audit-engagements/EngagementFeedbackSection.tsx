@@ -1,13 +1,13 @@
 import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { DispositionBadge, FeedbackKindBadge } from "./EngagementBadges";
 import { formatSelectionLabel, roleLabel } from "./helpers";
@@ -60,9 +60,9 @@ export function EngagementFeedbackSection({
                   <HStack gap={2} wrap="wrap" vAlign="center">
                     <FeedbackKindBadge kind={entry.kind} />
                     {entry.disposition && <DispositionBadge disposition={entry.disposition} />}
-                    <Code color="secondary" className="engagements-code">
-                      <bdi>{entry.authorMemberId}</bdi>
-                    </Code>
+                    <Text type="supporting" color="secondary">
+                      <bdi>{personInSentence(entry.author ?? entry.authorMemberId)}</bdi>
+                    </Text>
                     <Badge variant="neutral" label={roleLabel(entry.authorRole)} />
                   </HStack>
                 }
