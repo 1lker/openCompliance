@@ -37,6 +37,18 @@ impl Provider {
             Self::GoogleWorkspace => "google_workspace",
         }
     }
+
+    /// The inverse of [`Self::as_str`].
+    pub(crate) fn parse(value: &str) -> Option<Self> {
+        parse_stored(value)
+    }
+}
+
+/// Reads a stored `as_str` value back through the serde names, which match every
+/// `as_str` here, so a new variant is never silently dropped.
+fn parse_stored<T: serde::de::DeserializeOwned>(value: &str) -> Option<T> {
+    use serde::de::{IntoDeserializer, value::Error};
+    T::deserialize(IntoDeserializer::<Error>::into_deserializer(value)).ok()
 }
 
 /// Stable identity of a rule. Presentation text is not part of a result's identity.
@@ -95,6 +107,11 @@ impl CoverageState {
             Self::Unknown => "unknown",
         }
     }
+
+    /// The inverse of [`Self::as_str`].
+    pub(crate) fn parse(value: &str) -> Option<Self> {
+        parse_stored(value)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
@@ -117,6 +134,11 @@ impl CoverageReason {
             Self::SourceUnavailable => "source_unavailable",
             Self::OutOfLicence => "out_of_licence",
         }
+    }
+
+    /// The inverse of [`Self::as_str`].
+    pub(crate) fn parse(value: &str) -> Option<Self> {
+        parse_stored(value)
     }
 }
 
