@@ -13,6 +13,7 @@ url = "2"
 jsonwebtoken = "9"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "json"] }
 serde_json = "1"
+oauth2 = "5"
 openidconnect = { version = "4.1", features = ["timing-resistant-secret-traits"] }
 serde = { version = "1", features = ["derive"] }
 sqlx = { version = "0.8", default-features = false, features = ["chrono", "json", "macros", "migrate", "postgres", "runtime-tokio", "tls-rustls-ring-webpki"] }

@@ -3269,6 +3269,147 @@
         }
       }
     },
+    "/api/connectors/google-workspace/callback": {
+      "get": {
+        "tags": [
+          "google_routes"
+        ],
+        "operationId": "returnGoogleWorkspaceConsent",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Same-origin consent confirmation",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid Google consent response"
+          }
+        }
+      }
+    },
+    "/api/connectors/google-workspace/complete": {
+      "post": {
+        "tags": [
+          "google_routes"
+        ],
+        "operationId": "completeGoogleWorkspaceConsent",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleConsentCallback"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved scoped Directory run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleRun"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Expired or invalid consent"
+          },
+          "401": {
+            "description": "Sign-in required"
+          },
+          "403": {
+            "description": "Origin refused"
+          },
+          "404": {
+            "description": "Connector unavailable"
+          },
+          "502": {
+            "description": "Exchange failed"
+          }
+        }
+      }
+    },
+    "/api/connectors/google-workspace/latest": {
+      "get": {
+        "tags": [
+          "google_routes"
+        ],
+        "operationId": "getLatestGoogleWorkspaceRun",
+        "responses": {
+          "200": {
+            "description": "Most recent scoped run, with coverage separate from check outcome",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleLatestRun"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required"
+          },
+          "404": {
+            "description": "Operator access required"
+          }
+        }
+      }
+    },
+    "/api/connectors/google-workspace/start": {
+      "post": {
+        "tags": [
+          "google_routes"
+        ],
+        "operationId": "startGoogleWorkspaceConsent",
+        "responses": {
+          "200": {
+            "description": "One-time operator consent URL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleConsentStart"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required"
+          },
+          "403": {
+            "description": "Origin refused"
+          },
+          "404": {
+            "description": "Connector unavailable in this workspace"
+          }
+        }
+      }
+    },
     "/api/controls": {
       "get": {
         "tags": [
@@ -11682,6 +11823,199 @@
           },
           "githubWindowSample": {
             "$ref": "#/components/schemas/GitHubWindowSample"
+          }
+        }
+      },
+      "GoogleConsentCallback": {
+        "type": "object",
+        "required": [
+          "state",
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      },
+      "GoogleConsentStart": {
+        "type": "object",
+        "required": [
+          "authorizationUrl"
+        ],
+        "properties": {
+          "authorizationUrl": {
+            "type": "string"
+          }
+        }
+      },
+      "GoogleDirectoryEvaluation": {
+        "type": "object",
+        "required": [
+          "ruleVersion",
+          "outcome"
+        ],
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/GoogleDirectoryOutcome"
+          },
+          "ruleVersion": {
+            "type": "string"
+          }
+        }
+      },
+      "GoogleDirectoryObservation": {
+        "type": "object",
+        "required": [
+          "id",
+          "customerId",
+          "isAdmin",
+          "suspended",
+          "archived",
+          "isEnrolledIn2Sv",
+          "isEnforcedIn2Sv"
+        ],
+        "properties": {
+          "archived": {
+            "type": "boolean"
+          },
+          "customerId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isAdmin": {
+            "type": "boolean"
+          },
+          "isEnforcedIn2Sv": {
+            "type": "boolean"
+          },
+          "isEnrolledIn2Sv": {
+            "type": "boolean"
+          },
+          "suspended": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "GoogleDirectoryOutcome": {
+        "type": "string",
+        "enum": [
+          "passed",
+          "failed",
+          "insufficient_evidence"
+        ]
+      },
+      "GoogleDirectorySourceError": {
+        "type": "string",
+        "enum": [
+          "configuration",
+          "authentication",
+          "scope_denied",
+          "rate_limited",
+          "unavailable",
+          "invalid_response"
+        ]
+      },
+      "GoogleLatestRun": {
+        "type": "object",
+        "required": [
+          "latest"
+        ],
+        "properties": {
+          "latest": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoogleRecordedRun"
+              }
+            ]
+          }
+        }
+      },
+      "GoogleReceipt": {
+        "type": "object",
+        "required": [
+          "customerId",
+          "selectedUserIds",
+          "coverage",
+          "sourceError",
+          "check",
+          "observations"
+        ],
+        "properties": {
+          "check": {
+            "$ref": "#/components/schemas/GoogleDirectoryEvaluation"
+          },
+          "coverage": {
+            "type": "string"
+          },
+          "customerId": {
+            "type": "string"
+          },
+          "observations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleDirectoryObservation"
+            }
+          },
+          "selectedUserIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sourceError": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoogleDirectorySourceError"
+              }
+            ]
+          }
+        }
+      },
+      "GoogleRecordedRun": {
+        "type": "object",
+        "required": [
+          "id",
+          "recordedAt",
+          "receipt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/GoogleReceipt"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "GoogleRun": {
+        "type": "object",
+        "required": [
+          "id",
+          "receipt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/GoogleReceipt"
           }
         }
       },

@@ -19,6 +19,7 @@ mod github_source;
 mod github_store;
 mod github_transport;
 mod github_window_store;
+mod google_routes;
 mod oidc_provider;
 mod oidc_routes;
 mod oidc_store;
@@ -131,6 +132,10 @@ pub(crate) struct AppState {
         control_register::evidence_requests::review::record,
         access::sign_in,
         access::sign_out,
+        google_routes::start,
+        google_routes::callback,
+        google_routes::complete,
+        google_routes::latest,
         oidc_routes::options,
         oidc_routes::start,
         oidc_routes::callback,
@@ -373,7 +378,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .github
         .is_some()
         .then(|| tokio::spawn(github_schedule::run(state.clone())));
+    let google = google_routes::Config::load(&state.access, state.oidc.is_some())?;
     let mut router = app(state, Path::new(&web_dist));
+    if let Some(config) = google {
+        router = router.layer(Extension(config));
+    }
     if let Some(scope) = prowler {
         router = router.layer(Extension(scope));
     }
@@ -572,6 +581,22 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
 fn app(state: AppState, web_dist: &Path) -> Router {
     let api = Router::new()
         .route("/health", get(health))
+        .route(
+            "/connectors/google-workspace/start",
+            post(google_routes::start),
+        )
+        .route(
+            "/connectors/google-workspace/callback",
+            get(google_routes::callback),
+        )
+        .route(
+            "/connectors/google-workspace/complete",
+            post(google_routes::complete).layer(DefaultBodyLimit::max(8192)),
+        )
+        .route(
+            "/connectors/google-workspace/latest",
+            get(google_routes::latest),
+        )
         .route("/connectors/github", get(github_routes::status))
         .route(
             "/connectors/github/coverage",
