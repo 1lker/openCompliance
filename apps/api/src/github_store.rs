@@ -7,6 +7,7 @@ use sqlx::{Acquire, PgConnection, Postgres, Transaction, types::Json};
 
 use crate::{
     access::DEMO_WORKSPACE,
+    connector_contract,
     evidence_store::EvidenceStore,
     github_approval::{self, ApprovalSnapshot, Evaluation, Outcome, ReviewDecision, ReviewState},
     github_transport::{Capture, Repository, SourceError},
@@ -253,11 +254,12 @@ async fn store(
     let encoded = serde_json::to_string(&document).map_err(|_| StoreError::Serialization)?;
     let (check_id, identity) = capture_identity(document)?;
     let outcome = record.evaluation.outcome;
-    let status = match outcome {
-        Outcome::Passed => "passed",
-        Outcome::Failed => "failed",
-        Outcome::InsufficientEvidence => "insufficient_evidence",
-    };
+    let coverage = connector_contract::github::coverage(
+        &record.snapshot,
+        record.review_failure,
+        record.dismissal_failure,
+    );
+    let status = connector_contract::github::outcome(&coverage, outcome).as_str();
     let (title, description) = if source.is_some() {
         (
             format!("Synthetic change approval #{number}"),
@@ -320,6 +322,22 @@ async fn store(
         .bind(Json(observations(&record, recorded_at)))
         .execute(&mut *write)
         .await?;
+
+        let collection = connector_contract::github::collection(
+            record.repository_id,
+            &record.repository,
+            number,
+            coverage,
+            recorded_at,
+        );
+        connector_contract::store::record_collection(
+            &mut *write,
+            workspace,
+            &check_id,
+            &collection,
+        )
+        .await
+        .map_err(|_| StoreError::Database)?;
     } else {
         let existing: CaptureLocation = sqlx::query_as(
             "SELECT record, artifact_digest FROM github_change_captures

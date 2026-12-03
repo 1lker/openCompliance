@@ -13,7 +13,14 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
-use crate::{ApiFailure, AppState, access, api_error, oidc_routes::setting};
+use crate::{
+    ApiFailure, AppState, access, api_error,
+    connector_contract::{
+        self, Provider,
+        health::{self, HealthState},
+    },
+    oidc_routes::setting,
+};
 
 const CALLBACK: &str = "/api/connectors/google-workspace/callback";
 
@@ -223,10 +230,13 @@ pub(crate) struct GoogleReceipt<'a> {
 }
 
 #[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct GoogleRun {
     id: String,
     #[schema(value_type=GoogleReceipt)]
     receipt: Value,
+    /// Evidence check recorded for this run.
+    check_id: String,
 }
 
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
@@ -236,12 +246,17 @@ pub(crate) struct GoogleRecordedRun {
     recorded_at: chrono::DateTime<chrono::Utc>,
     #[schema(value_type=GoogleReceipt)]
     receipt: Value,
+    /// Evidence check recorded for this run; absent until a stored receipt is replayed.
+    #[schema(required = true)]
+    check_id: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct GoogleLatestRun {
     #[schema(required = true)]
     latest: Option<GoogleRecordedRun>,
+    /// Connection health, recorded separately from every check outcome.
+    health: HealthState,
 }
 
 #[utoipa::path(post,path="/api/connectors/google-workspace/complete",operation_id="completeGoogleWorkspaceConsent",
@@ -263,6 +278,7 @@ pub(crate) async fn complete(
         )
         .await
         .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "google_exchange_failed"))?;
+    let started_at = chrono::Utc::now();
     let (observations, source_error) = match grant.collect(&config.directory, &config.scope).await {
         Ok(observations) => (observations, None),
         Err(error) => (Vec::new(), Some(error)),
@@ -272,6 +288,7 @@ pub(crate) async fn complete(
         &headers,
         &member,
         &config.scope,
+        started_at,
         &observations,
         source_error,
     )
@@ -320,6 +337,7 @@ async fn record(
     headers: &HeaderMap,
     member: &access::Member,
     scope: &Scope,
+    started_at: chrono::DateTime<chrono::Utc>,
     observations: &[open_compliance_api::google_workspace::AccountObservation],
     source_error: Option<open_compliance_api::google_workspace::SourceError>,
 ) -> Result<Json<GoogleRun>, ApiFailure> {
@@ -341,15 +359,40 @@ async fn record(
         return Err(hidden());
     }
     lock_session(state, headers, &mut tx).await?;
-    let id: i64 = sqlx::query_scalar("INSERT INTO google_directory_runs (workspace_id,member_id,receipt) VALUES ($1,$2,$3) RETURNING id")
+    let result = connector_contract::google::result(
+        scope,
+        started_at,
+        chrono::Utc::now(),
+        observations,
+        source_error,
+    );
+    let check_id = connector_contract::store::record(&mut tx, &current.workspace_id, &result)
+        .await
+        .map_err(|_| {
+            api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "google_check_unavailable",
+            )
+        })?;
+    health::record(
+        &mut tx,
+        &current.workspace_id,
+        Provider::GoogleWorkspace,
+        connector_contract::google::health(source_error, !observations.is_empty()),
+    )
+    .await
+    .map_err(access::unavailable)?;
+    let id: i64 = sqlx::query_scalar("INSERT INTO google_directory_runs (workspace_id,member_id,receipt,check_id) VALUES ($1,$2,$3,$4) RETURNING id")
         .bind(&current.workspace_id)
         .bind(&current.member_id)
         .bind(&receipt)
+        .bind(&check_id)
         .fetch_one(&mut *tx).await.map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(GoogleRun {
         id: id.to_string(),
         receipt,
+        check_id,
     }))
 }
 
@@ -360,10 +403,13 @@ pub(crate) async fn latest(
     headers: HeaderMap,
 ) -> Result<Json<GoogleLatestRun>, ApiFailure> {
     let (mut tx, member) = access::workspace_operator(&state, &headers).await?;
-    let latest=sqlx::query_as::<_,GoogleRecordedRun>("SELECT id::text, recorded_at, receipt FROM google_directory_runs WHERE workspace_id=$1 ORDER BY id DESC LIMIT 1")
+    let latest=sqlx::query_as::<_,GoogleRecordedRun>("SELECT id::text, recorded_at, receipt, check_id FROM google_directory_runs WHERE workspace_id=$1 ORDER BY id DESC LIMIT 1")
         .bind(&member.workspace_id).fetch_optional(&mut *tx).await.map_err(access::unavailable)?;
+    let health = health::current(&mut tx, &member.workspace_id, Provider::GoogleWorkspace)
+        .await
+        .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
-    Ok(Json(GoogleLatestRun { latest }))
+    Ok(Json(GoogleLatestRun { latest, health }))
 }
 
 #[cfg(test)]

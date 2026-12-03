@@ -3,7 +3,10 @@ use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, types::Json};
 use utoipa::ToSchema;
 
-use crate::access::{DEMO_WORKSPACE, Member, Role};
+use crate::{
+    access::{DEMO_WORKSPACE, Member, Role},
+    connector_contract::{CoverageReason, CoverageState, Provider},
+};
 
 const CHECK_SCOPE: &str = "checks.workspace_id = $1
     AND ($2::text IS NULL OR EXISTS (
@@ -39,6 +42,19 @@ pub(crate) struct Check {
     bundle_available: Option<bool>,
     #[schema(value_type = Vec<Observation>)]
     observations: Json<Vec<Observation>>,
+    /// Connector rule source and coverage; absent for checks recorded before the contract.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<CheckSource>)]
+    source: Option<Json<CheckSource>>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CheckSource {
+    provider: Provider,
+    target_name: String,
+    coverage: CoverageState,
+    coverage_reasons: Vec<CoverageReason>,
 }
 
 impl Check {
@@ -54,6 +70,7 @@ pub(crate) enum CheckStatus {
     Passed,
     Failed,
     InsufficientEvidence,
+    NotApplicable,
 }
 
 #[derive(Default, Serialize, sqlx::FromRow, ToSchema)]
@@ -136,8 +153,16 @@ pub(crate) async fn read(
                    SELECT 1 FROM github_change_captures
                    WHERE workspace_id = checks.workspace_id AND check_id = checks.id
                ) THEN TRUE END AS bundle_available,
-               COALESCE(evidence.observations, '[]'::jsonb) AS observations
+               COALESCE(evidence.observations, '[]'::jsonb) AS observations,
+               CASE WHEN record.check_id IS NOT NULL THEN jsonb_build_object(
+                   'provider', record.provider,
+                   'targetName', record.target_name,
+                   'coverage', record.coverage,
+                   'coverageReasons', to_jsonb(record.coverage_reasons)
+               ) END AS source
         FROM checks
+        LEFT JOIN connector_check_records record
+          ON record.workspace_id = checks.workspace_id AND record.check_id = checks.id
         CROSS JOIN LATERAL (
             SELECT jsonb_agg(
                 jsonb_build_object(
