@@ -1,0 +1,152 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { components } from "../src/generated/schema";
+
+type Risk = components["schemas"]["ProgramRisk"];
+
+const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
+const reviewer = { workspaceId: "northwind", memberId: "marcus-lee", role: "reviewer" } satisfies WorkspaceAccess;
+const riskPath = /\/api\/program\/risks(?:\?|$)/;
+const restoreRisk: Risk = {
+  id: "29", title: "Restore job can miss its window", riskStatement: "A stalled job can delay data recovery.",
+  ownerMemberId: "priya-shah", ownerActive: true, scopeEntries: [], likelihood: "medium", impact: "high", treatment: null,
+  createdAt: "2026-12-01T10:11:12Z", createdByMemberId: "priya-shah",
+  revision: 1, revisedAt: "2026-12-01T10:11:12Z", revisedByMemberId: "priya-shah",
+};
+const vendorRisk: Risk = { ...restoreRisk, id: "17", title: "Payroll vendor loses access logs" };
+
+async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefined) {
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => {
+    const access = getAccess();
+    return access ? route.fulfill({ json: access }) : route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+  });
+}
+
+async function mockChecks(page: Page, access: WorkspaceAccess) {
+  await page.route(/\/api\/overview(?:\?|$)/, (route) => route.fulfill({ json: {
+    access, total: 0, passed: 0, failed: 0, insufficientEvidence: 0, repositoryCount: 0, latestCheckedAt: null, recentChecks: [],
+  } }));
+  await page.route(/\/api\/checks(?:\?|$)/, (route) => route.fulfill({ json: { access, checks: [] } }));
+}
+
+function pageHeading(page: Page, name: string) {
+  return page.getByRole("heading", { name, exact: true, level: 1 });
+}
+
+test("redirects a legacy view link to its path with every parameter and no extra history entry", async ({ page }) => {
+  await mockSession(page, () => undefined);
+  await page.goto("/roadmap");
+  await expect(pageHeading(page, "Roadmap")).toBeVisible();
+
+  await page.goto("/?view=controls&control=701&revision=2");
+  await expect(page).toHaveURL("/controls?control=701&revision=2");
+  await page.goBack();
+  await expect(page).toHaveURL("/roadmap");
+
+  await page.goto("/?view=evidence&check=chk-1&revision=sha256%3Aabc&exception=41");
+  await expect(page).toHaveURL("/evidence?check=chk-1&revision=sha256%3Aabc&exception=41");
+
+  await page.goto("/missing-page?view=roadmap");
+  await expect(page).toHaveURL("/roadmap");
+  await expect(pageHeading(page, "Roadmap")).toBeVisible();
+});
+
+test("moves back and forward across routes without reloading the workspace", async ({ page }) => {
+  await mockSession(page, () => reviewer);
+  await mockChecks(page, reviewer);
+  let documentLoads = 0;
+  page.on("load", () => {
+    documentLoads += 1;
+  });
+  await page.goto("/");
+  await expect(pageHeading(page, "Overview")).toBeVisible();
+
+  const compact = (page.viewportSize()?.width ?? 1440) < 1024;
+  const openNavigation = async () => {
+    if (!compact) return page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+    return page.getByRole("dialog", { name: "Navigation", exact: true });
+  };
+  await (await openNavigation()).getByRole("link", { name: "Evidence", exact: true }).click();
+  await expect(page).toHaveURL("/evidence");
+  await expect(pageHeading(page, "Evidence")).toBeVisible();
+  await (await openNavigation()).getByRole("link", { name: "Roadmap", exact: true }).click();
+  await expect(page).toHaveURL("/roadmap");
+  await expect(pageHeading(page, "Roadmap")).toBeVisible();
+
+  await page.goBack();
+  await expect(page).toHaveURL("/evidence");
+  await expect(pageHeading(page, "Evidence")).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await expect(pageHeading(page, "Overview")).toBeVisible();
+  await page.goForward();
+  await expect(page).toHaveURL("/evidence");
+  await expect(pageHeading(page, "Evidence")).toBeVisible();
+  expect(documentLoads).toBe(1);
+});
+
+test("shows the shared denied state when a role opens a route it cannot use", async ({ page }) => {
+  await mockSession(page, () => reviewer);
+  await mockChecks(page, reviewer);
+  let riskReads = 0;
+  await page.route(riskPath, (route) => {
+    riskReads += 1;
+    return route.fulfill({ json: { access: reviewer, risks: [restoreRisk], nextBefore: null } });
+  });
+  for (const path of ["/risk-register", "/controls", "/github"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: "View unavailable", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Back to overview", exact: true })).toHaveAttribute("href", "/");
+  }
+  expect(riskReads).toBe(0);
+});
+
+test("returns to sign-in when the session expires during a risk register query", async ({ page }) => {
+  let access: WorkspaceAccess | undefined = operator;
+  await mockSession(page, () => access);
+  await page.route(riskPath, (route) => {
+    if (new URL(route.request().url()).searchParams.has("before")) {
+      access = undefined;
+      return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    }
+    return route.fulfill({ json: { access: operator, risks: [restoreRisk], nextBefore: restoreRisk.id } });
+  });
+  await page.goto("/risk-register");
+  await expect(page.getByRole("list", { name: "Recorded risks" })).toContainText(restoreRisk.title);
+
+  await page.getByRole("button", { name: "Load older risks", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to view the risk register", exact: true })).toBeVisible();
+  await expect(page.getByText(restoreRisk.title, { exact: true })).toHaveCount(0);
+});
+
+test("keeps the loaded risks under the failure banner and retries the older page", async ({ page }) => {
+  await mockSession(page, () => operator);
+  let olderAvailable = false;
+  let olderReads = 0;
+  await page.route(riskPath, (route) => {
+    if (!new URL(route.request().url()).searchParams.has("before")) {
+      return route.fulfill({ json: { access: operator, risks: [restoreRisk], nextBefore: restoreRisk.id } });
+    }
+    olderReads += 1;
+    return olderAvailable
+      ? route.fulfill({ json: { access: operator, risks: [vendorRisk], nextBefore: null } })
+      : route.fulfill({ status: 503, json: { error: "unavailable" } });
+  });
+  await page.goto("/risk-register");
+  const risks = page.getByRole("list", { name: "Recorded risks" });
+  await expect(risks).toContainText(restoreRisk.title);
+
+  await page.getByRole("button", { name: "Load older risks", exact: true }).click();
+  const failure = page.getByRole("alert").filter({ hasText: "Could not load older risks." });
+  await expect(failure).toBeVisible({ timeout: 20_000 });
+  await expect(risks).toContainText(restoreRisk.title);
+  expect(olderReads).toBeGreaterThan(1);
+
+  olderAvailable = true;
+  await page.getByRole("button", { name: "Retry loading risks", exact: true }).click();
+  await expect(risks).toContainText(vendorRisk.title);
+  await expect(risks).toContainText(restoreRisk.title);
+  await expect(failure).toHaveCount(0);
+});

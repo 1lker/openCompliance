@@ -1,7 +1,10 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
-import { bounded, useScopeRecords } from "../program-scope/useScopeRecords";
+import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
+import { bounded } from "../program-scope/useScopeRecords";
+import { riskRegisterKeys } from "./queries";
 import { createRisk, listRiskRevisions, listRisks, reviseRisk, type Risk, type RiskDefinition } from "./transport";
 
 type Receipt = { risk: Risk; confirmation: string; state: "loading" | "error" };
@@ -15,7 +18,16 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
   const accessFailure = useCallback((failure: unknown) => {
     if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
   }, [onAccessChange]);
-  const records = useScopeRecords(read, accessFailure);
+  const records = usePagedRecordsQuery(riskRegisterKeys.risks(access), read, accessFailure);
+  const queryClient = useQueryClient();
+  const saveRisk = useMutation({
+    mutationFn: ({ reference, input, requestId, signal }: {
+      reference: Risk | undefined; input: RiskDefinition; requestId: string; signal: AbortSignal;
+    }) => reference
+      ? reviseRisk(access, reference, input, requestId, signal)
+      : createRisk(access, input, requestId, signal),
+    onSuccess: ({ risk }) => queryClient.invalidateQueries({ queryKey: riskRegisterKeys.revisions(access, risk.id), exact: true }),
+  });
   const [form, setForm] = useState<"new" | Risk>();
   const [historyId, setHistoryId] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -83,9 +95,7 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
         requestId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
         requests.current.set(key, requestId);
       }
-      const result = initial
-        ? await reviseRisk(access, initial, input, requestId, bounded(signal))
-        : await createRisk(access, input, requestId, bounded(signal));
+      const result = await saveRisk.mutateAsync({ reference: initial, input, requestId, signal: bounded(signal) });
       if (signal.aborted) return;
       requests.current.delete(key);
       const message = initial ? "Risk reassessment saved." : "Risk saved.";

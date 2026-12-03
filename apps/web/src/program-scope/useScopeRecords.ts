@@ -5,9 +5,15 @@ import type { ScopePage } from "./transport";
 
 export const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
 
-function merge<T extends { id: string }>(existing: T[], incoming: T[]) {
+export function merge<T extends { id: string }>(existing: T[], incoming: T[]) {
   const records = new Map([...existing, ...incoming].map((item) => [item.id, item]));
   return [...records.values()].sort((left, right) => Number(BigInt(right.id) - BigInt(left.id)));
+}
+
+/** A failure that means this list is out of the caller's scope: never retried, the list is withdrawn. */
+export function isScopeFailure(failure: unknown) {
+  return failure instanceof ControlScopeError
+    || (failure instanceof ApiError && [401, 403, 404].includes(failure.status));
 }
 
 export function useScopeRecords<T extends { id: string }>(
@@ -20,8 +26,7 @@ export function useScopeRecords<T extends { id: string }>(
   const pending = useRef(false);
 
   const rejectScope = useCallback((failure: unknown) => {
-    if (!(failure instanceof ControlScopeError)
-      && !(failure instanceof ApiError && [401, 403, 404].includes(failure.status))) return false;
+    if (!isScopeFailure(failure)) return false;
     lifetime.current?.abort();
     setPage(undefined);
     setStatus("unavailable");
