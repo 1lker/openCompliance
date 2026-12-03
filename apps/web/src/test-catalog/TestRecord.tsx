@@ -24,15 +24,17 @@ import { readRule, type TestRuleDetail, type TestRuleVersion, type TestRun } fro
 
 type Section = "runs" | "details" | "mappings" | "versions";
 
+function conditionItems(version: TestRuleVersion) {
+  return [
+    <MetadataListItem key="checks" label="What it checks">{version.checks}</MetadataListItem>,
+    <MetadataListItem key="passes" label="Passes when">{version.passesWhen}</MetadataListItem>,
+    <MetadataListItem key="fails" label="Fails when">{version.failsWhen}</MetadataListItem>,
+    <MetadataListItem key="insufficient" label="Insufficient evidence when">{version.insufficientWhen}</MetadataListItem>,
+  ];
+}
+
 function Conditions({ version }: { version: TestRuleVersion }) {
-  return (
-    <MetadataList orientation="vertical">
-      <MetadataListItem label="What it checks">{version.checks}</MetadataListItem>
-      <MetadataListItem label="Passes when">{version.passesWhen}</MetadataListItem>
-      <MetadataListItem label="Fails when">{version.failsWhen}</MetadataListItem>
-      <MetadataListItem label="Insufficient evidence when">{version.insufficientWhen}</MetadataListItem>
-    </MetadataList>
-  );
+  return <MetadataList orientation="vertical">{conditionItems(version)}</MetadataList>;
 }
 
 function RunResult({ run }: { run: TestRun }) {
@@ -228,8 +230,8 @@ export default function TestRecord({ access, ruleId, onAccessChange }: {
         )}
         {section === "details" && (
           <VStack as="section" aria-label="Details" gap={4}>
-            {current && <Conditions version={current} />}
             <MetadataList orientation="vertical">
+              {current && conditionItems(current)}
               <MetadataListItem label="How to fix a failure">{entry.howToFix}</MetadataListItem>
               <MetadataListItem label="Resource scope">{entry.resourceScope}</MetadataListItem>
               <MetadataListItem label="Provider permissions">

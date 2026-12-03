@@ -37,8 +37,18 @@ function Requirements({ entry }: { entry: TestCatalogEntry }) {
   );
 }
 
-function UnknownRules({ rules }: { rules: UnknownTestRule[] }) {
+function UnknownRules({ rules, narrow }: { rules: UnknownTestRule[]; narrow: boolean }) {
   if (rules.length === 0) return null;
+  const results = (rule: UnknownTestRule) => (
+    <VStack gap={2}>
+      {rule.scopes.map((scope) => (
+        <VStack gap={1} key={scope.targetId}>
+          <ScopeResult scope={scope} showTarget />
+          <Text type="supporting" color="secondary"><DateText value={scope.checkedAt} withTime /></Text>
+        </VStack>
+      ))}
+    </VStack>
+  );
   return (
     <VStack as="section" gap={3} aria-labelledby="unknown-tests-heading">
       <VStack gap={1}>
@@ -55,22 +65,11 @@ function UnknownRules({ rules }: { rules: UnknownTestRule[] }) {
               <VStack gap={1}>
                 <Text type="body" className="test-catalog-mono">{rule.ruleId}</Text>
                 <Text type="supporting" color="secondary">{PROVIDER_LABELS[rule.provider]} · Unknown rule</Text>
+                {narrow && results(rule)}
               </VStack>
             ),
           },
-          {
-            key: "scopes", header: "Latest result",
-            renderCell: (rule: UnknownTestRule) => (
-              <VStack gap={2}>
-                {rule.scopes.map((scope) => (
-                  <VStack gap={1} key={scope.targetId}>
-                    <ScopeResult scope={scope} showTarget />
-                    <Text type="supporting" color="secondary"><DateText value={scope.checkedAt} withTime /></Text>
-                  </VStack>
-                ))}
-              </VStack>
-            ),
-          },
+          ...(narrow ? [] : [{ key: "scopes", header: "Latest result", renderCell: results }]),
         ]}
       />
     </VStack>
@@ -151,7 +150,7 @@ function CatalogList({ access, onAccessChange }: { access: WorkspaceAccess; onAc
           />
         </VStack>
       )}
-      <UnknownRules rules={catalog.data.value.unknown} />
+      <UnknownRules rules={catalog.data.value.unknown} narrow={narrow} />
     </VStack>
   );
 }
