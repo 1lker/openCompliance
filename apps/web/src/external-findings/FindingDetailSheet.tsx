@@ -13,7 +13,6 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { Ref } from "react";
 import { useMemberPeople } from "../people/useMemberPeople";
-import { Person } from "../ui/Person";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { ReportOutcomeBadge } from "./FindingsFeedback";
 import { RecordReportForm, type RecordReportFormProps } from "./RecordReportForm";
@@ -123,13 +122,13 @@ export function FindingDetailSheet({
       <div className="findings-metadata-panel">
         <MetadataList label={{ position: "top" }} orientation="horizontal">
           <MetadataListItem label="Assigned tester">
-            <Person {...people(details.testerMemberId)} />
+            {people(details.testerMemberId)}
           </MetadataListItem>
           <MetadataListItem label="Remediation owner">
-            <Person {...people(details.remediationOwnerMemberId)} />
+            {people(details.remediationOwnerMemberId)}
           </MetadataListItem>
           <MetadataListItem label="Assigned by">
-            <Person {...people(details.createdByMemberId)} />
+            {people(details.createdByMemberId)}
           </MetadataListItem>
           <MetadataListItem label="Created">
             <CheckTimestamp value={details.createdAt} />
@@ -196,7 +195,7 @@ export function FindingDetailSheet({
                     </Text>
                     <HStack as="span" gap={2} vAlign="center" wrap="wrap">
                       <Text as="span" type="supporting" color="secondary">Recorded by</Text>
-                      <Person {...people(report.recordedByMemberId)} />
+                      {people(report.recordedByMemberId)}
                     </HStack>
                     <Text as="span" type="supporting" color="secondary">
                       Document reference{" "}

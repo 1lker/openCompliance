@@ -169,7 +169,7 @@ test("a participant entered through the switch can leave from the top bar; a dir
   expect(switched).toEqual([{ memberId: "example-participant" }, { memberId: "example-operator" }]);
 });
 
-test("names the people in a finding by display name and keeps the ID for members the roster does not know", async ({ page }) => {
+test("names the people in a finding by display name, shows the ID where the client has no name and flags only an empty roster name", async ({ page }) => {
   const tester = { workspaceId, memberId: "example-tester", role: "tester" } satisfies WorkspaceAccess;
   const finding = {
     id: "finding-1",
@@ -181,12 +181,27 @@ test("names the people in a finding by display name and keeps the ID for members
     remediationOwnerMemberId: "outside-owner",
     createdAt: "2026-11-10T09:00:00Z",
   };
+  const report = {
+    id: "report-1",
+    findingId: finding.id,
+    revisionNumber: 1,
+    recordedByMemberId: "example-unnamed",
+    assessedOn: "2026-11-12",
+    recordedAt: "2026-11-12T10:00:00Z",
+    documentReference: "TLS-RPT-001.pdf",
+    documentDigest: `sha256:${"a".repeat(64)}`,
+    summary: "Confirmed.",
+    outcome: "finding_confirmed",
+  };
   await mockWorkspace(page, { access: tester });
+  await page.route("**/api/example/roster", (route) => route.fulfill({
+    json: { ...roster, members: [...roster.members, { memberId: "example-unnamed", displayName: " ", role: "operator" }] },
+  }));
   await page.route(/\/api\/external-findings(\/|\?|$)/, (route) => {
     const { pathname } = new URL(route.request().url());
     return pathname === "/api/external-findings"
       ? route.fulfill({ json: { findings: [finding], nextAfter: null } })
-      : route.fulfill({ json: { ...finding, reports: [], nextBeforeRevision: null } });
+      : route.fulfill({ json: { ...finding, reports: [report], nextBeforeRevision: null } });
   });
 
   await page.goto("/?view=findings&finding=finding-1");
@@ -194,8 +209,11 @@ test("names the people in a finding by display name and keeps the ID for members
   await expect(detail.getByText("Lena Fischer")).toBeVisible();
   await expect(detail.getByText("You", { exact: true })).toBeVisible();
   await expect(detail.getByText("Priya Shah")).toBeVisible();
-  await expect(detail.getByText("Name not set")).toBeVisible();
-  await expect(detail.getByText("outside-owner")).toBeVisible();
   await expect(detail.getByText("example-tester")).toHaveCount(0);
   await expect(detail.getByText("example-operator")).toHaveCount(0);
+  // The client has no name for this member: the ID is the label and nothing claims a name is missing.
+  await expect(detail.getByText("outside-owner")).toBeVisible();
+  // The roster lists this member with a blank display name: only then does the record say so.
+  await expect(detail.getByText("Name not set")).toHaveCount(1);
+  await expect(detail.getByText("example-unnamed")).toBeVisible();
 });

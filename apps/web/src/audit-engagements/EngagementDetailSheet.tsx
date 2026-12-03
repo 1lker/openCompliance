@@ -13,7 +13,6 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, type RefCallback, type RefObject } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useMemberPeople } from "../people/useMemberPeople";
-import { Person } from "../ui/Person";
 import { CalendarDate, CheckTimestamp } from "../WorkspaceOverview";
 import EngagementGitHubWindow from "./EngagementGitHubWindow";
 import { EngagementAccessState, EngagementPeriodState } from "./EngagementStates";
@@ -250,10 +249,10 @@ export function EngagementDetailSheet({
             </Text>
           </MetadataListItem>
           <MetadataListItem label="Reviewer">
-            <Person {...people(engagement.reviewerMemberId)} />
+            {people(engagement.reviewerMemberId)}
           </MetadataListItem>
           <MetadataListItem label="Created by">
-            <Person {...people(engagement.createdByMemberId)} />
+            {people(engagement.createdByMemberId)}
           </MetadataListItem>
           <MetadataListItem label="Created">
             <CheckTimestamp value={engagement.createdAt} />
@@ -265,7 +264,7 @@ export function EngagementDetailSheet({
           )}
           {engagement.revokedByMemberId && (
             <MetadataListItem label="Revoked by">
-              <Person {...people(engagement.revokedByMemberId)} />
+              {people(engagement.revokedByMemberId)}
             </MetadataListItem>
           )}
         </MetadataList>

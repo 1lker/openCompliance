@@ -5,7 +5,6 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { Ref } from "react";
 import { useMemberPeople } from "../people/useMemberPeople";
-import { Person } from "../ui/Person";
 import type { Finding } from "./transport";
 
 export interface FindingsListProps {
@@ -83,9 +82,7 @@ export function FindingsList({
               key: "testerMemberId",
               header: "Assigned tester",
               width: pixel(140),
-              renderCell: (finding) => (
-                <Person {...people(finding.testerMemberId)} />
-              ),
+              renderCell: (finding) => people(finding.testerMemberId),
             },
           ]}
         />

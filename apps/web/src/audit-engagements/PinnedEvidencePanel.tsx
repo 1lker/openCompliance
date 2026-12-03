@@ -10,7 +10,6 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useMemberPeople } from "../people/useMemberPeople";
-import { Person } from "../ui/Person";
 import { CalendarDate, CheckResult, CheckTimestamp } from "../WorkspaceOverview";
 import { ReportOutcomeBadge } from "./EngagementBadges";
 import { parsePinnedCheckEvidence } from "./helpers";
@@ -178,7 +177,7 @@ export function PinnedEvidencePanel({
               <CheckTimestamp value={report.recordedAt} />
             </MetadataListItem>
             <MetadataListItem label="Recorded by">
-              <Person {...people(report.recordedByMemberId)} />
+              {people(report.recordedByMemberId)}
             </MetadataListItem>
             <MetadataListItem label="Document reference">
               <Code className="engagements-code"><bdi>{report.documentReference}</bdi></Code>
