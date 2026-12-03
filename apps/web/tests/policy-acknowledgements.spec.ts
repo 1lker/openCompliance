@@ -201,6 +201,75 @@ test("routine grant checks preserve confirmation focus and do not interrupt a pe
   await expect(page.getByText("Policy revision acknowledged.", { exact: true })).toBeVisible();
 });
 
+test("revalidates expanded assignments without losing older rows or keyboard focus", async ({ page }) => {
+  await page.clock.install();
+  await mockSession(page);
+  const revokedDuringPaging = { ...assignment, id: "38", title: "Policy revoked during paging" };
+  const revokedWhileFocused = { ...assignment, id: "39", title: "Older assignment being revoked" };
+  let live = [
+    ...Array.from({ length: 30 }, (_, index) => ({ ...assignment, id: String(70 - index), title: `Assigned policy ${70 - index}` })),
+    revokedWhileFocused, revokedDuringPaging, assignment,
+  ];
+  const held = deferred();
+  const settled = deferred();
+  let holdOlder = true;
+  await page.route(listPath, async (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    const eligible = before ? live.filter(({ id }) => BigInt(id) < BigInt(before)) : live;
+    const assignments = eligible.slice(0, 30);
+    const json = { access: participant, assignments, nextBefore: eligible.length > 30 ? assignments.at(-1)?.id : null };
+    if (before && holdOlder) {
+      holdOlder = false;
+      await held.promise;
+      try {
+        await route.fulfill({ json });
+      } catch {
+        // The focus-triggered scope check cancels the older paging request.
+      } finally {
+        settled.release();
+      }
+      return;
+    }
+    await route.fulfill({ json });
+  });
+  await page.route(detailPath, (route) => route.fulfill({ json: { access: participant, assignment, policy: text } }));
+
+  await page.goto(assignedView);
+  const older = page.getByRole("button", { name: assignment.title, exact: true });
+  const pageTwo = page.waitForRequest((request) => listPath.test(request.url()) && new URL(request.url()).searchParams.has("before"));
+  try {
+    await page.getByRole("button", { name: "Load older assignments", exact: true }).press("Enter");
+    await pageTwo;
+    live = live.filter(({ id }) => id !== revokedDuringPaging.id);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(older).toBeVisible();
+    await expect(page.getByRole("button", { name: revokedDuringPaging.title, exact: true })).toHaveCount(0);
+  } finally {
+    held.release();
+    await settled.promise;
+  }
+
+  await older.focus();
+  const checkedPageTwo = page.waitForResponse((response) => listPath.test(response.url()) && new URL(response.url()).searchParams.has("before"));
+  await page.clock.fastForward(15_000);
+  expect((await checkedPageTwo).status()).toBe(200);
+  await expect(older).toBeFocused();
+  await expect(page.getByRole("button", { name: revokedDuringPaging.title, exact: true })).toHaveCount(0);
+
+  const detail = await openAssigned(page);
+  await expect(detail).toContainText("<custody-text>");
+  await page.getByRole("button", { name: "Back to assigned policies", exact: true }).press("Enter");
+  await expect(older).toBeFocused();
+
+  const revoked = page.getByRole("button", { name: revokedWhileFocused.title, exact: true });
+  await revoked.focus();
+  live = live.filter(({ id }) => id !== revokedWhileFocused.id);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(revoked).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Assigned policy revisions", exact: true })).toBeFocused();
+  await expect(older).toBeVisible();
+});
+
 test("rejects an otherwise scoped assigned detail when its literal text does not match the digest", async ({ page }) => {
   let access: WorkspaceAccess | undefined = participant;
   await mockSession(page, () => access);

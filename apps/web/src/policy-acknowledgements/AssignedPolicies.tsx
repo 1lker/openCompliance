@@ -61,11 +61,15 @@ export default function AssignedPolicies({ access, onAccessChange }: { access: W
   const { screen } = model;
   const rowButtons = useRef(new Map<string, HTMLButtonElement>());
   const restoreRow = useRef<string | undefined>(undefined);
-  const returnButton = useRef<HTMLButtonElement>(null);
+  const focusedRow = useRef<string | undefined>(undefined);
+  const listHeading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => {
-    if (screen.kind !== "list" || !restoreRow.current) return;
-    (rowButtons.current.get(restoreRow.current) ?? returnButton.current)?.focus();
+    if (screen.kind !== "list") return;
+    const row = restoreRow.current ?? (document.activeElement === document.body ? focusedRow.current : undefined);
     restoreRow.current = undefined;
+    if (!row) return;
+    focusedRow.current = undefined;
+    (rowButtons.current.get(row) ?? listHeading.current)?.focus();
   }, [screen]);
 
   if (screen.kind === "loading") return <Spinner label="Loading assigned policies" />;
@@ -76,14 +80,19 @@ export default function AssignedPolicies({ access, onAccessChange }: { access: W
   if (screen.kind === "list") {
     return (
       <VStack gap={3}>
+        <Heading id="assigned-policies-list" level={2} ref={listHeading} tabIndex={-1}>Assigned policy revisions</Heading>
         {screen.notice && <Text as="p" role="status">{screen.notice}</Text>}
         {screen.page.items.length ? (
-          <List density="compact" hasDividers aria-label="Assigned policy revisions">
+          <List density="compact" hasDividers aria-labelledby="assigned-policies-list">
             {screen.page.items.map((item) => (
               <ListItem key={item.id} label={(
-                <Button label={item.title} variant="ghost" isDisabled={model.paging === "loading"}
+                <Button label={item.title} variant="ghost"
                   style={{ textAlign: "start", whiteSpace: "normal", maxWidth: "100%", height: "auto", minHeight: "var(--spacing-11)" }}
                   ref={(element) => { if (element) rowButtons.current.set(item.id, element); else rowButtons.current.delete(item.id); }}
+                  onFocus={() => { focusedRow.current = item.id; }}
+                  onBlur={(event) => {
+                    if (event.relatedTarget && event.relatedTarget !== document.body && focusedRow.current === item.id) focusedRow.current = undefined;
+                  }}
                   onClick={() => { restoreRow.current = item.id; model.select(item); }}>
                   <Text type="label" weight="semibold" style={{ overflowWrap: "anywhere" }}>{item.title}</Text>
                 </Button>
@@ -105,7 +114,7 @@ export default function AssignedPolicies({ access, onAccessChange }: { access: W
   return (
     <VStack gap={4}>
       <VStack hAlign="start">
-        <Button label="Back to assigned policies" variant="ghost" ref={returnButton} onClick={model.back} />
+        <Button label="Back to assigned policies" variant="ghost" onClick={model.back} />
       </VStack>
       {model.announcement && <Text as="p" role="status">{model.announcement}</Text>}
       {screen.kind === "opening" && <Spinner label="Loading assigned policy revision" />}
