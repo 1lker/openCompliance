@@ -6427,6 +6427,13 @@
               "type": "string"
             }
           },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckSummary"
+            },
+            "description": "Recorded metadata for checks linked to this run."
+          },
           "complete": {
             "type": "boolean"
           },

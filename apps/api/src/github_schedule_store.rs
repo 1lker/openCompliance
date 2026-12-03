@@ -7,6 +7,7 @@ use utoipa::ToSchema;
 
 use crate::{
     access::DEMO_WORKSPACE,
+    checks::CheckSummary,
     github_approval::{Outcome, RULE_VERSION},
 };
 
@@ -69,6 +70,9 @@ pub(crate) struct ScheduleRun {
     pub(crate) complete: bool,
     pub(crate) reason: Option<String>,
     pub(crate) check_ids: Vec<String>,
+    /// Recorded metadata for checks linked to this run.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) checks: Vec<CheckSummary>,
 }
 
 #[derive(Debug)]
@@ -277,10 +281,19 @@ pub(crate) async fn read(
         "SELECT run.id::text AS id, run.due_at, run.recorded_at, run.window_from, run.rule_version,
                 run.installation_id::text AS installation_id, run.repository_id::text AS repository_id,
                 to_jsonb(run.outcome) AS result, run.complete, run.reason,
-                ARRAY(SELECT link.check_id FROM github_scheduled_check_run_checks link
-                      WHERE link.workspace_id = run.workspace_id AND link.run_id = run.id
-                      ORDER BY link.check_id) AS check_ids
+                COALESCE(linked.check_ids, ARRAY[]::text[]) AS check_ids,
+                COALESCE(linked.checks, '[]'::jsonb) AS checks
          FROM github_scheduled_check_runs run
+         CROSS JOIN LATERAL (
+            SELECT array_agg(link.check_id ORDER BY link.check_id) AS check_ids,
+                   jsonb_agg(jsonb_build_object(
+                       'id', c.id, 'title', c.title, 'repository', c.repository,
+                       'checkedAt', c.checked_at, 'status', c.status
+                   ) ORDER BY link.check_id) AS checks
+            FROM github_scheduled_check_run_checks link
+            JOIN checks c ON (c.workspace_id, c.id) = (link.workspace_id, link.check_id)
+            WHERE link.workspace_id = run.workspace_id AND link.run_id = run.id
+         ) linked
          WHERE run.workspace_id = $1 AND ($2::bigint IS NULL OR run.id < $2)
          ORDER BY run.id DESC LIMIT $3",
     )
@@ -290,6 +303,7 @@ pub(crate) async fn read(
     .try_map(|row: sqlx::postgres::PgRow| {
         let due_at = row.try_get("due_at")?;
         let Json(result) = row.try_get("result")?;
+        let Json(checks) = row.try_get("checks")?;
         Ok(ScheduleRun {
             id: row.try_get("id")?,
             source_scope: Some(ScheduledSourceScope {
@@ -305,6 +319,7 @@ pub(crate) async fn read(
             complete: row.try_get("complete")?,
             reason: row.try_get("reason")?,
             check_ids: row.try_get("check_ids")?,
+            checks,
         })
     })
     .fetch_all(&mut **transaction)
@@ -378,6 +393,9 @@ mod tests {
         sqlx::query(
             "INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
              VALUES ($1, 'local-check', 'Fixture check', 'Synthetic', 'example/scope', statement_timestamp(), 'passed', 'Fixture'),
+                    ($1, 'local-failed', 'Older failure', 'Synthetic', 'example/scope', statement_timestamp(), 'failed', 'Fixture'),
+                    ($1, 'unlinked-check', 'Unlinked', 'Synthetic', 'example/scope', statement_timestamp(), 'failed', 'Fixture'),
+                    ($2, 'local-check', 'Foreign check with same ID', 'Synthetic', 'foreign/scope', statement_timestamp(), 'failed', 'Fixture'),
                     ($2, 'foreign-check', 'Fixture check', 'Synthetic', 'example/scope', statement_timestamp(), 'passed', 'Fixture')",
         )
         .bind(&workspace)
@@ -502,10 +520,10 @@ mod tests {
             &job,
             Completion {
                 window_from: job.from,
-                outcome: Outcome::InsufficientEvidence,
+                outcome: Outcome::Failed,
                 complete: false,
                 reason: Some("source_unavailable"),
-                check_ids: vec!["local-check".into()],
+                check_ids: vec!["local-check".into(), "local-failed".into()],
             },
         )
         .await
@@ -514,13 +532,21 @@ mod tests {
         let history = read(&mut tx, &workspace, None).await.unwrap();
         assert_eq!(history.runs.len(), 1);
         assert_eq!(history.runs[0].id, job.fence.to_string());
-        assert_eq!(history.runs[0].result, Outcome::InsufficientEvidence);
+        assert_eq!(history.runs[0].result, Outcome::Failed);
         assert_eq!(
             history.runs[0].reason.as_deref(),
             Some("source_unavailable")
         );
         assert_eq!(history.runs[0].rule_version, RULE_VERSION);
-        assert_eq!(history.runs[0].check_ids, ["local-check"]);
+        assert_eq!(history.runs[0].check_ids, ["local-check", "local-failed"]);
+        let linked = serde_json::to_value(&history.runs[0].checks).unwrap();
+        assert_eq!(linked.as_array().unwrap().len(), 2);
+        assert_eq!(linked[0]["id"], "local-check");
+        assert_eq!(linked[0]["title"], "Fixture check");
+        assert_eq!(linked[0]["repository"], "example/scope");
+        assert_eq!(linked[0]["status"], "passed");
+        assert_eq!(linked[1]["id"], "local-failed");
+        assert_eq!(linked[1]["status"], "failed");
         assert_eq!(
             history.schedule.unwrap().next_run_at,
             Some(job.due_at + chrono::Duration::hours(24))

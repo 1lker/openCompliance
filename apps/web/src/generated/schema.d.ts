@@ -1243,6 +1243,8 @@ export interface components {
         };
         ScheduleRun: {
             checkIds: string[];
+            /** @description Recorded metadata for checks linked to this run. */
+            checks?: components["schemas"]["CheckSummary"][];
             complete: boolean;
             /** Format: date-time */
             dueAt: string;

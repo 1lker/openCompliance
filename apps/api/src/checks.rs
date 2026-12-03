@@ -47,7 +47,7 @@ impl Check {
     }
 }
 
-#[derive(Deserialize, Serialize, sqlx::Type, ToSchema)]
+#[derive(Debug, Deserialize, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "check_status", rename_all = "snake_case")]
 pub(crate) enum CheckStatus {
@@ -73,9 +73,9 @@ pub(crate) struct Overview {
     pub(crate) access: Option<Member>,
 }
 
-#[derive(Deserialize, Serialize, sqlx::FromRow, ToSchema)]
+#[derive(Debug, Deserialize, Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
-struct CheckSummary {
+pub(crate) struct CheckSummary {
     id: String,
     title: String,
     repository: String,

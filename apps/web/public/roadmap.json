@@ -236,7 +236,7 @@
           "description": "Show test type, rule version, linked controls, evaluated scope, result, source coverage, and the evidence behind each run.",
           "status": "in_progress",
           "pullRequest": 51,
-          "relatedPullRequests": [53]
+          "relatedPullRequests": [53, 56]
         },
         {
           "id": "custom-checks",
@@ -361,7 +361,7 @@
           "description": "Export a scoped evidence index, control mappings, test records, and independent reports with references and revision history.",
           "status": "in_progress",
           "pullRequest": 30,
-          "relatedPullRequests": [34, 40]
+          "relatedPullRequests": [34, 40, 57]
         },
         {
           "id": "IAN-15",
