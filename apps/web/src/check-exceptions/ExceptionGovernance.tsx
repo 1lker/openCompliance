@@ -1,4 +1,3 @@
-import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
@@ -10,6 +9,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useId, useLayoutEffect, useMemo, useRef } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import ExceptionForm from "./ExceptionForm";
 import type { CheckException, ExceptionResponse, VerifiedRetest } from "./transport";
@@ -111,7 +111,7 @@ export default function ExceptionGovernance({
         <Heading id={headingId} level={historical ? 5 : 4} ref={heading} tabIndex={-1}>
           {historical ? "Historical exception governance" : "Exception governance"}
         </Heading>
-        {proposal && <Badge label={statusLabels[proposal.state]} variant="neutral" />}
+        {proposal && <LifecycleText kind="exception" state={proposal.state} />}
       </HStack>
       {vm.status === "loading" && <Spinner label="Loading exception governance" />}
       {vm.status === "error" && (

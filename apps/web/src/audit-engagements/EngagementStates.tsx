@@ -1,51 +1,23 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Icon, type IconName } from "@astryxdesign/core/Icon";
-import { Text } from "@astryxdesign/core/Text";
-import type { ReactNode } from "react";
-import { DateText } from "../ui/DateText";
+import { DueText, TimeNoteText, type TimeNote } from "../ui/status/DueText";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import type { GoverningDateKind, PeriodState, RecordPeriod } from "./types";
-
-type StateTone = "neutral" | "warning";
-
-/** A lifecycle or attention state: an icon and its words, never a pill. */
-export function StateText({
-  icon,
-  tone = "neutral",
-  children,
-}: {
-  icon: IconName;
-  tone?: StateTone;
-  children: ReactNode;
-}) {
-  return (
-    <HStack gap={1} vAlign="center">
-      <Icon icon={icon} size="sm" color={tone === "warning" ? "warning" : "secondary"} />
-      <Text as="span" type="supporting" color={tone === "warning" ? "primary" : "secondary"}>
-        {children}
-      </Text>
-    </HStack>
-  );
-}
 
 /** Whether the engagement is open to its reviewer. Independent of where its period stands. */
 export function EngagementAccessState({ revoked }: { revoked: boolean }) {
-  return revoked
-    ? <StateText icon="close" tone="warning">Revoked</StateText>
-    : <StateText icon="check">Active</StateText>;
+  return <LifecycleText kind="engagement" state={revoked ? "revoked" : "active"} />;
 }
 
-const PERIOD_STATES: Record<PeriodState, { icon: IconName; label: string }> = {
-  not_started: { icon: "calendar", label: "Period not started" },
-  in_progress: { icon: "clock", label: "Period in progress" },
-  ended: { icon: "info", label: "Period ended" },
+const PERIOD_NOTES: Record<PeriodState, TimeNote> = {
+  not_started: "period_not_started",
+  in_progress: "period_in_progress",
+  ended: "period_over",
 };
 
 /** Where the engagement's period stands, as the server judged it on its own UTC date. */
 export function EngagementPeriodState({ state }: { state: PeriodState }) {
-  const { icon, label } = PERIOD_STATES[state];
-  return <StateText icon={icon}>{label}</StateText>;
+  return <TimeNoteText note={PERIOD_NOTES[state]} />;
 }
 
 const GOVERNING_DATE_LABELS: Record<GoverningDateKind, string> = {
@@ -63,25 +35,24 @@ const GOVERNING_DATE_LABELS: Record<GoverningDateKind, string> = {
 export function PeriodAnswerText({ answer, failed = false }: { answer?: RecordPeriod; failed?: boolean }) {
   if (!answer) {
     return failed
-      ? <StateText icon="warning" tone="warning">Period check failed</StateText>
-      : <Text as="span" type="supporting" color="secondary" role="status">Checking period</Text>;
+      ? <TimeNoteText note="period_check_failed" />
+      : <TimeNoteText note="checking_period" />;
   }
   if (answer.status === "unavailable" || !answer.governingDate || !answer.governingDateKind) {
-    return <StateText icon="warning" tone="warning">Unavailable</StateText>;
+    return <TimeNoteText note="period_unavailable" />;
   }
-  const inside = answer.status === "in_period";
   return (
-    <StateText icon={inside ? "check" : "warning"} tone={inside ? "neutral" : "warning"}>
-      {GOVERNING_DATE_LABELS[answer.governingDateKind]}{" "}
-      <DateText value={answer.governingDate} />
-      {inside ? " · in period" : " · outside period"}
-    </StateText>
+    <DueText
+      date={answer.governingDate}
+      state={answer.status === "in_period" ? "in_period" : "outside_period"}
+      prefix={GOVERNING_DATE_LABELS[answer.governingDateKind]}
+    />
   );
 }
 
 /** Marks a row the server refused when the engagement was submitted. */
 export function RefusedMarker() {
-  return <StateText icon="warning" tone="warning">Refused on submit</StateText>;
+  return <TimeNoteText note="refused_on_submit" />;
 }
 
 /** Why a record cannot be reviewed or pinned yet, for the button that is disabled because of it. */

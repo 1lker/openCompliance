@@ -1,4 +1,3 @@
-import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
@@ -9,7 +8,8 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import { DispositionBadge, FeedbackKindBadge } from "./EngagementBadges";
+import { DispositionText } from "../ui/status/DispositionText";
+import { FeedbackKindText } from "./EngagementBadges";
 import { formatSelectionLabel, roleLabel } from "./helpers";
 import type { AuditFeedbackEvent, FeedbackSelection } from "./types";
 
@@ -58,12 +58,12 @@ export function EngagementFeedbackSection({
                 key={entry.id}
                 label={
                   <HStack gap={2} wrap="wrap" vAlign="center">
-                    <FeedbackKindBadge kind={entry.kind} />
-                    {entry.disposition && <DispositionBadge disposition={entry.disposition} />}
+                    <FeedbackKindText kind={entry.kind} />
+                    {entry.disposition && <DispositionText disposition={entry.disposition} />}
                     <Code color="secondary" className="engagements-code">
                       <bdi>{entry.authorMemberId}</bdi>
                     </Code>
-                    <Badge variant="neutral" label={roleLabel(entry.authorRole)} />
+                    <Text type="body" color="secondary">{roleLabel(entry.authorRole)}</Text>
                   </HStack>
                 }
                 description={

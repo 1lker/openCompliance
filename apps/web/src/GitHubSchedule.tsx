@@ -19,7 +19,8 @@ import ScheduleDrawer, { isInterval } from "./github-schedule/ScheduleDrawer";
 import type { ScheduleSnapshot } from "./overview-workflow/workflowState";
 import { DateText } from "./ui/DateText";
 import "./ui/icons";
-import { CheckResult, evidenceHref } from "./WorkspaceOverview";
+import { evidenceHref } from "./WorkspaceOverview";
+import { CheckResultBadge } from "./ui/status/CheckResultBadge";
 
 const schedulePath = "/api/connectors/github/schedule";
 const defaultIntervalHours = 24;
@@ -138,7 +139,7 @@ function RunRow({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
           <HStack as="span" gap={3} wrap="wrap" vAlign="center">
             <HStack as="span" gap={1} vAlign="center">
               <Text type="supporting">Result</Text>
-              <CheckResult status={run.result} />
+              <CheckResultBadge result={run.result} />
             </HStack>
             <HStack as="span" gap={1} vAlign="center" className="oc-status-text">
               <Text type="supporting">Coverage</Text>

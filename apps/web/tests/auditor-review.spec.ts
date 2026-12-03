@@ -296,14 +296,16 @@ test("binds CheckDetail to same-response review evidence and records/revises dis
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
 
-  // Verify Dark mode + non-monochrome accent keeps disposition badge accent-invariant and WCAG AA accessible.
-  const acceptedBadge = reviewRegion.locator(".review-badge-accepted").first();
-  await switchAppearance(page, "Dark", "Blue");
+  // A disposition is a finished outcome with no tone: never a badge, and its mark ignores the accent.
+  const accepted = reviewRegion.locator('[data-status-form="done"]', { hasText: "Accepted" }).first();
+  await expect(accepted).toBeVisible();
+  await expect(reviewRegion.locator(".astryx-badge", { hasText: "Accepted" })).toHaveCount(0);
+  const mark = accepted.locator('[role="img"]');
+  await switchAppearance(page, "Dark", "Monochrome");
   await expect(page.getByRole("main")).toHaveCSS("color-scheme", "dark");
-  const darkBadgeBg = await acceptedBadge.evaluate((node) => getComputedStyle(node).backgroundColor);
-  const [red = 0, green = 0, blue = 0] = (darkBadgeBg.match(/\d+/g) ?? []).map(Number);
-  expect(green).toBeGreaterThan(red);
-  expect(green).toBeGreaterThan(blue);
+  const monochromeMark = await mark.evaluate((node) => getComputedStyle(node).backgroundColor);
+  await switchAppearance(page, "Dark", "Blue");
+  await expect(mark).toHaveCSS("background-color", monochromeMark);
   await expectNoHorizontalOverflow(page);
   await expectAccessible(page);
 });

@@ -10,8 +10,9 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useMemberPeople } from "../people/useMemberPeople";
-import { CalendarDate, CheckResult, CheckTimestamp } from "../WorkspaceOverview";
-import { ReportOutcomeBadge } from "./EngagementBadges";
+import { CalendarDate, CheckTimestamp } from "../WorkspaceOverview";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { parsePinnedCheckEvidence } from "./helpers";
 import type { AuditCheckEvidence, AuditReportEvidence, AuditSelection } from "./types";
 import { DigestCell } from "./DigestCell";
@@ -93,7 +94,7 @@ export function PinnedEvidencePanel({
         <VStack gap={2}>
           <Heading level={4} id="pinned-check-heading">{parsedCheck.title}</Heading>
           <HStack gap={2} wrap="wrap" vAlign="center">
-            <CheckResult status={parsedCheck.status} />
+            <CheckResultBadge result={parsedCheck.status} />
           </HStack>
           <Text as="p" color="secondary">{parsedCheck.description}</Text>
         </VStack>
@@ -164,7 +165,7 @@ export function PinnedEvidencePanel({
             <Heading level={4} id="pinned-report-heading">
               External report · Revision {report.revisionNumber}
             </Heading>
-            <ReportOutcomeBadge outcome={report.outcome} />
+            <LifecycleText kind="finding" state={report.outcome} />
           </HStack>
         </VStack>
 

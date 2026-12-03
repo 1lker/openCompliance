@@ -7,10 +7,6 @@
   padding-inline: var(--spacing-4);
 }
 
-.needs-attention-count {
-  font-variant-numeric: tabular-nums;
-}
-
 .needs-attention-label,
 .needs-attention-meta {
   overflow-wrap: anywhere;

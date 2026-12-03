@@ -1,4 +1,3 @@
-import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { Code } from "@astryxdesign/core/Code";
@@ -10,8 +9,9 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
-import { CheckResult } from "../WorkspaceOverview";
-import { RemediationStatusBadge, TabularTimestamp } from "./RemediationPrimitives";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { Person } from "../ui/Person";
+import { RemediationStatusText, TabularTimestamp } from "./RemediationPrimitives";
 import type { RemediationTask } from "./types";
 
 export interface RemediationOwnerPanelProps {
@@ -73,17 +73,17 @@ export function RemediationOwnerPanel({
           <VStack gap={3}>
             <MetadataList label={{ position: "top" }} orientation="horizontal">
               <MetadataListItem label="Recorded check outcome">
-                <CheckResult status="failed" />
+                <CheckResultBadge result="failed" />
               </MetadataListItem>
               <MetadataListItem label="Remediation status">
-                <RemediationStatusBadge status={isVerified ? "verified" : "open"} />
+                <RemediationStatusText status={isVerified ? "verified" : "open"} />
               </MetadataListItem>
               <MetadataListItem label="Owner">
                 {task.ownerMemberId ? (
                   <Code className="remediation-code-wrap">{task.ownerMemberId}</Code>
                 ) : (
                   <HStack as="span" gap={1.5} wrap="wrap" vAlign="center">
-                    <Badge variant="neutral" label="Owner removed" />
+                    <Person person={null} />
                     <Text type="supporting" color="secondary">History retained</Text>
                   </HStack>
                 )}

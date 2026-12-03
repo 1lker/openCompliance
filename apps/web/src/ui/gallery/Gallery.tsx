@@ -14,9 +14,13 @@ import { DateText } from "../DateText";
 import { Identifier } from "../Identifier";
 import { PageHeader } from "../PageHeader";
 import { Person, type PersonRecord } from "../Person";
+import type { ConnectorHealth } from "../../api";
 import { CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../status/CheckResultBadge";
+import { CONNECTOR_HEALTH_FORMS, ConnectorHealthText } from "../status/ConnectorHealthText";
+import { COVERAGE_FORMS, CoverageText, type Coverage } from "../status/CoverageText";
+import { DISPOSITION_FORMS, DispositionText, type Disposition } from "../status/DispositionText";
 import { DueText, type TimeState } from "../status/DueText";
-import { LIFECYCLE_FORMS, LifecycleText, type Lifecycle } from "../status/LifecycleText";
+import { LIFECYCLES, LifecycleText, type LifecycleKind, type LifecycleState } from "../status/LifecycleText";
 import { OC_ICON_NAMES } from "../icons";
 import "./gallery.css";
 
@@ -34,7 +38,10 @@ const revisionFingerprint = "sha256:4be1a07f6d9c2e51b83a0f4c7d29e6b1a5c38d70f4e9
 const asOf = "2026-12-03T09:00:00Z";
 
 const checkResults = Object.keys(CHECK_RESULT_FORMS) as CheckResult[];
-const lifecycles = Object.keys(LIFECYCLE_FORMS) as Lifecycle[];
+const healthStates = Object.keys(CONNECTOR_HEALTH_FORMS) as ConnectorHealth[];
+const coverages = Object.keys(COVERAGE_FORMS) as Coverage[];
+const dispositions = Object.keys(DISPOSITION_FORMS) as Disposition[];
+const lifecycleKinds = Object.keys(LIFECYCLES) as LifecycleKind[];
 const timeStates: { state: TimeState; date: string | null; prefix?: string }[] = [
   { state: "overdue", date: "2026-11-28" },
   { state: "due_soon", date: "2026-12-22" },
@@ -43,6 +50,9 @@ const timeStates: { state: TimeState; date: string | null; prefix?: string }[] =
   { state: "period_ended", date: "2026-12-31" },
   { state: "none", date: "2027-01-14", prefix: "Expires" },
   { state: "none", date: null },
+  { state: "waiting", date: "2026-11-30" },
+  { state: "in_period", date: "2026-06-30", prefix: "Merged" },
+  { state: "outside_period", date: "2025-12-01", prefix: "Merged" },
 ];
 
 function Specimen({ id, label, children }: { id: string; label: string; children: ReactNode }) {
@@ -111,10 +121,32 @@ export default function Gallery() {
           ))}
         </Group>
 
-        <Group id="gallery-lifecycle" title="Lifecycle">
-          {lifecycles.map((state) => (
-            <Specimen key={state} id={`lifecycle-${state}`} label={state}><LifecycleText state={state} /></Specimen>
+        <Group id="gallery-health" title="Connection health">
+          {healthStates.map((state) => (
+            <Specimen key={state} id={`health-${state}`} label={state}><ConnectorHealthText state={state} /></Specimen>
           ))}
+        </Group>
+
+        <Group id="gallery-coverage" title="Source coverage">
+          {coverages.map((coverage) => (
+            <Specimen key={coverage} id={`coverage-${coverage}`} label={coverage}><CoverageText coverage={coverage} /></Specimen>
+          ))}
+        </Group>
+
+        <Group id="gallery-disposition" title="Reviewer disposition">
+          {dispositions.map((disposition) => (
+            <Specimen key={disposition} id={`disposition-${disposition}`} label={disposition}>
+              <DispositionText disposition={disposition} reviewer={daniel.displayName} />
+            </Specimen>
+          ))}
+        </Group>
+
+        <Group id="gallery-lifecycle" title="Lifecycle">
+          {lifecycleKinds.flatMap((kind) => (Object.keys(LIFECYCLES[kind]) as LifecycleState<typeof kind>[]).map((state) => (
+            <Specimen key={`${kind}-${state}`} id={`lifecycle-${kind}-${state}`} label={`${kind}: ${state}`}>
+              <LifecycleText kind={kind} state={state} />
+            </Specimen>
+          )))}
         </Group>
 
         <Group id="gallery-time" title="Governing dates">

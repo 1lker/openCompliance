@@ -9,7 +9,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { FormEvent } from "react";
-import { ReportOutcomeBadge } from "./FindingsFeedback";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { RETEST_OUTCOMES, type RecordReportValidation } from "./helpers";
 import type { Report, RetestOutcome } from "./transport";
 
@@ -81,7 +81,7 @@ export function RecordReportForm({
           {!isRetest ? (
             <HStack gap={2} vAlign="center" wrap="wrap">
               <Text type="label" weight="semibold">Outcome</Text>
-              <ReportOutcomeBadge outcome="finding_confirmed" />
+              <LifecycleText kind="finding" state="finding_confirmed" />
             </HStack>
           ) : (
             <RadioList

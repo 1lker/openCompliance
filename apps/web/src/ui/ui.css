@@ -64,11 +64,3 @@
 .oc-identifier code {
   white-space: nowrap;
 }
-
-.oc-result-badge {
-  block-size: auto;
-}
-
-.oc-result-label {
-  white-space: normal;
-}

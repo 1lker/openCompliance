@@ -5,7 +5,6 @@ import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Icon } from "@astryxdesign/core/Icon";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -14,6 +13,8 @@ import { useId } from "react";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { CoverageText } from "../ui/status/CoverageText";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import {
   GOOGLE_DIRECTORY_EXPORT_FILENAME,
   SOURCE_ERROR_DESCRIPTIONS,
@@ -61,15 +62,6 @@ function buildVerifierCommand(): string {
   ].join("\n");
 }
 
-function FlagText({ isSet, setLabel, unsetLabel }: { isSet: boolean; setLabel: string; unsetLabel: string }) {
-  return (
-    <HStack gap={1.5} vAlign="center" className="oc-status-text">
-      <Icon icon={isSet ? "check" : "warning"} size="sm" color={isSet ? "secondary" : "warning"} />
-      <Text as="span">{isSet ? setLabel : unsetLabel}</Text>
-    </HStack>
-  );
-}
-
 function accountState(account: GoogleDirectoryObservation): string {
   if (account.suspended && account.archived) return "Suspended and archived";
   if (account.suspended) return "Suspended";
@@ -84,12 +76,7 @@ function SourceCoverage({ run }: { run: NarrowedGoogleRecordedRun }) {
   const covered = receipt.coverage === "complete";
   return (
     <VStack gap={1}>
-      <HStack gap={1.5} vAlign="center" className="oc-status-text">
-        <Icon icon={covered ? "check" : "warning"} size="sm" color={covered ? "secondary" : "warning"} />
-        <Text as="span" hasTabularNumbers>
-          {covered ? "Covered" : "Not covered"} · {read} of {selected} accounts read
-        </Text>
-      </HStack>
+      <CoverageText coverage={covered ? "covered" : "not_covered"} detail={`${read} of ${selected} accounts read`} />
       {receipt.coverage === "incomplete" && (
         <Text as="p" type="supporting" color="secondary">
           {SOURCE_ERROR_DESCRIPTIONS[receipt.sourceError]}
@@ -156,8 +143,8 @@ function AccountObservationsSection({ run }: { run: NarrowedGoogleRecordedRun })
               width: proportional(1, { minWidth: 140 }),
               renderCell: (account) => (
                 <VStack gap={0.5}>
-                  <FlagText isSet={account.isEnrolledIn2Sv} setLabel="Enrolled" unsetLabel="Not enrolled" />
-                  <FlagText isSet={account.isEnforcedIn2Sv} setLabel="Enforced" unsetLabel="Not enforced" />
+                  <LifecycleText kind="two_step_enrollment" state={account.isEnrolledIn2Sv ? "enrolled" : "not_enrolled"} />
+                  <LifecycleText kind="two_step_enforcement" state={account.isEnforcedIn2Sv ? "enforced" : "not_enforced"} />
                 </VStack>
               ),
             },

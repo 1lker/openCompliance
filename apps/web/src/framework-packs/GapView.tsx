@@ -21,18 +21,10 @@ import MapControlDrawer, { type MapStart } from "./MapControlDrawer";
 import { OriginLabel, packHref } from "./pack-display";
 import { readGaps, type GapView as Gaps, type PackKey, type Requirement } from "./transport";
 import { useFrameworkResource, useIsNarrow } from "./useFrameworkPacks";
+import { CoverageText } from "../ui/status/CoverageText";
 import "./framework-packs.css";
 
 type Filter = "all" | "no_control" | "mapped";
-
-function NoControl() {
-  return (
-    <HStack gap={1} vAlign="center" className="framework-no-control">
-      <Icon icon="warning" color="warning" size="sm" />
-      <Text>No control</Text>
-    </HStack>
-  );
-}
 
 function Code({ children }: { children: string }) {
   return <Text className="framework-mono">{children}</Text>;
@@ -68,7 +60,7 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
     return {
       id: requirement.identifier,
       label: <Text><Code>{requirement.identifier}</Code> {requirement.title}</Text>,
-      endContent: requirement.state === "no_control" ? <NoControl />
+      endContent: requirement.state === "no_control" ? <CoverageText coverage="no_control" />
         : requirement.state === "mapped" ? <Text type="supporting" className="framework-count">{requirement.controls.length} mapped</Text>
           : undefined,
       isSelected: requirement.identifier === selected,

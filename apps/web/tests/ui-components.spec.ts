@@ -154,71 +154,111 @@ test.describe("identifiers", () => {
 });
 
 test.describe("statuses", () => {
-  const results = [
-    { key: "passed", variant: "neutral" },
-    { key: "failed", variant: "error" },
-    { key: "insufficient_evidence", variant: "warning" },
-    { key: "not_applicable", variant: "neutral" },
-    { key: "not_run", variant: "neutral" },
-  ];
-  const lifecycles = [
-    "draft",
-    "in_review",
-    "approved",
-    "in_force",
-    "superseded",
-    "active",
-    "ended",
-    "revoked",
-    "retired",
-    "withdrawn",
-  ];
+  // The form each state must take, stated here rather than read from the components.
+  const expectedForms: Record<string, string> = {
+    "result-failed": "badge",
+    "result-insufficient_evidence": "badge",
+    "result-passed": "done",
+    "result-not_applicable": "plain",
+    "result-not_run": "plain",
+    "health-verified": "on",
+    "health-configured": "on",
+    "health-degraded": "attention",
+    "health-revoked": "attention",
+    "health-not_configured": "plain",
+    "coverage-covered": "done",
+    "coverage-partial": "attention",
+    "coverage-not_covered": "attention",
+    "coverage-not_assessed": "attention",
+    "coverage-no_control": "attention",
+    "disposition-pending_review": "progress",
+    "disposition-follow_up_requested": "progress",
+    "disposition-accepted": "done",
+    "disposition-exception_noted": "done",
+    "disposition-follow_up_resolved": "done",
+    "lifecycle-record-active": "on",
+    "lifecycle-policy-in_force": "on",
+    "lifecycle-record-draft": "plain",
+    "lifecycle-record-revoked": "plain",
+    "lifecycle-record-retired": "plain",
+    "lifecycle-record-in_review": "progress",
+    "lifecycle-record-approved": "done",
+    "lifecycle-finding-awaiting_report": "progress",
+    "lifecycle-finding-finding_confirmed": "attention",
+    "lifecycle-finding-still_open": "attention",
+    "lifecycle-finding-resolved": "done",
+    "lifecycle-remediation-open": "progress",
+    "lifecycle-remediation-verified": "done",
+    "lifecycle-delivery-failed": "failure",
+    "lifecycle-test-disabled": "plain",
+    "time-0": "attention",
+    "time-1": "plain",
+    "time-2": "attention",
+    "time-3": "attention",
+    "time-4": "plain",
+  };
 
-  async function iconAndLabel(page: Page, testId: string) {
-    const specimen = page.getByTestId(testId);
-    await expect(specimen.locator("svg")).toHaveCount(1);
-    return {
-      icon: await specimen.locator("svg").innerHTML(),
-      label: (await specimen.innerText()).replace(/^[^\n]*\n/, "").trim(),
-    };
-  }
-
-  test("every check result is a badge with its own icon, label and tone", async ({ page }) => {
+  test("each state takes the form of what the reader must notice", async ({ page }) => {
     await openGallery(page);
-
-    const seen: { icon: string; label: string }[] = [];
-    for (const { key, variant } of results) {
-      const badge = page.getByTestId(`result-${key}`).locator("[data-variant]");
-      await expect(badge).toHaveCount(1);
-      await expect(badge).toHaveAttribute("data-variant", variant);
-      seen.push(await iconAndLabel(page, `result-${key}`));
+    for (const [id, form] of Object.entries(expectedForms)) {
+      await expect(page.getByTestId(id).locator("[data-status-form]"), id).toHaveAttribute("data-status-form", form);
     }
-    expect(seen.every(({ label }) => label.length > 0)).toBe(true);
-    expect(new Set(seen.map(({ icon }) => icon)).size).toBe(results.length);
-    expect(new Set(seen.map(({ label }) => label)).size).toBe(results.length);
   });
 
-  test("lifecycle states are icon and text without a badge, and never reuse a result icon", async ({ page }) => {
-    await openGallery(page);
-
-    const resultIcons: string[] = [];
-    for (const { key } of results) resultIcons.push((await iconAndLabel(page, `result-${key}`)).icon);
-
-    const seen: { icon: string; label: string }[] = [];
-    for (const key of lifecycles) {
-      await expect(page.getByTestId(`lifecycle-${key}`).locator("[data-variant]")).toHaveCount(0);
-      seen.push(await iconAndLabel(page, `lifecycle-${key}`));
+  test("only a failed check and insufficient evidence are badges, tinted and readable in both modes", async ({ page }) => {
+    for (const mode of ["light", "dark"] as const) {
+      await openGallery(page, mode);
+      const badges = page.locator("main.gallery .astryx-badge");
+      await expect(badges).toHaveCount(2);
+      await expect(page.getByTestId("result-failed").locator(".astryx-badge")).toHaveAttribute("data-variant", "error");
+      await expect(page.getByTestId("result-insufficient_evidence").locator(".astryx-badge"))
+        .toHaveAttribute("data-variant", "warning");
+      for (const id of ["result-failed", "result-insufficient_evidence"]) {
+        const badge = page.getByTestId(id).locator(".astryx-badge");
+        await expect(badge.locator("svg")).toHaveCount(1);
+        const ratio = await badge.evaluate((element) => {
+          const channel = (value: number) => {
+            const scaled = value / 255;
+            return scaled <= 0.04045 ? scaled / 12.92 : ((scaled + 0.055) / 1.055) ** 2.4;
+          };
+          const parse = (value: string) => {
+            const probe = document.createElement("canvas").getContext("2d")!;
+            probe.fillStyle = value;
+            probe.fillRect(0, 0, 1, 1);
+            return [...probe.getImageData(0, 0, 1, 1).data];
+          };
+          const surface = (node: Element | null): number[] => {
+            for (let current = node; current; current = current.parentElement) {
+              const [r, g, b, a] = parse(getComputedStyle(current).backgroundColor);
+              if (a === 255) return [r!, g!, b!];
+            }
+            return [255, 255, 255];
+          };
+          const [br, bg, bb, ba] = parse(getComputedStyle(element).backgroundColor);
+          const [sr, sg, sb] = surface(element.parentElement);
+          const alpha = ba! / 255;
+          const fill = [br! * alpha + sr! * (1 - alpha), bg! * alpha + sg! * (1 - alpha), bb! * alpha + sb! * (1 - alpha)];
+          const [tr, tg, tb] = parse(getComputedStyle(element).color);
+          const luminance = ([r, g, b]: number[]) => 0.2126 * channel(r!) + 0.7152 * channel(g!) + 0.0722 * channel(b!);
+          const [light, dark] = [luminance([tr!, tg!, tb!]), luminance(fill)].sort((x, y) => y - x);
+          return (light! + 0.05) / (dark! + 0.05);
+        });
+        expect(ratio, `${mode} ${id}`).toBeGreaterThanOrEqual(4.5);
+      }
     }
-    expect(seen.every(({ label }) => label.length > 0)).toBe(true);
-    expect(new Set(seen.map(({ label }) => label)).size).toBe(lifecycles.length);
-    const icons = seen.map(({ icon }) => icon);
-    expect(new Set(icons).size).toBe(lifecycles.length);
-    expect(icons.some((icon) => resultIcons.includes(icon))).toBe(false);
   });
 
-  test("a governing date always carries the date, with an icon only when the state needs attention or has ended", async ({
-    page,
-  }) => {
+  test("a status mark never stands without its word", async ({ page }) => {
+    await openGallery(page);
+    const marks = page.locator("main.gallery [data-status-form]");
+    const count = await marks.count();
+    expect(count).toBeGreaterThan(0);
+    for (let index = 0; index < count; index += 1) {
+      expect((await marks.nth(index).innerText()).trim().length).toBeGreaterThan(0);
+    }
+  });
+
+  test("a governing date always carries the date", async ({ page }) => {
     await openGallery(page);
 
     const dated = [
@@ -230,9 +270,8 @@ test.describe("statuses", () => {
     ];
     for (const { id, datetime } of dated) {
       const specimen = page.getByTestId(id);
-      await expect(specimen.locator("svg")).toHaveCount(1);
       await expect(specimen.locator(`time[datetime="${datetime}"]`)).toHaveCount(1);
-      await expect(specimen.locator("[data-variant]")).toHaveCount(0);
+      await expect(specimen.locator(".astryx-badge")).toHaveCount(0);
     }
 
     const plain = page.getByTestId("time-5");

@@ -14,7 +14,7 @@ import { FollowUpDraft } from "../check-drafts/FollowUpDraft";
 import { EvidenceRemediationWorkflow } from "../remediation";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { CheckResult } from "../WorkspaceOverview";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CheckSourceFacts } from "./CheckSourceFacts";
 
 export function CheckDetail({
@@ -51,7 +51,7 @@ export function CheckDetail({
           {check.title}
         </Heading>
         <HStack gap={2} wrap="wrap" vAlign="center">
-          <CheckResult status={check.status} />
+          <CheckResultBadge result={check.status} />
         </HStack>
         <Text as="p" color="secondary">{check.description}</Text>
         <Button

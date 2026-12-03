@@ -16,13 +16,12 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import { DispositionSection } from "./DispositionSection";
 import { FollowUpComposer } from "./FollowUpComposer";
 import { FollowUpThreadList } from "./FollowUpThreadList";
-import { FollowUpStatusBadge, ReviewDispositionBadge } from "./ReviewBadges";
+import { DispositionText } from "../ui/status/DispositionText";
 import { RevisionHistorySection } from "./RevisionHistorySection";
 import type { ConfirmedReview404, ReviewNotFoundScope } from "./types";
 import { useAuditorReview } from "./useAuditorReview";
 import "./auditor-review.css";
 
-export { FollowUpStatusBadge, ReviewDispositionBadge };
 export type { ConfirmedReview404, ReviewNotFoundScope };
 
 export default function AuditorReview({
@@ -93,7 +92,7 @@ export default function AuditorReview({
               </Text>
             </VStack>
             {state.kind === "ready" && (
-              <ReviewDispositionBadge disposition={state.review.disposition} />
+              <DispositionText disposition={state.review.disposition} />
             )}
           </HStack>
         </div>

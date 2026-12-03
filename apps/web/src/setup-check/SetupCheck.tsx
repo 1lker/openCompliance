@@ -7,13 +7,13 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Icon, type IconName } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
-import { StatusDot, type StatusDotVariant } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment, type ComponentProps, type ReactNode } from "react";
+import type { ConnectorHealth } from "../api";
 import { DateText } from "../ui/DateText";
+import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import "../ui/icons";
-import type { OcIconName } from "../ui/icons";
 import { views } from "../workspace-nav";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import type { ProbeId, ProbeStatus, SetupCheckResult, SetupProbe } from "./transport";
@@ -50,12 +50,12 @@ const itemStatus: Record<ProbeStatus, { label: string; icon: IconName; color: Co
   skipped: { label: "Skipped", icon: "info", color: "secondary" },
 };
 
-// Connector rows use the connector health family: tone and icon differ per state, never the words alone.
-const connectorHealth: Record<ProbeStatus, { label: string; icon: OcIconName | IconName; variant: StatusDotVariant }> = {
-  ok: { label: "Connected", icon: "oc:connected", variant: "neutral" },
-  warning: { label: "Needs attention", icon: "oc:needsAttention", variant: "warning" },
-  failed: { label: "Needs attention", icon: "oc:needsAttention", variant: "warning" },
-  skipped: { label: "Not connected", icon: "oc:notConnected", variant: "neutral" },
+// Connector rows use the connector health family; a broken probe needs attention, never reads as a failed check.
+const connectorHealth: Record<ProbeStatus, ConnectorHealth> = {
+  ok: "verified",
+  warning: "degraded",
+  failed: "degraded",
+  skipped: "not_configured",
 };
 
 const settingName = /([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)/;
@@ -88,18 +88,7 @@ function Measurement({ probe }: { probe: SetupProbe }) {
 
 function ProbeStatusText({ probe }: { probe: SetupProbe }) {
   if (connectorIds.includes(probe.id)) {
-    const health = connectorHealth[probe.status];
-    return (
-      <>
-        <StatusDot
-          className="setup-check-health-dot"
-          variant={health.variant}
-          label={health.label}
-          icon={<Icon icon={health.icon} size="xsm" />}
-        />
-        <Text weight="medium" aria-hidden="true">{health.label}</Text>
-      </>
-    );
+    return <ConnectorHealthText state={connectorHealth[probe.status]} />;
   }
   const status = itemStatus[probe.status];
   return (
