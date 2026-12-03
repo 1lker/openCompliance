@@ -276,6 +276,9 @@
   justify-content: space-between;
   gap: var(--spacing-2) var(--spacing-4);
   padding: var(--spacing-3) var(--spacing-4);
+}
+
+.engagements-start-row + .engagements-start-row {
   border-block-start: 1px solid var(--color-border);
 }
 

@@ -147,8 +147,9 @@ export async function createAuditEngagement(
     throw new Error("Invalid created audit engagement");
   }
   if (payload.workspaceId !== input.workspaceId || payload.createdByMemberId !== input.memberId
-    || payload.title !== input.title || payload.periodFrom !== input.periodFrom || payload.periodUntil !== input.periodUntil
-    || payload.accessStartsOn !== input.accessStartsOn || payload.accessEndsOn !== input.accessEndsOn) throw new ControlScopeError();
+    || payload.title !== input.title || payload.periodFrom !== input.periodFrom || payload.periodUntil !== input.periodUntil) {
+    throw new ControlScopeError();
+  }
   return payload;
 }
 

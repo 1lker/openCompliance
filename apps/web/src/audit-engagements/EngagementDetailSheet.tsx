@@ -311,13 +311,6 @@ export function EngagementDetailSheet({
               <DateText value={engagement.periodUntil} /> (exclusive)
             </Text>
           </MetadataListItem>
-          {engagement.accessStartsOn && engagement.accessEndsOn && (
-            <MetadataListItem label="Access (UTC)">
-              <Text hasTabularNumbers>
-                <DateText value={engagement.accessStartsOn} /> – <DateText value={engagement.accessEndsOn} />
-              </Text>
-            </MetadataListItem>
-          )}
           {engagement.releasedAt && (
             <MetadataListItem label="Released">
               <DateText value={engagement.releasedAt} withTime />

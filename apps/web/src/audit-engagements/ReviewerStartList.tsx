@@ -21,14 +21,14 @@ export function ReviewerStartList({ engagements, nextAfter, loadingMore, onOpen,
   onLoadMore: () => void;
 }) {
   return (
-    <VStack as="section" gap={3} aria-labelledby="reviewer-engagements-heading" className="engagements-panel">
+    <VStack as="section" gap={0} aria-labelledby="reviewer-engagements-heading" className="engagements-panel">
       <div className="engagements-panel-header">
         <Heading level={2} id="reviewer-engagements-heading">Your engagements</Heading>
       </div>
       <ul className="engagements-start-list" aria-labelledby="reviewer-engagements-heading">
         {engagements.map((engagement) => (
           <li key={engagement.id} className="engagements-start-row">
-            <VStack gap={1}>
+            <VStack gap={0.5}>
               <Button
                 label={engagement.title}
                 variant="ghost"
