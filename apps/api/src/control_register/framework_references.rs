@@ -26,7 +26,7 @@ const FIELDS: &str = "id::text AS id, control_revision, framework, edition, refe
 #[derive(Clone, Copy, Deserialize, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "control_framework", rename_all = "snake_case")]
-pub(super) enum Framework {
+pub(crate) enum Framework {
     Soc2,
     Iso27001,
     NistCsf,

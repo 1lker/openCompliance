@@ -19,7 +19,7 @@ export async function mockPeriodPreview(
     };
     requests.push(body);
     const records = body.records.map((record) => {
-      const id = record.checkId ?? record.reportId ?? record.manualEvidenceId ?? record.prowlerEvidenceId ?? "";
+      const id = record.checkId ?? record.reportId ?? record.manualEvidenceId ?? record.prowlerEvidenceId ?? record.pinId ?? "";
       const entry = governing[id];
       if (!entry || entry === "unavailable") return { record, status: "unavailable" };
       const inside = entry.date >= body.periodFrom && entry.date < body.periodUntil;

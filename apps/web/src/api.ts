@@ -15,6 +15,7 @@ export type Check = ChecksResponse["checks"][number];
 export type CheckStatus = Check["status"];
 export type Observation = Check["observations"][number];
 export type CheckSource = components["schemas"]["CheckSource"];
+export type ConnectorHealth = components["schemas"]["ConnectorHealth"];
 
 export class ApiError extends Error {
   constructor(readonly status: number) {
@@ -26,7 +27,7 @@ export class ApiError extends Error {
 const validCheckStatuses = new Set<string>(["passed", "failed", "insufficient_evidence", "not_applicable"]);
 const validProviders = new Set<string>(["github", "google_workspace"]);
 const validCoverage = new Set<string>(["complete", "partial", "unknown"]);
-const validHealth = new Set<string>(["not_configured", "configured", "verified", "degraded", "revoked"]);
+const validHealth = new Set<ConnectorHealth>(["not_configured", "configured", "verified", "degraded", "revoked"]);
 const validCoverageReasons = new Set<string>([
   "missing_permission",
   "pagination_gap",
@@ -35,6 +36,10 @@ const validCoverageReasons = new Set<string>([
   "out_of_licence",
 ]);
 const validRoles = new Set<string>(["operator", "reviewer", "tester", "participant"]);
+
+export function isConnectorHealth(value: unknown): value is ConnectorHealth {
+  return typeof value === "string" && validHealth.has(value as ConnectorHealth);
+}
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -125,7 +130,7 @@ function decodeCheckSource(value: unknown): CheckSource {
     || !validCoverage.has(value.coverage)
     || !Array.isArray(value.coverageReasons)
     || !value.coverageReasons.every((reason) => typeof reason === "string" && validCoverageReasons.has(reason))
-    || (value.health !== null && (typeof value.health !== "string" || !validHealth.has(value.health)))
+    || (value.health !== null && !isConnectorHealth(value.health))
   ) {
     throw new Error("Invalid check source payload");
   }
