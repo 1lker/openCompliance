@@ -21,6 +21,7 @@ import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import type { WorkspaceAccess } from "./api";
+import { useIsExampleWorkspace } from "./example-roles/useExampleRoster";
 import {
   publicViewKeys,
   resolveWorkflowNavGroups,
@@ -32,7 +33,6 @@ import {
 import "./workspace-shell.css";
 
 export { resolveWorkflowNavGroups, views, workflowNavGroups };
-
 
 const wideViews = new Set<View>(["evidence", "engagements", "findings"]);
 const compactNavQuery = "(width < 1024px)";
@@ -185,7 +185,6 @@ function WorkspaceRailDock({
   collapsedSignOutControl,
   roleSwitchMenu,
   collapsedRoleSwitchMenu,
-  isExampleWorkspace,
 }: {
   access: WorkspaceAccess;
   roleLabel: string;
@@ -195,9 +194,9 @@ function WorkspaceRailDock({
   collapsedSignOutControl: ReactNode;
   roleSwitchMenu?: ReactNode;
   collapsedRoleSwitchMenu?: ReactNode;
-  isExampleWorkspace: boolean;
 }) {
   const { isCollapsed, toggle } = useSideNavCollapse();
+  const isExampleWorkspace = useIsExampleWorkspace(access.workspaceId, access.role);
   const renderMode = useSideNavRenderMode();
   const isInDrawer = renderMode === "drawer" || renderMode === "drawer-content";
   const compactRail = isCollapsed && !isInDrawer;
@@ -218,7 +217,7 @@ function WorkspaceRailDock({
             <span aria-hidden="true">{monogram}</span>
           </Button>
         </Tooltip>
-        {collapsedRoleSwitchMenu}
+        {isExampleWorkspace && collapsedRoleSwitchMenu}
         {collapsedAppearanceMenu}
         {collapsedSignOutControl}
       </VStack>
@@ -246,7 +245,7 @@ function WorkspaceRailDock({
         </HStack>
       </HStack>
       <VStack gap={0.5} className="workspace-rail-utilities">
-        {roleSwitchMenu && <HStack className="workspace-rail-utility">{roleSwitchMenu}</HStack>}
+        {isExampleWorkspace && roleSwitchMenu && <HStack className="workspace-rail-utility">{roleSwitchMenu}</HStack>}
         <HStack className="workspace-rail-utility">{appearanceMenu}</HStack>
         {signOutControl}
       </VStack>
@@ -264,7 +263,6 @@ export default function WorkspaceShell({
   collapsedSignOutControl,
   roleSwitchMenu,
   collapsedRoleSwitchMenu,
-  isExampleWorkspace = false,
   actions,
   onNavigate,
   children,
@@ -278,7 +276,6 @@ export default function WorkspaceShell({
   collapsedSignOutControl?: ReactNode;
   roleSwitchMenu?: ReactNode;
   collapsedRoleSwitchMenu?: ReactNode;
-  isExampleWorkspace?: boolean;
   actions?: ReactNode;
   onNavigate?: (event: MouseEvent) => void;
   children: ReactNode;
@@ -337,7 +334,6 @@ export default function WorkspaceShell({
             collapsedSignOutControl={collapsedSignOutControl ?? signOutControl}
             roleSwitchMenu={roleSwitchMenu}
             collapsedRoleSwitchMenu={collapsedRoleSwitchMenu}
-            isExampleWorkspace={isExampleWorkspace}
           />
         }
       >

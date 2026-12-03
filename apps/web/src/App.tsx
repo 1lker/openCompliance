@@ -20,7 +20,6 @@ import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
 import MembersView, { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
 import ExampleRoleMenu from "./example-roles/ExampleRoleMenu";
 import ExampleRoleNotice from "./example-roles/ExampleRoleNotice";
-import { useExampleRoster } from "./example-roles/useExampleRoster";
 import ExternalFindings from "./ExternalFindings";
 import GitHubConnection from "./GitHubConnection";
 import OperatorOverviewWorkflow from "./overview-workflow/OperatorOverviewWorkflow";
@@ -82,26 +81,21 @@ function WorkspaceApp({
     onAccessChange,
   } = useWorkspaceSession();
   const [memberAddRequest, setMemberAddRequest] = useState(0);
-  const exampleRoles = useExampleRoster(state.kind === "sign_in" || access !== undefined);
-  const isExampleWorkspace = exampleRoles.state.kind === "ready"
-    && exampleRoles.state.roster.workspaceId === access?.workspaceId;
-  const roleSwitch = (layout: "rail" | "collapsed" | "topbar") => access && isExampleWorkspace
-    ? <ExampleRoleMenu roles={exampleRoles} currentMemberId={access.memberId} layout={layout} />
-    : undefined;
+  const roleSwitch = (layout: "rail" | "collapsed" | "topbar") => access && <ExampleRoleMenu access={access} layout={layout} />;
 
   if ((!sessionResolved || (protectedView && state.kind === "loading")) && !access) {
     return <WorkspaceEntryPending appearanceMenu={appearanceMenu} />;
   }
   if (isProtectedView(view) && state.kind === "sign_in") {
-    return <WorkspaceSignIn view={view} onSuccess={refresh} appearanceMenu={appearanceMenu} exampleRoles={exampleRoles} />;
+    return <WorkspaceSignIn view={view} onSuccess={refresh} appearanceMenu={appearanceMenu} />;
   }
   if (access?.role === "participant") {
     return (
       <ParticipantShell workspaceId={access.workspaceId} appearanceMenu={appearanceMenu}
-        roleSwitchMenu={roleSwitch("topbar")} isExampleWorkspace={isExampleWorkspace}
+        roleSwitchMenu={roleSwitch("topbar")}
         signOutControl={<WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} />}>
         {signOutState.error && <Banner status="error" role="alert" title={signOutState.error} />}
-        <ExampleRoleNotice roles={exampleRoles} />
+        <ExampleRoleNotice />
         {roleRestricted ? <EmptyState title="Assigned policies unavailable" headingLevel={2} />
           : search !== "?view=assigned-policies" || verifyingNavigation || hideProtectedContent || state.kind === "loading"
             ? <WorkspacePending view="assigned-policies" />
@@ -309,7 +303,6 @@ function WorkspaceApp({
         )}
         roleSwitchMenu={roleSwitch("rail")}
         collapsedRoleSwitchMenu={roleSwitch("collapsed")}
-        isExampleWorkspace={isExampleWorkspace}
         onNavigate={navigate}
         actions={access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
           <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
@@ -328,7 +321,7 @@ function WorkspaceApp({
         {signOutState.error && (
           <Banner status="error" role="alert" title={signOutState.error} />
         )}
-        <ExampleRoleNotice roles={exampleRoles} />
+        <ExampleRoleNotice />
         {protectedView && isReadyWorkspaceState(state) && state.stale && !verifyingNavigation && !hideProtectedContent && (
           <VStack as="section" gap={0} aria-label="Workspace refresh status">
             <Banner

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
+import type { WorkspaceAccess } from "../api";
 import {
   exampleStartHrefs,
   loadExampleRoster,
@@ -13,45 +14,91 @@ export type ExampleRosterState =
   | { kind: "unavailable" }
   | { kind: "ready"; roster: ExampleRoster };
 
-export type ExampleRoleSwitch = {
+type Snapshot = {
   state: ExampleRosterState;
   pendingMemberId: string | null;
   failed: boolean;
+};
+
+export type ExampleRoleSwitch = Snapshot & {
   switchTo: (member: ExampleRosterMember) => void;
 };
 
+/** Marks a browser tab that entered a role through the example switch. */
+const switchedWorkspaceKey = "open-compliance.example-workspace";
+
+let snapshot: Snapshot = { state: { kind: "loading" }, pendingMemberId: null, failed: false };
+let requested = false;
+const listeners = new Set<() => void>();
+
+function update(next: Partial<Snapshot>) {
+  snapshot = { ...snapshot, ...next };
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function requestRoster() {
+  if (requested) return;
+  requested = true;
+  loadExampleRoster(new AbortController().signal).then(
+    (roster) => update({ state: roster === null ? { kind: "unavailable" } : { kind: "ready", roster } }),
+    () => update({ state: { kind: "unavailable" } }),
+  );
+}
+
+function rememberSwitchedWorkspace(workspaceId: string) {
+  try {
+    window.sessionStorage.setItem(switchedWorkspaceKey, workspaceId);
+  } catch {
+    // Without storage the participant view simply omits the switch.
+  }
+}
+
+function enteredThroughExampleSwitch(workspaceId: string): boolean {
+  try {
+    return window.sessionStorage.getItem(switchedWorkspaceKey) === workspaceId;
+  } catch {
+    return false;
+  }
+}
+
+function switchTo(member: ExampleRosterMember) {
+  if (snapshot.pendingMemberId !== null || snapshot.state.kind !== "ready") return;
+  const { workspaceId } = snapshot.state.roster;
+  update({ pendingMemberId: member.memberId, failed: false });
+  switchExampleRole(member.memberId).then(
+    () => {
+      rememberSwitchedWorkspace(workspaceId);
+      window.location.assign(exampleStartHrefs[member.role]);
+    },
+    () => update({ pendingMemberId: null, failed: true }),
+  );
+}
+
 /**
- * Loads the example roster once `enabled` turns true (after the session is known) and
- * switches the session to a roster member.
+ * Shares one example roster read per page. Components that pass `load` start the read
+ * once mounted; the others only reflect it, so a screen never reads the roster on its own.
  */
-export function useExampleRoster(enabled: boolean): ExampleRoleSwitch {
-  const [state, setState] = useState<ExampleRosterState>({ kind: "loading" });
-  const [pendingMemberId, setPendingMemberId] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-
+export function useExampleRoster(load: boolean): ExampleRoleSwitch {
+  const current = useSyncExternalStore(subscribe, () => snapshot);
   useEffect(() => {
-    if (!enabled || state.kind !== "loading") return;
-    const controller = new AbortController();
-    loadExampleRoster(controller.signal).then(
-      (roster) => setState(roster === null ? { kind: "unavailable" } : { kind: "ready", roster }),
-      () => {
-        if (!controller.signal.aborted) setState({ kind: "unavailable" });
-      },
-    );
-    return () => controller.abort();
-  }, [enabled, state.kind]);
+    if (load) requestRoster();
+  }, [load]);
+  return { ...current, switchTo };
+}
 
-  const switchTo = useCallback((member: ExampleRosterMember) => {
-    setPendingMemberId(member.memberId);
-    setFailed(false);
-    switchExampleRole(member.memberId).then(
-      () => window.location.assign(exampleStartHrefs[member.role]),
-      () => {
-        setPendingMemberId(null);
-        setFailed(true);
-      },
-    );
-  }, []);
-
-  return { state, pendingMemberId, failed, switchTo };
+/**
+ * True once the roster confirms that `workspaceId` is the example workspace. Staff screens
+ * read the roster; a participant screen reads only its own assignment routes, so it reads
+ * the roster only in a tab that entered the participant role through the example switch.
+ */
+export function useIsExampleWorkspace(workspaceId: string, role: WorkspaceAccess["role"]): boolean {
+  const { state } = useExampleRoster(role !== "participant" || enteredThroughExampleSwitch(workspaceId));
+  return state.kind === "ready" && state.roster.workspaceId === workspaceId;
 }

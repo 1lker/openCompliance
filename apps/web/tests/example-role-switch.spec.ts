@@ -117,3 +117,48 @@ test("switches role from the account area with keyboard dismissal and focus retu
   await navigation;
   expect(switched).toEqual([{ memberId: "example-participant" }]);
 });
+
+test("a participant entered through the switch can leave from the top bar; a direct participant reads no roster", async ({ page }) => {
+  const participant = { workspaceId, memberId: "example-participant", role: "participant" } satisfies WorkspaceAccess;
+  let access: WorkspaceAccess | undefined = participant;
+  const rosterReads: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/example/roster") rosterReads.push(request.url());
+  });
+  await page.route("**/api/session", (route) => access
+    ? route.fulfill({ json: access })
+    : route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/example/roster", (route) => route.fulfill({ json: roster }));
+  await page.route(/\/api\/policy-acknowledgements(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access, assignments: [], nextBefore: null } }));
+  const switched: unknown[] = [];
+  await page.route("**/api/example/session", (route) => {
+    switched.push(route.request().postDataJSON());
+    return route.fulfill({ status: 204 });
+  });
+
+  await page.goto("/?view=assigned-policies");
+  await expect(page.getByRole("heading", { name: "Assigned policies", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Appearance" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Switch role" })).toHaveCount(0);
+  expect(rosterReads).toEqual([]);
+
+  access = undefined;
+  await page.goto("/");
+  const enter = page.getByRole("region", { name: "Example workspace" }).getByRole("button", { name: "Continue as Participant" });
+  await expect(enter).toBeEnabled();
+  access = participant;
+  const arrival = page.waitForURL(/\?view=assigned-policies$/);
+  await enter.click();
+  await arrival;
+  await expect(page.getByText("Example workspace", { exact: true })).toBeVisible();
+  const trigger = page.getByRole("button", { name: "Switch role" });
+  await trigger.click();
+  await expect(page.getByRole("menuitemradio", { checked: true })).toContainText("Participant");
+  access = operator;
+  const departure = page.waitForURL(/\/$/);
+  await page.getByRole("menuitemradio", { name: /Operator/ }).click();
+  await departure;
+  expect(switched).toEqual([{ memberId: "example-participant" }, { memberId: "example-operator" }]);
+});

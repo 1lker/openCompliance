@@ -5,8 +5,9 @@ import {
   DropdownMenuRadioItem,
 } from "@astryxdesign/core/DropdownMenu";
 import { Icon } from "@astryxdesign/core/Icon";
+import type { WorkspaceAccess } from "../api";
 import { roleLabels } from "../workspace-nav";
-import type { ExampleRoleSwitch } from "./useExampleRoster";
+import { useExampleRoster } from "./useExampleRoster";
 
 const menuLabel = "Switch role";
 const menuWidth = 240;
@@ -19,18 +20,18 @@ const layouts = {
 
 /** Role switch for the example workspace, shaped like the Appearance menu. */
 export default function ExampleRoleMenu({
-  roles,
-  currentMemberId,
+  access,
   layout,
 }: {
-  roles: ExampleRoleSwitch;
-  currentMemberId: string;
+  access: WorkspaceAccess;
   layout: keyof typeof layouts;
 }) {
+  const roles = useExampleRoster(false);
   const { alignment, placement, className, isIconOnly } = layouts[layout];
   const icon = <Icon icon="arrowsUpDown" size="sm" />;
+  const currentMemberId = access.memberId;
 
-  if (roles.state.kind !== "ready") return null;
+  if (roles.state.kind !== "ready" || roles.state.roster.workspaceId !== access.workspaceId) return null;
   const { members } = roles.state.roster;
   const pending = roles.pendingMemberId !== null;
   return (

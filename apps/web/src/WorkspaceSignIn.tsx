@@ -1,11 +1,9 @@
-import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
 import { EvidenceSignIn } from "./EvidenceAccess";
 import ExampleRoleChooser from "./example-roles/ExampleRoleChooser";
-import type { ExampleRoleSwitch } from "./example-roles/useExampleRoster";
 import type { ProtectedView } from "./workspace-session/types";
 import "./login.css";
 
@@ -29,12 +27,10 @@ export default function WorkspaceSignIn({
   view,
   onSuccess,
   appearanceMenu,
-  exampleRoles,
 }: {
   view: ProtectedView;
   onSuccess: () => void;
   appearanceMenu: ReactNode;
-  exampleRoles: ExampleRoleSwitch;
 }) {
   return (
     <div className="workspace-sign-in">
@@ -45,8 +41,7 @@ export default function WorkspaceSignIn({
       <main className="workspace-sign-in-main">
         <VStack className="workspace-sign-in-panel" gap={4}>
           <Heading level={1}>{signInHeadings[view]}</Heading>
-          <ExampleRoleChooser roles={exampleRoles} />
-          {exampleRoles.state.kind === "ready" && <Divider />}
+          <ExampleRoleChooser />
           <EvidenceSignIn onSuccess={onSuccess} showHeading={false} />
         </VStack>
       </main>
