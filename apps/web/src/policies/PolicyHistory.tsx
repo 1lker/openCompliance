@@ -7,7 +7,7 @@ import type { WorkspaceAccess } from "../api";
 import PolicyAcknowledgements from "../policy-acknowledgements/PolicyAcknowledgements";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
-import { CheckTimestamp } from "../WorkspaceOverview";
+import { DateText } from "../ui/DateText";
 import PolicyPerson from "./PolicyPerson";
 import PolicyRevisionView from "./PolicyRevisionView";
 import PolicyStatus from "./PolicyStatus";
@@ -37,7 +37,7 @@ export default function PolicyHistory({ access, policyId, latestPublishedRevisio
               <VStack gap={2} hAlign="start">
                 <PolicyStatus state={revision.state} />
                 <Text type="supporting" color="secondary" hasTabularNumbers>
-                  Drafted by <PolicyPerson memberId={revision.createdByMemberId} /> · <CheckTimestamp value={revision.createdAt} compact />
+                  Drafted by <PolicyPerson memberId={revision.createdByMemberId} /> · <DateText value={revision.createdAt} withTime />
                 </Text>
                 <Button label={`View revision ${revision.revision}`} variant="secondary"
                   aria-current={selectedId === revision.id ? "true" : undefined} onClick={() => setSelected(revision.id)} />

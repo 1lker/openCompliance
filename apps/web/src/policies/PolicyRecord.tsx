@@ -11,7 +11,7 @@ import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import PolicyAcknowledgements from "../policy-acknowledgements/PolicyAcknowledgements";
-import { CheckTimestamp } from "../WorkspaceOverview";
+import { DateText } from "../ui/DateText";
 import { PolicyDate } from "./dates";
 import { PolicyPublishConfirmation, PolicyReviewForm } from "./PolicyDecisionForm";
 import PolicyComparison from "./PolicyComparison";
@@ -94,7 +94,7 @@ export default function PolicyRecord({ access, detail, vm }: { access: Workspace
           <MetadataListItem label="Latest revision">
             <Text as="span" hasTabularNumbers>
               Revision {currentRevision.revision} by <PolicyPerson memberId={currentRevision.createdByMemberId} />,{" "}
-              <CheckTimestamp value={currentRevision.createdAt} compact />
+              <DateText value={currentRevision.createdAt} withTime />
             </Text>
           </MetadataListItem>
         </MetadataList>

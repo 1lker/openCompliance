@@ -55,7 +55,7 @@ export default function PolicyRegister({ policies, canOpen, canCreate, onOpen, o
       renderCell: (policy) => <Text as="span" type="supporting">{inForceText(policy)}</Text> },
     { key: "owner", header: "Owner", width: proportional(1, { minWidth: 120 }),
       renderCell: (policy) => <PolicyPerson memberId={policy.ownerMemberId} /> },
-    { key: "nextReview", header: "Next review", width: proportional(1, { minWidth: 170 }),
+    { key: "nextReview", header: "Next review", width: pixel(240),
       renderCell: (policy) => <PolicyNextReview policy={policy} /> },
   ];
   const stacked: TableColumn<Policy>[] = [

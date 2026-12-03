@@ -1,7 +1,7 @@
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon, type IconName } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
-import { PolicyDate } from "./dates";
+import { DueText } from "../ui/status/DueText";
 import { policyStateLabel, type Policy, type PolicyState } from "./transport";
 
 const stateIcons: Record<PolicyState, IconName> = {
@@ -20,13 +20,5 @@ export default function PolicyStatus({ state, revision }: { state: PolicyState; 
 
 export function PolicyNextReview({ policy }: { policy: Pick<Policy, "inForceRevision" | "reviewDue" | "nextReviewOn"> }) {
   if (policy.inForceRevision === null) return <Text as="span" type="supporting">No review date</Text>;
-  if (policy.reviewDue) {
-    return (
-      <HStack as="span" gap={1} vAlign="center">
-        <Icon icon="warning" size="xsm" color="inherit" />
-        <Text as="span" type="supporting" hasTabularNumbers>Overdue · due <PolicyDate value={policy.nextReviewOn} missing="" /></Text>
-      </HStack>
-    );
-  }
-  return <Text as="span" type="supporting" hasTabularNumbers><PolicyDate value={policy.nextReviewOn} missing="No review date" /></Text>;
+  return <DueText date={policy.nextReviewOn} state={policy.reviewDue ? "overdue" : "none"} noDateText="No review date" />;
 }

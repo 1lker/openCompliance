@@ -3,7 +3,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { Ref } from "react";
-import { CheckTimestamp } from "../WorkspaceOverview";
+import { DateText } from "../ui/DateText";
 import { PolicyDate } from "./dates";
 import PolicyPerson from "./PolicyPerson";
 import PolicyStatus from "./PolicyStatus";
@@ -12,7 +12,7 @@ import type { PolicyRevision } from "./transport";
 function RecordLine({ label, memberId, timestamp }: { label: string; memberId: string; timestamp: string }) {
   return (
     <Text as="p" type="supporting" hasTabularNumbers>
-      {label} <PolicyPerson memberId={memberId} /> · <CheckTimestamp value={timestamp} compact />
+      {label} <PolicyPerson memberId={memberId} /> · <DateText value={timestamp} withTime />
     </Text>
   );
 }
