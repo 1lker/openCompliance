@@ -10474,7 +10474,9 @@
               "revision",
               "revisedByMemberId",
               "revisedAt",
-              "ownerActive"
+              "ownerActive",
+              "reviewOverdue",
+              "hasEvidence"
             ],
             "properties": {
               "createdAt": {
@@ -10484,11 +10486,19 @@
               "createdByMemberId": {
                 "type": "string"
               },
+              "hasEvidence": {
+                "type": "boolean",
+                "description": "Manual evidence or a pinned check receipt is recorded on this revision."
+              },
               "id": {
                 "type": "string"
               },
               "ownerActive": {
                 "type": "boolean"
+              },
+              "reviewOverdue": {
+                "type": "boolean",
+                "description": "The recorded next review date is before today in UTC, on the database clock."
               },
               "revisedAt": {
                 "type": "string",
