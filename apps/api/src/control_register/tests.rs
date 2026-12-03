@@ -528,6 +528,7 @@ async fn control_evidence_links_are_scoped_idempotent_and_pin_both_revisions() {
     sqlx::query(
         "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
          VALUES ($1,$3,'Original check','Synthetic','fixture/changes','2026-01-01','failed','Fixture'),
+                ($1,'unrelated-fixture','Unrelated check','Synthetic','fixture/changes','2026-01-01','failed','Fixture'),
                 ($2,$3,'Foreign duplicate','Synthetic','foreign/changes','2026-01-01','passed','Fixture'),
                 ($2,'foreign-only','Foreign check','Synthetic','foreign/changes','2026-01-01','passed','Fixture')",
     )
@@ -631,6 +632,45 @@ async fn control_evidence_links_are_scoped_idempotent_and_pin_both_revisions() {
     let (_, reevaluated) = call(&app, &review_path, Some(&operator), None).await;
     let current_digest = reevaluated["evidenceRevisionDigest"].as_str().unwrap();
     assert_ne!(current_digest, original_digest);
+
+    let archived_path = format!("{review_path}/revisions/{original_digest}");
+    let (status, receipt) = call(&app, &archived_path, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{receipt}");
+    assert_eq!(receipt["evidenceRevisionDigest"], original_digest);
+    assert_eq!(receipt["evidence"], checked["evidence"]);
+    assert_eq!(
+        call(&app, &archived_path, Some(&reviewer), None).await,
+        hidden
+    );
+    assert_eq!(
+        call(&app, &archived_path, Some(&foreign), None).await,
+        hidden
+    );
+    let unrelated_path =
+        format!("/api/checks/unrelated-fixture/review/revisions/{original_digest}");
+    assert_eq!(
+        call(&app, &unrelated_path, Some(&operator), None).await,
+        hidden
+    );
+
+    // Retain the new revision without attaching it. The old link must not authorize it.
+    sqlx::query(
+        "INSERT INTO review_evidence_receipts (workspace_id,check_id,evidence_revision_digest,evidence)
+         VALUES ($1,$2,$3,$4)",
+    )
+    .bind(&workspace)
+    .bind(&check_id)
+    .bind(current_digest)
+    .bind(sqlx::types::Json(&reevaluated["evidence"]))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let unlinked_path = format!("{review_path}/revisions/{current_digest}");
+    assert_eq!(
+        call(&app, &unlinked_path, Some(&operator), None).await,
+        hidden
+    );
+
     let mut update = initial_definition;
     update["expectedRevision"] = json!(1);
     update["requestId"] = json!("control-edit");
