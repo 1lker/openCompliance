@@ -14,6 +14,7 @@ export type WorkspaceAccess = NonNullable<ChecksResponse["access"]>;
 export type Check = ChecksResponse["checks"][number];
 export type CheckStatus = Check["status"];
 export type Observation = Check["observations"][number];
+export type CheckSource = components["schemas"]["CheckSource"];
 
 export class ApiError extends Error {
   constructor(readonly status: number) {
@@ -22,7 +23,17 @@ export class ApiError extends Error {
   }
 }
 
-const validCheckStatuses = new Set<string>(["passed", "failed", "insufficient_evidence"]);
+const validCheckStatuses = new Set<string>(["passed", "failed", "insufficient_evidence", "not_applicable"]);
+const validProviders = new Set<string>(["github", "google_workspace"]);
+const validCoverage = new Set<string>(["complete", "partial", "unknown"]);
+const validHealth = new Set<string>(["not_configured", "configured", "verified", "degraded", "revoked"]);
+const validCoverageReasons = new Set<string>([
+  "missing_permission",
+  "pagination_gap",
+  "rate_limit",
+  "source_unavailable",
+  "out_of_licence",
+]);
 const validRoles = new Set<string>(["operator", "reviewer", "tester", "participant"]);
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -66,6 +77,9 @@ function decodeCheckSummary(value: unknown): CheckSummary {
     || !isTimestamp(value.checkedAt)
     || typeof value.status !== "string"
     || !validCheckStatuses.has(value.status)
+    || (value.provider !== undefined
+      && value.provider !== null
+      && (typeof value.provider !== "string" || !validProviders.has(value.provider)))
   ) {
     throw new Error("Invalid check summary payload");
   }
@@ -76,6 +90,7 @@ function decodeCheckSummary(value: unknown): CheckSummary {
     repository: value.repository,
     checkedAt: value.checkedAt,
     status: value.status as CheckStatus,
+    ...(typeof value.provider === "string" ? { provider: value.provider as CheckSource["provider"] } : {}),
   };
 }
 
@@ -97,6 +112,30 @@ function decodeObservation(value: unknown): Observation {
     detail: value.detail,
     recordedAt: value.recordedAt,
     source: value.source,
+  };
+}
+
+function decodeCheckSource(value: unknown): CheckSource {
+  if (
+    !isRecord(value)
+    || typeof value.provider !== "string"
+    || !validProviders.has(value.provider)
+    || typeof value.targetName !== "string"
+    || typeof value.coverage !== "string"
+    || !validCoverage.has(value.coverage)
+    || !Array.isArray(value.coverageReasons)
+    || !value.coverageReasons.every((reason) => typeof reason === "string" && validCoverageReasons.has(reason))
+    || (value.health !== null && (typeof value.health !== "string" || !validHealth.has(value.health)))
+  ) {
+    throw new Error("Invalid check source payload");
+  }
+
+  return {
+    provider: value.provider as CheckSource["provider"],
+    targetName: value.targetName,
+    coverage: value.coverage as CheckSource["coverage"],
+    coverageReasons: value.coverageReasons as CheckSource["coverageReasons"],
+    health: value.health as CheckSource["health"],
   };
 }
 
@@ -129,6 +168,7 @@ function decodeCheck(value: unknown): Check {
     rule: value.rule,
     observations: value.observations.map(decodeObservation),
     ...(value.bundleAvailable !== undefined ? { bundleAvailable: value.bundleAvailable } : {}),
+    ...(value.source !== undefined && value.source !== null ? { source: decodeCheckSource(value.source) } : {}),
   };
 }
 
@@ -148,6 +188,7 @@ function decodeOverview(value: unknown): Overview {
     || !isNonNegativeSafeInteger(value.failed)
     || !isNonNegativeSafeInteger(value.insufficientEvidence)
     || !isNonNegativeSafeInteger(value.repositoryCount)
+    || (value.tenantCount !== undefined && !isNonNegativeSafeInteger(value.tenantCount))
     || (value.latestCheckedAt !== null && !isTimestamp(value.latestCheckedAt))
     || !Array.isArray(value.recentChecks)
     || value.recentChecks.length > 5
@@ -163,6 +204,7 @@ function decodeOverview(value: unknown): Overview {
     failed: value.failed,
     insufficientEvidence: value.insufficientEvidence,
     repositoryCount: value.repositoryCount,
+    tenantCount: value.tenantCount ?? 0,
     latestCheckedAt: value.latestCheckedAt,
     recentChecks: value.recentChecks.map(decodeCheckSummary),
     ...(access !== undefined ? { access } : {}),

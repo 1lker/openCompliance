@@ -308,6 +308,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/checks/{id}/connector-record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["exportConnectorCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/checks/{id}/exceptions": {
         parameters: {
             query?: never;
@@ -2088,6 +2104,7 @@ export interface components {
             observations: components["schemas"]["Observation"][];
             repository: string;
             rule: string;
+            source?: null | components["schemas"]["CheckSource"];
             status: components["schemas"]["CheckStatus"];
             title: string;
         };
@@ -2125,8 +2142,15 @@ export interface components {
             role: components["schemas"]["Role"];
             workspaceId: string;
         };
+        CheckSource: {
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            health: null | components["schemas"]["ConnectorHealth"];
+            provider: components["schemas"]["ConnectorProvider"];
+            targetName: string;
+        };
         /** @enum {string} */
-        CheckStatus: "passed" | "failed" | "insufficient_evidence";
+        CheckStatus: "passed" | "failed" | "insufficient_evidence" | "not_applicable";
         CheckSummaries: {
             access?: null | components["schemas"]["Member"];
             checks: components["schemas"]["CheckSummary"][];
@@ -2136,6 +2160,7 @@ export interface components {
             /** Format: date-time */
             checkedAt: string;
             id: string;
+            provider?: null | components["schemas"]["ConnectorProvider"];
             repository: string;
             status: components["schemas"]["CheckStatus"];
             title: string;
@@ -2181,6 +2206,21 @@ export interface components {
             reachability: components["schemas"]["Reachability"];
             workspaceId: string;
         };
+        ConnectorCheckExportV1: {
+            checkId: string;
+            format: string;
+            /** @description The recorded rule, target, collection run, coverage, outcome and observations. */
+            record: Record<string, never>;
+            workspaceId: string;
+        };
+        /** @enum {string} */
+        ConnectorCoverage: "complete" | "partial" | "unknown";
+        /** @enum {string} */
+        ConnectorCoverageReason: "missing_permission" | "pagination_gap" | "rate_limit" | "source_unavailable" | "out_of_licence";
+        /** @enum {string} */
+        ConnectorHealth: "not_configured" | "configured" | "verified" | "degraded" | "revoked";
+        /** @enum {string} */
+        ConnectorProvider: "github" | "google_workspace";
         Control: components["schemas"]["ControlDefinition"] & {
             /** Format: date-time */
             createdAt: string;
@@ -2688,6 +2728,8 @@ export interface components {
         /** @enum {string} */
         GoogleDirectorySourceError: "configuration" | "authentication" | "scope_denied" | "rate_limited" | "unavailable" | "invalid_response";
         GoogleLatestRun: {
+            /** @description Connection health, recorded separately from every check outcome. */
+            health: components["schemas"]["ConnectorHealth"];
             latest: null | components["schemas"]["GoogleRecordedRun"];
         };
         GoogleReceipt: {
@@ -2699,12 +2741,16 @@ export interface components {
             sourceError: null | components["schemas"]["GoogleDirectorySourceError"];
         };
         GoogleRecordedRun: {
+            /** @description Evidence check recorded for this run; absent until a stored receipt is replayed. */
+            checkId: string | null;
             id: string;
             receipt: components["schemas"]["GoogleReceipt"];
             /** Format: date-time */
             recordedAt: string;
         };
         GoogleRun: {
+            /** @description Evidence check recorded for this run. */
+            checkId: string;
             id: string;
             receipt: components["schemas"]["GoogleReceipt"];
         };
@@ -2999,8 +3045,16 @@ export interface components {
             /** Format: int64 */
             passed: number;
             recentChecks: components["schemas"]["CheckSummary"][];
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Distinct repositories among checks whose source is not a Google Workspace tenant.
+             */
             repositoryCount: number;
+            /**
+             * Format: int64
+             * @description Distinct Google Workspace tenants among checks.
+             */
+            tenantCount: number;
             /** Format: int64 */
             total: number;
         };
@@ -5375,6 +5429,80 @@ export interface operations {
             };
             /** @description Bundle could not be prepared */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportConnectorCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Check identifier within the session workspace */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportRequest"];
+            };
+        };
+        responses: {
+            /** @description Portable connector check record with X-Content-SHA256 integrity pin */
+            200: {
+                headers: {
+                    /** @description SHA-256 of the complete download, prefixed by sha256: */
+                    "X-Content-SHA256"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectorCheckExportV1"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No connector record for this check in the session scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Stored record cannot be replayed */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

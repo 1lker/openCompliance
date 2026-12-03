@@ -71,11 +71,6 @@ html, body {
   box-shadow: var(--oc-card-shadow, none);
 }
 
-.evidence-check-id {
-  font-size: var(--font-size-sm);
-  line-height: var(--text-supporting-leading);
-}
-
 .evidence-list-panel {
   overflow: hidden;
 }
@@ -99,6 +94,8 @@ html, body {
 .check-trigger {
   --button-focus-offset: 1px;
   min-block-size: var(--spacing-11);
+  block-size: auto;
+  padding-block: var(--spacing-2);
   justify-content: start;
   text-align: start;
 }
@@ -109,6 +106,7 @@ html, body {
 
 .check-trigger-repo {
   font-family: var(--font-family-code);
+  overflow-wrap: anywhere;
 }
 
 .check-trigger, .result-label {

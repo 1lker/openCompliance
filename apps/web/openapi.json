@@ -1610,6 +1610,105 @@
         }
       }
     },
+    "/api/checks/{id}/connector-record": {
+      "post": {
+        "tags": [
+          "connector_contract::routes"
+        ],
+        "operationId": "exportConnectorCheck",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Check identifier within the session workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Portable connector check record with X-Content-SHA256 integrity pin",
+            "headers": {
+              "X-Content-SHA256": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "SHA-256 of the complete download, prefixed by sha256:"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorCheckExportV1"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No connector record for this check in the session scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Stored record cannot be replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/checks/{id}/exceptions": {
       "get": {
         "tags": [
@@ -12929,6 +13028,17 @@
           "rule": {
             "type": "string"
           },
+          "source": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CheckSource",
+                "description": "Connector rule source and coverage; absent for checks recorded before the contract."
+              }
+            ]
+          },
           "status": {
             "$ref": "#/components/schemas/CheckStatus"
           },
@@ -13097,12 +13207,51 @@
           }
         }
       },
+      "CheckSource": {
+        "type": "object",
+        "required": [
+          "provider",
+          "targetName",
+          "coverage",
+          "coverageReasons",
+          "health"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "health": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorHealth",
+                "description": "Latest recorded connection health of the provider; null when none is recorded."
+              }
+            ]
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "targetName": {
+            "type": "string"
+          }
+        }
+      },
       "CheckStatus": {
         "type": "string",
         "enum": [
           "passed",
           "failed",
-          "insufficient_evidence"
+          "insufficient_evidence",
+          "not_applicable"
         ]
       },
       "CheckSummaries": {
@@ -13156,6 +13305,17 @@
           },
           "id": {
             "type": "string"
+          },
+          "provider": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorProvider",
+                "description": "Connector provider of the check's source; absent for checks recorded before the contract."
+              }
+            ]
           },
           "repository": {
             "type": "string"
@@ -13322,6 +13482,66 @@
             "type": "string"
           }
         }
+      },
+      "ConnectorCheckExportV1": {
+        "type": "object",
+        "required": [
+          "format",
+          "workspaceId",
+          "checkId",
+          "record"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "record": {
+            "type": "object",
+            "description": "The recorded rule, target, collection run, coverage, outcome and observations."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConnectorCoverage": {
+        "type": "string",
+        "enum": [
+          "complete",
+          "partial",
+          "unknown"
+        ]
+      },
+      "ConnectorCoverageReason": {
+        "type": "string",
+        "enum": [
+          "missing_permission",
+          "pagination_gap",
+          "rate_limit",
+          "source_unavailable",
+          "out_of_licence"
+        ]
+      },
+      "ConnectorHealth": {
+        "type": "string",
+        "enum": [
+          "not_configured",
+          "configured",
+          "verified",
+          "degraded",
+          "revoked"
+        ]
+      },
+      "ConnectorProvider": {
+        "type": "string",
+        "enum": [
+          "github",
+          "google_workspace"
+        ]
       },
       "Control": {
         "allOf": [
@@ -15335,9 +15555,14 @@
       "GoogleLatestRun": {
         "type": "object",
         "required": [
-          "latest"
+          "latest",
+          "health"
         ],
         "properties": {
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth",
+            "description": "Connection health, recorded separately from every check outcome."
+          },
           "latest": {
             "oneOf": [
               {
@@ -15399,9 +15624,17 @@
         "required": [
           "id",
           "recordedAt",
-          "receipt"
+          "receipt",
+          "checkId"
         ],
         "properties": {
+          "checkId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Evidence check recorded for this run; absent until a stored receipt is replayed."
+          },
           "id": {
             "type": "string"
           },
@@ -15418,9 +15651,14 @@
         "type": "object",
         "required": [
           "id",
-          "receipt"
+          "receipt",
+          "checkId"
         ],
         "properties": {
+          "checkId": {
+            "type": "string",
+            "description": "Evidence check recorded for this run."
+          },
           "id": {
             "type": "string"
           },
@@ -16518,6 +16756,7 @@
           "failed",
           "insufficientEvidence",
           "repositoryCount",
+          "tenantCount",
           "latestCheckedAt",
           "recentChecks"
         ],
@@ -16559,7 +16798,13 @@
           },
           "repositoryCount": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Distinct repositories among checks whose source is not a Google Workspace tenant."
+          },
+          "tenantCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Distinct Google Workspace tenants among checks."
           },
           "total": {
             "type": "integer",
