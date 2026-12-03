@@ -112,6 +112,11 @@
   padding-block-start: 0;
 }
 
+.engagements-picker-details {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
 .engagements-pre {
   margin: 0;
   white-space: pre-wrap;

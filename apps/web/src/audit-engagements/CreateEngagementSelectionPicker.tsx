@@ -237,7 +237,7 @@ export function CreateEngagementSelectionPicker({
             return (
               <div key={check.id} className="engagements-picker-row">
                 <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-                  <VStack gap={1}>
+                  <VStack gap={1} className="engagements-picker-details">
                     <Text type="label" weight="semibold">{check.title}</Text>
                     <HStack gap={2} wrap="wrap" vAlign="center">
                       <Code color="secondary" className="engagements-code">

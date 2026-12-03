@@ -104,6 +104,10 @@ test("the list shows the server's governing date and keeps digests on one line",
   const lineHeight = await digest.evaluate((node) => parseFloat(getComputedStyle(node).lineHeight));
   expect(box!.height).toBeLessThanOrEqual(lineHeight * 1.5);
   await expect(cell.locator(".engagements-digest-focus")).toHaveAttribute("title", digestA);
+  const candidate = page.locator(".engagements-picker-row").filter({ hasText: "Production change approval" });
+  const candidateBox = await candidate.boundingBox();
+  const candidateDigest = await candidate.locator(".engagements-digest").boundingBox();
+  expect(candidateDigest!.x + candidateDigest!.width).toBeLessThanOrEqual(candidateBox!.x + candidateBox!.width);
   await expect(page.getByRole("button", { name: "Copy digest" }).first()).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth))
     .toBeLessThanOrEqual(page.viewportSize()!.width);
