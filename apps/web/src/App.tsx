@@ -123,7 +123,7 @@ function WorkspaceApp({
     content = (
       <>
         <Link href={views.evidence.href} hasUnderline>Back to evidence</Link>
-        <GitHubConnection />
+        <GitHubConnection key={sessionKey} />
       </>
     );
   } else if (view === "engagements" && access) {

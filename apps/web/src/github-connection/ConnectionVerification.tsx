@@ -1,0 +1,92 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Heading } from "@astryxdesign/core/Heading";
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Text } from "@astryxdesign/core/Text";
+import { VStack } from "@astryxdesign/core/VStack";
+import { useId, useRef, useState } from "react";
+import { CheckTimestamp } from "../WorkspaceOverview";
+import {
+  collectionFailureMessage,
+  verificationFailureMessage,
+  verifyConnection,
+  type VerificationResult,
+  type VerificationScope,
+} from "./verification";
+
+type State =
+  | { kind: "idle" | "checking" }
+  | { kind: "ready"; result: VerificationResult }
+  | { kind: "error"; message: string };
+
+function RecordedCoverage({ coverage }: { coverage: VerificationResult["coverage"] }) {
+  const { checkpoint, lastWindow } = coverage;
+  return (
+    <MetadataList label={{ position: "top" }}>
+      <MetadataListItem label="Last complete checkpoint">
+        {checkpoint ? <CheckTimestamp value={checkpoint} /> : "No complete checkpoint recorded."}
+      </MetadataListItem>
+      <MetadataListItem label="Latest collection window">
+        {lastWindow ? (
+          <VStack gap={1}>
+            <Text as="p" weight="semibold">{lastWindow.complete ? "Complete" : "Incomplete"}</Text>
+            <Text as="p">From <CheckTimestamp value={lastWindow.from} /> until <CheckTimestamp value={lastWindow.until} /> (exclusive)</Text>
+            <Text as="p" color="secondary">Recorded <CheckTimestamp value={lastWindow.recordedAt} /></Text>
+            {!lastWindow.complete && <Text as="p">{collectionFailureMessage(lastWindow.reason)}</Text>}
+          </VStack>
+        ) : "No collection window has been recorded."}
+      </MetadataListItem>
+    </MetadataList>
+  );
+}
+
+export default function ConnectionVerification({
+  scope,
+  signal,
+  onAccessFailure,
+}: {
+  scope: VerificationScope;
+  signal: AbortSignal;
+  onAccessFailure: (failure: unknown) => boolean;
+}) {
+  const headingId = useId();
+  const [state, setState] = useState<State>({ kind: "idle" });
+  const pending = useRef(false);
+
+  async function verify() {
+    if (pending.current || signal.aborted) return;
+    pending.current = true;
+    setState({ kind: "checking" });
+    try {
+      const result = await verifyConnection(scope, AbortSignal.any([signal, AbortSignal.timeout(35_000)]));
+      if (!signal.aborted) setState({ kind: "ready", result });
+    } catch (failure) {
+      if (!signal.aborted && !onAccessFailure(failure)) {
+        setState({ kind: "error", message: verificationFailureMessage(failure) });
+      }
+    } finally {
+      pending.current = false;
+    }
+  }
+
+  return (
+    <VStack as="section" aria-labelledby={headingId} hAlign="start" gap={3}>
+      <Heading level={2} id={headingId}>Connection verification</Heading>
+      <Button label="Verify connection" variant="secondary" isLoading={state.kind === "checking"} onClick={() => void verify()} />
+      {state.kind === "error" && (
+        <Banner
+          status="warning"
+          role="alert"
+          title="GitHub connection could not be verified"
+          description={state.message}
+        />
+      )}
+      {state.kind === "ready" && (
+        <VStack gap={3}>
+          <Text as="p" role="status" weight="semibold">GitHub repository is reachable.</Text>
+          <RecordedCoverage coverage={state.result.coverage} />
+        </VStack>
+      )}
+    </VStack>
+  );
+}
