@@ -580,6 +580,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/controls/{id}/evidence-requests/{evidence_request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getControlEvidenceRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/controls/{id}/evidence-requests/{evidence_request_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reviewControlEvidenceRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/controls/{id}/evidence-requests/{evidence_request_id}/submit": {
         parameters: {
             query?: never;
@@ -1436,12 +1468,14 @@ export interface components {
             controlTitle: string;
             /** Format: date */
             dueOn: string;
+            followsUpOn?: null | components["schemas"]["EvidenceRequestParent"];
             id: string;
             overdue: boolean;
             prompt: string;
             /** Format: date-time */
             requestedAt: string;
             requestedByMemberId: string;
+            review?: null | components["schemas"]["EvidenceRequestReview"];
             status: components["schemas"]["EvidenceRequestStatus"];
             submission: null | components["schemas"]["EvidenceRequestSubmission"];
         };
@@ -1450,9 +1484,22 @@ export interface components {
             nextBefore: string | null;
             requests: components["schemas"]["EvidenceRequest"][];
         };
+        EvidenceRequestParent: {
+            manualEvidenceId: string;
+            requestId: string;
+        };
         EvidenceRequestResponse: {
             access: components["schemas"]["Member"];
             request: components["schemas"]["EvidenceRequest"];
+        };
+        EvidenceRequestReview: {
+            decision: components["schemas"]["ReviewDecision"];
+            followUpRequestId: string | null;
+            manualEvidenceId: string;
+            reason: string;
+            /** Format: date-time */
+            reviewedAt: string;
+            reviewedByMemberId: string;
         };
         /** @enum {string} */
         EvidenceRequestStatus: "open" | "submitted";
@@ -1512,6 +1559,12 @@ export interface components {
             memberId: string;
             requestId: string;
             workspaceId: string;
+        };
+        FollowUpRequest: {
+            assigneeMemberId: string;
+            /** Format: date */
+            dueOn: string;
+            prompt: string;
         };
         FollowUpResponse: {
             authorMemberId: string;
@@ -1824,11 +1877,20 @@ export interface components {
             resolutionNote?: string | null;
         };
         /** @enum {string} */
+        ReviewDecision: "accepted" | "follow_up_requested";
+        /** @enum {string} */
         ReviewDisposition: "pending_review" | "accepted" | "follow_up_requested" | "exception_noted";
         ReviewErrorBody: {
             /** @description Present when the submitted evidence revision has changed. */
             currentRevisionDigest?: string | null;
             error: string;
+        };
+        ReviewEvidenceRequest: {
+            manualEvidenceId: string;
+            memberId: string;
+            requestId: string;
+            review: components["schemas"]["ReviewInput"];
+            workspaceId: string;
         };
         ReviewFollowUp: {
             evidenceRevisionDigest: string;
@@ -1844,6 +1906,16 @@ export interface components {
             resolvedByMemberId?: string | null;
             responses: components["schemas"]["FollowUpResponse"][];
             status: components["schemas"]["FollowUpStatus"];
+        };
+        ReviewInput: {
+            /** @enum {string} */
+            kind: "accepted";
+            reason: string;
+        } | {
+            followUp: components["schemas"]["FollowUpRequest"];
+            /** @enum {string} */
+            kind: "follow_up_requested";
+            reason: string;
         };
         ReviewMutationResponse: components["schemas"]["ReviewResponse"] | components["schemas"]["ReplayAcknowledgement"];
         ReviewResponse: components["schemas"]["CheckReview"] & {
@@ -5078,6 +5150,159 @@ export interface operations {
                 };
             };
             /** @description Evidence request could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getControlEvidenceRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+                /** @description Evidence request ID */
+                evidence_request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved request, pinned scope and any retained submission and review */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceRequestResponse"];
+                };
+            };
+            /** @description Invalid control or evidence request ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Evidence request unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Evidence request could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reviewControlEvidenceRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+                /** @description Evidence request ID */
+                evidence_request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewEvidenceRequest"];
+            };
+        };
+        responses: {
+            /** @description Original review for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceRequestResponse"];
+                };
+            };
+            /** @description Workspace review of the submitted custody record and any linked follow-up */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceRequestResponse"];
+                };
+            };
+            /** @description Invalid review or follow-up fields */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control, request or assignee unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Submission or review unavailable for the requested action, or request ID reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Review could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;

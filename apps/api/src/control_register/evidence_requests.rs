@@ -27,6 +27,8 @@ use crate::{
     api_error, valid_id,
 };
 
+pub(crate) mod review;
+
 const REQUEST_SELECT: &str = "SELECT request.id::text AS id,request.control_id::text AS control_id,
     request.control_revision,request.prompt,request.assignee_member_id,request.due_on,
     request.requested_at,request.requested_by_member_id,
@@ -40,7 +42,15 @@ const REQUEST_SELECT: &str = "SELECT request.id::text AS id,request.control_id::
         'evidence',jsonb_build_object('id',evidence.id::text,'controlRevision',evidence.control_revision,
           'title',evidence.title,'documentReference',evidence.document_reference,'documentDigest',evidence.document_digest,
           'evidenceOn',evidence.evidence_on,'recordedAt',evidence.recorded_at,'submittedByMemberId',evidence.submitted_by_member_id)
-    ) END AS submission
+    ) END AS submission,
+    CASE WHEN review.evidence_request_id IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
+        'decision',review.decision,'reason',review.reason,'manualEvidenceId',review.manual_evidence_id::text,
+        'reviewedAt',review.reviewed_at,'reviewedByMemberId',review.reviewed_by_member_id,
+        'followUpRequestId',review.follow_up_request_id::text
+    ) END AS review,
+    CASE WHEN parent.evidence_request_id IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
+        'requestId',parent.evidence_request_id::text,'manualEvidenceId',parent.manual_evidence_id::text
+    ) END AS follows_up_on
     FROM control_evidence_requests request
     JOIN program_controls control ON (control.workspace_id,control.id)=(request.workspace_id,request.control_id)
     LEFT JOIN program_control_revisions revision
@@ -49,6 +59,10 @@ const REQUEST_SELECT: &str = "SELECT request.id::text AS id,request.control_id::
       ON (submission.workspace_id,submission.control_id,submission.evidence_request_id)=(request.workspace_id,request.control_id,request.id)
     LEFT JOIN control_manual_evidence evidence
       ON (evidence.workspace_id,evidence.control_id,evidence.id)=(submission.workspace_id,submission.control_id,submission.manual_evidence_id)
+    LEFT JOIN control_evidence_request_reviews review
+      ON (review.workspace_id,review.control_id,review.evidence_request_id)=(request.workspace_id,request.control_id,request.id)
+    LEFT JOIN control_evidence_request_reviews parent
+      ON (parent.workspace_id,parent.control_id,parent.follow_up_request_id)=(request.workspace_id,request.control_id,request.id)
     WHERE request.workspace_id=$1 AND request.control_id=$2";
 
 #[derive(Deserialize, ToSchema)]
@@ -141,6 +155,12 @@ struct EvidenceRequest {
     #[sqlx(json)]
     #[schema(required = true)]
     submission: Option<EvidenceRequestSubmission>,
+    #[sqlx(json)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    review: Option<review::EvidenceRequestReview>,
+    #[sqlx(json)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    follows_up_on: Option<review::EvidenceRequestParent>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -195,6 +215,37 @@ pub(crate) async fn list(
         access: member,
         requests,
         next_before,
+    }))
+}
+
+#[utoipa::path(
+    get, path="/api/controls/{id}/evidence-requests/{evidence_request_id}", operation_id="getControlEvidenceRequest",
+    params(("id"=String,Path,description="Control ID"),("evidence_request_id"=String,Path,description="Evidence request ID")),
+    responses(
+        (status=200, description="Saved request, pinned scope and any retained submission and review", body=EvidenceRequestResponse),
+        (status=400, description="Invalid control or evidence request ID", body=ApiError),
+        (status=401, description="Sign-in required", body=ApiError),
+        (status=404, description="Evidence request unavailable in this scope", body=ApiError),
+        (status=500, description="Evidence request could not be read", body=ApiError)
+    )
+)]
+pub(crate) async fn detail(
+    State(state): State<AppState>,
+    Path((id, request_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Result<Json<EvidenceRequestResponse>, ApiFailure> {
+    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let request = by_id(
+        &mut tx,
+        &member,
+        positive_id(&id)?,
+        positive_id(&request_id)?,
+    )
+    .await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(EvidenceRequestResponse {
+        access: member,
+        request,
     }))
 }
 
@@ -271,20 +322,17 @@ pub(crate) async fn create(
         if current_revision(&mut tx, &member, id).await? != input.expected_revision {
             return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
         }
-        let request_id=sqlx::query_scalar::<_,i64>(
-            "INSERT INTO control_evidence_requests (workspace_id,control_id,control_revision,assignee_member_id,
-                   prompt,due_on,requested_by_member_id,request_id)
-             SELECT $1,$2,$3,$4,$5,$6,$7,$8 WHERE $6::date >= (statement_timestamp() AT TIME ZONE 'UTC')::date RETURNING id",
-        ).bind(&member.workspace_id).bind(id).bind(input.expected_revision).bind(&input.assignee_member_id)
-          .bind(&input.prompt).bind(input.due_on).bind(&member.member_id).bind(&input.request_id)
-          .fetch_optional(&mut *tx).await.map_err(access::unavailable)?
-          .ok_or_else(||api_error(StatusCode::BAD_REQUEST,"invalid_due_date"))?;
-        record_activity(
+        let request_id = insert_request(
             &mut tx,
             &member,
             id,
-            input.expected_revision,
-            ControlActivity::EvidenceRequested,
+            NewEvidenceRequest {
+                control_revision: input.expected_revision,
+                assignee_member_id: &input.assignee_member_id,
+                prompt: &input.prompt,
+                due_on: input.due_on,
+                request_id: &input.request_id,
+            },
         )
         .await?;
         (
@@ -457,6 +505,39 @@ fn bind_actor(
         return Err(invalid());
     }
     Ok(())
+}
+
+struct NewEvidenceRequest<'a> {
+    control_revision: i32,
+    assignee_member_id: &'a str,
+    prompt: &'a str,
+    due_on: NaiveDate,
+    request_id: &'a str,
+}
+
+async fn insert_request(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    input: NewEvidenceRequest<'_>,
+) -> Result<i64, ApiFailure> {
+    let id_created=sqlx::query_scalar::<_,i64>(
+        "INSERT INTO control_evidence_requests (workspace_id,control_id,control_revision,assignee_member_id,
+              prompt,due_on,requested_by_member_id,request_id)
+         SELECT $1,$2,$3,$4,$5,$6,$7,$8 WHERE $6::date >= (statement_timestamp() AT TIME ZONE 'UTC')::date RETURNING id",
+    ).bind(&member.workspace_id).bind(id).bind(input.control_revision).bind(input.assignee_member_id)
+      .bind(input.prompt).bind(input.due_on).bind(&member.member_id).bind(input.request_id)
+      .fetch_optional(&mut *connection).await.map_err(access::unavailable)?
+      .ok_or_else(||api_error(StatusCode::BAD_REQUEST,"invalid_due_date"))?;
+    record_activity(
+        connection,
+        member,
+        id,
+        input.control_revision,
+        ControlActivity::EvidenceRequested,
+    )
+    .await?;
+    Ok(id_created)
 }
 
 async fn issued_request(

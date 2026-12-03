@@ -51,6 +51,8 @@ An operator can assign a request for the current control revision to an active w
 
 A submission selects existing custody metadata for the pinned revision or records new custody metadata through that request. Later control edits leave the original ask and evidence scope intact. The saved submission retains its actor and time. Reviewers can inspect the resulting custody record when it is explicitly selected for their engagement. The evidence custodian retains the underlying file.
 
+An operator can review the submitted custody record and either accept it for the workspace or request follow-up. A follow-up opens a linked request with its own active assignee, prompt, and due date on the original control revision. The first request remains submitted with its original custody record. Each request retains its own submission and internal review. Independent audit conclusions remain recorded through the existing review workflows.
+
 ### External finding records
 
 An operator creates a finding with a scope, an external tester, and a remediation owner in the workspace. The assigned tester records an original assessment followed by dated retests. The API retains each report with its own ID, author, assessment date, recording time, and external outcome. Reuse the same request ID to retry an identical write.

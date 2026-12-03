@@ -106,6 +106,8 @@ pub(crate) struct AppState {
         control_register::evidence_requests::list,
         control_register::evidence_requests::create,
         control_register::evidence_requests::submit,
+        control_register::evidence_requests::detail,
+        control_register::evidence_requests::review::record,
         access::sign_in,
         access::sign_out,
         oidc_routes::options,
@@ -684,6 +686,15 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             "/controls/{id}/evidence-requests/{evidence_request_id}/submit",
             post(control_register::evidence_requests::submit)
                 .layer(DefaultBodyLimit::max(16 * 1024)),
+        )
+        .route(
+            "/controls/{id}/evidence-requests/{evidence_request_id}",
+            get(control_register::evidence_requests::detail),
+        )
+        .route(
+            "/controls/{id}/evidence-requests/{evidence_request_id}/review",
+            post(control_register::evidence_requests::review::record)
+                .layer(DefaultBodyLimit::max(32 * 1024)),
         )
         .route("/workspace/members", get(assignment_members::list))
         .route("/workspace/activity", get(workspace_activity::list))
