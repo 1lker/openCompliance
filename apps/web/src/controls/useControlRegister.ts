@@ -3,7 +3,9 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import {
   ControlScopeError,
   createControl,
+  listControlRevisions,
   listControls,
+  reviseControl,
   type Control,
   type ControlDefinition,
 } from "./transport";
@@ -79,19 +81,58 @@ export function useControlRegister(access: WorkspaceAccess, onAccessChange: (err
     }
   }
 
-  async function save(definition: ControlDefinition, requestId: string) {
-    const signal = lifetime.current?.signal;
+  function operationSignal(callerSignal: AbortSignal) {
+    const scopeSignal = lifetime.current?.signal;
+    return scopeSignal && AbortSignal.any([scopeSignal, callerSignal]);
+  }
+
+  function rememberControl(control: Control) {
+    setState((current) => {
+      if (current.kind !== "ready") return current;
+      const existing = current.controls.find(({ id }) => id === control.id);
+      if (!existing) return { ...current, controls: [control, ...current.controls] };
+      if (existing.revision > control.revision) return current;
+      return { ...current, controls: current.controls.map((item) => item.id === control.id ? control : item) };
+    });
+  }
+
+  async function persist(operation: (signal: AbortSignal) => Promise<Control>, callerSignal: AbortSignal) {
+    const signal = operationSignal(callerSignal);
     if (!signal || signal.aborted) return;
     try {
-      const control = await createControl(access, definition, requestId, AbortSignal.any([signal, AbortSignal.timeout(10_000)]));
+      const control = await operation(AbortSignal.any([signal, AbortSignal.timeout(10_000)]));
       if (signal.aborted) return;
-      setState((current) => current.kind === "ready" ? {
-        ...current,
-        controls: [control, ...current.controls.filter(({ id }) => id !== control.id)],
-      } : current);
+      rememberControl(control);
       return control;
     } catch (failure) {
       if (signal.aborted || handleAccessError(failure)) return;
+      throw failure;
+    }
+  }
+
+  const handleHistoryError = useCallback((failure: unknown) => {
+    if (handleAccessError(failure)) return true;
+    if (failure instanceof ApiError && failure.status === 404) {
+      lifetime.current?.abort();
+      setState({ kind: "unavailable" });
+      onAccessChange();
+      return true;
+    }
+    return false;
+  }, [handleAccessError, onAccessChange]);
+
+  async function loadLatest(control: Control, callerSignal: AbortSignal) {
+    const signal = operationSignal(callerSignal);
+    if (!signal || signal.aborted) return;
+    try {
+      const page = await listControlRevisions(access, control.id, null, AbortSignal.any([signal, AbortSignal.timeout(10_000)]));
+      if (signal.aborted) return;
+      const latest = page.revisions[0];
+      if (!latest || latest.revision <= control.revision) throw new Error("Latest revision unavailable");
+      rememberControl(latest);
+      return latest;
+    } catch (failure) {
+      if (signal.aborted || handleHistoryError(failure)) return;
       throw failure;
     }
   }
@@ -100,7 +141,12 @@ export function useControlRegister(access: WorkspaceAccess, onAccessChange: (err
     state,
     paging,
     loadOlder,
-    save,
+    save: (definition: ControlDefinition, requestId: string, signal: AbortSignal) =>
+      persist((requestSignal) => createControl(access, definition, requestId, requestSignal), signal),
+    revise: (control: Control, definition: ControlDefinition, requestId: string, signal: AbortSignal) =>
+      persist((requestSignal) => reviseControl(access, control.id, control.revision, definition, requestId, requestSignal), signal),
+    loadLatest,
+    handleHistoryError,
     retry: () => setAttempt((value) => value + 1),
   };
 }
