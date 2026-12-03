@@ -95,7 +95,7 @@ export function CreateEngagementForm({
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
-  const [refused, setRefused] = useState<readonly RecordPeriod[]>([]);
+  const [refusal, setRefusal] = useState<{ period: string; records: readonly RecordPeriod[] }>();
   const formRef = useRef<HTMLFormElement>(null);
   const refusalBannerRef = useRef<HTMLDivElement>(null);
   const submittingRef = useRef(false);
@@ -189,6 +189,11 @@ export function CreateEngagementForm({
     && returnedReviewerIds.has(normalizedReviewer);
   const titleValid = isValidTitle(normalizedTitle);
   const selectionCount = countSelections(pinned);
+  // A refusal answers the period that was submitted; once the period changes the rows show the new answers.
+  const refused = useMemo(
+    () => refusal?.period === `${periodFrom}/${periodUntil}` ? refusal.records : [],
+    [periodFrom, periodUntil, refusal],
+  );
   const refusals = useMemo(
     () => new Map(refused.map((entry) => [periodKey(entry.record), entry])),
     [refused],
@@ -236,7 +241,7 @@ export function CreateEngagementForm({
     submittingRef.current = true;
     setSubmitting(true);
     setSubmitError("");
-    setRefused([]);
+    setRefusal(undefined);
     const requestId = getRequestId("eng");
     try {
       const created = await createAuditEngagement(
@@ -275,9 +280,12 @@ export function CreateEngagementForm({
           rotateRequestId();
           setSubmitError("This request ID was already used for different parameters. Submit again to retry with a new request ID.");
         } else if (error.code === "selection_unavailable") {
-          setRefused(error.refused);
-          setSubmitError(refusalSummary(error.refused.length));
-          requestAnimationFrame(() => refusalBannerRef.current?.focus());
+          if (error.refused.length > 0) {
+            setRefusal({ period: `${periodFrom}/${periodUntil}`, records: error.refused });
+            requestAnimationFrame(() => refusalBannerRef.current?.focus());
+          } else {
+            setSubmitError("The reviewer or a selected evidence record is unavailable in this workspace.");
+          }
         } else if (error.code === "github_window_outside_engagement_period") {
           setSubmitError("The complete collection window must fit within the engagement’s UTC dates.");
         } else if (error.code === "invalid_github_window_sample" || error.code === "invalid_github_population"
@@ -320,7 +328,7 @@ export function CreateEngagementForm({
               <Banner
                 status="warning"
                 role="alert"
-                title={submitError}
+                title={refusalSummary(refused.length)}
                 description="Each refused row is marked with the date that put it outside the period, or as unavailable. Your other input is kept."
                 endContent={(
                   <Button
@@ -474,7 +482,7 @@ export function CreateEngagementForm({
             onRemove={() => setPinned((previous) => ({ ...previous, windowSample: undefined }))}
           />
 
-          {submitError && refused.length === 0 && <Banner status="error" role="alert" title={submitError} />}
+          {submitError && <Banner status="error" role="alert" title={submitError} />}
 
           <HStack gap={2} wrap="wrap">
             <Button
