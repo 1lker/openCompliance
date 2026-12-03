@@ -264,6 +264,10 @@ node scripts/sync-roadmap.mjs --watch
 
 The watcher refreshes the snapshot every minute. Docker mounts a read-only feed containing the last successful sync time and each tracked PR’s number, URL, state, draft flag, and CI summary. The browser reads that feed, and the GitHub credential stays on the host. The bundled plan remains available when the feed is unavailable.
 
+## Built with
+
+The interface is built on [Astryx](https://github.com/meta/astryx), an open-source design system by Meta Open Source, through `@astryxdesign/core` and `@astryxdesign/theme-neutral`. Astryx is MIT licensed, and its license text ships with the app at `/licenses/astryx.txt`. Its documentation is at [astryx.atmeta.com/storybook](https://astryx.atmeta.com/storybook/). Open Compliance has one design language of its own on top of it; [DESIGN.md](DESIGN.md) is the guide. The same credit is in the app under `About` in the account area.
+
 ## Contribute
 
 Get an independent review on each pull request before merging.
@@ -275,7 +279,10 @@ pnpm --dir apps/web install --frozen-lockfile
 pnpm --dir apps/web dev
 cargo test --locked --workspace
 pnpm --dir apps/web build
+pnpm --dir apps/web lint
 ```
+
+`lint` refuses a new CSS import outside `apps/web/src/ui` and a new inline `style`; DESIGN.md explains why. No workflow runs it, so run it before opening a pull request.
 
 Start Compose before developing against the API. Vite proxies `/api` to port 3000 by default. Set `OPEN_COMPLIANCE_API_URL` when using another local port.
 
