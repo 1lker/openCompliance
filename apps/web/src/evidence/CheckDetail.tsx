@@ -11,6 +11,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import type { Ref } from "react";
 import type { ApiError, Check, WorkspaceAccess } from "../api";
 import AuditorReview, { type ConfirmedReview404, type ReviewNotFoundScope } from "../AuditorReview";
+import { FollowUpDraft } from "../check-drafts/FollowUpDraft";
 import { EvidenceRemediationWorkflow } from "../remediation";
 import { CheckResult, CheckTimestamp } from "../WorkspaceOverview";
 
@@ -44,7 +45,6 @@ export function CheckDetail({
         </Heading>
         <HStack gap={2} wrap="wrap" vAlign="center">
           <CheckResult status={check.status} />
-          <Code color="secondary" className="evidence-check-id">{check.id}</Code>
         </HStack>
         <Text as="p" color="secondary">{check.description}</Text>
         <Button
@@ -99,6 +99,18 @@ export function CheckDetail({
           <Text as="p" color="secondary">No observations were recorded for this check.</Text>
         )}
       </VStack>
+
+      {access?.role === "operator" && onAccessChange && check.status === "insufficient_evidence" && (
+        <>
+          <Divider />
+          <FollowUpDraft
+            key={`${access.workspaceId}:${access.memberId}:${check.id}`}
+            access={access}
+            checkId={check.id}
+            onAccessChange={onAccessChange}
+          />
+        </>
+      )}
 
       {canReviewCheck && access && onAccessChange && check.status === "failed" && (
         <EvidenceRemediationWorkflow

@@ -71,11 +71,6 @@ html, body {
   box-shadow: var(--oc-card-shadow, none);
 }
 
-.evidence-check-id {
-  font-size: var(--font-size-sm);
-  line-height: var(--text-supporting-leading);
-}
-
 .evidence-list-panel {
   overflow: hidden;
 }
