@@ -4731,7 +4731,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Evidence snapshot retained for a recorded review, exception or retest */
+            /** @description Evidence snapshot retained for a recorded review, exception, retest, or operator-accessible control evidence link */
             200: {
                 headers: {
                     [name: string]: unknown;

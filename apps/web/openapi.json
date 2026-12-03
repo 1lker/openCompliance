@@ -2549,7 +2549,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Evidence snapshot retained for a recorded review, exception or retest",
+            "description": "Evidence snapshot retained for a recorded review, exception, retest, or operator-accessible control evidence link",
             "content": {
               "application/json": {
                 "schema": {

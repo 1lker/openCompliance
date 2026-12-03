@@ -187,7 +187,7 @@ pub(crate) async fn read(
     operation_id = "getReviewedEvidenceRevision",
     params(("id" = String, Path, description = "Workspace check ID"), ("digest" = String, Path, description = "Recorded SHA-256 revision")),
     responses(
-        (status = 200, description = "Evidence snapshot retained for a recorded review, exception or retest", body = Receipt),
+        (status = 200, description = "Evidence snapshot retained for a recorded review, exception, retest, or operator-accessible control evidence link", body = Receipt),
         (status = 400, description = "Invalid digest", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Check or revision unavailable in this scope", body = ApiError),
@@ -210,11 +210,14 @@ pub(crate) async fn read_revision(
              SELECT 1 FROM check_exception_proposals WHERE workspace_id=$1 AND check_id=$2 AND evidence_revision_digest=$3
          ) OR EXISTS (
              SELECT 1 FROM check_exception_retests WHERE workspace_id=$1 AND proof_check_id=$2 AND proof_evidence_revision_digest=$3
-         )",
+         ) OR ($4 AND EXISTS (
+             SELECT 1 FROM control_evidence_links WHERE workspace_id=$1 AND check_id=$2 AND evidence_revision_digest=$3
+         ))",
     )
     .bind(&member.workspace_id)
     .bind(&id)
     .bind(&digest)
+    .bind(member.role == Role::Operator)
     .fetch_optional(&mut *tx)
     .await
     .map_err(database_error)?
