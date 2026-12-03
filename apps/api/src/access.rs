@@ -535,7 +535,7 @@ pub(crate) async fn open_preview_session(
     member: &str,
 ) -> Result<Option<String>, SessionError> {
     let token = random_token().map_err(|_| SessionError::Token)?;
-    let digest = digest_token(&token).expect("Generated token is valid");
+    let digest = digest_token(&token).ok_or(SessionError::Token)?;
     let opened = sqlx::query(
         "INSERT INTO sessions (digest, workspace_id, member_id)
          SELECT $1, workspace_id, member_id FROM workspace_members
