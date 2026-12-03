@@ -21,6 +21,7 @@ use crate::{
 
 pub(crate) mod feedback;
 pub(crate) mod handoff;
+pub(crate) mod manual_evidence;
 
 const PAGE_SIZE: usize = 50;
 const MAX_SELECTIONS: usize = 50;
@@ -77,8 +78,11 @@ pub(crate) struct CreateAuditEngagement {
     period_from: NaiveDate,
     /// First excluded UTC date.
     period_until: NaiveDate,
-    /// At most 50 exact check revisions and external reports.
+    /// Selected check revisions and external reports.
     selections: Vec<AuditSelection>,
+    /// Manual metadata selections share the 50-item limit with selections.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    manual_evidence_selections: Vec<manual_evidence::ManualEvidenceSelection>,
 }
 
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
@@ -115,6 +119,8 @@ pub(crate) struct AuditEngagementDetail {
     access: Member,
     engagement: AuditEngagement,
     selections: Vec<AuditSelection>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    manual_evidence_selections: Vec<manual_evidence::ManualEvidenceSelection>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -243,6 +249,9 @@ pub(crate) async fn create(
     for selection in &input.selections {
         attach(&state, &mut tx, &member, &engagement, selection).await?;
     }
+    for selection in &input.manual_evidence_selections {
+        manual_evidence::attach(&mut tx, &engagement, selection).await?;
+    }
     sqlx::query(
         "INSERT INTO audit_engagement_reviewers (workspace_id, engagement_id, member_id)
          VALUES ($1, $2, $3)",
@@ -281,6 +290,7 @@ pub(crate) async fn read(
     let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let selections = selections(&mut tx, &member.workspace_id, &id, None).await?;
+    let manual_evidence_selections = manual_evidence::selections(&mut tx, &engagement).await?;
     event(
         &mut tx,
         &member,
@@ -293,6 +303,7 @@ pub(crate) async fn read(
         access: member,
         engagement,
         selections,
+        manual_evidence_selections,
     }))
 }
 
@@ -692,6 +703,7 @@ enum AuditTarget<'a> {
     Check(&'a str, &'a str, &'a str),
     Report(&'a str, &'a str, &'a str),
     Feedback(&'a str, &'a str),
+    ManualEvidence(&'a str, &'a str),
 }
 
 async fn event(
@@ -706,6 +718,7 @@ async fn event(
         AuditTarget::Check(id, check, digest) => (Some(id), Some(check), None, Some(digest)),
         AuditTarget::Report(id, finding, report) => (Some(id), None, Some(finding), Some(report)),
         AuditTarget::Feedback(id, feedback) => (Some(id), None, None, Some(feedback)),
+        AuditTarget::ManualEvidence(id, evidence) => (Some(id), None, None, Some(evidence)),
     };
     sqlx::query(
         "INSERT INTO access_events (workspace_id, member_id, kind, audit_engagement_id, check_id, external_finding_id, audit_item_id)
@@ -743,6 +756,7 @@ impl AuditSelection {
 
 fn validate(input: &mut CreateAuditEngagement) -> Result<(), ApiFailure> {
     input.title = input.title.trim().to_owned();
+    let total = input.selections.len() + input.manual_evidence_selections.len();
     if input.title.is_empty()
         || input.title.chars().count() > 160
         || input.title.chars().any(char::is_control)
@@ -752,16 +766,27 @@ fn validate(input: &mut CreateAuditEngagement) -> Result<(), ApiFailure> {
         || input.period_from >= input.period_until
         || input.period_from.year() < 1
         || input.period_until.year() > 9999
-        || input.selections.is_empty()
-        || input.selections.len() > MAX_SELECTIONS
+        || total == 0
+        || total > MAX_SELECTIONS
     {
         return Err(invalid());
     }
-    if input.selections.iter().any(|selection| !selection.valid()) {
+    if input.selections.iter().any(|selection| !selection.valid())
+        || input
+            .manual_evidence_selections
+            .iter()
+            .any(|selection| !selection.valid())
+    {
         return Err(invalid());
     }
     input.selections.sort();
-    if input.selections.windows(2).any(|pair| pair[0] == pair[1]) {
+    input.manual_evidence_selections.sort();
+    if input.selections.windows(2).any(|pair| pair[0] == pair[1])
+        || input
+            .manual_evidence_selections
+            .windows(2)
+            .any(|pair| pair[0] == pair[1])
+    {
         return Err(invalid());
     }
     Ok(())

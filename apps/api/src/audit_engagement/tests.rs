@@ -565,6 +565,7 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
         );
     }
     assert_eq!(handoff["reports"], json!([reports[0]]));
+    assert!(handoff.get("manualEvidence").is_none());
     let entries = handoff["feedback"].as_array().unwrap();
     assert_eq!(entries.len(), 54);
     assert_eq!(entries[0], question);
@@ -848,4 +849,222 @@ async fn compact_handoff_can_fit_when_postgres_receipt_text_exceeds_the_download
         "receipt text {receipt_text_bytes} bytes, serialized handoff {} bytes",
         bytes.len()
     );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    let auditor = sign_in(&app, &pool, &workspace, "auditor", Role::Reviewer, None).await;
+    let outsider = sign_in(&app, &pool, &workspace, "outsider", Role::Reviewer, None).await;
+    let foreign = sign_in(
+        &app,
+        &pool,
+        &other_workspace,
+        "operator",
+        Role::Operator,
+        None,
+    )
+    .await;
+
+    let definition = |workspace: &str| {
+        json!({
+            "workspaceId":workspace, "memberId":"operator", "requestId":"control",
+            "title":"Release review", "scope":"Production", "objective":"Record release reviews.",
+            "ownerMemberId":"operator", "applicability":"applicable", "nextReviewOn":"2027-01-01",
+        })
+    };
+    let (status, created) = call(
+        &app,
+        "/api/controls",
+        &operator,
+        Some(definition(&workspace)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let control = created["control"]["id"].as_str().unwrap();
+    let (status, foreign_control) = call(
+        &app,
+        "/api/controls",
+        &foreign,
+        Some(definition(&other_workspace)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{foreign_control}");
+    let foreign_id = foreign_control["control"]["id"].as_str().unwrap();
+    let manual_path = |id: &str| format!("/api/controls/{id}/manual-evidence");
+    let manual_input = |workspace: &str, request: &str, evidence_on: &str| {
+        json!({
+            "workspaceId":workspace,"memberId":"operator","requestId":request,"expectedRevision":1,
+            "title":"Custodian report","documentReference":format!("{request}.pdf"),
+            "documentDigest":format!("sha256:{}", "a".repeat(64)),"evidenceOn":evidence_on,
+        })
+    };
+    let (status, in_period) = call(
+        &app,
+        &manual_path(control),
+        &operator,
+        Some(manual_input(&workspace, "start", "2026-01-10")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{in_period}");
+    let (status, unselected) = call(
+        &app,
+        &manual_path(control),
+        &operator,
+        Some(manual_input(&workspace, "unselected", "2026-01-11")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{unselected}");
+    let (status, end) = call(
+        &app,
+        &manual_path(control),
+        &operator,
+        Some(manual_input(&workspace, "end", "2026-01-20")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{end}");
+    let (status, foreign_record) = call(
+        &app,
+        &manual_path(foreign_id),
+        &foreign,
+        Some(manual_input(&other_workspace, "foreign", "2026-01-10")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{foreign_record}");
+
+    let select = |control_id: &str, response: &Value| {
+        json!({
+            "controlId":control_id,"manualEvidenceId":response["evidence"]["id"]
+        })
+    };
+    let selected = select(control, &in_period);
+    let mut input = json!({
+        "workspaceId":workspace, "memberId":"operator", "requestId":"manual-engagement",
+        "title":"Manual evidence sample", "periodFrom":"2026-01-10", "periodUntil":"2026-01-20",
+        "reviewerMemberId":"auditor", "selections":[],
+        "manualEvidenceSelections":[select(foreign_id, &foreign_record)]
+    });
+    let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    assert_eq!(
+        call(&app, ENGAGEMENTS, &operator, Some(input.clone())).await,
+        hidden
+    );
+    input["manualEvidenceSelections"] = json!([select(control, &end)]);
+    assert_eq!(
+        call(&app, ENGAGEMENTS, &operator, Some(input.clone())).await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"selection_unavailable"})
+        )
+    );
+    input["manualEvidenceSelections"] = json!([selected]);
+    let (status, engagement) = call(&app, ENGAGEMENTS, &operator, Some(input.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{engagement}");
+    assert_eq!(
+        call(&app, ENGAGEMENTS, &operator, Some(input)).await,
+        (StatusCode::OK, engagement.clone())
+    );
+    let base = format!("{ENGAGEMENTS}/{}", engagement["id"].as_str().unwrap());
+    let (status, detail) = call(&app, &base, &auditor, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["selections"], json!([]));
+    assert_eq!(detail["manualEvidenceSelections"], json!([selected]));
+    assert_eq!(
+        call(&app, &manual_path(control), &auditor, None).await,
+        hidden
+    );
+
+    let inspect = |control_id, item: &Value| {
+        format!(
+            "{base}/controls/{control_id}/manual-evidence/{}",
+            item["evidence"]["id"].as_str().unwrap()
+        )
+    };
+    let item_path = inspect(control, &in_period);
+    let (status, pinned) = call(&app, &item_path, &auditor, None).await;
+    assert_eq!(status, StatusCode::OK, "{pinned}");
+    assert_eq!(pinned["access"]["memberId"], "auditor");
+    assert_eq!(pinned["evidence"], in_period["evidence"]);
+    assert_eq!(
+        call(&app, &inspect(control, &unselected), &auditor, None).await,
+        hidden
+    );
+    assert_eq!(
+        call(&app, &inspect(foreign_id, &foreign_record), &auditor, None).await,
+        hidden
+    );
+    assert_eq!(call(&app, &item_path, &outsider, None).await, hidden);
+    assert_eq!(call(&app, &item_path, &foreign, None).await, hidden);
+
+    let mut revised_control = definition(&workspace);
+    revised_control["expectedRevision"] = json!(1);
+    revised_control["requestId"] = json!("changed-control");
+    revised_control["scope"] = json!("All releases");
+    let (status, _) = call(
+        &app,
+        &format!("/api/controls/{control}/revisions"),
+        &operator,
+        Some(revised_control),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    let export = format!("{base}/export");
+    let binding = json!({"workspaceId":workspace,"memberId":"auditor"});
+    let (status, handoff) = call(&app, &export, &auditor, Some(binding.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{handoff}");
+    assert_eq!(handoff["formatVersion"], 1);
+    assert_eq!(
+        handoff["manualEvidence"],
+        json!([{"controlId":control,"evidence":in_period["evidence"]}])
+    );
+    assert_eq!(handoff["checks"], json!([]));
+    assert_eq!(handoff["reports"], json!([]));
+    assert_eq!(handoff["feedback"], json!([]));
+    assert_eq!(
+        handoff["manualEvidence"][0]["evidence"]["controlRevision"],
+        1
+    );
+
+    let feedback = json!({
+        "workspaceId":workspace,"memberId":"auditor","requestId":"manual-feedback",
+        "action":"follow_up","selection":{"kind":"manual_evidence","controlId":control,
+                                          "manualEvidenceId":selected["manualEvidenceId"]},
+        "prompt":"Request a receipt.",
+    });
+    assert_eq!(
+        call(&app, &format!("{base}/feedback"), &auditor, Some(feedback)).await,
+        (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"}))
+    );
+    let (status, _) = call(
+        &app,
+        &format!("{base}/revoke"),
+        &operator,
+        Some(json!({"workspaceId":workspace,"memberId":"operator"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(call(&app, &item_path, &auditor, None).await, hidden);
+    assert_eq!(call(&app, &export, &auditor, Some(binding)).await, hidden);
+    let (_, retained) = call(&app, &item_path, &operator, None).await;
+    assert_eq!(retained["evidence"], in_period["evidence"]);
 }
