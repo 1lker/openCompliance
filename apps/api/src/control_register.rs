@@ -40,11 +40,41 @@ const LATEST_CONTROL_REVISION: &str = "LEFT JOIN LATERAL (
              ORDER BY r.revision DESC LIMIT 1
          ) latest ON TRUE";
 
+/// SQL predicate: manual evidence is recorded on the given control revision.
+fn manual_evidence_on(workspace: &str, control: &str, revision: &str) -> String {
+    format!(
+        "EXISTS (
+            SELECT 1 FROM control_manual_evidence manual
+            WHERE (manual.workspace_id,manual.control_id,manual.control_revision)=({workspace},{control},{revision})
+         )"
+    )
+}
+
+/// SQL predicate: a check receipt is pinned to the given control revision.
+fn check_evidence_on(workspace: &str, control: &str, revision: &str) -> String {
+    format!(
+        "EXISTS (
+            SELECT 1 FROM control_evidence_links check_link
+            WHERE (check_link.workspace_id,check_link.control_id,check_link.control_revision)=({workspace},{control},{revision})
+         )"
+    )
+}
+
+/// SQL predicate: the given control revision has manual or pinned check evidence.
+fn evidence_on(workspace: &str, control: &str, revision: &str) -> String {
+    format!(
+        "({} OR {})",
+        manual_evidence_on(workspace, control, revision),
+        check_evidence_on(workspace, control, revision)
+    )
+}
+
 pub(crate) mod applicability_statements;
 pub(crate) mod evidence_links;
 pub(crate) mod evidence_requests;
 pub(crate) mod framework_references;
 pub(crate) mod manual_evidence;
+pub(crate) mod needs_attention;
 pub(crate) mod policies;
 pub(crate) mod program_risks;
 pub(crate) mod program_scope;

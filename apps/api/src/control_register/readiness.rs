@@ -9,8 +9,8 @@ use sqlx::{FromRow, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    LATEST_CONTROL_REVISION, PAGE_SIZE, invalid, not_found, operator, positive_id,
-    program_scope::ScopeKind,
+    LATEST_CONTROL_REVISION, PAGE_SIZE, evidence_on, invalid, manual_evidence_on, not_found,
+    operator, positive_id, program_scope::ScopeKind,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
@@ -147,11 +147,7 @@ pub(crate) async fn list(
                        ELSE latest.definition->>'applicability'='applicable' END
          ), current_evidence AS MATERIALIZED (
             SELECT control.*,
-                   linked_current AND EXISTS (
-                       SELECT 1 FROM control_manual_evidence manual
-                       WHERE (manual.workspace_id,manual.control_id,manual.control_revision)=
-                             (control.workspace_id,control.id,control.revision)
-                   ) AS has_manual,
+                   linked_current AND {current_manual} AS has_manual,
                    pinned.total > 0 AS has_check,
                    pinned.passed,pinned.failed,pinned.insufficient_evidence
             FROM applicable control
@@ -173,17 +169,7 @@ pub(crate) async fn list(
                            SELECT 1 FROM scoped_links earlier
                            WHERE (earlier.workspace_id,earlier.control_id)=(control.workspace_id,control.id)
                              AND earlier.control_revision<control.revision
-                             AND (
-                                 EXISTS (
-                                     SELECT 1 FROM control_manual_evidence manual
-                                     WHERE (manual.workspace_id,manual.control_id,manual.control_revision)=
-                                           (earlier.workspace_id,earlier.control_id,earlier.control_revision)
-                                 ) OR EXISTS (
-                                     SELECT 1 FROM control_evidence_links check_link
-                                     WHERE (check_link.workspace_id,check_link.control_id,check_link.control_revision)=
-                                           (earlier.workspace_id,earlier.control_id,earlier.control_revision)
-                                 )
-                             )
+                             AND {earlier_evidence}
                        ) THEN 'earlier_only'
                        ELSE 'none'
                    END AS evidence_status
@@ -218,6 +204,12 @@ pub(crate) async fn list(
                     )
                 ) ORDER BY page.id DESC) FROM page), '[]'::jsonb) AS controls
          FROM scope",
+        current_manual = manual_evidence_on("control.workspace_id", "control.id", "control.revision"),
+        earlier_evidence = evidence_on(
+            "earlier.workspace_id",
+            "earlier.control_id",
+            "earlier.control_revision"
+        ),
     ))
     .bind(&member.workspace_id)
     .bind(scope_entry_id)
