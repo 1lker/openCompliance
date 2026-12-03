@@ -169,8 +169,9 @@
           "id": "policy-library",
           "title": "Policy lifecycle and attestations",
           "description": "Draft, review, publish, and revise policies. Record who acknowledged each published version.",
-          "status": "in_progress",
-          "pullRequest": 82
+          "status": "done",
+          "pullRequest": 82,
+          "relatedPullRequests": [83]
         },
         {
           "id": "readiness-dashboard",

@@ -11,6 +11,7 @@ export type WorkspaceView =
   | "risk-register"
   | "applicability-statements"
   | "policies"
+  | "assigned-policies"
   | "activity"
   | "roadmap"
   | "github";

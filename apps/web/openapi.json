@@ -5206,6 +5206,259 @@
         }
       }
     },
+    "/api/policy-acknowledgements": {
+      "get": {
+        "tags": [
+          "control_register::policies::acknowledgements"
+        ],
+        "operationId": "listAssignedPolicyAcknowledgements",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 live policy assignments for the signed participant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyAcknowledgementPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Participant assignments unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Assignments could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/policy-acknowledgements/{id}": {
+      "get": {
+        "tags": [
+          "control_register::policies::acknowledgements"
+        ],
+        "operationId": "getAssignedPolicyAcknowledgement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy acknowledgement assignment ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Exact assigned published policy text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyAcknowledgementDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid assignment ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Live assignment unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Assigned revision could not be read or verified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/policy-acknowledgements/{id}/acknowledge": {
+      "post": {
+        "tags": [
+          "control_register::policies::acknowledgements"
+        ],
+        "operationId": "acknowledgeAssignedPolicy",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy acknowledgement assignment ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcknowledgePolicy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original acknowledgement for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyAcknowledgementResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Exact assigned revision acknowledged",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyAcknowledgementResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid acknowledgement binding",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Live assignment unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision digest mismatch or existing acknowledgement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Acknowledgement could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/program/applicability-statements": {
       "get": {
         "tags": [
@@ -5982,6 +6235,213 @@
           },
           "500": {
             "description": "Policy draft could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/program/policies/{id}/revisions/{revision}/acknowledgements": {
+      "get": {
+        "tags": [
+          "control_register::policies::acknowledgements"
+        ],
+        "operationId": "listPublishedPolicyAcknowledgements",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "path",
+            "description": "Exact published revision",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 active and historical assignments for the published revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyAcknowledgementPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid policy, revision or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Published revision unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Assignments could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "control_register::policies::acknowledgements"
+        ],
+        "operationId": "assignPolicyAcknowledgement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "path",
+            "description": "Exact published revision",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignPolicyAcknowledgement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original assignment for an identical request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyAcknowledgementResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Published revision assigned to an active participant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyAcknowledgementResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid assignment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Published revision or participant unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicting request or existing active assignment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Assignment could not be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -7572,6 +8032,30 @@
   },
   "components": {
     "schemas": {
+      "AcknowledgePolicy": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "revisionDigest"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "revisionDigest": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ActivityEvent": {
         "type": "object",
         "required": [
@@ -7762,6 +8246,30 @@
           }
         }
       },
+      "AssignPolicyAcknowledgement": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "recipientMemberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "recipientMemberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "AssignRequest": {
         "type": "object",
         "required": [
@@ -7789,6 +8297,39 @@
             "type": "string"
           },
           "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "AssignedPolicyText": {
+        "type": "object",
+        "required": [
+          "policyId",
+          "revision",
+          "title",
+          "content",
+          "publishedAt",
+          "revisionDigest"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "revisionDigest": {
+            "type": "string"
+          },
+          "title": {
             "type": "string"
           }
         }
@@ -10718,6 +11259,115 @@
         },
         "additionalProperties": false
       },
+      "PolicyAcknowledgementAssignment": {
+        "type": "object",
+        "required": [
+          "id",
+          "policyId",
+          "revision",
+          "title",
+          "publishedAt",
+          "recipientMemberId",
+          "assignedAt",
+          "active",
+          "acknowledgedAt"
+        ],
+        "properties": {
+          "acknowledgedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "assignedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "policyId": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recipientMemberId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "PolicyAcknowledgementDetail": {
+        "type": "object",
+        "required": [
+          "access",
+          "assignment",
+          "policy"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "assignment": {
+            "$ref": "#/components/schemas/PolicyAcknowledgementAssignment"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/AssignedPolicyText"
+          }
+        }
+      },
+      "PolicyAcknowledgementPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "assignments",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "assignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyAcknowledgementAssignment"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PolicyAcknowledgementResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "assignment"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "assignment": {
+            "$ref": "#/components/schemas/PolicyAcknowledgementAssignment"
+          }
+        }
+      },
       "PolicyDetail": {
         "type": "object",
         "required": [
@@ -11923,7 +12573,8 @@
         "enum": [
           "operator",
           "reviewer",
-          "tester"
+          "tester",
+          "participant"
         ]
       },
       "ScheduleRequest": {

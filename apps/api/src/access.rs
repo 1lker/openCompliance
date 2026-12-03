@@ -147,6 +147,7 @@ pub(crate) enum Role {
     Operator,
     Reviewer,
     Tester,
+    Participant,
 }
 
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
@@ -194,6 +195,19 @@ pub(crate) async fn member(
     policy: &AccessPolicy,
     headers: &HeaderMap,
 ) -> Result<Option<Member>, ApiFailure> {
+    match session_member(connection, policy, headers).await? {
+        Some(member) if !matches!(member.role, Role::Operator | Role::Reviewer | Role::Tester) => {
+            Err(api_error(StatusCode::NOT_FOUND, "not_found"))
+        }
+        member => Ok(member),
+    }
+}
+
+async fn session_member(
+    connection: &mut PgConnection,
+    policy: &AccessPolicy,
+    headers: &HeaderMap,
+) -> Result<Option<Member>, ApiFailure> {
     let Some(digest) = policy.session_digest(headers) else {
         return Ok(None);
     };
@@ -219,6 +233,35 @@ pub(crate) async fn member(
     .fetch_optional(connection)
     .await
     .map_err(unavailable)
+}
+
+pub(crate) async fn policy_participant(
+    state: &AppState,
+    headers: &HeaderMap,
+    write: bool,
+) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
+    state.access.require_private_mode()?;
+    if write {
+        state.access.require_origin(headers)?;
+    }
+    let mut tx = state.pool.begin().await.map_err(unavailable)?;
+    let member = session_member(&mut tx, &state.access, headers)
+        .await?
+        .ok_or_else(unauthorized)?;
+    if member.role != Role::Participant || member.workspace_id == DEMO_WORKSPACE {
+        return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
+    }
+    if write {
+        let current = match &state.access.oidc {
+            Some(config) => oidc_store::require_current_policy(&mut tx, config.generation).await,
+            None => oidc_store::require_preview_policy(&mut tx).await,
+        }
+        .map_err(unavailable)?;
+        if !current {
+            return Err(unauthorized());
+        }
+    }
+    Ok((tx, member))
 }
 
 pub(crate) async fn workspace_operator(
@@ -291,7 +334,7 @@ pub(crate) async fn current_session(
 ) -> Result<Json<Member>, ApiFailure> {
     state.access.require_private_mode()?;
     let mut connection = state.pool.acquire().await.map_err(unavailable)?;
-    member(&mut connection, &state.access, &headers)
+    session_member(&mut connection, &state.access, &headers)
         .await?
         .map(Json)
         .ok_or_else(unauthorized)
@@ -458,6 +501,9 @@ pub(crate) async fn grant(
     role: Role,
     check: Option<&str>,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    if check.is_some() && role != Role::Reviewer {
+        return Err(io::Error::other("only reviewers can receive a check grant").into());
+    }
     sqlx::query("INSERT INTO workspaces (id) VALUES ($1) ON CONFLICT DO NOTHING")
         .bind(workspace)
         .execute(&mut *connection)

@@ -10,6 +10,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import PolicyAcknowledgements from "../policy-acknowledgements/PolicyAcknowledgements";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { PolicyPublishConfirmation, PolicyReviewForm } from "./PolicyDecisionForm";
@@ -76,6 +77,9 @@ function PolicyDetails({ access, detail, vm }: { access: WorkspaceAccess; detail
         ) : <PolicyRevisionView revision={lastPublishedRevision} />) : (
           <Text as="p" color="secondary">No revision has been published.</Text>
         )}
+        {lastPublishedRevision && (
+          <PolicyAcknowledgements key={lastPublishedRevision.revision} access={access} revision={lastPublishedRevision} onScopeError={vm.rejectScope} />
+        )}
       </VStack>
       <VStack hAlign="start">
         <Button label={showHistory ? "Hide policy history" : "View policy history"} variant="secondary" isDisabled={Boolean(action)}
@@ -83,7 +87,8 @@ function PolicyDetails({ access, detail, vm }: { access: WorkspaceAccess; detail
       </VStack>
       {showHistory && (
         <VStack id="policy-history">
-          <PolicyHistory access={access} policyId={policy.id} onAccessError={vm.rejectScope} />
+          <PolicyHistory access={access} policyId={policy.id} latestPublishedRevision={lastPublishedRevision?.revision}
+            onAccessError={vm.rejectScope} />
         </VStack>
       )}
     </VStack>

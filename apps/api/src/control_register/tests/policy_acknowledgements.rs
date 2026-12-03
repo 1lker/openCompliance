@@ -1,0 +1,583 @@
+use super::*;
+use utoipa::OpenApi;
+
+const POLICIES: &str = "/api/program/policies";
+const MINE: &str = "/api/policy-acknowledgements";
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn assigned_policy_participant_has_no_existing_resource_access_or_inherited_grants() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let beta = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let participant = sign_in(&pool, &app, &workspace, "recipient", Role::Participant).await;
+    let second = sign_in(&pool, &app, &workspace, "second", Role::Participant).await;
+    let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+    let foreign = sign_in(&pool, &app, &beta, "recipient", Role::Participant).await;
+    let (status, profile) = call(&app, "/api/session", Some(&participant), None).await;
+    assert_eq!(status, StatusCode::OK, "{profile}");
+    assert_eq!(profile["role"], "participant");
+    assert_eq!(
+        call(&app, MINE, Some(&reviewer), None).await,
+        (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
+    );
+    let (_, empty) = call(&app, MINE, Some(&participant), None).await;
+    assert_eq!(empty["assignments"], json!([]));
+    sqlx::query(
+        "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+         VALUES ($1,'policy-test-check','Private check','Synthetic isolation fixture','fixture/approval','2026-01-10','failed','Private rule')",
+    ).bind(&workspace).execute(&pool).await.unwrap();
+    let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    assert_eq!(
+        call(
+            &app,
+            "/api/checks/policy-test-check/review",
+            Some(&participant),
+            None
+        )
+        .await,
+        hidden
+    );
+    assert_eq!(
+        call(
+            &app,
+            "/api/checks/policy-test-check",
+            Some(&participant),
+            None
+        )
+        .await,
+        hidden
+    );
+
+    let schema = serde_json::to_value(crate::Api::openapi()).unwrap();
+    for (template, path) in schema["paths"].as_object().unwrap() {
+        if template == "/api/session"
+            || template == "/api/health"
+            || template == "/api/authentication"
+            || template.starts_with("/api/oidc/")
+            || template.starts_with(MINE)
+        {
+            continue;
+        }
+        let uri = example_path(template);
+        for method in ["get", "post", "put", "patch", "delete"] {
+            if path.get(method).is_none() {
+                continue;
+            }
+            let request = Request::builder()
+                .method(method.to_ascii_uppercase().as_str())
+                .uri(&uri)
+                .header(header::COOKIE, &participant)
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(if method == "get" {
+                    Body::empty()
+                } else {
+                    Body::from("{}")
+                })
+                .unwrap();
+            let response = app.clone().oneshot(request).await.unwrap();
+            assert!(
+                response.status().is_client_error(),
+                "participant got {} at {method} {uri}",
+                response.status()
+            );
+            assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+            assert!(!response.headers().contains_key(header::CONTENT_DISPOSITION));
+        }
+    }
+
+    let global = json!({"workspaceId":workspace,"memberId":"operator","requestId":"policy"});
+    let mut creation = global.clone();
+    creation["title"] = json!("Assigned workspace policy");
+    creation["content"] = json!("Read the exact approved text.\nThis is a synthetic fixture.");
+    let (status, created) = call(&app, POLICIES, Some(&operator), Some(creation)).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let id = created["revision"]["policyId"].as_str().unwrap();
+    let policy = format!("{POLICIES}/{id}");
+    let revisions = format!("{policy}/revisions");
+    let issuance = format!("{revisions}/1/acknowledgements");
+    let mut grant = global.clone();
+    grant["requestId"] = json!("grant");
+    grant["recipientMemberId"] = json!("recipient");
+    assert_eq!(
+        call(&app, &issuance, Some(&operator), Some(grant.clone())).await,
+        hidden
+    );
+    let mut review = global.clone();
+    review["requestId"] = json!("review");
+    review["decision"] = json!("approved");
+    review["reason"] = json!("Ready for the workspace.");
+    assert_eq!(
+        call(
+            &app,
+            &format!("{revisions}/1/review"),
+            Some(&operator),
+            Some(review.clone())
+        )
+        .await
+        .0,
+        StatusCode::CREATED
+    );
+    let mut publication = global.clone();
+    publication["requestId"] = json!("publication");
+    assert_eq!(
+        call(
+            &app,
+            &format!("{revisions}/1/publish"),
+            Some(&operator),
+            Some(publication.clone())
+        )
+        .await
+        .0,
+        StatusCode::CREATED
+    );
+    let mut wrong_role = grant.clone();
+    wrong_role["recipientMemberId"] = json!("reviewer");
+    assert_eq!(
+        call(&app, &issuance, Some(&operator), Some(wrong_role)).await,
+        hidden
+    );
+
+    let (left, right) = tokio::join!(
+        call(&app, &issuance, Some(&operator), Some(grant.clone())),
+        call(&app, &issuance, Some(&operator), Some(grant.clone()))
+    );
+    assert!(
+        matches!(
+            (left.0, right.0),
+            (StatusCode::CREATED, StatusCode::OK) | (StatusCode::OK, StatusCode::CREATED)
+        ),
+        "{left:?} {right:?}"
+    );
+    assert_eq!(left.1, right.1);
+    let assigned = &left.1["assignment"];
+    let assigned_id = assigned["id"].as_str().unwrap();
+    let detail_path = format!("{MINE}/{assigned_id}");
+    let ack_path = format!("{detail_path}/acknowledge");
+    assert_eq!(call(&app, &detail_path, Some(&second), None).await, hidden);
+    assert_eq!(call(&app, &detail_path, Some(&foreign), None).await, hidden);
+    assert_eq!(
+        call(&app, &detail_path, Some(&operator), None).await,
+        hidden
+    );
+    assert_eq!(call(&app, &policy, Some(&participant), None).await, hidden);
+    let (status, detail) = call(&app, &detail_path, Some(&participant), None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["assignment"], *assigned);
+    assert_eq!(detail["policy"]["content"], created["revision"]["content"]);
+    assert_eq!(detail["policy"]["revision"], 1);
+    assert!(detail["policy"].get("review").is_none());
+    let revision_digest = detail["policy"]["revisionDigest"].as_str().unwrap();
+    let next = json!({"workspaceId":workspace,"memberId":"operator","requestId":"draft-two","expectedRevision":1,
+                   "title":"Later policy","content":"Later content"});
+    assert_eq!(
+        call(&app, &revisions, Some(&operator), Some(next)).await.0,
+        StatusCode::CREATED
+    );
+    let second_issuance = format!("{revisions}/2/acknowledgements");
+    let mut other_grant = grant.clone();
+    other_grant["recipientMemberId"] = json!("second");
+    other_grant["requestId"] = json!("grant-two");
+    assert_eq!(
+        call(
+            &app,
+            &second_issuance,
+            Some(&operator),
+            Some(other_grant.clone())
+        )
+        .await,
+        hidden
+    );
+    review["requestId"] = json!("review-two");
+    publication["requestId"] = json!("publish-two");
+    assert_eq!(
+        call(
+            &app,
+            &format!("{revisions}/2/review"),
+            Some(&operator),
+            Some(review)
+        )
+        .await
+        .0,
+        StatusCode::CREATED
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{revisions}/2/publish"),
+            Some(&operator),
+            Some(publication)
+        )
+        .await
+        .0,
+        StatusCode::CREATED
+    );
+    let (status, other) = call(&app, &second_issuance, Some(&operator), Some(other_grant)).await;
+    assert_eq!(status, StatusCode::CREATED, "{other}");
+    let (_, mine) = call(&app, MINE, Some(&participant), None).await;
+    assert_eq!(mine["assignments"], json!([assigned]));
+    assert_eq!(
+        call(
+            &app,
+            &format!("{MINE}/{}", other["assignment"]["id"].as_str().unwrap()),
+            Some(&participant),
+            None
+        )
+        .await,
+        hidden
+    );
+    assert_eq!(
+        call(&app, &detail_path, Some(&participant), None).await,
+        (StatusCode::OK, detail.clone())
+    );
+
+    let ack = json!({"workspaceId":workspace,"memberId":"recipient","requestId":"acknowledge-one","revisionDigest":revision_digest});
+    let mut wrong = ack.clone();
+    wrong["revisionDigest"] = json!(format!("sha256:{}", "0".repeat(64)));
+    assert_eq!(
+        call(&app, &ack_path, Some(&participant), Some(wrong)).await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"policy_revision_digest_mismatch"})
+        )
+    );
+    assert_eq!(
+        call(&app, &ack_path, Some(&second), Some(ack.clone())).await,
+        (
+            StatusCode::FORBIDDEN,
+            json!({"error":"session_binding_mismatch"})
+        )
+    );
+    let (left, right) = tokio::join!(
+        call(&app, &ack_path, Some(&participant), Some(ack.clone())),
+        call(&app, &ack_path, Some(&participant), Some(ack.clone()))
+    );
+    assert!(
+        matches!(
+            (left.0, right.0),
+            (StatusCode::CREATED, StatusCode::OK) | (StatusCode::OK, StatusCode::CREATED)
+        ),
+        "{left:?} {right:?}"
+    );
+    assert_eq!(left.1, right.1);
+    assert!(left.1["assignment"]["acknowledgedAt"].as_str().is_some());
+    access::revoke(&pool, &workspace, "recipient")
+        .await
+        .unwrap();
+    assert_eq!(
+        call(&app, &detail_path, Some(&participant), None).await,
+        (
+            StatusCode::UNAUTHORIZED,
+            json!({"error":"sign_in_required"})
+        )
+    );
+    let reissued = sign_in(&pool, &app, &workspace, "recipient", Role::Participant).await;
+    assert_eq!(
+        call(&app, &detail_path, Some(&reissued), None).await,
+        hidden
+    );
+    let (_, reissued_list) = call(&app, MINE, Some(&reissued), None).await;
+    assert_eq!(reissued_list["assignments"], json!([]));
+    let (status, retained) = call(&app, &issuance, Some(&operator), Some(grant.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{retained}");
+    assert_eq!(retained["assignment"]["active"], false);
+    assert_eq!(
+        retained["assignment"]["acknowledgedAt"],
+        left.1["assignment"]["acknowledgedAt"]
+    );
+    grant["requestId"] = json!("grant-after-reissue");
+    let (status, fresh) = call(&app, &issuance, Some(&operator), Some(grant)).await;
+    assert_eq!(status, StatusCode::CREATED, "{fresh}");
+    assert_ne!(fresh["assignment"]["id"], assigned_id);
+    assert!(fresh["assignment"]["acknowledgedAt"].is_null());
+    let (_, history) = call(&app, &issuance, Some(&operator), None).await;
+    assert_eq!(
+        history["assignments"],
+        json!([fresh["assignment"], retained["assignment"]])
+    );
+    let (_, activity) = call(&app, "/api/workspace/activity", Some(&operator), None).await;
+    let events: Vec<_> = activity["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| event["kind"] == "policy_acknowledged")
+        .collect();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["policyId"], id);
+    assert_eq!(events[0]["policyRevision"], 1);
+    assert_eq!(events[0]["memberId"], "recipient");
+    assert!(events[0].get("content").is_none());
+}
+
+fn example_path(template: &str) -> String {
+    template
+        .split('/')
+        .enumerate()
+        .map(|(index, part)| {
+            if !part.starts_with('{') {
+                part
+            } else if index == 3 && template.starts_with("/api/checks/") {
+                "policy-test-check"
+            } else {
+                "1"
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+#[test]
+fn participant_provisioning_never_accepts_a_check_grant_argument() {
+    let args = |values: &[&str]| {
+        values
+            .iter()
+            .map(|value| (*value).to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert!(matches!(
+        crate::access_command(&args(&[
+            "issue-access",
+            "workspace",
+            "employee",
+            "participant"
+        ]))
+        .unwrap(),
+        Some(crate::AccessCommand::Issue {
+            role: Role::Participant,
+            check: None,
+            ..
+        })
+    ));
+    assert!(matches!(
+        crate::access_command(&args(&[
+            "link-oidc-identity",
+            "workspace",
+            "employee",
+            "synthetic-subject",
+            "participant"
+        ]))
+        .unwrap(),
+        Some(crate::AccessCommand::Link {
+            role: Role::Participant,
+            check: None,
+            ..
+        })
+    ));
+    assert!(
+        crate::access_command(&args(&[
+            "issue-access",
+            "workspace",
+            "employee",
+            "participant",
+            "a-check"
+        ]))
+        .is_err()
+    );
+    assert!(
+        crate::access_command(&args(&[
+            "link-oidc-identity",
+            "workspace",
+            "employee",
+            "synthetic-subject",
+            "participant",
+            "a-check"
+        ]))
+        .is_err()
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires a dedicated disposable PostgreSQL DB for the signed OIDC policy"]
+async fn signed_policy_participant_uses_provisioned_identity_and_current_oidc_policy() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let issuer = "https://fixture.invalid/realms/workspace";
+    let acr = "urn:fixture:mfa";
+    let generation = crate::oidc_store::activate_policy(&pool, Some(&[42; 32]), false)
+        .await
+        .unwrap()
+        .unwrap();
+    let operator = oidc_session(
+        &pool,
+        &workspace,
+        issuer,
+        acr,
+        generation,
+        "operator",
+        Role::Operator,
+    )
+    .await;
+    let participant = oidc_session(
+        &pool,
+        &workspace,
+        issuer,
+        acr,
+        generation,
+        "recipient",
+        Role::Participant,
+    )
+    .await;
+    let mut policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
+    policy.oidc = Some(access::OidcSessionPolicy {
+        issuer: issuer.to_owned(),
+        acr: acr.to_owned(),
+        generation,
+    });
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: policy,
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let (_, profile) = call(&app, "/api/session", Some(&participant), None).await;
+    assert_eq!(profile["role"], "participant");
+    assert_eq!(
+        call(&app, POLICIES, Some(&participant), None).await,
+        (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
+    );
+    let (status,created)=call(&app,POLICIES,Some(&operator),Some(json!({"workspaceId":workspace,"memberId":"operator",
+        "requestId":"policy","title":"Signed policy example","content":"Exact text published by the operator."}))).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let id = created["revision"]["policyId"].as_str().unwrap();
+    let revision = format!("{POLICIES}/{id}/revisions/1");
+    assert_eq!(
+        call(
+            &app,
+            &format!("{revision}/review"),
+            Some(&operator),
+            Some(json!({"workspaceId":workspace,"memberId":"operator",
+        "requestId":"review","decision":"approved","reason":"Prepared for staff."}))
+        )
+        .await
+        .0,
+        StatusCode::CREATED
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{revision}/publish"),
+            Some(&operator),
+            Some(json!({"workspaceId":workspace,"memberId":"operator",
+        "requestId":"publish"}))
+        )
+        .await
+        .0,
+        StatusCode::CREATED
+    );
+    let (status, assignment) = call(
+        &app,
+        &format!("{revision}/acknowledgements"),
+        Some(&operator),
+        Some(json!({"workspaceId":workspace,
+        "memberId":"operator","requestId":"grant","recipientMemberId":"recipient"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{assignment}");
+    let path = format!(
+        "{MINE}/{}",
+        assignment["assignment"]["id"].as_str().unwrap()
+    );
+    let (status, detail) = call(&app, &path, Some(&participant), None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let ack = json!({"workspaceId":workspace,"memberId":"recipient","requestId":"ack",
+        "revisionDigest":detail["policy"]["revisionDigest"]});
+    assert_eq!(
+        call(
+            &app,
+            &format!("{path}/acknowledge"),
+            Some(&participant),
+            Some(ack.clone())
+        )
+        .await
+        .0,
+        StatusCode::CREATED
+    );
+    crate::oidc_store::activate_policy(&pool, Some(&[43; 32]), false)
+        .await
+        .unwrap();
+    assert_eq!(
+        call(
+            &app,
+            &format!("{path}/acknowledge"),
+            Some(&participant),
+            Some(ack)
+        )
+        .await,
+        (
+            StatusCode::UNAUTHORIZED,
+            json!({"error":"sign_in_required"})
+        )
+    );
+}
+
+async fn oidc_session(
+    pool: &PgPool,
+    workspace: &str,
+    issuer: &str,
+    acr: &str,
+    generation: i64,
+    member: &str,
+    role: Role,
+) -> String {
+    let subject = format!("synthetic-{member}");
+    let mut tx = pool.begin().await.unwrap();
+    access::grant(&mut tx, workspace, member, role, None)
+        .await
+        .unwrap();
+    crate::oidc_store::link(&mut tx, workspace, member, issuer, &subject)
+        .await
+        .unwrap();
+    let identity = crate::oidc_store::member(&mut tx, workspace, issuer, &subject)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(identity.role == role);
+    assert!(
+        crate::oidc_store::member(&mut tx, workspace, issuer, "different-subject")
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let token = access::random_token().unwrap();
+    let digest = access::digest_token(&token).unwrap();
+    sqlx::query("INSERT INTO sessions (digest,workspace_id,member_id,authentication_method,identity_issuer,identity_subject,identity_acr,oidc_generation)
+                VALUES ($1,$2,$3,'oidc',$4,$5,$6,$7)")
+        .bind(digest.as_slice()).bind(workspace).bind(member).bind(issuer).bind(subject).bind(acr).bind(generation)
+        .execute(&mut *tx).await.unwrap();
+    tx.commit().await.unwrap();
+    let policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
+    policy.cookie(&token, 3600)[0]
+        .1
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}

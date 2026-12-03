@@ -5,14 +5,16 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import PolicyAcknowledgements from "../policy-acknowledgements/PolicyAcknowledgements";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
 import PolicyRevisionView from "./PolicyRevisionView";
 import { listPolicyRevisions, policyStateLabel, stateOfRevision } from "./transport";
 
-export default function PolicyHistory({ access, policyId, onAccessError }: {
+export default function PolicyHistory({ access, policyId, latestPublishedRevision, onAccessError }: {
   access: WorkspaceAccess;
   policyId: string;
+  latestPublishedRevision?: number;
   onAccessError: (failure: unknown) => void;
 }) {
   const headingId = useId();
@@ -49,6 +51,9 @@ export default function PolicyHistory({ access, policyId, onAccessError }: {
         <VStack as="section" aria-labelledby={`${headingId}-selected`} gap={3}>
           <Heading id={`${headingId}-selected`} ref={selectedHeading} tabIndex={-1} level={4}>Policy revision {selected.revision}</Heading>
           <PolicyRevisionView revision={selected} />
+          {selected.publication && selected.revision !== latestPublishedRevision && (
+            <PolicyAcknowledgements key={selected.revision} access={access} revision={selected} onScopeError={onAccessError} />
+          )}
         </VStack>
       )}
     </VStack>

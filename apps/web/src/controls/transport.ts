@@ -40,8 +40,14 @@ export async function requestControlPayload(path: string, access: WorkspaceAcces
 }
 
 export async function requestControlResponse(path: string, access: WorkspaceAccess, options: RequestInit) {
+  return requestWorkspaceRoleResponse(path, access, "operator", options);
+}
+
+export async function requestWorkspaceRoleResponse(path: string, access: WorkspaceAccess,
+  role: "operator" | "participant", options: RequestInit) {
+  if (access.role !== role) throw new ControlScopeError();
   const { payload, status } = await request(path, options);
-  requireScope(payload, access);
+  requireScope(payload, access, role);
   return { payload, status };
 }
 
@@ -58,10 +64,10 @@ function isControl(value: unknown): value is Control {
     && isValidMemberId(value.revisedByMemberId);
 }
 
-function requireScope(payload: unknown, access: WorkspaceAccess): asserts payload is Record<string, unknown> {
-  if (!isRecord(payload) || !isRecord(payload.access) || access.role !== "operator"
+function requireScope(payload: unknown, access: WorkspaceAccess, role: "operator" | "participant" = "operator"): asserts payload is Record<string, unknown> {
+  if (!isRecord(payload) || !isRecord(payload.access) || access.role !== role
     || payload.access.workspaceId !== access.workspaceId || payload.access.memberId !== access.memberId
-    || payload.access.role !== "operator") {
+    || payload.access.role !== role) {
     throw new ControlScopeError();
   }
 }

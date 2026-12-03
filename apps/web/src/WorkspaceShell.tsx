@@ -35,6 +35,7 @@ export const views = {
   "risk-register": { label: "Risk register", href: "/?view=risk-register" },
   "applicability-statements": { label: "Applicability", href: "/?view=applicability-statements" },
   policies: { label: "Policies", href: "/?view=policies" },
+  "assigned-policies": { label: "Assigned policies", href: "/?view=assigned-policies" },
   activity: { label: "Activity", href: "/?view=activity" },
   roadmap: { label: "Roadmap", href: "/?view=roadmap" },
 } as const;
@@ -50,6 +51,7 @@ const viewIcons: Record<(typeof views)[ViewKey]["label"], IconName> = {
   "Risk register": "warning",
   Applicability: "viewColumns",
   Policies: "copy",
+  "Assigned policies": "check",
   Activity: "clock",
   Roadmap: "calendar",
 };
@@ -58,11 +60,13 @@ const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> = {
   operator: ["overview", "evidence", "engagements", "findings", "controls", "program-scope", "risk-register", "applicability-statements", "policies", "activity", "roadmap"],
   reviewer: ["overview", "evidence", "engagements", "roadmap"],
   tester: ["findings", "roadmap"],
+  participant: [],
 };
 const roleLabels: Record<WorkspaceAccess["role"], string> = {
   operator: "Operator",
   reviewer: "Reviewer",
   tester: "Tester",
+  participant: "Participant",
 };
 const wideViews = new Set<View>(["evidence", "engagements", "findings"]);
 

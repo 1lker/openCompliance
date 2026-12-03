@@ -17,6 +17,8 @@ import ExternalFindings from "./ExternalFindings";
 import GitHubConnection from "./GitHubConnection";
 import GitHubSchedule from "./GitHubSchedule";
 import PolicyLibrary from "./policies/PolicyLibrary";
+import AssignedPolicies from "./policy-acknowledgements/AssignedPolicies";
+import ParticipantShell from "./policy-acknowledgements/ParticipantShell";
 import ProgramScope from "./program-scope/ProgramScope";
 import { OverviewRemediationSection } from "./remediation";
 import RiskRegister from "./risk-register/RiskRegister";
@@ -75,6 +77,21 @@ function WorkspaceApp({
   }
   if (isProtectedView(view) && state.kind === "sign_in") {
     return <WorkspaceSignIn view={view} onSuccess={refresh} appearanceMenu={appearanceMenu} />;
+  }
+  if (access?.role === "participant") {
+    return (
+      <ParticipantShell workspaceId={access.workspaceId} appearanceMenu={appearanceMenu}
+        signOutControl={<WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} />}>
+        {signOutState.error && <Banner status="error" role="alert" title={signOutState.error} />}
+        {roleRestricted ? <EmptyState title="Assigned policies unavailable" headingLevel={2} />
+          : search !== "?view=assigned-policies" || verifyingNavigation || hideProtectedContent || state.kind === "loading"
+            ? <WorkspacePending view="assigned-policies" />
+            : state.kind === "session_ready"
+              ? <AssignedPolicies key={sessionKey} access={access} onAccessChange={onAccessChange} />
+              : <Banner status="error" role="alert" title="Could not verify workspace session."
+                endContent={<Button label="Retry" onClick={refresh} />} />}
+      </ParticipantShell>
+    );
   }
 
   let content: ReactNode;

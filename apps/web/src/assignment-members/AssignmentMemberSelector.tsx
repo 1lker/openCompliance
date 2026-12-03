@@ -35,6 +35,7 @@ const ROLE_NOUN: Record<AssignmentRole, string> = {
   tester: "tester",
   operator: "operator",
   reviewer: "reviewer",
+  participant: "participant",
 };
 
 /**

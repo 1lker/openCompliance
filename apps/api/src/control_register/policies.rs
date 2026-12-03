@@ -18,6 +18,7 @@ use crate::{
     api_error, valid_id,
 };
 
+pub(crate) mod acknowledgements;
 pub(crate) mod transitions;
 
 const REVISION_SELECT: &str = "SELECT draft.policy_id::text AS policy_id,draft.revision,draft.title,draft.content,

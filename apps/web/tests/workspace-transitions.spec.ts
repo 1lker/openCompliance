@@ -118,12 +118,17 @@ async function expectNoHorizontalOverflow(page: Page) {
 }
 
 test("keeps navigation and protected data hidden during initial session loading", async ({ page }) => {
-  let releaseOverview!: () => void;
-  const pendingOverview = new Promise<void>((resolve) => { releaseOverview = resolve; });
+  let releaseSession!: () => void;
+  const pendingSession = new Promise<void>((resolve) => { releaseSession = resolve; });
   let checksRequests = 0;
-  await page.route(overviewPath, async (route) => {
-    await pendingOverview;
+  let overviewRequests = 0;
+  await page.route("**/api/session", async (route) => {
+    await pendingSession;
     await route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+  });
+  await page.route(overviewPath, (route) => {
+    overviewRequests += 1;
+    return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
   });
   await page.route(checksPath, (route) => {
     checksRequests += 1;
@@ -141,13 +146,14 @@ test("keeps navigation and protected data hidden during initial session loading"
     await expect(page.getByRole("heading", { name: "Sign in to Open Compliance", exact: true })).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
   } finally {
-    releaseOverview();
+    releaseSession();
   }
 
   await expect(page.getByRole("heading", { name: "Sign in to Open Compliance", exact: true })).toBeVisible();
   await expect(page.getByLabel("Access code")).toBeVisible();
   await expect(page.getByRole("navigation")).toHaveCount(0);
   expect(checksRequests).toBe(0);
+  expect(overviewRequests).toBe(0);
   await expectNoHorizontalOverflow(page);
 });
 
@@ -562,7 +568,8 @@ test("ignores stale in-flight session monitor 401 after newer checks confirm the
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/session", async (route) => {
     sessionCallCount += 1;
-    if (sessionCallCount === 1) {
+    if (sessionCallCount === 1) return route.fulfill({ json: access });
+    if (sessionCallCount === 2) {
       await holdStaleSession;
       try {
         await route.fulfill({ status: 401, json: { error: "sign_in_required" } });
@@ -592,7 +599,7 @@ test("ignores stale in-flight session monitor 401 after newer checks confirm the
     const firstSessionStarted = page.waitForRequest("**/api/session");
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await firstSessionStarted;
-    expect(sessionCallCount).toBe(1);
+    expect(sessionCallCount).toBe(2);
 
     // 2. Start & complete a newer GET /api/checks confirming authorization for the exact same identity.
     const newerChecksDone = page.waitForResponse(checksPath);
@@ -626,7 +633,7 @@ test("ignores stale in-flight session monitor 401 after newer checks confirm the
     const secondSessionResponse = page.waitForResponse("**/api/session");
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     expect((await secondSessionResponse).status()).toBe(401);
-    expect(sessionCallCount).toBe(2);
+    expect(sessionCallCount).toBe(3);
     await expect(page.getByRole("heading", { name: "Sign in to view evidence", exact: true })).toBeVisible();
     await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
@@ -653,6 +660,7 @@ test("honors held session 401 when a newer checks Retry fails with 503 after or 
 
   let checksMode: "ok" | "503" = "ok";
   let sessionStatus: 503 | 401 = 503;
+  let admitSession = true;
   let holdNextSession401 = false;
   const session401Gates: Array<() => void> = [];
   const checks503Gates: Array<() => void> = [];
@@ -662,7 +670,12 @@ test("honors held session 401 when a newer checks Retry fails with 503 after or 
   await mockReviewEndpoint(page, () => ({ access, checks: [bundledCheck] }));
   await page.route("**/api/session", async (route) => {
     if (route.request().method() === "POST") {
+      admitSession = true;
       return route.fulfill({ status: 204 });
+    }
+    if (admitSession) {
+      admitSession = false;
+      return route.fulfill({ json: access });
     }
     if (sessionStatus === 503) {
       return route.fulfill({ status: 503, json: { error: "unavailable" } });
@@ -839,7 +852,7 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
   };
 
   let checksPlan: ChecksPlan = "broad_200";
-  let sessionBehavior: "503" | "hold_401" | "200" = "503";
+  let sessionBehavior: "503" | "hold_401" | "200" = "200";
   const sessionGates: Array<() => void> = [];
   const heldChecksQueue: HeldChecksHandle[] = [];
 
@@ -924,6 +937,7 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
     await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Download verification bundle", exact: true })).toBeVisible();
 
+    sessionBehavior = "503";
     const staleSession = page.waitForResponse("**/api/session");
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     expect((await staleSession).status()).toBe(503);
@@ -988,11 +1002,12 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
 
     // --- Subcase B: Post-session GET /api/checks #2 fails with 503 -> transitions to error + Retry (never exposes cached evidence) ---
     checksPlan = "broad_200";
-    sessionBehavior = "503";
+    sessionBehavior = "200";
     await page.reload();
     await expect(page.getByText("Revoked confidential detail.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Download verification bundle", exact: true })).toBeVisible();
 
+    sessionBehavior = "503";
     const staleSessionB = page.waitForResponse("**/api/session");
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     expect((await staleSessionB).status()).toBe(503);

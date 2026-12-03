@@ -104,7 +104,7 @@ When creating an audit engagement, an operator can attach one saved Statement of
 
 Operators can write plain-text policy drafts, review the current revision, and explicitly publish that exact approved revision. Each draft, review, and publication retains its actor and time. A review returned for changes preserves its reason with its original revision. A new draft starts a separate review cycle while the last published revision remains available.
 
-Policy text, revisions, and workflow decisions stay private to workspace operators. Staff acknowledgment of a published policy is a separate workflow.
+Operators can assign an exact published version to an existing participant. Participants see only their live assigned revisions, and each acknowledgment records that exact version and time. Drafts and later publications require their own workflow decisions and assignments. Revoking membership removes live access and retains the operator's assignment and acknowledgment history. The self-host CLI provisions this role with `issue-access <workspace> <member> participant` in preview mode or `link-oidc-identity <workspace> <member> <subject> participant` with OIDC configured.
 
 ## Framework packs
 

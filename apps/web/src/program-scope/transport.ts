@@ -79,9 +79,10 @@ function controlPath(controlId: string) {
 
 export async function listProgramRecords<T extends { id: string }>(
   path: string, collection: string, decode: (value: unknown) => T, access: WorkspaceAccess, before: string | null, signal: AbortSignal,
+  request = requestControlResponse,
 ): Promise<ScopePage<T>> {
   const query = before === null ? "" : `?${new URLSearchParams({ before })}`;
-  const { payload, status } = await requestControlResponse(path + query, access, { signal });
+  const { payload, status } = await request(path + query, access, { signal });
   const raw = payload[collection];
   const nextBefore = payload.nextBefore;
   if (status !== 200 || !Array.isArray(raw) || raw.length > 30) throw new ControlScopeError();
