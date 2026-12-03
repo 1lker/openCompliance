@@ -13,9 +13,11 @@ import {
   isExternalReport,
   isMember,
   isNonEmptyString,
+  isProwlerEvidenceInPeriod,
   isRecord,
   isRole,
   isValidSha256,
+  prowlerRecordKey,
   sameAccess,
 } from "./helpers";
 import {
@@ -136,11 +138,14 @@ export async function getAuditEngagement(
   if (selectedProwler !== undefined && !Array.isArray(selectedProwler)) throw new ControlScopeError();
   if (payload.selections.length + (payload.manualEvidenceSelections?.length ?? 0) + (selectedProwler?.length ?? 0)
     + Number(payload.applicabilityStatement != null) + Number(Boolean(githubWindowSample)) > 50) throw new ControlScopeError();
+  const seenProwler = new Set<string>();
   const prowlerEvidence = selectedProwler?.map((item: unknown) => {
     if (!isRecord(item) || !isProgramRecordId(item.controlId)) throw new ControlScopeError();
     const evidence = decodeProwlerEvidence(item.evidence);
-    const observedOn = new Date(evidence.observedAt).toISOString().slice(0, 10);
-    if (observedOn < periodFrom || observedOn >= periodUntil) throw new ControlScopeError();
+    if (!isProwlerEvidenceInPeriod(evidence.observedAt, periodFrom, periodUntil)) throw new ControlScopeError();
+    const key = prowlerRecordKey(item.controlId, evidence.id);
+    if (seenProwler.has(key)) throw new ControlScopeError();
+    seenProwler.add(key);
     return { controlId: item.controlId, evidence };
   });
   return {

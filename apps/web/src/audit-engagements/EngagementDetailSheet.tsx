@@ -21,6 +21,7 @@ import { FollowUpThreadPanel } from "./FollowUpThreadPanel";
 import { focusNarrowHeading, formatSelectionLabel, selectionKey, selectionMatches } from "./helpers";
 import { PinnedEvidencePanel } from "./PinnedEvidencePanel";
 import PinnedManualEvidence from "./PinnedManualEvidence";
+import PinnedProwlerEvidence from "./PinnedProwlerEvidence";
 import PinnedStatement from "./PinnedStatement";
 import { ReviewerFeedbackForms } from "./ReviewerFeedbackForms";
 import type { AuditSelection, FeedbackSelection, ManualFeedbackTarget } from "./types";
@@ -166,6 +167,7 @@ export function EngagementDetailSheet({
   const revoked = Boolean(engagement.revokedAt);
   const canReadPinned = access.role === "operator" || (access.role === "reviewer" && !revoked && access.memberId === engagement.reviewerMemberId);
   const manualSelections = canReadPinned ? detail.manualEvidenceSelections ?? [] : [];
+  const prowlerEvidence = canReadPinned ? detail.prowlerEvidence ?? [] : [];
   const pinnedStatement = canReadPinned ? detail.applicabilityStatement : undefined;
 
   return (
@@ -271,39 +273,41 @@ export function EngagementDetailSheet({
 
       <Divider />
 
-      {((!pinnedStatement && !detail.githubWindowSample) || selections.length > 0 || manualSelections.length > 0) && <VStack as="section" gap={3} aria-labelledby="selected-evidence-heading">
+      {((!pinnedStatement && !detail.githubWindowSample) || selections.length > 0 || manualSelections.length > 0 || prowlerEvidence.length > 0) && <VStack as="section" gap={3} aria-labelledby="selected-evidence-heading">
         <Heading level={3} id="selected-evidence-heading" ref={selectedEvidenceHeadingRef} tabIndex={-1}>
-          Selected evidence ({selections.length + manualSelections.length})
+          Selected evidence ({selections.length + manualSelections.length + prowlerEvidence.length})
         </Heading>
-        <div className="engagements-selection-list">
-          {selections.map((selection) => {
-            const key = selectionKey(selection);
-            const selected = activeSelection ? selectionMatches(activeSelection, selection) : false;
-            const detailText = selection.kind === "check"
-              ? selection.evidenceRevisionDigest
-              : `${selection.findingId}/${selection.reportId}`;
-            return (
-              <Button
-                key={key}
-                aria-current={selected ? "true" : undefined}
-                label={`${formatSelectionLabel(selection)} ${detailText}`}
-                variant={selected ? "secondary" : "ghost"}
-                width="100%"
-                className="engagements-selection-button"
-                onClick={() => onSelectItem(selection)}
-              >
-                <VStack gap={0.5}>
-                  <Text type="label" weight="semibold">{formatSelectionLabel(selection)}</Text>{" "}
-                  <Code color={selected ? "primary" : "secondary"} className="engagements-code">
-                    <bdi>{detailText}</bdi>
-                  </Code>
-                </VStack>
-              </Button>
-            );
-          })}
-        </div>
+        {selections.length > 0 && (
+          <div className="engagements-selection-list">
+            {selections.map((selection) => {
+              const key = selectionKey(selection);
+              const selected = activeSelection ? selectionMatches(activeSelection, selection) : false;
+              const detailText = selection.kind === "check"
+                ? selection.evidenceRevisionDigest
+                : `${selection.findingId}/${selection.reportId}`;
+              return (
+                <Button
+                  key={key}
+                  aria-current={selected ? "true" : undefined}
+                  label={`${formatSelectionLabel(selection)} ${detailText}`}
+                  variant={selected ? "secondary" : "ghost"}
+                  width="100%"
+                  className="engagements-selection-button"
+                  onClick={() => onSelectItem(selection)}
+                >
+                  <VStack gap={0.5}>
+                    <Text type="label" weight="semibold">{formatSelectionLabel(selection)}</Text>{" "}
+                    <Code color={selected ? "primary" : "secondary"} className="engagements-code">
+                      <bdi>{detailText}</bdi>
+                    </Code>
+                  </VStack>
+                </Button>
+              );
+            })}
+          </div>
+        )}
 
-        {(selections.length > 0 || !manualSelections.length) && <PinnedEvidencePanel
+        {(selections.length > 0 || isInvalidItem || (!manualSelections.length && !prowlerEvidence.length)) && <PinnedEvidencePanel
           selection={activeSelection}
           checkEvidence={checkEvidence}
           reportEvidence={reportEvidence}
@@ -334,6 +338,9 @@ export function EngagementDetailSheet({
             onAuthFailure={onAuthFailure}
             onEngagementMissing={refreshDetail}
           />
+        )}
+        {prowlerEvidence.length > 0 && (
+          <PinnedProwlerEvidence items={prowlerEvidence} />
         )}
       </VStack>}
 

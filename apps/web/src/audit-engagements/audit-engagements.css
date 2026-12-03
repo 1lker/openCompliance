@@ -71,6 +71,14 @@
   min-block-size: var(--spacing-11);
 }
 
+.engagements-wrap-action {
+  block-size: auto;
+  min-block-size: var(--spacing-11);
+  padding-block: var(--spacing-2);
+  text-align: start;
+  white-space: normal;
+}
+
 .engagements-code {
   display: inline-block;
   max-inline-size: 100%;
@@ -78,6 +86,11 @@
   word-break: break-word;
   font-size: var(--font-size-sm);
   line-height: var(--text-supporting-leading);
+}
+
+.engagements-prowler-title {
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .engagements-period-grid {

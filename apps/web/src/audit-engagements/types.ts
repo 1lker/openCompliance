@@ -16,6 +16,13 @@ export type SelectedManualEvidence = {
   selection: ManualEvidenceSelection;
   evidence: components["schemas"]["ManualEvidence"];
 };
+export type ProwlerEvidenceSelection = components["schemas"]["ProwlerEvidenceSelection"];
+export type SelectedProwlerEvidence = components["schemas"]["SelectedProwlerEvidence"];
+export type PinnedProwlerCandidate = {
+  selection: ProwlerEvidenceSelection;
+  evidence: components["schemas"]["ProwlerEvidence"];
+  controlTitle?: string;
+};
 export type CreateAuditEngagement =
   paths["/api/audit-engagements"]["post"]["requestBody"]["content"]["application/json"]
   & { applicabilityStatementId?: string; githubWindowSample?: WindowSampleInput };

@@ -17,22 +17,33 @@ import { CreateEngagementSelectionPicker } from "./CreateEngagementSelectionPick
 import EngagementStatementPicker from "./EngagementStatementPicker";
 import { canonicalWindowSample, windowFits, type WindowSample } from "./githubWindowTransport";
 import ManualEvidencePicker, { isManualEvidenceInPeriod } from "./ManualEvidencePicker";
+import CreateEngagementProwler from "./ProwlerEvidencePicker";
 import {
+  canonicalizeProwlerSelections,
   canonicalizeSelections,
   isAuthError,
+  isProwlerEvidenceInPeriod,
   isValidId,
   isValidIsoDate,
   isValidTitle,
+  prowlerRecordKey,
   selectionMatches,
 } from "./helpers";
 import { createAuditEngagement } from "./transport";
-import { EngagementApiError, type AuditEngagement, type AuditSelection, type SelectedManualEvidence } from "./types";
+import {
+  EngagementApiError,
+  type AuditEngagement,
+  type AuditSelection,
+  type PinnedProwlerCandidate,
+  type SelectedManualEvidence,
+} from "./types";
 import { useCreateEngagementCandidates } from "./useCreateEngagementCandidates";
 import { useStableRequestId } from "./useStableRequestId";
 
 type EngagementPins = {
   selections: AuditSelection[];
   manualEvidence: SelectedManualEvidence[];
+  prowlerEvidence: PinnedProwlerCandidate[];
   statement?: Statement;
   windowSample?: WindowSample;
 };
@@ -42,8 +53,11 @@ function effectiveSelections(selections: AuditSelection[], samples: WindowSample
 }
 
 function countSelections(pins: EngagementPins) {
-  return effectiveSelections(pins.selections, pins.windowSample?.samples).length + pins.manualEvidence.length
-    + Number(Boolean(pins.statement)) + Number(Boolean(pins.windowSample));
+  return effectiveSelections(pins.selections, pins.windowSample?.samples).length
+    + pins.manualEvidence.length
+    + pins.prowlerEvidence.length
+    + Number(Boolean(pins.statement))
+    + Number(Boolean(pins.windowSample));
 }
 
 export function CreateEngagementForm({
@@ -64,8 +78,12 @@ export function CreateEngagementForm({
   const [returnedReviewerIds, setReturnedReviewerIds] = useState<ReadonlySet<string>>(() => new Set());
   const [periodFrom, setPeriodFrom] = useState("");
   const [periodUntil, setPeriodUntil] = useState("");
-  const [pinned, setPinned] = useState<EngagementPins>({ selections: [], manualEvidence: [] });
-  const { selections, manualEvidence, statement, windowSample } = pinned;
+  const [pinned, setPinned] = useState<EngagementPins>({
+    selections: [],
+    manualEvidence: [],
+    prowlerEvidence: [],
+  });
+  const { selections, manualEvidence, prowlerEvidence, statement, windowSample } = pinned;
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -108,6 +126,28 @@ export function CreateEngagementForm({
     });
   }
 
+  const pinProwlerEvidence = useCallback((item: PinnedProwlerCandidate) => {
+    const key = prowlerRecordKey(item.selection.controlId, item.selection.prowlerEvidenceId);
+    setPinned((prev) => {
+      if (countSelections(prev) >= 50
+        || prev.prowlerEvidence.some(({ selection }) =>
+          prowlerRecordKey(selection.controlId, selection.prowlerEvidenceId) === key)) {
+        return prev;
+      }
+      return { ...prev, prowlerEvidence: [...prev.prowlerEvidence, item] };
+    });
+  }, []);
+
+  const removeProwlerEvidence = useCallback((item: PinnedProwlerCandidate) => {
+    const key = prowlerRecordKey(item.selection.controlId, item.selection.prowlerEvidenceId);
+    setPinned((prev) => ({
+      ...prev,
+      prowlerEvidence: prev.prowlerEvidence.filter(
+        ({ selection }) => prowlerRecordKey(selection.controlId, selection.prowlerEvidenceId) !== key,
+      ),
+    }));
+  }, []);
+
   const canonicalSelections = useMemo(() => effectiveSelections(selections, windowSample?.samples), [selections, windowSample]);
   const {
     signal,
@@ -126,6 +166,10 @@ export function CreateEngagementForm({
 
   const canonicalManualSelections = useMemo(() => manualEvidence.map(({ selection }) => selection)
     .sort((a, b) => a.controlId.localeCompare(b.controlId) || a.manualEvidenceId.localeCompare(b.manualEvidenceId)), [manualEvidence]);
+  const canonicalProwlerSelections = useMemo(
+    () => canonicalizeProwlerSelections(prowlerEvidence.map(({ selection }) => selection)),
+    [prowlerEvidence],
+  );
   const normalizedTitle = title.trim();
   const normalizedReviewer = reviewerMemberId.trim();
   const periodValid = isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil) && periodFrom < periodUntil;
@@ -135,6 +179,7 @@ export function CreateEngagementForm({
   const titleValid = isValidTitle(normalizedTitle);
   const selectionCount = countSelections(pinned);
   const manualInPeriod = manualEvidence.every(({ evidence }) => isManualEvidenceInPeriod(evidence.evidenceOn, periodFrom, periodUntil));
+  const prowlerInPeriod = prowlerEvidence.every(({ evidence }) => isProwlerEvidenceInPeriod(evidence.observedAt, periodFrom, periodUntil));
   const windowValid = !windowSample || (windowFits(windowSample.window, periodFrom, periodUntil)
     && (windowSample.window.populationCount === 0 || windowSample.samples.length > 0));
   const canonicalWindow = useMemo(() => windowSample ? canonicalWindowSample(windowSample) : undefined, [windowSample]);
@@ -143,7 +188,9 @@ export function CreateEngagementForm({
     && periodValid
     && selectionCount >= 1
     && selectionCount <= 50
-    && manualInPeriod && windowValid;
+    && manualInPeriod
+    && prowlerInPeriod
+    && windowValid;
 
   const normalizedKey = useMemo(
     () =>
@@ -156,10 +203,11 @@ export function CreateEngagementForm({
         periodUntil,
         selections: canonicalSelections,
         manualEvidenceSelections: canonicalManualSelections,
+        prowlerEvidenceSelections: canonicalProwlerSelections,
         applicabilityStatementId: statement?.id,
         githubWindowSample: canonicalWindow,
       }),
-    [access.memberId, access.workspaceId, canonicalManualSelections, canonicalSelections, canonicalWindow, normalizedReviewer, normalizedTitle, periodFrom, periodUntil, statement?.id],
+    [access.memberId, access.workspaceId, canonicalManualSelections, canonicalProwlerSelections, canonicalSelections, canonicalWindow, normalizedReviewer, normalizedTitle, periodFrom, periodUntil, statement?.id],
   );
   const { getRequestId, rotateRequestId } = useStableRequestId(normalizedKey);
 
@@ -183,6 +231,7 @@ export function CreateEngagementForm({
           periodUntil,
           selections: canonicalSelections,
           ...(canonicalManualSelections.length ? { manualEvidenceSelections: canonicalManualSelections } : {}),
+          ...(canonicalProwlerSelections.length ? { prowlerEvidenceSelections: canonicalProwlerSelections } : {}),
           ...(statement ? { applicabilityStatementId: statement.id } : {}),
           ...(canonicalWindow ? { githubWindowSample: canonicalWindow } : {}),
         },
@@ -321,6 +370,7 @@ export function CreateEngagementForm({
             selections={canonicalSelections}
             canonicalSelections={canonicalSelections}
             manualEvidence={manualEvidence}
+            prowlerEvidence={prowlerEvidence}
             statementSelected={Boolean(statement)}
             windowSelected={Boolean(windowSample)}
             manualEvidencePicker={(
@@ -346,6 +396,19 @@ export function CreateEngagementForm({
             onRemoveManualEvidence={(item) => setPinned((prev) => ({
               ...prev, manualEvidence: prev.manualEvidence.filter((entry) => entry !== item),
             }))}
+            onRemoveProwlerEvidence={removeProwlerEvidence}
+          />
+
+          <CreateEngagementProwler
+            access={access}
+            periodFrom={periodFrom}
+            periodUntil={periodUntil}
+            selected={prowlerEvidence}
+            atLimit={selectionCount >= 50}
+            disabled={submitting}
+            onPin={pinProwlerEvidence}
+            onRemove={removeProwlerEvidence}
+            onAuthFailure={guardAccess}
           />
 
           <EngagementStatementPicker
@@ -360,7 +423,12 @@ export function CreateEngagementForm({
           <CreateEngagementWindow
             access={access} pinned={windowSample} disabled={submitting} atLimit={selectionCount >= 50}
             periodFrom={periodFrom} periodUntil={periodUntil} onAuthFailure={guardAccess}
-            canPin={(samples) => effectiveSelections(selections, samples).length + manualEvidence.length + Number(Boolean(statement)) < 50}
+            canPin={(samples) =>
+              effectiveSelections(selections, samples).length
+              + manualEvidence.length
+              + prowlerEvidence.length
+              + Number(Boolean(statement))
+              < 50}
             onPin={(sample) => setPinned((previous) => {
               const next = { ...previous, windowSample: sample };
               return previous.windowSample || countSelections(next) > 50 ? previous : next;
@@ -370,6 +438,9 @@ export function CreateEngagementForm({
 
           {periodValid && !manualInPeriod && (
             <Banner status="warning" title="Adjust the UTC period or remove manual evidence outside it." />
+          )}
+          {periodValid && !prowlerInPeriod && (
+            <Banner status="warning" title="Adjust the UTC period or remove Prowler scanner results outside it." />
           )}
           {submitError && <Banner status="error" role="alert" title={submitError} />}
 
