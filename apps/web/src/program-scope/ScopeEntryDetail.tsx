@@ -1,0 +1,126 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Code } from "@astryxdesign/core/Code";
+import { Heading } from "@astryxdesign/core/Heading";
+import { HStack } from "@astryxdesign/core/HStack";
+import { Icon } from "@astryxdesign/core/Icon";
+import { List, ListItem } from "@astryxdesign/core/List";
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { Skeleton } from "@astryxdesign/core/Skeleton";
+import { Text } from "@astryxdesign/core/Text";
+import { VStack } from "@astryxdesign/core/VStack";
+import type { Ref } from "react";
+import { ScopeRecordTime } from "./ScopeRecords";
+import { ScopeDates, ScopeDay, ScopeLifecycle } from "./ScopeStatus";
+import { scopeKinds, type ScopeDetail, type ScopeRevision } from "./transport";
+
+export type DetailState =
+  | { status: "loading" }
+  | { status: "error" }
+  | { status: "ready"; detail: ScopeDetail; revisions: ScopeRevision[] };
+
+/** Selected entry: lifecycle, in-scope periods and revision history. */
+export default function ScopeEntryDetail({ state, headingRef, onBack, onEdit, onRetire, onRetry }: {
+  state: DetailState;
+  headingRef: Ref<HTMLHeadingElement>;
+  onBack: () => void;
+  onEdit: () => void;
+  onRetire: () => void;
+  onRetry: () => void;
+}) {
+  return (
+    <VStack as="section" id="scope-entry-detail" gap={4} className="scope-detail" aria-busy={state.status === "loading"}>
+      <HStack hAlign="start" className="scope-back">
+        <Button label="Back to program scope" variant="ghost" size="sm" icon={<Icon icon="chevronLeft" />} onClick={onBack} />
+      </HStack>
+      {state.status === "loading" && (
+        <VStack gap={3} role="status" aria-label="Loading scope entry">
+          <Skeleton width="60%" height={28} />
+          <Skeleton width="40%" height={16} />
+          <Skeleton width="100%" height={96} />
+        </VStack>
+      )}
+      {state.status === "error" && (
+        <Banner status="error" role="alert" title="Could not load this scope entry."
+          endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />} />
+      )}
+      {state.status === "ready" && <Loaded state={state} headingRef={headingRef} onEdit={onEdit} onRetire={onRetire} />}
+    </VStack>
+  );
+}
+
+function Loaded({ state: { detail: { entry, periods }, revisions }, headingRef, onEdit, onRetire }: {
+  state: Extract<DetailState, { status: "ready" }>;
+  headingRef: Ref<HTMLHeadingElement>;
+  onEdit: () => void;
+  onRetire: () => void;
+}) {
+  const canRetire = entry.status === "active";
+  return (
+    <>
+      <HStack gap={2} vAlign="start" hAlign="between" wrap="wrap">
+        <VStack gap={1}>
+          <Heading level={2} id="scope-entry-heading" tabIndex={-1} ref={headingRef}>{entry.name}</Heading>
+          <ScopeLifecycle entry={entry} />
+        </VStack>
+        <HStack gap={2} vAlign="center">
+          <Button label="Edit" variant="secondary" onClick={onEdit} />
+          <MoreMenu label={`More actions for ${entry.name}`} alignment="end" items={[
+            {
+              id: "retire", label: "Retire entry", variant: "destructive", onClick: onRetire, isDisabled: !canRetire,
+              description: canRetire ? undefined : "Only an entry in scope with no retirement date can be retired.",
+            },
+          ]} />
+        </HStack>
+      </HStack>
+      <Text as="p">{entry.description}</Text>
+      <MetadataList>
+        <MetadataListItem label="Type">{scopeKinds[entry.kind]}</MetadataListItem>
+        <MetadataListItem label="In scope"><ScopeDates from={entry.inScopeFrom} retiredOn={entry.retiredOn} /></MetadataListItem>
+        <MetadataListItem label="Linked">
+          {entry.linkedControls} {entry.linkedControls === 1 ? "control" : "controls"} · {entry.linkedRisks}{" "}
+          {entry.linkedRisks === 1 ? "risk" : "risks"} (current revisions)
+        </MetadataListItem>
+        <MetadataListItem label="Current revision">
+          <ScopeRecordTime member={entry.revisedByMemberId} timestamp={entry.revisedAt} label={`Revision ${entry.revision}, recorded by`} />
+        </MetadataListItem>
+      </MetadataList>
+      <VStack as="section" gap={2} aria-labelledby="scope-periods-heading">
+        <Heading level={3} id="scope-periods-heading">In-scope periods</Heading>
+        <List aria-labelledby="scope-periods-heading" hasDividers>
+          {periods.map((period) => (
+            <ListItem key={period.id} label={<ScopeDates from={period.inScopeFrom} retiredOn={period.retiredOn} />}
+              description={(
+                <VStack gap={1}>
+                  <ScopeRecordTime member={period.enteredByMemberId} timestamp={period.enteredAt} label="Entered by" />
+                  {period.entryReason && <Text type="supporting">Reason: {period.entryReason}</Text>}
+                  {period.retiredOn && period.retiredAt && period.retiredByMemberId && (
+                    <>
+                      <Text type="supporting">Out of scope from <ScopeDay value={period.retiredOn} /></Text>
+                      <ScopeRecordTime member={period.retiredByMemberId} timestamp={period.retiredAt} label="Retired by" />
+                    </>
+                  )}
+                  {period.retirementReason && <Text type="supporting">Reason: {period.retirementReason}</Text>}
+                </VStack>
+              )} />
+          ))}
+        </List>
+      </VStack>
+      <VStack as="section" gap={2} aria-labelledby="scope-history-heading">
+        <Heading level={3} id="scope-history-heading">History</Heading>
+        <List aria-labelledby="scope-history-heading" hasDividers>
+          {revisions.map((revision) => (
+            <ListItem key={revision.revision} label={<>Revision {revision.revision} · <Code>{revision.name}</Code></>}
+              description={(
+                <VStack gap={1}>
+                  <Text type="supporting">{revision.description}</Text>
+                  <ScopeRecordTime member={revision.revisedByMemberId} timestamp={revision.revisedAt} label="Recorded by" />
+                </VStack>
+              )} />
+          ))}
+        </List>
+      </VStack>
+    </>
+  );
+}

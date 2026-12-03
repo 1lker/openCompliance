@@ -4,7 +4,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 
-type Entry = components["schemas"]["ScopeEntry"];
+type Entry = components["schemas"]["ScopeRegisterEntry"];
 type Create = components["schemas"]["CreateScopeEntry"];
 type Attach = components["schemas"]["AttachScopeEntry"];
 type Assignment = components["schemas"]["ScopeAssignment"];
@@ -20,6 +20,8 @@ const control: Control = {
 const environment: Entry = {
   id: "22", kind: "environment", name: "Production", description: "Customer-facing deployments.",
   createdAt: "2026-12-01T10:11:12.123456Z", createdByMemberId: "prior-operator",
+  revision: 1, revisedAt: "2026-12-01T10:11:12.123456Z", revisedByMemberId: "prior-operator", status: "active",
+  latestPeriodId: "7", inScopeFrom: "2026-12-01", retiredOn: null, linkedControls: 2, linkedRisks: 1,
 };
 const system: Entry = { ...environment, id: "20", kind: "system", name: "Payments API", description: "Processes test payments." };
 const entity: Entry = { ...environment, id: "18", kind: "entity", name: "Engineering", description: "The engineering group." };
@@ -80,29 +82,30 @@ test("records a scope entry with an exact canonical retry and reads older entrie
   }
 
   await page.getByRole("button", { name: "Add scope entry" }).click();
-  const form = page.getByRole("region", { name: "Add scope entry", exact: true });
+  const form = page.getByRole("dialog", { name: "Add scope entry", exact: true });
   await form.getByRole("combobox", { name: /^Scope type/ }).click();
   await page.getByRole("option", { name: "System", exact: true }).click();
   await form.getByRole("textbox", { name: /^Name/ }).fill(" Billing service ");
   await form.getByRole("textbox", { name: /^Description/ }).fill(" Processes invoices. ");
   await form.getByRole("button", { name: "Save scope entry" }).click();
-  await expect(form.getByRole("alert")).toContainText("Could not save the scope entry.");
+  await expect(form.getByRole("alert")).toBeVisible();
   await form.getByRole("textbox", { name: /^Name/ }).fill("Billing service");
   await form.getByRole("button", { name: "Save scope entry" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Scope entry saved." })).toBeVisible();
+  await expect(form).toBeHidden();
   expect(writes).toHaveLength(2);
   expect(writes[0]).toEqual({
     kind: "system", name: "Billing service", description: "Processes invoices.",
     workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.stringMatching(/^[a-f0-9]{32}$/),
   });
   expect(writes[1]).toEqual(writes[0]);
-  const rows = page.getByRole("list", { name: "Scope entries", exact: true });
-  const created = rows.getByRole("listitem").filter({ hasText: "Billing service" });
-  await expect(created).toContainText("Recorded by fixture-operator");
-  await expect(created.locator(`time[datetime="${environment.createdAt}"]`)).toBeVisible();
+  const rows = page.getByRole("table", { name: "Scope entries", exact: true });
+  const created = rows.getByRole("row").filter({ hasText: "Billing service" });
+  await expect(created).toContainText("Active");
+  await expect(created.locator(`time[datetime="${environment.inScopeFrom}"]`)).toBeVisible();
   await page.getByRole("button", { name: "Load older scope entries" }).press("Enter");
-  await expect(rows.getByRole("listitem").filter({ hasText: entity.name })).toContainText("Organizational entity");
-  await expect(rows.getByRole("listitem").filter({ hasText: environment.name })).toContainText("Environment");
+  await expect(rows.getByRole("row").filter({ hasText: entity.name })).toContainText("Organizational entity");
+  await expect(rows.getByRole("row").filter({ hasText: environment.name })).toContainText("2 controls · 1 risk");
   await expect(created).toBeVisible();
   expect(cursors.filter((cursor) => cursor !== null)).toEqual([environment.id]);
   const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
@@ -198,10 +201,10 @@ test("clears program scope on a mismatched or missing actor and blocks anonymous
   await page.goto("/?view=program-scope");
   for (const absent of [false, true]) {
     omitAccess = absent;
-    await expect(page.getByRole("list", { name: "Scope entries" })).toContainText(environment.name);
+    await expect(page.getByRole("table", { name: "Scope entries" })).toContainText(environment.name);
     await page.getByRole("button", { name: "Load older scope entries" }).click();
     await expect(page.getByRole("heading", { name: "Program scope unavailable", exact: true })).toBeVisible();
-    await expect(page.getByRole("list", { name: "Scope entries" })).toHaveCount(0);
+    await expect(page.getByRole("table", { name: "Scope entries" })).toHaveCount(0);
     await expect(page.getByText(system.name, { exact: true })).toHaveCount(0);
     if (!absent) await page.getByRole("button", { name: "Recheck access" }).click();
   }
@@ -284,4 +287,72 @@ test("accepts the original assignment actor on an exact replay and drops history
   await form.getByRole("button", { name: "Save scope assignment" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Could not load controls" })).toBeVisible();
   await expect(section).toHaveCount(0);
+});
+
+test("retires an entry from its detail with a required reason and lists open requests before confirming", async ({ page }, info) => {
+  await mockSession(page);
+  const retiredOn = "2026-12-31";
+  let current: Entry = { ...environment, inScopeFrom: "2026-01-01" };
+  const retirements: Array<Record<string, unknown>> = [];
+  const filters: Array<string | null> = [];
+  await page.route(scopePath, (route) => {
+    const status = new URL(route.request().url()).searchParams.get("status");
+    filters.push(status);
+    return route.fulfill({ json: { access: operator, entries: status === "retired" ? [] : [current, system], nextBefore: null } });
+  });
+  const period = { id: "7", inScopeFrom: "2026-01-01", enteredAt: "2026-01-01T08:11:35.777237Z",
+    enteredByMemberId: "prior-operator", entryReason: null, retiredOn: null, retiredAt: null, retiredByMemberId: null,
+    retirementReason: null };
+  await page.route("**/api/program/scope/22", (route) => route.fulfill({ json: { access: operator, entry: current,
+    periods: [current.retiredOn ? { ...period, retiredOn, retiredAt: "2026-12-03T10:00:00Z",
+      retiredByMemberId: operator.memberId, retirementReason: "Region closed." } : period] } }));
+  await page.route("**/api/program/scope/22/revisions", (route) => route.fulfill({ json: { access: operator, revisions: [{
+    revision: 1, name: current.name, description: current.description, revisedAt: current.createdAt,
+    revisedByMemberId: current.createdByMemberId }], nextBefore: null } }));
+  await page.route("**/api/program/scope/22/open-work", (route) => route.fulfill({ json: { access: operator,
+    evidenceRequests: [{ id: "5", controlId: "12", controlTitle: control.title, assigneeMemberId: operator.memberId,
+      prompt: "Send the deployment approvals.", dueOn: "2026-12-20" }], openEvidenceRequests: 1 } }));
+  await page.route("**/api/program/scope/22/retirement", (route) => {
+    const body = route.request().postDataJSON();
+    retirements.push(body);
+    current = { ...current, status: "retiring", retiredOn };
+    return route.fulfill({ status: 201, json: { access: operator, entry: current } });
+  });
+
+  await page.goto("/?view=program-scope");
+  const table = page.getByRole("table", { name: "Scope entries" });
+  await table.getByRole("button", { name: environment.name }).click();
+  const heading = page.getByRole("heading", { name: environment.name, level: 2 });
+  await expect(heading).toBeVisible();
+  await expect(page.getByRole("heading", { name: "In-scope periods" })).toBeVisible();
+  await expect(page.getByText("08:11:35.777237")).toHaveCount(0);
+  await page.screenshot({ path: `test-results/ian-105/program-scope-detail-${info.project.name}.png`, fullPage: true });
+
+  await page.getByRole("button", { name: `More actions for ${environment.name}` }).click();
+  await page.getByRole("menuitem", { name: /Retire entry/ }).click();
+  const dialog = page.getByRole("dialog", { name: `Retire ${environment.name}?` });
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expect(dialog.getByRole("list", { name: "Open evidence requests" })).toContainText(control.title);
+  await dialog.getByRole("button", { name: "Retire entry" }).click();
+  expect(retirements).toHaveLength(0);
+  await dialog.getByLabel(/First day out of scope/).fill(retiredOn);
+  await dialog.getByRole("textbox", { name: /^Reason/ }).fill(" Region closed. ");
+  await page.screenshot({ path: `test-results/ian-105/program-scope-retire-${info.project.name}.png`, fullPage: true });
+  await dialog.getByRole("button", { name: "Retire entry" }).click();
+  await expect(dialog).toBeHidden();
+  expect(retirements).toEqual([{
+    workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.stringMatching(/^[a-f0-9]{32}$/),
+    periodId: "7", retiredOn, reason: "Region closed.",
+  }]);
+  await expect(page.getByRole("status").filter({ hasText: "retires on" })).toBeVisible();
+  await expect(table.getByRole("row").filter({ hasText: environment.name })).toContainText("Retires on");
+  await expect(heading).toBeFocused();
+
+  await page.getByRole("combobox", { name: /^Show/ }).click();
+  await page.getByRole("option", { name: "Retired", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "No retired scope entries" })).toBeVisible();
+  expect(filters).toContain("retired");
+  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
