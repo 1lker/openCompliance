@@ -6,6 +6,7 @@ import {
   Briefcase,
   Bug,
   CalendarOff,
+  CircleAlert,
   CircleDashed,
   CircleDot,
   CircleSlash,
@@ -64,6 +65,7 @@ const ocIcons = {
   "oc:periodEnded": <CalendarOff {...iconProps} />,
   "oc:connected": <Plug {...iconProps} />,
   "oc:notConnected": <Unplug {...iconProps} />,
+  "oc:needsAttention": <CircleAlert {...iconProps} />,
 } as const;
 
 export type OcIconName = keyof typeof ocIcons;

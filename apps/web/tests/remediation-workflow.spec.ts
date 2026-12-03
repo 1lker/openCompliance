@@ -26,7 +26,7 @@ function toOverview(checks: readonly Check[], access: WorkspaceAccess): Overview
     passed: checks.filter((entry) => entry.status === "passed").length,
     failed: checks.filter((entry) => entry.status === "failed").length,
     insufficientEvidence: checks.filter((entry) => entry.status === "insufficient_evidence").length,
-    repositoryCount: new Set(checks.map((entry) => entry.repository)).size,
+    tenantCount: 0, repositoryCount: new Set(checks.map((entry) => entry.repository)).size,
     latestCheckedAt,
     recentChecks: checks.slice(0, 5).map(({ id, title, repository, checkedAt, status }) => ({
       id,
@@ -39,6 +39,23 @@ function toOverview(checks: readonly Check[], access: WorkspaceAccess): Overview
 }
 
 const scope = { workspaceId: "approval-example", memberId: "operator-1" };
+
+test.beforeEach(async ({ page }) => {
+  await page.route("**/api/workspace/members?*", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    return route.fulfill({
+      json: {
+        access: {
+          workspaceId: query.get("workspaceId"),
+          memberId: query.get("memberId"),
+          role: "operator",
+        },
+        memberIds: ["operator-1", "operator-2"],
+        nextAfter: null,
+      },
+    });
+  });
+});
 const primarySourceScope = { installationId: "2", repositoryId: "987" };
 const differentRepoSourceScope = { installationId: "2", repositoryId: "999" };
 const differentInstallationSourceScope = { installationId: "3", repositoryId: "987" };
@@ -287,7 +304,6 @@ async function switchAppearance(page: Page, optionName: string) {
 }
 
 test("reuses stable requestId across retries, rotates on target/success, separates no-op receipts from history, and verifies later proof", async ({ page }) => {
-  const owners = ["operator-1", "operator-2"];
   let task: RemediationTask | null = null;
   // Mirrors `github_remediation_assignment_receipts` separately from `github_remediation_history`.
   const receipts = new Map<string, { taskId: string; ownerMemberId: string }>();
@@ -379,7 +395,6 @@ test("reuses stable requestId across retries, rotates on target/success, separat
     }
     const response: RemediationPage = {
       ...scope,
-      owners,
       tasks: task ? [task] : [],
       nextBefore: null,
     };
@@ -425,6 +440,10 @@ test("reuses stable requestId across retries, rotates on target/success, separat
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
   }
 
+  await expect(assignButton).toBeDisabled();
+  await ownerForm.getByRole("combobox", { name: /Remediation owner/ }).click();
+  await page.getByRole("option", { name: /operator-1/ }).click();
+
   // 1. First attempt fails with 500; retry for the SAME target reuses the EXACT same `requestId`.
   await assignButton.click();
   await expect(remediation.locator('.astryx-banner-message[role="alert"]'))
@@ -455,7 +474,7 @@ test("reuses stable requestId across retries, rotates on target/success, separat
     .toContainText("Could not save remediation ownership");
   const failedOp1RequestId = assignRequests[3]?.requestId;
 
-  await editForm.getByRole("combobox", { name: "Remediation owner" }).click();
+  await editForm.getByRole("combobox", { name: /Remediation owner/ }).click();
   await page.getByRole("option", { name: /operator-2/ }).click();
   await editForm.getByRole("button", { name: "Save owner" }).click();
   await expect(remediation.getByText("operator-2").first()).toBeVisible();
@@ -620,11 +639,11 @@ test("renders truncated history notice, retains history after owner removal, and
     const before = new URL(route.request().url()).searchParams.get("before");
     if (before === "102") {
       return route.fulfill({
-        json: { ...scope, owners: ["operator-1"], tasks: [olderTask], nextBefore: null },
+        json: { ...scope, tasks: [olderTask], nextBefore: null },
       });
     }
     return route.fulfill({
-      json: { ...scope, owners: ["operator-1"], tasks: [removedOwnerTruncatedTask], nextBefore: "102" },
+      json: { ...scope, tasks: [removedOwnerTruncatedTask], nextBefore: "102" },
     });
   });
 
@@ -716,7 +735,7 @@ test("uses recorded checks outside the five recent checks and excludes unknown o
     ...scope, configured: true, requiresScopeRefresh: false, schedule: null, runs, nextBefore: null,
   } }));
   await page.route("**/api/remediations/github", (route) => route.fulfill({ json: {
-    ...scope, owners: [scope.memberId], tasks: [task], nextBefore: null,
+    ...scope, tasks: [task], nextBefore: null,
   } }));
 
   await page.goto("/");
@@ -833,7 +852,6 @@ test("handles 404 unavailable, 500 retry, 409 invalid proof conflict, empty proo
     return route.fulfill({
       json: {
         ...activeAccess,
-        owners: ["operator-1", "operator-2"],
         tasks: [openTask],
         nextBefore: null,
       } satisfies RemediationPage,
@@ -933,7 +951,6 @@ test("fetches fresh scheduled runs on both reopening proof selection and clickin
   await page.route("**/api/remediations/github", (route) => route.fulfill({
     json: {
       ...scope,
-      owners: ["operator-1"],
       tasks: [task],
       nextBefore: null,
     } satisfies RemediationPage,
@@ -1075,7 +1092,7 @@ test("distinguishes 5-page capped incomplete remediation and scheduled-run looku
     const before = new URL(route.request().url()).searchParams.get("before");
     if (remediationScenario === "absent-immediately") {
       return route.fulfill({
-        json: { ...scope, owners: ["operator-1", "operator-2"], tasks: [], nextBefore: null } satisfies RemediationPage,
+        json: { ...scope, tasks: [], nextBefore: null } satisfies RemediationPage,
       });
     }
     const pageIndex = before === null ? 1 : Number(before.replace("rem-cursor-", ""));
@@ -1089,7 +1106,6 @@ test("distinguishes 5-page capped incomplete remediation and scheduled-run looku
       return route.fulfill({
         json: {
           ...scope,
-          owners: ["operator-1", "operator-2"],
           tasks: [unrelatedTask],
           nextBefore: `rem-cursor-${pageIndex + 1}`,
         } satisfies RemediationPage,
@@ -1098,7 +1114,6 @@ test("distinguishes 5-page capped incomplete remediation and scheduled-run looku
     return route.fulfill({
       json: {
         ...scope,
-        owners: ["operator-1", "operator-2"],
         tasks: remediationScenario === "task-on-page-6" ? [targetTaskOnPage6] : [],
         nextBefore: null,
       } satisfies RemediationPage,
@@ -1204,7 +1219,6 @@ test("distinguishes 5-page capped incomplete remediation and scheduled-run looku
   await page.route("**/api/remediations/github*", (route) => route.fulfill({
     json: {
       ...scope,
-      owners: ["operator-1", "operator-2"],
       tasks: [targetTaskOnPage6],
       nextBefore: null,
     } satisfies RemediationPage,
@@ -1282,7 +1296,7 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
     if (before === null && stallInitialRemediations) {
       await stallUntilTimeout();
       return route.fulfill({
-        json: { ...scope, owners: ["operator-1"], tasks: [task201], nextBefore: null } satisfies RemediationPage,
+        json: { ...scope, tasks: [task201], nextBefore: null } satisfies RemediationPage,
       });
     }
     if (before !== null && stallOlderRemediationPage) {
@@ -1290,7 +1304,7 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
     }
     if (remediationMode === "single-task") {
       return route.fulfill({
-        json: { ...scope, owners: ["operator-1"], tasks: [task201], nextBefore: null } satisfies RemediationPage,
+        json: { ...scope, tasks: [task201], nextBefore: null } satisfies RemediationPage,
       });
     }
     const pageIndex = before === null ? 1 : Number(before.replace("rem-cursor-", ""));
@@ -1304,14 +1318,13 @@ test("recovers cleanly from request timeouts across Overview and Evidence withou
       return route.fulfill({
         json: {
           ...scope,
-          owners: ["operator-1"],
           tasks: [unrelatedTask],
           nextBefore: `rem-cursor-${pageIndex + 1}`,
         } satisfies RemediationPage,
       });
     }
     return route.fulfill({
-      json: { ...scope, owners: ["operator-1"], tasks: [task201], nextBefore: null } satisfies RemediationPage,
+      json: { ...scope, tasks: [task201], nextBefore: null } satisfies RemediationPage,
     });
   });
 
@@ -1534,7 +1547,7 @@ test("cancels in-flight pagination and lookup requests cleanly on replacement wi
     const before = new URL(route.request().url()).searchParams.get("before");
     if (remediationMode === "single-task") {
       return route.fulfill({
-        json: { ...scope, owners: ["operator-1"], tasks: [task201], nextBefore: null } satisfies RemediationPage,
+        json: { ...scope, tasks: [task201], nextBefore: null } satisfies RemediationPage,
       });
     }
     const pageIndex = before === null ? 1 : Number(before.replace("rem-cursor-", ""));
@@ -1554,14 +1567,13 @@ test("cancels in-flight pagination and lookup requests cleanly on replacement wi
       return route.fulfill({
         json: {
           ...scope,
-          owners: ["operator-1"],
           tasks: [unrelatedTask],
           nextBefore: `rem-cursor-${pageIndex + 1}`,
         } satisfies RemediationPage,
       });
     }
     return route.fulfill({
-      json: { ...scope, owners: ["operator-1"], tasks: [task201], nextBefore: null } satisfies RemediationPage,
+      json: { ...scope, tasks: [task201], nextBefore: null } satisfies RemediationPage,
     });
   });
 
@@ -1770,7 +1782,6 @@ test("ignores outdated 401 session revalidations after a replacement request suc
     return route.fulfill({
       json: {
         ...scope,
-        owners: ["operator-1"],
         tasks: [task201],
         nextBefore: "rem-older-1",
       } satisfies RemediationPage,
@@ -1952,7 +1963,6 @@ test("distinguishes cached empty scheduled-run snapshots from confirmed-empty re
   await page.route("**/api/remediations/github*", (route) => route.fulfill({
     json: {
       ...scope,
-      owners: ["operator-1"],
       tasks: [task201],
       nextBefore: null,
     } satisfies RemediationPage,

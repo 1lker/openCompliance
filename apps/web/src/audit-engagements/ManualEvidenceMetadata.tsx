@@ -2,6 +2,7 @@ import { Code } from "@astryxdesign/core/Code";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import type { ManualEvidence } from "../controls/manualEvidenceTransport";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import { DigestCell } from "./DigestCell";
 
 export default function ManualEvidenceMetadata({ evidence }: { evidence: ManualEvidence }) {
   return (
@@ -14,7 +15,7 @@ export default function ManualEvidenceMetadata({ evidence }: { evidence: ManualE
         <Code className="engagements-code"><bdi>{evidence.documentReference}</bdi></Code>
       </MetadataListItem>
       <MetadataListItem label="SHA-256 checksum">
-        <Code className="engagements-code"><bdi>{evidence.documentDigest}</bdi></Code>
+        <DigestCell value={evidence.documentDigest} label="document digest" />
       </MetadataListItem>
       <MetadataListItem label="Control revision">{evidence.controlRevision}</MetadataListItem>
       <MetadataListItem label="Submitted by"><Code>{evidence.submittedByMemberId}</Code></MetadataListItem>

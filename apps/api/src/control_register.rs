@@ -14,7 +14,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role},
-    api_error, oidc_store, valid_id,
+    api_error, valid_id,
 };
 
 pub(crate) const PAGE_SIZE: usize = 30;
@@ -416,14 +416,7 @@ pub(crate) async fn operator(
         return Err(not_found());
     }
     if write {
-        let current = match &state.access.oidc {
-            Some(policy) => oidc_store::require_current_policy(&mut tx, policy.generation).await,
-            None => oidc_store::require_preview_policy(&mut tx).await,
-        }
-        .map_err(access::unavailable)?;
-        if !current {
-            return Err(sign_in_required());
-        }
+        access::require_current_sign_in(&mut tx, &state.access).await?;
     }
     Ok((tx, member))
 }

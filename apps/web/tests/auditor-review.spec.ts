@@ -129,8 +129,10 @@ async function expectRoleScope(page: Page, role: "Operator" | "Reviewer") {
     await expect(sidebar.locator(".workspace-role-badge")).toHaveText(role);
     if (role === "Reviewer") {
       await expect(sidebar.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(0);
+      await expect(sidebar.getByRole("link", { name: "Google Workspace", exact: true })).toHaveCount(0);
     } else {
       await expect(sidebar.getByRole("link", { name: "GitHub connection", exact: true })).toBeVisible();
+      await expect(sidebar.getByRole("link", { name: "Google Workspace", exact: true })).toBeVisible();
     }
     return;
   }
@@ -143,8 +145,10 @@ async function expectRoleScope(page: Page, role: "Operator" | "Reviewer") {
   await expect(drawer.locator(".workspace-role-badge")).toHaveText(role);
   if (role === "Reviewer") {
     await expect(drawer.getByRole("link", { name: "GitHub connection", exact: true })).toHaveCount(0);
+    await expect(drawer.getByRole("link", { name: "Google Workspace", exact: true })).toHaveCount(0);
   } else {
     await expect(drawer.getByRole("link", { name: "GitHub connection", exact: true })).toBeVisible();
+    await expect(drawer.getByRole("link", { name: "Google Workspace", exact: true })).toBeVisible();
   }
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();

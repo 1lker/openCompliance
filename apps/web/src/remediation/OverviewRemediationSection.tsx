@@ -156,7 +156,7 @@ export function OverviewRemediationSection({
 
       {ready && showAssignForm && (
         <OverviewAssignPanel
-          owners={ready.page.owners}
+          access={access}
           assignableFailures={assignableFailures}
           selectedFailureKey={selectedFailureKey}
           selectedFailure={selectedFailure}
@@ -175,6 +175,7 @@ export function OverviewRemediationSection({
             if (runsNextBefore) void fetchScheduleRuns({ startBefore: runsNextBefore, append: true });
           }}
           onSubmit={(event) => void handleCreateAssignment(event)}
+          onAuthFailure={onAccessChange}
         />
       )}
 

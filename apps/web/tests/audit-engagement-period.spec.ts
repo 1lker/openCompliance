@@ -1,0 +1,216 @@
+import { expect, test, type Page } from "@playwright/test";
+import { mockPeriodPreview } from "./periodPreviewMock";
+
+const operatorAccess = { workspaceId: "alpha", memberId: "operator", role: "operator" } as const;
+const digestA = `sha256:${"a".repeat(64)}`;
+
+const githubCheck = {
+  id: "check-github",
+  title: "Production change approval",
+  description: "Independent approval before merge.",
+  repository: "alpha/service",
+  checkedAt: "2026-01-15T10:00:00Z",
+  status: "passed",
+  rule: "Every production merge requires an independent approval.",
+  bundleAvailable: true,
+  observations: [],
+} as const;
+const withdrawnCheck = { ...githubCheck, id: "check-withdrawn", title: "Withdrawn check" } as const;
+
+const digestB = `sha256:${"b".repeat(64)}`;
+
+/** The mocked preview answers 500 while `fail` is set. */
+type PreviewSwitch = { fail: boolean };
+
+/** The server names every selected record it refuses: the GitHub check by its merge date, the withdrawn one as unavailable. */
+function refusedRecords(body: { selections: Array<{ checkId: string }> }) {
+  const chosen = new Set(body.selections.map((selection) => selection.checkId));
+  return [
+    ...(chosen.has("check-github") ? [{
+      record: { kind: "check", checkId: "check-github", evidenceRevisionDigest: digestA },
+      status: "outside_period", governingDate: "2025-11-02", governingDateKind: "pull_request_merged",
+    }] : []),
+    ...(chosen.has("check-withdrawn") ? [{
+      record: { kind: "check", checkId: "check-withdrawn", evidenceRevisionDigest: digestB },
+      status: "unavailable",
+    }] : []),
+  ];
+}
+
+async function setUp(page: Page, requests: Array<Record<string, unknown>> = [], previewSwitch: PreviewSwitch = { fail: false }) {
+  await mockPeriodPreview(page, {
+    "check-github": { date: "2025-11-02", kind: "pull_request_merged" },
+    "check-withdrawn": "unavailable",
+  }, requests);
+  await page.route("**/api/audit-engagements/period-preview", (route) => previewSwitch.fail
+    ? route.fulfill({ status: 500, json: { error: "evidence_unavailable" } })
+    : route.fallback());
+  await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
+  await page.route("**/api/workspace/members*", (route) => route.fulfill({
+    json: { access: operatorAccess, memberIds: ["auditor"], nextAfter: null },
+  }));
+  await page.route("**/api/checks", (route) => route.fulfill({
+    json: { checks: [githubCheck, withdrawnCheck], access: operatorAccess },
+  }));
+  await page.route("**/api/checks/check-github/review", (route) => route.fulfill({
+    json: {
+      ...operatorAccess, checkId: "check-github", evidenceRevisionDigest: digestA, disposition: "pending_review",
+      currentDisposition: null, dispositionHistory: [], followUps: [], evidence: githubCheck,
+    },
+  }));
+  await page.route("**/api/checks/check-withdrawn/review", (route) => route.fulfill({
+    json: {
+      ...operatorAccess, checkId: "check-withdrawn", evidenceRevisionDigest: digestB, disposition: "pending_review",
+      currentDisposition: null, dispositionHistory: [], followUps: [], evidence: withdrawnCheck,
+    },
+  }));
+  await page.route("**/api/external-findings", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
+  await page.route("**/api/audit-engagements", (route) => route.request().method() === "GET"
+    ? route.fulfill({ json: { access: operatorAccess, engagements: [], nextAfter: null } })
+    : route.fulfill({
+      status: 409,
+      json: {
+        error: "selection_unavailable",
+        refused: refusedRecords(route.request().postDataJSON() as { selections: Array<{ checkId: string }> }),
+      },
+    }));
+}
+
+async function openForm(page: Page) {
+  await page.goto("/?view=engagements");
+  await page.getByRole("button", { name: "New engagement" }).click();
+  await page.getByLabel("Engagement title").fill("January sample");
+  await page.getByRole("combobox", { name: /Reviewer member ID/ }).click();
+  await page.getByRole("option", { name: "auditor", exact: true }).click();
+  await page.getByLabel("Period start (UTC, inclusive)").fill("2026-01-10");
+  await page.getByLabel("Period end (UTC, exclusive)").fill("2026-01-20");
+}
+
+test("the list shows the server's governing date and keeps digests on one line", async ({ page }) => {
+  const requests: Array<Record<string, unknown>> = [];
+  await setUp(page, requests);
+  await openForm(page);
+  await expect(page.getByText("Merged 2 Nov 2025 · outside period")).toBeVisible();
+  await expect(page.locator('time[datetime="2025-11-02"]').first()).toHaveText("2 Nov 2025");
+  await expect(page.getByText("2025-11-02")).toHaveCount(0);
+  await expect(page.getByText("Unavailable", { exact: true })).toBeVisible();
+  expect(requests.length).toBeGreaterThan(0);
+
+  await page.getByRole("button", { name: "Select Production change approval" }).click();
+  const cell = page.getByLabel("Selected evidence items").locator(".engagements-digest");
+  const digest = cell.locator(".engagements-digest-text");
+  await expect(digest).toBeVisible();
+  const box = await digest.boundingBox();
+  const lineHeight = await digest.evaluate((node) => parseFloat(getComputedStyle(node).lineHeight));
+  expect(box!.height).toBeLessThanOrEqual(lineHeight * 1.5);
+  await expect(cell.locator(".engagements-digest-focus")).toHaveAttribute("title", digestA);
+  const candidate = page.locator(".engagements-picker-row").filter({ hasText: "Production change approval" });
+  const candidateBox = await candidate.boundingBox();
+  const candidateDigest = await candidate.locator(".engagements-digest").boundingBox();
+  expect(candidateDigest!.x + candidateDigest!.width).toBeLessThanOrEqual(candidateBox!.x + candidateBox!.width);
+  await expect(page.getByRole("button", { name: "Copy digest" }).first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("a refused submit marks the row, summarises once and keeps the operator's input", async ({ page }) => {
+  await setUp(page);
+  await openForm(page);
+  await page.getByRole("button", { name: "Select Production change approval" }).click();
+  await page.getByRole("button", { name: "Create engagement" }).click();
+
+  const banner = page.getByRole("alert").filter({ hasText: "1 selected record cannot be included." });
+  await expect(banner).toBeVisible();
+  const row = page.locator("[data-refused-row]");
+  await expect(row).toHaveCount(1);
+  await expect(row.getByText("Merged 2 Nov 2025 · outside period")).toBeVisible();
+  await expect(row.getByText("Refused on submit")).toBeVisible();
+  await expect(page.getByLabel("Engagement title")).toHaveValue("January sample");
+
+  await page.getByRole("button", { name: "Go to first refused row" }).click();
+  await expect(row).toBeFocused();
+});
+
+test("removing a refused record updates the refusal instead of leaving a dead action", async ({ page }) => {
+  await setUp(page);
+  await openForm(page);
+  await page.getByRole("button", { name: "Select Production change approval" }).click();
+  await page.getByRole("button", { name: "Select Withdrawn check" }).click();
+  await page.getByRole("button", { name: "Create engagement" }).click();
+
+  const banner = page.getByRole("alert").filter({ hasText: "2 selected records cannot be included." });
+  await expect(banner).toBeVisible();
+  await expect(page.locator("[data-refused-row]")).toHaveCount(2);
+
+  await page.getByRole("button", { name: "Remove Production change approval" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "1 selected record cannot be included." })).toBeVisible();
+  await expect(page.locator("[data-refused-row]")).toHaveCount(1);
+  await page.getByRole("button", { name: "Go to first refused row" }).click();
+  await expect(page.locator("[data-refused-row]")).toBeFocused();
+
+  await page.getByRole("button", { name: "Remove Withdrawn check" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "cannot be included." })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Go to first refused row" })).toHaveCount(0);
+  await expect(page.locator("[data-refused-row]")).toHaveCount(0);
+  await expect(page.getByLabel("Engagement title")).toHaveValue("January sample");
+});
+
+test("a failed period check shows the failure with retry, keeps earlier answers and recovers", async ({ page }) => {
+  const previewSwitch: PreviewSwitch = { fail: false };
+  await setUp(page, [], previewSwitch);
+  await openForm(page);
+  const candidate = page.getByText("Merged 2 Nov 2025 · outside period");
+  await expect(candidate).toBeVisible();
+
+  previewSwitch.fail = true;
+  await page.getByRole("button", { name: "Select Production change approval" }).click();
+  const failure = page.getByRole("alert").filter({ hasText: "The period check could not be completed" });
+  await expect(failure).toBeVisible();
+  const selected = page.getByLabel("Selected evidence items");
+  await expect(selected.getByText("Period check failed")).toBeVisible();
+  await expect(selected.getByText("Checking period")).toHaveCount(0);
+  await expect(candidate).toBeVisible();
+
+  previewSwitch.fail = false;
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(failure).toHaveCount(0);
+  await expect(selected.getByText("Merged 2 Nov 2025 · outside period")).toBeVisible();
+  await expect(selected.getByText("Period check failed")).toHaveCount(0);
+});
+
+test("an engagement shows the server's period state next to its access state", async ({ page }) => {
+  // By the browser's clock all three periods are running; only the server's answer can say otherwise.
+  await page.clock.setFixedTime(new Date("2026-02-15T10:00:00Z"));
+  const engagement = {
+    id: "eng-ended", workspaceId: "alpha", title: "Quarterly review", reviewerMemberId: "auditor",
+    periodFrom: "2026-01-01", periodUntil: "2026-04-01", periodState: "ended",
+    createdByMemberId: "operator", createdAt: "2026-01-02T09:00:00Z", revokedAt: null, revokedByMemberId: null,
+  };
+  const upcoming = { ...engagement, id: "eng-upcoming", title: "Planned review", periodState: "not_started" };
+  const revoked = { ...engagement, id: "eng-revoked", title: "Withdrawn review", periodState: "in_progress",
+    revokedAt: "2026-01-05T09:00:00Z", revokedByMemberId: "operator" };
+  await page.route("**/api/session", (route) => route.fulfill({ json: operatorAccess }));
+  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+    json: { access: operatorAccess, engagements: [engagement, upcoming, revoked], nextAfter: null },
+  }));
+  await page.route("**/api/audit-engagements/eng-ended", (route) => route.fulfill({
+    json: { access: operatorAccess, engagement, selections: [] },
+  }));
+  await page.route("**/api/audit-engagements/eng-ended/feedback", (route) => route.fulfill({
+    json: { access: operatorAccess, entries: [], nextBefore: null },
+  }));
+  await page.goto("/?view=engagements");
+
+  const list = page.getByRole("region", { name: /engagements/i }).or(page.locator("body"));
+  const row = (title: string) => list.getByRole("row").filter({ hasText: title });
+  await expect(row("Quarterly review").getByText("Active", { exact: true })).toBeVisible();
+  await expect(row("Quarterly review").getByText("Period ended", { exact: true })).toBeVisible();
+  await expect(row("Planned review").getByText("Period not started", { exact: true })).toBeVisible();
+  await expect(row("Withdrawn review").getByText("Revoked", { exact: true })).toBeVisible();
+  await expect(row("Withdrawn review").getByText("Period in progress", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: /Quarterly review/ }).click();
+  const detail = page.getByLabel("Quarterly review", { exact: true });
+  await expect(detail.getByText("Active", { exact: true })).toBeVisible();
+  await expect(detail.getByText("Period ended", { exact: true })).toBeVisible();
+});

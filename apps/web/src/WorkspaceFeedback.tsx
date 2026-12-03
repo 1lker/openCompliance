@@ -24,6 +24,7 @@ const labels: Record<WorkspaceView, string> = {
   activity: "Loading workspace activity",
   roadmap: "Loading roadmap",
   github: "Loading GitHub connection",
+  "google-workspace": "Loading Google Workspace",
   "setup-check": "Running the setup check",
 };
 
@@ -294,6 +295,7 @@ const layout = {
   roadmap: RoadmapPending,
   github: ConnectionPending,
   frameworks: () => <PendingRows count={5} framed />,
+  "google-workspace": ConnectionPending,
   "setup-check": () => <PendingRows count={6} framed />,
 };
 

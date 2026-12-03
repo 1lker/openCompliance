@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { mockPeriodPreview } from "./periodPreviewMock";
 
 type AuditEngagement = components["schemas"]["AuditEngagement"];
 type CreateAuditEngagement = components["schemas"]["CreateAuditEngagement"];
@@ -37,6 +38,7 @@ const engagement: AuditEngagement = {
   createdByMemberId: "operator",
   periodFrom: "2026-01-01",
   periodUntil: "2026-02-01",
+  periodState: "ended",
   createdAt: "2026-02-02T09:30:00Z",
 };
 
@@ -190,7 +192,22 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth);
 }
 
-async function mockBaseWorkspace(page: Page, access: WorkspaceAccess, checks: Check[] = []) {
+// The server's governing date for each retained result: its observation date in UTC.
+const observedOn = {
+  [prowlerInPeriodCurrentRev.id]: { date: "2026-01-25", kind: "observed" },
+  [prowlerInclusiveStartOldRev.id]: { date: "2026-01-01", kind: "observed" },
+  [prowlerExclusiveEndBoundary.id]: { date: "2026-02-01", kind: "observed" },
+  [prowlerOffsetCrossesEndBoundary.id]: { date: "2026-02-01", kind: "observed" },
+  [prowlerControl13Record.id]: { date: "2026-01-18", kind: "observed" },
+};
+
+async function mockBaseWorkspace(
+  page: Page,
+  access: WorkspaceAccess,
+  checks: Check[] = [],
+  periodRequests: Array<Record<string, unknown>> = [],
+) {
+  await mockPeriodPreview(page, observedOn, periodRequests);
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await page.route("**/api/checks", (route) => route.fulfill({ json: { access, checks } }));
   await page.route("**/api/external-findings", (route) =>
@@ -214,7 +231,8 @@ async function openFilledCreateForm(page: Page): Promise<Locator> {
 }
 
 test("operator selects retained Prowler evidence by exact control revision, enforces UTC period boundaries, preserves stable requestId across retries and unrelated toggles, and passes WCAG 2.2 AA", async ({ page }) => {
-  await mockBaseWorkspace(page, operator);
+  const periodRequests: Array<Record<string, unknown>> = [];
+  await mockBaseWorkspace(page, operator, [], periodRequests);
   let controlsReads = 0;
   await page.route(/\/api\/controls(?:\?|$)/, (route) => {
     controlsReads += 1;
@@ -248,6 +266,7 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   );
 
   const writes: CreateAuditEngagement[] = [];
+  const refusedWrites: CreateAuditEngagement[] = [];
   let created = false;
   await page.route("**/api/audit-engagements", (route) => {
     if (route.request().method() === "GET") {
@@ -255,7 +274,23 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
         json: { access: operator, engagements: created ? [engagement] : [], nextAfter: null },
       });
     }
-    writes.push(route.request().postDataJSON());
+    const body = route.request().postDataJSON() as CreateAuditEngagement;
+    if (body.periodFrom !== engagement.periodFrom) {
+      refusedWrites.push(body);
+      return route.fulfill({
+        status: 409,
+        json: {
+          error: "selection_unavailable",
+          refused: [{
+            record: { kind: "prowler", controlId: "12", controlRevision: 1, prowlerEvidenceId: prowlerInclusiveStartOldRev.id },
+            status: "outside_period",
+            governingDate: "2026-01-01",
+            governingDateKind: "observed",
+          }],
+        },
+      });
+    }
+    writes.push(body);
     if (writes.length === 1) {
       return route.fulfill({ status: 503, json: { error: "unavailable" } });
     }
@@ -286,9 +321,15 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   await choices.getByRole("button", { name: `Browse Prowler results for ${control12.title}` }).click();
 
   // First page contains only out-of-period boundary records (exclusive end + UTC offset crossing end).
+  // The server is asked about each result by exact control revision and answers with its UTC date.
   await expect(choices.getByText("None of the loaded Prowler results for this control fall within the selected UTC period.")).toBeVisible();
+  await expect(choices.getByText("Observed 1 Feb 2026 · outside period", { exact: true })).toHaveCount(2);
   await expect(choices.getByRole("button", { name: "Review Prowler result 402" })).toBeDisabled();
   await expect(choices.getByRole("button", { name: "Review Prowler result 403" })).toBeDisabled();
+  expect(periodRequests.flatMap((request) => request.records as unknown[])).toEqual(expect.arrayContaining([
+    { kind: "prowler", controlId: "12", controlRevision: 2, prowlerEvidenceId: prowlerOffsetCrossesEndBoundary.id },
+    { kind: "prowler", controlId: "12", controlRevision: 2, prowlerEvidenceId: prowlerExclusiveEndBoundary.id },
+  ]));
 
   await choices.getByRole("button", { name: "Load older Prowler results", exact: true }).click();
   // Pin rev 2 first, then rev 1 to verify canonical sorting in payload.
@@ -322,12 +363,25 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   await expect(form.getByRole("heading", { name: "Pin evidence selections (2 / 50)" })).toBeVisible();
   await expect(form.getByRole("heading", { name: "Prowler scanner results (2 selected)" })).toBeVisible();
 
-  // Changing UTC period so result 400 (2026-01-01) falls outside disables submit cleanly.
+  // Changing the UTC period so result 400 (observed 2026-01-01) falls outside marks that selected row
+  // with the server's answer before submitting; submitting names it as refused and keeps the input.
   const submit = form.getByRole("button", { name: "Create engagement", exact: true });
+  const selectedItems = form.locator('[aria-label="Selected evidence items"]');
   await form.getByLabel("Period start (UTC, inclusive)").fill("2026-01-02");
-  await expect(submit).toBeDisabled();
-  await expect(form.getByText("Adjust the UTC period or remove Prowler scanner results outside it.")).toBeVisible();
+  await expect(selectedItems.getByText("Observed 1 Jan 2026 · outside period", { exact: true })).toBeVisible();
+  await expect(selectedItems.getByText("Observed 25 Jan 2026 · in period", { exact: true })).toBeVisible();
+  await submit.click();
+  await expect(form.getByRole("alert").filter({ hasText: "1 selected record cannot be included." })).toBeVisible();
+  const refusedRow = form.locator("[data-refused-row]");
+  await expect(refusedRow).toHaveCount(1);
+  await expect(refusedRow.getByRole("button", { name: `Remove Prowler result ${prowlerInclusiveStartOldRev.id}`, exact: true })).toBeVisible();
+  await expect(refusedRow.getByText("Refused on submit", { exact: true })).toBeVisible();
+  await form.getByRole("button", { name: "Go to first refused row", exact: true }).click();
+  await expect(refusedRow).toBeFocused();
+  expect(refusedWrites).toHaveLength(1);
+  expect(refusedWrites[0]?.prowlerEvidenceSelections).toHaveLength(2);
   await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
+  await expect(selectedItems.getByText("Observed 1 Jan 2026 · in period", { exact: true })).toBeVisible();
   await expect(submit).toBeEnabled();
 
   // First attempt fails transiently; unrelated panel/source toggles preserve selections & requestId.
@@ -342,7 +396,6 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   await expect(form.getByRole("heading", { name: "Pin evidence selections (2 / 50)" })).toBeVisible();
 
   // With the Prowler picker hidden, Selected items still distinguishes verdict, coverage, and freshness.
-  const selectedItems = form.locator('[aria-label="Selected evidence items"]');
   await expect(selectedItems.getByText("Scanner reported: Pass", { exact: true })).toBeVisible();
   await expect(selectedItems.getByText("Coverage: Partial", { exact: true })).toBeVisible();
   await expect(selectedItems.getByText("Freshness at import: Recent", { exact: true })).toBeVisible();
@@ -516,7 +569,16 @@ test("handles source changes, aborted race responses, candidate removals, and ba
     requestIds.push(body.requestId);
     submitCount += 1;
     if (submitCount === 1) {
-      return route.fulfill({ status: 409, json: { error: "selection_unavailable" } });
+      return route.fulfill({
+        status: 409,
+        json: {
+          error: "selection_unavailable",
+          refused: [{
+            record: { kind: "prowler", controlId: "12", controlRevision: 2, prowlerEvidenceId: prowlerInPeriodCurrentRev.id },
+            status: "unavailable",
+          }],
+        },
+      });
     }
     if (submitCount === 2) {
       return route.fulfill({ status: 409, json: { error: "request_id_reused" } });
@@ -568,7 +630,8 @@ test("handles source changes, aborted race responses, candidate removals, and ba
   const submit = form.getByRole("button", { name: "Create engagement", exact: true });
   // 409 selection_unavailable
   await submit.click();
-  await expect(form.getByRole("alert").filter({ hasText: "outside the UTC period or unavailable" })).toBeVisible();
+  await expect(form.getByRole("alert").filter({ hasText: "1 selected record cannot be included." })).toBeVisible();
+  await expect(form.locator("[data-refused-row]").getByText("Unavailable", { exact: true })).toBeVisible();
   // 409 request_id_reused rotates requestId on retry
   await submit.click();
   await expect(form.getByRole("alert").filter({ hasText: "request ID was already used" })).toBeVisible();
@@ -711,33 +774,25 @@ test("preserves older pre-PR-112 engagements without Prowler items cleanly and b
   expect(catalogCalls).toBe(0);
 });
 
-test("rejects untrusted out-of-period or duplicate Prowler projections in detail payload", async ({ page }) => {
+test("rejects duplicate Prowler projections in detail payload", async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({ json: reviewer }));
   await page.route("**/api/audit-engagements", (route) =>
     route.fulfill({ json: { access: reviewer, engagements: [engagement], nextAfter: null } }),
   );
-  let mode: "out-of-period" | "duplicate" = "out-of-period";
   await page.route("**/api/audit-engagements/audit-prowler-1", (route) =>
     route.fulfill({
       json: {
         access: reviewer,
         engagement,
         selections: [],
-        prowlerEvidence: mode === "out-of-period"
-          ? [{ controlId: "12", evidence: prowlerExclusiveEndBoundary }]
-          : [
-              { controlId: "12", evidence: prowlerInPeriodCurrentRev },
-              { controlId: "12", evidence: prowlerInPeriodCurrentRev },
-            ],
+        prowlerEvidence: [
+          { controlId: "12", evidence: prowlerInPeriodCurrentRev },
+          { controlId: "12", evidence: prowlerInPeriodCurrentRev },
+        ],
       },
     }),
   );
 
-  await page.goto("/?view=engagements&engagement=audit-prowler-1");
-  await expect(page.getByRole("heading", { name: /Pinned Prowler scanner results/ })).toHaveCount(0);
-  await expect(page.getByText(digestC)).toHaveCount(0);
-
-  mode = "duplicate";
   await page.goto("/?view=engagements&engagement=audit-prowler-1");
   await expect(page.getByRole("heading", { name: /Pinned Prowler scanner results/ })).toHaveCount(0);
   await expect(page.getByText(digestA)).toHaveCount(0);

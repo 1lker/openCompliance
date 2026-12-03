@@ -236,6 +236,14 @@ pnpm --dir apps/web test
 
 To include real evidence from the demo stack on port 3001, run `OPEN_COMPLIANCE_BASE_URL=http://127.0.0.1:3001 OPEN_COMPLIANCE_DEMO=1 pnpm --dir apps/web test`.
 
+The specs count every network read, and the Vite dev server runs each effect twice under React Strict Mode, so they only pass against a production build, which is what Compose serves in CI. `pnpm --dir apps/web test` builds and previews it for you. To run against your own port, preview the build and point the tests at it.
+
+```sh
+pnpm --dir apps/web exec vite build
+pnpm --dir apps/web exec vite preview --host 127.0.0.1 --port 4780 --strictPort &
+OPEN_COMPLIANCE_BASE_URL=http://127.0.0.1:4780 pnpm --dir apps/web test
+```
+
 ### CI budget
 
 The hosted workflow is opt-in. Run the checks locally on private drafts and use a hosted run for a specific review or release decision. GitHub requires a dispatchable workflow to exist on the default branch before manual dispatch is available. [GitHub workflow dispatch](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)

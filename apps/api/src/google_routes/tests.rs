@@ -119,6 +119,7 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
         &owner,
         &member,
         &config.scope,
+        chrono::Utc::now(),
         &[],
         Some(open_compliance_api::google_workspace::SourceError::ScopeDenied),
     )
@@ -154,10 +155,18 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
         enrolled: true,
         enforced: true,
     };
-    let complete = record(&state, &owner, &member, &config.scope, &[observed], None)
-        .await
-        .map_err(|e| e.0)
-        .unwrap();
+    let complete = record(
+        &state,
+        &owner,
+        &member,
+        &config.scope,
+        chrono::Utc::now(),
+        &[observed],
+        None,
+    )
+    .await
+    .map_err(|e| e.0)
+    .unwrap();
     assert_eq!(complete.receipt["check"]["outcome"], "passed");
     assert_eq!(complete.receipt["coverage"], "complete");
     assert!(complete.receipt["sourceError"].is_null());
@@ -227,6 +236,7 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
             &owner,
             &member,
             &config.scope,
+            chrono::Utc::now(),
             &[],
             Some(open_compliance_api::google_workspace::SourceError::ScopeDenied)
         )

@@ -10,8 +10,9 @@ function merge<T extends { id: string }>(existing: T[], incoming: T[]) {
   return [...records.values()].sort((left, right) => Number(BigInt(right.id) - BigInt(left.id)));
 }
 
+/** Reads a register page by page; a `null` reader waits (for example while navigation is verified). */
 export function useScopeRecords<T extends { id: string }>(
-  read: (before: string | null, signal: AbortSignal) => Promise<ScopePage<T>>,
+  read: ((before: string | null, signal: AbortSignal) => Promise<ScopePage<T>>) | null,
   onAccessError: (failure: unknown) => void,
 ) {
   const [page, setPage] = useState<ScopePage<T>>();
@@ -31,7 +32,7 @@ export function useScopeRecords<T extends { id: string }>(
 
   const load = useCallback(async (before: string | null = null) => {
     const signal = lifetime.current?.signal;
-    if (!signal || signal.aborted || pending.current) return;
+    if (!read || !signal || signal.aborted || pending.current) return;
     pending.current = true;
     setStatus("loading");
     try {
@@ -47,12 +48,13 @@ export function useScopeRecords<T extends { id: string }>(
   }, [read, rejectScope]);
 
   useLayoutEffect(() => {
+    if (!read) return;
     const controller = new AbortController();
     lifetime.current = controller;
     pending.current = false;
     void load();
     return () => controller.abort();
-  }, [load]);
+  }, [load, read]);
 
   return {
     page, status, load, rejectScope,

@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { waitForFiniteAnimations } from "./support/animations";
 import type {
   ControlEvidenceReadiness,
   ScopeEvidenceControl,
@@ -599,6 +600,7 @@ test("wraps long names without overflow and passes WCAG 2.2 AA in light and dark
   await expect(section.getByRole("link", { name: longControl.title, exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 
+  await waitForFiniteAnimations(page);
   const lightScan = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"])
     .analyze();
@@ -608,6 +610,7 @@ test("wraps long names without overflow and passes WCAG 2.2 AA in light and dark
   await expect.poll(() => page.evaluate(() => localStorage.getItem("open-compliance.appearance"))).toContain('"mode":"dark"');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 
+  await waitForFiniteAnimations(page);
   const darkScan = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"])
     .analyze();

@@ -107,6 +107,19 @@ async fn inspect_window(
     Ok((checkpoint, None))
 }
 
+/// Whether the window has ended. The database clock decides every time rule, so a
+/// window that ends in the future there is never collected, whatever the application
+/// host's clock says.
+pub(crate) async fn has_ended(
+    executor: impl sqlx::PgExecutor<'_>,
+    until: DateTime<Utc>,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar("SELECT $1::timestamptz <= statement_timestamp()")
+        .bind(until)
+        .fetch_one(executor)
+        .await
+}
+
 pub(crate) async fn checkpoint(
     pool: &PgPool,
     workspace: &str,

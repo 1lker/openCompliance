@@ -16,7 +16,8 @@ use crate::{
     access::{self, Member, Role},
     api_error,
     evidence_store::validate_digest,
-    oidc_store, valid_id,
+    page_cursor::{AfterQuery, after_cursor},
+    valid_id,
 };
 
 const FINDING_SCOPE: &str = "f.workspace_id = $1 AND ($2 OR EXISTS (
@@ -140,11 +141,6 @@ pub(crate) struct FindingDetails {
 }
 
 #[derive(Deserialize)]
-pub(crate) struct PageQuery {
-    after: Option<String>,
-}
-
-#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ReportPageQuery {
     before_revision: Option<i32>,
@@ -162,16 +158,18 @@ pub(crate) struct FindingPage {
     params(("after" = Option<String>, Query, description = "Use nextAfter from the preceding page")),
     responses(
         (status = 200, description = "Finding scopes visible to this member", body = FindingPage),
+        (status = 400, description = "Invalid cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "External findings unavailable", body = ApiError)
     )
 )]
 pub(crate) async fn list(
     State(state): State<AppState>,
-    Query(page): Query<PageQuery>,
+    page: Result<Query<AfterQuery>, QueryRejection>,
     headers: HeaderMap,
 ) -> Result<Json<FindingPage>, ApiFailure> {
     let (mut tx, member) = authorize(&state, &headers, None).await?;
+    let after = after_cursor(page)?;
     let query = format!(
         "SELECT f.* FROM external_findings f WHERE {FINDING_SCOPE}
          AND ($4::text IS NULL OR f.id > $4) ORDER BY f.id LIMIT $5"
@@ -180,7 +178,7 @@ pub(crate) async fn list(
         .bind(&member.workspace_id)
         .bind(member.role == Role::Operator)
         .bind(&member.member_id)
-        .bind(page.after)
+        .bind(after)
         .bind(PAGE_SIZE as i64 + 1)
         .fetch_all(&mut *tx)
         .await
@@ -502,14 +500,7 @@ async fn authorize(
         return Err(not_found());
     }
     if mutation_role.is_some() {
-        let current = match &state.access.oidc {
-            Some(config) => oidc_store::require_current_policy(&mut tx, config.generation).await,
-            None => oidc_store::require_preview_policy(&mut tx).await,
-        }
-        .map_err(access::unavailable)?;
-        if !current {
-            return Err(sign_in_required());
-        }
+        access::require_current_sign_in(&mut tx, &state.access).await?;
     }
     Ok((tx, member))
 }

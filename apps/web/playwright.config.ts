@@ -15,9 +15,14 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   workers: 2,
   use: { baseURL: externalOrigin ?? localOrigin, trace: "retain-on-failure" },
+  // The specs assert exact network read counts. The Vite dev server runs every effect twice under
+  // React Strict Mode, so serve the production build, as Compose does for the hosted checks.
   webServer: externalOrigin
     ? undefined
-    : { command: "pnpm exec vite --host 127.0.0.1 --port 4173 --strictPort", url: localOrigin },
+    : {
+      command: "pnpm exec vite build && pnpm exec vite preview --host 127.0.0.1 --port 4173 --strictPort",
+      url: localOrigin,
+    },
   projects: browsers.flatMap((browserName) =>
     viewports.map((viewport) => ({
       name: `${browserName}-${viewport.width}`,

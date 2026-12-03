@@ -20,6 +20,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   members: "Sign in to manage members",
   activity: "Sign in to view activity",
   frameworks: "Sign in to view frameworks",
+  "google-workspace": "Sign in to view Google Workspace",
   "setup-check": "Sign in to run the setup check",
 };
 
