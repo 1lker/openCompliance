@@ -42,6 +42,8 @@ struct ActivityEvent {
     control_id: Option<String>,
     #[schema(required = true)]
     control_revision: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    applicability_statement_id: Option<String>,
 }
 
 impl ActivityEvent {
@@ -97,7 +99,8 @@ pub(crate) async fn list(
     let statement = format!(
         "SELECT id::text AS id, occurred_at AS recorded_at, kind, member_id, check_id,
                 external_finding_id, audit_engagement_id, audit_item_id,
-                control_id::text AS control_id, control_revision
+                control_id::text AS control_id, control_revision,
+                applicability_statement_id::text AS applicability_statement_id
          FROM access_events WHERE workspace_id=$1 {cursor}
          ORDER BY access_events.id DESC LIMIT $2"
     );

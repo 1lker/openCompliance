@@ -20,6 +20,8 @@ use crate::{
     api_error, valid_id,
 };
 
+pub(crate) mod export;
+
 const MAX_ENTRIES: usize = 250;
 const HEADER_FIELDS: &str = "statement.id::text AS id, statement.title, statement.created_at, statement.created_by_member_id,
     (SELECT count(*)::integer FROM applicability_statement_entries entry
@@ -213,38 +215,8 @@ pub(crate) async fn detail(
     let id = positive_id(&id)?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
-    let statement = sqlx::query_as(&format!(
-        "SELECT {HEADER_FIELDS} FROM program_applicability_statements statement
-         WHERE statement.workspace_id=$1 AND statement.id=$2"
-    ))
-    .bind(&member.workspace_id)
-    .bind(id)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(access::unavailable)?
-    .ok_or_else(not_found)?;
-    let mut entries = sqlx::query_as::<_, StatementEntry>(
-        "SELECT entry.control_id::text AS control_id, entry.control_revision, entry.rationale, entry.implementation_status,
-             CASE WHEN entry.control_revision=1 THEN control.title ELSE revision.definition->>'title' END AS control_title,
-             CASE WHEN entry.control_revision=1 THEN control.scope ELSE revision.definition->>'scope' END AS control_scope,
-             CASE WHEN entry.control_revision=1 THEN control.applicability
-                  ELSE (revision.definition->>'applicability')::control_applicability END AS applicability,
-             CASE WHEN entry.control_revision=1 THEN control.applicability_rationale
-                  ELSE revision.definition->>'applicabilityRationale' END AS control_applicability_rationale
-         FROM applicability_statement_entries entry
-         JOIN program_controls control ON (control.workspace_id,control.id)=(entry.workspace_id,entry.control_id)
-         LEFT JOIN program_control_revisions revision
-           ON (revision.workspace_id,revision.control_id,revision.revision)=(entry.workspace_id,entry.control_id,entry.control_revision)
-         WHERE entry.workspace_id=$1 AND entry.statement_id=$2 AND ($3::bigint IS NULL OR entry.control_id < $3)
-         ORDER BY entry.control_id DESC LIMIT $4",
-    )
-    .bind(&member.workspace_id)
-    .bind(id)
-    .bind(before)
-    .bind((PAGE_SIZE + 1) as i64)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(access::unavailable)?;
+    let statement = read_header(&mut tx, &member, id).await?;
+    let mut entries = read_entries(&mut tx, &member, id, before, (PAGE_SIZE + 1) as i64).await?;
     let next_before = if entries.len() > PAGE_SIZE {
         entries.truncate(PAGE_SIZE);
         entries.last().map(|entry| entry.control_id.clone())
@@ -394,6 +366,54 @@ pub(crate) async fn create(
             statement,
         }),
     ))
+}
+
+async fn read_header(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<StatementHeader, ApiFailure> {
+    sqlx::query_as(&format!(
+        "SELECT {HEADER_FIELDS} FROM program_applicability_statements statement
+         WHERE statement.workspace_id=$1 AND statement.id=$2"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_optional(connection)
+    .await
+    .map_err(access::unavailable)?
+    .ok_or_else(not_found)
+}
+
+async fn read_entries(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    before: Option<i64>,
+    limit: i64,
+) -> Result<Vec<StatementEntry>, ApiFailure> {
+    sqlx::query_as::<_, StatementEntry>(
+        "SELECT entry.control_id::text AS control_id, entry.control_revision, entry.rationale, entry.implementation_status,
+             CASE WHEN entry.control_revision=1 THEN control.title ELSE revision.definition->>'title' END AS control_title,
+             CASE WHEN entry.control_revision=1 THEN control.scope ELSE revision.definition->>'scope' END AS control_scope,
+             CASE WHEN entry.control_revision=1 THEN control.applicability
+                  ELSE (revision.definition->>'applicability')::control_applicability END AS applicability,
+             CASE WHEN entry.control_revision=1 THEN control.applicability_rationale
+                  ELSE revision.definition->>'applicabilityRationale' END AS control_applicability_rationale
+         FROM applicability_statement_entries entry
+         JOIN program_controls control ON (control.workspace_id,control.id)=(entry.workspace_id,entry.control_id)
+         LEFT JOIN program_control_revisions revision
+           ON (revision.workspace_id,revision.control_id,revision.revision)=(entry.workspace_id,entry.control_id,entry.control_revision)
+         WHERE entry.workspace_id=$1 AND entry.statement_id=$2 AND ($3::bigint IS NULL OR entry.control_id < $3)
+         ORDER BY entry.control_id DESC LIMIT $4",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(before)
+    .bind(limit)
+    .fetch_all(connection)
+    .await
+    .map_err(access::unavailable)
 }
 
 async fn by_request(

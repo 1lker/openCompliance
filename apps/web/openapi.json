@@ -4134,6 +4134,115 @@
         }
       }
     },
+    "/api/program/applicability-statements/{id}/export": {
+      "post": {
+        "tags": [
+          "control_register::applicability_statements::export"
+        ],
+        "operationId": "exportApplicabilityStatement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Statement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportStatementRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "JSON attachment with the complete saved statement and all pinned entries",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "ID-based attachment filename"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicabilityStatementExport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid actor binding or statement ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Statement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Statement exceeds 250 entries or 8 MiB of serialized JSON",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Statement or export activity could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/program/risks": {
       "get": {
         "tags": [
@@ -5488,6 +5597,12 @@
           "controlRevision"
         ],
         "properties": {
+          "applicabilityStatementId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "auditEngagementId": {
             "type": [
               "string",
@@ -5618,6 +5733,31 @@
           }
         },
         "additionalProperties": false
+      },
+      "ApplicabilityStatementExport": {
+        "type": "object",
+        "required": [
+          "formatVersion",
+          "statement",
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatementEntry"
+            }
+          },
+          "formatVersion": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 1,
+            "minimum": 1
+          },
+          "statement": {
+            "$ref": "#/components/schemas/StatementHeader"
+          }
+        }
       },
       "AssignRequest": {
         "type": "object",
@@ -7124,6 +7264,22 @@
             "type": "string"
           }
         }
+      },
+      "ExportStatementRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "Finding": {
         "type": "object",
