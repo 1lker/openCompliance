@@ -36,6 +36,11 @@ http {
             return 421;
         }
 
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Content-Security-Policy "frame-ancestors 'none'" always;
+        add_header Referrer-Policy "no-referrer" always;
+
         client_max_body_size 3m;
 
         proxy_http_version 1.1;
