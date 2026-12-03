@@ -41,12 +41,12 @@ const VALID_SOURCE_ERRORS = new Set<string>([
 ]);
 
 export const SOURCE_ERROR_DESCRIPTIONS: Record<GoogleDirectorySourceError, string> = {
-  configuration: "Invalid Google Workspace collection scope.",
-  authentication: "Google Directory authentication failed.",
-  scope_denied: "Google Directory did not grant access to the selected account.",
-  rate_limited: "Google Directory rate limited the collection.",
-  unavailable: "Google Directory collection is unavailable.",
-  invalid_response: "Google Directory returned invalid or out-of-scope account data.",
+  configuration: "The collection settings on the server do not match this Google Workspace.",
+  authentication: "Google did not accept the operator's sign-in.",
+  scope_denied: "Google did not allow reading one of the selected accounts.",
+  rate_limited: "Google asked Open Compliance to slow down, so the collection stopped.",
+  unavailable: "Google Directory could not be reached.",
+  invalid_response: "Google returned account data that does not match the selected accounts.",
 };
 
 export class GooglePayloadError extends Error {
@@ -96,34 +96,6 @@ function isValidOperatorAccess(access: WorkspaceAccess): boolean {
     && access.workspaceId !== "demo"
     && WORKSPACE_ID_PATTERN.test(access.workspaceId)
   );
-}
-
-export function evaluateDirectoryObservations(
-  customerId: string,
-  selectedUserIds: readonly string[],
-  observations: readonly GoogleDirectoryObservation[],
-): GoogleDirectoryOutcome {
-  const expectedSet = new Set(selectedUserIds);
-  const seen = new Set<string>();
-  const completeEligible =
-    observations.length === selectedUserIds.length
-    && observations.every(
-      (account) =>
-        account.customerId === customerId
-        && expectedSet.has(account.id)
-        && !seen.has(account.id)
-        && Boolean(seen.add(account.id))
-        && account.isAdmin
-        && !account.suspended
-        && !account.archived,
-    );
-
-  if (!completeEligible) {
-    return "insufficient_evidence";
-  }
-  return observations.every((account) => account.isEnrolledIn2Sv && account.isEnforcedIn2Sv)
-    ? "passed"
-    : "failed";
 }
 
 function decodeObservation(
@@ -199,22 +171,15 @@ export function decodeGoogleReceipt(value: unknown): NarrowedGoogleReceipt {
   const narrowedUserIds: readonly string[] = [...selectedUserIds];
 
   if (coverage === "incomplete") {
-    if (
-      sourceError === null
-      || observations.length !== 0
-      || decodedCheck.outcome !== "insufficient_evidence"
-    ) {
-      throw new GooglePayloadError("Incomplete Google Directory coverage cannot report observations or pass");
+    if (sourceError === null || observations.length !== 0) {
+      throw new GooglePayloadError("Incomplete Google Directory coverage must name a source error and carry no observations");
     }
     return {
       customerId,
       selectedUserIds: narrowedUserIds,
       coverage: "incomplete",
       sourceError: sourceError as GoogleDirectorySourceError,
-      check: {
-        ruleVersion: decodedCheck.ruleVersion,
-        outcome: "insufficient_evidence",
-      },
+      check: decodedCheck,
       observations: [],
     };
   }
@@ -231,15 +196,6 @@ export function decodeGoogleReceipt(value: unknown): NarrowedGoogleReceipt {
       throw new GooglePayloadError("Observed Google Directory accounts do not match selected roster");
     }
     observedSet.add(observation.id);
-  }
-
-  const expectedOutcome = evaluateDirectoryObservations(
-    customerId,
-    narrowedUserIds,
-    decodedObservations,
-  );
-  if (decodedCheck.outcome !== expectedOutcome) {
-    throw new GooglePayloadError("Recorded Google Directory outcome does not match observed 2SV flags");
   }
 
   return {

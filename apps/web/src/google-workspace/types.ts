@@ -29,10 +29,7 @@ export type NarrowedGoogleReceipt =
       selectedUserIds: readonly string[];
       coverage: "incomplete";
       sourceError: GoogleDirectorySourceError;
-      check: {
-        ruleVersion: string;
-        outcome: "insufficient_evidence";
-      };
+      check: GoogleDirectoryEvaluation;
       observations: readonly [];
     };
 
