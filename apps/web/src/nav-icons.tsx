@@ -67,3 +67,16 @@ export function MembersIcon(props: SVGProps<SVGSVGElement>) {
     </NavIcon>
   );
 }
+
+/** A directory card with a person and text lines: the Google Workspace directory. */
+export function GoogleWorkspaceIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <rect x="3" y="4.5" width="18" height="15" rx="2" />
+      <circle cx="9" cy="10.5" r="2" />
+      <path d="M5.8 16c.6-1.6 1.8-2.4 3.2-2.4s2.6.8 3.2 2.4" />
+      <path d="M15 10h3" />
+      <path d="M15 14h3" />
+    </NavIcon>
+  );
+}
