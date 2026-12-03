@@ -168,21 +168,30 @@ pub(crate) struct Freshness {
     pub(crate) date: Option<chrono::NaiveDate>,
 }
 
-/// SQL: evidence records on one control revision with the dates they cover, the date the
-/// activity happened and whether the record is still valid on `day`.
-fn dated_evidence(workspace: &str, control: &str, revision: &str, day: &str) -> String {
+/// SQL: a control's evidence records (manual records and linked check results) with the dates
+/// they cover, the date the activity happened and whether the record is still valid on `day`.
+/// `revision` limits them to one control revision; `None` reads every revision. A record counts
+/// for a period when it is valid and `covers` overlaps the period: freshness and the period
+/// list both apply that rule to these rows.
+fn dated_evidence(workspace: &str, control: &str, revision: Option<&str>, day: &str) -> String {
+    let on_revision = |table: &str| {
+        revision.map_or_else(String::new, |revision| {
+            format!(" AND {table}.control_revision={revision}")
+        })
+    };
+    let (manual_revision, link_revision) = (on_revision("manual"), on_revision("link"));
     format!(
         "SELECT daterange(COALESCE(manual.covers_from,manual.evidence_on),
                           COALESCE(manual.covers_to,manual.evidence_on),'[]') AS covers,
                 manual.evidence_on AS dated_on,
                 manual.valid_until IS NULL OR manual.valid_until>={day} AS valid
          FROM control_manual_evidence manual
-         WHERE (manual.workspace_id,manual.control_id,manual.control_revision)=({workspace},{control},{revision})
+         WHERE (manual.workspace_id,manual.control_id)=({workspace},{control}){manual_revision}
          UNION ALL
          SELECT daterange((link.checked_at AT TIME ZONE 'UTC')::date,(link.checked_at AT TIME ZONE 'UTC')::date,'[]'),
                 (link.checked_at AT TIME ZONE 'UTC')::date, TRUE
          FROM control_evidence_links link
-         WHERE (link.workspace_id,link.control_id,link.control_revision)=({workspace},{control},{revision})"
+         WHERE (link.workspace_id,link.control_id)=({workspace},{control}){link_revision}"
     )
 }
 
@@ -198,7 +207,7 @@ pub(crate) fn freshness_join(
     revision: &str,
     definition: &str,
 ) -> String {
-    let dated = dated_evidence(workspace, control, revision, "schedule.day");
+    let dated = dated_evidence(workspace, control, Some(revision), "schedule.day");
     format!(
         "LEFT JOIN LATERAL (
             SELECT CASE

@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
-use super::{EvidenceCadence, EvidenceInterval};
+use super::{EvidenceCadence, EvidenceInterval, dated_evidence};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
@@ -96,7 +96,8 @@ struct EvidencePeriod {
     /// Last day of the period.
     end: NaiveDate,
     state: EvidencePeriodState,
-    /// Manual evidence records of any control revision dated within the period.
+    /// Evidence records (manual records and linked check results) of any control revision that
+    /// cover the period and were valid on its last day, or today while it is under way.
     evidence_count: i64,
     #[schema(required = true)]
     request: Option<PeriodRequest>,
@@ -186,6 +187,14 @@ pub(crate) async fn list(
     let assignee = person("request.assignee_member_id");
     let reassigned = person("period.reassigned_from_member_id");
     let overdue = date_overdue("request.due_on");
+    // Valid on the period's last day, or today while the period is under way: for the current
+    // period this is the rule freshness applies.
+    let dated = dated_evidence(
+        "$1",
+        "$2",
+        None,
+        &format!("LEAST(upper(periods.range)-1,{TODAY_UTC})"),
+    );
     let snapshot = sqlx::query_as::<_, PeriodSnapshot>(&format!(
         "WITH control AS MATERIALIZED ({current}),
          periods AS (
@@ -197,10 +206,8 @@ pub(crate) async fn list(
          ), described AS (
             SELECT lower(periods.range) AS start,upper(periods.range)-1 AS last_day,
                    upper(periods.range)<={TODAY_UTC} AS ended,
-                   (SELECT count(*) FROM control_manual_evidence manual
-                    WHERE (manual.workspace_id,manual.control_id)=($1,$2)
-                      AND daterange(COALESCE(manual.covers_from,manual.evidence_on),
-                                    COALESCE(manual.covers_to,manual.evidence_on),'[]') && periods.range) AS evidence_count,
+                   (SELECT count(*) FROM ({dated}) dated
+                    WHERE dated.valid AND dated.covers && periods.range) AS evidence_count,
                    (SELECT jsonb_build_object(
                         'id',request.id::text,
                         'submitted',NOT {REQUEST_UNSUBMITTED},

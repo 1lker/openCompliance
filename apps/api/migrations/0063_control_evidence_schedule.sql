@@ -41,10 +41,15 @@ $$;
 
 -- The calendar periods of a control's evidence schedule that start on or before `through`,
 -- oldest first. Each definition (the original one, then every revision) is in force from the
--- day it was recorded until the day the next one was recorded. A schedule starts with the
--- period containing the day it was set. Its interval cuts every period that starts by the day
--- the next definition was recorded, so the period under way when an interval changes keeps
--- its cut and the new interval starts with the first period after it. History is never re-cut.
+-- day it was recorded until the day the next one was recorded. A schedule set while no period
+-- is under way starts with the calendar period containing the day it was set. Its interval
+-- cuts every period that starts by the day the next definition was recorded. While a schedule
+-- is in force the periods are contiguous: every day belongs to exactly one period. When the
+-- interval changes, the period under way keeps its end date and the next period starts the day
+-- after it under the new interval, ending at that interval's next calendar boundary; full
+-- periods of the new interval follow. History is never re-cut. Periods are worked out from the
+-- definitions alone and only cut off at `through`, so a control always has the same periods and
+-- an earlier `through` returns a prefix of a later one.
 CREATE FUNCTION control_evidence_schedule_periods(workspace text, control bigint, through date)
 RETURNS SETOF daterange LANGUAGE plpgsql STABLE AS $$
 DECLARE
@@ -74,11 +79,18 @@ BEGIN
     LOOP
         CONTINUE WHEN schedule.evidence_interval IS NULL;
         period := control_evidence_period(schedule.evidence_interval, schedule.effective_on);
-        WHILE lower(period) < listed_until LOOP
-            period := control_evidence_period(schedule.evidence_interval, upper(period));
-        END LOOP;
-        WHILE lower(period) <= through
-              AND (schedule.ends_on IS NULL OR lower(period) <= schedule.ends_on) LOOP
+        IF lower(period) < listed_until THEN
+            period := daterange(
+                listed_until,
+                upper(control_evidence_period(schedule.evidence_interval, listed_until)),
+                '[)'
+            );
+        END IF;
+        WHILE schedule.ends_on IS NULL OR lower(period) <= schedule.ends_on LOOP
+            -- Periods only move forward, so none after this one starts by `through`.
+            IF lower(period) > through THEN
+                RETURN;
+            END IF;
             RETURN NEXT period;
             listed_until := upper(period);
             period := control_evidence_period(schedule.evidence_interval, upper(period));
