@@ -398,6 +398,27 @@ impl RunCapture {
     }
 }
 
+pub(crate) async fn lock_verified_retest(
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    id: i64,
+    failure_check_id: &str,
+) -> Result<Option<Proof>, Error> {
+    let (run_id, check_id): (Option<i64>, Option<String>) = sqlx::query_as(
+        "SELECT proof_run_id, proof_check_id FROM github_remediations
+         WHERE workspace_id=$1 AND id=$2 AND failure_check_id=$3 FOR SHARE",
+    )
+    .bind(workspace)
+    .bind(id)
+    .bind(failure_check_id)
+    .fetch_optional(&mut **tx)
+    .await?
+    .ok_or(Error::NotFound)?;
+    Ok(run_id
+        .zip(check_id)
+        .map(|(run_id, check_id)| Proof { run_id, check_id }))
+}
+
 pub(crate) async fn verify(
     tx: &mut Transaction<'_, Postgres>,
     evidence_store: Option<&EvidenceStore>,

@@ -76,7 +76,7 @@ impl CaptureLocation {
 pub(crate) struct ReviewCapture {
     pub(crate) digest: String,
     pub(crate) merged_on: Option<NaiveDate>,
-    pub(crate) failed_change_approval: bool,
+    pub(crate) change_approval_outcome: Option<Outcome>,
     pub(crate) synthetic_example: bool,
 }
 
@@ -115,21 +115,27 @@ pub(crate) async fn review_capture(
         .map(|time| time.with_timezone(&Utc).date_naive());
     let synthetic_example =
         record.get("source").and_then(serde_json::Value::as_str) == Some("synthetic_example");
-    let failed_change_approval = (record.get("source").is_none() || synthetic_example)
+    let known_rule_and_source = (record.get("source").is_none() || synthetic_example)
         && record
             .pointer("/evaluation/ruleVersion")
             .and_then(serde_json::Value::as_str)
-            == Some(github_approval::RULE_VERSION)
-        && record
+            == Some(github_approval::RULE_VERSION);
+    let change_approval_outcome = match (
+        known_rule_and_source,
+        record
             .pointer("/evaluation/outcome")
-            .and_then(serde_json::Value::as_str)
-            == Some("failed");
+            .and_then(serde_json::Value::as_str),
+    ) {
+        (true, Some("failed")) => Some(Outcome::Failed),
+        (true, Some("passed")) => Some(Outcome::Passed),
+        _ => None,
+    };
     record.sort_all_objects();
     let bytes = serde_json::to_vec(&record).map_err(|_| StoreError::Serialization)?;
     Ok(Some(ReviewCapture {
         digest: format!("sha256:{:x}", Sha256::digest(bytes)),
         merged_on,
-        failed_change_approval,
+        change_approval_outcome,
         synthetic_example,
     }))
 }
