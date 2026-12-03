@@ -1,7 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
 
 type Pack = components["schemas"]["PackSummary"];
 type Library = components["schemas"]["StarterLibrary"];
@@ -125,7 +125,8 @@ test("adopts the previewed starter set for the active frameworks with one owner"
 
   await expect(drawer.getByText(/Creates 4 controls mapped to SOC 2 Security and ISO\/IEC 27001\./)).toBeVisible();
   await shot(page, "step-owner");
-  expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations).toEqual([]);
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(scan.violations).toEqual([]);
   await drawer.getByRole("button", { name: "Create 4 controls" }).click();
 
   await expect(page.getByText(/^4 controls created/).first()).toBeVisible();
@@ -209,7 +210,8 @@ test("offers the mappings of a framework activated after adoption as a new revis
   await drawer.getByRole("button", { name: "Review mappings" }).click();
   await expect(drawer.getByText("2 of 2 selected")).toBeVisible();
   await expect(drawer.getByText("ISO/IEC 27001: A.5.19, A.5.20")).toBeVisible();
-  expect((await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze()).violations).toEqual([]);
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(scan.violations).toEqual([]);
   await drawer.getByRole("button", { name: "Add mappings" }).click();
 
   await expect(page.getByText("Mappings added to 2 controls.").first()).toBeVisible();

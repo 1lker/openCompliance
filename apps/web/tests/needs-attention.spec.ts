@@ -1,4 +1,3 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Overview, WorkspaceAccess } from "../src/api";
 import type { NeedsAttention } from "../src/needs-attention/transport";
@@ -6,6 +5,7 @@ import {
   deriveOperatorWorkflowStages,
   type WorkflowDerivationInput,
 } from "../src/overview-workflow/workflowState";
+import { scanAccessibility } from "./support/accessibility";
 
 const access: WorkspaceAccess = { workspaceId: "attention-fixture", memberId: "ops-lead", role: "operator" };
 
@@ -198,8 +198,9 @@ test("lists each non-empty group with counts and exact record links", async ({ p
     clientWidth: document.documentElement.clientWidth,
   }));
   expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
-  const axe = await new AxeBuilder({ page }).include("#needs-attention-heading").withTags(["wcag2a", "wcag2aa", "wcag22aa"]).analyze();
-  expect(axe.violations.map(({ id }) => id)).toEqual([]);
+  const scan = await scanAccessibility(page, (axe) =>
+    axe.include("#needs-attention-heading").withTags(["wcag2a", "wcag2aa", "wcag22aa"]));
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
 test("shows a neutral empty state and recovers from a load failure through retry", async ({ page }) => {

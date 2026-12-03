@@ -1,7 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
 
 type Risk = components["schemas"]["ProgramRisk"];
 type CreateRisk = components["schemas"]["CreateProgramRisk"];
@@ -155,7 +155,7 @@ test("records qualitative risk and treatment with multiple exact scope choices a
   await expect(list).toContainText("Older recorded risk");
   expect(riskCursors.filter((cursor) => cursor !== null)).toEqual([original.id]);
   await expect(saved).toBeVisible();
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
@@ -360,7 +360,7 @@ test("prefills existing choices, explicitly reloads a stale risk and pages its p
   await expect(revisions.getByRole("listitem").filter({ hasText: /Revision 1/ })).toContainText(original.riskStatement);
   await expect(revisions.getByRole("listitem").filter({ hasText: /Revision 2/ })).toContainText(revisionTwo.ownerMemberId);
   expect(cursors.filter((cursor) => cursor !== null)).toEqual(["3"]);
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });

@@ -1,5 +1,5 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { scanAccessibility } from "./support/accessibility";
 
 const connectionPath = "**/api/connectors/github";
 const capturePath = `${connectionPath}/capture`;
@@ -48,7 +48,7 @@ test("records one scoped pull request and opens its exact evidence", async ({ pa
   }
   await number.fill("42");
   await expect(submit).toBeEnabled();
-  const accessibility = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
   await number.press("Enter");
   await expect(page).toHaveURL(/\?view=evidence&check=github-approval-example$/);
@@ -163,7 +163,7 @@ test("verifies repository reachability and displays complete, incomplete and nev
   await expect(panel.getByText("Complete", { exact: true })).toBeVisible();
   await expect(panel.locator(`time[datetime="${checkpoint}"]`)).toHaveCount(2);
   await expect(panel.locator(`time[datetime="${completeWindow.recordedAt}"]`)).toBeVisible();
-  const accessibility = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
 
   await verify.click();

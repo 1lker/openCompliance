@@ -1,7 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
 
 type Row = components["schemas"]["MemberRow"];
 type Add = components["schemas"]["AddMember"];
@@ -84,8 +84,9 @@ test("operators add a member and see the one-time code once", async ({ page }) =
   const table = page.getByRole("table", { name: "Workspace members" });
   await expect(table.getByText("Olivia Operator · You")).toBeVisible();
   await expect(table.getByText("Ended", { exact: true })).toBeVisible();
-  await expect((await new AxeBuilder({ page }).include("#astryx-app-shell-main")
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations).toEqual([]);
+  const scan = await scanAccessibility(page, (axe) =>
+    axe.include("#astryx-app-shell-main").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]));
+  expect(scan.violations).toEqual([]);
 
   const addButton = page.getByRole("button", { name: "Add member", exact: true });
   await addButton.click();
