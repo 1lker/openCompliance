@@ -12779,6 +12779,156 @@
         }
       }
     },
+    "/api/test-catalog": {
+      "get": {
+        "tags": [
+          "test_catalog::routes"
+        ],
+        "operationId": "listTestCatalog",
+        "responses": {
+          "200": {
+            "description": "Shipped rules with their versions, permissions, cadence, mapped requirements and per-scope state, plus stored results of unknown rules",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCatalog"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator or reviewer access is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The catalog could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/test-catalog/{ruleId}": {
+      "get": {
+        "tags": [
+          "test_catalog::routes"
+        ],
+        "operationId": "readTestCatalogRule",
+        "parameters": [
+          {
+            "name": "ruleId",
+            "in": "path",
+            "description": "Rule identifier, such as github.change-approval",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The nextAfter value of the previous page of runs",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The rule's entry, its runs newest first and the controls that pin it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestRuleDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator or reviewer access is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown rule, or no selected record of it for this reviewer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The rule could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspace/activity": {
       "get": {
         "tags": [
@@ -23582,6 +23732,403 @@
           }
         }
       },
+      "TestCadence": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Runs on the workspace's saved schedule.",
+            "required": [
+              "intervalHours",
+              "kind"
+            ],
+            "properties": {
+              "intervalHours": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "scheduled"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Runs when an operator starts a run.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "on_request"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "TestCatalog": {
+        "type": "object",
+        "required": [
+          "entries",
+          "unknown"
+        ],
+        "properties": {
+          "access": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Member"
+              }
+            ]
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestCatalogEntry"
+            }
+          },
+          "unknown": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnknownTestRule"
+            }
+          }
+        }
+      },
+      "TestCatalogEntry": {
+        "type": "object",
+        "required": [
+          "ruleId",
+          "title",
+          "provider",
+          "version",
+          "permissions",
+          "resourceScope",
+          "cadence",
+          "requirements",
+          "howToFix",
+          "versions",
+          "state",
+          "scopes"
+        ],
+        "properties": {
+          "cadence": {
+            "$ref": "#/components/schemas/TestCadence"
+          },
+          "howToFix": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestRequirement"
+            }
+          },
+          "resourceScope": {
+            "type": "string"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestScopeState"
+            }
+          },
+          "state": {
+            "$ref": "#/components/schemas/TestRuleState"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestRuleVersion"
+            },
+            "description": "Newest first; the first is the version this release runs."
+          }
+        }
+      },
+      "TestPinnedControl": {
+        "type": "object",
+        "required": [
+          "controlId",
+          "title",
+          "controlRevision",
+          "checkId"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "TestRequirement": {
+        "type": "object",
+        "required": [
+          "framework",
+          "frameworkName",
+          "edition",
+          "identifier",
+          "title"
+        ],
+        "properties": {
+          "edition": {
+            "type": "string"
+          },
+          "framework": {
+            "type": "string"
+          },
+          "frameworkName": {
+            "type": "string",
+            "description": "The shipped framework's display name, such as ISO/IEC 27001."
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "TestRuleDetail": {
+        "type": "object",
+        "required": [
+          "entry",
+          "runs",
+          "controls"
+        ],
+        "properties": {
+          "access": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Member"
+              }
+            ]
+          },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestPinnedControl"
+            }
+          },
+          "entry": {
+            "$ref": "#/components/schemas/TestCatalogEntry"
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `after` to read older runs."
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestRun"
+            }
+          }
+        }
+      },
+      "TestRuleState": {
+        "type": "string",
+        "description": "Where a rule stands in the workspace. A rule that is disabled or has never run\nhas no outcome and never counts as passed.",
+        "enum": [
+          "disabled",
+          "never_run",
+          "run"
+        ]
+      },
+      "TestRuleVersion": {
+        "type": "object",
+        "description": "What one version of a rule checks and how its outcomes are decided.",
+        "required": [
+          "version",
+          "checks",
+          "passesWhen",
+          "failsWhen",
+          "insufficientWhen"
+        ],
+        "properties": {
+          "checks": {
+            "type": "string"
+          },
+          "failsWhen": {
+            "type": "string"
+          },
+          "insufficientWhen": {
+            "type": "string"
+          },
+          "passesWhen": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "TestRun": {
+        "type": "object",
+        "required": [
+          "checkId",
+          "title",
+          "ruleVersion",
+          "versionKnown",
+          "targetName",
+          "pullRequest",
+          "result",
+          "checkedAt",
+          "coverage",
+          "coverageReasons"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "pullRequest": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The pull request a GitHub run captured.",
+            "minimum": 0
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckStatus"
+          },
+          "ruleVersion": {
+            "type": "string"
+          },
+          "targetName": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "The recorded check's title."
+          },
+          "versionKnown": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TestScopeState": {
+        "type": "object",
+        "description": "The latest result of a rule for one resource scope.",
+        "required": [
+          "targetId",
+          "targetName",
+          "result",
+          "ruleVersion",
+          "versionKnown",
+          "checkId",
+          "checkedAt",
+          "coverage",
+          "coverageReasons",
+          "runReason",
+          "lastCompleteRunAt"
+        ],
+        "properties": {
+          "checkId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The record behind the result: for a scheduled run, the pull request that\ndecided it. Empty when the run found nothing to check."
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "lastCompleteRunAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The most recent run that read its full scope, whatever its outcome."
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckStatus"
+          },
+          "ruleVersion": {
+            "type": "string"
+          },
+          "runReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the latest scheduled run did not read its whole window or found nothing\nto check, as the GitHub schedule records it."
+          },
+          "targetId": {
+            "type": "string"
+          },
+          "targetName": {
+            "type": "string"
+          },
+          "versionKnown": {
+            "type": "boolean",
+            "description": "False when the result names a version this release does not describe."
+          }
+        }
+      },
       "TreatmentControlLink": {
         "type": "object",
         "required": [
@@ -23657,6 +24204,29 @@
           },
           "link": {
             "$ref": "#/components/schemas/TreatmentControlLink"
+          }
+        }
+      },
+      "UnknownTestRule": {
+        "type": "object",
+        "description": "Stored results whose rule this release does not describe.",
+        "required": [
+          "ruleId",
+          "provider",
+          "scopes"
+        ],
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestScopeState"
+            }
           }
         }
       },

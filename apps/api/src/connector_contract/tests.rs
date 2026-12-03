@@ -626,3 +626,27 @@ async fn stored_google_receipts_gain_one_check_each_and_stay_unchanged() {
         Outcome::Passed
     );
 }
+
+#[test]
+fn stored_provider_coverage_and_reason_values_read_back_to_their_variant() {
+    for provider in [Provider::Github, Provider::GoogleWorkspace] {
+        assert_eq!(Provider::parse(provider.as_str()), Some(provider));
+    }
+    for state in [
+        super::CoverageState::Complete,
+        super::CoverageState::Partial,
+        super::CoverageState::Unknown,
+    ] {
+        assert_eq!(super::CoverageState::parse(state.as_str()), Some(state));
+    }
+    for reason in [
+        CoverageReason::MissingPermission,
+        CoverageReason::PaginationGap,
+        CoverageReason::RateLimit,
+        CoverageReason::SourceUnavailable,
+        CoverageReason::OutOfLicence,
+    ] {
+        assert_eq!(CoverageReason::parse(reason.as_str()), Some(reason));
+    }
+    assert_eq!(Provider::parse("gitlab"), None);
+}
