@@ -132,6 +132,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/{id}/documents/{document_id}/versions/{version}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadAuditDocumentVersion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit-engagements/{id}/documents/{document_id}/versions/{version}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["withdrawAuditDocumentVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}/export": {
         parameters: {
             query?: never;
@@ -724,6 +756,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/controls/{id}/document-pins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listControlDocumentPins"];
+        put?: never;
+        post: operations["pinControlDocumentVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/controls/{id}/evidence-links": {
         parameters: {
             query?: never;
@@ -927,6 +975,22 @@ export interface paths {
         put?: never;
         post: operations["uploadEvidenceDocumentVersion"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{id}/versions/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteEvidenceDocumentVersion"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2273,6 +2337,7 @@ export interface components {
         AuditEngagementDetail: {
             access: components["schemas"]["Member"];
             applicabilityStatement?: null | components["schemas"]["StatementHeader"];
+            documentVersions?: components["schemas"]["SelectedDocumentVersion"][];
             engagement: components["schemas"]["AuditEngagement"];
             githubWindowSample?: null | components["schemas"]["GitHubWindowSample"];
             manualEvidenceSelections?: components["schemas"]["ManualEvidenceSelection"][];
@@ -2656,6 +2721,8 @@ export interface components {
         CreateAuditEngagement: components["schemas"]["EngagementActor"] & {
             /** @description Optional saved statement, counted as one selection. */
             applicabilityStatementId?: string | null;
+            /** @description Document versions pinned to controls, frozen with their digest and included in the shared 50-item limit. */
+            documentVersionSelections?: components["schemas"]["DocumentVersionSelection"][];
             githubWindowSample?: null | components["schemas"]["PinGitHubWindowSample"];
             /** @description Manual metadata selections share the 50-item limit with selections. */
             manualEvidenceSelections?: components["schemas"]["ManualEvidenceSelection"][];
@@ -2810,6 +2877,50 @@ export interface components {
              */
             total: number;
         };
+        /** @description One exact document version pinned to a control. It stays this version after newer ones exist. */
+        DocumentPin: {
+            contentType: string;
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            /** @description SHA-256 of the pinned bytes, prefixed with sha256:. */
+            digest: string;
+            documentId: string;
+            documentTitle: string;
+            /**
+             * Format: date
+             * @description The date the evidence is about.
+             */
+            evidenceOn: string;
+            fileName: string;
+            id: string;
+            /** Format: int32 */
+            latestVersion: number;
+            /** @description Whether the document has a version newer than the pinned one. Operators may pin it. */
+            newerVersionExists: boolean;
+            /** Format: date-time */
+            pinnedAt: string;
+            pinnedByMemberId: string;
+            pinnedByName?: string | null;
+            /** Format: int64 */
+            sizeBytes: number;
+            /**
+             * Format: date-time
+             * @description When the server stored this version.
+             */
+            uploadedAt: string;
+            /** Format: int32 */
+            version: number;
+        };
+        DocumentPinPage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            pins: components["schemas"]["DocumentPin"][];
+        };
+        DocumentPinResponse: {
+            access: components["schemas"]["Member"];
+            pin: components["schemas"]["DocumentPin"];
+        };
         DocumentUpload: {
             access: components["schemas"]["Member"];
             document: components["schemas"]["Document"];
@@ -2827,6 +2938,11 @@ export interface components {
             uploadedByMemberId: string;
             /** Format: int32 */
             version: number;
+        };
+        /** @description A document version pinned to a control, chosen for the engagement by its pin. */
+        DocumentVersionSelection: {
+            controlId: string;
+            pinId: string;
         };
         /** @enum {string} */
         DraftAction: "generated" | "edited" | "approved" | "dismissed";
@@ -3240,6 +3356,8 @@ export interface components {
         Handoff: {
             applicabilityStatement?: null | components["schemas"]["ApplicabilityStatementExport"];
             checks: components["schemas"]["SelectedCheck"][];
+            /** @description Selected document versions. Verify each offline: SHA-256 of the decoded content equals its digest. */
+            documentVersions?: components["schemas"]["HandoffDocumentVersion"][];
             engagement: components["schemas"]["AuditEngagement"];
             feedback: components["schemas"]["AuditFeedbackEvent"][];
             /** Format: int32 */
@@ -3250,6 +3368,10 @@ export interface components {
             reports: components["schemas"]["Report"][];
             /** @description Frozen links on the selected statement whose exact receipt this engagement also selects. */
             statementReceiptLinks?: components["schemas"]["StatementReceiptLink"][];
+        };
+        HandoffDocumentVersion: components["schemas"]["SelectedDocumentVersion"] & {
+            /** @description The exact bytes, base64-encoded. Absent once access to the version was withdrawn. */
+            contentBase64?: string | null;
         };
         /** @enum {string} */
         Health: "ok";
@@ -3268,6 +3390,11 @@ export interface components {
         };
         /** @enum {string} */
         HistoryKind: "assigned" | "verified";
+        /**
+         * @description What keeps a document version: a control pin or an audit engagement selection.
+         * @enum {string}
+         */
+        HolderKind: "control" | "audit_engagement";
         /** @enum {string} */
         ImplementationStatus: "not_implemented" | "in_progress" | "implemented";
         ImportControls: components["schemas"]["WriteBinding"] & components["schemas"]["ControlListSource"] & {
@@ -3704,6 +3831,11 @@ export interface components {
             /** @enum {string} */
             kind: "prowler";
             prowlerEvidenceId: string;
+        } | {
+            controlId: string;
+            /** @enum {string} */
+            kind: "document_version";
+            pinId: string;
         };
         /**
          * @description Where an engagement's UTC period stands today. A period is half-open: its first date is included and its end date is not.
@@ -3712,6 +3844,21 @@ export interface components {
         PeriodState: "not_started" | "in_progress" | "ended";
         /** @enum {string} */
         PeriodStatus: "in_period" | "outside_period" | "unavailable";
+        PinDocumentVersion: {
+            documentId: string;
+            /**
+             * Format: date
+             * @description The date or period end the document is evidence for.
+             */
+            evidenceOn: string;
+            /** Format: int32 */
+            expectedRevision: number;
+            memberId: string;
+            requestId: string;
+            /** Format: int32 */
+            version: number;
+            workspaceId: string;
+        };
         PinGitHubWindowSample: {
             collectionRunId: string;
             samples: components["schemas"]["GitHubWindowSampleCheck"][];
@@ -4549,6 +4696,38 @@ export interface components {
         SelectedCheck: components["schemas"]["Receipt"] & {
             checkId: string;
         };
+        /** @description The exact version and digest frozen when the engagement was created. */
+        SelectedDocumentVersion: {
+            contentType: string;
+            controlId: string;
+            /** @description SHA-256 frozen at selection, prefixed with sha256:. It stays after access is withdrawn. */
+            digest: string;
+            documentId: string;
+            documentTitle: string;
+            /**
+             * Format: date
+             * @description The date the evidence is about; the period check uses it.
+             */
+            evidenceOn: string;
+            fileName: string;
+            pinId: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            /**
+             * Format: date-time
+             * @description When the server stored this version.
+             */
+            uploadedAt: string;
+            /** Format: int32 */
+            version: number;
+            /**
+             * Format: date-time
+             * @description Set once an operator withdraws the reviewer's access to this version.
+             */
+            withdrawnAt: string | null;
+            withdrawnByMemberId: string | null;
+            withdrawnByName: string | null;
+        };
         SelectedManualEvidence: {
             controlId: string;
             evidence: components["schemas"]["ManualEvidence"];
@@ -4771,6 +4950,17 @@ export interface components {
             proofRunId: string;
             workspaceId: string;
         };
+        VersionHolder: {
+            id: string;
+            kind: components["schemas"]["HolderKind"];
+            title: string;
+        };
+        /** @description Body of the 409 that refuses to delete a version. */
+        VersionKept: {
+            error: string;
+            /** @description Controls that pin the version and engagements that selected it, up to 30. */
+            holders: components["schemas"]["VersionHolder"][];
+        };
         WindowReplyBody: components["schemas"]["WindowResult"] | components["schemas"]["ApiError"];
         WindowRequest: {
             /** @description Decimal history run ID. Requires a non-null memberId. */
@@ -4792,6 +4982,10 @@ export interface components {
         };
         /** @enum {string} */
         WindowStatus: "complete" | "incomplete";
+        WithdrawnDocumentVersion: {
+            access: components["schemas"]["Member"];
+            selection: components["schemas"]["SelectedDocumentVersion"];
+        };
         /**
          * @description What the member does to complete one kind of work. The web renders it as the row's button.
          * @enum {string}
@@ -5431,6 +5625,154 @@ export interface operations {
                 };
             };
             /** @description Manual evidence unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    downloadAuditDocumentVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+                /** @description Selected document ID */
+                document_id: string;
+                /** @description Selected version number */
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The selected version's bytes, matching the frozen digest, as an attachment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            /** @description Invalid document ID or version */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access to this version was withdrawn, or it is another version of a selected document; the attempt is recorded */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement or document unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Stored bytes are missing or no longer match the frozen digest */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Private document storage is not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    withdrawAuditDocumentVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+                /** @description Selected document ID */
+                document_id: string;
+                /** @description Selected version number */
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EngagementActor"];
+            };
+        };
+        responses: {
+            /** @description Reviewer access to the version withdrawn, or already withdrawn; the digest stays in the record */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WithdrawnDocumentVersion"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement or selected version unavailable in this scope */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8267,6 +8609,158 @@ export interface operations {
             };
         };
     };
+    listControlDocumentPins: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 pinned document versions, newest pin first, each with whether a newer version exists */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentPinPage"];
+                };
+            };
+            /** @description Invalid control ID or page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Pins could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    pinControlDocumentVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PinDocumentVersion"];
+            };
+        };
+        responses: {
+            /** @description Original pin for the exact request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentPinResponse"];
+                };
+            };
+            /** @description Exact document version pinned to the current control revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentPinResponse"];
+                };
+            };
+            /** @description Invalid control ID, version or evidence date */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control or document version unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Expected control revision is stale or the request ID conflicts */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Pin could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listControlEvidenceLinks: {
         parameters: {
             query?: {
@@ -9971,6 +10465,76 @@ export interface operations {
             };
             /** @description Private document storage is not configured */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    deleteEvidenceDocumentVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Document ID */
+                id: string;
+                /** @description Version number */
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Invalid document ID or version */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; a role refusal is recorded */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Document version not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The version is kept: `document_version_held` lists the controls that pin it and the engagements that selected it; `document_version_retained` means stored versions are kept until a retention rule removes them */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionKept"];
+                };
+            };
+            /** @description Holders could not be read */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
