@@ -10,8 +10,8 @@ use utoipa::ToSchema;
 
 use super::{
     AccessMode, AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_SELECTIONS,
-    actor, applicability_statement, engagement_in_scope, event, feedback, invalid, manual_evidence,
-    selected_check, selected_report, selections,
+    actor, applicability_statement, engagement_in_scope, event, feedback, github_window_sample,
+    invalid, manual_evidence, selected_check, selected_report, selections,
 };
 use crate::{
     ApiError, ApiFailure, AppState, access, api_error, check_review_store::Receipt,
@@ -35,6 +35,8 @@ struct Handoff {
     feedback: Vec<feedback::AuditFeedbackEvent>,
     #[serde(skip_serializing_if = "Option::is_none")]
     applicability_statement: Option<ApplicabilityStatementExport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    github_window_sample: Option<github_window_sample::GitHubWindowSample>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -80,7 +82,11 @@ pub(crate) async fn export(
     .await?;
     let manual_selections = manual_evidence::selections(&mut tx, &engagement).await?;
     let statement_id = applicability_statement::selection_id(&mut tx, &engagement).await?;
-    if selected.len() + manual_selections.len() + usize::from(statement_id.is_some())
+    let github_window_sample = github_window_sample::read(&mut tx, &engagement).await?;
+    if selected.len()
+        + manual_selections.len()
+        + usize::from(statement_id.is_some())
+        + usize::from(github_window_sample.is_some())
         > MAX_SELECTIONS
     {
         return Err(too_large());
@@ -162,6 +168,7 @@ pub(crate) async fn export(
         manual_evidence,
         feedback,
         applicability_statement,
+        github_window_sample,
     };
     let mut bytes = BoundedBytes(Vec::new());
     serde_json::to_writer(&mut bytes, &handoff).map_err(|error| {

@@ -22,6 +22,7 @@ use crate::{
 
 pub(crate) mod applicability_statement;
 pub(crate) mod feedback;
+pub(crate) mod github_window_sample;
 pub(crate) mod handoff;
 pub(crate) mod manual_evidence;
 
@@ -88,6 +89,8 @@ pub(crate) struct CreateAuditEngagement {
     /// Optional saved statement, counted as one selection.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     applicability_statement_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    github_window_sample: Option<github_window_sample::PinGitHubWindowSample>,
 }
 
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
@@ -128,6 +131,8 @@ pub(crate) struct AuditEngagementDetail {
     manual_evidence_selections: Vec<manual_evidence::ManualEvidenceSelection>,
     #[serde(skip_serializing_if = "Option::is_none")]
     applicability_statement: Option<StatementHeader>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    github_window_sample: Option<github_window_sample::GitHubWindowSample>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -269,6 +274,9 @@ pub(crate) async fn create(
     if let Some(statement_id) = statement_id {
         applicability_statement::attach(&mut tx, &member, &engagement, statement_id).await?;
     }
+    if let Some(selection) = input.github_window_sample {
+        github_window_sample::pin(&state, &mut tx, &member, &engagement, selection).await?;
+    }
     sqlx::query(
         "INSERT INTO audit_engagement_reviewers (workspace_id, engagement_id, member_id)
          VALUES ($1, $2, $3)",
@@ -312,6 +320,7 @@ pub(crate) async fn read(
     let manual_evidence_selections = manual_evidence::selections(&mut tx, &engagement).await?;
     let applicability_statement =
         applicability_statement::header(&mut tx, &member, &engagement).await?;
+    let github_window_sample = github_window_sample::read(&mut tx, &engagement).await?;
     event(
         &mut tx,
         &member,
@@ -326,6 +335,7 @@ pub(crate) async fn read(
         selections,
         manual_evidence_selections,
         applicability_statement,
+        github_window_sample,
     }))
 }
 
@@ -788,7 +798,8 @@ fn validate(input: &mut CreateAuditEngagement) -> Result<(), ApiFailure> {
     input.title = input.title.trim().to_owned();
     let total = input.selections.len()
         + input.manual_evidence_selections.len()
-        + usize::from(input.applicability_statement_id.is_some());
+        + usize::from(input.applicability_statement_id.is_some())
+        + usize::from(input.github_window_sample.is_some());
     if input.title.is_empty()
         || input.title.chars().count() > 160
         || input.title.chars().any(char::is_control)
@@ -810,6 +821,9 @@ fn validate(input: &mut CreateAuditEngagement) -> Result<(), ApiFailure> {
             .any(|selection| !selection.valid())
     {
         return Err(invalid());
+    }
+    if let Some(window_sample) = &mut input.github_window_sample {
+        window_sample.normalize()?;
     }
     input.selections.sort();
     input.manual_evidence_selections.sort();

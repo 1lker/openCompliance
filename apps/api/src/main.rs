@@ -134,6 +134,9 @@ pub(crate) struct AppState {
         audit_engagement::list,
         audit_engagement::create,
         audit_engagement::read,
+        audit_engagement::github_window_sample::list,
+        audit_engagement::github_window_sample::detail,
+        audit_engagement::github_window_sample::attach,
         audit_engagement::revoke,
         audit_engagement::read_check,
         audit_engagement::read_report,
@@ -550,7 +553,20 @@ fn app(state: AppState, web_dist: &Path) -> Router {
                 .post(audit_engagement::create)
                 .layer(DefaultBodyLimit::max(32 * 1024)),
         )
+        .route(
+            "/audit-engagements/github-windows",
+            get(audit_engagement::github_window_sample::list),
+        )
+        .route(
+            "/audit-engagements/github-windows/{runId}",
+            get(audit_engagement::github_window_sample::detail),
+        )
         .route("/audit-engagements/{id}", get(audit_engagement::read))
+        .route(
+            "/audit-engagements/{id}/github-window-sample",
+            post(audit_engagement::github_window_sample::attach)
+                .layer(DefaultBodyLimit::max(32 * 1024)),
+        )
         .route(
             "/audit-engagements/{id}/applicability-statement",
             get(audit_engagement::applicability_statement::read),
