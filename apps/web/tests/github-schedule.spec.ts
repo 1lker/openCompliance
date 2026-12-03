@@ -79,17 +79,29 @@ test("manages the schedule and pages one UTC run history page at a time", async 
 
   await page.goto("/");
   const panel = page.getByRole("region", { name: "GitHub schedule" });
-  const interval = panel.getByLabel("Interval (hours)");
-  const enable = panel.getByRole("button", { name: "Enable schedule" });
+  await expect(panel.getByLabel("Interval (hours)")).toHaveCount(0);
+  const opener = panel.getByRole("button", { name: "Enable schedule" });
+  await opener.click();
+  const enableDrawer = page.getByRole("dialog", { name: "Enable schedule" });
+  const interval = enableDrawer.getByLabel("Interval (hours)");
+  const enable = enableDrawer.getByRole("button", { name: "Enable schedule" });
   await interval.fill("169");
   await expect(enable).toBeDisabled();
   await interval.fill("6");
   await enable.click();
+  await expect(enableDrawer).toBeHidden();
   await expect(panel.getByText("Enabled", { exact: true })).toBeVisible();
   await expect(panel.locator(`time[datetime="${nextRun}"]`)).toContainText("UTC");
-  await interval.fill("12");
-  await panel.getByRole("button", { name: "Update schedule" }).click();
-  await expect(interval).toHaveValue("12");
+  await panel.getByRole("button", { name: "Edit schedule" }).click();
+  const editDrawer = page.getByRole("dialog", { name: "Edit schedule" });
+  await expect(editDrawer.getByLabel("Interval (hours)")).toHaveValue("6");
+  await editDrawer.getByLabel("Interval (hours)").fill("12");
+  await editDrawer.getByRole("button", { name: "Save schedule" }).click();
+  await expect(editDrawer).toBeHidden();
+  await panel.getByRole("button", { name: "Edit schedule" }).click();
+  await expect(editDrawer.getByLabel("Interval (hours)")).toHaveValue("12");
+  await editDrawer.getByRole("button", { name: "Cancel" }).click();
+  await expect(editDrawer).toBeHidden();
 
   const history = panel.getByRole("region", { name: "Run history" });
   await expect(history.getByText("Failed", { exact: true })).toBeVisible();
@@ -114,7 +126,7 @@ test("manages the schedule and pages one UTC run history page at a time", async 
   configured = false;
   await page.reload();
   await expect(panel.getByText("GitHub connection unavailable")).toBeVisible();
-  await expect(interval).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Edit schedule" })).toHaveCount(0);
   await panel.getByRole("button", { name: "Disable schedule" }).click();
   await expect(panel.getByText("Disabled", { exact: true })).toBeVisible();
   expect(updates).toEqual([
@@ -191,7 +203,8 @@ test("requires saving a stale schedule against the current installation before d
   await expect(panel.getByText("Next run", { exact: true })).toHaveCount(0);
   await expect(panel.locator(`time[datetime="${oldNextRun}"]`)).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Backfill a shorter window" })).toHaveCount(0);
-  await panel.getByRole("button", { name: "Update schedule" }).click();
+  await panel.getByRole("button", { name: "Edit schedule" }).click();
+  await page.getByRole("dialog", { name: "Edit schedule" }).getByRole("button", { name: "Save schedule" }).click();
   await expect(panel.locator(`time[datetime="${nextRun}"]`)).toContainText("UTC");
   await expect(panel.getByText("GitHub schedule connection changed")).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Backfill a shorter window" })).toBeVisible();

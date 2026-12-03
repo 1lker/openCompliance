@@ -8,21 +8,20 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
-import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, loadSession, type WorkspaceAccess } from "./api";
 import type { components } from "./generated/schema";
 import { CollectionCoverageText } from "./collection-coverage/CollectionCoverageText";
 import { isCoverageLag, RUN_REASONS } from "./collection-coverage/coverageText";
 import GitHubWindow from "./GitHubWindow";
+import ScheduleDrawer, { isInterval } from "./github-schedule/ScheduleDrawer";
 import type { ScheduleSnapshot } from "./overview-workflow/workflowState";
 import { DateText } from "./ui/DateText";
 import "./ui/icons";
 import { CheckResult, evidenceHref } from "./WorkspaceOverview";
 
 const schedulePath = "/api/connectors/github/schedule";
-const maxIntervalHours = 168;
 const defaultIntervalHours = 24;
 
 type Schedule = components["schemas"]["ScheduleSettings"];
@@ -37,10 +36,6 @@ function isRecord(input: unknown): input is Record<string, unknown> {
 
 function isTimestamp(value: unknown): value is string {
   return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function isInterval(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= maxIntervalHours;
 }
 
 function isSchedule(value: unknown): value is Schedule {
@@ -194,7 +189,7 @@ export default function GitHubSchedule({
 }) {
   const { workspaceId, memberId, role } = access;
   const [summary, setSummary] = useState<Summary>();
-  const [interval, setInterval] = useState(String(defaultIntervalHours));
+  const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState<Action>();
   const [initialError, setInitialError] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
@@ -206,8 +201,6 @@ export default function GitHubSchedule({
   const revalidation = useRef<object | null>(null);
   const retriedInitialAuth = useRef(false);
   const lifetime = useRef<AbortController | null>(null);
-  const intervalHours = Number(interval.trim());
-  const valid = /^[0-9]+$/.test(interval.trim()) && isInterval(intervalHours);
   const enabled = summary?.schedule?.enabled === true;
   const canBackfill = summary?.configured === true && !summary.requiresScopeRefresh;
   const backfillSignal = lifetime.current?.signal;
@@ -266,7 +259,6 @@ export default function GitHubSchedule({
         retriedInitialAuth.current = false;
         setUnavailable(false);
         setSummary(next);
-        setInterval(String(next.schedule?.intervalHours ?? defaultIntervalHours));
       },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
@@ -306,16 +298,16 @@ export default function GitHubSchedule({
     onSnapshot({ phase: "loading" });
   }, [initialError, onSnapshot, summary, unavailable]);
 
-  async function run(action: Action) {
+  async function run(action: Action, intervalHours?: number) {
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted || !summary || pending.current) return;
-    if (action === "save" && (!summary.configured || !valid)) return;
+    if (action === "save" && (!summary.configured || !isInterval(intervalHours))) return;
     if (action === "disable" && !summary.schedule?.enabled) return;
     if (action === "older" && !summary.nextBefore) return;
 
     const before = action === "older" ? summary.nextBefore ?? undefined : undefined;
     const update =
-      action === "save"
+      action === "save" && intervalHours !== undefined
         ? { workspaceId, memberId, intervalHours, enabled: true }
         : action === "disable" && summary.schedule
           ? { workspaceId, memberId, intervalHours: summary.schedule.intervalHours, enabled: false }
@@ -333,7 +325,7 @@ export default function GitHubSchedule({
       setSummary(next);
       setOlder(action === "older");
       setBackfill(undefined);
-      if (update) setInterval(String(next.schedule?.intervalHours ?? defaultIntervalHours));
+      if (action === "save") setEditing(false);
     } catch (failure) {
       if (signal.aborted) return;
       if (isAccessError(failure)) {
@@ -344,11 +336,6 @@ export default function GitHubSchedule({
       pending.current = false;
       if (!signal.aborted) setBusy(undefined);
     }
-  }
-
-  function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    void run("save");
   }
 
   return (
@@ -362,6 +349,30 @@ export default function GitHubSchedule({
         <Heading level={2} id="github-schedule-heading" tabIndex={-1}>
           GitHub schedule
         </Heading>
+        {summary && (summary.configured || enabled) && (
+          <HStack gap={2} wrap="wrap">
+            {summary.configured && (
+              <Button
+                label={enabled ? "Edit schedule" : "Enable schedule"}
+                variant="secondary"
+                isDisabled={busy !== undefined}
+                onClick={() => {
+                  setError("");
+                  setEditing(true);
+                }}
+              />
+            )}
+            {enabled && (
+              <Button
+                label="Disable schedule"
+                variant="secondary"
+                isLoading={busy === "disable"}
+                isDisabled={busy !== undefined}
+                onClick={() => void run("disable")}
+              />
+            )}
+          </HStack>
+        )}
       </HStack>
 
       {!summary ? (
@@ -417,43 +428,7 @@ export default function GitHubSchedule({
               )}
             </MetadataList>
           )}
-          {(summary.configured || enabled) && (
-            <form onSubmit={save}>
-              <VStack gap={3} maxWidth="26rem">
-                {summary.configured && (
-                  <TextInput
-                    label="Interval (hours)"
-                    type="text"
-                    inputMode="numeric"
-                    description="Enter a whole number from 1 to 168."
-                    value={interval}
-                    onChange={setInterval}
-                    isDisabled={busy !== undefined}
-                  />
-                )}
-                <HStack gap={2} wrap="wrap">
-                  {summary.configured && (
-                    <Button
-                      type="submit"
-                      label={enabled ? "Update schedule" : "Enable schedule"}
-                      variant="primary"
-                      isLoading={busy === "save"}
-                      isDisabled={!valid || busy !== undefined}
-                    />
-                  )}
-                  {enabled && (
-                    <Button
-                      label="Disable schedule"
-                      isLoading={busy === "disable"}
-                      isDisabled={busy !== undefined}
-                      onClick={() => void run("disable")}
-                    />
-                  )}
-                </HStack>
-              </VStack>
-            </form>
-          )}
-          {error && (
+          {error && !editing && (
             <Text as="p" role="alert">
               {error}
             </Text>
@@ -523,6 +498,20 @@ export default function GitHubSchedule({
             )}
           </VStack>
         </VStack>
+      )}
+      {summary?.configured && (
+        <ScheduleDrawer
+          isOpen={editing}
+          enabled={enabled}
+          intervalHours={summary.schedule?.intervalHours ?? defaultIntervalHours}
+          busy={busy === "save"}
+          error={editing ? error : ""}
+          onSave={(hours) => void run("save", hours)}
+          onClose={() => {
+            setEditing(false);
+            setError("");
+          }}
+        />
       )}
     </VStack>
   );
