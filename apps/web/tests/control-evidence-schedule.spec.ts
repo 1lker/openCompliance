@@ -27,6 +27,7 @@ const accessReview: Control = {
   scope: "Production accounts for Northwind payments.",
   ownerMemberId: actor.memberId,
   ownerActive: true,
+  owner: priya,
   applicability: "applicable",
   applicabilityRationale: null,
   nextReviewOn: "2027-03-01",
@@ -48,7 +49,8 @@ function row(id: string, title: string, freshness: ScopeEvidenceControl["freshne
     revision: 1,
     ownerMemberId: actor.memberId,
     ownerActive: true,
-    evidenceStatus: freshness?.state === "never_provided" ? "none" : "current",
+    owner: priya,
+    evidenceStatus: freshness?.state === "never_provided" ? "none" : freshness?.state === "stale" ? "stale" : "current",
     hasCurrentManualEvidence: freshness?.state !== "never_provided",
     hasCurrentCheckEvidence: false,
     currentCheckOutcomes: { passed: 0, failed: 0, insufficientEvidence: 0 },
@@ -62,7 +64,8 @@ const readiness: ControlEvidenceReadiness = {
   scopeEntry: { id: scope.id, kind: scope.kind, name: scope.name },
   asOf: "2026-12-03T09:15:00Z",
   counts: {
-    currentEvidence: 3,
+    currentEvidence: 2,
+    staleEvidence: 1,
     earlierEvidenceOnly: 0,
     noEvidence: 1,
     earlierScopeOnly: 0,
@@ -95,9 +98,9 @@ const periods: EvidencePeriodPage = {
   evidenceInterval: "quarterly",
   periods: [
     { start: "2026-10-01", end: "2026-12-31", state: "open", evidenceCount: 0,
-      request: { id: "904", submitted: false, assignee: priya, reassignedFrom: null, dueOn: "2026-10-15" } },
+      request: { id: "904", submitted: false, overdue: true, assignee: priya, reassignedFrom: null, dueOn: "2026-10-15" } },
     { start: "2026-07-01", end: "2026-09-30", state: "covered", evidenceCount: 1,
-      request: { id: "903", submitted: true, assignee: priya, reassignedFrom: null, dueOn: "2026-07-15" } },
+      request: { id: "903", submitted: true, overdue: false, assignee: priya, reassignedFrom: null, dueOn: "2026-07-15" } },
     { start: "2026-04-01", end: "2026-06-30", state: "gap", evidenceCount: 0, request: null },
     { start: "2026-01-01", end: "2026-03-31", state: "covered", evidenceCount: 2, request: null },
   ],
@@ -174,7 +177,7 @@ test("asks for the interval, grace window and assignee only for periodic manual 
   await mockWorkspace(page);
   await page.goto("/?view=controls");
   await page.getByRole("button", { name: "New control" }).click();
-  const form = page.getByRole("region", { name: "New control definition" });
+  const form = page.getByRole("dialog", { name: "New control definition" });
   await expect(form.getByRole("combobox", { name: "Collection interval" })).toHaveCount(0);
   await form.getByRole("combobox", { name: "Evidence collection" }).click();
   await page.getByRole("option", { name: /Periodic manual evidence/ }).click();

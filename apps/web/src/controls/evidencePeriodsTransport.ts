@@ -18,7 +18,8 @@ function isPeriod(value: unknown): value is EvidencePeriod {
     && periodStates.has(value.state as EvidencePeriod["state"])
     && typeof value.evidenceCount === "number" && Number.isSafeInteger(value.evidenceCount)
     && (value.request === null || (isRecord(value.request) && isRecord(value.request.assignee)
-      && isControlDate(value.request.dueOn) && typeof value.request.submitted === "boolean"));
+      && isControlDate(value.request.dueOn) && typeof value.request.submitted === "boolean"
+      && typeof value.request.overdue === "boolean"));
 }
 
 /** Calendar periods of the control's evidence schedule, newest first. */

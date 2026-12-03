@@ -1,4 +1,6 @@
-import { Code } from "@astryxdesign/core/Code";
+import { VStack } from "@astryxdesign/core/VStack";
+import { Identifier } from "../ui/Identifier";
+import { INACTIVE_PERSON_LABEL, Person } from "../ui/Person";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
@@ -18,9 +20,9 @@ export const INTERVAL_LABELS: Record<NonNullable<Control["evidenceInterval"]>, s
   yearly: "Every year",
 };
 
-/** "Periodic manual evidence · Every quarter · 10 days' grace", or "No collection schedule". */
+/** "Periodic manual evidence · Every quarter · 10 days' grace", or "No evidence schedule". */
 export function evidenceScheduleLabel(control: Control) {
-  if (!control.evidenceCadence) return "No collection schedule";
+  if (!control.evidenceCadence) return "No evidence schedule";
   const parts = [CADENCE_LABELS[control.evidenceCadence]];
   if (control.evidenceInterval) parts.push(INTERVAL_LABELS[control.evidenceInterval]);
   if (control.evidenceGraceDays) {
@@ -34,7 +36,14 @@ export function applicabilityLabel(control: Control) {
 }
 
 export function ControlOwner({ control }: { control: Control }) {
-  return <span><Code>{control.ownerMemberId}</Code>{!control.ownerActive && " (inactive)"}</span>;
+  // Older releases send only the member ID, so there is no name to show.
+  if (control.owner) return <Person person={control.owner} />;
+  return (
+    <VStack gap={0}>
+      <Identifier value={control.ownerMemberId} label="member ID" />
+      {!control.ownerActive && <Text type="supporting" color="secondary">{INACTIVE_PERSON_LABEL}</Text>}
+    </VStack>
+  );
 }
 
 export function ControlFields({ control }: { control: Control }) {

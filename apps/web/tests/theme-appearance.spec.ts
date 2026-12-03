@@ -5,7 +5,7 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 
 type ScopeEntry = components["schemas"]["ScopeEntry"];
-type ScopeEvidenceControl = components["schemas"]["ScopeEvidenceControl"];
+type ScopeEvidenceControl = import("../src/scoped-control-evidence/transport").ScopeEvidenceControl;
 
 const checkedAt = "2026-10-15T14:20:32.654321Z";
 const recordedAt = "2026-10-15T14:20:17.123456Z";

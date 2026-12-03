@@ -1,8 +1,9 @@
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { DateInput } from "@astryxdesign/core/DateInput";
-import { Heading } from "@astryxdesign/core/Heading";
+import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Layout, LayoutContent } from "@astryxdesign/core/Layout";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -19,6 +20,8 @@ import type { EvidenceCadence, EvidenceInterval } from "./evidencePeriodsTranspo
 import { ControlApiError, isControlDate, type Control, type ControlDefinition, type ControlWriteResult } from "./transport";
 
 const NO_SCHEDULE = "none";
+/** The API refuses a grace window as long as the shortest period of the chosen interval. */
+const GRACE_TOO_LONG = "evidence_grace_too_long";
 
 const CADENCE_OPTIONS: { value: EvidenceCadence | typeof NO_SCHEDULE; label: string; description: string }[] = [
   { value: NO_SCHEDULE, label: "No schedule", description: "Any evidence on the current revision counts" },
@@ -97,6 +100,7 @@ export default function ControlDefinitionForm({
   const [cadence, setCadence] = useState<EvidenceCadence | null>(initial?.evidenceCadence ?? null);
   const [interval, setEvidenceInterval] = useState<EvidenceInterval | null>(initial?.evidenceInterval ?? null);
   const [graceDays, setGraceDays] = useState<number | null>(initial?.evidenceGraceDays ?? null);
+  const [graceTooLong, setGraceTooLong] = useState(false);
   const [assigneeMemberId, setAssigneeMemberId] = useState(initial?.evidenceAssigneeMemberId ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -178,6 +182,8 @@ export default function ControlDefinitionForm({
       if (signal.aborted) return;
       if (initial && failure instanceof ControlApiError && failure.status === 409 && failure.code === "revision_changed") {
         setConflict(true);
+      } else if (failure instanceof ControlApiError && failure.code === GRACE_TOO_LONG) {
+        setGraceTooLong(true);
       } else {
         setError(createFailure(failure));
       }
@@ -203,11 +209,16 @@ export default function ControlDefinitionForm({
     }
   }
 
+  const heading = initial ? "Edit control definition" : "New control definition";
   return (
-    <VStack as="section" aria-labelledby="control-form-heading" gap={3}>
-      <Heading level={2} id="control-form-heading">{initial ? "Edit control definition" : "New control definition"}</Heading>
+    <Drawer isOpen onOpenChange={(open) => { if (!open && !busy) onCancel(); }} label={heading} purpose="form" side="end"
+      experimental={{ isFullWidthOnMobile: true }}>
+      <Layout
+        header={<DrawerHeader title={heading} hasDivider onOpenChange={busy ? undefined : () => onCancel()} />}
+        content={(
+          <LayoutContent>
       <form noValidate onSubmit={(event) => void submit(event)}>
-        <VStack gap={4} maxWidth="42rem">
+        <VStack gap={4}>
           <TextInput label="Title" value={title} onChange={setTitle} hasAutoFocus isRequired isDisabled={locked} />
           <TextArea label="Objective" value={objective} onChange={setObjective} rows={3} isRequired isDisabled={locked} />
           <TextArea label="Scope" value={scope} onChange={setScope} rows={3} isRequired isDisabled={locked} />
@@ -266,7 +277,11 @@ export default function ControlDefinitionForm({
                 description="Days after a period starts while the previous period's evidence still counts. Leave empty for none."
                 units="days"
                 value={graceDays ?? undefined}
-                onChange={setGraceDays}
+                onChange={(days) => {
+                  setGraceDays(days);
+                  setGraceTooLong(false);
+                }}
+                status={graceTooLong ? { type: "error", message: "Use fewer days than one collection period." } : undefined}
                 hasClear
                 min={0}
                 isIntegerOnly
@@ -301,6 +316,9 @@ export default function ControlDefinitionForm({
           </HStack>
         </VStack>
       </form>
-    </VStack>
+          </LayoutContent>
+        )}
+      />
+    </Drawer>
   );
 }

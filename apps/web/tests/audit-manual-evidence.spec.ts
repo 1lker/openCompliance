@@ -14,7 +14,7 @@ const control = {
   ownerMemberId: "operator", ownerActive: true, applicability: "applicable", applicabilityRationale: null,
   nextReviewOn: "2027-01-12", createdByMemberId: "operator", createdAt: "2026-12-01T01:00:00Z",
   revision: 1, revisedByMemberId: "operator", revisedAt: "2026-12-01T01:00:00Z",
-} satisfies components["schemas"]["Control"];
+} satisfies import("../src/controls/transport").Control;
 const evidence = {
   id: "23", title: "November access register", controlRevision: 1,
   evidenceOn: "2026-11-01", documentReference: "NOVEMBER-REGISTER.pdf",

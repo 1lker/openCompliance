@@ -8,7 +8,9 @@ import { ControlScopeError, isControlDate, requestControlResponse, type Control 
 type CreateRequest = paths["/api/controls/{id}/evidence-requests"]["post"]["requestBody"]["content"]["application/json"];
 type SubmitRequest = paths["/api/controls/{id}/evidence-requests/{evidence_request_id}/submit"]["post"]["requestBody"]["content"]["application/json"];
 type ReviewRequest = paths["/api/controls/{id}/evidence-requests/{evidence_request_id}/review"]["post"]["requestBody"]["content"]["application/json"];
-export type EvidenceRequest = components["schemas"]["EvidenceRequest"];
+/** `assignee` is absent from older releases, which send only the member ID. */
+export type EvidenceRequest = Omit<components["schemas"]["EvidenceRequest"], "assignee">
+  & Partial<Pick<components["schemas"]["EvidenceRequest"], "assignee">>;
 export type RequestDraft = Pick<CreateRequest, "assigneeMemberId" | "prompt" | "dueOn">;
 export type EvidenceChoice = { kind: "existing"; evidence: ManualEvidence } | ({ kind: "record" } & EvidenceMetadata);
 export type ReviewDraft = ReviewRequest["review"];
@@ -31,9 +33,24 @@ function validText(value: unknown, max: number): value is string {
   return typeof value === "string" && value.length > 0 && !value.includes("\0") && [...value].length <= max;
 }
 
+function decodeAssignee(value: unknown, memberId: string, active: boolean): EvidenceRequest["assignee"] {
+  if (value === undefined) return undefined;
+  const { id, displayName, active: current } = record(value);
+  if (id !== memberId || typeof displayName !== "string" || current !== active) throw new ControlScopeError();
+  return { id: memberId, displayName, active };
+}
+
+function decodePeriod(value: unknown): EvidenceRequest["period"] {
+  if (value == null) return undefined;
+  const { start, end, reassignedFromMemberId } = record(value);
+  if (!isControlDate(start) || !isControlDate(end) || start > end
+    || !(reassignedFromMemberId === null || isValidMemberId(reassignedFromMemberId))) throw new ControlScopeError();
+  return { start, end, reassignedFromMemberId };
+}
+
 function decodeEvidenceRequest(value: unknown, expectedControlId: string): EvidenceRequest {
-  const { id, controlId, controlRevision, controlTitle, prompt, assigneeMemberId, assigneeActive,
-    dueOn, requestedAt, requestedByMemberId, status, overdue, submission, review, followsUpOn } = record(value);
+  const { id, controlId, controlRevision, controlTitle, prompt, assigneeMemberId, assigneeActive, assignee: rawAssignee,
+    dueOn, requestedAt, requestedByMemberId, status, overdue, submission, review, followsUpOn, period: rawPeriod } = record(value);
   if (!isProgramRecordId(id) || controlId !== expectedControlId || typeof controlRevision !== "number"
     || !Number.isInteger(controlRevision) || controlRevision < 1 || controlRevision > 2147483647
     || !validText(controlTitle, 160) || !validText(prompt, 2000) || !isValidMemberId(assigneeMemberId)
@@ -47,8 +64,10 @@ function decodeEvidenceRequest(value: unknown, expectedControlId: string): Evide
     }
     parent = { requestId, manualEvidenceId };
   }
+  const assignee = decodeAssignee(rawAssignee, assigneeMemberId, assigneeActive);
+  const period = decodePeriod(rawPeriod);
   const base = { id, controlId, controlRevision, controlTitle, prompt, assigneeMemberId, assigneeActive,
-    dueOn, requestedAt, requestedByMemberId, overdue, ...(parent && { followsUpOn: parent }) };
+    ...(assignee && { assignee }), dueOn, requestedAt, requestedByMemberId, overdue, ...(parent && { followsUpOn: parent }), ...(period && { period }) };
   if (status === "open" && submission === null && review == null) return { ...base, status, submission };
   if (status !== "submitted" || overdue) throw new ControlScopeError();
   const { submittedAt, submittedByMemberId, evidence } = record(submission);

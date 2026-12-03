@@ -80,7 +80,7 @@ test("browses controls by keyboard, shows inactive owners and retries older page
   const details = page.getByRole("region", { name: first.title });
   await expect(details.getByText(first.objective)).toBeVisible();
   await expect(details.getByText(first.applicabilityRationale!)).toBeVisible();
-  await expect(details.getByText(/inactive/)).toBeVisible();
+  await expect(details.getByText("Left the workspace")).toBeVisible();
   await expect(details.locator(`time[datetime="${first.nextReviewOn}"]`)).toBeVisible();
   await page.getByRole("button", { name: "Load older controls" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Could not load older controls." })).toBeVisible();
@@ -115,7 +115,7 @@ test("creates a definition with an active operator owner and retries the exact r
   await page.goto("/?view=controls");
   await expect(page.getByRole("heading", { name: "No controls yet" })).toBeVisible();
   await page.getByRole("button", { name: "New control" }).click();
-  const form = page.getByRole("region", { name: "New control definition" });
+  const form = page.getByRole("dialog", { name: "New control definition" });
   await form.getByLabel("Title").fill(first.title);
   await form.getByLabel("Objective").fill(first.objective);
   await form.getByLabel("Scope").fill(first.scope);
@@ -269,7 +269,7 @@ test("reloads an outdated definition explicitly, retries a revision and browses 
   expect(historyReads).toBe(0);
 
   await detail.getByRole("button", { name: "Edit control", exact: true }).click();
-  const form = page.getByRole("region", { name: "Edit control definition" });
+  const form = page.getByRole("dialog", { name: "Edit control definition" });
   const objective = form.getByLabel("Objective");
   const save = form.getByRole("button", { name: "Save revision" });
   await expect(objective).toHaveValue(original.objective);
@@ -344,7 +344,7 @@ test("confirms a replayed revision and only reopens editing after loading the cu
     await page.goto("/?view=controls");
     await page.getByRole("button", { name: original.title }).click();
     await page.getByRole("button", { name: "Edit control" }).click();
-    const form = page.getByRole("region", { name: "Edit control definition" });
+    const form = page.getByRole("dialog", { name: "Edit control definition" });
     const save = form.getByRole("button", { name: "Save revision" });
     await form.getByLabel("Objective").fill(receipt.objective);
     await save.click();
@@ -403,7 +403,7 @@ test("loads the actual latest revision after a replayed creation", async ({ page
 
   await page.goto("/?view=controls");
   await page.getByRole("button", { name: "New control" }).click();
-  const form = page.getByRole("region", { name: "New control definition" });
+  const form = page.getByRole("dialog", { name: "New control definition" });
   await form.getByLabel("Title").fill(receipt.title);
   await form.getByLabel("Objective").fill(receipt.objective);
   await form.getByLabel("Scope").fill(receipt.scope);
@@ -441,7 +441,7 @@ test("distinguishes an unavailable owner from lost control scope after a write 4
   await page.goto("/?view=controls");
   await page.getByRole("button", { name: control.title }).click();
   await page.getByRole("button", { name: "Edit control" }).click();
-  const form = page.getByRole("region", { name: "Edit control definition" });
+  const form = page.getByRole("dialog", { name: "Edit control definition" });
   const save = form.getByRole("button", { name: "Save revision" });
   await save.click();
   await expect(form.getByRole("alert").filter({ hasText: "The selected owner is unavailable" })).toBeVisible();
@@ -456,10 +456,10 @@ test("distinguishes an unavailable owner from lost control scope after a write 4
   await expect(page.getByText("The selected owner is unavailable.", { exact: false })).toHaveCount(0);
 });
 
-test("discards held history and edit responses when another control is selected", async ({ page }) => {
+test("discards held history when another control is selected and keeps the edit drawer open until a held save finishes", async ({ page }) => {
   await mockSession(page, () => operator);
   const original: Control = { ...first, ownerMemberId: operator.memberId, ownerActive: true };
-  const late: Control = { ...original, title: "Stale saved edit", revision: 2 };
+  const late: Control = { ...original, title: "Saved edit", revision: 2 };
   let releaseHistory!: () => void;
   let releaseRevision!: () => void;
   const heldHistory = new Promise<void>((resolve) => { releaseHistory = resolve; });
@@ -495,19 +495,17 @@ test("discards held history and edit responses when another control is selected"
 
     await firstButton.click();
     await page.getByRole("button", { name: "Edit control" }).click();
-    const form = page.getByRole("region", { name: "Edit control definition" });
+    const form = page.getByRole("dialog", { name: "Edit control definition" });
     await form.getByLabel("Title").fill(late.title);
     const revisionRequest = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/12/revisions"));
     await form.getByRole("button", { name: "Save revision" }).click();
     await revisionRequest;
-    const canceledRevision = page.waitForEvent("requestfailed", (request) =>
-      request.method() === "POST" && request.url().endsWith("/12/revisions"));
-    await otherButton.click();
-    await canceledRevision;
+    await page.keyboard.press("Escape");
+    await expect(form).toBeVisible();
+    await expect(form.getByRole("button", { name: "Cancel" })).toBeDisabled();
     releaseRevision();
-    await expect(otherHeading).toBeVisible();
     await expect(form).toHaveCount(0);
-    await expect(page.getByText(late.title)).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: late.title, exact: true })).toBeVisible();
   } finally {
     releaseHistory();
     releaseRevision();

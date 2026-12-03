@@ -49,7 +49,7 @@ function PeriodRequest({ period }: { period: EvidencePeriod }) {
         ? `Asked instead of ${request.reassignedFrom.displayName || "an inactive assignee"}` : undefined} />
       {request.submitted
         ? <Text type="supporting" color="secondary">Submitted</Text>
-        : <DueText date={request.dueOn} state={period.state === "gap" ? "overdue" : "none"} prefix="Due" />}
+        : <DueText date={request.dueOn} state={request.overdue ? "overdue" : "none"} prefix="Due" />}
     </VStack>
   );
 }
@@ -104,11 +104,11 @@ export default function ControlEvidencePeriods({
         </VStack>
       )}
       {state.kind === "error" && (
-        <Banner status="error" title="Evidence periods could not be loaded." endContent={<Button label="Retry loading evidence periods" variant="secondary" size="sm" onClick={retry} />} />
+        <Banner status="error" title="Evidence periods could not be loaded." endContent={<Button label="Retry" variant="secondary" size="sm" onClick={retry} />} />
       )}
       {state.kind === "ready" && state.periods.length === 0 && (
         <Text as="p" color="secondary">
-          This control has no collection schedule. Edit the control and choose periodic manual evidence to ask for evidence each period.
+          This control has no evidence schedule. Edit the control and choose periodic manual evidence to ask for evidence each period.
         </Text>
       )}
       {state.kind === "ready" && state.periods.length > 0 && (

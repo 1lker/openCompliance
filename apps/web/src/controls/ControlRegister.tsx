@@ -98,7 +98,10 @@ export default function ControlRegister({
 
   return (
     <VStack gap={5} style={{ overflowWrap: "anywhere" }}>
-      {form ? (
+      <VStack hAlign="start">
+        <Button ref={newControl} label="New control" onClick={() => { setAnnouncement(""); setForm("new"); }} />
+      </VStack>
+      {form && (
         <ControlDefinitionForm
           key={editing ? `${editing.id}:${editing.revision}` : "new"}
           access={access}
@@ -124,10 +127,6 @@ export default function ControlRegister({
             setForm(undefined);
           }}
         />
-      ) : (
-        <VStack hAlign="start">
-          <Button ref={newControl} label="New control" onClick={() => { setAnnouncement(""); setForm("new"); }} />
-        </VStack>
       )}
       {announcement && <Text as="p" role="status">{announcement}</Text>}
       {state.controls.length ? (
