@@ -624,8 +624,7 @@ test("holds Ready to scope and Coverage current while loading, unavailable, or m
 
     // Metric cards never claim complete coverage or independent reviewer approval from check counts
     const checkResults = page.getByRole("region", { name: "Check results", exact: true });
-    await expect(checkResults).toContainText("100% of checks");
-    await expect(checkResults).toContainText("0% of checks");
+    await expect(checkResults).not.toContainText("%");
     await expect(checkResults).not.toContainText(/complete source coverage/i);
     await expect(checkResults).not.toContainText(/independent review verified|reviewer approved/i);
 

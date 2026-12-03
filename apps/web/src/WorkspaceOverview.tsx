@@ -8,17 +8,23 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { CheckStatus, Overview } from "./api";
 import { evidenceHref } from "./overview-workflow/workflowState";
+import "./ui/icons";
 import "./workspace-overview.css";
 
 export { evidenceHref };
 
 const results: Record<
   CheckStatus,
-  { label: string; icon: IconName; variant: "neutral" | "error" | "warning"; tone: "passed" | "failed" | "insufficient" }
+  {
+    label: string;
+    icon: IconName | `oc:${string}`;
+    variant: "neutral" | "error" | "warning";
+    tone: "passed" | "failed" | "insufficient";
+  }
 > = {
   passed: { label: "Passed", icon: "check", variant: "neutral", tone: "passed" },
   failed: { label: "Failed", icon: "close", variant: "error", tone: "failed" },
-  not_applicable: { label: "Not applicable", icon: "info", variant: "neutral", tone: "passed" },
+  not_applicable: { label: "Not applicable", icon: "oc:notApplicable", variant: "neutral", tone: "passed" },
   insufficient_evidence: {
     label: "Insufficient evidence",
     icon: "warning",
@@ -94,13 +100,23 @@ type MetricSpec = {
   meta: string;
 };
 
-function shareLabel(count: number, total: number) {
-  if (total === 0) return "0% of checks";
-  return `${Math.round((count / total) * 100)}% of checks`;
+function shareLabel(total: number) {
+  return `of ${total} ${total === 1 ? "check" : "checks"}`;
+}
+
+function plural(count: number, one: string, many: string) {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+/** Sources observed, each by its own noun. */
+function sourcesLabel(repositoryCount: number, tenantCount: number) {
+  const sources = [plural(repositoryCount, "repository", "repositories")];
+  if (tenantCount > 0) sources.push(plural(tenantCount, "Google Workspace tenant", "Google Workspace tenants"));
+  return `${sources.join(", ")} observed`;
 }
 
 export default function WorkspaceOverview({ overview }: { overview: Overview }) {
-  const { total, passed, failed, insufficientEvidence, repositoryCount, latestCheckedAt, recentChecks } =
+  const { total, passed, failed, insufficientEvidence, repositoryCount, tenantCount, latestCheckedAt, recentChecks } =
     overview;
   const metrics: MetricSpec[] = [
     {
@@ -108,28 +124,28 @@ export default function WorkspaceOverview({ overview }: { overview: Overview }) 
       count: total,
       icon: "viewColumns",
       tone: "total",
-      meta: `${repositoryCount} ${repositoryCount === 1 ? "repository" : "repositories"} observed`,
+      meta: sourcesLabel(repositoryCount, tenantCount),
     },
     {
       label: "Failed",
       count: failed,
       icon: "close",
       tone: "failed",
-      meta: shareLabel(failed, total),
+      meta: shareLabel(total),
     },
     {
       label: "Insufficient evidence",
       count: insufficientEvidence,
       icon: "warning",
       tone: "insufficient",
-      meta: shareLabel(insufficientEvidence, total),
+      meta: shareLabel(total),
     },
     {
       label: "Passed",
       count: passed,
       icon: "check",
       tone: "passed",
-      meta: shareLabel(passed, total),
+      meta: shareLabel(total),
     },
   ];
 
@@ -194,7 +210,7 @@ export default function WorkspaceOverview({ overview }: { overview: Overview }) 
 
         <div className="overview-ledger">
           <div className="overview-ledger-header" aria-hidden="true">
-            <span>Check &amp; repository</span>
+            <span>Check &amp; source</span>
             <span>Checked (UTC)</span>
             <span className="overview-ledger-header-end">Outcome</span>
           </div>
@@ -210,9 +226,15 @@ export default function WorkspaceOverview({ overview }: { overview: Overview }) 
                   >
                     {check.title}
                   </Link>
-                  <Code size="inherit" color="secondary" className="overview-ledger-repo">
-                    <bdi>{check.repository}</bdi>
-                  </Code>
+                  {check.provider === "google_workspace" ? (
+                    <Text type="supporting" color="secondary" className="overview-ledger-repo">
+                      <bdi>{check.repository}</bdi>
+                    </Text>
+                  ) : (
+                    <Code size="inherit" color="secondary" className="overview-ledger-repo">
+                      <bdi>{check.repository}</bdi>
+                    </Code>
+                  )}
                 </div>
                 <div className="overview-ledger-time">
                   <Text type="supporting" color="secondary" hasTabularNumbers>
