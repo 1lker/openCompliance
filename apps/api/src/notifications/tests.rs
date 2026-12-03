@@ -257,7 +257,13 @@ async fn digest_lists_work_due_tomorrow_and_overdue_with_links_that_require_sign
     let messages = received_by(&received, &address);
     assert_eq!(messages.len(), 1);
     let message = &messages[0];
-    assert_eq!(message.lines().filter(|line| line.starts_with("- ")).count(), 2);
+    assert_eq!(
+        message
+            .lines()
+            .filter(|line| line.starts_with("- "))
+            .count(),
+        2
+    );
     assert!(message.contains("Access review"));
     assert!(message.contains("Backup restore test"));
     let link = format!("{ORIGIN}/?view=my-work");
