@@ -14,7 +14,8 @@ fn items() -> String {
     format!(
         "SELECT assignment.id AS id,NULL::text AS parent_id,assignment.revision AS revision,
                 NULL::text AS check_id,NULL::text AS evidence_revision_digest,
-                assignment.title AS title,NULL::text AS detail,NULL::date AS due_on
+                assignment.title AS title,NULL::text AS detail,NULL::date AS due_on,
+                NULL::date AS waiting_since
          FROM ({ASSIGNMENT_SELECT} AND grant_row.recipient_member_id=$2) assignment
          WHERE assignment.acknowledged_at IS NULL"
     )

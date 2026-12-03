@@ -4,6 +4,7 @@ mod control_reviews;
 mod engagements;
 mod evidence_requests;
 mod exception_decisions;
+mod expired_exceptions;
 mod findings;
 mod policy_acknowledgements;
 mod remediation_tasks;
@@ -14,6 +15,7 @@ pub(super) const SOURCES: &[&Source] = &[
     &evidence_requests::SOURCE,
     &remediation_tasks::SOURCE,
     &exception_decisions::SOURCE,
+    &expired_exceptions::SOURCE,
     &policy_acknowledgements::SOURCE,
     &findings::SOURCE,
     &engagements::SOURCE,

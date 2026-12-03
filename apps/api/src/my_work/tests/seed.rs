@@ -153,13 +153,15 @@ pub(super) async fn remediation(
     .unwrap();
 }
 
-/// An exception proposal on a failed check. `expires_in` is a PostgreSQL interval such as `10 days`.
+/// An exception proposal on a failed check. `proposed_ago` and `expires_in` are PostgreSQL
+/// intervals such as `30 days` and `10 days`.
 pub(super) async fn exception(
     pool: &PgPool,
     workspace: &str,
     title: &str,
     run_id: i64,
     owner: &str,
+    proposed_ago: &str,
     expires_in: &str,
 ) -> i64 {
     failed_check(pool, workspace, title, run_id).await;
@@ -179,7 +181,7 @@ pub(super) async fn exception(
             (workspace_id,check_id,evidence_revision_digest,owner_member_id,reason,expires_at,proposed_at,
              proposed_by_member_id,request_id)
          VALUES ($1,$2,$3,$4,'Synthetic reason',statement_timestamp()+$5::interval,
-                 statement_timestamp()-interval '30 days',$4,$2)
+                 statement_timestamp()-$6::interval,$4,$2)
          RETURNING id",
     )
     .bind(workspace)
@@ -187,9 +189,25 @@ pub(super) async fn exception(
     .bind(&digest)
     .bind(owner)
     .bind(expires_in)
+    .bind(proposed_ago)
     .fetch_one(pool)
     .await
     .unwrap()
+}
+
+/// Records an approving decision on an exception proposal, as a reviewer does.
+pub(super) async fn approve(pool: &PgPool, workspace: &str, exception_id: i64) {
+    sqlx::query(
+        "INSERT INTO check_exception_decisions
+            (workspace_id,check_id,exception_id,decision,reason,decided_by_member_id,request_id)
+         SELECT $1,p.check_id,p.id,'approved','Synthetic approval','decider',p.request_id
+         FROM check_exception_proposals p WHERE p.workspace_id=$1 AND p.id=$2",
+    )
+    .bind(workspace)
+    .bind(exception_id)
+    .execute(pool)
+    .await
+    .unwrap();
 }
 
 pub(super) async fn grant_check(pool: &PgPool, workspace: &str, member: &str, check_id: &str) {

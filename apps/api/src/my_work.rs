@@ -2,19 +2,21 @@ use std::io;
 
 use axum::{
     Extension, Json,
-    extract::{Query, State, rejection::QueryRejection},
-    http::{HeaderMap, StatusCode},
+    extract::{
+        Path, Query, State,
+        rejection::{PathRejection, QueryRejection},
+    },
+    http::HeaderMap,
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, types::Json as DbJson};
+use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role},
-    api_error,
-    control_register::{PAGE_SIZE, TODAY_UTC, date_overdue},
+    control_register::{PAGE_SIZE, TODAY_UTC, date_overdue, invalid},
     oidc_routes::setting,
 };
 use sources::SOURCES;
@@ -31,22 +33,39 @@ pub(crate) enum WorkKind {
     EvidenceRequest,
     RemediationTask,
     ExceptionDecision,
+    ExpiredException,
     PolicyAcknowledgement,
     Finding,
     Engagement,
 }
 
 impl WorkKind {
+    const ALL: [Self; 8] = [
+        Self::ControlReview,
+        Self::EvidenceRequest,
+        Self::RemediationTask,
+        Self::ExceptionDecision,
+        Self::ExpiredException,
+        Self::PolicyAcknowledgement,
+        Self::Finding,
+        Self::Engagement,
+    ];
+
     const fn as_str(self) -> &'static str {
         match self {
             Self::ControlReview => "control_review",
             Self::EvidenceRequest => "evidence_request",
             Self::RemediationTask => "remediation_task",
             Self::ExceptionDecision => "exception_decision",
+            Self::ExpiredException => "expired_exception",
             Self::PolicyAcknowledgement => "policy_acknowledgement",
             Self::Finding => "finding",
             Self::Engagement => "engagement",
         }
+    }
+
+    fn parse(value: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.as_str() == value)
     }
 }
 
@@ -87,8 +106,9 @@ pub(crate) struct Source {
     pub(crate) roles: &'static [Role],
     /// SQL returning the member's open items. `$1` is the workspace ID and `$2` the member ID.
     /// Columns, in any order: `id`, `parent_id`, `revision`, `check_id`, `evidence_revision_digest`,
-    /// `title`, `detail`, `due_on`. A source that has no governing date returns `NULL::date`.
-    /// Items that are done or withdrawn are not returned.
+    /// `title`, `detail`, `due_on`, `waiting_since`. `due_on` is a deadline; `waiting_since` is the
+    /// day the member was asked, for work that has no deadline. A source sets at most one of the
+    /// two and returns `NULL::date` for the other. Items that are done or withdrawn are not returned.
     pub(crate) items: fn() -> String,
 }
 
@@ -137,12 +157,19 @@ struct WorkItem {
     /// What is being asked, when the record carries it.
     #[schema(required = true)]
     detail: Option<String>,
-    /// UTC date the work is governed by; null when the work has no date.
+    /// UTC date the work is due; null when the work has no deadline.
     #[schema(required = true)]
     due_on: Option<NaiveDate>,
-    /// Whole UTC days past `dueOn`; set only on overdue items.
+    /// UTC date the member was asked, for work that waits on them without a deadline; null otherwise.
     #[schema(required = true)]
-    days_late: Option<i32>,
+    waiting_since: Option<NaiveDate>,
+}
+
+impl WorkItem {
+    /// Where this item stands in its group's order: the date that governs it, if any.
+    fn sort_on(&self) -> Option<NaiveDate> {
+        self.due_on.or(self.waiting_since)
+    }
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -150,10 +177,24 @@ struct WorkItem {
 struct WorkGroup {
     /// Every item in the group at asOf.
     total: i64,
-    /// At most 30 items, most urgent first.
+    /// One page of items in the group's order, at most 30.
     items: Vec<WorkItem>,
-    /// True when total exceeds the items returned.
-    partial: bool,
+    /// Pass to `/api/my-work/{group}` for the next page; null on the last page.
+    #[serde(default)]
+    #[schema(required = true)]
+    next_cursor: Option<String>,
+}
+
+impl WorkGroup {
+    /// The query reads one item more than a page. When it is there, the page keeps its first
+    /// items and the cursor names the last one kept.
+    fn paged(mut self) -> Self {
+        if self.items.len() > PAGE_SIZE {
+            self.items.truncate(PAGE_SIZE);
+            self.next_cursor = self.items.last().map(Cursor::of);
+        }
+        self
+    }
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -165,8 +206,96 @@ struct WorkGroups {
     due_soon: WorkGroup,
     /// Other dated work, soonest first.
     upcoming: WorkGroup,
-    /// Work with no governing date.
+    /// Work waiting on the member that has no deadline, longest waiting first.
+    waiting: WorkGroup,
+    /// Work with no date.
     no_date: WorkGroup,
+}
+
+impl WorkGroups {
+    fn paged(self) -> Self {
+        Self {
+            overdue: self.overdue.paged(),
+            due_soon: self.due_soon.paged(),
+            upcoming: self.upcoming.paged(),
+            waiting: self.waiting.paged(),
+            no_date: self.no_date.paged(),
+        }
+    }
+
+    fn take(self, state: WorkState) -> WorkGroup {
+        match state {
+            WorkState::Overdue => self.overdue,
+            WorkState::DueSoon => self.due_soon,
+            WorkState::Upcoming => self.upcoming,
+            WorkState::Waiting => self.waiting,
+            WorkState::NoDate => self.no_date,
+        }
+    }
+}
+
+/// The groups of the queue, in the order the web lists them.
+#[derive(Clone, Copy, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum WorkState {
+    Overdue,
+    DueSoon,
+    Upcoming,
+    Waiting,
+    NoDate,
+}
+
+impl WorkState {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Overdue => "overdue",
+            Self::DueSoon => "due_soon",
+            Self::Upcoming => "upcoming",
+            Self::Waiting => "waiting",
+            Self::NoDate => "no_date",
+        }
+    }
+}
+
+/// A position in one group's order, `(date, kind, id)`: the group continues after it. Work with
+/// no date sorts after all dated work. Titles can be edited, so they are not part of the position.
+struct Cursor {
+    sort_on: Option<NaiveDate>,
+    kind: WorkKind,
+    id: String,
+}
+
+impl Cursor {
+    const SEPARATOR: char = '|';
+    const NO_DATE: &'static str = "-";
+
+    fn of(item: &WorkItem) -> String {
+        let date = item
+            .sort_on()
+            .map_or_else(|| Self::NO_DATE.to_owned(), |date| date.to_string());
+        let sep = Self::SEPARATOR;
+        format!("{date}{sep}{}{sep}{}", item.kind.as_str(), item.id)
+    }
+
+    fn parse(value: &str) -> Option<Self> {
+        let mut parts = value.splitn(3, Self::SEPARATOR);
+        let (date, kind, id) = (parts.next()?, parts.next()?, parts.next()?);
+        let sort_on = if date == Self::NO_DATE {
+            None
+        } else {
+            Some(
+                date.parse::<NaiveDate>()
+                    .ok()
+                    .filter(|parsed| parsed.to_string() == date)?,
+            )
+        };
+        (!id.is_empty() && !id.contains('\0')).then_some(())?;
+        Some(Self {
+            sort_on,
+            kind: WorkKind::parse(kind)?,
+            id: id.to_owned(),
+        })
+    }
 }
 
 #[derive(FromRow)]
@@ -186,19 +315,37 @@ pub(crate) struct MyWork {
     groups: WorkGroups,
 }
 
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MyWorkPage {
+    access: Member,
+    as_of: DateTime<Utc>,
+    group: WorkGroup,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct QueueQuery {}
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PageQuery {
+    cursor: Option<String>,
+}
+
 const EMPTY_ITEMS: &str = "SELECT NULL::text AS kind,NULL::text AS action,NULL::text AS id,NULL::text AS parent_id,NULL::int AS revision,
     NULL::text AS check_id,NULL::text AS evidence_revision_digest,NULL::text AS title,NULL::text AS detail,
-    NULL::date AS due_on WHERE false";
+    NULL::date AS due_on,NULL::date AS waiting_since WHERE false";
 
 const ITEM_JSON: &str = "jsonb_build_object('kind',kind,'primaryAction',action,'id',id,'parentId',parent_id,'revision',revision,
     'checkId',check_id,'evidenceRevisionDigest',evidence_revision_digest,'title',title,'detail',detail,
-    'dueOn',due_on,'daysLate',days_late)";
+    'dueOn',due_on,'waitingSince',waiting_since)";
 
-/// SQL for the queue of one role: every source open to that role, grouped by time state.
+/// SQL for the queue of one role: every source open to that role, grouped by time state. `$1` is
+/// the workspace, `$2` the member, `$3` the number of items to read per group, `$4` the due soon
+/// window in days. `$5` to `$8` continue one group (`$5`) after a position (`$6` date, `$7` kind,
+/// `$8` ID); all four are NULL for the first page of every group. Totals always count the whole
+/// group.
 fn queue_sql(role: Role) -> String {
     let items = SOURCES
         .iter()
@@ -206,7 +353,7 @@ fn queue_sql(role: Role) -> String {
         .fold(EMPTY_ITEMS.to_owned(), |sql, source| {
             format!(
                 "{sql} UNION ALL SELECT '{kind}','{action}',item.id,item.parent_id,item.revision,item.check_id,
-                    item.evidence_revision_digest,item.title,item.detail,item.due_on
+                    item.evidence_revision_digest,item.title,item.detail,item.due_on,item.waiting_since
                  FROM ({items}) item",
                 kind = source.kind.as_str(),
                 action = source.action.as_str(),
@@ -214,43 +361,73 @@ fn queue_sql(role: Role) -> String {
             )
         });
     let overdue = date_overdue("due_on");
-    let group = |state: &str| {
+    let group = |state: WorkState| {
+        let state = state.as_str();
         format!(
             "(SELECT jsonb_build_object(
-                'total',count(*),'partial',count(*)>$3::bigint,
-                'items',COALESCE(jsonb_agg({ITEM_JSON} ORDER BY item_rank) FILTER (WHERE item_rank<=$3::bigint),'[]'::jsonb)
-              ) FROM ranked WHERE state='{state}')"
+                'total',(SELECT count(*) FROM classified WHERE state='{state}'),
+                'items',COALESCE((SELECT jsonb_agg({ITEM_JSON} ORDER BY item_rank)
+                                  FROM ranked WHERE state='{state}' AND item_rank<=$3::bigint),'[]'::jsonb)
+              ))"
         )
     };
     format!(
         "WITH items AS ({items}), classified AS (
              SELECT items.*,
-                    CASE WHEN due_on IS NULL THEN 'no_date'
+                    COALESCE(due_on,waiting_since,'infinity'::date) AS sort_on,
+                    CASE WHEN due_on IS NULL AND waiting_since IS NULL THEN 'no_date'
+                         WHEN due_on IS NULL THEN 'waiting'
                          WHEN {overdue} THEN 'overdue'
                          WHEN $4::int IS NOT NULL AND due_on <= {TODAY_UTC} + $4::int THEN 'due_soon'
                          ELSE 'upcoming' END AS state
              FROM items
          ), ranked AS (
              SELECT classified.*,
-                    CASE WHEN state='overdue' THEN {TODAY_UTC} - due_on END AS days_late,
-                    row_number() OVER (PARTITION BY state ORDER BY due_on NULLS LAST,kind,title,id) AS item_rank
+                    row_number() OVER (PARTITION BY state ORDER BY sort_on,kind COLLATE \"C\",id COLLATE \"C\") AS item_rank
              FROM classified
+             WHERE $5::text IS NULL OR (state=$5::text AND ($7::text IS NULL OR
+                   (sort_on,kind COLLATE \"C\",id COLLATE \"C\") >
+                   (COALESCE($6::date,'infinity'::date),$7::text COLLATE \"C\",$8::text COLLATE \"C\")))
          )
          SELECT statement_timestamp() AS as_of, jsonb_build_object(
-             'overdue',{overdue_group},'dueSoon',{due_soon_group},
-             'upcoming',{upcoming_group},'noDate',{no_date_group}
+             'overdue',{overdue_group},'dueSoon',{due_soon_group},'upcoming',{upcoming_group},
+             'waiting',{waiting_group},'noDate',{no_date_group}
          ) AS groups",
-        overdue_group = group("overdue"),
-        due_soon_group = group("due_soon"),
-        upcoming_group = group("upcoming"),
-        no_date_group = group("no_date"),
+        overdue_group = group(WorkState::Overdue),
+        due_soon_group = group(WorkState::DueSoon),
+        upcoming_group = group(WorkState::Upcoming),
+        waiting_group = group(WorkState::Waiting),
+        no_date_group = group(WorkState::NoDate),
     )
+}
+
+/// Reads the member's queue: the first page of every group, or with `page` the group it names
+/// from the position it gives.
+async fn read_queue(
+    connection: &mut PgConnection,
+    member: &Member,
+    due_soon_days: Option<u16>,
+    page: Option<(WorkState, Option<&Cursor>)>,
+) -> Result<Snapshot, ApiFailure> {
+    let cursor = page.and_then(|(_, cursor)| cursor);
+    sqlx::query_as::<_, Snapshot>(&queue_sql(member.role))
+        .bind(&member.workspace_id)
+        .bind(&member.member_id)
+        .bind((PAGE_SIZE + 1) as i64)
+        .bind(due_soon_days.map(i32::from))
+        .bind(page.map(|(state, _)| state.as_str()))
+        .bind(cursor.and_then(|cursor| cursor.sort_on))
+        .bind(cursor.map(|cursor| cursor.kind.as_str()))
+        .bind(cursor.map(|cursor| cursor.id.as_str()))
+        .fetch_one(connection)
+        .await
+        .map_err(access::unavailable)
 }
 
 #[utoipa::path(
     get, path = "/api/my-work", operation_id = "listMyWork",
     responses(
-        (status = 200, description = "The signed-in member's own open work grouped as overdue, due soon, upcoming and no date, with unpaged totals and up to 30 items per group", body = MyWork),
+        (status = 200, description = "The signed-in member's own open work grouped as overdue, due soon, upcoming, waiting and no date, with unpaged totals and the first 30 items per group", body = MyWork),
         (status = 400, description = "The queue takes no parameters", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "My work is unavailable in this workspace", body = ApiError),
@@ -264,22 +441,60 @@ pub(crate) async fn list(
     query: Result<Query<QueueQuery>, QueryRejection>,
 ) -> Result<Json<MyWork>, ApiFailure> {
     let (mut tx, member) = access::signed_in_member(&state, &headers).await?;
-    query.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
+    query.map_err(|_| invalid())?;
     let due_soon_days = window.map(|Extension(DueSoonWindow(days))| days);
-    let snapshot = sqlx::query_as::<_, Snapshot>(&queue_sql(member.role))
-        .bind(&member.workspace_id)
-        .bind(&member.member_id)
-        .bind(PAGE_SIZE as i64)
-        .bind(due_soon_days.map(i32::from))
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(access::unavailable)?;
+    let snapshot = read_queue(&mut tx, &member, due_soon_days, None).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(MyWork {
         access: member,
         as_of: snapshot.as_of,
         due_soon_days,
-        groups: snapshot.groups.0,
+        groups: snapshot.groups.0.paged(),
+    }))
+}
+
+#[utoipa::path(
+    get, path = "/api/my-work/{group}", operation_id = "listMyWorkGroup",
+    params(
+        ("group" = WorkState, Path, description = "The group to read"),
+        ("cursor" = Option<String>, Query, description = "Use nextCursor from the preceding page")
+    ),
+    responses(
+        (status = 200, description = "Up to 30 of the signed-in member's own items in one group, continuing after the cursor", body = MyWorkPage),
+        (status = 400, description = "Unknown group or invalid page cursor", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 404, description = "My work is unavailable in this workspace", body = ApiError),
+        (status = 500, description = "My work could not be read", body = ApiError)
+    )
+)]
+pub(crate) async fn list_group(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    window: Option<Extension<DueSoonWindow>>,
+    group: Result<Path<WorkState>, PathRejection>,
+    query: Result<Query<PageQuery>, QueryRejection>,
+) -> Result<Json<MyWorkPage>, ApiFailure> {
+    let (mut tx, member) = access::signed_in_member(&state, &headers).await?;
+    let Path(group) = group.map_err(|_| invalid())?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    let cursor = query
+        .cursor
+        .as_deref()
+        .map(|cursor| Cursor::parse(cursor).ok_or_else(invalid))
+        .transpose()?;
+    let due_soon_days = window.map(|Extension(DueSoonWindow(days))| days);
+    let snapshot = read_queue(
+        &mut tx,
+        &member,
+        due_soon_days,
+        Some((group, cursor.as_ref())),
+    )
+    .await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(MyWorkPage {
+        access: member,
+        as_of: snapshot.as_of,
+        group: snapshot.groups.0.take(group).paged(),
     }))
 }
 

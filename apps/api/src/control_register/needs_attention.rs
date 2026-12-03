@@ -109,6 +109,25 @@ pub(crate) const OPEN_REMEDIATIONS: &str =
       ON (recorded.workspace_id,recorded.id)=(remediation.workspace_id,remediation.failure_check_id)
     WHERE remediation.workspace_id=$1 AND remediation.verified_at IS NULL";
 
+/// SQL: approved exceptions in the workspace (`$1`) that are past expiry, whose check has not
+/// passed and that have no verified retest, with the evidence title as their human name.
+pub(crate) const EXPIRED_EXCEPTIONS: &str =
+    "SELECT proposal.id,proposal.check_id,proposal.evidence_revision_digest,proposal.expires_at,
+           proposal.owner_member_id,receipt.evidence->>'title' AS title
+    FROM check_exception_proposals proposal
+    JOIN check_exception_decisions decision
+      ON (decision.workspace_id,decision.check_id,decision.exception_id)=(proposal.workspace_id,proposal.check_id,proposal.id)
+    JOIN review_evidence_receipts receipt
+      ON (receipt.workspace_id,receipt.check_id,receipt.evidence_revision_digest)=
+         (proposal.workspace_id,proposal.check_id,proposal.evidence_revision_digest)
+    JOIN checks recorded ON (recorded.workspace_id,recorded.id)=(proposal.workspace_id,proposal.check_id)
+    WHERE proposal.workspace_id=$1 AND decision.decision='approved'
+      AND proposal.expires_at <= statement_timestamp() AND recorded.status <> 'passed'
+      AND NOT EXISTS (
+          SELECT 1 FROM check_exception_retests retest
+          WHERE (retest.workspace_id,retest.check_id,retest.exception_id)=(proposal.workspace_id,proposal.check_id,proposal.id)
+      )";
+
 fn group(source: &str, order: &str) -> String {
     format!(
         "(SELECT jsonb_build_object(
@@ -167,23 +186,7 @@ pub(crate) async fn list(
     );
     let expired_exceptions = group(
         &format!(
-            "(SELECT {}, expires_at, id, check_id FROM (
-                SELECT proposal.id,proposal.check_id,proposal.evidence_revision_digest,proposal.expires_at,
-                       proposal.owner_member_id,receipt.evidence->>'title' AS title
-                FROM check_exception_proposals proposal
-                JOIN check_exception_decisions decision
-                  ON (decision.workspace_id,decision.check_id,decision.exception_id)=(proposal.workspace_id,proposal.check_id,proposal.id)
-                JOIN review_evidence_receipts receipt
-                  ON (receipt.workspace_id,receipt.check_id,receipt.evidence_revision_digest)=
-                     (proposal.workspace_id,proposal.check_id,proposal.evidence_revision_digest)
-                JOIN checks recorded ON (recorded.workspace_id,recorded.id)=(proposal.workspace_id,proposal.check_id)
-                WHERE proposal.workspace_id=$1 AND decision.decision='approved'
-                  AND proposal.expires_at <= statement_timestamp() AND recorded.status <> 'passed'
-                  AND NOT EXISTS (
-                      SELECT 1 FROM check_exception_retests retest
-                      WHERE (retest.workspace_id,retest.check_id,retest.exception_id)=(proposal.workspace_id,proposal.check_id,proposal.id)
-                  )
-             ) expired) source",
+            "(SELECT {}, expires_at, id, check_id FROM ({EXPIRED_EXCEPTIONS}) expired) source",
             row(
                 "exception",
                 &format!(

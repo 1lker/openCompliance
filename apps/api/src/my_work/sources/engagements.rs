@@ -13,7 +13,7 @@ pub(super) const SOURCE: Source = Source {
 fn items() -> String {
     "SELECT engagement.id AS id,NULL::text AS parent_id,NULL::int AS revision,NULL::text AS check_id,
             NULL::text AS evidence_revision_digest,engagement.title AS title,NULL::text AS detail,
-            NULL::date AS due_on
+            NULL::date AS due_on,NULL::date AS waiting_since
      FROM audit_engagements engagement
      JOIN audit_engagement_reviewers reviewer
        ON (reviewer.workspace_id,reviewer.engagement_id)=(engagement.workspace_id,engagement.id)

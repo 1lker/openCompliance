@@ -108,17 +108,11 @@ async fn queue_lists_a_members_work_most_urgent_first_and_never_a_colleagues() {
         body["groups"]["noDate"]["items"][0]["primaryAction"],
         "open_check"
     );
-    assert_eq!(overdue[0]["daysLate"], 3);
     assert_eq!(overdue[0]["dueOn"], json!(behind(today, 3)));
     assert_eq!(overdue[0]["parentId"], json!(access_review.to_string()));
-    assert_eq!(overdue[1]["daysLate"], 1);
     assert_eq!(
         body["groups"]["upcoming"]["items"][0]["dueOn"],
         json!(ahead(today, 7))
-    );
-    assert_eq!(
-        body["groups"]["upcoming"]["items"][0]["daysLate"],
-        Value::Null
     );
     assert_eq!(body["groups"]["noDate"]["items"][0]["dueOn"], Value::Null);
     assert_eq!(body["groups"]["dueSoon"]["total"], 0);
@@ -249,8 +243,8 @@ async fn overdue_matches_the_overview_and_the_due_soon_window_comes_from_the_set
     let (_, body) = call(&app, MY_WORK, Some(&priya), None).await;
     let overdue = &body["groups"]["overdue"];
     assert_eq!(overdue["total"], 32);
-    assert_eq!(overdue["partial"], true);
     assert_eq!(overdue["items"].as_array().unwrap().len(), PAGE_SIZE);
+    assert!(overdue["nextCursor"].is_string());
     assert_eq!(overdue["items"][0]["title"], "Older review 29");
     let (_, attention) = call(&app, NEEDS_ATTENTION, Some(&priya), None).await;
     assert_eq!(attention["groups"]["overdueReviews"]["total"], 31);
@@ -351,6 +345,7 @@ async fn each_role_sees_its_own_kinds_of_work_only() {
         "Change approval",
         1,
         "priya-shah",
+        "30 days",
         "10 days",
     )
     .await;
@@ -360,6 +355,7 @@ async fn each_role_sees_its_own_kinds_of_work_only() {
         "Branch protection",
         2,
         "priya-shah",
+        "30 days",
         "10 days",
     )
     .await;
@@ -369,6 +365,7 @@ async fn each_role_sees_its_own_kinds_of_work_only() {
         "Signed releases",
         3,
         "ines-ortega",
+        "30 days",
         "10 days",
     )
     .await;
@@ -378,6 +375,7 @@ async fn each_role_sees_its_own_kinds_of_work_only() {
         "Backup encryption",
         4,
         "priya-shah",
+        "30 days",
         "-1 day",
     )
     .await;
@@ -416,18 +414,14 @@ async fn each_role_sees_its_own_kinds_of_work_only() {
     assert_eq!(
         flat(&body),
         [
-            entry("upcoming", "exception_decision", "Change approval"),
+            entry("waiting", "exception_decision", "Change approval"),
             entry("noDate", "engagement", "FY2026 SOC 2 Type II"),
         ]
     );
-    assert_eq!(
-        body["groups"]["upcoming"]["items"][0]["dueOn"],
-        json!(ahead(today, 10))
-    );
-    assert_eq!(
-        body["groups"]["upcoming"]["items"][0]["primaryAction"],
-        "decide_exception"
-    );
+    let waiting = &body["groups"]["waiting"]["items"][0];
+    assert_eq!(waiting["dueOn"], Value::Null);
+    assert_eq!(waiting["waitingSince"], json!(behind(today, 30)));
+    assert_eq!(waiting["primaryAction"], "decide_exception");
     assert_eq!(
         body["groups"]["noDate"]["items"][0]["primaryAction"],
         "review_audit"
@@ -583,5 +577,386 @@ async fn the_same_member_id_in_two_workspaces_sees_only_its_own_workspace() {
             items.iter().all(|(_, _, title)| title.starts_with(prefix)),
             "{body}"
         );
+        let (status, page) = call(&app, &format!("{MY_WORK}/overdue"), Some(cookie), None).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        assert_eq!(page["group"]["total"], 2, "{page}");
+        assert!(
+            page["group"]["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|item| item["title"].as_str().unwrap().starts_with(prefix)),
+            "{page}"
+        );
     }
+}
+
+fn page_items(body: &Value) -> Vec<(String, String, String)> {
+    body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| {
+            (
+                item["dueOn"].as_str().unwrap().to_owned(),
+                item["kind"].as_str().unwrap().to_owned(),
+                item["id"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+fn group_path(group: &str, cursor: Option<&str>) -> String {
+    match cursor {
+        Some(cursor) => format!("{MY_WORK}/{group}?cursor={}", cursor.replace('|', "%7C")),
+        None => format!("{MY_WORK}/{group}"),
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_group_pages_in_a_stable_order_and_continues_after_the_last_item_seen() {
+    let pool = pool().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+    let marcus = sign_in(&pool, &app, &workspace, "marcus-lee", Role::Operator).await;
+    let today = today(&pool).await;
+
+    // Forty controls over ten dates, so many items share a date, plus an evidence request on every
+    // fourth control with the control's own date: ties must still have one order.
+    let mut controls = Vec::new();
+    for number in 0..40u64 {
+        let due = behind(today, 1 + number % 10);
+        let control = seed::control(
+            &pool,
+            &workspace,
+            "priya-shah",
+            &format!("Review {number:02}"),
+            due,
+        )
+        .await;
+        controls.push(control);
+        if number % 4 == 0 {
+            seed::evidence_request(
+                &pool,
+                &workspace,
+                control,
+                "priya-shah",
+                &format!("Upload {number:02}"),
+                due,
+            )
+            .await;
+        }
+    }
+    seed::control(
+        &pool,
+        &workspace,
+        "marcus-lee",
+        "Marcus review",
+        behind(today, 3),
+    )
+    .await;
+
+    let (status, first) = call(&app, &group_path("overdue", None), Some(&priya), None).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    assert_eq!(first["access"]["memberId"], "priya-shah");
+    let total = first["group"]["total"].as_i64().unwrap();
+    assert_eq!(total, 50);
+    let (_, queue) = call(&app, MY_WORK, Some(&priya), None).await;
+    assert_eq!(queue["groups"]["overdue"], first["group"]);
+    assert_eq!(first["group"]["items"].as_array().unwrap().len(), PAGE_SIZE);
+
+    let mut seen = page_items(&first["group"]);
+    let mut cursor = first["group"]["nextCursor"].as_str().map(str::to_owned);
+    assert!(cursor.is_some());
+    let first_cursor = cursor.clone();
+    let mut pages = 1;
+    while let Some(current) = cursor {
+        if pages == 1 {
+            // Work that leaves the queue after the first page does not shift the next one.
+            sqlx::query(
+                "UPDATE program_controls SET next_review_on=$3 WHERE workspace_id=$1 AND id=$2",
+            )
+            .bind(&workspace)
+            .bind(controls[9])
+            .bind(ahead(today, 60))
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        let (status, page) = call(
+            &app,
+            &group_path("overdue", Some(&current)),
+            Some(&priya),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        assert_eq!(page["group"]["total"], total - 1);
+        seen.extend(page_items(&page["group"]));
+        cursor = page["group"]["nextCursor"].as_str().map(str::to_owned);
+        pages += 1;
+        assert!(pages <= 3);
+    }
+    assert_eq!(pages, 2);
+    assert_eq!(seen.len(), 50);
+    let mut distinct = seen.clone();
+    distinct.sort();
+    distinct.dedup();
+    assert_eq!(distinct.len(), seen.len(), "an item was listed twice");
+    let mut expected = seen.clone();
+    expected.sort();
+    assert_eq!(seen, expected, "pages are not in (date, kind, id) order");
+
+    // A position carries no member: another member's page holds only their own work.
+    let (status, theirs) = call(
+        &app,
+        &group_path("overdue", first_cursor.as_deref()),
+        Some(&marcus),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{theirs}");
+    assert_eq!(theirs["access"]["memberId"], "marcus-lee");
+    assert_eq!(theirs["group"]["total"], 1);
+    assert!(
+        theirs["group"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["title"] == "Marcus review")
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn paging_refuses_bad_cursors_unknown_groups_and_parameters_that_name_another_member() {
+    let pool = pool().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+    let other = access::random_token().unwrap();
+    let _foreign = sign_in(&pool, &app, &other, "priya-shah", Role::Operator).await;
+    let today = today(&pool).await;
+    seed::control(
+        &pool,
+        &workspace,
+        "priya-shah",
+        "Vendor review",
+        behind(today, 1),
+    )
+    .await;
+
+    assert_eq!(
+        call(&app, &group_path("overdue", None), None, None).await,
+        (
+            StatusCode::UNAUTHORIZED,
+            json!({"error":"sign_in_required"})
+        )
+    );
+    let invalid = (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"}));
+    for cursor in [
+        "garbage",
+        "2026-13-45|control_review|1",
+        "2026-1-1|control_review|1",
+        "2026-01-01|nope|1",
+        "2026-01-01|control_review|",
+        "2026-01-01|control_review",
+        "|control_review|1",
+    ] {
+        assert_eq!(
+            call(
+                &app,
+                &group_path("overdue", Some(cursor)),
+                Some(&priya),
+                None
+            )
+            .await,
+            invalid,
+            "{cursor}"
+        );
+    }
+    for path in [
+        format!("{MY_WORK}/everything"),
+        format!("{MY_WORK}/overdue?memberId=marcus-lee"),
+        format!("{MY_WORK}/overdue?workspaceId={other}"),
+        format!("{MY_WORK}/overdue?group=upcoming"),
+    ] {
+        assert_eq!(
+            call(&app, &path, Some(&priya), None).await,
+            invalid,
+            "{path}"
+        );
+    }
+    let (status, body) = call(
+        &app,
+        &group_path("overdue", Some("2026-01-01|control_review|1")),
+        Some(&priya),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["group"]["total"], 1);
+    let (_, no_date) = call(
+        &app,
+        &group_path("no_date", Some("-|finding|a")),
+        Some(&priya),
+        None,
+    )
+    .await;
+    assert_eq!(no_date["group"]["items"], json!([]));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn pending_decisions_wait_since_their_proposal_oldest_first_and_are_never_overdue() {
+    let pool = pool().await;
+    let app = app(&pool, Some(7));
+    let workspace = access::random_token().unwrap();
+    let ines = sign_in(&pool, &app, &workspace, "ines-ortega", Role::Reviewer).await;
+    let today = today(&pool).await;
+
+    // Both proposals expire soon, one of them within the due soon window; neither is dated by it.
+    for (title, run, proposed_ago, expires_in) in [
+        ("Change approval", 1, "3 days", "2 days"),
+        ("Signed releases", 2, "20 days", "40 days"),
+        ("Branch protection", 3, "9 days", "3 hours"),
+    ] {
+        seed::exception(
+            &pool,
+            &workspace,
+            title,
+            run,
+            "priya-shah",
+            proposed_ago,
+            expires_in,
+        )
+        .await;
+        seed::grant_check(&pool, &workspace, "ines-ortega", title).await;
+    }
+
+    let (status, body) = call(&app, MY_WORK, Some(&ines), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        flat(&body),
+        [
+            entry("waiting", "exception_decision", "Signed releases"),
+            entry("waiting", "exception_decision", "Branch protection"),
+            entry("waiting", "exception_decision", "Change approval"),
+        ]
+    );
+    let waiting = &body["groups"]["waiting"];
+    assert_eq!(waiting["total"], 3);
+    assert_eq!(
+        waiting["items"][0]["waitingSince"],
+        json!(behind(today, 20))
+    );
+    for state in ["overdue", "dueSoon", "upcoming"] {
+        assert_eq!(body["groups"][state]["total"], 0, "{state}");
+    }
+    assert!(
+        waiting["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["dueOn"].is_null())
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_operators_expired_exceptions_are_overdue_work_and_match_overview() {
+    let pool = pool().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let priya = sign_in(&pool, &app, &workspace, "priya-shah", Role::Operator).await;
+    let _marcus = sign_in(&pool, &app, &workspace, "marcus-lee", Role::Operator).await;
+    let today = today(&pool).await;
+
+    let expired = seed::exception(
+        &pool,
+        &workspace,
+        "Change approval",
+        1,
+        "priya-shah",
+        "9 days",
+        "-3 days",
+    )
+    .await;
+    let colleagues = seed::exception(
+        &pool,
+        &workspace,
+        "Branch protection",
+        2,
+        "marcus-lee",
+        "9 days",
+        "-3 days",
+    )
+    .await;
+    let still_valid = seed::exception(
+        &pool,
+        &workspace,
+        "Signed releases",
+        3,
+        "priya-shah",
+        "9 days",
+        "5 days",
+    )
+    .await;
+    let undecided = seed::exception(
+        &pool,
+        &workspace,
+        "Backup encryption",
+        4,
+        "priya-shah",
+        "9 days",
+        "-3 days",
+    )
+    .await;
+    let passed = seed::exception(
+        &pool,
+        &workspace,
+        "Vendor onboarding",
+        5,
+        "priya-shah",
+        "9 days",
+        "-3 days",
+    )
+    .await;
+    for id in [expired, colleagues, still_valid, passed] {
+        seed::approve(&pool, &workspace, id).await;
+    }
+    sqlx::query(
+        "UPDATE checks SET status='passed' WHERE workspace_id=$1 AND id='Vendor onboarding'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let _ = undecided;
+
+    let (status, body) = call(&app, MY_WORK, Some(&priya), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        flat(&body),
+        [entry("overdue", "expired_exception", "Change approval")]
+    );
+    let item = &body["groups"]["overdue"]["items"][0];
+    assert_eq!(item["id"], json!(expired.to_string()));
+    assert_eq!(item["dueOn"], json!(behind(today, 3)));
+    assert_eq!(item["primaryAction"], "open_check");
+    assert_eq!(item["checkId"], "Change approval");
+    assert!(item["evidenceRevisionDigest"].is_string());
+
+    let (_, attention) = call(&app, NEEDS_ATTENTION, Some(&priya), None).await;
+    let mine: Vec<String> = attention["groups"]["expiredExceptions"]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["ownerMemberId"] == "priya-shah")
+        .map(|row| row["id"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(ids(&body["groups"]["overdue"], "expired_exception"), mine);
+    assert_eq!(attention["groups"]["expiredExceptions"]["total"], 2);
 }

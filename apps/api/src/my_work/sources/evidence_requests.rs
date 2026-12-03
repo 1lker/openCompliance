@@ -18,7 +18,7 @@ fn items() -> String {
     format!(
         "SELECT pinned.id,pinned.control_id AS parent_id,NULL::int AS revision,NULL::text AS check_id,
                 NULL::text AS evidence_revision_digest,pinned.control_title AS title,
-                pinned.prompt AS detail,pinned.due_on
+                pinned.prompt AS detail,pinned.due_on,NULL::date AS waiting_since
          FROM (
              SELECT {PINNED_REQUEST_FIELDS}
              FROM control_evidence_requests request

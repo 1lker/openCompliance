@@ -2,7 +2,8 @@ use super::super::{Source, WorkAction, WorkKind};
 use crate::{access::Role, check_review::exceptions::EXCEPTION_STATE};
 
 /// Exception proposals waiting for an independent decision from a reviewer who may open the
-/// check and is neither the proposer nor the owner. The date is when the proposal expires.
+/// check and is neither the proposer nor the owner. The work has no deadline: it is dated by the
+/// day the proposal was made, and the reviewer sees how long it has waited.
 pub(super) const SOURCE: Source = Source {
     kind: WorkKind::ExceptionDecision,
     action: WorkAction::DecideException,
@@ -15,7 +16,7 @@ fn items() -> String {
         "SELECT p.id::text AS id,NULL::text AS parent_id,NULL::int AS revision,
                 p.check_id AS check_id,p.evidence_revision_digest AS evidence_revision_digest,
                 COALESCE(receipt.evidence->>'title',p.check_id) AS title,
-                p.reason AS detail,(p.expires_at AT TIME ZONE 'UTC')::date AS due_on
+                p.reason AS detail,NULL::date AS due_on,(p.proposed_at AT TIME ZONE 'UTC')::date AS waiting_since
          FROM check_exception_proposals p
          LEFT JOIN check_exception_decisions d
            ON (d.workspace_id,d.check_id,d.exception_id)=(p.workspace_id,p.check_id,p.id)

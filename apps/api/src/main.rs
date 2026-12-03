@@ -196,9 +196,10 @@ pub(crate) struct AppState {
         framework_packs::gaps::requirements,
         framework_packs::gaps::map,
         framework_packs::gaps::for_control,
-        my_work::list
+        my_work::list,
+        my_work::list_group
     ),
-    components(schemas(Health, ApiError)),
+    components(schemas(Health, ApiError, my_work::WorkState)),
     info(title = "Open Compliance API")
 )]
 struct Api;
@@ -1013,6 +1014,7 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             get(framework_packs::gaps::for_control),
         )
         .route("/my-work", get(my_work::list))
+        .route("/my-work/{group}", get(my_work::list_group))
         .fallback(api_not_found)
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,

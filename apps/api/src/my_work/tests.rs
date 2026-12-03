@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use axum::{Extension, Router};
+use axum::{Extension, Router, http::StatusCode};
 use chrono::{Days, NaiveDate};
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -66,7 +66,7 @@ fn behind(day: NaiveDate, days: u64) -> NaiveDate {
 
 /// Every item of the queue as (group, kind, title), in the order the response lists them.
 fn flat(body: &Value) -> Vec<(String, String, String)> {
-    ["overdue", "dueSoon", "upcoming", "noDate"]
+    ["overdue", "dueSoon", "upcoming", "waiting", "noDate"]
         .into_iter()
         .flat_map(|group| {
             body["groups"][group]["items"]
