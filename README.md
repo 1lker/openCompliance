@@ -54,6 +54,31 @@ A new external database reports `empty` until the app applies its first migratio
 
 The overlay mounts the URL as a read-only Compose secret and leaves the bundled database inactive. Run it under a separate Compose project. The external host must be reachable from the app container. For direct binary or custom container deployments, configure exactly one of `DATABASE_URL` and `DATABASE_URL_FILE`. Use the external database's backup and restore tooling. [Recovery procedures](docs/workspace-recovery.md)
 
+### Run shared deployments over HTTPS
+
+Use the HTTPS Compose reference to publish a TLS proxy and keep the app on the Docker network. Supply the certificate chain and its matching unencrypted private key as PEM files. Keep the key outside the checkout, restrict host access to it, and give the proxy permission to read it. Compose mounts both files read-only.
+
+Configure [shared sign-in](#shared-sign-in-with-oidc) and register the exact callback for the public origin. For the settings below, that callback is `https://compliance.example.com/api/oidc/callback`.
+
+```sh
+export OPEN_COMPLIANCE_AUTH_MODE=oidc
+export OPEN_COMPLIANCE_HTTPS_AUTHORITY=compliance.example.com
+export OPEN_COMPLIANCE_HTTPS_BIND=0.0.0.0
+export OPEN_COMPLIANCE_HTTPS_PORT=443
+export OPEN_COMPLIANCE_TLS_CERT_FILE=/secure/open-compliance/fullchain.pem
+export OPEN_COMPLIANCE_TLS_KEY_FILE=/secure/open-compliance/privkey.pem
+docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml up --build -d
+```
+
+Set the authority to the ASCII hostname or canonical IPv4 address clients use. Supply only the host and, when needed, a port from 1 to 65535. Include a non-default port in the public callback. The overlay derives the app origin from this authority and serves only HTTPS on the published address and port. The operator supplies and renews certificates. Recreate the proxy after replacing its certificate or key.
+
+To use [external PostgreSQL](#use-external-postgresql) with this ingress, apply its overlay before the HTTPS overlay. Set its URL file as documented above and use the same Compose options for maintenance commands.
+
+```sh
+docker compose -p open-compliance-shared -f compose.yaml -f compose.external-postgres.yaml \
+  -f compose.https.yaml up --build -d
+```
+
 ### Run the change approval example
 
 The example runs the same versioned approval check used by the GitHub connector. It uses a dedicated Compose project and database volume, local sign-in, and bundled synthetic snapshots. It starts without a GitHub App or identity provider.
