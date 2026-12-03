@@ -6,6 +6,10 @@ import type { Check, Overview } from "../src/api";
 const checksPath = "**/api/checks";
 const overviewPath = "**/api/overview";
 const evidencePath = "/?view=evidence";
+
+test.beforeEach(async ({ page }) => {
+  await page.route("**/api/session", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+});
 const recordedAt = "2026-10-15T14:20:17.123456Z";
 const checkedAt = "2026-10-15T14:20:32.654321Z";
 const approvedCheck = {

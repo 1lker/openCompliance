@@ -21,6 +21,8 @@ export const policyEventLabels = new Map([
   ["policy_revision_recorded", "Policy revision recorded"],
   ["policy_revision_reviewed", "Policy revision reviewed"],
   ["policy_revision_published", "Policy revision published"],
+  ["policy_acknowledgement_assigned", "Policy acknowledgement assigned"],
+  ["policy_acknowledged", "Policy acknowledged"],
 ]);
 
 export class ActivityScopeError extends Error {}

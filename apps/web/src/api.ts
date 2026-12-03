@@ -23,7 +23,7 @@ export class ApiError extends Error {
 }
 
 const validCheckStatuses = new Set<string>(["passed", "failed", "insufficient_evidence"]);
-const validRoles = new Set<string>(["operator", "reviewer", "tester"]);
+const validRoles = new Set<string>(["operator", "reviewer", "tester", "participant"]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -135,7 +135,9 @@ function decodeCheck(value: unknown): Check {
 function decodeOptionalAccess(value: unknown): WorkspaceAccess | null | undefined {
   if (value === undefined) return undefined;
   if (value === null) return null;
-  return decodeWorkspaceAccess(value);
+  const access = decodeWorkspaceAccess(value);
+  if (access.role === "participant") throw new Error("Invalid evidence workspace scope");
+  return access;
 }
 
 function decodeOverview(value: unknown): Overview {

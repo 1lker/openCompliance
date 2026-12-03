@@ -4,9 +4,12 @@ import { useWorkspaceSignOut } from "../EvidenceAccess";
 import {
   accessFailure,
   hasProtectedStateScope,
+  isCheckView,
   isDataViewReady,
+  isProtectedView,
   isReadyWorkspaceState,
   isRoleRestricted,
+  isSessionView,
   resolveConfirmedReview404,
   selectWorkspaceChecks,
 } from "./selectors";
@@ -63,10 +66,7 @@ export function useWorkspaceSession() {
 
   const {
     search,
-    view,
-    checkView,
-    sessionView,
-    protectedView,
+    view: requestedView,
     navRevision,
     navRevisionRef,
     bumpNavRevision,
@@ -80,6 +80,11 @@ export function useWorkspaceSession() {
     handleCrossBoundaryProtectedNav,
     handleUnauthenticatedViewChange,
   );
+  const participant = access?.role === "participant";
+  const view = participant ? "assigned-policies" : requestedView;
+  const checkView = isCheckView(view);
+  const sessionView = isSessionView(view);
+  const protectedView = isProtectedView(view);
 
   const {
     reviewedByCheckId,
@@ -161,6 +166,7 @@ export function useWorkspaceSession() {
     attempt,
     navRevision,
     access,
+    accessRef,
     scopeRevision,
     authClock,
     latestStartedDataSeqRef,
@@ -207,6 +213,12 @@ export function useWorkspaceSession() {
       onNavigateSearch("?view=findings", { replace: true });
     }
   }, [needsTesterHomeRedirect, onNavigateSearch]);
+
+  useEffect(() => {
+    if (participant && search !== "?view=assigned-policies") {
+      onNavigateSearch("?view=assigned-policies", { replace: true });
+    }
+  }, [participant, search, onNavigateSearch]);
 
   const overview = state.kind === "overview_ready" ? state.overview : undefined;
   const { checks, requestedId, requested, selected } = selectWorkspaceChecks(

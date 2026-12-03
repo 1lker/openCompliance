@@ -1,5 +1,5 @@
 import { useEffect, type Dispatch, type RefObject, type SetStateAction } from "react";
-import { ApiError, loadChecks, loadOverview, type WorkspaceAccess } from "../api";
+import { ApiError, loadChecks, loadOverview, loadSession, type WorkspaceAccess } from "../api";
 import { accessFailure, sameAccess } from "./selectors";
 import { monitorSession } from "./sessionMonitor";
 import type { PendingSessionDenial, WorkspaceState, WorkspaceView } from "./types";
@@ -11,6 +11,7 @@ export function useDataViewLifecycle({
   attempt,
   navRevision,
   access,
+  accessRef,
   scopeRevision,
   authClock,
   latestStartedDataSeqRef,
@@ -40,6 +41,7 @@ export function useDataViewLifecycle({
   attempt: number;
   navRevision: number;
   access: WorkspaceAccess | undefined;
+  accessRef: RefObject<WorkspaceAccess | undefined>;
   scopeRevision: RefObject<number>;
   authClock: RefObject<number>;
   latestStartedDataSeqRef: RefObject<number>;
@@ -163,8 +165,30 @@ export function useDataViewLifecycle({
       }
     };
 
-    if (targetView === "overview") {
-      void loadOverview(signal).then((overview) => {
+    async function loadData() {
+      if (!accessRef.current) {
+        let admitted: WorkspaceAccess | undefined;
+        try {
+          admitted = await loadSession(signal);
+        } catch (failure) {
+          // The demo disables sessions and returns 404 from this endpoint.
+          if (!(failure instanceof ApiError && failure.status === 404)) throw failure;
+        }
+        if (isSuperseded()) return;
+        if (admitted?.role === "participant") {
+          settleInFlight();
+          resetScopeWatermarks();
+          clearReviewScope();
+          setAccess(admitted);
+          setSessionResolved(true);
+          setVerifiedNavRevision((current) => Math.max(current, startedNav));
+          setState({ kind: "session_ready", loadedAt: new Date().toISOString() });
+          return;
+        }
+      }
+      if (isSuperseded() || accessRef.current?.role === "participant") return;
+      if (targetView === "overview") {
+        const overview = await loadOverview(signal);
         settleInFlight();
         if (isSuperseded()) return;
         applyAuthorizedResult(overview.access, {
@@ -172,9 +196,8 @@ export function useDataViewLifecycle({
           overview,
           loadedAt: new Date().toISOString(),
         });
-      }, handleLoadError);
-    } else {
-      void loadChecks(signal).then((evidence) => {
+      } else {
+        const evidence = await loadChecks(signal);
         settleInFlight();
         if (isSuperseded()) return;
         applyAuthorizedResult(evidence.access, {
@@ -182,8 +205,9 @@ export function useDataViewLifecycle({
           evidence,
           loadedAt: new Date().toISOString(),
         });
-      }, handleLoadError);
+      }
     }
+    void loadData().catch(handleLoadError);
 
     return () => {
       controller.abort();
@@ -192,6 +216,7 @@ export function useDataViewLifecycle({
   }, [
     view,
     checkView,
+    accessRef,
     attempt,
     navRevision,
     authClock,
@@ -204,6 +229,7 @@ export function useDataViewLifecycle({
     latestStartedDataSeqRef,
     minGateDataSeqRef,
     pendingSessionDenialRef,
+    resetScopeWatermarks,
     scopeRevision,
     sessionGateActiveRef,
     setAccess,
@@ -234,7 +260,8 @@ export function useDataViewLifecycle({
       () => ++authClock.current,
       (activeSeq) => activeSeq < confirmedDataSeq.current || activeSeq < inFlightDataSeq.current,
       (next, sessionSeq) => {
-        if (revision !== scopeRevision.current || sessionSeq < confirmedDataSeq.current) return;
+        const participantSwitch = next.role === "participant" && access?.role !== "participant";
+        if (revision !== scopeRevision.current || sessionSeq < (participantSwitch ? latestSession200SeqRef.current : confirmedDataSeq.current)) return;
         if (access && sameAccess(access, next)) {
           latestSession200SeqRef.current = Math.max(latestSession200SeqRef.current, sessionSeq);
           setSessionResolved(true);
@@ -252,7 +279,7 @@ export function useDataViewLifecycle({
           setState({ kind: "loading" });
           setAttempt((value) => value + 1);
         };
-        if (inFlightDataSeq.current > sessionSeq) {
+        if (!participantSwitch && inFlightDataSeq.current > sessionSeq) {
           if (!pendingSessionDenialRef.current || sessionSeq >= pendingSessionDenialRef.current.seq) {
             pendingSessionDenialRef.current = { seq: sessionSeq, apply: applySwitch };
           }

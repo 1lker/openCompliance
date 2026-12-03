@@ -152,6 +152,8 @@ test("shows control and policy revision targets alongside legacy activity", asyn
     ...privateFields,
   }));
   const policyKinds = [
+    ["policy_acknowledged", "Policy acknowledged"],
+    ["policy_acknowledgement_assigned", "Policy acknowledgement assigned"],
     ["policy_revision_published", "Policy revision published"],
     ["policy_revision_reviewed", "Policy revision reviewed"],
     ["policy_revision_recorded", "Policy revision recorded"],
@@ -167,7 +169,7 @@ test("shows control and policy revision targets alongside legacy activity", asyn
 
   await page.goto("/?view=activity");
   const list = activityList(page);
-  await expect(list.getByRole("listitem")).toHaveCount(12);
+  await expect(list.getByRole("listitem")).toHaveCount(14);
   for (const [, label, revision] of kinds) {
     const row = list.getByRole("listitem").filter({ hasText: label });
     await expect(row).toContainText(`Control: ${controlId}`);
