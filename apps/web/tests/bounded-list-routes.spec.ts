@@ -27,6 +27,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/program/scope/{id}": "an entry returns its 30 newest in-scope periods",
   "/api/program/scope/{id}/open-work": "the server caps the open evidence requests it returns",
   "/api/starter-controls": "the library ships with the product and has a fixed size",
+  "/api/test-catalog": "the shipped test catalog plus the distinct rule IDs in the workspace's records",
   "/api/workspace/setup-check": "the setup check runs a fixed set of probes",
 };
 

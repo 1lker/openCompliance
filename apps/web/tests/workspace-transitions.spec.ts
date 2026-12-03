@@ -304,7 +304,7 @@ test("verifies session scope on protected links and history transitions without 
   await expect(page.getByRole("link", { name: `${privateCheck.title} ${privateCheck.repository}`, exact: true })).toBeVisible();
   const originalSidebar = compact ? undefined : await sidebar.elementHandle();
 
-  // Replace session with Reviewer B and hold /api/checks during Overview -> Evidence.
+  // Replace session with Reviewer B and hold /api/check-summaries during Overview -> Evidence.
   activeSession = "reviewer";
   holdChecks = new Promise<void>((resolve) => { releaseChecks = resolve; });
   await page.evaluate(() => {
@@ -323,7 +323,7 @@ test("verifies session scope on protected links and history transitions without 
   try {
     await clickNav("Evidence");
     await expect(page).toHaveURL("/?view=evidence");
-    // While /api/checks is pending, show WorkspacePending inside the mounted shell with zero cached evidence.
+    // While /api/check-summaries is pending, show WorkspacePending inside the mounted shell with zero cached evidence.
     await expect(page.getByRole("status").filter({ hasText: "Loading evidence" })).toBeVisible();
     await expect(page.getByText("Sensitive operator-only detail.")).toHaveCount(0);
     await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
@@ -602,7 +602,7 @@ test("ignores stale in-flight session monitor 401 after newer checks confirm the
     await firstSessionStarted;
     expect(sessionCallCount).toBe(2);
 
-    // 2. Start & complete a newer GET /api/checks confirming authorization for the exact same identity.
+    // 2. Start & complete a newer GET /api/check-summaries confirming authorization for the exact same identity.
     const newerChecksDone = page.waitForResponse(checksPath);
     if (compact) {
       await toggle.click();
@@ -698,7 +698,7 @@ test("honors held session 401 when a newer checks Retry fails with 503 after or 
   });
 
   try {
-    // --- Case A: Retry /api/checks returns 503 BEFORE held /api/session 401 is released ---
+    // --- Case A: Retry /api/check-summaries returns 503 BEFORE held /api/session 401 is released ---
     await page.goto("/?view=evidence");
     await expect(page.getByRole("table", { name: "Checks", exact: true })).toBeVisible();
     await expect(page.getByText("Confidential observation detail.")).toBeVisible();
@@ -719,7 +719,7 @@ test("honors held session 401 when a newer checks Retry fails with 503 after or 
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await heldProbeStarted;
 
-    // Trigger same-view /api/checks Retry (checksSeq = C > S) returning 503.
+    // Trigger same-view /api/check-summaries Retry (checksSeq = C > S) returning 503.
     checksMode = "503";
     const retryChecksDone = page.waitForResponse(checksPath);
     await retryButton.click();
@@ -736,7 +736,7 @@ test("honors held session 401 when a newer checks Retry fails with 503 after or 
     await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Download verification bundle", exact: true })).toHaveCount(0);
 
-    // --- Case B: Held /api/session 401 is released WHILE 503 /api/checks Retry is STILL in flight ---
+    // --- Case B: Held /api/session 401 is released WHILE 503 /api/check-summaries Retry is STILL in flight ---
     checksMode = "ok";
     sessionStatus = 503;
     await page.getByLabel("Access code").fill("synthetic-code");
@@ -753,7 +753,7 @@ test("honors held session 401 when a newer checks Retry fails with 503 after or 
     expect((await transientSession2).status()).toBe(503);
     await expect(retryButton).toBeVisible();
 
-    // Hold next /api/session probe's 401, then start and hold same-view /api/checks Retry.
+    // Hold next /api/session probe's 401, then start and hold same-view /api/check-summaries Retry.
     sessionStatus = 401;
     holdNextSession401 = true;
     const heldProbe2Started = page.waitForRequest("**/api/session");
@@ -766,7 +766,7 @@ test("honors held session 401 when a newer checks Retry fails with 503 after or 
     await retryButton.click();
     await heldRetryStarted;
 
-    // Release 401 WHILE /api/checks Retry is still pending -> protected content & downloads hide immediately!
+    // Release 401 WHILE /api/check-summaries Retry is still pending -> protected content & downloads hide immediately!
     const deniedSession2 = page.waitForResponse("**/api/session");
     session401Gates.shift()?.();
     expect((await deniedSession2).status()).toBe(401);
@@ -781,7 +781,7 @@ test("honors held session 401 when a newer checks Retry fails with 503 after or 
       expect(await sidebar.evaluate((element, original) => element === original, originalSidebar)).toBe(true);
     }
 
-    // Watch for any synchronous flash when the held /api/checks Retry resolves with 503.
+    // Watch for any synchronous flash when the held /api/check-summaries Retry resolves with 503.
     await page.evaluate(() => {
       const leaks: string[] = [];
       (window as unknown as { __leaks: string[]; __stopLeakWatch?: () => void }).__leaks = leaks;
@@ -932,7 +932,7 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
   });
 
   try {
-    // --- Subcase A: Held broader GET /api/checks #1 (200) is superseded after /api/session 401 -> same-identity 200 ---
+    // --- Subcase A: Held broader GET /api/check-summaries #1 (200) is superseded after /api/session 401 -> same-identity 200 ---
     await page.goto("/?view=evidence");
     await expect(page.getByText("Revoked confidential detail.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toBeVisible();
@@ -945,7 +945,7 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
     const staleRetry = staleRefreshRetry(page);
     await expect(staleRetry).toBeVisible();
 
-    // Start Probe #1 (held 401), then start and hold broader GET /api/checks #1 ([revokedBundledCheck, retainedCheck]).
+    // Start Probe #1 (held 401), then start and hold broader GET /api/check-summaries #1 ([revokedBundledCheck, retainedCheck]).
     sessionBehavior = "hold_401";
     const probe1Started = page.waitForRequest("**/api/session");
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -957,7 +957,7 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
     await broadChecks1Started;
     await expect.poll(() => heldChecksQueue.length).toBe(1);
 
-    // 1) Probe #1 returns 401 while broader GET /api/checks #1 is held -> gate hides cached evidence & downloads.
+    // 1) Probe #1 returns 401 while broader GET /api/check-summaries #1 is held -> gate hides cached evidence & downloads.
     const probe1Done = page.waitForResponse("**/api/session");
     sessionGates.shift()?.();
     expect((await probe1Done).status()).toBe(401);
@@ -967,7 +967,7 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
     await expect(page.getByRole("button", { name: "Download evidence", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Download verification bundle", exact: true })).toHaveCount(0);
 
-    // 2) Newer /api/session Probe #2 returns 200 OK (sameAccess) -> supersedes #1 and starts fresh held GET /api/checks #2!
+    // 2) Newer /api/session Probe #2 returns 200 OK (sameAccess) -> supersedes #1 and starts fresh held GET /api/check-summaries #2!
     await startLeakWatch();
     checksPlan = "hold_narrow_200";
     sessionBehavior = "200";
@@ -978,7 +978,7 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
     await freshChecks2Started;
     await expect.poll(() => heldChecksQueue.length).toBe(2);
 
-    // 3) Release held broader GET /api/checks #1 (200 returning [revokedBundledCheck, retainedCheck]) while #2 is STILL held!
+    // 3) Release held broader GET /api/check-summaries #1 (200 returning [revokedBundledCheck, retainedCheck]) while #2 is STILL held!
     const broadChecks1 = heldChecksQueue.shift()!;
     await broadChecks1.release();
     await page.waitForTimeout(100);
@@ -990,7 +990,7 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
     await expect(page.getByRole("button", { name: "Download verification bundle", exact: true })).toHaveCount(0);
     expect(await readLeaks()).toEqual([]);
 
-    // 4) Release fresh post-session GET /api/checks #2 (200 returning [retainedCheck]) -> only retainedCheck renders!
+    // 4) Release fresh post-session GET /api/check-summaries #2 (200 returning [retainedCheck]) -> only retainedCheck renders!
     await startLeakWatch();
     const freshChecks2Done = page.waitForResponse(checksPath);
     const freshChecks2 = heldChecksQueue.shift()!;
@@ -1001,7 +1001,7 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
     await expect(page.getByRole("button", { name: "Download verification bundle", exact: true })).toHaveCount(0);
     expect(await readLeaks()).toEqual([]);
 
-    // --- Subcase B: Post-session GET /api/checks #2 fails with 503 -> transitions to error + Retry (never exposes cached evidence) ---
+    // --- Subcase B: Post-session GET /api/check-summaries #2 fails with 503 -> transitions to error + Retry (never exposes cached evidence) ---
     checksPlan = "broad_200";
     sessionBehavior = "200";
     await page.reload();
@@ -1067,7 +1067,7 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
   }
 });
 
-test("renders Overview from GET /api/overview without fetching GET /api/checks and gates Overview <-> Evidence transitions", async ({ page }) => {
+test("renders Overview from GET /api/overview without fetching GET /api/check-summaries and gates Overview <-> Evidence transitions", async ({ page }) => {
   const recentFive: Check[] = [
     { ...check, id: "recent-1", title: "Recent check one", repository: "example/repo-a", checkedAt: "2026-11-26T10:05:00Z", status: "passed" },
     { ...check, id: "recent-2", title: "Recent check two", repository: "example/repo-b", checkedAt: "2026-11-26T10:04:00Z", status: "failed" },
@@ -1177,7 +1177,7 @@ test("renders Overview from GET /api/overview without fetching GET /api/checks a
   await expect.poll(() => overviewCalls).toBeGreaterThan(overviewBeforeRetry);
   expect(checksCalls).toBe(0);
 
-  // 3. Overview -> Evidence waits behind WorkspacePending("evidence") inside mounted shell until GET /api/checks succeeds.
+  // 3. Overview -> Evidence waits behind WorkspacePending("evidence") inside mounted shell until GET /api/check-summaries succeeds.
   holdChecks = new Promise<void>((resolve) => { releaseChecks = resolve; });
   try {
     await clickNav("Evidence");
@@ -1195,7 +1195,7 @@ test("renders Overview from GET /api/overview without fetching GET /api/checks a
   const checksAfterEvidence = checksCalls;
   expect(checksAfterEvidence).toBeGreaterThanOrEqual(1);
 
-  // 4. Evidence -> Overview waits behind WorkspacePending("overview") until GET /api/overview succeeds, making ZERO GET /api/checks calls!
+  // 4. Evidence -> Overview waits behind WorkspacePending("overview") until GET /api/overview succeeds, making ZERO GET /api/check-summaries calls!
   holdOverview = new Promise<void>((resolve) => { releaseOverview = resolve; });
   try {
     await clickNav("Overview");
