@@ -1,0 +1,99 @@
+.gws-connector-root {
+  inline-size: 100%;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.gws-surface {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  border-radius: var(--radius-container);
+  background-color: var(--oc-card-bg, var(--color-background-card));
+  border: 1px solid var(--color-border);
+}
+
+.gws-surface-padded {
+  padding: var(--spacing-4) var(--spacing-5);
+}
+
+.gws-outcome-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.gws-outcome-card,
+.gws-verified-pin {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  padding: var(--spacing-3) var(--spacing-4);
+  border-radius: var(--radius-element);
+  background-color: var(--oc-subtle-bg, var(--color-background-body));
+  border: 1px solid var(--color-border);
+}
+
+.gws-card-heading {
+  font-size: var(--font-size-sm);
+}
+
+.gws-coverage-badge {
+  block-size: auto;
+  border: 1px solid transparent;
+  font-weight: var(--font-weight-medium);
+}
+
+.gws-coverage-badge-complete {
+  background-color: var(--color-background-gray);
+  color: var(--color-text-gray);
+  border-color: var(--color-border);
+}
+
+.gws-coverage-badge-incomplete {
+  background-color: var(--color-background-yellow);
+  color: var(--color-text-yellow);
+  border-color: light-dark(
+    color-mix(in srgb, var(--color-border-yellow) 80%, transparent),
+    color-mix(in srgb, var(--color-border-yellow) 45%, transparent)
+  );
+}
+
+.gws-code {
+  display: inline-block;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  font-size: var(--font-size-sm);
+  line-height: var(--text-supporting-leading);
+}
+
+.gws-table-scroll {
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+
+.gws-back-link {
+  align-self: flex-start;
+}
+
+@media (width < 48rem) {
+  .gws-surface-padded {
+    padding: var(--spacing-4);
+  }
+}
+
+@media (min-width: 48rem) {
+  .gws-outcome-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (pointer: coarse), (width < 64rem) {
+  .gws-connector-root :is(button, a),
+  .gws-back-link {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--spacing-11);
+  }
+}
