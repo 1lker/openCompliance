@@ -32,6 +32,7 @@ mod oidc_store;
 mod page_cursor;
 mod portable_bundle;
 mod setup_check;
+mod test_catalog;
 mod workspace_activity;
 
 use std::{
@@ -231,7 +232,9 @@ pub(crate) struct AppState {
         check_drafts::decide,
         my_work::list,
         my_work::list_group,
-        setup_check::read
+        setup_check::read,
+        test_catalog::routes::list,
+        test_catalog::routes::read
     ),
     components(schemas(Health, ApiError, my_work::WorkState)),
     info(title = "Open Compliance API")
@@ -343,6 +346,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let command = access_command(&arguments)?;
+    test_catalog::ensure_valid(test_catalog::SHIPPED)?;
     let prowler = if command.is_none() {
         control_register::prowler::configure()?
     } else {
@@ -1151,6 +1155,8 @@ fn app(state: AppState, web_dist: &Path) -> Router {
                 .delete(access::sign_out)
                 .layer(DefaultBodyLimit::max(1024)),
         )
+        .route("/test-catalog", get(test_catalog::routes::list))
+        .route("/test-catalog/{ruleId}", get(test_catalog::routes::read))
         .route("/framework-packs", get(framework_packs::packs::list))
         .route(
             "/framework-packs/imports/preview",

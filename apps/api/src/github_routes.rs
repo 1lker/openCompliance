@@ -37,6 +37,21 @@ pub(crate) struct Connection {
 }
 
 impl Connection {
+    #[cfg(test)]
+    pub(crate) fn for_test(
+        workspace: String,
+        credentials: AppCredentials,
+        transport: GitHubTransport,
+    ) -> Self {
+        Self {
+            workspace,
+            owner: "northwind".into(),
+            name: "payments-api".into(),
+            credentials,
+            transport,
+        }
+    }
+
     pub(crate) fn workspace(&self) -> &str {
         &self.workspace
     }
