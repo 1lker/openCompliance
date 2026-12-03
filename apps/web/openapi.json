@@ -11926,6 +11926,174 @@
         }
       }
     },
+    "/api/remediations": {
+      "get": {
+        "tags": [
+          "remediation_tasks"
+        ],
+        "operationId": "listRemediationTasks",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Return tasks before this task ID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "checkId",
+            "in": "query",
+            "description": "Only the task of this failed check",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Remediation tasks of every check source, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemediationTaskPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator role required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Tasks unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "remediation_tasks"
+        ],
+        "operationId": "assignRemediationTask",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignRemediationTask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "RemediationTask assigned, reassigned or replayed for the same request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemediationTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request, owner or a due date before today (UTC)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session or operator role refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Check unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Check not failed, due date fixed, task closed or request reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "RemediationTask could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/remediations/github": {
       "get": {
         "tags": [
@@ -12185,6 +12353,107 @@
           },
           "500": {
             "description": "Remediation could not be verified",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/remediations/{id}/proof": {
+      "post": {
+        "tags": [
+          "remediation_tasks"
+        ],
+        "operationId": "recordRemediationProof",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Remediation task ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordRemediationProof"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "RemediationTask closed by a later complete passing check",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemediationTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session or operator role refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "RemediationTask or check unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Proof is not a later complete passing run of the same subject, or conflicts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Proof could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -13286,6 +13555,40 @@
         },
         "additionalProperties": false
       },
+      "AssignRemediationTask": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "checkId",
+          "ownerMemberId",
+          "dueOn"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date",
+            "description": "Day the fix is due (UTC). Fixed when the task is first recorded."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "AssignRequest": {
         "type": "object",
         "required": [
@@ -13541,6 +13844,7 @@
         "required": [
           "overdueReviews",
           "expiredExceptions",
+          "overdueRemediations",
           "missingOwners",
           "scopeEvidenceGaps",
           "policyReviews",
@@ -13553,11 +13857,15 @@
           },
           "expiredExceptions": {
             "$ref": "#/components/schemas/AttentionGroup",
-            "description": "Approved exceptions past expiry whose check has not passed and has no verified retest."
+            "description": "Approved exceptions past expiry whose check still fails and has no verified retest."
           },
           "missingOwners": {
             "$ref": "#/components/schemas/AttentionGroup",
             "description": "Controls and risks whose owner is not a current operator, and open remediations without one."
+          },
+          "overdueRemediations": {
+            "$ref": "#/components/schemas/AttentionGroup",
+            "description": "Open remediation tasks whose due date is before today in UTC."
           },
           "overdueReviews": {
             "$ref": "#/components/schemas/AttentionGroup",
@@ -13592,6 +13900,7 @@
           "label",
           "ownerMemberId",
           "ownerActive",
+          "ownerName",
           "since",
           "checkId",
           "evidenceRevisionDigest",
@@ -13628,6 +13937,13 @@
               "null"
             ],
             "description": "Owner recorded on the record; null when the record has no owner."
+          },
+          "ownerName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Display name of the owner from their member profile; null when none is recorded."
           },
           "recordKind": {
             "$ref": "#/components/schemas/AttentionRecordKind"
@@ -14450,6 +14766,20 @@
           },
           "reason": {
             "type": "string"
+          },
+          "renewsExceptionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Earlier exception this proposal renews; that exception and its decision stay unchanged."
+          },
+          "riskId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Risk this exception accepts, when one was named."
           },
           "state": {
             "$ref": "#/components/schemas/ExceptionState"
@@ -19766,6 +20096,22 @@
           }
         }
       },
+      "ProofCandidate": {
+        "type": "object",
+        "required": [
+          "checkId",
+          "checkedAt"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "ProposeException": {
         "type": "object",
         "required": [
@@ -19804,8 +20150,22 @@
           "reason": {
             "type": "string"
           },
+          "renewsExceptionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Decided or expired exception of this check that this proposal renews."
+          },
           "requestId": {
             "type": "string"
+          },
+          "riskId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Risk the exception accepts."
           },
           "workspaceId": {
             "type": "string"
@@ -20158,6 +20518,27 @@
         },
         "additionalProperties": false
       },
+      "RecordRemediationProof": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "proofCheckId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "proofCheckId": {
+            "type": "string",
+            "description": "A later complete, passing check of the same rule and target."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "RecordReport": {
         "allOf": [
           {
@@ -20395,6 +20776,26 @@
         },
         "additionalProperties": false
       },
+      "RemediationPerson": {
+        "type": "object",
+        "description": "A member by name; `active` is false once they left the workspace or its operator role.",
+        "required": [
+          "id",
+          "displayName",
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        }
+      },
       "RemediationResponse": {
         "type": "object",
         "required": [
@@ -20422,6 +20823,146 @@
             "type": "string"
           }
         }
+      },
+      "RemediationTask": {
+        "type": "object",
+        "required": [
+          "id",
+          "provider",
+          "checkId",
+          "checkTitle",
+          "targetName",
+          "failedAt",
+          "unowned",
+          "overdue",
+          "status"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "checkTitle": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Fixed when the task is first recorded; absent on GitHub tasks recorded before due dates."
+          },
+          "failedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RemediationPerson",
+                "description": "Kept when the owner loses the operator role, cleared when the owner leaves the\nworkspace; either way `unowned` says the task needs a new owner."
+              }
+            ]
+          },
+          "proofCandidate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProofCandidate",
+                "description": "Newest later complete passing run of the same rule and target, while the task is open."
+              }
+            ]
+          },
+          "proofCheckId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "proofCheckedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "provider": {
+            "type": "string",
+            "description": "`github` for GitHub scheduled checks and GitHub connector checks; otherwise the connector."
+          },
+          "status": {
+            "$ref": "#/components/schemas/RemediationTaskStatus"
+          },
+          "targetName": {
+            "type": "string"
+          },
+          "unowned": {
+            "type": "boolean"
+          },
+          "verifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "verifiedBy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RemediationPerson"
+              }
+            ]
+          }
+        }
+      },
+      "RemediationTaskPage": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "tasks"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemediationTask"
+            }
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "RemediationTaskStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "verified"
+        ]
       },
       "ReplayAcknowledgement": {
         "type": "object",

@@ -1764,6 +1764,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/remediations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listRemediationTasks"];
+        put?: never;
+        post: operations["assignRemediationTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/remediations/github": {
         parameters: {
             query?: never;
@@ -1790,6 +1806,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["verifyRemediation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/remediations/{id}/proof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordRemediationProof"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2009,6 +2041,18 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        AssignRemediationTask: {
+            checkId: string;
+            /**
+             * Format: date
+             * @description Day the fix is due (UTC). Fixed when the task is first recorded.
+             */
+            dueOn: string;
+            memberId: string;
+            ownerMemberId: string;
+            requestId: string;
+            workspaceId: string;
+        };
         AssignRequest: {
             failureCheckId: string;
             failureRunId: string;
@@ -2084,10 +2128,12 @@ export interface components {
         AttentionGroups: {
             /** @description Unresolved reviewer follow-ups. */
             auditorFollowUps: components["schemas"]["AttentionGroup"];
-            /** @description Approved exceptions past expiry whose check has not passed and has no verified retest. */
+            /** @description Approved exceptions past expiry whose check still fails and has no verified retest. */
             expiredExceptions: components["schemas"]["AttentionGroup"];
             /** @description Controls and risks whose owner is not a current operator, and open remediations without one. */
             missingOwners: components["schemas"]["AttentionGroup"];
+            /** @description Open remediation tasks whose due date is before today in UTC. */
+            overdueRemediations: components["schemas"]["AttentionGroup"];
             /** @description Controls whose next review date is before today in UTC. */
             overdueReviews: components["schemas"]["AttentionGroup"];
             /** @description Latest policy revisions not yet reviewed. */
@@ -2107,6 +2153,8 @@ export interface components {
             ownerActive: boolean;
             /** @description Owner recorded on the record; null when the record has no owner. */
             ownerMemberId: string | null;
+            /** @description Display name of the owner from their member profile; null when none is recorded. */
+            ownerName: string | null;
             recordKind: components["schemas"]["AttentionRecordKind"];
             /** Format: int32 */
             revision: number | null;
@@ -2302,6 +2350,10 @@ export interface components {
             proposedAt: string;
             proposedByMemberId: string;
             reason: string;
+            /** @description Earlier exception this proposal renews; that exception and its decision stay unchanged. */
+            renewsExceptionId?: string | null;
+            /** @description Risk this exception accepts, when one was named. */
+            riskId?: string | null;
             state: components["schemas"]["ExceptionState"];
             verifiedRetest?: null | components["schemas"]["VerifiedRetest"];
         };
@@ -3670,6 +3722,11 @@ export interface components {
             nextBefore: string | null;
             revisions: components["schemas"]["ProgramRisk"][];
         };
+        ProofCandidate: {
+            checkId: string;
+            /** Format: date-time */
+            checkedAt: string;
+        };
         ProposeException: {
             compensatingControl?: null | components["schemas"]["CompensatingControlInput"];
             evidenceRevisionDigest: string;
@@ -3678,7 +3735,11 @@ export interface components {
             memberId: string;
             ownerMemberId: string;
             reason: string;
+            /** @description Decided or expired exception of this check that this proposal renews. */
+            renewsExceptionId?: string | null;
             requestId: string;
+            /** @description Risk the exception accepts. */
+            riskId?: string | null;
             workspaceId: string;
         };
         ProwlerEvidence: {
@@ -3784,6 +3845,12 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        RecordRemediationProof: {
+            memberId: string;
+            /** @description A later complete, passing check of the same rule and target. */
+            proofCheckId: string;
+            workspaceId: string;
+        };
         RecordReport: components["schemas"]["FindingRequestBinding"] & {
             /** Format: date */
             assessedOn: string;
@@ -3848,12 +3915,52 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        /** @description A member by name; `active` is false once they left the workspace or its operator role. */
+        RemediationPerson: {
+            active: boolean;
+            displayName: string;
+            id: string;
+        };
         RemediationResponse: {
             memberId: string;
             nextBefore?: string | null;
             tasks: components["schemas"]["Task"][];
             workspaceId: string;
         };
+        RemediationTask: {
+            checkId: string;
+            checkTitle: string;
+            /**
+             * Format: date
+             * @description Fixed when the task is first recorded; absent on GitHub tasks recorded before due dates.
+             */
+            dueOn?: string | null;
+            /** Format: date-time */
+            failedAt: string;
+            id: string;
+            overdue: boolean;
+            owner?: null | components["schemas"]["RemediationPerson"];
+            proofCandidate?: null | components["schemas"]["ProofCandidate"];
+            proofCheckId?: string | null;
+            /** Format: date-time */
+            proofCheckedAt?: string | null;
+            /** @description `github` for GitHub scheduled checks and GitHub connector checks; otherwise the connector. */
+            provider: string;
+            status: components["schemas"]["RemediationTaskStatus"];
+            targetName: string;
+            unowned: boolean;
+            /** Format: date-time */
+            verifiedAt?: string | null;
+            verifiedBy?: null | components["schemas"]["RemediationPerson"];
+        };
+        RemediationTaskPage: {
+            memberId: string;
+            nextBefore?: string | null;
+            tasks: components["schemas"]["RemediationTask"][];
+            workspaceId: string;
+        };
+        /** @enum {string} */
+        RemediationTaskStatus: "open" | "verified";
         /** @description The original request committed. Read the current review card before another action. */
         ReplayAcknowledgement: {
             checkId: string;
@@ -14181,6 +14288,145 @@ export interface operations {
             };
         };
     };
+    listRemediationTasks: {
+        parameters: {
+            query?: {
+                /** @description Return tasks before this task ID */
+                before?: string;
+                /** @description Only the task of this failed check */
+                checkId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Remediation tasks of every check source, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemediationTaskPage"];
+                };
+            };
+            /** @description Invalid cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Tasks unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    assignRemediationTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignRemediationTask"];
+            };
+        };
+        responses: {
+            /** @description RemediationTask assigned, reassigned or replayed for the same request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemediationTask"];
+                };
+            };
+            /** @description Invalid request, owner or a due date before today (UTC) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session or operator role refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Check unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Check not failed, due date fixed, task closed or request reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description RemediationTask could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     remediationHistory: {
         parameters: {
             query?: {
@@ -14398,6 +14644,87 @@ export interface operations {
                 };
             };
             /** @description Remediation could not be verified */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordRemediationProof: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Remediation task ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordRemediationProof"];
+            };
+        };
+        responses: {
+            /** @description RemediationTask closed by a later complete passing check */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemediationTask"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session or operator role refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description RemediationTask or check unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Proof is not a later complete passing run of the same subject, or conflicts */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Proof could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;
