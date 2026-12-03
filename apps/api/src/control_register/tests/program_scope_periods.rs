@@ -14,6 +14,24 @@ async fn in_scope(app: &Router, cookie: &str, entry: &str, from: &str, until: &s
     body["inScope"].as_bool().unwrap()
 }
 
+/// Controls the needs-attention read model lists as linked to scope without evidence.
+async fn scope_gaps(app: &Router, cookie: &str) -> Vec<String> {
+    let (status, body) = call(
+        app,
+        "/api/workspace/readiness/needs-attention",
+        Some(cookie),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    body["groups"]["scopeEvidenceGaps"]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
 fn ids(page: &Value) -> Vec<String> {
     page["entries"]
         .as_array()
@@ -126,6 +144,31 @@ async fn retired_scope_entries_keep_period_accurate_history() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{request}");
+    let (status, gap_control) = call(
+        &app,
+        CONTROLS,
+        Some(&operator),
+        Some(json!({
+            "workspaceId":workspace,"memberId":"operator","requestId":"gap-control",
+            "title":"Office camera review","objective":"Review office camera coverage.","scope":"Office",
+            "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2027-03-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{gap_control}");
+    let gap_control = gap_control["control"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        call(
+            &app,
+            &format!("{CONTROLS}/{gap_control}/scope-links"),
+            Some(&operator),
+            Some(link.clone())
+        )
+        .await
+        .0,
+        StatusCode::CREATED
+    );
+    assert!(scope_gaps(&app, &operator).await.contains(&gap_control));
 
     let retire = json!({
         "workspaceId":workspace,"memberId":"operator","requestId":"close-office",
@@ -168,6 +211,12 @@ async fn retired_scope_entries_keep_period_accurate_history() {
             "name":"Renamed","description":"Renamed."});
         assert_eq!(
             call(&app, &revisions, Some(cookie), Some(edit)).await,
+            hidden
+        );
+        let reenter = json!({"workspaceId":ws,"memberId":member,"requestId":"reenter",
+            "expectedPeriodId":first_period,"inScopeFrom":"2026-08-01","reason":"Reopened."});
+        assert_eq!(
+            call(&app, &periods, Some(cookie), Some(reenter)).await,
             hidden
         );
     }
@@ -270,6 +319,7 @@ async fn retired_scope_entries_keep_period_accurate_history() {
         .await,
         hidden
     );
+    assert!(!scope_gaps(&app, &operator).await.contains(&gap_control));
     let (status, control_two) = call(
         &app,
         CONTROLS,
