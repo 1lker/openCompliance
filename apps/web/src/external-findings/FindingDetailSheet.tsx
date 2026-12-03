@@ -12,7 +12,8 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { Ref } from "react";
-import MemberReference from "../people/MemberReference";
+import { useMemberPeople } from "../people/useMemberPeople";
+import { Person } from "../ui/Person";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { ReportOutcomeBadge } from "./FindingsFeedback";
 import { RecordReportForm, type RecordReportFormProps } from "./RecordReportForm";
@@ -46,6 +47,7 @@ export function FindingDetailSheet({
   onRetryDetail,
   onLoadOlderReports,
 }: FindingDetailSheetProps) {
+  const people = useMemberPeople(currentMemberId);
   if (detailState.kind === "loading") {
     return (
       <VStack as="section" id="finding-detail" gap={3} hAlign="start" className="findings-detail-sheet">
@@ -121,13 +123,13 @@ export function FindingDetailSheet({
       <div className="findings-metadata-panel">
         <MetadataList label={{ position: "top" }} orientation="horizontal">
           <MetadataListItem label="Assigned tester">
-            <MemberReference memberId={details.testerMemberId} currentMemberId={currentMemberId} />
+            <Person {...people(details.testerMemberId)} />
           </MetadataListItem>
           <MetadataListItem label="Remediation owner">
-            <MemberReference memberId={details.remediationOwnerMemberId} currentMemberId={currentMemberId} />
+            <Person {...people(details.remediationOwnerMemberId)} />
           </MetadataListItem>
           <MetadataListItem label="Assigned by">
-            <MemberReference memberId={details.createdByMemberId} currentMemberId={currentMemberId} />
+            <Person {...people(details.createdByMemberId)} />
           </MetadataListItem>
           <MetadataListItem label="Created">
             <CheckTimestamp value={details.createdAt} />
@@ -192,10 +194,10 @@ export function FindingDetailSheet({
                       </time>
                       {" · "}Recorded <CheckTimestamp value={report.recordedAt} />
                     </Text>
-                    <Text as="span" type="supporting" color="secondary">
-                      Recorder{" "}
-                      <MemberReference memberId={report.recordedByMemberId} currentMemberId={currentMemberId} />
-                    </Text>
+                    <HStack as="span" gap={2} vAlign="center" wrap="wrap">
+                      <Text as="span" type="supporting" color="secondary">Recorded by</Text>
+                      <Person {...people(report.recordedByMemberId)} />
+                    </HStack>
                     <Text as="span" type="supporting" color="secondary">
                       Document reference{" "}
                       <Code size="inherit" color="secondary" className="finding-code-value">

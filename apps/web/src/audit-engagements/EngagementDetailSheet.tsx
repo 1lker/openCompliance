@@ -12,7 +12,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, type RefCallback, type RefObject } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import MemberReference from "../people/MemberReference";
+import { useMemberPeople } from "../people/useMemberPeople";
+import { Person } from "../ui/Person";
 import { CalendarDate, CheckTimestamp } from "../WorkspaceOverview";
 import EngagementGitHubWindow from "./EngagementGitHubWindow";
 import { EngagementState } from "./EngagementBadges";
@@ -98,6 +99,7 @@ export function EngagementDetailSheet({
     onAuthFailure,
   });
 
+  const people = useMemberPeople(access.memberId);
   const manualInspector = useRef<((target: ManualFeedbackTarget) => void) | null>(null);
   function inspectFeedbackTarget(target: FeedbackSelection) {
     if (target.kind === "manual_evidence") manualInspector.current?.(target);
@@ -247,10 +249,10 @@ export function EngagementDetailSheet({
             </Text>
           </MetadataListItem>
           <MetadataListItem label="Reviewer">
-            <MemberReference memberId={engagement.reviewerMemberId} currentMemberId={access.memberId} />
+            <Person {...people(engagement.reviewerMemberId)} />
           </MetadataListItem>
           <MetadataListItem label="Created by">
-            <MemberReference memberId={engagement.createdByMemberId} currentMemberId={access.memberId} />
+            <Person {...people(engagement.createdByMemberId)} />
           </MetadataListItem>
           <MetadataListItem label="Created">
             <CheckTimestamp value={engagement.createdAt} />
@@ -262,7 +264,7 @@ export function EngagementDetailSheet({
           )}
           {engagement.revokedByMemberId && (
             <MetadataListItem label="Revoked by">
-              <MemberReference memberId={engagement.revokedByMemberId} currentMemberId={access.memberId} />
+              <Person {...people(engagement.revokedByMemberId)} />
             </MetadataListItem>
           )}
         </MetadataList>

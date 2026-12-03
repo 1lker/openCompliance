@@ -9,8 +9,9 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import TruncatedIdentifier from "../identifiers/TruncatedIdentifier";
-import MemberReference from "../people/MemberReference";
+import { useMemberPeople } from "../people/useMemberPeople";
+import { Identifier } from "../ui/Identifier";
+import { Person } from "../ui/Person";
 import { CalendarDate, CheckResult, CheckTimestamp } from "../WorkspaceOverview";
 import { ReportOutcomeBadge } from "./EngagementBadges";
 import { parsePinnedCheckEvidence } from "./helpers";
@@ -37,6 +38,7 @@ export function PinnedEvidencePanel({
   isInvalidItem: boolean;
   currentMemberId: string;
 }) {
+  const people = useMemberPeople(currentMemberId);
   if (isInvalidItem) {
     return (
       <EmptyState
@@ -79,7 +81,7 @@ export function PinnedEvidencePanel({
       return (
         <VStack gap={3} className="engagements-card-surface">
           <Heading level={4}>Pinned check receipt</Heading>
-          <TruncatedIdentifier value={checkEvidence.evidenceRevisionDigest} name="evidence revision" />
+          <Identifier value={checkEvidence.evidenceRevisionDigest} label="evidence revision" />
           <pre className="engagements-raw-receipt">
             {JSON.stringify(checkEvidence.evidence, null, 2)}
           </pre>
@@ -106,11 +108,11 @@ export function PinnedEvidencePanel({
               <CheckTimestamp value={parsedCheck.checkedAt} />
             </MetadataListItem>
             <MetadataListItem label="Evidence revision">
-              <TruncatedIdentifier value={checkEvidence.evidenceRevisionDigest} name="evidence revision" />
+              <Identifier value={checkEvidence.evidenceRevisionDigest} label="evidence revision" />
             </MetadataListItem>
             {checkEvidence.captureDigest && (
               <MetadataListItem label="Capture digest">
-                <TruncatedIdentifier value={checkEvidence.captureDigest} name="capture" />
+                <Identifier value={checkEvidence.captureDigest} label="capture" />
               </MetadataListItem>
             )}
           </MetadataList>
@@ -176,13 +178,13 @@ export function PinnedEvidencePanel({
               <CheckTimestamp value={report.recordedAt} />
             </MetadataListItem>
             <MetadataListItem label="Recorded by">
-              <MemberReference memberId={report.recordedByMemberId} currentMemberId={currentMemberId} />
+              <Person {...people(report.recordedByMemberId)} />
             </MetadataListItem>
             <MetadataListItem label="Document reference">
               <Code className="engagements-code"><bdi>{report.documentReference}</bdi></Code>
             </MetadataListItem>
             <MetadataListItem label="Document digest">
-              <TruncatedIdentifier value={report.documentDigest} name="document digest" />
+              <Identifier value={report.documentDigest} label="document digest" />
             </MetadataListItem>
           </MetadataList>
         </div>

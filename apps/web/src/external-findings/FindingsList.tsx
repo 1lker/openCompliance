@@ -4,7 +4,8 @@ import { pixel, proportional, Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { Ref } from "react";
-import MemberReference from "../people/MemberReference";
+import { useMemberPeople } from "../people/useMemberPeople";
+import { Person } from "../ui/Person";
 import type { Finding } from "./transport";
 
 export interface FindingsListProps {
@@ -33,6 +34,7 @@ export function FindingsList({
   onSelect,
   onLoadMore,
 }: FindingsListProps) {
+  const people = useMemberPeople(currentMemberId);
   return (
     <VStack as="section" gap={0} aria-labelledby="findings-list-heading" className="findings-list-panel">
       <div className="findings-list-header">
@@ -82,7 +84,7 @@ export function FindingsList({
               header: "Assigned tester",
               width: pixel(140),
               renderCell: (finding) => (
-                <MemberReference memberId={finding.testerMemberId} currentMemberId={currentMemberId} />
+                <Person {...people(finding.testerMemberId)} />
               ),
             },
           ]}
