@@ -28,8 +28,11 @@ const EVENT_FIELDS: &str = "
     author_member_id, author_role, recorded_at,
     CASE WHEN check_id IS NOT NULL THEN
         jsonb_build_object('kind', 'check', 'checkId', check_id, 'evidenceRevisionDigest', evidence_revision_digest)
-    ELSE
+    WHEN finding_id IS NOT NULL THEN
         jsonb_build_object('kind', 'report', 'findingId', finding_id, 'reportId', report_id)
+    ELSE
+        jsonb_build_object('kind','manual_evidence','controlId',control_id::text,'manualEvidenceId',manual_evidence_id::text,
+            'controlRevision',manual_control_revision,'documentDigest',manual_document_digest)
     END AS selection";
 
 #[derive(Clone, Copy, PartialEq, Serialize, sqlx::Type, ToSchema)]
@@ -43,6 +46,44 @@ enum AuditFeedbackKind {
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum ManualFeedbackTarget {
+    #[serde(rename_all = "camelCase")]
+    ManualEvidence {
+        control_id: String,
+        manual_evidence_id: String,
+        control_revision: i32,
+        document_digest: String,
+    },
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(untagged)]
+enum FeedbackSelection {
+    Existing(AuditSelection),
+    Manual(ManualFeedbackTarget),
+}
+
+impl FeedbackSelection {
+    fn valid(&self) -> bool {
+        match self {
+            Self::Existing(selection) => selection.valid(),
+            Self::Manual(ManualFeedbackTarget::ManualEvidence {
+                control_id,
+                manual_evidence_id,
+                control_revision,
+                document_digest,
+            }) => {
+                positive_id(control_id).is_ok()
+                    && positive_id(manual_evidence_id).is_ok()
+                    && *control_revision > 0
+                    && crate::check_review::valid_revision(document_digest)
+            }
+        }
+    }
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
 #[serde(tag = "action", rename_all = "snake_case")]
 enum AuditFeedbackAction {
     Disposition {
@@ -51,7 +92,7 @@ enum AuditFeedbackAction {
         rationale: String,
     },
     FollowUp {
-        selection: AuditSelection,
+        selection: FeedbackSelection,
         prompt: String,
     },
     Response {
@@ -81,8 +122,13 @@ impl AuditFeedbackAction {
                 selection,
                 rationale,
                 ..
+            } => {
+                if !selection.valid() {
+                    return Err(invalid());
+                }
+                normalize_message(rationale)
             }
-            | Self::FollowUp {
+            Self::FollowUp {
                 selection,
                 prompt: rationale,
             } => {
@@ -120,7 +166,7 @@ pub(crate) struct AuditFeedbackEvent {
     id: String,
     kind: AuditFeedbackKind,
     #[sqlx(json)]
-    selection: AuditSelection,
+    selection: FeedbackSelection,
     follow_up_id: Option<String>,
     disposition: Option<Disposition>,
     message: Option<String>,
@@ -289,7 +335,7 @@ pub(crate) async fn record(
             disposition,
             rationale,
         } => (
-            selection,
+            FeedbackSelection::Existing(selection),
             None,
             AuditFeedbackKind::Disposition,
             Some(disposition),
@@ -324,30 +370,21 @@ pub(crate) async fn record(
         }
     };
     verify_selection(&mut tx, &member, &engagement, &selection).await?;
-    let (check, revision, finding, report) = match &selection {
-        AuditSelection::Check {
-            check_id,
-            evidence_revision_digest,
-        } => (Some(check_id), Some(evidence_revision_digest), None, None),
-        AuditSelection::Report {
-            finding_id,
-            report_id,
-        } => (None, None, Some(finding_id), Some(report_id)),
-    };
     let query = format!(
-        "INSERT INTO audit_engagement_feedback
+        r#"INSERT INTO audit_engagement_feedback
             (workspace_id, engagement_id, check_id, evidence_revision_digest, finding_id, report_id,
+             control_id, manual_evidence_id, manual_control_revision, manual_document_digest,
              follow_up_id, kind, disposition, message, author_member_id, author_role, request_id, request_digest)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-         RETURNING {EVENT_FIELDS}"
+           SELECT $1, $2, "checkId", "evidenceRevisionDigest", "findingId", "reportId",
+                  "controlId", "manualEvidenceId", "controlRevision", "documentDigest", $4, $5, $6, $7, $8, $9, $10, $11
+           FROM jsonb_to_record($3) AS target("checkId" text, "evidenceRevisionDigest" text, "findingId" text, "reportId" text,
+                  "controlId" bigint, "manualEvidenceId" bigint, "controlRevision" integer, "documentDigest" text)
+           RETURNING {EVENT_FIELDS}"#
     );
     let stored: AuditFeedbackEvent = sqlx::query_as(&query)
         .bind(&member.workspace_id)
         .bind(&id)
-        .bind(check)
-        .bind(revision)
-        .bind(finding)
-        .bind(report)
+        .bind(sqlx::types::Json(&selection))
         .bind(follow_up_id)
         .bind(kind)
         .bind(disposition)
@@ -477,7 +514,7 @@ async fn open_follow_up(
     member: &Member,
     engagement: &str,
     id: &str,
-) -> Result<(i64, AuditSelection), ApiFailure> {
+) -> Result<(i64, FeedbackSelection), ApiFailure> {
     let parent = positive_id(id)?;
     let entry = load_follow_up(connection, member, engagement, parent).await?;
     if is_resolved(connection, member, engagement, parent).await? {
@@ -490,20 +527,37 @@ async fn verify_selection(
     tx: &mut Transaction<'_, Postgres>,
     member: &Member,
     engagement: &AuditEngagement,
-    selection: &AuditSelection,
+    selection: &FeedbackSelection,
 ) -> Result<(), ApiFailure> {
     match selection {
-        AuditSelection::Check {
+        FeedbackSelection::Existing(AuditSelection::Check {
             check_id,
             evidence_revision_digest,
-        } => {
+        }) => {
             selected_check(tx, member, engagement, check_id, evidence_revision_digest).await?;
         }
-        AuditSelection::Report {
+        FeedbackSelection::Existing(AuditSelection::Report {
             finding_id,
             report_id,
-        } => {
+        }) => {
             selected_report(tx, member, engagement, finding_id, report_id).await?;
+        }
+        FeedbackSelection::Manual(ManualFeedbackTarget::ManualEvidence {
+            control_id,
+            manual_evidence_id,
+            control_revision,
+            document_digest,
+        }) => {
+            let item = super::manual_evidence::ManualEvidenceSelection {
+                control_id: control_id.clone(),
+                manual_evidence_id: manual_evidence_id.clone(),
+            };
+            let evidence = super::manual_evidence::selected(tx, engagement, &item).await?;
+            if evidence.control_revision != *control_revision
+                || evidence.document_digest != *document_digest
+            {
+                return Err(not_found());
+            }
         }
     }
     Ok(())

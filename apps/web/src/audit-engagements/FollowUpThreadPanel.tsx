@@ -22,7 +22,7 @@ import {
   roleLabel,
 } from "./helpers";
 import { recordAuditEngagementFeedback } from "./transport";
-import { EngagementApiError, type AuditEngagement, type AuditSelection } from "./types";
+import { EngagementApiError, type AuditEngagement, type FeedbackSelection } from "./types";
 import { useFollowUpThread } from "./useEngagementFeedback";
 import { useStableRequestId } from "./useStableRequestId";
 
@@ -42,7 +42,7 @@ export function FollowUpThreadPanel({
   followUpId: string;
   refreshNonce: number;
   onClose: () => void;
-  onInspectSelection: (selection: AuditSelection) => void;
+  onInspectSelection: (selection: FeedbackSelection) => void;
   onFeedbackCommitted: () => void;
   onEngagementMissing: () => void;
   onAuthFailure: (error?: ApiError) => void;

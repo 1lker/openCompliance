@@ -90,10 +90,10 @@ pub(super) fn validate_metadata(
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ManualEvidence {
     pub(super) id: String,
-    control_revision: i32,
+    pub(crate) control_revision: i32,
     title: String,
     document_reference: String,
-    document_digest: String,
+    pub(crate) document_digest: String,
     evidence_on: NaiveDate,
     recorded_at: DateTime<Utc>,
     submitted_by_member_id: String,
