@@ -219,6 +219,26 @@ pub(crate) async fn member(
     .map_err(unavailable)
 }
 
+pub(crate) async fn require_workspace_role(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member_id: &str,
+    role: Role,
+) -> Result<(), ApiFailure> {
+    sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM workspace_members
+         WHERE workspace_id = $1 AND member_id = $2 AND role = $3 FOR SHARE",
+    )
+    .bind(workspace)
+    .bind(member_id)
+    .bind(role)
+    .fetch_optional(connection)
+    .await
+    .map_err(unavailable)?
+    .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
+    Ok(())
+}
+
 pub(crate) async fn event(
     connection: &mut PgConnection,
     workspace: &str,

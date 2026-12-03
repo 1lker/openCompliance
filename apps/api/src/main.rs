@@ -5,6 +5,7 @@ mod audit_engagement;
 mod check_review;
 mod check_review_store;
 mod checks;
+mod control_register;
 mod evidence_store;
 mod external_findings;
 mod github_approval;
@@ -76,6 +77,8 @@ pub(crate) struct AppState {
         export_bundle,
         access::current_session,
         assignment_members::list,
+        control_register::list,
+        control_register::create,
         access::sign_in,
         access::sign_out,
         oidc_routes::options,
@@ -531,6 +534,12 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         )
         .route("/overview", get(workspace_overview))
         .route("/workspace/members", get(assignment_members::list))
+        .route(
+            "/controls",
+            get(control_register::list)
+                .post(control_register::create)
+                .layer(DefaultBodyLimit::max(32 * 1024)),
+        )
         .route("/checks", get(list_checks))
         .route("/check-summaries", get(list_check_summaries))
         .route("/checks/{id}", get(check_detail))

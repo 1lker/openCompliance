@@ -150,7 +150,8 @@
           "id": "program-scope",
           "title": "Scope and control ownership",
           "description": "Define systems, entities, environments, control owners, review periods, and applicability.",
-          "status": "planned"
+          "status": "in_progress",
+          "pullRequest": 46
         },
         {
           "id": "risk-register",
