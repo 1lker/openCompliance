@@ -76,6 +76,8 @@ impl CaptureLocation {
 pub(crate) struct ReviewCapture {
     pub(crate) digest: String,
     pub(crate) merged_on: Option<NaiveDate>,
+    pub(crate) failed_change_approval: bool,
+    pub(crate) synthetic_example: bool,
 }
 
 pub(crate) async fn review_capture(
@@ -111,11 +113,24 @@ pub(crate) async fn review_capture(
         .and_then(serde_json::Value::as_str)
         .and_then(|value| DateTime::parse_from_rfc3339(value).ok())
         .map(|time| time.with_timezone(&Utc).date_naive());
+    let synthetic_example =
+        record.get("source").and_then(serde_json::Value::as_str) == Some("synthetic_example");
+    let failed_change_approval = (record.get("source").is_none() || synthetic_example)
+        && record
+            .pointer("/evaluation/ruleVersion")
+            .and_then(serde_json::Value::as_str)
+            == Some(github_approval::RULE_VERSION)
+        && record
+            .pointer("/evaluation/outcome")
+            .and_then(serde_json::Value::as_str)
+            == Some("failed");
     record.sort_all_objects();
     let bytes = serde_json::to_vec(&record).map_err(|_| StoreError::Serialization)?;
     Ok(Some(ReviewCapture {
         digest: format!("sha256:{:x}", Sha256::digest(bytes)),
         merged_on,
+        failed_change_approval,
+        synthetic_example,
     }))
 }
 
