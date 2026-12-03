@@ -72,6 +72,7 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
             || template == "/api/authentication"
             || template.starts_with("/api/oidc/")
             || template.starts_with(MINE)
+            || template == "/api/my-work"
         {
             continue;
         }
@@ -102,6 +103,21 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
             assert!(!response.headers().contains_key(header::CONTENT_DISPOSITION));
         }
     }
+
+    let (status, queue) = call(&app, "/api/my-work", Some(&participant), None).await;
+    assert_eq!(status, StatusCode::OK, "{queue}");
+    assert!(
+        ["overdue", "dueSoon", "upcoming", "noDate"]
+            .into_iter()
+            .all(|group| {
+                queue["groups"][group]["items"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|item| item["kind"] == "policy_acknowledgement")
+            }),
+        "{queue}"
+    );
 
     let global = json!({"workspaceId":workspace,"memberId":"operator","requestId":"policy"});
     let mut creation = global.clone();

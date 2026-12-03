@@ -13,6 +13,7 @@ export type WorkspaceView =
   | "policies"
   | "assigned-policies"
   | "members"
+  | "my-work"
   | "activity"
   | "roadmap"
   | "github"

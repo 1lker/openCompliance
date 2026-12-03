@@ -12,6 +12,7 @@ export const roleLabels: Record<WorkspaceAccess["role"], string> = {
 };
 
 export const views = {
+  "my-work": { label: "My work", href: "/?view=my-work" },
   overview: { label: "Overview", href: "/" },
   evidence: { label: "Evidence", href: "/?view=evidence" },
   "google-workspace": { label: "Google Workspace", href: "/?view=google-workspace" },
@@ -35,6 +36,7 @@ export type View = ViewKey | "github";
 export type NavIcon = IconName | ComponentType<SVGProps<SVGSVGElement>>;
 
 export const viewIcons: Record<View, NavIcon> = {
+  "my-work": "success",
   overview: "viewColumns",
   evidence: "copy",
   github: "wrench",
@@ -57,6 +59,7 @@ export const publicViewKeys: readonly ViewKey[] = ["overview", "evidence", "road
 
 export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> = {
   operator: [
+    "my-work",
     "overview",
     "evidence",
     "google-workspace",
@@ -72,16 +75,21 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "roadmap",
     "frameworks",
   ],
-  reviewer: ["overview", "evidence", "engagements", "roadmap"],
-  tester: ["findings", "roadmap"],
+  reviewer: ["my-work", "overview", "evidence", "engagements", "roadmap"],
+  tester: ["my-work", "findings", "roadmap"],
   participant: [],
 };
 
 export const workflowNavGroups: readonly {
-  id: "monitoring" | "controls" | "audits";
+  id: "work" | "monitoring" | "controls" | "audits";
   title: string;
   items: readonly View[];
 }[] = [
+  {
+    id: "work",
+    title: "Your work",
+    items: ["my-work"],
+  },
   {
     id: "monitoring",
     title: "Monitoring & evidence",

@@ -69,6 +69,7 @@ pub(crate) struct Report {
     authentication: Authentication,
     github: OptionalConfiguration,
     prowler: OptionalConfiguration,
+    due_soon_window: OptionalConfiguration,
     google_workspace: OptionalConfiguration,
     evidence_store: OptionalConfiguration,
     database: Database,
@@ -83,6 +84,7 @@ impl Report {
             )
             && self.github.valid()
             && self.prowler.valid()
+            && self.due_soon_window.valid()
             && self.google_workspace.valid()
             && self.evidence_store.valid()
             && matches!(self.database, Database::Current)
@@ -140,6 +142,7 @@ pub(crate) async fn inspect() -> Report {
             ),
         };
     let prowler = OptionalConfiguration::from_result(crate::control_register::prowler::configure());
+    let due_soon_window = OptionalConfiguration::from_result(crate::my_work::configure());
     let evidence_store = OptionalConfiguration::from_result(configured_evidence_store());
     let (database, preview_blocked) = tokio::time::timeout(
         DATABASE_CHECK_TIMEOUT,
@@ -155,6 +158,7 @@ pub(crate) async fn inspect() -> Report {
         authentication,
         github,
         prowler,
+        due_soon_window,
         google_workspace,
         evidence_store,
         database,
