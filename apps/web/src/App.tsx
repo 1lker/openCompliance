@@ -20,6 +20,7 @@ import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
 import MembersView, { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
 import ExternalFindings from "./ExternalFindings";
 import GitHubConnection from "./GitHubConnection";
+import MyWork from "./my-work/MyWork";
 import OperatorOverviewWorkflow from "./overview-workflow/OperatorOverviewWorkflow";
 import PolicyLibrary from "./policies/PolicyLibrary";
 import FrameworkPacks from "./framework-packs/FrameworkPacks";
@@ -88,14 +89,17 @@ function WorkspaceApp({
   }
   if (access?.role === "participant") {
     return (
-      <ParticipantShell workspaceId={access.workspaceId} appearanceMenu={appearanceMenu}
+      <ParticipantShell workspaceId={access.workspaceId} appearanceMenu={appearanceMenu} view={view === "my-work" ? "my-work" : "assigned-policies"}
+        onNavigate={navigate}
         signOutControl={<WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} />}>
         {signOutState.error && <Banner status="error" role="alert" title={signOutState.error} />}
-        {roleRestricted ? <EmptyState title="Assigned policies unavailable" headingLevel={2} />
-          : search !== "?view=assigned-policies" || verifyingNavigation || hideProtectedContent || state.kind === "loading"
-            ? <WorkspacePending view="assigned-policies" />
+        {roleRestricted ? <EmptyState title={view === "my-work" ? "My work unavailable" : "Assigned policies unavailable"} headingLevel={2} />
+          : search !== `?view=${view}` || verifyingNavigation || hideProtectedContent || state.kind === "loading"
+            ? <WorkspacePending view={view} />
             : state.kind === "session_ready"
-              ? <AssignedPolicies key={sessionKey} access={access} onAccessChange={onAccessChange} />
+              ? view === "my-work"
+                ? <MyWork key={sessionKey} access={access} onAccessChange={onAccessChange} />
+                : <AssignedPolicies key={sessionKey} access={access} onAccessChange={onAccessChange} />
               : <Banner status="error" role="alert" title="Could not verify workspace session."
                 endContent={<Button label="Retry" onClick={refresh} />} />}
       </ParticipantShell>
@@ -150,6 +154,12 @@ function WorkspaceApp({
           </Link>
         }
       />
+    );
+  } else if (view === "my-work" && access) {
+    content = verifyingNavigation ? (
+      <WorkspacePending view="my-work" />
+    ) : (
+      <MyWork key={sessionKey} access={access} onAccessChange={onAccessChange} />
     );
   } else if (view === "github") {
     content = (

@@ -81,6 +81,7 @@ test.describe("Workflow navigation and path derivations", () => {
       "overview",
     );
     expect(opGroups.map((g) => ({ title: g.title, keys: g.items.map((i) => i.key) }))).toEqual([
+      { title: "Your work", keys: ["my-work"] },
       { title: "Monitoring & evidence", keys: ["overview", "evidence", "github"] },
       {
         title: "Controls & governance",
@@ -103,6 +104,7 @@ test.describe("Workflow navigation and path derivations", () => {
       "evidence",
     );
     expect(reviewerGroups.map((g) => ({ title: g.title, keys: g.items.map((i) => i.key) }))).toEqual([
+      { title: "Your work", keys: ["my-work"] },
       { title: "Monitoring & evidence", keys: ["overview", "evidence"] },
       { title: "Audits & review", keys: ["engagements", "roadmap"] },
     ]);
@@ -112,6 +114,7 @@ test.describe("Workflow navigation and path derivations", () => {
       "findings",
     );
     expect(testerGroups.map((g) => ({ title: g.title, keys: g.items.map((i) => i.key) }))).toEqual([
+      { title: "Your work", keys: ["my-work"] },
       { title: "Audits & review", keys: ["findings", "roadmap"] },
     ]);
   });

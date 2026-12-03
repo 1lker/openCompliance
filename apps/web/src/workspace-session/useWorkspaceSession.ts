@@ -82,7 +82,7 @@ export function useWorkspaceSession() {
     handleUnauthenticatedViewChange,
   );
   const participant = access?.role === "participant";
-  const view = participant ? "assigned-policies" : requestedView;
+  const view = participant ? (requestedView === "my-work" ? "my-work" : "assigned-policies") : requestedView;
   const focusedException = view === "evidence" && isFocusedExceptionRoute(search);
   const checkView = isCheckView(view) && !focusedException;
   const sessionView = isSessionView(view) || focusedException;
@@ -217,7 +217,7 @@ export function useWorkspaceSession() {
   }, [needsTesterHomeRedirect, onNavigateSearch]);
 
   useEffect(() => {
-    if (participant && search !== "?view=assigned-policies") {
+    if (participant && search !== "?view=assigned-policies" && search !== "?view=my-work") {
       onNavigateSearch("?view=assigned-policies", { replace: true });
     }
   }, [participant, search, onNavigateSearch]);
