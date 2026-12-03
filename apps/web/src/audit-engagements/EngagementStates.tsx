@@ -31,13 +31,6 @@ export function StateText({
   );
 }
 
-/** Whether the engagement is open to its reviewer. Independent of where its period stands. */
-export function EngagementAccessState({ revoked }: { revoked: boolean }) {
-  return revoked
-    ? <StateText icon="close" tone="warning">Revoked</StateText>
-    : <StateText icon="check">Active</StateText>;
-}
-
 export const ENGAGEMENT_STATE_FORMS: Record<EngagementState, { icon: OcIconName; label: string }> = {
   draft: { icon: "oc:draft", label: "Draft" },
   released: { icon: "oc:released", label: "Released" },

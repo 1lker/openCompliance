@@ -453,7 +453,7 @@ function CreateEngagementForm({
             label="Lead reviewer"
             description={reviewerDirectory.status === "error"
               ? "Reviewers could not be loaded. You can invite the audit team after creating the engagement."
-              : "Optional. The lead reviewer can complete the engagement. Invite more reviewers from the engagement."}
+              : "The lead reviewer can complete the engagement. Invite more reviewers from the engagement."}
             placeholder={reviewerOptions.length > 0 ? "Choose by name" : "No reviewers in this workspace yet"}
             options={reviewerOptions}
             value={leadMemberId}
