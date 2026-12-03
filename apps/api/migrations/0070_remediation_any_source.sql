@@ -110,7 +110,7 @@ ALTER TABLE remediation_task_history
         (kind = 'assigned' AND owner_member_id IS NOT NULL AND proof_run_id IS NULL AND proof_check_id IS NULL
          AND fix_document_id IS NULL)
         OR
-        (kind = 'verified' AND owner_member_id IS NULL
+        (kind = 'verified'
          AND ((proof_check_id IS NOT NULL) <> (fix_document_id IS NOT NULL))
          AND (fix_document_id IS NULL) = (fix_document_version IS NULL))
     );
