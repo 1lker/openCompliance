@@ -168,7 +168,7 @@ test("verifies repository reachability and displays complete, incomplete and nev
 
   await verify.click();
   await expect(panel.getByText("Incomplete", { exact: true })).toBeVisible();
-  await expect(panel.getByText("The GitHub App is missing a required repository permission.")).toBeVisible();
+  await expect(panel.getByText("The GitHub App could not verify access to the configured repository with the required read permissions.")).toBeVisible();
   await expect(panel.locator(`time[datetime="${checkpoint}"]`)).toHaveCount(2);
   await expect(panel.locator('time[datetime="2026-11-03T08:10:00Z"]')).toBeVisible();
 
@@ -315,7 +315,7 @@ test("hides prior verification when the workspace session changes ahead of the c
     await page.goto("/?view=github");
     const panel = page.getByRole("region", { name: "Connection verification" });
     await panel.getByRole("button", { name: "Verify connection" }).click();
-    await expect(panel.locator(`time[datetime="${checkpoint}"]`)).toBeVisible();
+    await expect(panel.locator(`time[datetime="${checkpoint}"]`)).toHaveCount(2);
 
     access = { workspaceId: "replacement-workspace", memberId: "replacement", role: "operator" };
     const lookup = page.waitForRequest(connectionPath);
