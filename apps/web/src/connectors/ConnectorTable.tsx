@@ -1,16 +1,13 @@
 import { Code } from "@astryxdesign/core/Code";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Icon, type IconName } from "@astryxdesign/core/Icon";
-import { StatusDot, type StatusDotVariant } from "@astryxdesign/core/StatusDot";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment } from "react";
+import type { ConnectorHealth as HealthState } from "../api";
 import { DateText } from "../ui/DateText";
-import type { OcIconName } from "../ui/icons";
-import "../ui/icons";
+import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { DisconnectedBy } from "./CollectionNotice";
 import {
   providerLabels, resourceLabels, type Connector, type ConnectorHealth, type SecretProblem,
@@ -18,15 +15,16 @@ import {
 
 export type ConnectorAction = "validate" | "scope" | "rotate" | "disconnect" | "reconnect";
 
-type HealthForm = { label: string; detail?: string; variant: StatusDotVariant; icon: IconName | OcIconName };
-
-/** Connection health is its own fact (pattern 7): a labelled StatusDot, never merged with coverage or results. */
-const healthForms: Record<ConnectorHealth, HealthForm> = {
-  unchecked: { label: "Connected", detail: "Not checked yet", variant: "neutral", icon: "oc:connected" },
-  healthy: { label: "Connected", variant: "neutral", icon: "oc:connected" },
-  degraded: { label: "Needs attention", detail: "Degraded: rate limited or partial", variant: "warning", icon: "oc:needsAttention" },
-  failing: { label: "Needs attention", detail: "Failing: access refused or unreachable", variant: "warning", icon: "warning" },
-  disconnected: { label: "Not connected", detail: "Disconnected", variant: "neutral", icon: "oc:notConnected" },
+/**
+ * The inventory's health, drawn as connection health: the kit decides the form, and the
+ * inventory keeps what it knows about the state as a supporting line.
+ */
+const inventoryHealth: Record<ConnectorHealth, { state: HealthState; detail?: string }> = {
+  unchecked: { state: "configured", detail: "Not checked yet" },
+  healthy: { state: "verified" },
+  degraded: { state: "degraded", detail: "Degraded: rate limited or partial" },
+  failing: { state: "revoked", detail: "Failing: access refused or unreachable" },
+  disconnected: { state: "not_configured", detail: "Disconnected" },
 };
 
 const secretProblemTexts: Record<SecretProblem, string> = {
@@ -36,14 +34,11 @@ const secretProblemTexts: Record<SecretProblem, string> = {
 };
 
 export function HealthText({ health }: { health: ConnectorHealth }) {
-  const form = healthForms[health];
+  const { state, detail } = inventoryHealth[health];
   return (
     <VStack gap={0.5}>
-      <HStack as="span" gap={1.5} vAlign="center">
-        <StatusDot variant={form.variant} label={form.label} icon={<Icon icon={form.icon} size="xsm" />} />
-        <Text>{form.label}</Text>
-      </HStack>
-      {form.detail && <Text type="supporting">{form.detail}</Text>}
+      <ConnectorHealthText state={state} />
+      {detail && <Text type="supporting">{detail}</Text>}
     </VStack>
   );
 }

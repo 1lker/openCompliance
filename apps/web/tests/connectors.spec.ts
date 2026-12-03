@@ -85,6 +85,11 @@ test("lists every enabled connector with its selection, health and last complete
   const table = page.getByRole("table", { name: "Connectors" });
   await expect(table.getByRole("row")).toHaveCount(3);
   await expect(table).toContainText("northwind/payments-api");
+  // A healthy connection is on; a degraded one asks for attention.
+  const healthForm = (provider: string) =>
+    table.getByRole("row").filter({ hasText: provider }).locator("[data-status-form]").first();
+  await expect(healthForm("GitHub")).toHaveAttribute("data-status-form", "on");
+  await expect(healthForm("Google Workspace")).toHaveAttribute("data-status-form", "attention");
   await expect(page.getByText("2 connectors")).toBeVisible();
   expect(reads()).toBe(1);
   await expectAccessible(page);
