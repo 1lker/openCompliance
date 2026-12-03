@@ -136,6 +136,12 @@ Compose defaults to an HTTP loopback origin. Set `OPEN_COMPLIANCE_ORIGIN` to the
 
 Run `scripts/test-evidence-access.sh` to verify both roles in Chromium and WebKit against a fresh, isolated Docker database with synthetic records.
 
+## My work
+
+Every member opens **My work** from the navigation to see only the work assigned to them, grouped as overdue, due soon, upcoming and no due date. Operators see control reviews they own, evidence requests and remediation tasks assigned to them and exception decisions waiting for them. Reviewers see their audit engagements, testers their findings and participants the policies they have to acknowledge. Overdue means the same as on the program Overview, measured against the database clock.
+
+Set `OPEN_COMPLIANCE_DUE_SOON_DAYS` to a whole number of days greater than zero to show dated work that falls within that many days under **Due soon**. When it is unset, dated work that is not overdue is listed as upcoming. An invalid value stops the server at startup.
+
 ## Shared sign-in with OIDC
 
 Use a confidential OpenID Connect client with S256 PKCE. Keycloak is the self-hosted reference. Register the exact browser-facing callback `<OPEN_COMPLIANCE_ORIGIN>/api/oidc/callback` and configure an authentication flow that verifies MFA and emits the required ACR value.
