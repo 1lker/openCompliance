@@ -223,7 +223,7 @@
 }
 
 .engagements-digest-head {
-  min-inline-size: var(--spacing-16);
+  min-inline-size: var(--spacing-12);
   overflow: hidden;
   text-overflow: ellipsis;
 }
