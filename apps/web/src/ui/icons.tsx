@@ -6,6 +6,8 @@ import {
   BookOpen,
   Briefcase,
   Bug,
+  CalendarCheck,
+  CalendarClock,
   CalendarOff,
   CircleAlert,
   CircleDashed,
@@ -18,6 +20,7 @@ import {
   FileCheck,
   FileText,
   Gavel,
+  History,
   House,
   ListChecks,
   PencilLine,
@@ -72,6 +75,9 @@ const ocIcons = {
   "oc:needsAttention": <CircleAlert {...iconProps} />,
   "oc:taskOpen": <Wrench {...iconProps} />,
   "oc:taskClosed": <ClipboardCheck {...iconProps} />,
+  "oc:coverageCurrent": <CalendarCheck {...iconProps} />,
+  "oc:coverageBehind": <History {...iconProps} />,
+  "oc:coverageNotStarted": <CalendarClock {...iconProps} />,
 } as const;
 
 export type OcIconName = keyof typeof ocIcons;

@@ -1,7 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
 
 type ActivityEvent = components["schemas"]["ActivityEvent"];
 type LegacyEvent = Omit<ActivityEvent, "controlId" | "controlRevision">;
@@ -43,11 +43,13 @@ async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefi
 }
 
 async function workspaceNavigation(page: Page) {
-  if ((page.viewportSize()?.width ?? 1440) < 1024) {
-    await page.getByRole("button", { name: "Open navigation" }).press("Enter");
-    return page.getByRole("dialog", { name: "Navigation" });
-  }
-  return page.getByRole("navigation", { name: "Workspace navigation" });
+  const compact = (page.viewportSize()?.width ?? 1440) < 1024;
+  if (compact) await page.getByRole("button", { name: "Open navigation" }).press("Enter");
+  const navigation = compact
+    ? page.getByRole("dialog", { name: "Navigation" })
+    : page.getByRole("navigation", { name: "Workspace navigation" });
+  await expect(navigation).toBeVisible();
+  return navigation;
 }
 
 function activityList(page: Page) {
@@ -119,7 +121,7 @@ test("reads activity only after authorization and retries history by exact curso
   await expect(page.getByText("private event payload")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Load older activity", exact: true })).toHaveCount(0);
   expect(cursors.slice(failedInitialReads)).toEqual([null, first.id, first.id]);
-  const accessibility = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   if (page.viewportSize()?.width === 360) {

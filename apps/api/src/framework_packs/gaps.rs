@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use utoipa::ToSchema;
 
-use super::{Origin, PackPath, WriteBinding, active_pack, packs};
+use super::{Origin, PackPath, REQUIREMENT_IS_SECTION, WriteBinding, active_pack, packs};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
@@ -23,6 +23,7 @@ use crate::{
     control_register::{
         ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id,
         revisions::{current_revision, require_control},
+        starter_controls::adoption::{self as starter_adoption, NotAdoptedEntry},
     },
 };
 
@@ -79,6 +80,8 @@ pub(crate) struct Requirement {
     description: Option<String>,
     state: RequirementState,
     controls: Vec<MappedControl>,
+    /// Starter controls for this requirement the team chose not to adopt.
+    not_adopted: Vec<NotAdoptedEntry>,
 }
 
 #[derive(Default, Serialize, ToSchema)]
@@ -201,6 +204,11 @@ pub(crate) async fn requirements(
     .await
     .map_err(access::unavailable)?;
     let summary = packs::summary(&mut tx, &member, &path).await?;
+    let mut not_adopted = if path.origin == Origin::Shipped {
+        starter_adoption::not_adopted(&mut tx, &member, &path.framework, &path.edition).await?
+    } else {
+        HashMap::new()
+    };
     tx.commit().await.map_err(access::unavailable)?;
 
     let parents: HashSet<&str> = rows
@@ -238,6 +246,7 @@ pub(crate) async fn requirements(
             description: row.description.clone(),
             state,
             controls,
+            not_adopted: not_adopted.remove(&row.identifier).unwrap_or_default(),
         });
     }
     if let Some(section) = &section {
@@ -393,13 +402,10 @@ pub(crate) async fn map(
         ));
     }
 
-    let requirement = sqlx::query_as::<_, (i64, bool)>(
-        "SELECT r.id, EXISTS (
-             SELECT 1 FROM framework_pack_requirements child
-             WHERE (child.workspace_id, child.pack_id, child.parent_identifier) = (r.workspace_id, r.pack_id, r.identifier)
-         ) FROM framework_pack_requirements r
-         WHERE r.workspace_id = $1 AND r.pack_id = $2 AND r.identifier = $3",
-    )
+    let requirement = sqlx::query_as::<_, (i64, bool)>(&format!(
+        "SELECT r.id, {REQUIREMENT_IS_SECTION} FROM framework_pack_requirements r
+         WHERE r.workspace_id = $1 AND r.pack_id = $2 AND r.identifier = $3"
+    ))
     .bind(&member.workspace_id)
     .bind(pack.id)
     .bind(&input.requirement_identifier)

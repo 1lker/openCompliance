@@ -18,6 +18,12 @@ use crate::{
 };
 
 pub(crate) const PAGE_SIZE: usize = 30;
+/// Longest control title, in characters.
+pub(crate) const TITLE_MAX: usize = 160;
+/// Longest control objective, scope or rationale, in characters.
+pub(crate) const TEXT_MAX: usize = 2000;
+/// Largest JSON body a control write accepts.
+pub(crate) const BODY_LIMIT: usize = 32 * 1024;
 const CONTROL_FIELDS: &str = "SELECT c.id::text AS id, c.created_by_member_id, c.created_at,
            snapshot.definition, snapshot.revision, snapshot.revised_by_member_id, snapshot.revised_at,
            EXISTS (
@@ -27,13 +33,13 @@ const CONTROL_FIELDS: &str = "SELECT c.id::text AS id, c.created_by_member_id, c
                  AND owner.role = 'operator'
            ) AS owner_active";
 
-const ORIGINAL_DEFINITION: &str = "jsonb_build_object(
+pub(crate) const ORIGINAL_DEFINITION: &str = "jsonb_build_object(
     'title', c.title, 'objective', c.objective, 'scope', c.scope, 'ownerMemberId', c.owner_member_id,
     'applicability', c.applicability, 'applicabilityRationale', c.applicability_rationale,
     'nextReviewOn', c.next_review_on
 )";
 
-const LATEST_CONTROL_REVISION: &str = "LEFT JOIN LATERAL (
+pub(crate) const LATEST_CONTROL_REVISION: &str = "LEFT JOIN LATERAL (
              SELECT definition, revision, revised_by_member_id, revised_at
              FROM program_control_revisions r
              WHERE (r.workspace_id,r.control_id) = (c.workspace_id,c.id)
@@ -103,6 +109,7 @@ pub(crate) mod prowler;
 pub(crate) mod readiness;
 pub(crate) mod revisions;
 pub(crate) mod scope_links;
+pub(crate) mod starter_controls;
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -126,14 +133,14 @@ struct ControlDefinition {
 
 impl ControlDefinition {
     fn normalize(&mut self) -> Result<(), ApiFailure> {
-        self.title = text(&self.title, 160)?;
-        self.objective = text(&self.objective, 2000)?;
-        self.scope = text(&self.scope, 2000)?;
+        self.title = text(&self.title, TITLE_MAX)?;
+        self.objective = text(&self.objective, TEXT_MAX)?;
+        self.scope = text(&self.scope, TEXT_MAX)?;
         self.applicability_rationale = self
             .applicability_rationale
             .as_deref()
             .filter(|reason| !reason.trim().is_empty())
-            .map(|reason| text(reason, 2000))
+            .map(|reason| text(reason, TEXT_MAX))
             .transpose()?;
         if self.applicability == Applicability::Excluded && self.applicability_rationale.is_none() {
             return Err(api_error(
@@ -297,26 +304,7 @@ pub(crate) async fn create(
         Role::Operator,
     )
     .await?;
-    let created = sqlx::query_scalar::<_, i64>(
-        "INSERT INTO program_controls
-            (workspace_id, title, objective, scope, owner_member_id, applicability,
-             applicability_rationale, next_review_on, created_by_member_id, request_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-         ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING RETURNING id",
-    )
-    .bind(&member.workspace_id)
-    .bind(&definition.title)
-    .bind(&definition.objective)
-    .bind(&definition.scope)
-    .bind(&definition.owner_member_id)
-    .bind(definition.applicability)
-    .bind(&definition.applicability_rationale)
-    .bind(definition.next_review_on)
-    .bind(&member.member_id)
-    .bind(&input.request_id)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(access::unavailable)?;
+    let created = insert_control(&mut tx, &member, definition, &input.request_id).await?;
     let control = by_request(&mut tx, &member, &input.request_id)
         .await?
         .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
@@ -334,6 +322,35 @@ pub(crate) async fn create(
         StatusCode::OK
     };
     finish_write(tx, member, control, definition, status).await
+}
+
+/// Records a control at revision 1. Returns None when the member already used the request ID.
+async fn insert_control(
+    connection: &mut PgConnection,
+    member: &Member,
+    definition: &ControlDefinition,
+    request_id: &str,
+) -> Result<Option<i64>, ApiFailure> {
+    sqlx::query_scalar::<_, i64>(
+        "INSERT INTO program_controls
+            (workspace_id, title, objective, scope, owner_member_id, applicability,
+             applicability_rationale, next_review_on, created_by_member_id, request_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+         ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING RETURNING id",
+    )
+    .bind(&member.workspace_id)
+    .bind(&definition.title)
+    .bind(&definition.objective)
+    .bind(&definition.scope)
+    .bind(&definition.owner_member_id)
+    .bind(definition.applicability)
+    .bind(&definition.applicability_rationale)
+    .bind(definition.next_review_on)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(access::unavailable)
 }
 
 enum ControlActivity {

@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
 
 const actor = { workspaceId: "focused-exception-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
 const evidence: Check = {
@@ -103,7 +103,7 @@ test("opens a workspace-bound retained Failed receipt from Overview without touc
   expect(exact).toEqual(["proposal", "receipt"]);
   expect(eager).toEqual([]);
   await expect(entry.getByRole("link", { name: "Back to overview", exact: true })).toHaveAttribute("href", "/");
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
