@@ -256,7 +256,7 @@ test("picks an exact saved scope including duplicate names and distinguishes evi
   await expect(combobox).toBeFocused();
 
   await combobox.click();
-  await page.getByRole("option", { name: new RegExp(`Scope ${duplicateScope.id}`) }).click();
+  await page.getByRole("option", { name: /Environment/ }).click();
 
   await expect(section).toContainText(`${duplicateScope.name} · Environment`);
   await expect(section).toContainText(
@@ -475,7 +475,7 @@ test("paginates scoped controls, resets on snapshot changes, and preserves keybo
   await expect(section.getByRole("link", { name: "Program scope", exact: true })).toBeFocused();
 
   await section.getByRole("combobox", { name: /^Program scope/ }).click();
-  await page.getByRole("option", { name: new RegExp(`Scope ${duplicateScope.id}`) }).click();
+  await page.getByRole("option", { name: /Environment/ }).click();
   await expect(scopedLinks).toHaveText([controlCurrent.title]);
 
   await section.getByRole("button", { name: "Load more scoped controls", exact: true }).press("Enter");
@@ -492,7 +492,7 @@ test("paginates scoped controls, resets on snapshot changes, and preserves keybo
     await section.getByRole("button", { name: "Refresh scoped evidence", exact: true }).press("Enter");
     await heldRefresh;
     await section.getByRole("combobox", { name: /^Program scope/ }).click();
-    await page.getByRole("option", { name: new RegExp(`Scope ${primaryScope.id}`) }).click();
+    await page.getByRole("option", { name: /System/ }).click();
     await expect(scopedLinks).toHaveText([controlCurrent.title, controlEarlierOnly.title]);
   } finally {
     heldSwitch.resolve();
@@ -683,7 +683,7 @@ test("restores selected scope, requested page depth, and exact opening row focus
   await expect(section.getByRole("link", { name: controlCurrent.title, exact: true })).toBeVisible();
 
   await section.getByRole("combobox", { name: /^Program scope/ }).click();
-  await page.getByRole("option", { name: new RegExp(`Scope ${duplicateScope.id}`) }).click();
+  await page.getByRole("option", { name: /Environment/ }).click();
 
   const scopedLinks = section.getByRole("list", { name: "Scoped controls", exact: true }).getByRole("link");
   await expect(scopedLinks).toHaveCount(30);
