@@ -406,7 +406,7 @@ async fn read_coverage(
               AND run.id > COALESCE((SELECT max(done.id) FROM github_scheduled_check_runs done
                                      WHERE done.workspace_id = schedule.workspace_id AND done.complete), 0)
          ) streak
-         WHERE schedule.workspace_id = $1",
+         WHERE schedule.workspace_id = $1 AND schedule.enabled",
     )
     .bind(workspace)
     .fetch_optional(&mut **transaction)
@@ -622,6 +622,7 @@ mod tests {
         .unwrap();
         assert!(!lock_claim(&mut tx, &job).await.unwrap());
         let history = read(&mut tx, &workspace, None).await.unwrap();
+        assert!(history.coverage.is_some());
         assert_eq!(history.runs.len(), 1);
         assert_eq!(history.runs[0].id, job.fence.to_string());
         assert_eq!(history.runs[0].result, Outcome::Failed);
@@ -665,6 +666,10 @@ mod tests {
         assert!(!lock_claim(&mut tx, &invalidated).await.unwrap());
         let disabled = read(&mut tx, &workspace, None).await.unwrap();
         assert_eq!(disabled.runs.len(), 1);
+        assert!(
+            disabled.coverage.is_none(),
+            "a disabled schedule is unscheduled"
+        );
         let schedule = disabled.schedule.unwrap();
         assert!(!schedule.enabled);
         assert_eq!(schedule.interval_hours, 24);

@@ -33,7 +33,7 @@ const current: Coverage = {
   lastIncompleteReason: null,
 };
 
-async function mockWorkspace(page: Page, coverage: () => Coverage | null) {
+async function mockWorkspace(page: Page, coverage: () => Coverage | null, enabled: () => boolean = () => true) {
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await page.route("**/api/overview", (route) =>
     route.fulfill({
@@ -68,13 +68,13 @@ async function mockWorkspace(page: Page, coverage: () => Coverage | null) {
             from: "2026-11-28T09:00:00Z",
             until: "2026-11-29T09:00:00Z",
             recordedAt: "2026-11-29T09:00:20Z",
-            complete: lag?.state !== "behind",
-            reason: lag?.state === "behind" ? "source_unavailable" : null,
-            captured: lag?.state === "behind" ? null : 4,
+            complete: !lag?.incompleteRuns,
+            reason: lag?.incompleteRuns ? "source_unavailable" : null,
+            captured: lag?.incompleteRuns ? null : 4,
           },
         },
-        cadence: { intervalHours: 24, nextDueAt: "2026-12-04T09:00:00Z" },
-        freshness: lag?.state === "behind" ? "stale" : "current",
+        cadence: enabled() ? { intervalHours: 24, nextDueAt: "2026-12-04T09:00:00Z" } : null,
+        freshness: !enabled() ? "unscheduled" : lag?.state === "behind" ? "stale" : "current",
       },
     });
   });
@@ -85,8 +85,10 @@ async function mockWorkspace(page: Page, coverage: () => Coverage | null) {
         memberId: access.memberId,
         configured: true,
         requiresScopeRefresh: false,
-        schedule: { enabled: true, intervalHours: 24, nextRunAt: "2026-12-04T09:00:00Z" },
-        coverage: coverage(),
+        schedule: enabled()
+          ? { enabled: true, intervalHours: 24, nextRunAt: "2026-12-04T09:00:00Z" }
+          : { enabled: false, intervalHours: 24, nextRunAt: null },
+        coverage: enabled() ? coverage() : null,
         runs: [],
         nextBefore: null,
       },
@@ -130,4 +132,22 @@ test("shows how far collection is behind, why the last run stopped, and when it 
   await page.reload();
   await expect(panel.getByText("Enabled", { exact: true })).toBeVisible();
   await expect(panel.locator("[data-coverage-state]")).toHaveCount(0);
+});
+
+test("a disabled schedule shows as unscheduled, not behind", async ({ page }) => {
+  // The last run completed a week ago; the operator then disabled the schedule.
+  const idle: Coverage = { ...behind, incompleteRuns: 0, lastIncompleteReason: null };
+  await mockWorkspace(page, () => idle, () => false);
+  await page.goto("/");
+
+  const panel = page.getByRole("region", { name: "GitHub schedule" });
+  await expect(panel.getByText("Disabled", { exact: true })).toBeVisible();
+  await expect(panel.locator("[data-coverage-state]")).toHaveCount(0);
+  const strip = page.getByRole("list", { name: "Operator workflow path" });
+  await expect(strip.getByText("Unscheduled", { exact: true })).toBeVisible();
+  await expect(strip.getByRole("link", { name: "Enable collection schedule" })).toHaveAttribute(
+    "href",
+    "#github-schedule-heading",
+  );
+  await expect(strip.getByText("Collection behind", { exact: true })).toHaveCount(0);
 });

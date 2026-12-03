@@ -60,7 +60,7 @@ pub(crate) struct ScheduleResponse {
     configured: bool,
     requires_scope_refresh: bool,
     schedule: Option<ScheduleSettings>,
-    /// How far complete collection trails now; null without a schedule.
+    /// How far complete collection trails now; null without an enabled schedule.
     #[schema(required = true)]
     coverage: Option<CoverageLag>,
     runs: Vec<ScheduleRun>,

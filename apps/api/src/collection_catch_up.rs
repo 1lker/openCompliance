@@ -276,13 +276,23 @@ pub(crate) struct CoverageLag {
     pub(crate) last_incomplete_reason: Option<String>,
 }
 
+/// Whether coverage that starts missing at `uncovered_since` trails `as_of` by more
+/// than one schedule interval.
+pub(crate) fn is_behind(
+    uncovered_since: DateTime<Utc>,
+    as_of: DateTime<Utc>,
+    interval: TimeDelta,
+) -> bool {
+    uncovered_since < as_of - interval
+}
+
 pub(crate) fn coverage_state(
     covered_through: Option<DateTime<Utc>>,
     collecting_since: DateTime<Utc>,
     as_of: DateTime<Utc>,
     interval: TimeDelta,
 ) -> CoverageState {
-    if covered_through.unwrap_or(collecting_since) < as_of - interval {
+    if is_behind(covered_through.unwrap_or(collecting_since), as_of, interval) {
         CoverageState::Behind
     } else if covered_through.is_none() {
         CoverageState::NotStarted
