@@ -20,8 +20,11 @@ import {
   FileText,
   Gavel,
   History,
+  Hourglass,
   House,
   ListChecks,
+  MailCheck,
+  MailMinus,
   PencilLine,
   Plug,
   Replace,
@@ -74,6 +77,9 @@ const ocIcons = {
   "oc:coverageCurrent": <CalendarCheck {...iconProps} />,
   "oc:coverageBehind": <History {...iconProps} />,
   "oc:coverageNotStarted": <CalendarClock {...iconProps} />,
+  "oc:sent": <MailCheck {...iconProps} />,
+  "oc:queued": <Hourglass {...iconProps} />,
+  "oc:notSent": <MailMinus {...iconProps} />,
 } as const;
 
 export type OcIconName = keyof typeof ocIcons;

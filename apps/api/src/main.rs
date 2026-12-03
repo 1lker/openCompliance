@@ -27,6 +27,7 @@ mod github_window_store;
 mod google_routes;
 mod members;
 mod my_work;
+mod notifications;
 mod oidc_provider;
 mod oidc_routes;
 mod oidc_store;
@@ -244,6 +245,8 @@ pub(crate) struct AppState {
         control_register::starter_controls::import::import,
         control_register::starter_controls::updates::read,
         control_register::starter_controls::updates::apply_update,
+        notifications::routes::list,
+        notifications::routes::send_test,
         test_catalog::routes::list,
         test_catalog::routes::read
     ),
@@ -510,7 +513,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
         None
     };
     let google = google_routes::Config::load(&state.access, state.oidc.is_some())?;
+    let notifier_config = notifications::config::configure(state.access.origin())?;
+    let notifier = notifier_config
+        .clone()
+        .map(|config| tokio::spawn(notifications::worker::run(state.pool.clone(), config)));
     let mut router = app(state, Path::new(&web_dist));
+    if let Some(config) = notifier_config {
+        router = router.layer(Extension(config));
+    }
     if let Some(config) = google {
         router = router.layer(Extension(config));
     }
@@ -539,6 +549,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if let Some(scheduler) = scheduler {
         scheduler.abort();
         let _ = scheduler.await;
+    }
+    if let Some(notifier) = notifier {
+        notifier.abort();
+        let _ = notifier.await;
     }
     result?;
     Ok(())
@@ -1233,6 +1247,11 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         )
         .route("/my-work", get(my_work::list))
         .route("/my-work/{group}", get(my_work::list_group))
+        .route("/notifications", get(notifications::routes::list))
+        .route(
+            "/notifications/test",
+            post(notifications::routes::send_test).layer(DefaultBodyLimit::max(1024)),
+        )
         .merge(approval_example::switch::routes(&state.access))
         .route(
             "/starter-controls",
