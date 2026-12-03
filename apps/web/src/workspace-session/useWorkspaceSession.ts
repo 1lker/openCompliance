@@ -95,9 +95,11 @@ export function useWorkspaceSession() {
     (checkView && dataViewReady && hasProtectedScope && verifiedNavRevision !== navRevision)
     || (sessionView && state.kind === "session_ready" && access !== undefined && verifiedNavRevision !== navRevision)
   );
-  const hideProtectedContent = (checkView && verifyingNavigation)
-    || (checkView && dataViewReady && hasProtectedScope && sessionGateActive)
-    || (checkView && (state.kind === "overview_ready" || state.kind === "ready") && !dataViewReady);
+  const hasReadyDataForAnotherView = protectedView && isReadyWorkspaceState(state)
+    && (checkView ? !dataViewReady : state.kind !== "session_ready");
+  const hideProtectedContent = hasReadyDataForAnotherView || (checkView && (
+    verifyingNavigation || (dataViewReady && hasProtectedScope && sessionGateActive)
+  ));
 
   const resetScopeWatermarks = useCallback(() => {
     scopeRevision.current += 1;

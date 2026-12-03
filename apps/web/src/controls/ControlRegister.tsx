@@ -1,47 +1,22 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
-import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { HStack } from "@astryxdesign/core/HStack";
 import { pixel, proportional, Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useRef, useState, type Ref } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import CreateControlForm from "./CreateControlForm";
+import ControlDefinitionForm from "./ControlDefinitionForm";
+import ControlEvidence from "./ControlEvidence";
+import { applicabilityLabel, ControlFields, ControlOwner } from "./ControlFields";
+import ControlHistory from "./ControlHistory";
+import ControlManualEvidence from "./ControlManualEvidence";
 import type { Control } from "./transport";
 import { useControlRegister } from "./useControlRegister";
-
-function applicabilityLabel(control: Control) {
-  return control.applicability === "applicable" ? "Applicable" : "Excluded";
-}
-
-function Owner({ control }: { control: Control }) {
-  return <span><Code>{control.ownerMemberId}</Code>{!control.ownerActive && " (inactive)"}</span>;
-}
-
-function ControlDetails({ control, headingRef }: { control: Control; headingRef: Ref<HTMLHeadingElement> }) {
-  return (
-    <VStack as="section" aria-labelledby="control-detail-heading" gap={3}>
-      <Heading level={2} id="control-detail-heading" tabIndex={-1} ref={headingRef}>{control.title}</Heading>
-      <MetadataList label={{ position: "top" }}>
-        <MetadataListItem label="Objective"><Text as="span" style={{ whiteSpace: "pre-wrap" }}>{control.objective}</Text></MetadataListItem>
-        <MetadataListItem label="Scope"><Text as="span" style={{ whiteSpace: "pre-wrap" }}>{control.scope}</Text></MetadataListItem>
-        <MetadataListItem label="Owner"><Owner control={control} /></MetadataListItem>
-        <MetadataListItem label="Applicability">{applicabilityLabel(control)}</MetadataListItem>
-        {control.applicabilityRationale && (
-          <MetadataListItem label="Applicability rationale">
-            <Text as="span" style={{ whiteSpace: "pre-wrap" }}>{control.applicabilityRationale}</Text>
-          </MetadataListItem>
-        )}
-        <MetadataListItem label="Next review"><time dateTime={control.nextReviewOn}>{control.nextReviewOn}</time></MetadataListItem>
-      </MetadataList>
-    </VStack>
-  );
-}
 
 export default function ControlRegister({
   access,
@@ -50,17 +25,62 @@ export default function ControlRegister({
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { state, paging, loadOlder, save, retry } = useControlRegister(access, onAccessChange);
-  const [creating, setCreating] = useState(false);
+  const { state, paging, receiptRefresh, refreshReplayed, loadOlder, save, revise, loadLatest, handleHistoryError, retry } =
+    useControlRegister(access, onAccessChange);
+  const [form, setForm] = useState<"new" | Control>();
   const [selectedId, setSelectedId] = useState<string>();
+  const [showHistory, setShowHistory] = useState(false);
+  const [showEvidence, setShowEvidence] = useState(false);
+  const [showManualEvidence, setShowManualEvidence] = useState(false);
+  const [staleManualPins, setStaleManualPins] = useState<Set<string>>(() => new Set());
   const [announcement, setAnnouncement] = useState("");
   const newControl = useRef<HTMLButtonElement>(null);
+  const editControl = useRef<HTMLButtonElement>(null);
   const detailHeading = useRef<HTMLHeadingElement>(null);
+  const pendingFocus = useRef<"new" | "edit" | "detail" | undefined>(undefined);
+  const editing = form === "new" ? undefined : form;
+  const selected = state.kind === "ready" ? state.controls.find(({ id }) => id === selectedId) : undefined;
+  const selectedPin = selected && `${selected.id}:${selected.revision}`;
 
   function openDetail(control: Control) {
+    if (control.id !== selectedId) {
+      if (editing) setForm(undefined);
+      setShowHistory(false);
+      setShowEvidence(false);
+      setShowManualEvidence(false);
+    }
     setSelectedId(control.id);
-    window.requestAnimationFrame(() => detailHeading.current?.focus());
+    if (control.id === selectedId && detailHeading.current) {
+      detailHeading.current.focus();
+    } else {
+      pendingFocus.current = "detail";
+    }
   }
+
+  async function reloadSelectedControl(signal: AbortSignal) {
+    if (!selected) return;
+    const latest = await loadLatest(selected, signal);
+    if (latest && !signal.aborted) detailHeading.current?.focus();
+  }
+
+  function loadSavedControl(receipt: Control) {
+    void refreshReplayed(receipt, (current) => {
+      setAnnouncement(receipt.revision === 1 ? "Control saved." : "Control revision saved.");
+      openDetail(current);
+    });
+  }
+
+  useLayoutEffect(() => {
+    const target = pendingFocus.current;
+    const element = target === "detail" ? detailHeading.current
+      : target === "edit" ? editControl.current
+      : target === "new" ? newControl.current
+      : null;
+    if (element) {
+      pendingFocus.current = undefined;
+      element.focus();
+    }
+  }, [form, receiptRefresh, selected]);
 
   if (state.kind === "loading") return <WorkspacePending view="controls" />;
   if (state.kind === "unavailable") {
@@ -69,29 +89,53 @@ export default function ControlRegister({
   if (state.kind === "error") {
     return <Banner status="error" role="alert" title="Could not load controls" endContent={<Button label="Retry" onClick={retry} />} />;
   }
+  if (receiptRefresh) {
+    const failed = receiptRefresh.kind === "error";
+    return (
+      <Banner
+        status={failed ? "warning" : "info"}
+        role={failed ? "alert" : "status"}
+        title={`Revision ${receiptRefresh.receipt.revision} was saved`}
+        description={failed ? "Could not load the current revision. Retry to continue." : "Loading the current revision."}
+        endContent={failed ? (
+          <Button label="Retry loading current revision" onClick={() => loadSavedControl(receiptRefresh.receipt)} />
+        ) : undefined}
+      />
+    );
+  }
   if (state.kind !== "ready") return null;
 
-  const selected = state.controls.find(({ id }) => id === selectedId);
   return (
     <VStack gap={5} style={{ overflowWrap: "anywhere" }}>
-      {creating ? (
-        <CreateControlForm
+      {form ? (
+        <ControlDefinitionForm
+          key={editing ? `${editing.id}:${editing.revision}` : "new"}
           access={access}
+          initial={editing}
           onAccessChange={onAccessChange}
-          save={save}
-          onSaved={(control) => {
-            setCreating(false);
-            setAnnouncement("Control saved.");
-            openDetail(control);
+          save={editing ? (definition, requestId, signal) => revise(editing, definition, requestId, signal) : save}
+          onLoadLatest={editing ? async (signal) => {
+            const latest = await loadLatest(editing, signal);
+            if (!signal.aborted && latest) setForm(latest);
+          } : undefined}
+          onSaved={({ status, control }) => {
+            setForm(undefined);
+            if (status === 200) {
+              setShowHistory(false);
+              loadSavedControl(control);
+            } else {
+              setAnnouncement(editing ? "Control revision saved." : "Control saved.");
+              openDetail(control);
+            }
           }}
           onCancel={() => {
-            setCreating(false);
-            window.requestAnimationFrame(() => newControl.current?.focus());
+            pendingFocus.current = editing ? "edit" : "new";
+            setForm(undefined);
           }}
         />
       ) : (
         <VStack hAlign="start">
-          <Button ref={newControl} label="New control" onClick={() => { setAnnouncement(""); setCreating(true); }} />
+          <Button ref={newControl} label="New control" onClick={() => { setAnnouncement(""); setForm("new"); }} />
         </VStack>
       )}
       {announcement && <Text as="p" role="status">{announcement}</Text>}
@@ -116,7 +160,7 @@ export default function ControlRegister({
                   />
                 ),
               },
-              { key: "owner", header: "Owner", width: proportional(1, { minWidth: 132 }), renderCell: (control) => <Owner control={control} /> },
+              { key: "owner", header: "Owner", width: proportional(1, { minWidth: 132 }), renderCell: (control) => <ControlOwner control={control} /> },
               { key: "applicability", header: "Applicability", width: pixel(112), renderCell: applicabilityLabel },
               {
                 key: "nextReview",
@@ -138,13 +182,75 @@ export default function ControlRegister({
             </VStack>
           )}
         </VStack>
-      ) : !creating && (
+      ) : !form && (
         <EmptyState title="No controls yet" headingLevel={2} description="Create a control definition to record its owner, scope, and next review date." />
       )}
-      {selected && (
+      {selected && !editing && (
         <>
           <Divider />
-          <ControlDetails control={selected} headingRef={detailHeading} />
+          <VStack as="section" aria-labelledby="control-detail-heading" gap={3}>
+            <Heading level={2} id="control-detail-heading" tabIndex={-1} ref={detailHeading}>{selected.title}</Heading>
+            <Text as="p" color="secondary">Revision {selected.revision}</Text>
+            <ControlFields control={selected} />
+            <HStack gap={2} wrap="wrap">
+              <Button
+                ref={editControl}
+                label="Edit control"
+                variant="secondary"
+                isDisabled={Boolean(form)}
+                onClick={() => { setAnnouncement(""); setForm(selected); }}
+              />
+              <Button
+                label={showHistory ? "Hide revision history" : "View revision history"}
+                variant="ghost"
+                aria-expanded={showHistory}
+                aria-controls={showHistory ? "control-history" : undefined}
+                onClick={() => setShowHistory((visible) => !visible)}
+              />
+              <Button
+                label={showEvidence ? "Hide linked evidence" : "View linked evidence"}
+                variant="ghost"
+                aria-expanded={showEvidence}
+                aria-controls={showEvidence ? "control-evidence" : undefined}
+                onClick={() => setShowEvidence((visible) => !visible)}
+              />
+              <Button
+                label={showManualEvidence ? "Hide manual evidence" : "View manual evidence"}
+                variant="ghost"
+                aria-expanded={showManualEvidence}
+                aria-controls={showManualEvidence ? "control-manual-evidence" : undefined}
+                onClick={() => setShowManualEvidence((visible) => !visible)}
+              />
+            </HStack>
+            {showHistory && (
+              <ControlHistory
+                key={`${selected.id}:${selected.revision}`}
+                access={access}
+                controlId={selected.id}
+                onAccessError={handleHistoryError}
+              />
+            )}
+            {showEvidence && (
+              <ControlEvidence
+                key={`${selected.id}:${selected.revision}`}
+                access={access}
+                control={selected}
+                onAccessError={handleHistoryError}
+                onReloadControl={reloadSelectedControl}
+              />
+            )}
+            {showManualEvidence && selectedPin && (
+              <ControlManualEvidence
+                key={`manual:${selectedPin}`}
+                access={access}
+                control={selected}
+                needsReload={staleManualPins.has(selectedPin)}
+                onAccessError={handleHistoryError}
+                onReloadControl={reloadSelectedControl}
+                onStaleControl={() => setStaleManualPins((pins) => new Set([...pins, selectedPin]))}
+              />
+            )}
+          </VStack>
         </>
       )}
     </VStack>

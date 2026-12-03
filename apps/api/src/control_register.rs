@@ -18,15 +18,24 @@ use crate::{
 };
 
 const PAGE_SIZE: usize = 30;
-const CONTROL_SELECT: &str = "SELECT c.id::text AS id, c.title, c.objective, c.scope,
-           c.owner_member_id, c.applicability, c.applicability_rationale, c.next_review_on,
-           c.created_by_member_id, c.created_at,
+const CONTROL_FIELDS: &str = "SELECT c.id::text AS id, c.created_by_member_id, c.created_at,
+           snapshot.definition, snapshot.revision, snapshot.revised_by_member_id, snapshot.revised_at,
            EXISTS (
                SELECT 1 FROM workspace_members owner
-               WHERE owner.workspace_id = c.workspace_id AND owner.member_id = c.owner_member_id
+               WHERE owner.workspace_id = c.workspace_id
+                 AND owner.member_id = snapshot.definition->>'ownerMemberId'
                  AND owner.role = 'operator'
-           ) AS owner_active
-     FROM program_controls c WHERE c.workspace_id = $1";
+           ) AS owner_active";
+
+const ORIGINAL_DEFINITION: &str = "jsonb_build_object(
+    'title', c.title, 'objective', c.objective, 'scope', c.scope, 'ownerMemberId', c.owner_member_id,
+    'applicability', c.applicability, 'applicabilityRationale', c.applicability_rationale,
+    'nextReviewOn', c.next_review_on
+)";
+
+pub(crate) mod evidence_links;
+pub(crate) mod manual_evidence;
+pub(crate) mod revisions;
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -36,7 +45,7 @@ enum Applicability {
     Excluded,
 }
 
-#[derive(Deserialize, FromRow, PartialEq, Serialize, ToSchema)]
+#[derive(Deserialize, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct ControlDefinition {
     title: String,
@@ -82,15 +91,33 @@ pub(crate) struct CreateControl {
     definition: ControlDefinition,
 }
 
+impl CreateControl {
+    fn validate(&mut self, member: &Member) -> Result<(), ApiFailure> {
+        if self.workspace_id != member.workspace_id {
+            return Err(not_found());
+        }
+        if self.member_id != member.member_id {
+            return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+        }
+        if !valid_id(&self.request_id) {
+            return Err(invalid());
+        }
+        self.definition.normalize()
+    }
+}
+
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct Control {
     id: String,
     #[serde(flatten)]
-    #[sqlx(flatten)]
+    #[sqlx(json)]
     definition: ControlDefinition,
     created_by_member_id: String,
     created_at: DateTime<Utc>,
+    revision: i32,
+    revised_by_member_id: String,
+    revised_at: DateTime<Utc>,
     owner_active: bool,
 }
 
@@ -118,7 +145,7 @@ pub(crate) struct ControlPage {
     get, path = "/api/controls", operation_id = "listControls",
     params(("before" = Option<String>, Query, description = "Use nextBefore from the preceding page")),
     responses(
-        (status = 200, description = "Up to 30 control definitions in the active operator workspace, newest first", body = ControlPage),
+        (status = 200, description = "Current definitions for up to 30 controls in the active operator workspace, newest first", body = ControlPage),
         (status = 400, description = "Invalid page cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Controls unavailable in this scope", body = ApiError),
@@ -134,7 +161,25 @@ pub(crate) async fn list(
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let mut controls = sqlx::query_as::<_, Control>(&format!(
-        "{CONTROL_SELECT} AND ($2::bigint IS NULL OR c.id < $2) ORDER BY c.id DESC LIMIT $3"
+        "{CONTROL_FIELDS}
+         FROM (
+             SELECT * FROM program_controls
+             WHERE workspace_id = $1 AND ($2::bigint IS NULL OR id < $2)
+             ORDER BY id DESC LIMIT $3
+         ) c
+         LEFT JOIN LATERAL (
+             SELECT definition, revision, revised_by_member_id, revised_at
+             FROM program_control_revisions r
+             WHERE (r.workspace_id,r.control_id) = (c.workspace_id,c.id)
+             ORDER BY r.revision DESC LIMIT 1
+         ) latest ON TRUE
+         CROSS JOIN LATERAL (
+             SELECT COALESCE(latest.definition, {ORIGINAL_DEFINITION}) AS definition,
+                    COALESCE(latest.revision, 1) AS revision,
+                    COALESCE(latest.revised_by_member_id, c.created_by_member_id) AS revised_by_member_id,
+                    COALESCE(latest.revised_at, c.created_at) AS revised_at
+         ) snapshot
+         ORDER BY c.id DESC"
     ))
     .bind(&member.workspace_id)
     .bind(before)
@@ -160,7 +205,7 @@ pub(crate) async fn list(
     post, path = "/api/controls", operation_id = "createControl",
     request_body = CreateControl,
     responses(
-        (status = 200, description = "Existing control for the exact request", body = ControlResponse),
+        (status = 200, description = "Original control definition for the exact request", body = ControlResponse),
         (status = 201, description = "Control definition recorded", body = ControlResponse),
         (status = 400, description = "Invalid definition or excluded applicability has no rationale", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
@@ -177,18 +222,9 @@ pub(crate) async fn create(
 ) -> Result<(StatusCode, Json<ControlResponse>), ApiFailure> {
     let (mut tx, member) = operator(&state, &headers, true).await?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
-    if input.workspace_id != member.workspace_id {
-        return Err(not_found());
-    }
-    if input.member_id != member.member_id {
-        return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
-    }
-    if !valid_id(&input.request_id) {
-        return Err(invalid());
-    }
-    input.definition.normalize()?;
+    input.validate(&member)?;
     if let Some(control) = by_request(&mut tx, &member, &input.request_id).await? {
-        return finish_create(tx, member, control, &input.definition, StatusCode::OK).await;
+        return finish_write(tx, member, control, &input.definition, StatusCode::OK).await;
     }
 
     let definition = &input.definition;
@@ -229,10 +265,10 @@ pub(crate) async fn create(
     } else {
         StatusCode::OK
     };
-    finish_create(tx, member, control, definition, status).await
+    finish_write(tx, member, control, definition, status).await
 }
 
-async fn finish_create(
+async fn finish_write(
     tx: Transaction<'_, Postgres>,
     member: Member,
     control: Control,
@@ -258,7 +294,13 @@ async fn by_request(
     request_id: &str,
 ) -> Result<Option<Control>, ApiFailure> {
     sqlx::query_as(&format!(
-        "{CONTROL_SELECT} AND c.created_by_member_id = $2 AND c.request_id = $3"
+        "{CONTROL_FIELDS}
+         FROM program_controls c
+         CROSS JOIN LATERAL (
+             SELECT {ORIGINAL_DEFINITION} AS definition, 1 AS revision,
+                    c.created_by_member_id AS revised_by_member_id, c.created_at AS revised_at
+         ) snapshot
+         WHERE c.workspace_id=$1 AND c.created_by_member_id=$2 AND c.request_id=$3"
     ))
     .bind(&member.workspace_id)
     .bind(&member.member_id)

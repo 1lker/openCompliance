@@ -79,6 +79,12 @@ pub(crate) struct AppState {
         assignment_members::list,
         control_register::list,
         control_register::create,
+        control_register::revisions::list,
+        control_register::revisions::append,
+        control_register::evidence_links::list,
+        control_register::evidence_links::attach,
+        control_register::manual_evidence::list,
+        control_register::manual_evidence::record,
         access::sign_in,
         access::sign_out,
         oidc_routes::options,
@@ -533,6 +539,24 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             get(audit_engagement::feedback::thread),
         )
         .route("/overview", get(workspace_overview))
+        .route(
+            "/controls/{id}/revisions",
+            get(control_register::revisions::list)
+                .post(control_register::revisions::append)
+                .layer(DefaultBodyLimit::max(32 * 1024)),
+        )
+        .route(
+            "/controls/{id}/evidence-links",
+            get(control_register::evidence_links::list)
+                .post(control_register::evidence_links::attach)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/controls/{id}/manual-evidence",
+            get(control_register::manual_evidence::list)
+                .post(control_register::manual_evidence::record)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
         .route("/workspace/members", get(assignment_members::list))
         .route(
             "/controls",

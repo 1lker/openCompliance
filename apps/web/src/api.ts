@@ -53,13 +53,17 @@ export function decodeWorkspaceAccess(value: unknown): WorkspaceAccess {
   };
 }
 
-export function decodeCheckSummary(value: unknown): CheckSummary {
+function isTimestamp(value: unknown): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+function decodeCheckSummary(value: unknown): CheckSummary {
   if (
     !isRecord(value)
     || typeof value.id !== "string"
     || typeof value.title !== "string"
     || typeof value.repository !== "string"
-    || typeof value.checkedAt !== "string"
+    || !isTimestamp(value.checkedAt)
     || typeof value.status !== "string"
     || !validCheckStatuses.has(value.status)
   ) {
@@ -134,7 +138,7 @@ function decodeOptionalAccess(value: unknown): WorkspaceAccess | null | undefine
   return decodeWorkspaceAccess(value);
 }
 
-export function decodeOverview(value: unknown): Overview {
+function decodeOverview(value: unknown): Overview {
   if (
     !isRecord(value)
     || !isNonNegativeSafeInteger(value.total)
@@ -142,8 +146,9 @@ export function decodeOverview(value: unknown): Overview {
     || !isNonNegativeSafeInteger(value.failed)
     || !isNonNegativeSafeInteger(value.insufficientEvidence)
     || !isNonNegativeSafeInteger(value.repositoryCount)
-    || (value.latestCheckedAt !== null && typeof value.latestCheckedAt !== "string")
+    || (value.latestCheckedAt !== null && !isTimestamp(value.latestCheckedAt))
     || !Array.isArray(value.recentChecks)
+    || value.recentChecks.length > 5
   ) {
     throw new Error("Invalid workspace overview payload");
   }

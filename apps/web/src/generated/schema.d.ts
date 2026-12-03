@@ -420,6 +420,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/controls/{id}/evidence-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listControlEvidenceLinks"];
+        put?: never;
+        post: operations["attachControlEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/controls/{id}/manual-evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listManualControlEvidence"];
+        put?: never;
+        post: operations["recordManualControlEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/controls/{id}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listControlRevisions"];
+        put?: never;
+        post: operations["appendControlRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/external-findings": {
         parameters: {
             query?: never;
@@ -613,6 +661,14 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        AttachEvidence: {
+            checkId: string;
+            evidenceRevisionDigest: string;
+            /** Format: int32 */
+            expectedRevision: number;
+            memberId: string;
+            workspaceId: string;
+        };
         AuditCheckEvidence: components["schemas"]["Receipt"] & {
             access: components["schemas"]["Member"];
         };
@@ -798,6 +854,11 @@ export interface components {
             createdByMemberId: string;
             id: string;
             ownerActive: boolean;
+            /** Format: date-time */
+            revisedAt: string;
+            revisedByMemberId: string;
+            /** Format: int32 */
+            revision: number;
         };
         ControlDefinition: {
             applicability: components["schemas"]["Applicability"];
@@ -875,6 +936,30 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        EvidenceLink: {
+            checkId: string;
+            checkTitle: string;
+            /** Format: date-time */
+            checkedAt: string;
+            /** Format: int32 */
+            controlRevision: number;
+            evidenceRevisionDigest: string;
+            id: string;
+            /** Format: date-time */
+            linkedAt: string;
+            linkedByMemberId: string;
+            /** @description Recorded outcome of the linked check revision. */
+            result: components["schemas"]["CheckStatus"];
+        };
+        EvidenceLinkPage: {
+            access: components["schemas"]["Member"];
+            links: components["schemas"]["EvidenceLink"][];
+            nextBefore: string | null;
+        };
+        EvidenceLinkResponse: {
+            access: components["schemas"]["Member"];
+            link: components["schemas"]["EvidenceLink"];
+        };
         ExportRequest: {
             workspaceId: string;
         };
@@ -942,6 +1027,28 @@ export interface components {
         };
         /** @enum {string} */
         HistoryKind: "assigned" | "verified";
+        ManualEvidence: {
+            /** Format: int32 */
+            controlRevision: number;
+            documentDigest: string;
+            documentReference: string;
+            /** Format: date */
+            evidenceOn: string;
+            id: string;
+            /** Format: date-time */
+            recordedAt: string;
+            submittedByMemberId: string;
+            title: string;
+        };
+        ManualEvidencePage: {
+            access: components["schemas"]["Member"];
+            evidence: components["schemas"]["ManualEvidence"][];
+            nextBefore: string | null;
+        };
+        ManualEvidenceResponse: {
+            access: components["schemas"]["Member"];
+            evidence: components["schemas"]["ManualEvidence"];
+        };
         Member: {
             memberId: string;
             role: components["schemas"]["Role"];
@@ -988,6 +1095,20 @@ export interface components {
         RecordDispositionRequest: components["schemas"]["Binding"] & {
             disposition: components["schemas"]["RecordedDisposition"];
             rationale: string;
+        };
+        RecordManualEvidence: {
+            /** @description Submitter-provided SHA-256 of the exact document bytes, prefixed with sha256:. */
+            documentDigest: string;
+            /** @description Opaque reference assigned by the document custodian. */
+            documentReference: string;
+            /** Format: date */
+            evidenceOn: string;
+            /** Format: int32 */
+            expectedRevision: number;
+            memberId: string;
+            requestId: string;
+            title: string;
+            workspaceId: string;
         };
         RecordReport: components["schemas"]["FindingRequestBinding"] & {
             /** Format: date */
@@ -1065,6 +1186,15 @@ export interface components {
         ReviewResponse: components["schemas"]["CheckReview"] & {
             evidence: components["schemas"]["Check"];
         };
+        ReviseControl: components["schemas"]["CreateControl"] & {
+            /** Format: int32 */
+            expectedRevision: number;
+        };
+        RevisionPage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            revisions: components["schemas"]["Control"][];
+        };
         /** @enum {string} */
         Role: "operator" | "reviewer" | "tester";
         ScheduleRequest: {
@@ -1085,6 +1215,8 @@ export interface components {
         };
         ScheduleRun: {
             checkIds: string[];
+            /** @description Recorded metadata for checks linked to this run. */
+            checks?: components["schemas"]["CheckSummary"][];
             complete: boolean;
             /** Format: date-time */
             dueAt: string;
@@ -2995,7 +3127,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Up to 30 control definitions in the active operator workspace, newest first */
+            /** @description Current definitions for up to 30 controls in the active operator workspace, newest first */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3055,7 +3187,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Existing control for the exact request */
+            /** @description Original control definition for the exact request */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3119,6 +3251,462 @@ export interface operations {
                 };
             };
             /** @description Control definition could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listControlEvidenceLinks: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 pinned check revisions across the control history, newest links first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceLinkPage"];
+                };
+            };
+            /** @description Invalid control ID or page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control evidence links could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    attachControlEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachEvidence"];
+            };
+        };
+        responses: {
+            /** @description The exact evidence link already exists */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceLinkResponse"];
+                };
+            };
+            /** @description The selected check revision was pinned to the current control revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceLinkResponse"];
+                };
+            };
+            /** @description Invalid control, check or evidence revision identifiers */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control or check unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The selected control or evidence revision changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The evidence revision or its link could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listManualControlEvidence: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 manual evidence records across control revisions, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualEvidencePage"];
+                };
+            };
+            /** @description Invalid control ID or page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Manual evidence could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordManualControlEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordManualEvidence"];
+            };
+        };
+        responses: {
+            /** @description Original manual evidence record for the exact request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualEvidenceResponse"];
+                };
+            };
+            /** @description Custodian document metadata recorded for the current control revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualEvidenceResponse"];
+                };
+            };
+            /** @description Invalid control ID, date or document metadata */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Expected control revision is stale or the request ID conflicts */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Manual evidence could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listControlRevisions: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding history page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 immutable control revisions, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevisionPage"];
+                };
+            };
+            /** @description Invalid control ID or revision cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control revisions could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    appendControlRevision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviseControl"];
+            };
+        };
+        responses: {
+            /** @description Original saved revision for the exact request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlResponse"];
+                };
+            };
+            /** @description New control revision recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlResponse"];
+                };
+            };
+            /** @description Invalid revision or control definition */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control or the requested operator owner unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Expected revision is stale or request ID belongs to a different revision request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control revision could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;

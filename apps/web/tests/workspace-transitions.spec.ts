@@ -1206,6 +1206,23 @@ test("renders Overview from GET /api/overview without fetching GET /api/checks a
   await expectNoHorizontalOverflow(page);
 });
 
+test("offers a retry when an Overview timestamp cannot be rendered", async ({ page }) => {
+  let valid = false;
+  await mockOptionalOperatorPanels(page);
+  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+  await page.route(overviewPath, (route) => route.fulfill({ json: {
+    ...toOverviewPayload([check], access),
+    latestCheckedAt: valid ? check.checkedAt : "unavailable",
+  } }));
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Could not load evidence", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Recent checks", exact: true })).toHaveCount(0);
+  valid = true;
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Recent checks", exact: true }).getByRole("link", { name: new RegExp(check.title) })).toBeVisible();
+});
+
 test("supersedes held broader GET /api/overview 200 after 401 then same-identity 200 session probes and handles Overview 503 Retry", async ({ page }) => {
   const reviewerIdentity = {
     workspaceId: "alpha",

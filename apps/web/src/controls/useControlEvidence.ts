@@ -1,0 +1,130 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { WorkspaceAccess } from "../api";
+import { attachEvidence, listEvidence, listEvidenceChoices, previewEvidence } from "./evidenceTransport";
+import type { CheckCursor, CheckSummary, EvidenceLink, EvidencePreview } from "./evidenceTransport";
+import { ControlApiError, type Control } from "./transport";
+
+type Links = { links: EvidenceLink[]; nextBefore: string | null };
+type Choices = { checks: CheckSummary[]; nextCursor: CheckCursor | null };
+type Stage = "closed" | "choose" | "confirm" | "stale-evidence" | "stale-control";
+const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
+
+export function useControlEvidence(
+  access: WorkspaceAccess,
+  control: Control,
+  onAccessError: (failure: unknown) => boolean,
+  onReloadControl: (signal: AbortSignal) => Promise<unknown>,
+) {
+  const { id, revision } = control;
+  const [page, setPage] = useState<Links>();
+  const [listBusy, setListBusy] = useState(true);
+  const [listError, setListError] = useState(false);
+  const [stage, setStage] = useState<Stage>("closed");
+  const [choices, setChoices] = useState<Choices>();
+  const [preview, setPreview] = useState<EvidencePreview>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const listing = useRef<AbortController | null>(null);
+  const interaction = useRef<AbortController | null>(null);
+
+  const loadLinks = useCallback(async (before: string | null = null) => {
+    listing.current?.abort();
+    const controller = new AbortController();
+    listing.current = controller;
+    const { signal } = controller;
+    setListBusy(true);
+    setListError(false);
+    try {
+      const next = await listEvidence(access, id, before, bounded(signal));
+      if (signal.aborted) return;
+      setPage((previous) => before && previous ? {
+        links: [...previous.links, ...next.links.filter((link) => !previous.links.some((item) => item.id === link.id))],
+        nextBefore: next.nextBefore,
+      } : next);
+    } catch (failure) {
+      if (!signal.aborted && !onAccessError(failure)) setListError(true);
+    } finally {
+      if (!signal.aborted) setListBusy(false);
+    }
+  }, [access, id, onAccessError]);
+
+  useEffect(() => {
+    void loadLinks();
+    return () => {
+      listing.current?.abort();
+      interaction.current?.abort();
+    };
+  }, [loadLinks]);
+
+  async function act(operation: (signal: AbortSignal) => Promise<unknown>, failureMessage: string) {
+    interaction.current?.abort();
+    const controller = new AbortController();
+    interaction.current = controller;
+    const { signal } = controller;
+    setBusy(true);
+    setError("");
+    try {
+      await operation(signal);
+    } catch (failure) {
+      if (signal.aborted || onAccessError(failure)) return;
+      if (failure instanceof ControlApiError && failure.status === 409 && failure.code === "revision_changed") {
+        setStage("stale-control");
+      } else if (failure instanceof ControlApiError && failure.status === 409 && failure.code === "evidence_revision_changed") {
+        setStage("stale-evidence");
+      } else {
+        setError(failureMessage);
+      }
+    } finally {
+      if (!signal.aborted) setBusy(false);
+    }
+  }
+
+  function choose(cursor: CheckCursor | null = null) {
+    setStage("choose");
+    setSaved(false);
+    setPreview(undefined);
+    if (!cursor) setChoices(undefined);
+    return act(async (signal) => {
+      const next = await listEvidenceChoices(access, cursor, bounded(signal));
+      if (signal.aborted) return;
+      setChoices((previous) => cursor && previous ? {
+        checks: [...previous.checks, ...next.checks.filter((check) => !previous.checks.some((item) => item.id === check.id))],
+        nextCursor: next.nextCursor,
+      } : next);
+    }, "Could not load checks.");
+  }
+
+  function inspect(checkId: string) {
+    return act(async (signal) => {
+      const selected = await previewEvidence(access, checkId, bounded(signal));
+      if (signal.aborted) return;
+      setPreview(selected);
+      setStage("confirm");
+    }, "Could not load that check. Select it again to retry.");
+  }
+
+  function close() {
+    interaction.current?.abort();
+    setStage("closed");
+    setBusy(false);
+    setError("");
+  }
+
+  function attach() {
+    if (stage !== "confirm" || !preview || busy) return;
+    return act(async (signal) => {
+      await attachEvidence(access, id, revision, preview, bounded(signal));
+      if (signal.aborted) return;
+      setSaved(true);
+      setStage("closed");
+      void loadLinks();
+    }, "Could not link this evidence. The selection has not changed.");
+  }
+
+  return {
+    page, listBusy, listError, stage, choices, preview, busy, error, saved,
+    loadLinks, choose, inspect, close, attach,
+    reloadControl: () => act(onReloadControl, "Could not load the current control revision."),
+  };
+}
