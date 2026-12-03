@@ -182,9 +182,10 @@ pub(crate) async fn inspect() -> Report {
         };
     let prowler = OptionalConfiguration::from_result(crate::control_register::prowler::configure());
     let due_soon_window = OptionalConfiguration::from_result(crate::my_work::configure());
-    // Links use the origin checked above; validity does not depend on it.
-    let notifications =
-        OptionalConfiguration::from_result(crate::notifications::config::configure(""));
+    // Only the notification settings: the origin and the due-soon window are reported above.
+    let notifications = OptionalConfiguration::from_result(
+        crate::notifications::config::configure_with(&crate::oidc_routes::setting, "", None),
+    );
     let evidence_store = OptionalConfiguration::from_result(configured_evidence_store());
     let (database, preview_blocked) = tokio::time::timeout(
         DATABASE_CHECK_TIMEOUT,
