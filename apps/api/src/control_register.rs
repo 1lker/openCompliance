@@ -36,7 +36,9 @@ const ORIGINAL_DEFINITION: &str = "jsonb_build_object(
 pub(crate) mod evidence_links;
 pub(crate) mod framework_references;
 pub(crate) mod manual_evidence;
+pub(crate) mod program_scope;
 pub(crate) mod revisions;
+pub(crate) mod scope_links;
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]

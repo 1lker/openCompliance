@@ -500,6 +500,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/controls/{id}/scope-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listControlScopeLinks"];
+        put?: never;
+        post: operations["attachControlScopeEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/external-findings": {
         parameters: {
             query?: never;
@@ -606,6 +622,22 @@ export interface paths {
         get: operations["getWorkspaceOverview"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/scope": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listProgramScope"];
+        put?: never;
+        post: operations["createProgramScopeEntry"];
         delete?: never;
         options?: never;
         head?: never;
@@ -746,6 +778,13 @@ export interface components {
             memberId: string;
             /** @description Citation identifier within the edition, stored in uppercase. */
             referenceCode: string;
+            workspaceId: string;
+        };
+        AttachScopeEntry: {
+            /** Format: int32 */
+            expectedRevision: number;
+            memberId: string;
+            scopeEntryId: string;
             workspaceId: string;
         };
         AuditCheckEvidence: components["schemas"]["Receipt"] & {
@@ -1006,6 +1045,14 @@ export interface components {
         CreateFollowUpRequest: components["schemas"]["Binding"] & {
             observationId?: string | null;
             prompt: string;
+        };
+        CreateScopeEntry: {
+            description: string;
+            kind: components["schemas"]["ScopeKind"];
+            memberId: string;
+            name: string;
+            requestId: string;
+            workspaceId: string;
         };
         DispositionRevision: {
             disposition: components["schemas"]["RecordedDisposition"];
@@ -1358,6 +1405,44 @@ export interface components {
             /** @description Immutable GitHub repository ID, represented as a decimal string. */
             repositoryId: string;
         };
+        ScopeAssignment: {
+            /** Format: int32 */
+            controlRevision: number;
+            id: string;
+            /** Format: date-time */
+            linkedAt: string;
+            linkedByMemberId: string;
+            scopeEntry: components["schemas"]["ScopeEntry"];
+        };
+        ScopeAssignmentPage: {
+            access: components["schemas"]["Member"];
+            links: components["schemas"]["ScopeAssignment"][];
+            nextBefore: string | null;
+        };
+        ScopeAssignmentResponse: {
+            access: components["schemas"]["Member"];
+            link: components["schemas"]["ScopeAssignment"];
+        };
+        ScopeEntry: {
+            /** Format: date-time */
+            createdAt: string;
+            createdByMemberId: string;
+            description: string;
+            id: string;
+            kind: components["schemas"]["ScopeKind"];
+            name: string;
+        };
+        ScopeEntryPage: {
+            access: components["schemas"]["Member"];
+            entries: components["schemas"]["ScopeEntry"][];
+            nextBefore: string | null;
+        };
+        ScopeEntryResponse: {
+            access: components["schemas"]["Member"];
+            entry: components["schemas"]["ScopeEntry"];
+        };
+        /** @enum {string} */
+        ScopeKind: "system" | "entity" | "environment";
         SelectedCheck: components["schemas"]["Receipt"] & {
             checkId: string;
         };
@@ -4031,6 +4116,158 @@ export interface operations {
             };
         };
     };
+    listControlScopeLinks: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 scope assignments across control revisions, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeAssignmentPage"];
+                };
+            };
+            /** @description Invalid control ID or page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope assignments could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    attachControlScopeEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachScopeEntry"];
+            };
+        };
+        responses: {
+            /** @description The entry is already assigned to the requested revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeAssignmentResponse"];
+                };
+            };
+            /** @description Scope entry assigned to the current control revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeAssignmentResponse"];
+                };
+            };
+            /** @description Invalid control or scope entry identifiers */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control or scope entry unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The current control revision changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The scope assignment could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listExternalFindings: {
         parameters: {
             query?: {
@@ -4426,6 +4663,152 @@ export interface operations {
                 };
             };
             /** @description Overview could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listProgramScope: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 scope entries in the active operator workspace, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeEntryPage"];
+                };
+            };
+            /** @description Invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program scope unavailable for this role */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program scope could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createProgramScopeEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateScopeEntry"];
+            };
+        };
+        responses: {
+            /** @description The original entry for an identical request by this operator */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeEntryResponse"];
+                };
+            };
+            /** @description Scope entry recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeEntryResponse"];
+                };
+            };
+            /** @description Invalid scope entry or request ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program scope unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID already used for different entry contents */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The scope entry could not be stored */
             500: {
                 headers: {
                     [name: string]: unknown;
