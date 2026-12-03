@@ -9,7 +9,7 @@ const reviewer = { ...operator, memberId: "reviewer", role: "reviewer" } satisfi
 const engagement = {
   id: "audit-statement-1", workspaceId: operator.workspaceId, title: "Review the saved program statement",
   reviewerMemberId: reviewer.memberId, createdByMemberId: operator.memberId,
-  periodFrom: "2026-10-01", periodUntil: "2026-11-01", createdAt: "2026-12-01T12:30:00Z",
+  periodFrom: "2026-10-01", periodUntil: "2026-11-01", periodState: "ended", createdAt: "2026-12-01T12:30:00Z",
 } satisfies components["schemas"]["AuditEngagement"];
 const statement = {
   id: "16", title: "Saved program statement", createdAt: "2026-12-02T11:12:13.123456Z",

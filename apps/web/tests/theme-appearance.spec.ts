@@ -155,6 +155,7 @@ const themeModes = [
 ] as const;
 
 async function expectAccessible(page: Page) {
+  await settleAnimations(page);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"])
     .analyze();
@@ -385,7 +386,7 @@ async function mockSignedInWorkspace(
       passed: 1,
       failed: 1,
       insufficientEvidence: 1,
-      repositoryCount: 2,
+      tenantCount: 0, repositoryCount: 2,
       latestCheckedAt: checkedAt,
       recentChecks: sampleChecks.map(({ id, title, repository, checkedAt: ts, status }) => ({
         id,
@@ -770,7 +771,7 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
           passed: 1,
           failed: 1,
           insufficientEvidence: 1,
-          repositoryCount: 2,
+          tenantCount: 0, repositoryCount: 2,
           latestCheckedAt: checkedAt,
           recentChecks: sampleChecks,
         },
@@ -1181,23 +1182,23 @@ test("maintains >= 3:1 field and control border contrast at rest, hover, and foc
   }
 });
 
-test("exercises real hover, real press, and real keyboard focus on Appearance and GitHub connector controls across all 4 modes and 8 accents", async ({ page, browserName }) => {
-  test.setTimeout(120_000);
-  await installContrastHelpers(page);
+for (const { mode, colorScheme, label: modeLabel } of themeModes) {
+  test(`exercises real hover, real press, and real keyboard focus on Appearance and GitHub connector controls across 8 accents in ${modeLabel} mode`, async ({ page, browserName }) => {
+    test.setTimeout(120_000);
+    await installContrastHelpers(page);
 
-  let signedIn = false;
-  await mockSignedInWorkspace(page);
-  await page.route("**/api/session", async (route) => {
-    if (!signedIn) return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
-    return route.fulfill({ json: operatorAccess });
-  });
+    let signedIn = false;
+    await mockSignedInWorkspace(page);
+    await page.route("**/api/session", async (route) => {
+      if (!signedIn) return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+      return route.fulfill({ json: operatorAccess });
+    });
 
-  // 1. Sign-in Appearance trigger + open menu radio items, swatches, and radio circles across all 4 modes x 8 accents
-  await page.goto("/");
-  const signInAppearance = page.getByRole("button", { name: "Appearance", exact: true });
-  await expect(signInAppearance).toBeVisible();
+    // 1. Sign-in Appearance trigger + open menu radio items, swatches, and radio circles across 8 accents
+    await page.goto("/");
+    const signInAppearance = page.getByRole("button", { name: "Appearance", exact: true });
+    await expect(signInAppearance).toBeVisible();
 
-  for (const { mode, colorScheme, label: modeLabel } of themeModes) {
     for (const [index, accent] of accentKeys.entries()) {
       const accentLabel = accentNames[index];
       const themeTag = `${modeLabel}/${accent}`;
@@ -1286,23 +1287,21 @@ test("exercises real hover, real press, and real keyboard focus on Appearance an
       expect(itemPressMetrics.text, `${themeTag} menu item pressed text`).toBeGreaterThanOrEqual(4.5);
       expect(itemPressMetrics.swatch, `${themeTag} swatch pressed contrast`).toBeGreaterThanOrEqual(3);
     }
-  }
 
-  // 2. GitHub connection: Link ("Back to evidence") + enabled connector buttons across all 4 modes x 8 accents
-  signedIn = true;
-  await page.goto("/?view=github");
-  await expect(page.getByRole("heading", { name: "GitHub connection", exact: true, level: 1 })).toBeVisible();
-  await page.getByLabel("Pull request number").fill("42");
-  await page.getByLabel("From date (UTC, inclusive)").fill("2026-10-14");
-  await page.getByLabel("Until date (UTC, exclusive)").fill("2026-10-15");
+    // 2. GitHub connection: Link ("Back to evidence") + enabled connector buttons across 8 accents
+    signedIn = true;
+    await page.goto("/?view=github");
+    await expect(page.getByRole("heading", { name: "GitHub connection", exact: true, level: 1 })).toBeVisible();
+    await page.getByLabel("Pull request number").fill("42");
+    await page.getByLabel("From date (UTC, inclusive)").fill("2026-10-14");
+    await page.getByLabel("Until date (UTC, exclusive)").fill("2026-10-15");
 
-  const backLink = page.getByRole("link", { name: "Back to evidence", exact: true });
-  const recordPrButton = page.getByRole("button", { name: "Record pull request", exact: true });
-  const collectWindowButton = page.getByRole("button", { name: "Collect date window", exact: true });
-  await expect(recordPrButton).toBeEnabled();
-  await expect(collectWindowButton).toBeEnabled();
+    const backLink = page.getByRole("link", { name: "Back to evidence", exact: true });
+    const recordPrButton = page.getByRole("button", { name: "Record pull request", exact: true });
+    const collectWindowButton = page.getByRole("button", { name: "Collect date window", exact: true });
+    await expect(recordPrButton).toBeEnabled();
+    await expect(collectWindowButton).toBeEnabled();
 
-  for (const { mode, colorScheme, label: modeLabel } of themeModes) {
     for (const accent of accentKeys) {
       const themeTag = `${modeLabel}/${accent}`;
       await applyThemeChoice(page, mode, colorScheme, accent);
@@ -1313,53 +1312,53 @@ test("exercises real hover, real press, and real keyboard focus on Appearance an
     }
     await expectAccessible(page);
     await expectNoHorizontalOverflow(page);
-  }
-});
+  });
+}
 
-test("exercises real hover, real press, and real keyboard focus on Evidence check triggers, buttons, and expiry input across all 4 modes and 8 accents", async ({ page, browserName }) => {
-  test.setTimeout(120_000);
-  await installContrastHelpers(page);
-  await mockSignedInWorkspace(page);
+for (const { mode, colorScheme, label: modeLabel } of themeModes) {
+  test(`exercises real hover, real press, and real keyboard focus on Evidence check triggers, buttons, and expiry input across 8 accents in ${modeLabel} mode`, async ({ page, browserName }) => {
+    test.setTimeout(120_000);
+    await installContrastHelpers(page);
+    await mockSignedInWorkspace(page);
 
-  await page.goto("/?view=evidence&check=check-44");
-  await expect(page.getByRole("heading", { name: "Evidence", exact: true, level: 1 })).toBeVisible();
+    await page.goto("/?view=evidence&check=check-44");
+    await expect(page.getByRole("heading", { name: "Evidence", exact: true, level: 1 })).toBeVisible();
 
-  await page.getByRole("button", { name: "Propose exception", exact: true }).click();
-  const ownerCombo = page.getByRole("combobox", { name: "Exception owner" });
-  await ownerCombo.click();
-  await page.getByRole("option", { name: operatorAccess.memberId }).click();
-  await page.getByLabel("Proposal rationale").fill("Temporary emergency window pending follow-up review.");
-  const expiryInput = page.getByLabel("Expires at (UTC)");
-  await expiryInput.fill("2027-01-15T12:00");
+    await page.getByRole("button", { name: "Propose exception", exact: true }).click();
+    const ownerCombo = page.getByRole("combobox", { name: "Exception owner" });
+    await ownerCombo.click();
+    await page.getByRole("option", { name: operatorAccess.memberId }).click();
+    await page.getByLabel("Proposal rationale").fill("Temporary emergency window pending follow-up review.");
+    const expiryInput = page.getByLabel("Expires at (UTC)");
+    await expiryInput.fill("2027-01-15T12:00");
 
-  const submitPrimary = page.getByRole("button", { name: "Submit exception proposal", exact: true });
-  const secondaryBtn = page.getByRole("button", { name: "Choose compensating control", exact: true });
-  const ghostBtn = page.getByRole("button", { name: "Cancel", exact: true });
-  await expect(submitPrimary).toBeEnabled();
+    const submitPrimary = page.getByRole("button", { name: "Submit exception proposal", exact: true });
+    const secondaryBtn = page.getByRole("button", { name: "Choose compensating control", exact: true });
+    const ghostBtn = page.getByRole("button", { name: "Cancel", exact: true });
+    await expect(submitPrimary).toBeEnabled();
 
-  const selectedRow = page.locator(".check-trigger[aria-current='true']").first();
-  const selectedTitle = selectedRow.getByText("Infrastructure change approval", { exact: true });
-  const selectedRepo = selectedRow.locator(".check-trigger-repo");
-  const unselectedRow = page.locator(".check-trigger:not([aria-current='true'])").first();
-  const unselectedTitle = unselectedRow.getByText("Production change approval", { exact: true });
-  const unselectedRepo = unselectedRow.locator(".check-trigger-repo");
+    const selectedRow = page.locator(".check-trigger[aria-current='true']").first();
+    const selectedTitle = selectedRow.getByText("Infrastructure change approval", { exact: true });
+    const selectedRepo = selectedRow.locator(".check-trigger-repo");
+    const unselectedRow = page.locator(".check-trigger:not([aria-current='true'])").first();
+    const unselectedTitle = unselectedRow.getByText("Production change approval", { exact: true });
+    const unselectedRepo = unselectedRow.locator(".check-trigger-repo");
 
-  const readSemanticBadges = () =>
-    page.evaluate(() => {
-      const failed = document.querySelector('[data-variant="error"]')!;
-      const warning = document.querySelector('[data-variant="warning"]')!;
-      const passed = document.querySelector(".result-badge-passed")!;
-      return {
-        failedBg: getComputedStyle(failed).backgroundColor,
-        failedFg: getComputedStyle(failed).color,
-        warningBg: getComputedStyle(warning).backgroundColor,
-        warningFg: getComputedStyle(warning).color,
-        passedBg: getComputedStyle(passed).backgroundColor,
-        passedFg: getComputedStyle(passed).color,
-      };
-    });
+    const readSemanticBadges = () =>
+      page.evaluate(() => {
+        const failed = document.querySelector('[data-variant="error"]')!;
+        const warning = document.querySelector('[data-variant="warning"]')!;
+        const passed = document.querySelector(".result-badge-passed")!;
+        return {
+          failedBg: getComputedStyle(failed).backgroundColor,
+          failedFg: getComputedStyle(failed).color,
+          warningBg: getComputedStyle(warning).backgroundColor,
+          warningFg: getComputedStyle(warning).color,
+          passedBg: getComputedStyle(passed).backgroundColor,
+          passedFg: getComputedStyle(passed).color,
+        };
+      });
 
-  for (const { mode, colorScheme, label: modeLabel } of themeModes) {
     let baselineBadges: Awaited<ReturnType<typeof readSemanticBadges>> | null = null;
     for (const accent of accentKeys) {
       const themeTag = `${modeLabel}/${accent}`;
@@ -1423,5 +1422,5 @@ test("exercises real hover, real press, and real keyboard focus on Evidence chec
       expect(expiryFocus.outline.ratio, `${themeTag} expiry input focus outline`).toBeGreaterThanOrEqual(3);
     }
     await expectAccessible(page);
-  }
-});
+  });
+}

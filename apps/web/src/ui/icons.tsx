@@ -11,6 +11,7 @@ import {
   CalendarMinus,
   CalendarOff,
   CalendarX,
+  CircleAlert,
   CircleDashed,
   CircleDot,
   CircleSlash,
@@ -23,12 +24,14 @@ import {
   House,
   ListChecks,
   PencilLine,
+  Plug,
   Replace,
   Settings,
   ShieldAlert,
   ShieldCheck,
   Stamp,
   Undo2,
+  Unplug,
   UserX,
 } from "lucide-react";
 
@@ -70,6 +73,9 @@ const ocIcons = {
   "oc:periodCovered": <CalendarCheck {...iconProps} />,
   "oc:periodNotCovered": <CalendarX {...iconProps} />,
   "oc:periodOpen": <CalendarClock {...iconProps} />,
+  "oc:connected": <Plug {...iconProps} />,
+  "oc:notConnected": <Unplug {...iconProps} />,
+  "oc:needsAttention": <CircleAlert {...iconProps} />,
 } as const;
 
 export type OcIconName = keyof typeof ocIcons;

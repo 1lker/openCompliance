@@ -5,6 +5,7 @@ mod audit_engagement;
 mod check_review;
 mod check_review_store;
 mod checks;
+mod connector_contract;
 mod control_register;
 mod deployment_check;
 mod evidence_store;
@@ -105,6 +106,13 @@ pub(crate) struct AppState {
         control_register::policies::acknowledgements::list_mine,
         control_register::policies::acknowledgements::detail,
         control_register::policies::acknowledgements::acknowledge,
+        control_register::policies::transitions::submit,
+        control_register::policies::governance::update,
+        control_register::policies::governance::retire,
+        control_register::policies::governance::record_review,
+        control_register::policies::governance::review_due,
+        control_register::policies::comparison::compare,
+        control_register::policies::comparison::export,
         control_register::applicability_statements::list,
         control_register::applicability_statements::create,
         control_register::applicability_statements::detail,
@@ -155,6 +163,7 @@ pub(crate) struct AppState {
         google_routes::complete,
         google_routes::latest,
         google_routes::export,
+        connector_contract::routes::export,
         oidc_routes::options,
         oidc_routes::start,
         oidc_routes::callback,
@@ -185,6 +194,7 @@ pub(crate) struct AppState {
         external_findings::record_report,
         audit_engagement::list,
         audit_engagement::create,
+        audit_engagement::period::preview,
         audit_engagement::read,
         audit_engagement::github_window_sample::list,
         audit_engagement::github_window_sample::detail,
@@ -266,6 +276,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
     {
         let result =
             open_compliance_api::google_workspace::portable::verify(File::open(path)?, digest)?;
+        println!("{}", serde_json::to_string(&result)?);
+        return Ok(());
+    }
+    if let [command, path, digest] = arguments.as_slice()
+        && command == "verify-connector-check"
+    {
+        let result = connector_contract::portable::verify(File::open(path)?, digest)?;
         println!("{}", serde_json::to_string(&result)?);
         return Ok(());
     }
@@ -407,6 +424,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if seed_demo {
         checks::seed_demo(&pool).await?;
     }
+    connector_contract::google::record_stored_runs(&pool).await?;
 
     let bind = env::var("APP_BIND").unwrap_or_else(|_| "127.0.0.1:3000".into());
     let web_dist = env::var("WEB_DIST").unwrap_or_else(|_| "apps/web/dist".into());
@@ -548,7 +566,7 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "usage: open-compliance-api [--print-openapi | check-deployment | verify-recovery | verify-bundle <path> | verify-google-directory <file> <sha256:digest> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
+            "usage: open-compliance-api [--print-openapi | check-deployment | verify-recovery | verify-bundle <path> | verify-google-directory <file> <sha256:digest> | verify-connector-check <file> <sha256:digest> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
         )
     };
     let valid_subject = members::types::valid_subject;
@@ -735,6 +753,10 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             get(audit_engagement::list)
                 .post(audit_engagement::create)
                 .layer(DefaultBodyLimit::max(32 * 1024)),
+        )
+        .route(
+            "/audit-engagements/period-preview",
+            post(audit_engagement::period::preview).layer(DefaultBodyLimit::max(32 * 1024)),
         )
         .route(
             "/audit-engagements/github-windows",
@@ -953,6 +975,38 @@ fn app(state: AppState, web_dist: &Path) -> Router {
                 .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(
+            "/program/policies/review-due",
+            get(control_register::policies::governance::review_due),
+        )
+        .route(
+            "/program/policies/{id}/governance",
+            post(control_register::policies::governance::update)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/program/policies/{id}/retire",
+            post(control_register::policies::governance::retire)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/program/policies/{id}/periodic-reviews",
+            post(control_register::policies::governance::record_review)
+                .layer(DefaultBodyLimit::max(32 * 1024)),
+        )
+        .route(
+            "/program/policies/{id}/comparison",
+            get(control_register::policies::comparison::compare),
+        )
+        .route(
+            "/program/policies/{id}/revisions/{revision}/submit",
+            post(control_register::policies::transitions::submit)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/program/policies/{id}/revisions/{revision}/export",
+            get(control_register::policies::comparison::export),
+        )
+        .route(
             "/policy-acknowledgements",
             get(control_register::policies::acknowledgements::list_mine),
         )
@@ -1023,6 +1077,10 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/checks/{id}/bundle",
             post(export_bundle).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/checks/{id}/connector-record",
+            post(connector_contract::routes::export).layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/session",
@@ -1329,7 +1387,7 @@ async fn export_bundle(
              SELECT window_from, window_until, failure IS NULL AS window_complete
              FROM github_collection_runs
              WHERE workspace_id = capture.workspace_id AND capture.check_id = ANY(check_ids)
-             ORDER BY id LIMIT 1
+             ORDER BY id DESC LIMIT 1
          ) linked ON TRUE
          WHERE capture.workspace_id = $1 AND capture.check_id = $2",
     )
@@ -1385,6 +1443,7 @@ async fn scoped_export(
     let member = access::member(&mut tx, &state.access, headers)
         .await?
         .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "sign_in_required"))?;
+    access::require_current_sign_in(&mut tx, &state.access).await?;
     let Json(payload) =
         payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
     if payload.workspace_id != member.workspace_id {

@@ -65,7 +65,7 @@ pub(crate) struct PersonRef {
 
 #[derive(Clone, Copy, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-enum PeriodState {
+enum EvidencePeriodState {
     /// At least one evidence record covers the period.
     Covered,
     /// The period ended without evidence.
@@ -92,7 +92,7 @@ struct EvidencePeriod {
     start: NaiveDate,
     /// Last day of the period.
     end: NaiveDate,
-    state: PeriodState,
+    state: EvidencePeriodState,
     /// Manual evidence records of any control revision dated within the period.
     evidence_count: i64,
     #[schema(required = true)]

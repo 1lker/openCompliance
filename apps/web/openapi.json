@@ -136,7 +136,7 @@
             }
           },
           "404": {
-            "description": "Reviewer or selected evidence unavailable in this workspace",
+            "description": "The caller cannot create engagements here, or the reviewer, saved statement or collection window is unavailable in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -146,11 +146,11 @@
             }
           },
           "409": {
-            "description": "Selection outside the period or unavailable, or the request ID conflicts",
+            "description": "Selected records outside the period or unavailable (listed in refused), or the request ID conflicts",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/CreateConflict"
                 }
               }
             }
@@ -166,7 +166,7 @@
             }
           },
           "500": {
-            "description": "Engagement or selected statement could not be recorded",
+            "description": "Engagement could not be recorded, or selected evidence could not be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -319,6 +319,86 @@
           },
           "500": {
             "description": "Window could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audit-engagements/period-preview": {
+      "post": {
+        "tags": [
+          "audit_engagement::period"
+        ],
+        "operationId": "previewAuditPeriod",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeriodPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Per-record governing date and period result, using the rule engagement creation applies",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeriodPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid period or records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Operator-scoped preview unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Preview could not be computed, for example when selected evidence could not be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -1519,6 +1599,105 @@
           },
           "500": {
             "description": "Bundle could not be prepared",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/checks/{id}/connector-record": {
+      "post": {
+        "tags": [
+          "connector_contract::routes"
+        ],
+        "operationId": "exportConnectorCheck",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Check identifier within the session workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Portable connector check record with X-Content-SHA256 integrity pin",
+            "headers": {
+              "X-Content-SHA256": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "SHA-256 of the complete download, prefixed by sha256:"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorCheckExportV1"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin is not allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No connector record for this check in the session scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Stored record cannot be replayed",
             "content": {
               "application/json": {
                 "schema": {
@@ -7934,6 +8113,77 @@
         }
       }
     },
+    "/api/program/policies/review-due": {
+      "get": {
+        "tags": [
+          "control_register::policies::governance"
+        ],
+        "operationId": "listProgramPoliciesDueForReview",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 in-force policies past their next review date (UTC)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policies unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Policies could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/program/policies/{id}": {
       "get": {
         "tags": [
@@ -7994,6 +8244,418 @@
           },
           "500": {
             "description": "Policy could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/program/policies/{id}/comparison": {
+      "get": {
+        "tags": [
+          "control_register::policies::comparison"
+        ],
+        "operationId": "compareProgramPolicyRevisions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "path",
+            "description": "Earlier revision number.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "path",
+            "description": "Later revision number.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Line changes between two revisions of one policy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyComparison"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid policy ID or revision numbers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy or revision unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Revisions could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/program/policies/{id}/governance": {
+      "post": {
+        "tags": [
+          "control_register::policies::governance"
+        ],
+        "operationId": "updateProgramPolicyGovernance",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePolicyGovernance"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Policy owner and review interval saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicySummaryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid owner or interval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Retired policy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Policy governance could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/program/policies/{id}/periodic-reviews": {
+      "post": {
+        "tags": [
+          "control_register::policies::governance"
+        ],
+        "operationId": "recordProgramPolicyReview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordPolicyReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original review for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicySummaryResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Review without change recorded; no new revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicySummaryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision no longer in force, retired policy or conflicting retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Review could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/program/policies/{id}/retire": {
+      "post": {
+        "tags": [
+          "control_register::policies::governance"
+        ],
+        "operationId": "retireProgramPolicy",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetirePolicy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original retirement for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicySummaryResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Policy retired; no revision stays in force",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicySummaryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid retirement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Policy already retired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Retirement could not be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -8401,6 +9063,96 @@
         }
       }
     },
+    "/api/program/policies/{id}/revisions/{revision}/export": {
+      "get": {
+        "tags": [
+          "control_register::policies::comparison"
+        ],
+        "operationId": "exportProgramPolicyRevision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "path",
+            "description": "Approved revision",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Markdown document with the policy text and its approval record",
+            "content": {
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid policy ID or revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy or revision unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision not approved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Revision could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/program/policies/{id}/revisions/{revision}/publish": {
       "post": {
         "tags": [
@@ -8630,6 +9382,126 @@
           },
           "500": {
             "description": "Policy review could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/program/policies/{id}/revisions/{revision}/submit": {
+      "post": {
+        "tags": [
+          "control_register::policies::transitions"
+        ],
+        "operationId": "submitProgramPolicyRevision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Policy ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "path",
+            "description": "Exact current draft revision",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitPolicy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original submission for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyRevisionResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Draft revision submitted for review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PolicyRevisionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid submission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Policy unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision, revision past draft, retired policy or conflicting retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Submission could not be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -11714,6 +12586,7 @@
           "reviewerMemberId",
           "periodFrom",
           "periodUntil",
+          "periodState",
           "createdByMemberId",
           "createdAt"
         ],
@@ -11731,6 +12604,10 @@
           "periodFrom": {
             "type": "string",
             "format": "date"
+          },
+          "periodState": {
+            "$ref": "#/components/schemas/PeriodState",
+            "description": "Whether the period has not started, is in progress or has ended, judged on the server's UTC date. Independent of revocation."
           },
           "periodUntil": {
             "type": "string",
@@ -12258,6 +13135,17 @@
           "rule": {
             "type": "string"
           },
+          "source": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CheckSource",
+                "description": "Connector rule source and coverage; absent for checks recorded before the contract."
+              }
+            ]
+          },
           "status": {
             "$ref": "#/components/schemas/CheckStatus"
           },
@@ -12426,12 +13314,51 @@
           }
         }
       },
+      "CheckSource": {
+        "type": "object",
+        "required": [
+          "provider",
+          "targetName",
+          "coverage",
+          "coverageReasons",
+          "health"
+        ],
+        "properties": {
+          "coverage": {
+            "$ref": "#/components/schemas/ConnectorCoverage"
+          },
+          "coverageReasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorCoverageReason"
+            }
+          },
+          "health": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorHealth",
+                "description": "Latest recorded connection health of the provider; null when none is recorded."
+              }
+            ]
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
+          },
+          "targetName": {
+            "type": "string"
+          }
+        }
+      },
       "CheckStatus": {
         "type": "string",
         "enum": [
           "passed",
           "failed",
-          "insufficient_evidence"
+          "insufficient_evidence",
+          "not_applicable"
         ]
       },
       "CheckSummaries": {
@@ -12485,6 +13412,17 @@
           },
           "id": {
             "type": "string"
+          },
+          "provider": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorProvider",
+                "description": "Connector provider of the check's source; absent for checks recorded before the contract."
+              }
+            ]
           },
           "repository": {
             "type": "string"
@@ -12651,6 +13589,66 @@
             "type": "string"
           }
         }
+      },
+      "ConnectorCheckExportV1": {
+        "type": "object",
+        "required": [
+          "format",
+          "workspaceId",
+          "checkId",
+          "record"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "record": {
+            "type": "object",
+            "description": "The recorded rule, target, collection run, coverage, outcome and observations."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConnectorCoverage": {
+        "type": "string",
+        "enum": [
+          "complete",
+          "partial",
+          "unknown"
+        ]
+      },
+      "ConnectorCoverageReason": {
+        "type": "string",
+        "enum": [
+          "missing_permission",
+          "pagination_gap",
+          "rate_limit",
+          "source_unavailable",
+          "out_of_licence"
+        ]
+      },
+      "ConnectorHealth": {
+        "type": "string",
+        "enum": [
+          "not_configured",
+          "configured",
+          "verified",
+          "degraded",
+          "revoked"
+        ]
+      },
+      "ConnectorProvider": {
+        "type": "string",
+        "enum": [
+          "github",
+          "google_workspace"
+        ]
       },
       "Control": {
         "allOf": [
@@ -13050,6 +14048,25 @@
             }
           }
         ]
+      },
+      "CreateConflict": {
+        "type": "object",
+        "description": "Body of a 409 from engagement creation.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "refused": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordPeriod"
+            },
+            "description": "Present with `selection_unavailable` only: every refused record with its reason. Accepted records are not listed."
+          }
+        }
       },
       "CreateControl": {
         "allOf": [
@@ -13573,7 +14590,7 @@
             "format": "date"
           },
           "state": {
-            "$ref": "#/components/schemas/PeriodState"
+            "$ref": "#/components/schemas/EvidencePeriodState"
           }
         }
       },
@@ -13631,6 +14648,14 @@
             "description": "Up to 30 periods of the current interval within the range, newest first."
           }
         }
+      },
+      "EvidencePeriodState": {
+        "type": "string",
+        "enum": [
+          "covered",
+          "gap",
+          "open"
+        ]
       },
       "EvidenceRequest": {
         "type": "object",
@@ -14897,9 +15922,14 @@
       "GoogleLatestRun": {
         "type": "object",
         "required": [
-          "latest"
+          "latest",
+          "health"
         ],
         "properties": {
+          "health": {
+            "$ref": "#/components/schemas/ConnectorHealth",
+            "description": "Connection health, recorded separately from every check outcome."
+          },
           "latest": {
             "oneOf": [
               {
@@ -14961,9 +15991,17 @@
         "required": [
           "id",
           "recordedAt",
-          "receipt"
+          "receipt",
+          "checkId"
         ],
         "properties": {
+          "checkId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Evidence check recorded for this run; absent until a stored receipt is replayed."
+          },
           "id": {
             "type": "string"
           },
@@ -14980,9 +16018,14 @@
         "type": "object",
         "required": [
           "id",
-          "receipt"
+          "receipt",
+          "checkId"
         ],
         "properties": {
+          "checkId": {
+            "type": "string",
+            "description": "Evidence check recorded for this run."
+          },
           "id": {
             "type": "string"
           },
@@ -14990,6 +16033,17 @@
             "$ref": "#/components/schemas/GoogleReceipt"
           }
         }
+      },
+      "GoverningDateKind": {
+        "type": "string",
+        "description": "The date a record is judged by and what that date means.",
+        "enum": [
+          "pull_request_merged",
+          "checked",
+          "assessed",
+          "evidence_dated",
+          "observed"
+        ]
       },
       "Handoff": {
         "type": "object",
@@ -16072,6 +17126,7 @@
           "failed",
           "insufficientEvidence",
           "repositoryCount",
+          "tenantCount",
           "latestCheckedAt",
           "recentChecks"
         ],
@@ -16113,7 +17168,13 @@
           },
           "repositoryCount": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Distinct repositories among checks whose source is not a Google Workspace tenant."
+          },
+          "tenantCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Distinct Google Workspace tenants among checks."
           },
           "total": {
             "type": "integer",
@@ -16253,6 +17314,152 @@
           }
         }
       },
+      "PeriodPreview": {
+        "type": "object",
+        "required": [
+          "access",
+          "records"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordPeriod"
+            },
+            "description": "One answer per requested record, in request order. Check records requested without a digest return the current one."
+          }
+        }
+      },
+      "PeriodPreviewRequest": {
+        "type": "object",
+        "required": [
+          "periodFrom",
+          "periodUntil",
+          "records"
+        ],
+        "properties": {
+          "periodFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "First included UTC date."
+          },
+          "periodUntil": {
+            "type": "string",
+            "format": "date",
+            "description": "First excluded UTC date."
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeriodRecord"
+            },
+            "maxItems": 50
+          }
+        }
+      },
+      "PeriodRecord": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "checkId",
+              "kind"
+            ],
+            "properties": {
+              "checkId": {
+                "type": "string"
+              },
+              "evidenceRevisionDigest": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "check"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "findingId",
+              "reportId",
+              "kind"
+            ],
+            "properties": {
+              "findingId": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "report"
+                ]
+              },
+              "reportId": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "controlId",
+              "manualEvidenceId",
+              "kind"
+            ],
+            "properties": {
+              "controlId": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "manual_evidence"
+                ]
+              },
+              "manualEvidenceId": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "controlId",
+              "controlRevision",
+              "prowlerEvidenceId",
+              "kind"
+            ],
+            "properties": {
+              "controlId": {
+                "type": "string"
+              },
+              "controlRevision": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "prowler"
+                ]
+              },
+              "prowlerEvidenceId": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "A record named for the period check. Check digests may be omitted to use the current revision."
+      },
       "PeriodRequest": {
         "type": "object",
         "required": [
@@ -16306,10 +17513,19 @@
       },
       "PeriodState": {
         "type": "string",
+        "description": "Where an engagement's UTC period stands today. A period is half-open: its first date is included and its end date is not.",
         "enum": [
-          "covered",
-          "gap",
-          "open"
+          "not_started",
+          "in_progress",
+          "ended"
+        ]
+      },
+      "PeriodStatus": {
+        "type": "string",
+        "enum": [
+          "in_period",
+          "outside_period",
+          "unavailable"
         ]
       },
       "PersonRef": {
@@ -16466,13 +17682,65 @@
           }
         }
       },
+      "PolicyChange": {
+        "type": "object",
+        "required": [
+          "class",
+          "reason"
+        ],
+        "properties": {
+          "class": {
+            "$ref": "#/components/schemas/PolicyChangeClass"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PolicyChangeClass": {
+        "type": "string",
+        "enum": [
+          "material",
+          "minor"
+        ]
+      },
+      "PolicyComparison": {
+        "type": "object",
+        "required": [
+          "access",
+          "from",
+          "to",
+          "changes"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyTextChange"
+            }
+          },
+          "from": {
+            "$ref": "#/components/schemas/PolicyRevision"
+          },
+          "to": {
+            "$ref": "#/components/schemas/PolicyRevision"
+          }
+        }
+      },
       "PolicyDetail": {
         "type": "object",
         "required": [
           "access",
           "policy",
           "currentRevision",
-          "lastPublishedRevision"
+          "lastPublishedRevision",
+          "inForceRevision"
         ],
         "properties": {
           "access": {
@@ -16480,6 +17748,16 @@
           },
           "currentRevision": {
             "$ref": "#/components/schemas/PolicyRevision"
+          },
+          "inForceRevision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PolicyRevision"
+              }
+            ]
           },
           "lastPublishedRevision": {
             "oneOf": [
@@ -16495,6 +17773,19 @@
             "$ref": "#/components/schemas/PolicySummary"
           }
         }
+      },
+      "PolicyLifecycleState": {
+        "type": "string",
+        "description": "Computed by the server from reviews, publications and effective dates.",
+        "enum": [
+          "draft",
+          "in_review",
+          "changes_requested",
+          "approved",
+          "in_force",
+          "superseded",
+          "retired"
+        ]
       },
       "PolicyPage": {
         "type": "object",
@@ -16525,15 +17816,41 @@
         "type": "object",
         "required": [
           "publishedAt",
-          "publishedByMemberId"
+          "publishedByMemberId",
+          "effectiveFrom",
+          "nextReviewOn",
+          "supersedesRevision",
+          "approvalRecorded"
         ],
         "properties": {
+          "approvalRecorded": {
+            "type": "boolean",
+            "description": "False for revisions published before approvals recorded effective dates and independence."
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "nextReviewOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
           "publishedAt": {
             "type": "string",
             "format": "date-time"
           },
           "publishedByMemberId": {
             "type": "string"
+          },
+          "supersedesRevision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -16543,7 +17860,8 @@
           "decision",
           "reason",
           "reviewedAt",
-          "reviewedByMemberId"
+          "reviewedByMemberId",
+          "singleOperator"
         ],
         "properties": {
           "decision": {
@@ -16558,6 +17876,10 @@
           },
           "reviewedByMemberId": {
             "type": "string"
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "True when the author approved their own revision without an independent approver."
           }
         }
       },
@@ -16577,10 +17899,23 @@
           "content",
           "createdAt",
           "createdByMemberId",
+          "state",
+          "change",
+          "submission",
           "review",
           "publication"
         ],
         "properties": {
+          "change": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PolicyChange"
+              }
+            ]
+          },
           "content": {
             "type": "string"
           },
@@ -16617,6 +17952,19 @@
           "revision": {
             "type": "integer",
             "format": "int32"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PolicyLifecycleState"
+          },
+          "submission": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PolicySubmission"
+              }
+            ]
           },
           "title": {
             "type": "string"
@@ -16663,14 +18011,21 @@
           }
         }
       },
-      "PolicyRevisionState": {
-        "type": "string",
-        "enum": [
-          "draft",
-          "approved",
-          "changes_requested",
-          "published"
-        ]
+      "PolicySubmission": {
+        "type": "object",
+        "required": [
+          "submittedAt",
+          "submittedByMemberId"
+        ],
+        "properties": {
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "submittedByMemberId": {
+            "type": "string"
+          }
+        }
       },
       "PolicySummary": {
         "type": "object",
@@ -16682,7 +18037,14 @@
           "latestPublishedRevision",
           "lastPublishedAt",
           "createdAt",
-          "createdByMemberId"
+          "createdByMemberId",
+          "ownerMemberId",
+          "reviewIntervalMonths",
+          "inForceRevision",
+          "effectiveFrom",
+          "nextReviewOn",
+          "reviewDue",
+          "retiredAt"
         ],
         "properties": {
           "createdAt": {
@@ -16697,10 +18059,24 @@
             "format": "int32"
           },
           "currentState": {
-            "$ref": "#/components/schemas/PolicyRevisionState"
+            "$ref": "#/components/schemas/PolicyLifecycleState"
+          },
+          "effectiveFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
           },
           "id": {
             "type": "string"
+          },
+          "inForceRevision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
           },
           "lastPublishedAt": {
             "type": [
@@ -16716,10 +18092,77 @@
             ],
             "format": "int32"
           },
+          "nextReviewOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "retiredAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "reviewDue": {
+            "type": "boolean",
+            "description": "True from the day after the next review date (UTC) while a revision is in force."
+          },
+          "reviewIntervalMonths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
           "title": {
             "type": "string"
           }
         }
+      },
+      "PolicySummaryResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "policy"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "policy": {
+            "$ref": "#/components/schemas/PolicySummary"
+          }
+        }
+      },
+      "PolicyTextChange": {
+        "type": "object",
+        "required": [
+          "kind",
+          "text"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/PolicyTextChangeKind"
+          },
+          "text": {
+            "type": "string",
+            "description": "Consecutive lines with the same kind, joined with line breaks."
+          }
+        }
+      },
+      "PolicyTextChangeKind": {
+        "type": "string",
+        "enum": [
+          "unchanged",
+          "added",
+          "removed"
+        ]
       },
       "PreviewRequirement": {
         "type": "object",
@@ -17104,8 +18547,24 @@
           "requestId"
         ],
         "properties": {
+          "effectiveFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "UTC date from which the revision is in force; defaults to today."
+          },
           "memberId": {
             "type": "string"
+          },
+          "nextReviewOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Defaults to the effective date plus the policy review interval, when one is set."
           },
           "requestId": {
             "type": "string"
@@ -17232,6 +18691,75 @@
             }
           }
         ]
+      },
+      "RecordPeriod": {
+        "type": "object",
+        "description": "The server's answer for one record. Unavailable records carry no date.",
+        "required": [
+          "record",
+          "status"
+        ],
+        "properties": {
+          "governingDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "governingDateKind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoverningDateKind"
+              }
+            ]
+          },
+          "record": {
+            "$ref": "#/components/schemas/PeriodRecord"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PeriodStatus"
+          }
+        }
+      },
+      "RecordPolicyReview": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "expectedRevision",
+          "nextReviewOn",
+          "note"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The revision in force that was reviewed without change."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "nextReviewOn": {
+            "type": "string",
+            "format": "date",
+            "description": "A future UTC date."
+          },
+          "note": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "RecordReport": {
         "allOf": [
@@ -17780,6 +19308,26 @@
           }
         ]
       },
+      "RetirePolicy": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "RetireScopeEntry": {
         "type": "object",
         "required": [
@@ -18012,14 +19560,34 @@
           "decision": {
             "$ref": "#/components/schemas/PolicyReviewDecision"
           },
+          "effectiveFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "UTC date from which an approved revision is in force; today or later."
+          },
           "memberId": {
             "type": "string"
+          },
+          "nextReviewOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Defaults to the effective date plus the policy review interval, when one is set."
           },
           "reason": {
             "type": "string"
           },
           "requestId": {
             "type": "string"
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "Approve your own revision without an independent approver. The revision keeps this mark."
           },
           "workspaceId": {
             "type": "string"
@@ -18072,9 +19640,20 @@
           "requestId",
           "expectedRevision",
           "title",
-          "content"
+          "content",
+          "changeClass"
         ],
         "properties": {
+          "changeClass": {
+            "$ref": "#/components/schemas/PolicyChangeClass",
+            "description": "Material changes require re-acknowledgement; minor changes need a reason."
+          },
+          "changeReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "content": {
             "type": "string",
             "description": "Plain text, up to 16,000 Unicode characters."
@@ -19428,6 +21007,26 @@
         },
         "additionalProperties": false
       },
+      "SubmitPolicy": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "Task": {
         "type": "object",
         "required": [
@@ -19600,6 +21199,35 @@
             "description": "The pack requirement whose identifier matches the citation, if any."
           }
         }
+      },
+      "UpdatePolicyGovernance": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string",
+            "description": "An operator in the same workspace."
+          },
+          "reviewIntervalMonths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Months between reviews; used for the next review date when an approval does not give one."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "VerifiedProof": {
         "type": "object",

@@ -16,7 +16,6 @@ use crate::{
     access::{self, Member, Role},
     api_error,
     evidence_store::validate_digest,
-    oidc_store,
     page_cursor::{AfterQuery, after_cursor},
     valid_id,
 };
@@ -501,14 +500,7 @@ async fn authorize(
         return Err(not_found());
     }
     if mutation_role.is_some() {
-        let current = match &state.access.oidc {
-            Some(config) => oidc_store::require_current_policy(&mut tx, config.generation).await,
-            None => oidc_store::require_preview_policy(&mut tx).await,
-        }
-        .map_err(access::unavailable)?;
-        if !current {
-            return Err(sign_in_required());
-        }
+        access::require_current_sign_in(&mut tx, &state.access).await?;
     }
     Ok((tx, member))
 }
