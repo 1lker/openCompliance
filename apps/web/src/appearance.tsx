@@ -66,11 +66,20 @@ function readAppearance(): Appearance {
   }
 }
 
-function accentTheme(name: string, palette: (typeof accents)[Accent]["palette"]) {
-  const accent: [string, string] = [palette.light["40"], palette.dark["75"]];
+function accentColors(value: Accent): [string, string] {
+  if (value === "monochrome") {
+    return [neutralPalettes.neutral.light["10"], neutralPalettes.neutral.dark["95"]];
+  }
+  const { palette } = accents[value];
+  return [palette.light["35"], palette.dark["80"]];
+}
+
+function accentTheme(value: Exclude<Accent, "monochrome">) {
+  const { palette } = accents[value];
+  const accent = accentColors(value);
 
   return defineTheme({
-    name,
+    name: `open-compliance-${value}`,
     extends: neutralTheme,
     tokens: {
       "--color-accent": accent,
@@ -81,10 +90,12 @@ function accentTheme(name: string, palette: (typeof accents)[Accent]["palette"])
   });
 }
 
-const themes = new Map(Object.entries(accents).map(([value, { palette }]) => [
-  value,
-  value === "monochrome" ? neutralTheme : accentTheme(`open-compliance-${value}`, palette),
-]));
+const themes = new Map(
+  (Object.keys(accents) as Accent[]).map((value) => [
+    value,
+    value === "monochrome" ? neutralTheme : accentTheme(value),
+  ] as const),
+);
 
 export function useAppearance() {
   const [appearance, setAppearance] = useState(readAppearance);
@@ -166,6 +177,8 @@ export function AppearanceMenu({
       }}
       alignment={alignment}
       placement={placement}
+      menuWidth={192}
+      menuMaxHeight={520}
     >
       <DropdownMenuGroup title="Theme">
         <DropdownMenuRadioGroup
@@ -189,17 +202,23 @@ export function AppearanceMenu({
             if (isAccent(accent)) onChange({ ...appearance, accent });
           }}
         >
-          {Object.entries(accents).map(([value, { label, palette }]) => (
-            <DropdownMenuRadioItem
-              key={value}
-              value={value}
-              label={label}
-              icon={
-                <span aria-hidden="true" className="accent-swatch"
-                  style={{ backgroundColor: `light-dark(${palette.light["40"]}, ${palette.dark["75"]})` }} />
-              }
-            />
-          ))}
+          {(Object.entries(accents) as [Accent, (typeof accents)[Accent]][]).map(([value, { label }]) => {
+            const [lightColor, darkColor] = accentColors(value);
+            return (
+              <DropdownMenuRadioItem
+                key={value}
+                value={value}
+                label={label}
+                icon={
+                  <span
+                    aria-hidden="true"
+                    className="accent-swatch"
+                    style={{ backgroundColor: `light-dark(${lightColor}, ${darkColor})` }}
+                  />
+                }
+              />
+            );
+          })}
         </DropdownMenuRadioGroup>
       </DropdownMenuGroup>
     </DropdownMenu>
