@@ -11,9 +11,10 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, type RefObject } from "react";
+import { useEffect, type RefCallback, type RefObject } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import EngagementGitHubWindow from "./EngagementGitHubWindow";
 import { EngagementStateBadge } from "./EngagementBadges";
 import { EngagementFeedbackSection } from "./EngagementFeedbackSection";
 import { FollowUpThreadPanel } from "./FollowUpThreadPanel";
@@ -35,6 +36,8 @@ export function EngagementDetailSheet({
   focusHeadingOnLoad,
   onHeadingFocused,
   onSelectItem,
+  onSelectSample,
+  selectedEvidenceHeadingRef,
   onOpenFollowUp,
   onCloseFollowUp,
   onRevoked,
@@ -51,6 +54,8 @@ export function EngagementDetailSheet({
   focusHeadingOnLoad: boolean;
   onHeadingFocused: () => void;
   onSelectItem: (selection?: AuditSelection) => void;
+  onSelectSample: (selection: AuditSelection) => void;
+  selectedEvidenceHeadingRef: RefCallback<HTMLHeadingElement>;
   onOpenFollowUp: (followUpId: string) => void;
   onCloseFollowUp: () => void;
   onRevoked: () => void;
@@ -260,8 +265,8 @@ export function EngagementDetailSheet({
 
       <Divider />
 
-      {(!pinnedStatement || selections.length > 0 || manualSelections.length > 0) && <VStack as="section" gap={3} aria-labelledby="selected-evidence-heading">
-        <Heading level={3} id="selected-evidence-heading">
+      {((!pinnedStatement && !detail.githubWindowSample) || selections.length > 0 || manualSelections.length > 0) && <VStack as="section" gap={3} aria-labelledby="selected-evidence-heading">
+        <Heading level={3} id="selected-evidence-heading" ref={selectedEvidenceHeadingRef} tabIndex={-1}>
           Selected evidence ({selections.length + manualSelections.length})
         </Heading>
         <div className="engagements-selection-list">
@@ -334,6 +339,11 @@ export function EngagementDetailSheet({
           onAuthFailure={onAuthFailure}
           onEngagementMissing={refreshDetail}
         />
+      )}
+
+      {canReadPinned && (access.role === "operator" || detail.githubWindowSample) && (
+        <EngagementGitHubWindow key={engagement.id} access={access} detail={detail}
+          onSelectSample={onSelectSample} onAuthFailure={onAuthFailure} onRefresh={refreshDetail} />
       )}
 
       {selections.length > 0 && <Divider />}

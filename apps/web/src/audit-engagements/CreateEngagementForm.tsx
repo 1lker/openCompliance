@@ -11,8 +11,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { Statement } from "../applicability-statements/transport";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
+import { ControlScopeError } from "../controls/transport";
+import CreateEngagementWindow from "./CreateEngagementWindow";
 import { CreateEngagementSelectionPicker } from "./CreateEngagementSelectionPicker";
 import EngagementStatementPicker from "./EngagementStatementPicker";
+import { canonicalWindowSample, windowFits, type WindowSample } from "./githubWindowTransport";
 import ManualEvidencePicker, { isManualEvidenceInPeriod } from "./ManualEvidencePicker";
 import {
   canonicalizeSelections,
@@ -26,6 +29,22 @@ import { createAuditEngagement } from "./transport";
 import { EngagementApiError, type AuditEngagement, type AuditSelection, type SelectedManualEvidence } from "./types";
 import { useCreateEngagementCandidates } from "./useCreateEngagementCandidates";
 import { useStableRequestId } from "./useStableRequestId";
+
+type EngagementPins = {
+  selections: AuditSelection[];
+  manualEvidence: SelectedManualEvidence[];
+  statement?: Statement;
+  windowSample?: WindowSample;
+};
+
+function effectiveSelections(selections: AuditSelection[], samples: WindowSample["samples"] = []) {
+  return canonicalizeSelections([...selections, ...samples.map((sample) => ({ kind: "check" as const, ...sample }))]);
+}
+
+function countSelections(pins: EngagementPins) {
+  return effectiveSelections(pins.selections, pins.windowSample?.samples).length + pins.manualEvidence.length
+    + Number(Boolean(pins.statement)) + Number(Boolean(pins.windowSample));
+}
 
 export function CreateEngagementForm({
   access,
@@ -45,15 +64,17 @@ export function CreateEngagementForm({
   const [returnedReviewerIds, setReturnedReviewerIds] = useState<ReadonlySet<string>>(() => new Set());
   const [periodFrom, setPeriodFrom] = useState("");
   const [periodUntil, setPeriodUntil] = useState("");
-  const [{ selections, manualEvidence, statement }, setPinned] = useState<{
-    selections: AuditSelection[];
-    manualEvidence: SelectedManualEvidence[];
-    statement?: Statement;
-  }>({ selections: [], manualEvidence: [] });
+  const [pinned, setPinned] = useState<EngagementPins>({ selections: [], manualEvidence: [] });
+  const { selections, manualEvidence, statement, windowSample } = pinned;
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const submittingRef = useRef(false);
+  const scopeInvalid = useRef(false);
+  const guardAccess = useCallback((failure?: ApiError) => {
+    scopeInvalid.current = true;
+    onAuthFailure(failure);
+  }, [onAuthFailure]);
 
   useEffect(() => {
     headingRef.current?.focus();
@@ -61,25 +82,33 @@ export function CreateEngagementForm({
 
   const addSelection = useCallback((selection: AuditSelection) => {
     setPinned((prev) => {
-      if (prev.selections.some((entry) => selectionMatches(entry, selection))
-        || prev.selections.length + prev.manualEvidence.length + Number(Boolean(prev.statement)) >= 50) return prev;
-      return { ...prev, selections: [...prev.selections, selection] };
+      const next = { ...prev, selections: [...prev.selections, selection] };
+      if (prev.selections.some((entry) => selectionMatches(entry, selection)) || countSelections(next) > 50) return prev;
+      return next;
     });
   }, []);
 
   const removeSelection = useCallback((selection: AuditSelection) => {
-    setPinned((prev) => ({ ...prev, selections: prev.selections.filter((entry) => !selectionMatches(entry, selection)) }));
+    setPinned((prev) => ({
+      ...prev,
+      selections: prev.selections.filter((entry) => !selectionMatches(entry, selection)),
+      windowSample: prev.windowSample && {
+        ...prev.windowSample,
+        samples: prev.windowSample.samples.filter((sample) => !selectionMatches({ kind: "check", ...sample }, selection)),
+      },
+    }));
   }, []);
 
   function pinManualEvidence(item: SelectedManualEvidence) {
     setPinned((prev) => {
-      if (prev.selections.length + prev.manualEvidence.length + Number(Boolean(prev.statement)) >= 50
+      if (countSelections(prev) >= 50
         || prev.manualEvidence.some(({ selection }) => selection.controlId === item.selection.controlId
           && selection.manualEvidenceId === item.selection.manualEvidenceId)) return prev;
       return { ...prev, manualEvidence: [...prev.manualEvidence, item] };
     });
   }
 
+  const canonicalSelections = useMemo(() => effectiveSelections(selections, windowSample?.samples), [selections, windowSample]);
   const {
     signal,
     checkState,
@@ -89,13 +118,12 @@ export function CreateEngagementForm({
     loadMoreFindings,
   } = useCreateEngagementCandidates({
     access,
-    selections,
+    selections: canonicalSelections,
     onAddSelection: addSelection,
     onRemoveSelection: removeSelection,
-    onAuthFailure,
+    onAuthFailure: guardAccess,
   });
 
-  const canonicalSelections = useMemo(() => canonicalizeSelections(selections), [selections]);
   const canonicalManualSelections = useMemo(() => manualEvidence.map(({ selection }) => selection)
     .sort((a, b) => a.controlId.localeCompare(b.controlId) || a.manualEvidenceId.localeCompare(b.manualEvidenceId)), [manualEvidence]);
   const normalizedTitle = title.trim();
@@ -105,14 +133,17 @@ export function CreateEngagementForm({
     && normalizedReviewer !== access.memberId
     && returnedReviewerIds.has(normalizedReviewer);
   const titleValid = isValidTitle(normalizedTitle);
-  const selectionCount = canonicalSelections.length + canonicalManualSelections.length + Number(Boolean(statement));
+  const selectionCount = countSelections(pinned);
   const manualInPeriod = manualEvidence.every(({ evidence }) => isManualEvidenceInPeriod(evidence.evidenceOn, periodFrom, periodUntil));
+  const windowValid = !windowSample || (windowFits(windowSample.window, periodFrom, periodUntil)
+    && (windowSample.window.populationCount === 0 || windowSample.samples.length > 0));
+  const canonicalWindow = useMemo(() => windowSample ? canonicalWindowSample(windowSample) : undefined, [windowSample]);
   const canSubmit = titleValid
     && reviewerValid
     && periodValid
     && selectionCount >= 1
     && selectionCount <= 50
-    && manualInPeriod;
+    && manualInPeriod && windowValid;
 
   const normalizedKey = useMemo(
     () =>
@@ -126,14 +157,15 @@ export function CreateEngagementForm({
         selections: canonicalSelections,
         manualEvidenceSelections: canonicalManualSelections,
         applicabilityStatementId: statement?.id,
+        githubWindowSample: canonicalWindow,
       }),
-    [access.memberId, access.workspaceId, canonicalManualSelections, canonicalSelections, normalizedReviewer, normalizedTitle, periodFrom, periodUntil, statement?.id],
+    [access.memberId, access.workspaceId, canonicalManualSelections, canonicalSelections, canonicalWindow, normalizedReviewer, normalizedTitle, periodFrom, periodUntil, statement?.id],
   );
   const { getRequestId, rotateRequestId } = useStableRequestId(normalizedKey);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!signal || signal.aborted || submittingRef.current || !canSubmit) return;
+    if (!signal || signal.aborted || scopeInvalid.current || submittingRef.current || !canSubmit) return;
 
     submittingRef.current = true;
     setSubmitting(true);
@@ -152,17 +184,22 @@ export function CreateEngagementForm({
           selections: canonicalSelections,
           ...(canonicalManualSelections.length ? { manualEvidenceSelections: canonicalManualSelections } : {}),
           ...(statement ? { applicabilityStatementId: statement.id } : {}),
+          ...(canonicalWindow ? { githubWindowSample: canonicalWindow } : {}),
         },
         AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
       );
-      if (signal.aborted) return;
+      if (signal.aborted || scopeInvalid.current) return;
       // Retire committed request token and close form immediately before awaiting GET refresh.
       rotateRequestId();
       onCreated(created);
     } catch (error: unknown) {
-      if (signal.aborted) return;
+      if (signal.aborted || scopeInvalid.current) return;
       if (isAuthError(error)) {
-        onAuthFailure(error);
+        guardAccess(error);
+        return;
+      }
+      if (error instanceof ControlScopeError) {
+        guardAccess();
         return;
       }
       if (error instanceof EngagementApiError) {
@@ -173,6 +210,11 @@ export function CreateEngagementForm({
           setSubmitError(
             "One or more selected evidence records are outside the UTC period or unavailable in this workspace.",
           );
+        } else if (error.code === "github_window_outside_engagement_period") {
+          setSubmitError("The complete collection window must fit within the engagement’s UTC dates.");
+        } else if (error.code === "invalid_github_window_sample" || error.code === "invalid_github_population"
+          || error.code === "github_window_incomplete") {
+          setSubmitError("This collection window or its exact sample is unavailable. Choose the window and sample again.");
         } else if (error.status === 404) {
           setSubmitError("The reviewer or a selected evidence record is unavailable in this workspace.");
         } else if (error.status === 400) {
@@ -228,7 +270,7 @@ export function CreateEngagementForm({
             value={reviewerMemberId}
             onChange={setReviewerMemberId}
             onReturnedIdsChange={setReturnedReviewerIds}
-            onAuthFailure={(error) => onAuthFailure(error?.status === 404 ? undefined : error)}
+            onAuthFailure={(error) => guardAccess(error?.status === 404 ? undefined : error)}
             isRequired
             isDisabled={submitting}
             width="100%"
@@ -276,10 +318,11 @@ export function CreateEngagementForm({
           <CreateEngagementSelectionPicker
             periodFrom={periodFrom}
             periodUntil={periodUntil}
-            selections={selections}
+            selections={canonicalSelections}
             canonicalSelections={canonicalSelections}
             manualEvidence={manualEvidence}
             statementSelected={Boolean(statement)}
+            windowSelected={Boolean(windowSample)}
             manualEvidencePicker={(
               <ManualEvidencePicker
                 access={access}
@@ -289,7 +332,7 @@ export function CreateEngagementForm({
                 atLimit={selectionCount >= 50}
                 disabled={submitting}
                 onPin={pinManualEvidence}
-                onAuthFailure={onAuthFailure}
+                onAuthFailure={guardAccess}
               />
             )}
             checkState={checkState}
@@ -307,11 +350,22 @@ export function CreateEngagementForm({
 
           <EngagementStatementPicker
             access={access} pinned={statement} disabled={submitting} atLimit={selectionCount >= 50}
-            onAuthFailure={onAuthFailure}
+            onAuthFailure={guardAccess}
             onPin={(selected) => setPinned((previous) =>
-              !previous.statement && previous.selections.length + previous.manualEvidence.length < 50
+              !previous.statement && countSelections(previous) < 50
                 ? { ...previous, statement: selected } : previous)}
             onRemove={() => setPinned((previous) => ({ ...previous, statement: undefined }))}
+          />
+
+          <CreateEngagementWindow
+            access={access} pinned={windowSample} disabled={submitting} atLimit={selectionCount >= 50}
+            periodFrom={periodFrom} periodUntil={periodUntil} onAuthFailure={guardAccess}
+            canPin={(samples) => effectiveSelections(selections, samples).length + manualEvidence.length + Number(Boolean(statement)) < 50}
+            onPin={(sample) => setPinned((previous) => {
+              const next = { ...previous, windowSample: sample };
+              return previous.windowSample || countSelections(next) > 50 ? previous : next;
+            })}
+            onRemove={() => setPinned((previous) => ({ ...previous, windowSample: undefined }))}
           />
 
           {periodValid && !manualInPeriod && (

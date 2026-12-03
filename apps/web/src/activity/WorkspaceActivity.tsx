@@ -20,6 +20,7 @@ const labels = new Map([
   ["access_revoked", "Access revoked"],
   [statementExported, "Statement exported"],
   [auditStatementRead, "Pinned statement viewed"],
+  ["audit_github_window_sample_pinned", "Audit collection window pinned"],
   ["audit_check_read", "Pinned check viewed"],
   ["audit_engagement_created", "Audit engagement created"],
   ["audit_engagement_read", "Audit engagement viewed"],

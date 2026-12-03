@@ -39,6 +39,12 @@ The check retains its original outcome, observations, and review history. Remedi
 
 An operator can record a title, evidence date, opaque custodian document reference, and SHA-256 of the exact document bytes against the current control revision. The custodian retains the document. The record preserves the submitter and recording time separately from the evidence date. The control's evaluation and reviewer access are managed separately.
 
+### GitHub collection windows and audit samples
+
+An operator can pin one complete stored GitHub collection window within an engagement's UTC observation dates. The record retains the installation and repository IDs, inclusive start, exclusive end, collection time, and validated count of distinct pull requests. A complete window can contain zero pull requests. Collection coverage describes the source records collected. The sample retains each check result separately.
+
+For a nonempty population, choose at least one exact check receipt from that window. An existing engagement can pin only receipts already selected for its reviewer. The reviewer and handoff can see the pinned scope, population count and manual sample references. Candidate discovery is restricted to operators.
+
 ### External finding records
 
 An operator creates a finding with a scope, an external tester, and a remediation owner in the workspace. The assigned tester records an original assessment followed by dated retests. The API retains each report with its own ID, author, assessment date, recording time, and external outcome. Reuse the same request ID to retry an identical write.

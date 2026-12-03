@@ -168,6 +168,158 @@
         }
       }
     },
+    "/api/audit-engagements/github-windows": {
+      "get": {
+        "tags": [
+          "audit_engagement::github_window_sample"
+        ],
+        "operationId": "listAuditableGitHubWindows",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Completed stored GitHub collection windows, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubCollectionWindowPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Operator-scoped windows are unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Windows could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audit-engagements/github-windows/{runId}": {
+      "get": {
+        "tags": [
+          "audit_engagement::github_window_sample"
+        ],
+        "operationId": "getAuditableGitHubWindow",
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "description": "Stored GitHub collection run ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Completed window and its validated operator-only capture choices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubCollectionWindowDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid run ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Window unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Incomplete window or invalid population",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Window could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/audit-engagements/{id}": {
       "get": {
         "tags": [
@@ -874,6 +1026,117 @@
           },
           "404": {
             "description": "Report unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audit-engagements/{id}/github-window-sample": {
+      "post": {
+        "tags": [
+          "audit_engagement::github_window_sample"
+        ],
+        "operationId": "pinAuditGitHubWindowSample",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachGitHubWindowSample"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original window and sample for an exact retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubWindowSampleResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Window and previously selected exact check revisions pinned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubWindowSampleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid window or sample binding",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement or window unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Window or sample unavailable, or a different sample is pinned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Window sample could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -6409,6 +6672,34 @@
         },
         "additionalProperties": false
       },
+      "AttachGitHubWindowSample": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "collectionRunId",
+          "samples"
+        ],
+        "properties": {
+          "collectionRunId": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "samples": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GitHubWindowSampleCheck"
+            },
+            "maxItems": 50
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "AttachScopeEntry": {
         "type": "object",
         "required": [
@@ -6530,6 +6821,16 @@
           },
           "engagement": {
             "$ref": "#/components/schemas/AuditEngagement"
+          },
+          "githubWindowSample": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GitHubWindowSample"
+              }
+            ]
           },
           "manualEvidenceSelections": {
             "type": "array",
@@ -7556,6 +7857,16 @@
                 ],
                 "description": "Optional saved statement, counted as one selection."
               },
+              "githubWindowSample": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PinGitHubWindowSample"
+                  }
+                ]
+              },
               "manualEvidenceSelections": {
                 "type": "array",
                 "items": {
@@ -8316,6 +8627,160 @@
           }
         }
       },
+      "GitHubCollectionWindow": {
+        "type": "object",
+        "required": [
+          "collectionRunId",
+          "installationId",
+          "repositoryId",
+          "windowFrom",
+          "windowUntil",
+          "recordedAt",
+          "populationCount",
+          "sourceCoverage"
+        ],
+        "properties": {
+          "collectionRunId": {
+            "type": "string"
+          },
+          "installationId": {
+            "type": "string"
+          },
+          "populationCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "repositoryId": {
+            "type": "string"
+          },
+          "sourceCoverage": {
+            "$ref": "#/components/schemas/SourceCoverage"
+          },
+          "windowFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "windowUntil": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "GitHubCollectionWindowDetail": {
+        "type": "object",
+        "required": [
+          "access",
+          "window",
+          "candidates"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GitHubWindowCandidate"
+            }
+          },
+          "window": {
+            "$ref": "#/components/schemas/GitHubCollectionWindow"
+          }
+        }
+      },
+      "GitHubCollectionWindowPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "windows",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "windows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GitHubCollectionWindow"
+            }
+          }
+        }
+      },
+      "GitHubWindowCandidate": {
+        "type": "object",
+        "required": [
+          "checkId",
+          "pullRequest"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "pullRequest": {
+            "type": "string"
+          }
+        }
+      },
+      "GitHubWindowSample": {
+        "type": "object",
+        "required": [
+          "window",
+          "samples"
+        ],
+        "properties": {
+          "samples": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GitHubWindowSampleCheck"
+            }
+          },
+          "window": {
+            "$ref": "#/components/schemas/GitHubCollectionWindow"
+          }
+        }
+      },
+      "GitHubWindowSampleCheck": {
+        "type": "object",
+        "required": [
+          "checkId",
+          "evidenceRevisionDigest"
+        ],
+        "properties": {
+          "checkId": {
+            "type": "string"
+          },
+          "evidenceRevisionDigest": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "GitHubWindowSampleResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "githubWindowSample"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "githubWindowSample": {
+            "$ref": "#/components/schemas/GitHubWindowSample"
+          }
+        }
+      },
       "Handoff": {
         "type": "object",
         "required": [
@@ -8355,6 +8820,16 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "githubWindowSample": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GitHubWindowSample"
+              }
+            ]
           },
           "manualEvidence": {
             "type": "array",
@@ -8737,6 +9212,26 @@
             "format": "int64"
           }
         }
+      },
+      "PinGitHubWindowSample": {
+        "type": "object",
+        "required": [
+          "collectionRunId",
+          "samples"
+        ],
+        "properties": {
+          "collectionRunId": {
+            "type": "string"
+          },
+          "samples": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GitHubWindowSampleCheck"
+            },
+            "maxItems": 50
+          }
+        },
+        "additionalProperties": false
       },
       "ProgramRisk": {
         "type": "object",
@@ -9906,6 +10401,12 @@
             "type": "string"
           }
         }
+      },
+      "SourceCoverage": {
+        "type": "string",
+        "enum": [
+          "complete"
+        ]
       },
       "StartLogin": {
         "type": "object",
