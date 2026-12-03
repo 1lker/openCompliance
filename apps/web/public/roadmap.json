@@ -361,7 +361,7 @@
           "description": "Export a scoped evidence index, control mappings, test records, and independent reports with references and revision history.",
           "status": "in_progress",
           "pullRequest": 30,
-          "relatedPullRequests": [34, 40, 57]
+          "relatedPullRequests": [34, 40, 57, 58]
         },
         {
           "id": "IAN-15",
