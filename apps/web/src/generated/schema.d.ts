@@ -1474,7 +1474,7 @@ export interface components {
             overdueReviews: components["schemas"]["AttentionGroup"];
             /** @description Latest policy revisions not yet reviewed. */
             policyReviews: components["schemas"]["AttentionGroup"];
-            /** @description Applicable controls linked to any scope entry without evidence on their current revision. */
+            /** @description Applicable controls whose current revision is linked to a scope entry and has no evidence; one row per control. */
             scopeEvidenceGaps: components["schemas"]["AttentionGroup"];
         };
         /** @enum {string} */

@@ -234,6 +234,34 @@ async fn needs_attention_reports_time_based_gaps_across_every_scope() {
     assert_eq!(groups["policyReviews"]["total"], 0);
     assert_eq!(groups["auditorFollowUps"]["total"], 0);
 
+    let both = control("linked-to-both-scopes", "operator", later).await;
+    sqlx::query(
+        "INSERT INTO control_scope_links (workspace_id,control_id,control_revision,scope_entry_id,linked_by_member_id)
+         VALUES ($1,$2,1,$3,'operator'),($1,$2,1,$4,'operator')",
+    )
+    .bind(&workspace)
+    .bind(both)
+    .bind(first_scope)
+    .bind(second_scope)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, body) = call(&app, NEEDS_ATTENTION, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let gaps = &body["groups"]["scopeEvidenceGaps"];
+    assert_eq!(gaps["total"], 2);
+    assert_eq!(
+        ids(gaps),
+        [missing.to_string().as_str(), both.to_string().as_str()]
+    );
+    assert_eq!(
+        gaps["rows"][1]["scopeEntries"],
+        json!([
+            {"id":first_scope.to_string(),"name":"First"},
+            {"id":second_scope.to_string(),"name":"Second"}
+        ])
+    );
+
     let (status, other) = call(&app, NEEDS_ATTENTION, Some(&foreign), None).await;
     assert_eq!(status, StatusCode::OK, "{other}");
     for group in other["groups"].as_object().unwrap().values() {

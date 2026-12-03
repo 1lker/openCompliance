@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, types::Json as DbJson};
 use utoipa::ToSchema;
 
-use super::{LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, operator};
+use super::{LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, evidence_on, operator};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
@@ -72,7 +72,7 @@ struct AttentionGroups {
     expired_exceptions: AttentionGroup,
     /// Controls and risks whose owner is not a current operator, and open remediations without one.
     missing_owners: AttentionGroup,
-    /// Applicable controls linked to any scope entry without evidence on their current revision.
+    /// Applicable controls whose current revision is linked to a scope entry and has no evidence; one row per control.
     scope_evidence_gaps: AttentionGroup,
     /// Latest policy revisions not yet reviewed.
     policy_reviews: AttentionGroup,
@@ -147,25 +147,12 @@ pub(crate) async fn list(
     );
     let scope_evidence_gaps = group(
         &format!(
-            "(SELECT {}, scope_entry_id, id FROM current_controls control
-              JOIN LATERAL (
-                  SELECT scope.id AS scope_entry_id,scope.name AS scope_name
-                  FROM control_scope_links link
-                  JOIN program_scope_entries scope ON (scope.workspace_id,scope.id)=(link.workspace_id,link.scope_entry_id)
-                  WHERE (link.workspace_id,link.control_id,link.control_revision)=($1,control.id,control.revision)
-              ) linked ON TRUE
-              WHERE applicable AND NOT EXISTS (
-                  SELECT 1 FROM control_manual_evidence manual
-                  WHERE (manual.workspace_id,manual.control_id,manual.control_revision)=($1,control.id,control.revision)
-              ) AND NOT EXISTS (
-                  SELECT 1 FROM control_evidence_links evidence
-                  WHERE (evidence.workspace_id,evidence.control_id,evidence.control_revision)=($1,control.id,control.revision)
-              )) source",
-            control_row(
-                "'scopeEntries',jsonb_build_array(jsonb_build_object('id',scope_entry_id::text,'name',scope_name))"
-            )
+            "(SELECT {}, id FROM current_controls control
+              WHERE applicable AND scope_entries <> '[]'::jsonb AND NOT {}) source",
+            control_row("'scopeEntries',scope_entries"),
+            evidence_on("$1", "control.id", "control.revision"),
         ),
-        "scope_entry_id, id DESC",
+        "id",
     );
     let expired_exceptions = group(
         &format!(
