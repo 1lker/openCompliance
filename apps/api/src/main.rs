@@ -136,6 +136,7 @@ pub(crate) struct AppState {
         google_routes::callback,
         google_routes::complete,
         google_routes::latest,
+        google_routes::export,
         oidc_routes::options,
         oidc_routes::start,
         oidc_routes::callback,
@@ -232,6 +233,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
         let file = io::BufReader::new(File::open(path)?);
         let result = portable_bundle::verify(file)
             .map_err(|error| io::Error::other(format!("{}: {error}", error.code())))?;
+        println!("{}", serde_json::to_string(&result)?);
+        return Ok(());
+    }
+    if let [command, path, digest] = arguments.as_slice()
+        && command == "verify-google-directory"
+    {
+        let result =
+            open_compliance_api::google_workspace::portable::verify(File::open(path)?, digest)?;
         println!("{}", serde_json::to_string(&result)?);
         return Ok(());
     }
@@ -509,7 +518,7 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "usage: open-compliance-api [--print-openapi | check-deployment | verify-recovery | verify-bundle <path> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
+            "usage: open-compliance-api [--print-openapi | check-deployment | verify-recovery | verify-bundle <path> | verify-google-directory <file> <sha256:digest> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
         )
     };
     let valid_subject = |subject: &str| {
@@ -592,6 +601,10 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
 fn app(state: AppState, web_dist: &Path) -> Router {
     let api = Router::new()
         .route("/health", get(health))
+        .route(
+            "/connectors/google-workspace/runs/{id}/export",
+            post(google_routes::export),
+        )
         .route(
             "/connectors/google-workspace/start",
             post(google_routes::start),

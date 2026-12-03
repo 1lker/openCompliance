@@ -3381,6 +3381,60 @@
         }
       }
     },
+    "/api/connectors/google-workspace/runs/{id}/export": {
+      "post": {
+        "tags": [
+          "google_routes"
+        ],
+        "operationId": "exportGoogleDirectoryRun",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Stored Google Directory run ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Portable normalized receipt with X-Content-SHA256 integrity pin",
+            "headers": {
+              "X-Content-SHA256": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "SHA-256 of the complete download, prefixed by sha256:"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleDirectoryExportV1"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid run ID"
+          },
+          "401": {
+            "description": "Sign-in required"
+          },
+          "403": {
+            "description": "Origin refused"
+          },
+          "404": {
+            "description": "Run outside operator scope"
+          },
+          "422": {
+            "description": "Stored receipt cannot be exported"
+          }
+        }
+      }
+    },
     "/api/connectors/google-workspace/start": {
       "post": {
         "tags": [
@@ -11877,6 +11931,80 @@
           }
         }
       },
+      "GoogleDirectoryExportReceiptV1": {
+        "type": "object",
+        "required": [
+          "customerId",
+          "selectedUserIds",
+          "coverage",
+          "sourceError",
+          "check",
+          "observations"
+        ],
+        "properties": {
+          "check": {
+            "$ref": "#/components/schemas/GoogleDirectoryRecordedCheckV1"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/GoogleDirectoryRecordedCoverageV1"
+          },
+          "customerId": {
+            "type": "string"
+          },
+          "observations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GoogleDirectoryObservation"
+            }
+          },
+          "selectedUserIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sourceError": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoogleDirectorySourceError"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "GoogleDirectoryExportV1": {
+        "type": "object",
+        "required": [
+          "format",
+          "workspaceId",
+          "runId",
+          "recordedAt",
+          "receipt"
+        ],
+        "properties": {
+          "format": {
+            "type": "string"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/GoogleDirectoryExportReceiptV1"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "GoogleDirectoryObservation": {
         "type": "object",
         "required": [
@@ -11919,6 +12047,29 @@
           "passed",
           "failed",
           "insufficient_evidence"
+        ]
+      },
+      "GoogleDirectoryRecordedCheckV1": {
+        "type": "object",
+        "required": [
+          "ruleVersion",
+          "outcome"
+        ],
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/GoogleDirectoryOutcome"
+          },
+          "ruleVersion": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "GoogleDirectoryRecordedCoverageV1": {
+        "type": "string",
+        "enum": [
+          "complete",
+          "incomplete"
         ]
       },
       "GoogleDirectorySourceError": {

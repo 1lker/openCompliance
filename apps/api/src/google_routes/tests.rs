@@ -138,7 +138,7 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
         run.receipt
     );
     assert!(
-        latest(State(state.clone()), foreign)
+        latest(State(state.clone()), foreign.clone())
             .await
             .map_err(|e| e.0)
             .unwrap()
@@ -162,6 +162,33 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
     assert_eq!(complete.receipt["coverage"], "complete");
     assert!(complete.receipt["sourceError"].is_null());
     assert_eq!(run.receipt["sourceError"], "scope_denied");
+    // The previous incomplete run stays addressable after a later passing collection.
+    let id = axum::extract::Path(run.id.clone());
+    let exported = export(
+        State(state.clone()),
+        axum::extract::Path(run.id.clone()),
+        owner.clone(),
+    )
+    .await
+    .map_err(|e| e.0)
+    .unwrap();
+    let digest = exported.headers()["x-content-sha256"]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let bytes = axum::body::to_bytes(exported.into_body(), 65536)
+        .await
+        .unwrap();
+    let result =
+        open_compliance_api::google_workspace::portable::verify(bytes.as_ref(), &digest).unwrap();
+    assert_eq!(serde_json::to_value(result).unwrap(), run.receipt["check"]);
+    assert_eq!(
+        export(State(state.clone()), id, foreign)
+            .await
+            .unwrap_err()
+            .0,
+        StatusCode::NOT_FOUND
+    );
     // A policy writer may start after the operator session is read. Consent must
     // wait for that writer before consuming the verifier or contacting Google.
     let pending = Callback {
