@@ -5,6 +5,7 @@ import { scanAccessibility } from "./support/accessibility";
 
 type Notifications = components["schemas"]["Notifications"];
 type Delivery = components["schemas"]["Delivery"];
+type ChannelHealth = components["schemas"]["ChannelHealth"];
 
 const notificationsPath = /\/api\/notifications(?:\?|$)/;
 const testPath = /\/api\/notifications\/test$/;
@@ -43,8 +44,18 @@ const deliveries: Delivery[] = [
   },
 ];
 
+// The server judges each channel from its whole log; the email digest above is still retrying.
+const channels: ChannelHealth[] = [
+  { channel: "email", health: "needs_attention", lastStatus: "pending", lastFailure: "unreachable", lastAttemptAt: "2026-12-03T07:00:04Z" },
+  { channel: "webhook", health: "connected", lastStatus: "sent", lastFailure: null, lastAttemptAt: "2026-12-03T06:30:01Z" },
+];
+
+const notSetUp: ChannelHealth[] = channels.map(({ channel }) => (
+  { channel, health: "not_set_up", lastStatus: null, lastFailure: null, lastAttemptAt: null }
+));
+
 function log(overrides: Partial<Notifications> = {}, access: WorkspaceAccess = operator): Notifications {
-  return { access, settings, deliveries, nextAfter: null, ...overrides };
+  return { access, settings, channels, deliveries, nextAfter: null, ...overrides };
 }
 
 async function mockSession(page: Page, access: WorkspaceAccess) {
@@ -104,7 +115,7 @@ test("sends a test message from the header and shows it in the log", async ({ pa
 
 test("explains that nothing is sent until the server has a channel, and offers no test", async ({ page }) => {
   await mockSession(page, operator);
-  await page.route(notificationsPath, (route) => route.fulfill({ json: log({ settings: null, deliveries: [] }) }));
+  await page.route(notificationsPath, (route) => route.fulfill({ json: log({ settings: null, channels: notSetUp, deliveries: [] }) }));
   await page.goto("/?view=notifications");
 
   await expect(page.getByRole("button", { name: "Send test" })).toBeDisabled();
@@ -112,6 +123,37 @@ test("explains that nothing is sent until the server has a channel, and offers n
   await expect(channels.getByRole("img", { name: "Not connected" })).toHaveCount(2);
   await expect(page.getByRole("heading", { name: "No messages yet" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Reminders" })).toHaveCount(0);
+  await expectAccessible(page);
+});
+
+test("filters the delivery log by status on the server and offers the way back to every message", async ({ page }) => {
+  await mockSession(page, operator);
+  const statuses: (string | null)[] = [];
+  await page.route(notificationsPath, (route) => {
+    const status = new URL(route.request().url()).searchParams.get("status");
+    statuses.push(status);
+    const shown = status ? deliveries.filter((delivery) => delivery.status === status) : deliveries;
+    return route.fulfill({ json: log({ deliveries: shown }) });
+  });
+  await page.goto("/?view=notifications");
+  const table = page.getByRole("table", { name: "Delivery log" });
+  await expect(table.getByRole("row")).toHaveCount(deliveries.length + 1);
+
+  await page.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "Failed", exact: true }).click();
+  await expect(table.getByRole("row")).toHaveCount(2);
+  await expect(table.getByRole("row").filter({ hasText: "Priya Shah" })).toContainText("Failed");
+  // Channel health does not follow the filter.
+  await expect(page.getByRole("list", { name: "Notification channels" }).getByRole("img", { name: "Connected" })).toBeVisible();
+
+  await page.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "Sent", exact: true }).click();
+  await page.route(notificationsPath, (route) => route.fulfill({ json: log({ deliveries: [] }) }));
+  await page.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "Queued or retrying" }).click();
+  await page.getByRole("button", { name: "Show all" }).click();
+  await expect(page.getByRole("combobox", { name: "Status" })).toContainText("All messages");
+  expect(statuses.slice(0, 3)).toEqual([null, "failed", "sent"]);
   await expectAccessible(page);
 });
 

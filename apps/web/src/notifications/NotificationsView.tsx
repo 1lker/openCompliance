@@ -7,6 +7,7 @@ import { Icon, type IconName } from "@astryxdesign/core/Icon";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { StatusDot, type StatusDotVariant } from "@astryxdesign/core/StatusDot";
+import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useToast } from "@astryxdesign/core/Toast";
@@ -18,8 +19,9 @@ import "../ui/icons";
 import type { OcIconName } from "../ui/icons";
 import { Person } from "../ui/Person";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import type {
-  Delivery, DeliveryChannel, DeliveryEvent, DeliveryFailure, DeliveryStatus, NotificationSettings,
+import {
+  deliveryStatuses, type ChannelHealth, type ChannelHealthState, type Delivery, type DeliveryChannel, type DeliveryEvent,
+  type DeliveryFailure, type DeliveryStatus, type NotificationSettings,
 } from "./transport";
 import type { Loaded, NotificationsController } from "./useNotifications";
 import "./notifications.css";
@@ -41,7 +43,24 @@ const failureLabels: Record<DeliveryFailure, string> = {
   no_contact_address: "No contact email",
   member_inactive: "Member deactivated",
   not_configured: "Channel not set up",
+  before_setup: "Raised before this channel was set up",
 };
+
+const statusFilterLabels: Record<DeliveryStatus, string> = {
+  sent: "Sent",
+  pending: "Queued or retrying",
+  failed: "Failed",
+  suppressed: "Not sent",
+};
+
+const emptyFilterTitles: Record<DeliveryStatus, string> = {
+  sent: "No sent messages",
+  pending: "Nothing queued or retrying",
+  failed: "No failed messages",
+  suppressed: "No messages held back",
+};
+
+const ALL_STATUSES = "all";
 
 type StatusForm = { label: string; icon: OcIconName | IconName; color: ComponentProps<typeof Icon>["color"] };
 
@@ -86,28 +105,19 @@ function Recipient({ delivery }: { delivery: Delivery }) {
   );
 }
 
-type ChannelHealth = { label: string; icon: OcIconName; variant: StatusDotVariant };
+type HealthForm = { label: string; icon: OcIconName; variant: StatusDotVariant };
 
-// The newest delivery that reached the channel decides its health; messages never attempted
-// (suppressed, or queued) say nothing about it.
-function lastAttempt(deliveries: readonly Delivery[], channel: DeliveryChannel) {
-  return deliveries.find((delivery) => delivery.channel === channel && delivery.status !== "suppressed"
-    && delivery.attempts > 0);
-}
+// The server judges each channel from the newest message attempted on it in the whole log.
+const healthForms: Record<ChannelHealthState, HealthForm> = {
+  not_set_up: { label: "Not connected", icon: "oc:notConnected", variant: "neutral" },
+  needs_attention: { label: "Needs attention", icon: "oc:needsAttention", variant: "warning" },
+  connected: { label: "Connected", icon: "oc:connected", variant: "neutral" },
+};
 
-function channelHealth(configured: boolean, last: Delivery | undefined): ChannelHealth {
-  if (!configured) return { label: "Not connected", icon: "oc:notConnected", variant: "neutral" };
-  if (last && last.status !== "sent") return { label: "Needs attention", icon: "oc:needsAttention", variant: "warning" };
-  return { label: "Connected", icon: "oc:connected", variant: "neutral" };
-}
-
-function ChannelRow({ channel, settings, deliveries }: {
-  channel: DeliveryChannel; settings: NotificationSettings | null; deliveries: readonly Delivery[];
-}) {
-  const configured = settings?.[channel] === true;
-  const last = lastAttempt(deliveries, channel);
-  const health = channelHealth(configured, last);
-  const failure = last?.failure ? failureLabels[last.failure as DeliveryFailure] : null;
+function ChannelRow({ channel, channels }: { channel: DeliveryChannel; channels: readonly ChannelHealth[] }) {
+  const state = channels.find((entry) => entry.channel === channel);
+  const health = healthForms[(state?.health ?? "not_set_up") as ChannelHealthState];
+  const failure = state?.lastFailure ? failureLabels[state.lastFailure as DeliveryFailure] : null;
   return (
     <ListItem
       label={<Text weight="semibold">{channelLabels[channel]}</Text>}
@@ -123,10 +133,10 @@ function ChannelRow({ channel, settings, deliveries }: {
             <Text weight="medium" aria-hidden="true">{health.label}</Text>
           </HStack>
           <Text type="supporting">
-            {!configured ? "Set up on the server that runs Open Compliance."
-              : !last ? "No messages yet."
-                : last.status === "sent" ? <>Last message sent <DateText value={last.finishedAt ?? last.createdAt} withTime /></>
-                  : <>Last attempt not delivered: {failure ?? "no answer"} · <DateText value={last.createdAt} withTime /></>}
+            {!state || state.health === "not_set_up" ? "Set up on the server that runs Open Compliance."
+              : !state.lastAttemptAt ? "No messages yet."
+                : state.lastStatus === "sent" ? <>Last message sent <DateText value={state.lastAttemptAt} withTime /></>
+                  : <>Last attempt not delivered: {failure ?? "no answer"} · <DateText value={state.lastAttemptAt} withTime /></>}
           </Text>
         </VStack>
       )}
@@ -163,8 +173,9 @@ function Reminders({ settings }: { settings: NotificationSettings }) {
   );
 }
 
-function DeliveryLog({ loaded, isNarrow, onLoadOlder, loadingOlder }: {
+function DeliveryLog({ loaded, isNarrow, onLoadOlder, loadingOlder, status, onStatusChange }: {
   loaded: Loaded; isNarrow: boolean; onLoadOlder: () => void; loadingOlder: boolean;
+  status: DeliveryStatus | null; onStatusChange: (status: DeliveryStatus | null) => void;
 }) {
   const when: TableColumn<Delivery> = {
     key: "created",
@@ -199,15 +210,34 @@ function DeliveryLog({ loaded, isNarrow, onLoadOlder, loadingOlder }: {
     when,
   ];
   const count = loaded.deliveries.length;
+  const showAll = () => onStatusChange(null);
   return (
     <VStack as="section" gap={2} aria-labelledby="notifications-log">
-      <HStack gap={2} hAlign="between" vAlign="center" wrap="wrap">
-        <Heading level={2} id="notifications-log">Delivery log</Heading>
+      <Heading level={2} id="notifications-log">Delivery log</Heading>
+      <HStack gap={3} vAlign="end" wrap="wrap" className="notifications-log-tools">
+        <Selector
+          label="Status"
+          options={[
+            { value: ALL_STATUSES, label: "All messages" },
+            ...deliveryStatuses.map((value) => ({ value, label: statusFilterLabels[value] })),
+          ]}
+          value={status ?? ALL_STATUSES}
+          onChange={(value) => onStatusChange(value === ALL_STATUSES ? null : value as DeliveryStatus)}
+        />
         {count > 0 && (
-          <Text type="supporting">{count} {count === 1 ? "message" : "messages"}{loaded.nextAfter ? " shown" : ""} · newest first</Text>
+          <Text type="supporting" role="status">
+            {count} {count === 1 ? "message" : "messages"}{loaded.nextAfter ? " shown" : ""} · newest first
+          </Text>
         )}
       </HStack>
-      {count === 0 ? (
+      {count === 0 && status ? (
+        <EmptyState
+          title={emptyFilterTitles[status]}
+          description="Choose All messages to see the rest of the log."
+          headingLevel={3}
+          actions={<Button label="Show all" variant="secondary" onClick={showAll} />}
+        />
+      ) : count === 0 ? (
         <EmptyState
           title="No messages yet"
           description={loaded.settings
@@ -241,7 +271,7 @@ export function NotificationsAction({ controller }: { controller: NotificationsC
 }
 
 export default function NotificationsView({ controller }: { controller: NotificationsController }) {
-  const { state, refresh, testResult, clearTestResult, loadOlder, loadingOlder } = controller;
+  const { state, refresh, testResult, clearTestResult, loadOlder, loadingOlder, status, setStatus } = controller;
   const isNarrow = useIsNarrow();
   const showToast = useToast();
   useEffect(() => {
@@ -282,12 +312,13 @@ export default function NotificationsView({ controller }: { controller: Notifica
       <VStack as="section" gap={2} aria-labelledby="notifications-channels">
         <Heading level={2} id="notifications-channels">Channels</Heading>
         <List aria-label="Notification channels" hasDividers>
-          <ChannelRow channel="email" settings={shown.settings} deliveries={shown.deliveries} />
-          <ChannelRow channel="webhook" settings={shown.settings} deliveries={shown.deliveries} />
+          <ChannelRow channel="email" channels={shown.channels} />
+          <ChannelRow channel="webhook" channels={shown.channels} />
         </List>
       </VStack>
       {shown.settings && <Reminders settings={shown.settings} />}
-      <DeliveryLog loaded={shown} isNarrow={isNarrow} onLoadOlder={loadOlder} loadingOlder={loadingOlder} />
+      <DeliveryLog loaded={shown} isNarrow={isNarrow} onLoadOlder={loadOlder} loadingOlder={loadingOlder}
+        status={status} onStatusChange={setStatus} />
     </VStack>
   );
 }

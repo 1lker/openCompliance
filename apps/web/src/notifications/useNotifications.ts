@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { listDeliveries, sendTest, type NotificationLog } from "./transport";
+import { listDeliveries, sendTest, type DeliveryStatus, type NotificationLog } from "./transport";
 
 export type NotificationsState =
   | { kind: "loading"; last?: Loaded }
@@ -28,6 +28,7 @@ export function useNotifications(
   const [sending, setSending] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [testResult, setTestResult] = useState<TestResult>(null);
+  const [status, setStatus] = useState<DeliveryStatus | null>(null);
   const scope = useRef<string | null>(null);
 
   const fail = useCallback((error: unknown) => {
@@ -53,7 +54,7 @@ export function useNotifications(
     const sameScope = scope.current === scopeKey;
     scope.current = scopeKey;
     setState((current) => ({ kind: "loading", last: sameScope ? lastOf(current) : undefined }));
-    void listDeliveries(access, null, signal).then(
+    void listDeliveries(access, { after: null, status }, signal).then(
       (log) => {
         if (!signal.aborted) setState({ kind: "ready", loaded: { ...log, loadedAt: new Date().toISOString() } });
       },
@@ -62,7 +63,7 @@ export function useNotifications(
       },
     );
     return () => controller.abort();
-  }, [access, sessionKey, attempt, fail]);
+  }, [access, sessionKey, attempt, status, fail]);
 
   const refresh = useCallback(() => setAttempt((current) => current + 1), []);
 
@@ -72,6 +73,8 @@ export function useNotifications(
     setTestResult(null);
     void sendTest(access, new AbortController().signal).then(
       (log) => {
+        // The reply lists every status, so the filter is cleared to match it.
+        setStatus(null);
         setState({ kind: "ready", loaded: { ...log, loadedAt: new Date().toISOString() } });
         setTestResult({ kind: "queued" });
       },
@@ -91,17 +94,19 @@ export function useNotifications(
     const current = state.kind === "ready" ? state.loaded : undefined;
     if (!access || !current?.nextAfter) return;
     setLoadingOlder(true);
-    void listDeliveries(access, current.nextAfter, new AbortController().signal).then(
+    void listDeliveries(access, { after: current.nextAfter, status }, new AbortController().signal).then(
       (older) => setState({
         kind: "ready",
         loaded: { ...current, deliveries: [...current.deliveries, ...older.deliveries], nextAfter: older.nextAfter },
       }),
       fail,
     ).finally(() => setLoadingOlder(false));
-  }, [access, state, fail]);
+  }, [access, state, status, fail]);
 
   const clearTestResult = useCallback(() => setTestResult(null), []);
-  return { state, refresh, send, sending, testResult, clearTestResult, loadOlder, loadingOlder };
+  return {
+    state, refresh, send, sending, testResult, clearTestResult, loadOlder, loadingOlder, status, setStatus,
+  };
 }
 
 export type NotificationsController = ReturnType<typeof useNotifications>;

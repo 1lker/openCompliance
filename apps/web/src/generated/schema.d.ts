@@ -2405,6 +2405,25 @@ export interface components {
             role: components["schemas"]["Role"];
             workspaceId: string;
         };
+        /** @description How a channel is doing, judged from the newest message attempted on it in the whole log. */
+        ChannelHealth: {
+            /** @description `email` or `webhook`. */
+            channel: string;
+            /**
+             * @description `not_set_up` when the server has no settings for it, `needs_attention` when the newest
+             *     attempt did not deliver, otherwise `connected`.
+             */
+            health: string;
+            /**
+             * Format: date-time
+             * @description When the newest attempted message was sent or last failed.
+             */
+            lastAttemptAt: string | null;
+            /** @description Why the newest attempt did not deliver. */
+            lastFailure: string | null;
+            /** @description `sent`, `failed` or `pending` (retrying) for the newest attempted message. */
+            lastStatus: string | null;
+        };
         Check: {
             bundleAvailable?: boolean | null;
             /** Format: date-time */
@@ -3613,6 +3632,8 @@ export interface components {
         };
         Notifications: {
             access: components["schemas"]["Member"];
+            /** @description Email, then webhook. */
+            channels: components["schemas"]["ChannelHealth"][];
             /** @description Up to 30 deliveries, newest first. */
             deliveries: components["schemas"]["Delivery"][];
             /** @description Pass as `after` for older deliveries; null on the last page. */
@@ -11582,6 +11603,8 @@ export interface operations {
             query?: {
                 /** @description Use nextAfter from the preceding page */
                 after?: string;
+                /** @description Only deliveries in this state: pending, sent, failed or suppressed */
+                status?: string;
             };
             header?: never;
             path?: never;
@@ -11589,7 +11612,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description What the server sends and the workspace's delivery log, newest first */
+            /** @description What the server sends, how each channel is doing and the workspace's delivery log, newest first */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -11598,7 +11621,7 @@ export interface operations {
                     "application/json": components["schemas"]["Notifications"];
                 };
             };
-            /** @description Invalid page cursor */
+            /** @description Invalid page cursor or status */
             400: {
                 headers: {
                     [name: string]: unknown;

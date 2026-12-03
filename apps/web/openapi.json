@@ -8254,11 +8254,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Only deliveries in this state: pending, sent, failed or suppressed",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "What the server sends and the workspace's delivery log, newest first",
+            "description": "What the server sends, how each channel is doing and the workspace's delivery log, newest first",
             "content": {
               "application/json": {
                 "schema": {
@@ -8268,7 +8277,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor",
+            "description": "Invalid page cursor or status",
             "content": {
               "application/json": {
                 "schema": {
@@ -15020,6 +15029,49 @@
         },
         "additionalProperties": false
       },
+      "ChannelHealth": {
+        "type": "object",
+        "description": "How a channel is doing, judged from the newest message attempted on it in the whole log.",
+        "required": [
+          "channel",
+          "health",
+          "lastStatus",
+          "lastFailure",
+          "lastAttemptAt"
+        ],
+        "properties": {
+          "channel": {
+            "type": "string",
+            "description": "`email` or `webhook`."
+          },
+          "health": {
+            "type": "string",
+            "description": "`not_set_up` when the server has no settings for it, `needs_attention` when the newest\nattempt did not deliver, otherwise `connected`."
+          },
+          "lastAttemptAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the newest attempted message was sent or last failed."
+          },
+          "lastFailure": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the newest attempt did not deliver."
+          },
+          "lastStatus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`sent`, `failed` or `pending` (retrying) for the newest attempted message."
+          }
+        }
+      },
       "Check": {
         "type": "object",
         "required": [
@@ -19615,12 +19667,20 @@
         "required": [
           "access",
           "settings",
+          "channels",
           "deliveries",
           "nextAfter"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelHealth"
+            },
+            "description": "Email, then webhook."
           },
           "deliveries": {
             "type": "array",
