@@ -209,6 +209,24 @@ fn revision_path(id: &str, selection: &Value) -> String {
     )
 }
 
+/// Signs in with a fresh one-time code and expects the refusal that explains ended access.
+async fn refused_sign_in(team: &Team, member: &str) -> Value {
+    let mut tx = team.pool.begin().await.unwrap();
+    let code = crate::members::store::issue_code(&mut tx, &team.workspace, member, None, None)
+        .await
+        .unwrap()
+        .code;
+    tx.commit().await.unwrap();
+    let response = send(&team.app, "/api/session", None, Some(json!({"code": code}))).await;
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert!(response.headers().get(header::SET_COOKIE).is_none());
+    let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    let refusal: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(refusal["error"], "access_ended", "{refusal}");
+    assert_eq!(team.sessions(member).await, 0);
+    refusal
+}
+
 async fn session(team: &Team, cookie: &str) -> (StatusCode, Value) {
     let response = send(&team.app, "/api/session", Some(cookie), None).await;
     let status = response.status();
@@ -347,11 +365,10 @@ async fn invited_audit_team_reviews_released_selections_until_completion() {
 
     // Completion ends the team's access and locks dispositions and the team for everyone.
     for (cookie, member) in [(&lead, "lead"), (&mina, "mina")] {
-        let (status, refusal) = session(&team, cookie).await;
-        assert_eq!(status, StatusCode::UNAUTHORIZED, "{refusal}");
-        assert_eq!(refusal["error"], "access_ended");
-        assert_eq!(refusal["accessEnded"]["reason"], "completed");
         assert_eq!(team.sessions(member).await, 0);
+        assert_eq!(session(&team, cookie).await.0, StatusCode::UNAUTHORIZED);
+        let refusal = refused_sign_in(&team, member).await;
+        assert_eq!(refusal["accessEnded"]["reason"], "completed");
     }
     let follow_up_id = follow_up["id"].as_str().unwrap();
     let (status, locked) = team
@@ -472,19 +489,10 @@ async fn access_ends_the_day_after_its_end_date_with_an_explanation() {
         assert_eq!(session(&team, cookie).await.0, StatusCode::UNAUTHORIZED);
 
         // A new sign-in is refused with the same explanation and starts no session.
-        let mut tx = team.pool.begin().await.unwrap();
-        let code = crate::members::store::issue_code(&mut tx, &team.workspace, member, None, None)
-            .await
-            .unwrap()
-            .code;
-        tx.commit().await.unwrap();
-        let response = send(&team.app, "/api/session", None, Some(json!({"code": code}))).await;
-        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
-        assert!(response.headers().get(header::SET_COOKIE).is_none());
-        let bytes = to_bytes(response.into_body(), 64 * 1024).await.unwrap();
-        let refusal: Value = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(refusal["error"], "access_ended");
-        assert_eq!(team.sessions(member).await, 0);
+        assert_eq!(
+            refused_sign_in(&team, member).await["accessEnded"]["reason"],
+            "ended"
+        );
     }
     let row = team.listed(&team.operator, &id).await.unwrap();
     assert_eq!(row["state"], "access_ended");
@@ -515,8 +523,8 @@ async fn removing_one_reviewer_leaves_the_other_working_and_shows_in_the_list() 
     assert_eq!(status, StatusCode::OK, "{removed}");
     assert_eq!(removed["removedByDisplayName"], "Ilker Yoru");
     assert_eq!(team.sessions("second").await, 0);
-    let (status, refusal) = session(&team, &second).await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(session(&team, &second).await.0, StatusCode::UNAUTHORIZED);
+    let refusal = refused_sign_in(&team, "second").await;
     assert_eq!(refusal["accessEnded"]["reason"], "removed");
 
     assert_eq!(

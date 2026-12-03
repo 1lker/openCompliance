@@ -15646,7 +15646,9 @@
           "itemsToReview",
           "invitedByDisplayName",
           "createdByMemberId",
-          "createdAt"
+          "createdByDisplayName",
+          "createdAt",
+          "revokedByDisplayName"
         ],
         "properties": {
           "accessEndsOn": {
@@ -15686,6 +15688,12 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "createdByDisplayName": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "createdByMemberId": {
             "type": "string"
@@ -15740,6 +15748,12 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "revokedByDisplayName": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "revokedByMemberId": {
             "type": [

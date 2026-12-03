@@ -97,6 +97,10 @@ const ENGAGEMENT_FIELDS: &str = "
     (SELECT p.display_name FROM audit_engagement_reviewers r
      JOIN workspace_member_profiles p ON (p.workspace_id, p.member_id) = (r.workspace_id, r.invited_by_member_id)
      WHERE r.workspace_id = e.workspace_id AND r.engagement_id = e.id AND r.member_id = $3) AS invited_by_display_name,
+    (SELECT p.display_name FROM workspace_member_profiles p
+     WHERE p.workspace_id = e.workspace_id AND p.member_id = e.created_by_member_id) AS created_by_display_name,
+    (SELECT p.display_name FROM workspace_member_profiles p
+     WHERE p.workspace_id = e.workspace_id AND p.member_id = e.revoked_by_member_id) AS revoked_by_display_name,
     CASE
         WHEN e.completed_at IS NOT NULL THEN 'completed'
         WHEN e.revoked_at IS NOT NULL OR e.access_ends_on < (now() AT TIME ZONE 'UTC')::date THEN 'access_ended'
@@ -225,8 +229,12 @@ pub(crate) struct AuditEngagement {
     #[schema(required = true)]
     invited_by_display_name: Option<String>,
     created_by_member_id: String,
+    #[schema(required = true)]
+    created_by_display_name: Option<String>,
     created_at: DateTime<Utc>,
     revoked_by_member_id: Option<String>,
+    #[schema(required = true)]
+    revoked_by_display_name: Option<String>,
     revoked_at: Option<DateTime<Utc>>,
 }
 

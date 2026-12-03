@@ -2485,6 +2485,7 @@ export interface components {
             completedByMemberId: string | null;
             /** Format: date-time */
             createdAt: string;
+            createdByDisplayName: string | null;
             createdByMemberId: string;
             id: string;
             /** @description Who invited the current member, when the current member is on the audit team. */
@@ -2514,6 +2515,7 @@ export interface components {
             reviewItems: number;
             /** Format: date-time */
             revokedAt?: string | null;
+            revokedByDisplayName: string | null;
             revokedByMemberId?: string | null;
             /** @description Where the engagement stands for the audit team, judged on the server's UTC date. */
             state: components["schemas"]["EngagementState"];
