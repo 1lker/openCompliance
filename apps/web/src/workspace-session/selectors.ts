@@ -27,6 +27,34 @@ export function isProtectedView(view: WorkspaceView): view is ProtectedView {
   return isCheckView(view) || isSessionView(view);
 }
 
+export function isReadyWorkspaceState(
+  state: WorkspaceState,
+): state is Extract<WorkspaceState, { kind: "overview_ready" | "ready" | "session_ready" }> {
+  return (
+    state.kind === "overview_ready"
+    || state.kind === "ready"
+    || state.kind === "session_ready"
+  );
+}
+
+export function isDataViewReady(view: WorkspaceView, state: WorkspaceState): boolean {
+  return (
+    (view === "overview" && state.kind === "overview_ready")
+    || (view === "evidence" && state.kind === "ready")
+  );
+}
+
+export function hasProtectedStateScope(
+  access: WorkspaceAccess | undefined,
+  state: WorkspaceState,
+): boolean {
+  return (
+    access !== undefined
+    || (state.kind === "ready" && state.evidence.access != null)
+    || (state.kind === "overview_ready" && state.overview.access != null)
+  );
+}
+
 export function isRoleRestricted(
   access: WorkspaceAccess | undefined,
   view: WorkspaceView,

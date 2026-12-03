@@ -1,12 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import type { Check, WorkspaceAccess } from "../src/api";
+import type { Check, Overview, WorkspaceAccess } from "../src/api";
 import type { paths } from "../src/generated/schema";
 
 type ReviewResponse =
   paths["/api/checks/{id}/review"]["get"]["responses"][200]["content"]["application/json"];
 
 const checksPath = "**/api/checks";
+const overviewPath = "**/api/overview";
 const reviewDigest = "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
 const access = { workspaceId: "transition-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
 const check = {
@@ -19,6 +20,39 @@ const check = {
   rule: "An independent approval must precede the merge.",
   observations: [],
 } satisfies Check;
+
+function toOverviewPayload(checks: readonly Check[], activeAccess?: WorkspaceAccess | null): Overview {
+  let latestCheckedAt: string | null = null;
+  let latestMs = -Infinity;
+  for (const entry of checks) {
+    const ms = Date.parse(entry.checkedAt);
+    if (Number.isFinite(ms) && ms > latestMs) {
+      latestMs = ms;
+      latestCheckedAt = entry.checkedAt;
+    }
+  }
+  return {
+    ...(activeAccess !== undefined ? { access: activeAccess } : {}),
+    total: checks.length,
+    passed: checks.filter((entry) => entry.status === "passed").length,
+    failed: checks.filter((entry) => entry.status === "failed").length,
+    insufficientEvidence: checks.filter((entry) => entry.status === "insufficient_evidence").length,
+    repositoryCount: new Set(checks.map((entry) => entry.repository)).size,
+    latestCheckedAt,
+    recentChecks: checks.slice(0, 5).map(({ id, title, repository, checkedAt, status }) => ({
+      id,
+      title,
+      repository,
+      checkedAt,
+      status,
+    })),
+  };
+}
+
+async function mockOptionalOperatorPanels(page: Page) {
+  await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
+}
 
 function mockReviewEndpoint(
   page: Page,
@@ -84,11 +118,16 @@ async function expectNoHorizontalOverflow(page: Page) {
 }
 
 test("keeps navigation and protected data hidden during initial session loading", async ({ page }) => {
-  let releaseChecks!: () => void;
-  const pendingChecks = new Promise<void>((resolve) => { releaseChecks = resolve; });
-  await page.route(checksPath, async (route) => {
-    await pendingChecks;
+  let releaseOverview!: () => void;
+  const pendingOverview = new Promise<void>((resolve) => { releaseOverview = resolve; });
+  let checksRequests = 0;
+  await page.route(overviewPath, async (route) => {
+    await pendingOverview;
     await route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+  });
+  await page.route(checksPath, (route) => {
+    checksRequests += 1;
+    return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
   });
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
 
@@ -102,16 +141,19 @@ test("keeps navigation and protected data hidden during initial session loading"
     await expect(page.getByRole("heading", { name: "Sign in to Open Compliance", exact: true })).toHaveCount(0);
     await expectNoHorizontalOverflow(page);
   } finally {
-    releaseChecks();
+    releaseOverview();
   }
 
   await expect(page.getByRole("heading", { name: "Sign in to Open Compliance", exact: true })).toBeVisible();
   await expect(page.getByLabel("Access code")).toBeVisible();
   await expect(page.getByRole("navigation")).toHaveCount(0);
+  expect(checksRequests).toBe(0);
   await expectNoHorizontalOverflow(page);
 });
 
 test("retains the authenticated workspace shell across native navigation links", async ({ page }) => {
+  await mockOptionalOperatorPanels(page);
+  await page.route(overviewPath, (route) => route.fulfill({ json: toOverviewPayload([check], access) }));
   await page.route(checksPath, (route) => route.fulfill({ json: { access, checks: [check] } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await mockReviewEndpoint(page, () => ({ access, checks: [check] }));
@@ -210,6 +252,12 @@ test("verifies session scope on protected links and history transitions without 
   let holdChecks: Promise<void> | undefined;
   let releaseChecks: (() => void) | undefined;
 
+  await mockOptionalOperatorPanels(page);
+  await page.route(overviewPath, (route) => {
+    if (activeSession === "expired") return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    if (activeSession === "reviewer") return route.fulfill({ json: toOverviewPayload([sharedCheck], reviewerAccess) });
+    return route.fulfill({ json: toOverviewPayload([privateCheck, sharedCheck], operatorAccess) });
+  });
   await page.route(checksPath, async (route) => {
     if (holdChecks) await holdChecks;
     if (activeSession === "expired") return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
@@ -357,6 +405,12 @@ test("refreshes authorized checks when a new session for the same reviewer ident
   let holdChecks: Promise<void> | undefined;
   let releaseChecks: (() => void) | undefined;
 
+  await page.route(overviewPath, (route) => route.fulfill({
+    json: toOverviewPayload(
+      narrowed ? [sharedCheck, secondSharedCheck] : [revokedCheck, sharedCheck, secondSharedCheck],
+      sameReviewer,
+    ),
+  }));
   await page.route(checksPath, async (route) => {
     if (holdChecks) await holdChecks;
     return route.fulfill({
@@ -492,8 +546,14 @@ test("ignores stale in-flight session monitor 401 after newer checks confirm the
   const holdStaleSession = new Promise<void>((resolve) => { releaseStaleSession = resolve; });
   const staleCompleted = new Promise<void>((resolve) => { staleSessionSettled = resolve; });
   let sessionCallCount = 0;
+  let overviewCallCount = 0;
   let checksCallCount = 0;
 
+  await mockOptionalOperatorPanels(page);
+  await page.route(overviewPath, (route) => {
+    overviewCallCount += 1;
+    return route.fulfill({ json: toOverviewPayload([check], access) });
+  });
   await page.route(checksPath, (route) => {
     checksCallCount += 1;
     return route.fulfill({ json: { access, checks: [check] } });
@@ -523,8 +583,8 @@ test("ignores stale in-flight session monitor 401 after newer checks confirm the
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Overview", exact: true, level: 1 })).toBeVisible();
     await expect(page.getByRole("link", { name: `${check.title} ${check.repository}`, exact: true })).toBeVisible();
-    const initialChecksCount = checksCallCount;
-    expect(initialChecksCount).toBeGreaterThanOrEqual(1);
+    expect(overviewCallCount).toBeGreaterThanOrEqual(1);
+    expect(checksCallCount).toBe(0);
     const spaInstance = await markSpaInstance(page);
     const originalSidebar = compact ? undefined : await sidebar.elementHandle();
 
@@ -544,7 +604,7 @@ test("ignores stale in-flight session monitor 401 after newer checks confirm the
       await sidebar.getByRole("link", { name: "Evidence", exact: true }).click();
     }
     await newerChecksDone;
-    expect(checksCallCount).toBeGreaterThan(initialChecksCount);
+    expect(checksCallCount).toBeGreaterThanOrEqual(1);
     await expect(page).toHaveURL("/?view=evidence");
     await expect(page.getByRole("table", { name: "Checks", exact: true })).toBeVisible();
 
@@ -988,5 +1048,368 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
   } finally {
     while (sessionGates.length) sessionGates.shift()?.();
     while (heldChecksQueue.length) await heldChecksQueue.shift()!.release();
+  }
+});
+
+test("renders Overview from GET /api/overview without fetching GET /api/checks and gates Overview <-> Evidence transitions", async ({ page }) => {
+  const recentFive: Check[] = [
+    { ...check, id: "recent-1", title: "Recent check one", repository: "example/repo-a", checkedAt: "2026-11-26T10:05:00Z", status: "passed" },
+    { ...check, id: "recent-2", title: "Recent check two", repository: "example/repo-b", checkedAt: "2026-11-26T10:04:00Z", status: "failed" },
+    { ...check, id: "recent-3", title: "Recent check three", repository: "example/repo-c", checkedAt: "2026-11-26T10:03:00Z", status: "insufficient_evidence" },
+    { ...check, id: "recent-4", title: "Recent check four", repository: "example/repo-d", checkedAt: "2026-11-26T10:02:00Z", status: "passed" },
+    { ...check, id: "recent-5", title: "Recent check five", repository: "example/repo-a", checkedAt: "2026-11-26T10:01:00Z", status: "passed" },
+  ];
+  const fullEvidenceChecks: Check[] = [
+    ...recentFive,
+    { ...check, id: "older-6", title: "Older sixth check", repository: "example/repo-b", checkedAt: "2026-11-25T09:00:00Z", status: "passed" },
+  ];
+  const aggregateOverview: Overview = {
+    access,
+    total: 12,
+    passed: 7,
+    failed: 2,
+    insufficientEvidence: 3,
+    repositoryCount: 4,
+    latestCheckedAt: "2026-11-26T10:05:00Z",
+    recentChecks: recentFive.map(({ id, title, repository, checkedAt, status }) => ({
+      id,
+      title,
+      repository,
+      checkedAt,
+      status,
+    })),
+  };
+
+  let overviewCalls = 0;
+  let checksCalls = 0;
+  let sessionStatus: 200 | 503 = 200;
+  let holdOverview: Promise<void> | undefined;
+  let releaseOverview: (() => void) | undefined;
+  let holdChecks: Promise<void> | undefined;
+  let releaseChecks: (() => void) | undefined;
+
+  await mockOptionalOperatorPanels(page);
+  await mockReviewEndpoint(page, () => ({ access, checks: fullEvidenceChecks }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/roadmap.json", (route) => route.fulfill({
+    json: { milestones: [{ id: "m1", title: "Milestone", description: "Desc", items: [] }] },
+  }));
+  await page.route("**/roadmap-live/progress.json", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/session", (route) =>
+    sessionStatus === 503
+      ? route.fulfill({ status: 503, json: { error: "unavailable" } })
+      : route.fulfill({ json: access }),
+  );
+  await page.route(overviewPath, async (route) => {
+    overviewCalls += 1;
+    if (holdOverview) await holdOverview;
+    return route.fulfill({ json: aggregateOverview });
+  });
+  await page.route(checksPath, async (route) => {
+    checksCalls += 1;
+    if (holdChecks) await holdChecks;
+    return route.fulfill({ json: { access, checks: fullEvidenceChecks } });
+  });
+
+  const compact = (page.viewportSize()?.width ?? 1440) < 1024;
+  const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  const toggle = page.getByRole("button", { name: "Open navigation", exact: true });
+  const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
+  const clickNav = async (name: string) => {
+    if (compact) {
+      await toggle.click();
+      await expect(drawer).toBeVisible();
+      await drawer.getByRole("link", { name, exact: true }).click();
+    } else {
+      await sidebar.getByRole("link", { name, exact: true }).click();
+    }
+  };
+
+  // 1. Initial Overview load fetches GET /api/overview ONLY (checksCalls === 0) and renders aggregate totals > recentChecks.length!
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Overview", exact: true, level: 1 })).toBeVisible();
+  expect(overviewCalls).toBeGreaterThanOrEqual(1);
+  expect(checksCalls).toBe(0);
+
+  const metrics = page.getByRole("region", { name: "Check results", exact: true }).getByRole("term");
+  const totals = await metrics.evaluateAll((terms) => Object.fromEntries(terms.map((term) => [
+    term.textContent?.trim(), term.nextElementSibling?.textContent?.trim(),
+  ])));
+  expect(totals).toEqual({
+    "Total checks": "12",
+    Failed: "2",
+    "Insufficient evidence": "3",
+    Passed: "7",
+  });
+  await expect(page.getByText("4 repositories observed", { exact: true })).toBeVisible();
+  await expect(page.getByText("Showing 5 of 12", { exact: true })).toBeVisible();
+  const recentRegion = page.getByRole("region", { name: "Recent checks", exact: true });
+  await expect(recentRegion.getByRole("listitem")).toHaveCount(5);
+
+  const spaInstance = await markSpaInstance(page);
+  const originalSidebar = compact ? undefined : await sidebar.elementHandle();
+
+  // 2. Same-view Overview Retry fetches GET /api/overview ONLY (checksCalls stays 0).
+  sessionStatus = 503;
+  const staleProbe = page.waitForResponse("**/api/session");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  expect((await staleProbe).status()).toBe(503);
+  await expect(staleRefreshRetry(page)).toBeVisible();
+  sessionStatus = 200;
+  const overviewBeforeRetry = overviewCalls;
+  await staleRefreshRetry(page).click();
+  await expect.poll(() => overviewCalls).toBeGreaterThan(overviewBeforeRetry);
+  expect(checksCalls).toBe(0);
+
+  // 3. Overview -> Evidence waits behind WorkspacePending("evidence") inside mounted shell until GET /api/checks succeeds.
+  holdChecks = new Promise<void>((resolve) => { releaseChecks = resolve; });
+  try {
+    await clickNav("Evidence");
+    await expect(page).toHaveURL("/?view=evidence");
+    await expect(page.getByRole("status").filter({ hasText: "Loading evidence" })).toBeVisible();
+    await expect(page.getByRole("table", { name: "Checks", exact: true })).toHaveCount(0);
+    if (originalSidebar) {
+      expect(await sidebar.evaluate((el, orig) => el === orig, originalSidebar)).toBe(true);
+    }
+  } finally {
+    holdChecks = undefined;
+    releaseChecks?.();
+  }
+  await expect(page.getByRole("button", { name: "Older sixth check example/repo-b", exact: true })).toBeVisible();
+  const checksAfterEvidence = checksCalls;
+  expect(checksAfterEvidence).toBeGreaterThanOrEqual(1);
+
+  // 4. Evidence -> Overview waits behind WorkspacePending("overview") until GET /api/overview succeeds, making ZERO GET /api/checks calls!
+  holdOverview = new Promise<void>((resolve) => { releaseOverview = resolve; });
+  try {
+    await clickNav("Overview");
+    await expect(page).toHaveURL("/");
+    await expect(page.getByRole("status").filter({ hasText: "Loading workspace overview" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Recent checks", exact: true })).toHaveCount(0);
+  } finally {
+    holdOverview = undefined;
+    releaseOverview?.();
+  }
+  await expect(page.getByText("Showing 5 of 12", { exact: true })).toBeVisible();
+  expect(checksCalls).toBe(checksAfterEvidence);
+
+  // 5. Roadmap -> Overview and Back/Forward into Overview also issue GET /api/overview ONLY (checksCalls unchanged).
+  await clickNav("Roadmap");
+  await expect(page).toHaveURL("/?view=roadmap");
+  const overviewBeforeBack = overviewCalls;
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByText("Showing 5 of 12", { exact: true })).toBeVisible();
+  expect(overviewCalls).toBeGreaterThan(overviewBeforeBack);
+  expect(checksCalls).toBe(checksAfterEvidence);
+  expect(await readSpaInstance(page)).toBe(spaInstance);
+  await expectNoHorizontalOverflow(page);
+});
+
+test("supersedes held broader GET /api/overview 200 after 401 then same-identity 200 session probes and handles Overview 503 Retry", async ({ page }) => {
+  const reviewerIdentity = {
+    workspaceId: "alpha",
+    memberId: "external-reviewer",
+    role: "reviewer",
+  } satisfies WorkspaceAccess;
+  const revokedCheck = {
+    ...check,
+    id: "revoked-overview",
+    title: "Revoked overview check",
+    repository: "example/revoked-overview",
+    status: "failed",
+  } satisfies Check;
+  const sharedCheck = {
+    ...check,
+    id: "retained-overview",
+    title: "Retained overview check",
+    repository: "example/retained-overview",
+    status: "passed",
+  } satisfies Check;
+
+  type OverviewPlan = "503" | "broad_200" | "narrow_200" | "hold_broad_200" | "hold_narrow_200";
+  type HeldOverviewHandle = { release: () => Promise<void> };
+
+  let overviewPlan: OverviewPlan = "503";
+  let sessionBehavior: "200" | "503" | "hold_401" = "200";
+  let checksCalls = 0;
+  const sessionGates: Array<() => void> = [];
+  const heldOverviews: HeldOverviewHandle[] = [];
+
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await mockReviewEndpoint(page, () => ({ access: reviewerIdentity, checks: [revokedCheck, sharedCheck] }));
+  await page.route("**/api/session", async (route) => {
+    if (sessionBehavior === "503") {
+      return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    }
+    if (sessionBehavior === "hold_401") {
+      await new Promise<void>((resolve) => { sessionGates.push(resolve); });
+      return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
+    }
+    return route.fulfill({ json: reviewerIdentity });
+  });
+  await page.route(checksPath, (route) => {
+    checksCalls += 1;
+    return route.fulfill({ json: { access: reviewerIdentity, checks: [revokedCheck, sharedCheck] } });
+  });
+  await page.route(overviewPath, async (route) => {
+    const mode = overviewPlan;
+    if (mode === "503") {
+      return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    }
+    if (mode === "broad_200") {
+      return route.fulfill({ json: toOverviewPayload([revokedCheck, sharedCheck], reviewerIdentity) });
+    }
+    if (mode === "narrow_200") {
+      return route.fulfill({ json: toOverviewPayload([sharedCheck], reviewerIdentity) });
+    }
+    let releaseGate!: () => void;
+    let markSettled!: () => void;
+    const gate = new Promise<void>((resolve) => { releaseGate = resolve; });
+    const settled = new Promise<void>((resolve) => { markSettled = resolve; });
+    heldOverviews.push({
+      release: async () => {
+        releaseGate();
+        await settled;
+      },
+    });
+    await gate;
+    try {
+      const payload = mode === "hold_broad_200"
+        ? toOverviewPayload([revokedCheck, sharedCheck], reviewerIdentity)
+        : toOverviewPayload([sharedCheck], reviewerIdentity);
+      await route.fulfill({ json: payload });
+    } catch {
+      // Client AbortController cancellation may settle the request before fulfill completes.
+    } finally {
+      markSettled();
+    }
+  });
+
+  const startLeakWatch = () => page.evaluate(() => {
+    const leaks: string[] = [];
+    const globalState = window as unknown as { __leaks: string[]; __stopLeakWatch?: () => void };
+    globalState.__stopLeakWatch?.();
+    globalState.__leaks = leaks;
+    const observer = new MutationObserver(() => {
+      const text = document.body.textContent ?? "";
+      if (text.includes("Revoked overview check") || text.includes("example/revoked-overview")) {
+        leaks.push("Revoked overview check");
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    globalState.__stopLeakWatch = () => observer.disconnect();
+  });
+  const readLeaks = () => page.evaluate(() => {
+    const globalState = window as unknown as { __leaks: string[]; __stopLeakWatch?: () => void };
+    globalState.__stopLeakWatch?.();
+    return globalState.__leaks;
+  });
+
+  const compact = (page.viewportSize()?.width ?? 1440) < 1024;
+  const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+  const toggle = page.getByRole("button", { name: "Open navigation", exact: true });
+  const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
+  const clickNav = async (name: string) => {
+    if (compact) {
+      await toggle.click();
+      await expect(drawer).toBeVisible();
+      await drawer.getByRole("link", { name, exact: true }).click();
+    } else {
+      await sidebar.getByRole("link", { name, exact: true }).click();
+    }
+  };
+
+  try {
+    // 1. Initial Overview 503 fails closed to error banner + Retry recovery (checksCalls === 0).
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Could not load evidence", exact: true })).toBeVisible();
+    expect(checksCalls).toBe(0);
+
+    overviewPlan = "broad_200";
+    await evidenceLoadErrorRetry(page).click();
+    await expect(page.getByRole("link", { name: `${revokedCheck.title} ${revokedCheck.repository}`, exact: true })).toBeVisible();
+    expect(checksCalls).toBe(0);
+
+    // 2. Evidence -> Overview navigation 503 fails closed to error banner + Retry recovery.
+    await clickNav("Evidence");
+    await expect(page).toHaveURL("/?view=evidence");
+    await expect(page.getByRole("table", { name: "Checks", exact: true })).toBeVisible();
+    const checksAfterEvidence = checksCalls;
+
+    overviewPlan = "503";
+    await clickNav("Overview");
+    await expect(page).toHaveURL("/");
+    await expect(page.getByRole("heading", { name: "Could not load evidence", exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Recent checks", exact: true })).toHaveCount(0);
+    expect(checksCalls).toBe(checksAfterEvidence);
+
+    overviewPlan = "broad_200";
+    await evidenceLoadErrorRetry(page).click();
+    await expect(page.getByRole("link", { name: `${revokedCheck.title} ${revokedCheck.repository}`, exact: true })).toBeVisible();
+
+    // 3. Same-view Overview refresh 503 shows stale warning banner + Retry; then held broader Overview #1 is superseded after 401 -> 200!
+    sessionBehavior = "503";
+    const staleResp = page.waitForResponse("**/api/session");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    expect((await staleResp).status()).toBe(503);
+    const staleRetry = staleRefreshRetry(page);
+    await expect(staleRetry).toBeVisible();
+
+    overviewPlan = "503";
+    const failedSameViewRefresh = page.waitForResponse(overviewPath);
+    await staleRetry.click();
+    expect((await failedSameViewRefresh).status()).toBe(503);
+    await expect(staleRetry).toBeVisible();
+    await expect(page.getByRole("link", { name: `${revokedCheck.title} ${revokedCheck.repository}`, exact: true })).toBeVisible();
+
+    sessionBehavior = "hold_401";
+    const probe1Started = page.waitForRequest("**/api/session");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await probe1Started;
+
+    overviewPlan = "hold_broad_200";
+    const broadOverview1Started = page.waitForRequest(overviewPath);
+    await staleRetry.click();
+    await broadOverview1Started;
+    await expect.poll(() => heldOverviews.length).toBe(1);
+
+    const probe1Done = page.waitForResponse("**/api/session");
+    sessionGates.shift()?.();
+    expect((await probe1Done).status()).toBe(401);
+    await expect(page.getByRole("status").filter({ hasText: "Loading workspace overview" })).toBeVisible();
+    await expect(page.getByText("Revoked overview check")).toHaveCount(0);
+
+    await startLeakWatch();
+    overviewPlan = "hold_narrow_200";
+    sessionBehavior = "200";
+    const freshOverview2Started = page.waitForRequest(overviewPath);
+    const probe2Done = page.waitForResponse("**/api/session");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    expect((await probe2Done).status()).toBe(200);
+    await freshOverview2Started;
+    await expect.poll(() => heldOverviews.length).toBe(2);
+
+    // Release broader GET /api/overview #1 (200) while fresh #2 is still held -> gate stays closed, revoked check never renders!
+    await heldOverviews.shift()!.release();
+    await page.waitForTimeout(100);
+    await expect(page.getByRole("status").filter({ hasText: "Loading workspace overview" })).toBeVisible();
+    await expect(page.getByText("Revoked overview check")).toHaveCount(0);
+    expect(await readLeaks()).toEqual([]);
+
+    // Release fresh post-session GET /api/overview #2 (200 narrower) -> only sharedCheck renders!
+    await startLeakWatch();
+    const freshOverview2Done = page.waitForResponse(overviewPath);
+    await heldOverviews.shift()!.release();
+    expect((await freshOverview2Done).status()).toBe(200);
+    await expect(page.getByRole("link", { name: `${sharedCheck.title} ${sharedCheck.repository}`, exact: true })).toBeVisible();
+    await expect(page.getByText("Revoked overview check")).toHaveCount(0);
+    await expect(page.getByText("Showing 1 of 1", { exact: true })).toBeVisible();
+    expect(checksCalls).toBe(checksAfterEvidence);
+    expect(await readLeaks()).toEqual([]);
+    await expectNoHorizontalOverflow(page);
+  } finally {
+    while (sessionGates.length) sessionGates.shift()?.();
+    while (heldOverviews.length) await heldOverviews.shift()!.release();
   }
 });

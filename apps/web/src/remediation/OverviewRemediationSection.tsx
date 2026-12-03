@@ -11,18 +11,19 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import type { ApiError, Check, WorkspaceAccess } from "../api";
+import type { ApiError, WorkspaceAccess } from "../api";
 import { CheckResult, evidenceHref } from "../WorkspaceOverview";
 import { OverviewAssignPanel } from "./OverviewAssignPanel";
 import { RemediationStatusBadge, TabularTimestamp } from "./RemediationPrimitives";
 import { RemediationProofPanel } from "./RemediationProofPanel";
 import { selectEligibleProofCandidates } from "./selectors";
+import type { RemediationCheckRef } from "./types";
 import { useOverviewRemediations } from "./useOverviewRemediations";
 import "./remediation.css";
 
 export interface OverviewRemediationSectionProps {
   access: WorkspaceAccess;
-  checks: readonly Check[];
+  checks: readonly RemediationCheckRef[];
   onAccessChange: (error?: ApiError) => void;
 }
 

@@ -1,8 +1,8 @@
-import type { Check } from "../api";
 import { RemediationApiError } from "./transport";
 import type {
   EligibleFailureCandidate,
   EligibleProofCandidate,
+  RemediationCheckRef,
   RemediationHistoryEntry,
   RemediationTask,
   ScheduleRun,
@@ -95,7 +95,7 @@ export function selectEligibleProofCandidates(
   task: Pick<RemediationTask, "failureCheckId" | "failureRunId" | "observedAt">,
   failureRun: ScheduleRun | null,
   runs: readonly ScheduleRun[],
-  checks: readonly Check[],
+  checks: readonly RemediationCheckRef[],
 ): EligibleProofCandidate[] {
   if (!failureRun?.sourceScope) return [];
   const failedObservedMs = Date.parse(task.observedAt);
@@ -142,7 +142,7 @@ export function selectEligibleProofCandidates(
 export function selectAssignableFailures(
   runs: readonly ScheduleRun[],
   tasks: readonly RemediationTask[],
-  checks: readonly Check[],
+  checks: readonly RemediationCheckRef[],
 ): EligibleFailureCandidate[] {
   const verifiedChecks = new Set(
     tasks.filter((task) => task.proof != null).map((task) => task.failureCheckId),
