@@ -79,6 +79,8 @@ pub(crate) struct AppState {
         assignment_members::list,
         control_register::list,
         control_register::create,
+        control_register::revisions::list,
+        control_register::revisions::append,
         access::sign_in,
         access::sign_out,
         oidc_routes::options,
@@ -533,6 +535,12 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             get(audit_engagement::feedback::thread),
         )
         .route("/overview", get(workspace_overview))
+        .route(
+            "/controls/{id}/revisions",
+            get(control_register::revisions::list)
+                .post(control_register::revisions::append)
+                .layer(DefaultBodyLimit::max(32 * 1024)),
+        )
         .route("/workspace/members", get(assignment_members::list))
         .route(
             "/controls",
