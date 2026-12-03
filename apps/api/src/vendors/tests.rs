@@ -1,0 +1,806 @@
+use std::path::Path;
+
+use axum::{
+    Extension, Router,
+    body::Body,
+    http::{Request, header},
+};
+use chrono::{Days, Months, NaiveDate};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+use super::*;
+use crate::{
+    access::AccessPolicy,
+    control_register::tests::{ORIGIN, call, sign_in},
+};
+
+const VENDORS: &str = "/api/vendors";
+const ATTENTION: &str = "/api/workspace/readiness/needs-attention";
+const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
+
+struct Fixture {
+    pool: PgPool,
+    app: Router,
+    workspace: String,
+    operator: String,
+    today: NaiveDate,
+}
+
+async fn fixture(due_soon_days: Option<u16>) -> Fixture {
+    let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
+        .await
+        .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let app = match due_soon_days {
+        Some(days) => app.layer(Extension(DueSoonWindow::of(days))),
+        None => app,
+    };
+    let operator = sign_in(&pool, &app, &workspace, "priya", Role::Operator).await;
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id,member_id,display_name) VALUES ($1,'priya','Priya Shah')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let today = sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    Fixture {
+        pool,
+        app,
+        workspace,
+        operator,
+        today,
+    }
+}
+
+impl Fixture {
+    fn vendor_body(&self, request: &str, name: &str, data_shared: &str, role: &str) -> Value {
+        json!({
+            "workspaceId":self.workspace,"memberId":"priya","requestId":request,
+            "name":name,"service":"Synthetic hosted service","ownerMemberId":"priya",
+            "dataShared":data_shared,"processingRole":role,"country":"Ireland"
+        })
+    }
+
+    async fn create(&self, request: &str, name: &str, data_shared: &str, role: &str) -> Value {
+        let (status, body) = call(
+            &self.app,
+            VENDORS,
+            Some(&self.operator),
+            Some(self.vendor_body(request, name, data_shared, role)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        body["vendor"].clone()
+    }
+
+    async fn change(
+        &self,
+        vendor: &Value,
+        path: &str,
+        request: &str,
+        extra: Value,
+    ) -> (StatusCode, Value) {
+        let mut body = json!({
+            "workspaceId":self.workspace,"memberId":"priya","requestId":request,
+            "expectedRevision":vendor["revision"]
+        });
+        body.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        let path = format!("{VENDORS}/{}/{path}", vendor["id"].as_str().unwrap());
+        call(&self.app, &path, Some(&self.operator), Some(body)).await
+    }
+
+    async fn changed(&self, vendor: &Value, path: &str, request: &str, extra: Value) -> Value {
+        let (status, body) = self.change(vendor, path, request, extra).await;
+        assert_eq!(status, StatusCode::CREATED, "{path}: {body}");
+        body["vendor"].clone()
+    }
+
+    async fn tier(&self, vendor: &Value, access: &str, dependency: &str) -> Value {
+        self.changed(
+            vendor,
+            "tier",
+            &format!("tier-{}", vendor["revision"]),
+            json!({"answers":{"system_access":access,"service_dependency":dependency}}),
+        )
+        .await
+    }
+
+    async fn approve(&self, vendor: &Value, extra: Value) -> (StatusCode, Value) {
+        let mut body =
+            json!({"approvedOn":self.today.to_string(),"conditions":"Annual report on file"});
+        body.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        self.change(
+            vendor,
+            "approval",
+            &format!("approve-{}", vendor["revision"]),
+            body,
+        )
+        .await
+    }
+
+    async fn in_use(&self, vendor: &Value) -> Value {
+        let (status, approved) = self
+            .approve(
+                vendor,
+                json!({"dpaExemptionReason":"Covered by the master agreement"}),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{approved}");
+        self.changed(&approved["vendor"], "use", "start-use", json!({}))
+            .await
+    }
+
+    async fn document_version(&self, title: &str) -> Value {
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO evidence_documents (workspace_id,title,classification,owner_member_id,created_by_member_id,request_id)
+             VALUES ($1,$2,'confidential','priya','priya',$2) RETURNING id",
+        )
+        .bind(&self.workspace)
+        .bind(title)
+        .fetch_one(&self.pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO evidence_document_versions (workspace_id,document_id,version,content_digest,size_bytes,
+                 content_type,file_name,uploaded_by_member_id,request_id)
+             VALUES ($1,$2,1,repeat('a',64),1024,'application/pdf','report.pdf','priya',$3)",
+        )
+        .bind(&self.workspace)
+        .bind(id)
+        .bind(format!("version-{id}"))
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        json!({"documentId":id.to_string(),"version":1})
+    }
+
+    async fn read(&self, vendor: &Value) -> Value {
+        let path = format!("{VENDORS}/{}", vendor["id"].as_str().unwrap());
+        let (status, body) = call(&self.app, &path, Some(&self.operator), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    }
+
+    async fn attention(&self) -> Value {
+        let (status, body) = call(&self.app, ATTENTION, Some(&self.operator), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body["groups"].clone()
+    }
+}
+
+fn ids(rows: &Value) -> Vec<String> {
+    rows.as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn vendor_with_personal_data_needs_dpa_reference_or_recorded_reason_to_be_approved() {
+    let fx = fixture(None).await;
+    for shared in ["personal", "special_category"] {
+        let vendor = fx
+            .create(
+                &format!("payroll-{shared}"),
+                "Payroll provider",
+                shared,
+                "processor",
+            )
+            .await;
+        let (status, _) = fx.approve(&vendor, json!({})).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let (status, _) = fx
+            .approve(&vendor, json!({"dpaExemptionReason":"   "}))
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(fx.read(&vendor).await["vendor"]["status"], "proposed");
+        let (status, approved) = fx
+            .approve(
+                &vendor,
+                json!({"dpaExemptionReason":"Standard contractual clauses signed instead"}),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{approved}");
+        let approved = &approved["vendor"];
+        assert_eq!(approved["status"], "approved");
+        assert_eq!(approved["approvedByMemberId"], "priya");
+        assert_eq!(approved["approvedByName"], "Priya Shah");
+        assert_eq!(approved["approvedOn"], fx.today.to_string());
+        assert_eq!(approved["approvalConditions"], "Annual report on file");
+        assert_eq!(approved["revision"], 2);
+    }
+    let mut body = fx.vendor_body("with-dpa", "Mail delivery", "personal", "subprocessor");
+    body["dpaReference"] = json!("DPA-2026-14");
+    body["dpaSignedOn"] = json!("2026-01-15");
+    let (_, created) = call(&fx.app, VENDORS, Some(&fx.operator), Some(body)).await;
+    let (status, approved) = fx.approve(&created["vendor"], json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{approved}");
+
+    let internal = fx
+        .create("internal", "Status page", "internal", "none")
+        .await;
+    let (status, approved) = fx.approve(&internal, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED, "{approved}");
+    // An approved vendor cannot start receiving personal data without the reference or reason.
+    let mut edit = fx.vendor_body("to-personal", "Status page", "personal", "none");
+    edit["expectedRevision"] = approved["vendor"]["revision"].clone();
+    let path = format!("{VENDORS}/{}/revisions", internal["id"].as_str().unwrap());
+    let (status, _) = call(&fx.app, &path, Some(&fx.operator), Some(edit.clone())).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // A stale revision is refused.
+    edit["dataShared"] = json!("internal");
+    edit["expectedRevision"] = json!(1);
+    let (status, body) = call(&fx.app, &path, Some(&fx.operator), Some(edit)).await;
+    assert_eq!(
+        (status, body["error"].clone()),
+        (StatusCode::CONFLICT, json!("revision_changed"))
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn tier_answers_set_the_tier_and_next_review_date_by_the_documented_rule() {
+    let fx = fixture(None).await;
+    let Ok(rule) = tiering::rule() else {
+        panic!("tiering rule")
+    };
+    let cases = [
+        ("none", "no", "no", Tier::Low),
+        ("none", "yes", "no", Tier::Medium),
+        ("internal", "no", "no", Tier::Medium),
+        ("personal", "no", "no", Tier::High),
+        ("none", "no", "yes", Tier::Medium),
+    ];
+    for (index, (shared, access, dependency, tier)) in cases.into_iter().enumerate() {
+        let vendor = fx
+            .create(&format!("tiered-{index}"), "Analytics", shared, "none")
+            .await;
+        assert_eq!(vendor["reviewState"], "not_scheduled");
+        let tiered = fx.tier(&vendor, access, dependency).await;
+        assert_eq!(tiered["tier"], json!(tier), "case {index}");
+        assert_eq!(tiered["tierAssessedOn"], fx.today.to_string());
+        let expected = rule.next_review(tier, fx.today).unwrap();
+        assert_eq!(tiered["nextReviewOn"], expected.to_string());
+        assert_eq!(tiered["reviewState"], "upcoming");
+    }
+    let vendor = fx.create("bad-answers", "Analytics", "none", "none").await;
+    for answers in [
+        json!({"system_access":"yes"}),
+        json!({"system_access":"maybe","service_dependency":"no"}),
+        json!({"system_access":"yes","service_dependency":"no","extra":"yes"}),
+    ] {
+        let (status, _) = fx
+            .change(&vendor, "tier", "bad", json!({"answers":answers}))
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+    // Changing the data shared re-applies the rule to the recorded answers.
+    let tiered = fx.tier(&vendor, "no", "no").await;
+    assert_eq!(tiered["tier"], "low");
+    let mut edit = fx.vendor_body("edit-shared", "Analytics", "personal", "none");
+    edit["expectedRevision"] = tiered["revision"].clone();
+    edit["dpaReference"] = json!("DPA-9");
+    edit["dpaSignedOn"] = json!("2026-02-01");
+    let path = format!("{VENDORS}/{}/revisions", vendor["id"].as_str().unwrap());
+    let (status, edited) = call(&fx.app, &path, Some(&fx.operator), Some(edit.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{edited}");
+    assert_eq!(edited["vendor"]["tier"], "high");
+    // Replaying the exact request returns the original revision.
+    let (status, replay) = call(&fx.app, &path, Some(&fx.operator), Some(edit)).await;
+    assert_eq!(
+        (status, &replay["vendor"]["revision"]),
+        (StatusCode::OK, &edited["vendor"]["revision"])
+    );
+}
+
+/// Success flow: three vendors of different tiers, approval, a review that examines a received
+/// report version and records a finding, and the overdue list once the review date has passed.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn vendor_one_day_past_its_review_date_is_listed_as_overdue() {
+    let fx = fixture(None).await;
+    let high = fx
+        .create("high", "Payments processor", "personal", "processor")
+        .await;
+    let medium = fx.create("medium", "Ticketing", "internal", "none").await;
+    let low = fx.create("low", "Office plants", "none", "none").await;
+    let high = fx.tier(&high, "yes", "yes").await;
+    let medium = fx.tier(&medium, "no", "no").await;
+    let low = fx.tier(&low, "no", "no").await;
+    assert_eq!(
+        [&high["tier"], &medium["tier"], &low["tier"]],
+        [&json!("high"), &json!("medium"), &json!("low")]
+    );
+    let high = fx.in_use(&high).await;
+    let medium = fx.in_use(&medium).await;
+    fx.in_use(&low).await;
+
+    // A high-tier review must examine a report or certificate.
+    let report = fx.document_version("SOC 2 Type II report 2026").await;
+    let Ok(rule) = tiering::rule() else {
+        panic!("tiering rule")
+    };
+    let interval = rule
+        .next_review(Tier::High, fx.today)
+        .unwrap()
+        .signed_duration_since(fx.today);
+    let overdue_review = fx.today - interval - Days::new(1);
+    let review = |vendor: &Value, reviewed_on: NaiveDate, report: Option<&Value>| {
+        json!({
+            "reviewedOn":reviewed_on.to_string(),"report":report,"decision":"continue_with_conditions",
+            "notes":"Encryption at rest confirmed","findings":[{"title":"Sub-service carve-out not tested"}]
+        })
+        .as_object()
+        .map(|body| {
+            let mut body = body.clone();
+            body.insert("expectedRevision".into(), vendor["revision"].clone());
+            Value::Object(body)
+        })
+        .unwrap()
+    };
+    let (status, _) = fx
+        .change(
+            &high,
+            "reviews",
+            "no-report",
+            review(&high, overdue_review, None),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, recorded) = fx
+        .change(
+            &high,
+            "reviews",
+            "high-review",
+            review(&high, overdue_review, Some(&report)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{recorded}");
+    assert_eq!(
+        recorded["review"]["report"]["documentId"],
+        report["documentId"]
+    );
+    assert_eq!(recorded["review"]["report"]["version"], 1);
+    assert_eq!(recorded["review"]["findings"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        recorded["vendor"]["lastReviewedOn"],
+        overdue_review.to_string()
+    );
+    assert_eq!(recorded["vendor"]["reviewState"], "overdue");
+    // A review dated exactly one interval ago is due today, not overdue.
+    let on_time = fx
+        .today
+        .checked_sub_months(Months::new(12))
+        .filter(|day| rule.next_review(Tier::Medium, *day) == Some(fx.today))
+        .unwrap();
+    let (status, medium_review) = fx
+        .change(
+            &medium,
+            "reviews",
+            "medium-review",
+            review(&medium, on_time, Some(&report)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{medium_review}");
+    assert_eq!(medium_review["vendor"]["reviewState"], "upcoming");
+
+    let groups = fx.attention().await;
+    assert_eq!(
+        ids(&groups["vendorReviewsOverdue"]["rows"]),
+        [high["id"].as_str().unwrap()]
+    );
+    assert_eq!(
+        groups["vendorReviewsOverdue"]["rows"][0]["recordKind"],
+        "vendor"
+    );
+    assert_eq!(groups["vendorReviewsDueSoon"]["total"], 0);
+    let (_, page) = call(&fx.app, VENDORS, Some(&fx.operator), None).await;
+    assert_eq!(page["total"], 3);
+    let detail = fx.read(&high).await;
+    assert_eq!(detail["vendor"]["reviewState"], "overdue");
+    assert_eq!(detail["reviews"].as_array().unwrap().len(), 1);
+    assert!(detail["revisions"].as_array().unwrap().len() >= 5);
+
+    // Reviews of an untiered vendor have no rule to follow.
+    let untiered = fx.create("courier", "Courier", "none", "none").await;
+    let (status, body) = fx
+        .change(
+            &untiered,
+            "reviews",
+            "untiered",
+            review(&untiered, fx.today, None),
+        )
+        .await;
+    assert_eq!(
+        (status, body["error"].clone()),
+        (StatusCode::CONFLICT, json!("tier_required"))
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn certificate_is_expiring_within_the_due_soon_setting_and_expired_after_its_date() {
+    let window = 30;
+    let fx = fixture(Some(window)).await;
+    let without_window = fixture(None).await;
+    let mut states = Vec::new();
+    for (index, expires_on) in [
+        fx.today + Days::new(u64::from(window) + 1),
+        fx.today + Days::new(u64::from(window)),
+        fx.today,
+        fx.today - Days::new(1),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let vendor = fx
+            .create(
+                &format!("certified-{index}"),
+                "Cloud host",
+                "internal",
+                "none",
+            )
+            .await;
+        let vendor = fx.tier(&vendor, "no", "no").await;
+        let (status, recorded) = fx
+            .change(
+                &vendor,
+                "reviews",
+                "certificate",
+                json!({
+                    "reviewedOn":fx.today.to_string(),"decision":"continue",
+                    "certificate":{"name":"ISO/IEC 27001 certificate","expiresOn":expires_on.to_string()}
+                }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{recorded}");
+        states.push((
+            vendor["id"].clone(),
+            recorded["vendor"]["certificateState"].clone(),
+        ));
+    }
+    assert_eq!(
+        states
+            .iter()
+            .map(|(_, state)| state.clone())
+            .collect::<Vec<_>>(),
+        [
+            json!("valid"),
+            json!("expiring"),
+            json!("expiring"),
+            json!("expired")
+        ]
+    );
+    let groups = fx.attention().await;
+    assert_eq!(
+        ids(&groups["vendorCertificatesExpiring"]["rows"]),
+        [states[2].0.as_str().unwrap(), states[1].0.as_str().unwrap()]
+    );
+    assert_eq!(
+        ids(&groups["vendorCertificatesExpired"]["rows"]),
+        [states[3].0.as_str().unwrap()]
+    );
+
+    // Without the setting nothing is expiring, but an expired certificate is still expired.
+    let vendor = without_window
+        .create("certified", "Cloud host", "internal", "none")
+        .await;
+    let vendor = without_window.tier(&vendor, "no", "no").await;
+    let (_, recorded) = without_window
+        .change(
+            &vendor,
+            "reviews",
+            "certificate",
+            json!({
+                "reviewedOn":without_window.today.to_string(),"decision":"continue",
+                "certificate":{"name":"ISO/IEC 27001 certificate","expiresOn":without_window.today.to_string()}
+            }),
+        )
+        .await;
+    assert_eq!(recorded["vendor"]["certificateState"], "valid");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn finding_links_to_a_risk_and_the_risk_links_back() {
+    let fx = fixture(None).await;
+    let (status, risk) = call(
+        &fx.app,
+        "/api/program/risks",
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId":fx.workspace,"memberId":"priya","requestId":"vendor-risk",
+            "title":"Processor breach exposes payroll data","riskStatement":"A processor incident could expose payroll records.",
+            "ownerMemberId":"priya"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{risk}");
+    let risk_id = risk["risk"]["id"].as_str().unwrap();
+    let vendor = fx
+        .create("payroll", "Payroll provider", "none", "processor")
+        .await;
+    let vendor = fx.tier(&vendor, "no", "no").await;
+    let finding = |risk: &str| {
+        json!({
+            "reviewedOn":fx.today.to_string(),"decision":"continue",
+            "findings":[{"title":"Breach notification window too long","description":"72 hours requested","riskId":risk}]
+        })
+    };
+    let (status, _) = fx
+        .change(&vendor, "reviews", "unknown-risk", finding("999999999"))
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, recorded) = fx
+        .change(&vendor, "reviews", "linked", finding(risk_id))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{recorded}");
+    let finding = &recorded["review"]["findings"][0];
+    assert_eq!(finding["riskId"], risk_id);
+    assert_eq!(
+        finding["riskTitle"],
+        "Processor breach exposes payroll data"
+    );
+    let detail = fx.read(&vendor).await;
+    assert_eq!(detail["reviews"][0]["findings"][0]["riskId"], risk_id);
+    let (status, back) = call(
+        &fx.app,
+        &format!("/api/program/risks/{risk_id}/vendor-findings"),
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{back}");
+    assert_eq!(back["findings"][0]["id"], finding["id"]);
+    assert_eq!(back["findings"][0]["vendorId"], vendor["id"]);
+    assert_eq!(back["findings"][0]["vendorName"], "Payroll provider");
+    assert!(finding["remediationTaskId"].is_null());
+    let unknown_task = sqlx::query(
+        "UPDATE vendor_findings SET remediation_task_id=999999999 WHERE workspace_id=$1",
+    )
+    .bind(&fx.workspace)
+    .execute(&fx.pool)
+    .await;
+    assert!(
+        unknown_task.is_err(),
+        "a finding links only to a remediation task of its workspace"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn subprocessor_view_lists_exactly_the_subprocessors_in_use() {
+    let fx = fixture(None).await;
+    let in_use = fx
+        .create("sub-in-use", "Email delivery", "none", "subprocessor")
+        .await;
+    let in_use = fx.in_use(&in_use).await;
+    let approved = fx
+        .create("sub-approved", "SMS delivery", "none", "subprocessor")
+        .await;
+    let (status, _) = fx.approve(&approved, json!({})).await;
+    assert_eq!(status, StatusCode::CREATED);
+    fx.create("sub-proposed", "Fax delivery", "none", "subprocessor")
+        .await;
+    let processor = fx.create("processor", "Hosting", "none", "processor").await;
+    fx.in_use(&processor).await;
+    let ended = fx
+        .create("sub-ended", "Old mailer", "none", "subprocessor")
+        .await;
+    let ended = fx.in_use(&ended).await;
+    let ended = fx
+        .changed(
+            &ended,
+            "offboarding",
+            "offboard",
+            json!({"endedOn":fx.today.to_string(),"dataDisposition":"deleted","confirmation":"Deletion certificate received"}),
+        )
+        .await;
+    assert_eq!(ended["status"], "ended");
+    assert_eq!(ended["dataDisposition"], "deleted");
+    let (status, view) = call(
+        &fx.app,
+        "/api/vendors?view=subprocessors",
+        Some(&fx.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(ids(&view["vendors"]), [in_use["id"].as_str().unwrap()]);
+    assert_eq!(view["total"], 1);
+    // The ended vendor keeps its history and refuses further changes.
+    let detail = fx.read(&ended).await;
+    assert_eq!(detail["revisions"].as_array().unwrap().len(), 4);
+    let (status, _) = fx
+        .change(
+            &ended,
+            "tier",
+            "late",
+            json!({"answers":{"system_access":"no","service_dependency":"no"}}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn reviewer_reads_only_selected_vendors_and_other_roles_are_refused() {
+    let fx = fixture(None).await;
+    let reviewer = sign_in(&fx.pool, &fx.app, &fx.workspace, "auditor", Role::Reviewer).await;
+    let other_reviewer = sign_in(
+        &fx.pool,
+        &fx.app,
+        &fx.workspace,
+        "auditor-two",
+        Role::Reviewer,
+    )
+    .await;
+    let tester = sign_in(&fx.pool, &fx.app, &fx.workspace, "tester", Role::Tester).await;
+    let participant = sign_in(&fx.pool, &fx.app, &fx.workspace, "staff", Role::Participant).await;
+    let foreign_workspace = access::random_token().unwrap();
+    let foreign = sign_in(
+        &fx.pool,
+        &fx.app,
+        &foreign_workspace,
+        "priya",
+        Role::Operator,
+    )
+    .await;
+    let selected = fx
+        .create("selected", "Payments processor", "none", "processor")
+        .await;
+    let unselected = fx
+        .create("unselected", "Payroll provider", "none", "processor")
+        .await;
+    let engagement = |request: &str, vendors: Value| {
+        json!({
+            "workspaceId":fx.workspace,"memberId":"priya","requestId":request,"title":"2026 SOC 2 audit",
+            "reviewerMemberId":"auditor","periodFrom":"2026-01-01","periodUntil":"2027-01-01",
+            "selections":[],"vendorIds":vendors
+        })
+    };
+    let (status, created) = call(
+        &fx.app,
+        "/api/audit-engagements",
+        Some(&fx.operator),
+        Some(engagement("audit", json!([selected["id"]]))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let (status, detail) = call(
+        &fx.app,
+        &format!("/api/audit-engagements/{}", created["id"].as_str().unwrap()),
+        Some(&reviewer),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["vendorIds"], json!([selected["id"]]));
+
+    let selected_path = format!("{VENDORS}/{}", selected["id"].as_str().unwrap());
+    let unselected_path = format!("{VENDORS}/{}", unselected["id"].as_str().unwrap());
+    let (status, body) = call(&fx.app, &selected_path, Some(&reviewer), None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["vendor"]["name"], "Payments processor");
+    let (status, _) = call(&fx.app, &unselected_path, Some(&reviewer), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = call(&fx.app, &selected_path, Some(&other_reviewer), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, page) = call(&fx.app, VENDORS, Some(&reviewer), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ids(&page["vendors"]), [selected["id"].as_str().unwrap()]);
+
+    let write = fx.vendor_body("refused", "Refused", "none", "none");
+    for cookie in [&reviewer, &tester, &participant] {
+        let (status, _) = call(&fx.app, VENDORS, Some(cookie), Some(write.clone())).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, _) = call(
+            &fx.app,
+            &format!("{selected_path}/approval"),
+            Some(cookie),
+            Some(json!({})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+    for cookie in [&tester, &participant] {
+        assert_eq!(
+            call(&fx.app, VENDORS, Some(cookie), None).await.0,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            call(&fx.app, &selected_path, Some(cookie), None).await.0,
+            StatusCode::FORBIDDEN
+        );
+    }
+    // Another workspace's vendor is indistinguishable from a missing one.
+    assert_eq!(
+        call(&fx.app, &selected_path, Some(&foreign), None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let (_, foreign_page) = call(&fx.app, VENDORS, Some(&foreign), None).await;
+    assert_eq!(foreign_page["total"], 0);
+    let mut change = json!({
+        "workspaceId":foreign_workspace,"memberId":"priya","requestId":"foreign","expectedRevision":1,
+        "answers":{"system_access":"no","service_dependency":"no"}
+    });
+    let (status, _) = call(
+        &fx.app,
+        &format!("{selected_path}/tier"),
+        Some(&foreign),
+        Some(change.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    change["workspaceId"] = json!(fx.workspace);
+    let (status, _) = call(
+        &fx.app,
+        &format!("{selected_path}/tier"),
+        Some(&foreign),
+        Some(change),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    // An engagement cannot select another workspace's vendor.
+    let foreign_vendor = {
+        let mut body = fx.vendor_body("foreign-vendor", "Foreign", "none", "none");
+        body["workspaceId"] = json!(foreign_workspace);
+        let (status, body) = call(&fx.app, VENDORS, Some(&foreign), Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        body["vendor"]["id"].clone()
+    };
+    let (status, _) = call(
+        &fx.app,
+        "/api/audit-engagements",
+        Some(&fx.operator),
+        Some(engagement("foreign-selection", json!([foreign_vendor]))),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    // A revoked engagement no longer grants the reviewer access.
+    let (status, _) = call(
+        &fx.app,
+        &format!(
+            "/api/audit-engagements/{}/revoke",
+            created["id"].as_str().unwrap()
+        ),
+        Some(&fx.operator),
+        Some(json!({"workspaceId":fx.workspace,"memberId":"priya"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        call(&fx.app, &selected_path, Some(&reviewer), None).await.0,
+        StatusCode::FORBIDDEN
+    );
+    // Risk back links stay with operators.
+    let request = Request::get("/api/program/risks/1/vendor-findings")
+        .header(header::COOKIE, &reviewer)
+        .body(Body::empty())
+        .unwrap();
+    let response = fx.app.clone().oneshot(request).await.unwrap();
+    assert!(response.status().is_client_error());
+}

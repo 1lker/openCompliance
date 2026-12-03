@@ -117,6 +117,17 @@ pub(crate) struct Source {
 #[derive(Clone, Copy)]
 pub(crate) struct DueSoonWindow(u16);
 
+impl DueSoonWindow {
+    pub(crate) fn days(self) -> u16 {
+        self.0
+    }
+
+    #[cfg(test)]
+    pub(crate) fn of(days: u16) -> Self {
+        Self(days)
+    }
+}
+
 pub(crate) fn configure() -> io::Result<Option<DueSoonWindow>> {
     setting(DUE_SOON_SETTING)
         .map(|value| {

@@ -33,6 +33,7 @@ mod oidc_store;
 mod page_cursor;
 mod portable_bundle;
 mod setup_check;
+mod vendors;
 mod workspace_activity;
 
 use std::{
@@ -237,9 +238,19 @@ pub(crate) struct AppState {
         control_register::starter_controls::adoption::adopt,
         control_register::starter_controls::import::import,
         control_register::starter_controls::updates::read,
-        control_register::starter_controls::updates::apply_update
+        control_register::starter_controls::updates::apply_update,
+        vendors::list,
+        vendors::create,
+        vendors::detail,
+        vendors::edit,
+        vendors::answer_tier,
+        vendors::approve,
+        vendors::start_use,
+        vendors::offboard,
+        vendors::reviews::record,
+        vendors::reviews::for_risk
     ),
-    components(schemas(Health, ApiError, my_work::WorkState)),
+    components(schemas(Health, ApiError, my_work::WorkState, vendors::VendorView)),
     info(title = "Open Compliance API")
 )]
 struct Api;
@@ -364,6 +375,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     } else {
         None
     };
+    if command.is_none() {
+        vendors::tiering::require_valid()?;
+    }
     let evidence_store = if command.is_none() {
         configured_evidence_store()?
     } else {
@@ -1227,6 +1241,38 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             get(control_register::starter_controls::updates::read)
                 .post(control_register::starter_controls::updates::apply_update)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/vendors",
+            get(vendors::list)
+                .post(vendors::create)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route("/vendors/{id}", get(vendors::detail))
+        .route(
+            "/vendors/{id}/revisions",
+            post(vendors::edit).layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/vendors/{id}/tier",
+            post(vendors::answer_tier).layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/vendors/{id}/approval",
+            post(vendors::approve).layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/vendors/{id}/use",
+            post(vendors::start_use).layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/vendors/{id}/offboarding",
+            post(vendors::offboard).layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route("/vendors/{id}/reviews", post(vendors::reviews::record))
+        .route(
+            "/program/risks/{id}/vendor-findings",
+            get(vendors::reviews::for_risk),
         )
         .fallback(api_not_found)
         .layer(SetResponseHeaderLayer::overriding(

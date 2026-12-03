@@ -1,0 +1,1361 @@
+//! Vendor register: the vendors the organisation depends on, their tier, approval, reviews and
+//! offboarding. Every change is an immutable revision; reviewers read only vendors selected in
+//! one of their audit engagements.
+
+use std::collections::BTreeMap;
+
+use axum::{
+    Extension, Json,
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
+    http::{HeaderMap, StatusCode},
+};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use sqlx::{FromRow, PgConnection, Postgres, Transaction};
+use utoipa::ToSchema;
+
+use crate::{
+    ApiError, ApiFailure, AppState,
+    access::{self, Member, Role},
+    api_error,
+    control_register::{
+        PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, invalid, not_found, positive_id, text,
+    },
+    my_work::DueSoonWindow,
+    valid_id,
+};
+
+pub(crate) mod attention;
+pub(crate) mod reviews;
+pub(crate) mod selection;
+pub(crate) mod tiering;
+
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, sqlx::Type, ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "vendor_data_shared", rename_all = "snake_case")]
+pub(crate) enum DataShared {
+    None,
+    Internal,
+    Personal,
+    SpecialCategory,
+}
+
+impl DataShared {
+    fn personal(self) -> bool {
+        matches!(self, Self::Personal | Self::SpecialCategory)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "vendor_processing_role", rename_all = "snake_case")]
+pub(crate) enum ProcessingRole {
+    None,
+    Processor,
+    Subprocessor,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "vendor_status", rename_all = "snake_case")]
+pub(crate) enum VendorStatus {
+    Proposed,
+    Approved,
+    InUse,
+    Ended,
+}
+
+/// Ordered from least to most critical.
+#[derive(
+    Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, sqlx::Type, ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "vendor_tier", rename_all = "snake_case")]
+pub(crate) enum Tier {
+    Low,
+    Medium,
+    High,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "vendor_change", rename_all = "snake_case")]
+pub(crate) enum VendorChange {
+    Created,
+    Edited,
+    Tiered,
+    Approved,
+    InUse,
+    Reviewed,
+    Ended,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "vendor_data_disposition", rename_all = "snake_case")]
+pub(crate) enum DataDisposition {
+    Returned,
+    Deleted,
+}
+
+/// What a review can examine.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ExaminedKind {
+    Report,
+    Questionnaire,
+    Certificate,
+}
+
+/// The review time state, computed on the server against its UTC date and the due-soon setting.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ReviewState {
+    NotScheduled,
+    Upcoming,
+    DueSoon,
+    Overdue,
+}
+
+impl TryFrom<String> for ReviewState {
+    type Error = &'static str;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        match value.as_str() {
+            "not_scheduled" => Ok(Self::NotScheduled),
+            "upcoming" => Ok(Self::Upcoming),
+            "due_soon" => Ok(Self::DueSoon),
+            "overdue" => Ok(Self::Overdue),
+            _ => Err("unknown review state"),
+        }
+    }
+}
+
+/// The state of the certificate from the latest review that recorded one.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum CertificateState {
+    NoCertificate,
+    Valid,
+    Expiring,
+    Expired,
+}
+
+impl TryFrom<String> for CertificateState {
+    type Error = &'static str;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        match value.as_str() {
+            "no_certificate" => Ok(Self::NoCertificate),
+            "valid" => Ok(Self::Valid),
+            "expiring" => Ok(Self::Expiring),
+            "expired" => Ok(Self::Expired),
+            _ => Err("unknown certificate state"),
+        }
+    }
+}
+
+/// The stored columns of one vendor revision.
+#[derive(Clone, FromRow)]
+struct Draft {
+    name: String,
+    service: String,
+    owner_member_id: String,
+    data_shared: DataShared,
+    processing_role: ProcessingRole,
+    country: String,
+    contract_reference: Option<String>,
+    contract_signed_on: Option<NaiveDate>,
+    dpa_reference: Option<String>,
+    dpa_signed_on: Option<NaiveDate>,
+    status: VendorStatus,
+    tier: Option<Tier>,
+    #[sqlx(json(nullable))]
+    tier_answers: Option<BTreeMap<String, String>>,
+    tier_assessed_on: Option<NaiveDate>,
+    last_reviewed_on: Option<NaiveDate>,
+    next_review_on: Option<NaiveDate>,
+    approved_by_member_id: Option<String>,
+    approved_on: Option<NaiveDate>,
+    approval_conditions: Option<String>,
+    dpa_exemption_reason: Option<String>,
+    ended_on: Option<NaiveDate>,
+    data_disposition: Option<DataDisposition>,
+    disposition_confirmation: Option<String>,
+}
+
+impl Draft {
+    /// Applies the documented tiering rule and the approval rule to the revision about to be saved.
+    fn settle(mut self) -> Result<Self, ApiFailure> {
+        let rule = tiering::rule()?;
+        if let Some(answers) = &self.tier_answers
+            && let Some(tier) = rule.tier(self.data_shared, answers)
+        {
+            self.tier = Some(tier);
+        }
+        self.next_review_on = match (self.status, self.tier) {
+            (VendorStatus::Ended, _) | (_, None) => None,
+            (_, Some(tier)) => self
+                .last_reviewed_on
+                .or(self.tier_assessed_on)
+                .and_then(|from| rule.next_review(tier, from)),
+        };
+        if matches!(self.status, VendorStatus::Approved | VendorStatus::InUse)
+            && self.data_shared.personal()
+            && self.dpa_reference.is_none()
+            && self.dpa_exemption_reason.is_none()
+        {
+            return Err(api_error(StatusCode::BAD_REQUEST, "dpa_reference_required"));
+        }
+        Ok(self)
+    }
+
+    fn require_open(&self) -> Result<(), ApiFailure> {
+        if self.status == VendorStatus::Ended {
+            return Err(api_error(StatusCode::CONFLICT, "vendor_ended"));
+        }
+        Ok(())
+    }
+}
+
+const DRAFT_COLUMNS: &str = "name,service,owner_member_id,data_shared,processing_role,country,
+    contract_reference,contract_signed_on,dpa_reference,dpa_signed_on,status,tier,tier_answers,
+    tier_assessed_on,last_reviewed_on,next_review_on,approved_by_member_id,approved_on,
+    approval_conditions,dpa_exemption_reason,ended_on,data_disposition,disposition_confirmation";
+
+/// SQL: the display name of a member of the vendor's workspace, or NULL.
+fn name_of(member: &str) -> String {
+    format!(
+        "(SELECT profile.display_name FROM workspace_member_profiles profile
+          WHERE (profile.workspace_id,profile.member_id)=(v.workspace_id,{member}))"
+    )
+}
+
+/// SQL selecting a `Vendor` from revision rows aliased `v`; `due` is the placeholder of the
+/// due-soon window in days (NULL when the deployment sets none).
+fn vendor_fields(due: &str) -> String {
+    format!(
+        "v.vendor_id::text AS id,v.revision,v.change,v.name,v.service,v.owner_member_id,
+         {owner_name} AS owner_name,v.data_shared,v.processing_role,v.country,v.contract_reference,
+         v.contract_signed_on,v.dpa_reference,v.dpa_signed_on,v.status,v.tier,v.tier_answers,
+         v.tier_assessed_on,v.last_reviewed_on,v.next_review_on,
+         {review_state} AS review_state,
+         v.approved_by_member_id,{approver_name} AS approved_by_name,v.approved_on,
+         v.approval_conditions,v.dpa_exemption_reason,v.ended_on,v.data_disposition,
+         v.disposition_confirmation,certificate.certificate_name,certificate.certificate_expires_on,
+         {certificate_state} AS certificate_state,
+         v.revised_by_member_id,{reviser_name} AS revised_by_name,v.revised_at,
+         created.created_by_member_id,created.created_at",
+        owner_name = name_of("v.owner_member_id"),
+        approver_name = name_of("v.approved_by_member_id"),
+        reviser_name = name_of("v.revised_by_member_id"),
+        review_state = attention::review_state("v", due),
+        certificate_state = attention::certificate_state("v", "certificate", due),
+    )
+}
+
+/// SQL joins every `vendor_fields` query needs after `FROM <revisions> v`.
+fn vendor_joins() -> String {
+    format!(
+        "JOIN vendors created ON (created.workspace_id,created.id)=(v.workspace_id,v.vendor_id) {}",
+        attention::LATEST_CERTIFICATE
+    )
+}
+
+#[derive(Deserialize, FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Vendor {
+    id: String,
+    revision: i32,
+    /// What the latest revision changed.
+    change: VendorChange,
+    name: String,
+    service: String,
+    owner_member_id: String,
+    #[schema(required = true)]
+    owner_name: Option<String>,
+    data_shared: DataShared,
+    processing_role: ProcessingRole,
+    country: String,
+    #[schema(required = true)]
+    contract_reference: Option<String>,
+    #[schema(required = true)]
+    contract_signed_on: Option<NaiveDate>,
+    #[schema(required = true)]
+    dpa_reference: Option<String>,
+    #[schema(required = true)]
+    dpa_signed_on: Option<NaiveDate>,
+    status: VendorStatus,
+    #[schema(required = true)]
+    tier: Option<Tier>,
+    /// Answers to the tier questions by question ID.
+    #[schema(required = true)]
+    #[sqlx(json(nullable))]
+    tier_answers: Option<BTreeMap<String, String>>,
+    #[schema(required = true)]
+    tier_assessed_on: Option<NaiveDate>,
+    #[schema(required = true)]
+    last_reviewed_on: Option<NaiveDate>,
+    #[schema(required = true)]
+    next_review_on: Option<NaiveDate>,
+    #[sqlx(try_from = "String")]
+    review_state: ReviewState,
+    #[schema(required = true)]
+    approved_by_member_id: Option<String>,
+    #[schema(required = true)]
+    approved_by_name: Option<String>,
+    #[schema(required = true)]
+    approved_on: Option<NaiveDate>,
+    #[schema(required = true)]
+    approval_conditions: Option<String>,
+    /// Why a vendor receiving personal data was approved without a data processing agreement.
+    #[schema(required = true)]
+    dpa_exemption_reason: Option<String>,
+    #[schema(required = true)]
+    ended_on: Option<NaiveDate>,
+    #[schema(required = true)]
+    data_disposition: Option<DataDisposition>,
+    #[schema(required = true)]
+    disposition_confirmation: Option<String>,
+    /// Certificate from the latest review that recorded one.
+    #[schema(required = true)]
+    certificate_name: Option<String>,
+    #[schema(required = true)]
+    certificate_expires_on: Option<NaiveDate>,
+    #[sqlx(try_from = "String")]
+    certificate_state: CertificateState,
+    revised_by_member_id: String,
+    #[schema(required = true)]
+    revised_by_name: Option<String>,
+    revised_at: DateTime<Utc>,
+    created_by_member_id: String,
+    created_at: DateTime<Utc>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct VendorResponse {
+    access: Member,
+    vendor: Vendor,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct VendorPage {
+    access: Member,
+    tiering: tiering::Tiering,
+    vendors: Vec<Vendor>,
+    /// Vendors matching the view and search across all pages.
+    total: i64,
+    #[schema(required = true)]
+    next_before: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct VendorDetail {
+    access: Member,
+    tiering: tiering::Tiering,
+    vendor: Vendor,
+    /// Up to 30 reviews, newest first.
+    reviews: Vec<reviews::VendorReview>,
+    /// Up to 30 revisions, newest first.
+    revisions: Vec<Vendor>,
+}
+
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum VendorView {
+    #[default]
+    All,
+    /// Vendors marked as subprocessors that are in use.
+    Subprocessors,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ListQuery {
+    before: Option<String>,
+    search: Option<String>,
+    #[serde(default)]
+    view: VendorView,
+}
+
+/// The fields an operator records on a vendor.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct VendorFields {
+    /// Up to 160 characters after trimming.
+    name: String,
+    /// The service provided, up to 2,000 characters after trimming.
+    service: String,
+    owner_member_id: String,
+    data_shared: DataShared,
+    processing_role: ProcessingRole,
+    /// Country where the vendor processes data, up to 160 characters.
+    country: String,
+    #[serde(default)]
+    contract_reference: Option<String>,
+    #[serde(default)]
+    contract_signed_on: Option<NaiveDate>,
+    /// Data processing agreement reference.
+    #[serde(default)]
+    dpa_reference: Option<String>,
+    #[serde(default)]
+    dpa_signed_on: Option<NaiveDate>,
+}
+
+impl VendorFields {
+    fn normalize(&mut self) -> Result<(), ApiFailure> {
+        self.name = text(&self.name, TITLE_MAX)?;
+        self.service = text(&self.service, TEXT_MAX)?;
+        self.country = text(&self.country, TITLE_MAX)?;
+        self.contract_reference = optional_text(self.contract_reference.as_deref(), TITLE_MAX)?;
+        self.dpa_reference = optional_text(self.dpa_reference.as_deref(), TITLE_MAX)?;
+        if !valid_id(&self.owner_member_id)
+            || self.contract_reference.is_some() != self.contract_signed_on.is_some()
+            || self.dpa_reference.is_some() != self.dpa_signed_on.is_some()
+            || !valid_date(self.contract_signed_on)
+            || !valid_date(self.dpa_signed_on)
+        {
+            return Err(invalid());
+        }
+        Ok(())
+    }
+
+    fn apply(&self, draft: &mut Draft) {
+        draft.name.clone_from(&self.name);
+        draft.service.clone_from(&self.service);
+        draft.owner_member_id.clone_from(&self.owner_member_id);
+        draft.data_shared = self.data_shared;
+        draft.processing_role = self.processing_role;
+        draft.country.clone_from(&self.country);
+        draft
+            .contract_reference
+            .clone_from(&self.contract_reference);
+        draft.contract_signed_on = self.contract_signed_on;
+        draft.dpa_reference.clone_from(&self.dpa_reference);
+        draft.dpa_signed_on = self.dpa_signed_on;
+    }
+}
+
+/// Binds a write to the signed-in member and names it for replay.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct VendorWriteBinding {
+    workspace_id: String,
+    member_id: String,
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    request_id: String,
+}
+
+impl VendorWriteBinding {
+    fn bind(&self, member: &Member) -> Result<(), ApiFailure> {
+        if self.workspace_id != member.workspace_id {
+            return Err(not_found());
+        }
+        if self.member_id != member.member_id {
+            return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+        }
+        if !valid_id(&self.request_id) {
+            return Err(invalid());
+        }
+        Ok(())
+    }
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CreateVendor {
+    #[serde(flatten)]
+    binding: VendorWriteBinding,
+    #[serde(flatten)]
+    fields: VendorFields,
+}
+
+/// Every vendor change names the revision it was made against.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct VendorRevisionBinding {
+    expected_revision: i32,
+    #[serde(flatten)]
+    binding: VendorWriteBinding,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct EditVendor {
+    #[serde(flatten)]
+    revision: VendorRevisionBinding,
+    #[serde(flatten)]
+    fields: VendorFields,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AnswerTierQuestions {
+    #[serde(flatten)]
+    revision: VendorRevisionBinding,
+    /// One option ID for every tier question, by question ID.
+    answers: BTreeMap<String, String>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ApproveVendor {
+    #[serde(flatten)]
+    revision: VendorRevisionBinding,
+    approved_on: NaiveDate,
+    /// Conditions of the approval, up to 2,000 characters.
+    #[serde(default)]
+    conditions: Option<String>,
+    /// Required when the vendor receives personal data and has no data processing agreement reference.
+    #[serde(default)]
+    dpa_exemption_reason: Option<String>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct StartVendorUse {
+    #[serde(flatten)]
+    revision: VendorRevisionBinding,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct OffboardVendor {
+    #[serde(flatten)]
+    revision: VendorRevisionBinding,
+    ended_on: NaiveDate,
+    data_disposition: DataDisposition,
+    /// How the return or deletion of data was confirmed, up to 2,000 characters.
+    confirmation: String,
+}
+
+fn optional_text(value: Option<&str>, maximum: usize) -> Result<Option<String>, ApiFailure> {
+    value
+        .filter(|value| !value.trim().is_empty())
+        .map(|value| text(value, maximum))
+        .transpose()
+}
+
+fn valid_date(date: Option<NaiveDate>) -> bool {
+    date.is_none_or(|date| (1..=9999).contains(&date.year()))
+}
+
+fn request_digest(action: &str, request: &impl Serialize) -> Result<[u8; 32], ApiFailure> {
+    let bytes = serde_json::to_vec(request).map_err(|_| invalid())?;
+    let mut hasher = Sha256::new();
+    hasher.update(action.as_bytes());
+    hasher.update([0]);
+    hasher.update(bytes);
+    Ok(hasher.finalize().into())
+}
+
+fn due_soon_days(window: Option<Extension<DueSoonWindow>>) -> Option<i32> {
+    window.map(|Extension(window)| i32::from(window.days()))
+}
+
+/// How the signed-in member may use the vendor register.
+#[derive(Clone, Copy, PartialEq)]
+enum Reader {
+    Operator,
+    /// Reads only vendors selected in one of their open audit engagements.
+    Reviewer,
+}
+
+fn denied() -> ApiFailure {
+    api_error(StatusCode::FORBIDDEN, "vendor_access_denied")
+}
+
+/// The signed-in member allowed to use the vendor register. Operators read and write; reviewers
+/// read; every other role is refused with 403. The example workspace has no vendor register.
+async fn vendor_member(
+    state: &AppState,
+    headers: &HeaderMap,
+    write: bool,
+) -> Result<(Transaction<'static, Postgres>, Member, Reader), ApiFailure> {
+    state.access.require_private_mode()?;
+    if write {
+        state.access.require_origin(headers)?;
+    }
+    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let member = access::session_member(&mut tx, &state.access, headers)
+        .await?
+        .ok_or_else(|| api_error(StatusCode::UNAUTHORIZED, "sign_in_required"))?;
+    if member.workspace_id == access::DEMO_WORKSPACE {
+        return Err(not_found());
+    }
+    let reader = match member.role {
+        Role::Operator => Reader::Operator,
+        Role::Reviewer if !write => Reader::Reviewer,
+        _ => return Err(denied()),
+    };
+    if write {
+        access::require_current_sign_in(&mut tx, &state.access).await?;
+    }
+    Ok((tx, member, reader))
+}
+
+/// SQL predicate: vendor `v` is selected in an open engagement the member at `reviewer` reviews.
+fn selected_for(reviewer: &str) -> String {
+    format!(
+        "EXISTS (
+            SELECT 1 FROM audit_engagement_vendors selected
+            JOIN audit_engagements engagement
+              ON (engagement.workspace_id,engagement.id)=(selected.workspace_id,selected.engagement_id)
+            JOIN audit_engagement_reviewers reviewer
+              ON (reviewer.workspace_id,reviewer.engagement_id)=(engagement.workspace_id,engagement.id)
+            WHERE (selected.workspace_id,selected.vendor_id)=(v.workspace_id,v.vendor_id)
+              AND engagement.revoked_at IS NULL AND reviewer.member_id={reviewer}
+        )"
+    )
+}
+
+/// The vendor in the member's workspace, readable by this reader. Another workspace's vendor is
+/// reported exactly like a missing one; an unselected vendor is refused for a reviewer.
+async fn readable_vendor(
+    connection: &mut PgConnection,
+    member: &Member,
+    reader: Reader,
+    id: i64,
+) -> Result<(), ApiFailure> {
+    let selected = sqlx::query_scalar::<_, bool>(&format!(
+        "SELECT {} FROM vendor_current v WHERE (v.workspace_id,v.vendor_id)=($1,$2)",
+        selected_for("$3")
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(&member.member_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(access::unavailable)?
+    .ok_or_else(not_found)?;
+    if reader == Reader::Reviewer && !selected {
+        return Err(denied());
+    }
+    Ok(())
+}
+
+#[utoipa::path(
+    get, path = "/api/vendors", operation_id = "listVendors",
+    params(
+        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page"),
+        ("search" = Option<String>, Query, description = "Text the vendor name contains, ignoring case"),
+        ("view" = Option<VendorView>, Query, description = "all, or subprocessors: vendors marked as subprocessors that are in use")
+    ),
+    responses(
+        (status = 200, description = "Up to 30 vendors, newest first; a reviewer sees only vendors selected in their open engagements", body = VendorPage),
+        (status = 400, description = "Invalid page cursor or view", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "This role cannot read the vendor register", body = ApiError),
+        (status = 404, description = "Vendor register unavailable in this workspace", body = ApiError),
+        (status = 500, description = "Vendors could not be read", body = ApiError)
+    )
+)]
+pub(crate) async fn list(
+    State(state): State<AppState>,
+    window: Option<Extension<DueSoonWindow>>,
+    headers: HeaderMap,
+    query: Result<Query<ListQuery>, QueryRejection>,
+) -> Result<Json<VendorPage>, ApiFailure> {
+    let (mut tx, member, reader) = vendor_member(&state, &headers, false).await?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    let before = query.before.as_deref().map(positive_id).transpose()?;
+    let search = query
+        .search
+        .as_deref()
+        .map(str::trim)
+        .filter(|search| !search.is_empty());
+    let reviewer = (reader == Reader::Reviewer).then_some(member.member_id.as_str());
+    let filter = format!(
+        "v.workspace_id=$1 AND ($2::text IS NULL OR strpos(lower(v.name),lower($2))>0)
+         AND (NOT $3 OR (v.processing_role='subprocessor' AND v.status='in_use'))
+         AND ($4::text IS NULL OR {})",
+        selected_for("$4")
+    );
+    let subprocessors = query.view == VendorView::Subprocessors;
+    let total = sqlx::query_scalar::<_, i64>(&format!(
+        "SELECT count(*) FROM vendor_current v WHERE {filter}"
+    ))
+    .bind(&member.workspace_id)
+    .bind(search)
+    .bind(subprocessors)
+    .bind(reviewer)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let mut vendors = sqlx::query_as::<_, Vendor>(&format!(
+        "SELECT {} FROM vendor_current v {joins}
+         WHERE {filter} AND ($5::bigint IS NULL OR v.vendor_id<$5)
+         ORDER BY v.vendor_id DESC LIMIT $6",
+        vendor_fields("$7"),
+        joins = vendor_joins()
+    ))
+    .bind(&member.workspace_id)
+    .bind(search)
+    .bind(subprocessors)
+    .bind(reviewer)
+    .bind(before)
+    .bind((PAGE_SIZE + 1) as i64)
+    .bind(due_soon_days(window))
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let next_before = if vendors.len() > PAGE_SIZE {
+        vendors.truncate(PAGE_SIZE);
+        vendors.last().map(|vendor| vendor.id.clone())
+    } else {
+        None
+    };
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(VendorPage {
+        access: member,
+        tiering: tiering::rule()?.clone(),
+        vendors,
+        total,
+        next_before,
+    }))
+}
+
+#[utoipa::path(
+    get, path = "/api/vendors/{id}", operation_id = "getVendor",
+    params(("id" = String, Path, description = "Vendor ID")),
+    responses(
+        (status = 200, description = "The vendor with its latest reviews and revisions", body = VendorDetail),
+        (status = 400, description = "Invalid vendor ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "This role cannot read the vendor, or the vendor is not selected in the reviewer's engagement", body = ApiError),
+        (status = 404, description = "Vendor not found in this workspace", body = ApiError),
+        (status = 500, description = "Vendor could not be read", body = ApiError)
+    )
+)]
+pub(crate) async fn detail(
+    State(state): State<AppState>,
+    window: Option<Extension<DueSoonWindow>>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<VendorDetail>, ApiFailure> {
+    let (mut tx, member, reader) = vendor_member(&state, &headers, false).await?;
+    let id = positive_id(&id)?;
+    readable_vendor(&mut tx, &member, reader, id).await?;
+    let due = due_soon_days(window);
+    let vendor = current(&mut tx, &member, id, due).await?;
+    let revisions = sqlx::query_as::<_, Vendor>(&format!(
+        "SELECT {} FROM vendor_revisions v {joins}
+         WHERE (v.workspace_id,v.vendor_id)=($1,$2) ORDER BY v.revision DESC LIMIT $3",
+        vendor_fields("$4"),
+        joins = vendor_joins()
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(PAGE_SIZE as i64)
+    .bind(due)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let reviews = reviews::latest(&mut tx, &member, id).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(VendorDetail {
+        access: member,
+        tiering: tiering::rule()?.clone(),
+        vendor,
+        reviews,
+        revisions,
+    }))
+}
+
+async fn current(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    due: Option<i32>,
+) -> Result<Vendor, ApiFailure> {
+    at_revision(connection, member, id, None, due).await
+}
+
+async fn at_revision(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    revision: Option<i32>,
+    due: Option<i32>,
+) -> Result<Vendor, ApiFailure> {
+    sqlx::query_as::<_, Vendor>(&format!(
+        "SELECT {} FROM vendor_revisions v {joins}
+         WHERE (v.workspace_id,v.vendor_id)=($1,$2) AND ($3::integer IS NULL OR v.revision=$3)
+         ORDER BY v.revision DESC LIMIT 1",
+        vendor_fields("$4"),
+        joins = vendor_joins()
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(revision)
+    .bind(due)
+    .fetch_optional(connection)
+    .await
+    .map_err(access::unavailable)?
+    .ok_or_else(not_found)
+}
+
+#[utoipa::path(
+    post, path = "/api/vendors", operation_id = "createVendor", request_body = CreateVendor,
+    responses(
+        (status = 200, description = "The original vendor for an identical request by this operator", body = VendorResponse),
+        (status = 201, description = "Vendor proposed", body = VendorResponse),
+        (status = 400, description = "Invalid vendor fields", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin, session binding or role refused", body = ApiError),
+        (status = 404, description = "Vendor register or owner unavailable in this workspace", body = ApiError),
+        (status = 409, description = "Request ID already used for a different vendor", body = ApiError),
+        (status = 500, description = "The vendor could not be stored", body = ApiError)
+    )
+)]
+pub(crate) async fn create(
+    State(state): State<AppState>,
+    window: Option<Extension<DueSoonWindow>>,
+    headers: HeaderMap,
+    payload: Result<Json<CreateVendor>, JsonRejection>,
+) -> Result<(StatusCode, Json<VendorResponse>), ApiFailure> {
+    let (mut tx, member, _) = vendor_member(&state, &headers, true).await?;
+    let Json(mut input) = payload.map_err(|_| invalid())?;
+    input.binding.bind(&member)?;
+    input.fields.normalize()?;
+    let digest = request_digest("create", &input)?;
+    let created = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO vendors (workspace_id,created_by_member_id,request_id) VALUES ($1,$2,$3)
+         ON CONFLICT (workspace_id,created_by_member_id,request_id) DO NOTHING RETURNING id",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(&input.binding.request_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let due = due_soon_days(window);
+    let Some(id) = created else {
+        let (id, saved) = sqlx::query_as::<_, (i64, Vec<u8>)>(
+            "SELECT v.vendor_id,v.request_digest FROM vendors created
+             JOIN vendor_revisions v ON (v.workspace_id,v.vendor_id,v.revision)=(created.workspace_id,created.id,1)
+             WHERE created.workspace_id=$1 AND created.created_by_member_id=$2 AND created.request_id=$3",
+        )
+        .bind(&member.workspace_id)
+        .bind(&member.member_id)
+        .bind(&input.binding.request_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
+        if saved != digest {
+            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+        }
+        let vendor = at_revision(&mut tx, &member, id, Some(1), due).await?;
+        tx.commit().await.map_err(access::unavailable)?;
+        return Ok((
+            StatusCode::OK,
+            Json(VendorResponse {
+                access: member,
+                vendor,
+            }),
+        ));
+    };
+    access::require_workspace_role(
+        &mut tx,
+        &member.workspace_id,
+        &input.fields.owner_member_id,
+        Role::Operator,
+    )
+    .await?;
+    let mut draft = Draft {
+        name: String::new(),
+        service: String::new(),
+        owner_member_id: String::new(),
+        data_shared: DataShared::None,
+        processing_role: ProcessingRole::None,
+        country: String::new(),
+        contract_reference: None,
+        contract_signed_on: None,
+        dpa_reference: None,
+        dpa_signed_on: None,
+        status: VendorStatus::Proposed,
+        tier: None,
+        tier_answers: None,
+        tier_assessed_on: None,
+        last_reviewed_on: None,
+        next_review_on: None,
+        approved_by_member_id: None,
+        approved_on: None,
+        approval_conditions: None,
+        dpa_exemption_reason: None,
+        ended_on: None,
+        data_disposition: None,
+        disposition_confirmation: None,
+    };
+    input.fields.apply(&mut draft);
+    let draft = draft.settle()?;
+    insert_revision(
+        &mut tx,
+        &member,
+        id,
+        1,
+        VendorChange::Created,
+        &draft,
+        &input.binding.request_id,
+        &digest,
+    )
+    .await?;
+    let vendor = at_revision(&mut tx, &member, id, Some(1), due).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok((
+        StatusCode::CREATED,
+        Json(VendorResponse {
+            access: member,
+            vendor,
+        }),
+    ))
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn insert_revision(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    revision: i32,
+    change: VendorChange,
+    draft: &Draft,
+    request_id: &str,
+    digest: &[u8; 32],
+) -> Result<(), ApiFailure> {
+    sqlx::query(&format!(
+        "INSERT INTO vendor_revisions (workspace_id,vendor_id,revision,change,{DRAFT_COLUMNS},
+             revised_by_member_id,request_id,request_digest)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,
+                 $23,$24,$25,$26,$27,$28,$29,$30)"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(revision)
+    .bind(change)
+    .bind(&draft.name)
+    .bind(&draft.service)
+    .bind(&draft.owner_member_id)
+    .bind(draft.data_shared)
+    .bind(draft.processing_role)
+    .bind(&draft.country)
+    .bind(&draft.contract_reference)
+    .bind(draft.contract_signed_on)
+    .bind(&draft.dpa_reference)
+    .bind(draft.dpa_signed_on)
+    .bind(draft.status)
+    .bind(draft.tier)
+    .bind(draft.tier_answers.as_ref().map(sqlx::types::Json))
+    .bind(draft.tier_assessed_on)
+    .bind(draft.last_reviewed_on)
+    .bind(draft.next_review_on)
+    .bind(&draft.approved_by_member_id)
+    .bind(draft.approved_on)
+    .bind(&draft.approval_conditions)
+    .bind(&draft.dpa_exemption_reason)
+    .bind(draft.ended_on)
+    .bind(draft.data_disposition)
+    .bind(&draft.disposition_confirmation)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .bind(digest.as_slice())
+    .execute(connection)
+    .await
+    .map_err(access::unavailable)?;
+    Ok(())
+}
+
+/// A revision write after authorization: either the replay of an identical earlier request, or
+/// the locked current revision to change.
+enum Revise {
+    Replayed(i32),
+    Current(Box<Draft>, i32),
+}
+
+/// Locks the vendor, replays an identical request, and refuses a stale expected revision.
+async fn begin_revision(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    binding: &VendorRevisionBinding,
+    digest: &[u8; 32],
+) -> Result<Revise, ApiFailure> {
+    binding.binding.bind(member)?;
+    if binding.expected_revision < 1 {
+        return Err(invalid());
+    }
+    sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM vendors WHERE (workspace_id,id)=($1,$2) FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(access::unavailable)?
+    .ok_or_else(not_found)?;
+    let saved = sqlx::query_as::<_, (i32, Vec<u8>)>(
+        "SELECT revision,request_digest FROM vendor_revisions
+         WHERE (workspace_id,vendor_id,revised_by_member_id,request_id)=($1,$2,$3,$4)",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(&member.member_id)
+    .bind(&binding.binding.request_id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
+    if let Some((revision, saved)) = saved {
+        if saved != digest || revision - 1 != binding.expected_revision {
+            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+        }
+        return Ok(Revise::Replayed(revision));
+    }
+    let revision = sqlx::query_scalar::<_, i32>(
+        "SELECT revision FROM vendor_current WHERE (workspace_id,vendor_id)=($1,$2)",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
+    if revision != binding.expected_revision {
+        return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
+    }
+    let draft = sqlx::query_as::<_, Draft>(&format!(
+        "SELECT {DRAFT_COLUMNS} FROM vendor_revisions WHERE (workspace_id,vendor_id,revision)=($1,$2,$3)"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(revision)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
+    Ok(Revise::Current(Box::new(draft), revision))
+}
+
+/// One vendor change as requested: the revision it was made against and its replay digest.
+struct Change<'a> {
+    binding: &'a VendorRevisionBinding,
+    digest: [u8; 32],
+    kind: VendorChange,
+}
+
+/// Runs one vendor change for an authorized operator: replay, stale check, the change itself,
+/// the rules, and the new revision, in one transaction.
+async fn revise(
+    (mut tx, member): (Transaction<'static, Postgres>, Member),
+    window: Option<Extension<DueSoonWindow>>,
+    id: &str,
+    change: Change<'_>,
+    apply: impl FnOnce(Draft, NaiveDate, &Member) -> Result<Draft, ApiFailure>,
+) -> Result<(StatusCode, Json<VendorResponse>), ApiFailure> {
+    let id = positive_id(id)?;
+    let due = due_soon_days(window);
+    let (status, revision) =
+        match begin_revision(&mut tx, &member, id, change.binding, &change.digest).await? {
+            Revise::Replayed(revision) => (StatusCode::OK, revision),
+            Revise::Current(draft, current) => {
+                let today = today(&mut tx).await?;
+                let next = apply(*draft, today, &member)?.settle()?;
+                access::require_workspace_role(
+                    &mut tx,
+                    &member.workspace_id,
+                    &next.owner_member_id,
+                    Role::Operator,
+                )
+                .await?;
+                let revision = current
+                    .checked_add(1)
+                    .ok_or_else(|| api_error(StatusCode::CONFLICT, "revision_limit_reached"))?;
+                insert_revision(
+                    &mut tx,
+                    &member,
+                    id,
+                    revision,
+                    change.kind,
+                    &next,
+                    &change.binding.binding.request_id,
+                    &change.digest,
+                )
+                .await?;
+                (StatusCode::CREATED, revision)
+            }
+        };
+    let vendor = at_revision(&mut tx, &member, id, Some(revision), due).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok((
+        status,
+        Json(VendorResponse {
+            access: member,
+            vendor,
+        }),
+    ))
+}
+
+/// The operator allowed to change vendors, refused before the request body is examined.
+async fn writer(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
+    let (tx, member, _) = vendor_member(state, headers, true).await?;
+    Ok((tx, member))
+}
+
+/// Today's date in UTC on the database clock.
+pub(crate) async fn today(connection: &mut PgConnection) -> Result<NaiveDate, ApiFailure> {
+    sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+        .fetch_one(connection)
+        .await
+        .map_err(access::unavailable)
+}
+
+#[utoipa::path(
+    post, path = "/api/vendors/{id}/revisions", operation_id = "editVendor",
+    params(("id" = String, Path, description = "Vendor ID")), request_body = EditVendor,
+    responses(
+        (status = 200, description = "Original revision for the exact request", body = VendorResponse),
+        (status = 201, description = "Vendor details revised", body = VendorResponse),
+        (status = 400, description = "Invalid fields, or personal data shared by an approved vendor without a data processing agreement reference or recorded reason", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin, session binding or role refused", body = ApiError),
+        (status = 404, description = "Vendor or owner unavailable in this workspace", body = ApiError),
+        (status = 409, description = "Expected revision is stale, the vendor has ended, or the request ID belongs to a different change", body = ApiError),
+        (status = 500, description = "The revision could not be stored", body = ApiError)
+    )
+)]
+pub(crate) async fn edit(
+    State(state): State<AppState>,
+    window: Option<Extension<DueSoonWindow>>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<EditVendor>, JsonRejection>,
+) -> Result<(StatusCode, Json<VendorResponse>), ApiFailure> {
+    let writer = writer(&state, &headers).await?;
+    let Json(mut input) = payload.map_err(|_| invalid())?;
+    input.fields.normalize()?;
+    let digest = request_digest("edit", &input)?;
+    let fields = &input.fields;
+    revise(
+        writer,
+        window,
+        &id,
+        Change {
+            binding: &input.revision,
+            digest,
+            kind: VendorChange::Edited,
+        },
+        |mut draft, _, _| {
+            draft.require_open()?;
+            fields.apply(&mut draft);
+            Ok(draft)
+        },
+    )
+    .await
+}
+
+#[utoipa::path(
+    post, path = "/api/vendors/{id}/tier", operation_id = "answerVendorTierQuestions",
+    params(("id" = String, Path, description = "Vendor ID")), request_body = AnswerTierQuestions,
+    responses(
+        (status = 200, description = "Original revision for the exact request", body = VendorResponse),
+        (status = 201, description = "Tier and next review date set by the documented rule", body = VendorResponse),
+        (status = 400, description = "An answer is missing, unknown or extra", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin, session binding or role refused", body = ApiError),
+        (status = 404, description = "Vendor unavailable in this workspace", body = ApiError),
+        (status = 409, description = "Expected revision is stale, the vendor has ended, or the request ID belongs to a different change", body = ApiError),
+        (status = 500, description = "The revision could not be stored", body = ApiError)
+    )
+)]
+pub(crate) async fn answer_tier(
+    State(state): State<AppState>,
+    window: Option<Extension<DueSoonWindow>>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<AnswerTierQuestions>, JsonRejection>,
+) -> Result<(StatusCode, Json<VendorResponse>), ApiFailure> {
+    let writer = writer(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    let digest = request_digest("tier", &input)?;
+    let answers = &input.answers;
+    revise(
+        writer,
+        window,
+        &id,
+        Change {
+            binding: &input.revision,
+            digest,
+            kind: VendorChange::Tiered,
+        },
+        |mut draft, today, _| {
+            draft.require_open()?;
+            let tier = tiering::rule()?
+                .tier(draft.data_shared, answers)
+                .ok_or_else(invalid)?;
+            draft.tier = Some(tier);
+            draft.tier_answers = Some(answers.clone());
+            draft.tier_assessed_on = Some(today);
+            Ok(draft)
+        },
+    )
+    .await
+}
+
+#[utoipa::path(
+    post, path = "/api/vendors/{id}/approval", operation_id = "approveVendor",
+    params(("id" = String, Path, description = "Vendor ID")), request_body = ApproveVendor,
+    responses(
+        (status = 200, description = "Original revision for the exact request", body = VendorResponse),
+        (status = 201, description = "Approval recorded with the approver, date and conditions", body = VendorResponse),
+        (status = 400, description = "Invalid fields, or personal data shared without a data processing agreement reference or recorded reason", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin, session binding or role refused", body = ApiError),
+        (status = 404, description = "Vendor unavailable in this workspace", body = ApiError),
+        (status = 409, description = "Expected revision is stale, the vendor is not proposed, or the request ID belongs to a different change", body = ApiError),
+        (status = 500, description = "The revision could not be stored", body = ApiError)
+    )
+)]
+pub(crate) async fn approve(
+    State(state): State<AppState>,
+    window: Option<Extension<DueSoonWindow>>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<ApproveVendor>, JsonRejection>,
+) -> Result<(StatusCode, Json<VendorResponse>), ApiFailure> {
+    let writer = writer(&state, &headers).await?;
+    let Json(mut input) = payload.map_err(|_| invalid())?;
+    input.conditions = optional_text(input.conditions.as_deref(), TEXT_MAX)?;
+    input.dpa_exemption_reason = optional_text(input.dpa_exemption_reason.as_deref(), TEXT_MAX)?;
+    if !valid_date(Some(input.approved_on)) {
+        return Err(invalid());
+    }
+    let digest = request_digest("approve", &input)?;
+    revise(
+        writer,
+        window,
+        &id,
+        Change {
+            binding: &input.revision,
+            digest,
+            kind: VendorChange::Approved,
+        },
+        |mut draft, _, member| {
+            if draft.status != VendorStatus::Proposed {
+                return Err(api_error(StatusCode::CONFLICT, "vendor_not_proposed"));
+            }
+            draft.status = VendorStatus::Approved;
+            draft.approved_by_member_id = Some(member.member_id.clone());
+            draft.approved_on = Some(input.approved_on);
+            draft.approval_conditions.clone_from(&input.conditions);
+            draft
+                .dpa_exemption_reason
+                .clone_from(&input.dpa_exemption_reason);
+            Ok(draft)
+        },
+    )
+    .await
+}
+
+#[utoipa::path(
+    post, path = "/api/vendors/{id}/use", operation_id = "startVendorUse",
+    params(("id" = String, Path, description = "Vendor ID")), request_body = StartVendorUse,
+    responses(
+        (status = 200, description = "Original revision for the exact request", body = VendorResponse),
+        (status = 201, description = "Vendor marked in use", body = VendorResponse),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin, session binding or role refused", body = ApiError),
+        (status = 404, description = "Vendor unavailable in this workspace", body = ApiError),
+        (status = 409, description = "Expected revision is stale, the vendor is not approved, or the request ID belongs to a different change", body = ApiError),
+        (status = 500, description = "The revision could not be stored", body = ApiError)
+    )
+)]
+pub(crate) async fn start_use(
+    State(state): State<AppState>,
+    window: Option<Extension<DueSoonWindow>>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<StartVendorUse>, JsonRejection>,
+) -> Result<(StatusCode, Json<VendorResponse>), ApiFailure> {
+    let writer = writer(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    let digest = request_digest("use", &input)?;
+    revise(
+        writer,
+        window,
+        &id,
+        Change {
+            binding: &input.revision,
+            digest,
+            kind: VendorChange::InUse,
+        },
+        |mut draft, _, _| {
+            if draft.status != VendorStatus::Approved {
+                return Err(api_error(StatusCode::CONFLICT, "approval_required"));
+            }
+            draft.status = VendorStatus::InUse;
+            Ok(draft)
+        },
+    )
+    .await
+}
+
+#[utoipa::path(
+    post, path = "/api/vendors/{id}/offboarding", operation_id = "offboardVendor",
+    params(("id" = String, Path, description = "Vendor ID")), request_body = OffboardVendor,
+    responses(
+        (status = 200, description = "Original revision for the exact request", body = VendorResponse),
+        (status = 201, description = "Vendor ended with its data return or deletion confirmation; its history stays", body = VendorResponse),
+        (status = 400, description = "Invalid fields", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin, session binding or role refused", body = ApiError),
+        (status = 404, description = "Vendor unavailable in this workspace", body = ApiError),
+        (status = 409, description = "Expected revision is stale, the vendor has already ended, or the request ID belongs to a different change", body = ApiError),
+        (status = 500, description = "The revision could not be stored", body = ApiError)
+    )
+)]
+pub(crate) async fn offboard(
+    State(state): State<AppState>,
+    window: Option<Extension<DueSoonWindow>>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<OffboardVendor>, JsonRejection>,
+) -> Result<(StatusCode, Json<VendorResponse>), ApiFailure> {
+    let writer = writer(&state, &headers).await?;
+    let Json(mut input) = payload.map_err(|_| invalid())?;
+    input.confirmation = text(&input.confirmation, TEXT_MAX)?;
+    if !valid_date(Some(input.ended_on)) {
+        return Err(invalid());
+    }
+    let digest = request_digest("offboard", &input)?;
+    revise(
+        writer,
+        window,
+        &id,
+        Change {
+            binding: &input.revision,
+            digest,
+            kind: VendorChange::Ended,
+        },
+        |mut draft, _, _| {
+            draft.require_open()?;
+            draft.status = VendorStatus::Ended;
+            draft.ended_on = Some(input.ended_on);
+            draft.data_disposition = Some(input.data_disposition);
+            draft
+                .disposition_confirmation
+                .clone_from(&Some(input.confirmation.clone()));
+            Ok(draft)
+        },
+    )
+    .await
+}
+
+#[cfg(test)]
+mod tests;
