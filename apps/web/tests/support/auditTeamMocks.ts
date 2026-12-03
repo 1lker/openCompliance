@@ -42,6 +42,7 @@ export function engagementRecord(extra: Record<string, unknown> = {}) {
     createdByMemberId: operator.memberId, createdAt: "2026-12-01T08:30:00Z", periodState: "in_progress",
     revokedAt: null, revokedByMemberId: null,
     ...releasedTeam,
+    createdByDisplayName: "Ilker Yoru",
     state: "draft", releasedAt: null, accessStartsOn: "2027-01-04", accessEndsOn: "2027-03-31",
     activeReviewers: 2, removedReviewers: 0, reviewItems: 1, itemsToReview: 1,
     ...extra,

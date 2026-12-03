@@ -182,7 +182,9 @@ export function isAuditEngagement(value: unknown): value is AuditEngagement {
     && isCount(value.removedReviewers)
     && isCount(value.reviewItems)
     && isCount(value.itemsToReview)
-    && isOptionalText(value.invitedByDisplayName);
+    && isOptionalText(value.invitedByDisplayName)
+    && (value.createdByDisplayName === undefined || isOptionalText(value.createdByDisplayName))
+    && (value.revokedByDisplayName === undefined || isOptionalText(value.revokedByDisplayName));
 }
 
 function isFeedbackSelection(value: unknown): value is FeedbackSelection {

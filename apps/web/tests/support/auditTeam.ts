@@ -14,4 +14,6 @@ export const releasedTeam = {
   reviewItems: 0,
   itemsToReview: 0,
   invitedByDisplayName: null,
+  createdByDisplayName: null,
+  revokedByDisplayName: null,
 };

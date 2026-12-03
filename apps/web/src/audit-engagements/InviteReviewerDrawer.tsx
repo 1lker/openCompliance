@@ -169,7 +169,7 @@ export default function InviteReviewerDrawer({ access, isOpen, team, busy, error
           {error && <Banner status="error" role="alert" title={error} />}
           <HStack gap={2} wrap="wrap" justify="end">
             <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={close} />
-            <Button type="submit" label="Invite reviewer" isLoading={busy}
+            <Button type="submit" label="Invite reviewer" variant="primary" isLoading={busy}
               isDisabled={busy || directory.status !== "ready" || (mode === "member" && options.length === 0)} />
           </HStack>
         </VStack>

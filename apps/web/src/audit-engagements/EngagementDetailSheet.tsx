@@ -13,7 +13,8 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useToast } from "@astryxdesign/core/Toast";
 import { useCallback, useEffect, useRef, useState, type RefCallback, type RefObject } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { useMemberPeople } from "../people/useMemberPeople";
+import { SIGNED_IN_PERSON_LABEL, useMemberPeople } from "../people/useMemberPeople";
+import { Person } from "../ui/Person";
 import { DateText } from "../ui/DateText";
 import EngagementGitHubWindow from "./EngagementGitHubWindow";
 import OneTimeCodeDialog from "../members/OneTimeCodeDialog";
@@ -107,6 +108,10 @@ export function EngagementDetailSheet({
   });
 
   const people = useMemberPeople(access.memberId);
+  const named = (memberId: string, displayName: string | null | undefined) => displayName
+    ? <Person person={{ id: memberId, displayName, active: true }}
+      secondary={memberId === access.memberId ? SIGNED_IN_PERSON_LABEL : undefined} />
+    : people(memberId);
   const showToast = useToast();
   const [dialog, setDialog] = useState<EngagementDialog>();
   const [inviting, setInviting] = useState(false);
@@ -322,7 +327,7 @@ export function EngagementDetailSheet({
             </MetadataListItem>
           )}
           <MetadataListItem label="Created by">
-            {people(engagement.createdByMemberId)}
+            {named(engagement.createdByMemberId, engagement.createdByDisplayName)}
           </MetadataListItem>
           <MetadataListItem label="Created">
             <DateText value={engagement.createdAt} withTime />
@@ -334,7 +339,7 @@ export function EngagementDetailSheet({
           )}
           {engagement.revokedByMemberId && (
             <MetadataListItem label="Revoked by">
-              {people(engagement.revokedByMemberId)}
+              {named(engagement.revokedByMemberId, engagement.revokedByDisplayName)}
             </MetadataListItem>
           )}
         </MetadataList>

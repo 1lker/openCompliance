@@ -73,7 +73,7 @@ function ReasonDialog({ isOpen, title, description, submitLabel, busy, error, wi
           </FormLayout>
           <HStack gap={2} wrap="wrap" justify="end">
             <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={onClose} />
-            <Button type="submit" label={submitLabel} isLoading={busy} isDisabled={busy} />
+            <Button type="submit" label={submitLabel} variant="primary" isLoading={busy} isDisabled={busy} />
           </HStack>
         </VStack>
       </form>
