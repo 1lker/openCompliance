@@ -20,6 +20,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/github-windows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAuditableGitHubWindows"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit-engagements/github-windows/{runId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAuditableGitHubWindow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}": {
         parameters: {
             query?: never;
@@ -142,6 +174,22 @@ export interface paths {
         get: operations["readAuditExternalReport"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit-engagements/{id}/github-window-sample": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["pinAuditGitHubWindowSample"];
         delete?: never;
         options?: never;
         head?: never;
@@ -955,6 +1003,12 @@ export interface components {
             referenceCode: string;
             workspaceId: string;
         };
+        AttachGitHubWindowSample: {
+            collectionRunId: string;
+            memberId: string;
+            samples: components["schemas"]["GitHubWindowSampleCheck"][];
+            workspaceId: string;
+        };
         AttachScopeEntry: {
             /** Format: int32 */
             expectedRevision: number;
@@ -985,6 +1039,7 @@ export interface components {
             access: components["schemas"]["Member"];
             applicabilityStatement?: null | components["schemas"]["StatementHeader"];
             engagement: components["schemas"]["AuditEngagement"];
+            githubWindowSample?: null | components["schemas"]["GitHubWindowSample"];
             manualEvidenceSelections?: components["schemas"]["ManualEvidenceSelection"][];
             selections: components["schemas"]["AuditSelection"][];
         };
@@ -1225,6 +1280,7 @@ export interface components {
         CreateAuditEngagement: components["schemas"]["EngagementActor"] & {
             /** @description Optional saved statement, counted as one selection. */
             applicabilityStatementId?: string | null;
+            githubWindowSample?: null | components["schemas"]["PinGitHubWindowSample"];
             /** @description Manual metadata selections share the 50-item limit with selections. */
             manualEvidenceSelections?: components["schemas"]["ManualEvidenceSelection"][];
             /**
@@ -1415,6 +1471,46 @@ export interface components {
             access: components["schemas"]["Member"];
             reference: components["schemas"]["FrameworkReference"];
         };
+        GitHubCollectionWindow: {
+            collectionRunId: string;
+            installationId: string;
+            /** Format: int64 */
+            populationCount: number;
+            /** Format: date-time */
+            recordedAt: string;
+            repositoryId: string;
+            sourceCoverage: components["schemas"]["SourceCoverage"];
+            /** Format: date-time */
+            windowFrom: string;
+            /** Format: date-time */
+            windowUntil: string;
+        };
+        GitHubCollectionWindowDetail: {
+            access: components["schemas"]["Member"];
+            candidates: components["schemas"]["GitHubWindowCandidate"][];
+            window: components["schemas"]["GitHubCollectionWindow"];
+        };
+        GitHubCollectionWindowPage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            windows: components["schemas"]["GitHubCollectionWindow"][];
+        };
+        GitHubWindowCandidate: {
+            checkId: string;
+            pullRequest: string;
+        };
+        GitHubWindowSample: {
+            samples: components["schemas"]["GitHubWindowSampleCheck"][];
+            window: components["schemas"]["GitHubCollectionWindow"];
+        };
+        GitHubWindowSampleCheck: {
+            checkId: string;
+            evidenceRevisionDigest: string;
+        };
+        GitHubWindowSampleResponse: {
+            access: components["schemas"]["Member"];
+            githubWindowSample: components["schemas"]["GitHubWindowSample"];
+        };
         Handoff: {
             applicabilityStatement?: null | components["schemas"]["ApplicabilityStatementExport"];
             checks: components["schemas"]["SelectedCheck"][];
@@ -1422,6 +1518,7 @@ export interface components {
             feedback: components["schemas"]["AuditFeedbackEvent"][];
             /** Format: int32 */
             formatVersion: number;
+            githubWindowSample?: null | components["schemas"]["GitHubWindowSample"];
             manualEvidence?: components["schemas"]["SelectedManualEvidence"][];
             reports: components["schemas"]["Report"][];
         };
@@ -1524,6 +1621,10 @@ export interface components {
             repositoryCount: number;
             /** Format: int64 */
             total: number;
+        };
+        PinGitHubWindowSample: {
+            collectionRunId: string;
+            samples: components["schemas"]["GitHubWindowSampleCheck"][];
         };
         ProgramRisk: {
             /** Format: date-time */
@@ -1808,6 +1909,8 @@ export interface components {
         SignIn: {
             code: string;
         };
+        /** @enum {string} */
+        SourceCoverage: "complete";
         StartLogin: {
             workspaceId: string;
         };
@@ -2078,6 +2181,133 @@ export interface operations {
                 };
             };
             /** @description Engagement or selected statement could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listAuditableGitHubWindows: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Completed stored GitHub collection windows, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubCollectionWindowPage"];
+                };
+            };
+            /** @description Invalid cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator-scoped windows are unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Windows could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getAuditableGitHubWindow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Stored GitHub collection run ID */
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Completed window and its validated operator-only capture choices */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubCollectionWindowDetail"];
+                };
+            };
+            /** @description Invalid run ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Window unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Incomplete window or invalid population */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Window could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -2614,6 +2844,96 @@ export interface operations {
             };
             /** @description Report unavailable in this scope */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    pinAuditGitHubWindowSample: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachGitHubWindowSample"];
+            };
+        };
+        responses: {
+            /** @description Original window and sample for an exact retry */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubWindowSampleResponse"];
+                };
+            };
+            /** @description Window and previously selected exact check revisions pinned */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubWindowSampleResponse"];
+                };
+            };
+            /** @description Invalid window or sample binding */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement or window unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Window or sample unavailable, or a different sample is pinned */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Window sample could not be recorded */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
