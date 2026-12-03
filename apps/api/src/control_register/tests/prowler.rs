@@ -120,7 +120,10 @@ async fn attaches_scoped_report_to_exact_control_revision_and_preserves_reported
         .header(header::CONTENT_TYPE, "application/json")
         .body(Body::from(escaped))
         .unwrap();
-    assert_eq!(app.clone().oneshot(retry).await.unwrap().status(), StatusCode::OK);
+    assert_eq!(
+        app.clone().oneshot(retry).await.unwrap().status(),
+        StatusCode::OK
+    );
     let saved = left.1["evidence"].clone();
     assert_eq!(saved["controlRevision"], 1);
     assert_eq!(saved["scannerVersion"], "5.53.0");
