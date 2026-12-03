@@ -26,6 +26,7 @@ export class ApiError extends Error {
 const validCheckStatuses = new Set<string>(["passed", "failed", "insufficient_evidence", "not_applicable"]);
 const validProviders = new Set<string>(["github", "google_workspace"]);
 const validCoverage = new Set<string>(["complete", "partial", "unknown"]);
+const validHealth = new Set<string>(["not_configured", "configured", "verified", "degraded", "revoked"]);
 const validCoverageReasons = new Set<string>([
   "missing_permission",
   "pagination_gap",
@@ -76,6 +77,9 @@ function decodeCheckSummary(value: unknown): CheckSummary {
     || !isTimestamp(value.checkedAt)
     || typeof value.status !== "string"
     || !validCheckStatuses.has(value.status)
+    || (value.provider !== undefined
+      && value.provider !== null
+      && (typeof value.provider !== "string" || !validProviders.has(value.provider)))
   ) {
     throw new Error("Invalid check summary payload");
   }
@@ -86,6 +90,7 @@ function decodeCheckSummary(value: unknown): CheckSummary {
     repository: value.repository,
     checkedAt: value.checkedAt,
     status: value.status as CheckStatus,
+    ...(typeof value.provider === "string" ? { provider: value.provider as CheckSource["provider"] } : {}),
   };
 }
 
@@ -120,6 +125,7 @@ function decodeCheckSource(value: unknown): CheckSource {
     || !validCoverage.has(value.coverage)
     || !Array.isArray(value.coverageReasons)
     || !value.coverageReasons.every((reason) => typeof reason === "string" && validCoverageReasons.has(reason))
+    || (value.health !== null && (typeof value.health !== "string" || !validHealth.has(value.health)))
   ) {
     throw new Error("Invalid check source payload");
   }
@@ -129,6 +135,7 @@ function decodeCheckSource(value: unknown): CheckSource {
     targetName: value.targetName,
     coverage: value.coverage as CheckSource["coverage"],
     coverageReasons: value.coverageReasons as CheckSource["coverageReasons"],
+    health: value.health as CheckSource["health"],
   };
 }
 
@@ -181,6 +188,7 @@ function decodeOverview(value: unknown): Overview {
     || !isNonNegativeSafeInteger(value.failed)
     || !isNonNegativeSafeInteger(value.insufficientEvidence)
     || !isNonNegativeSafeInteger(value.repositoryCount)
+    || (value.tenantCount !== undefined && !isNonNegativeSafeInteger(value.tenantCount))
     || (value.latestCheckedAt !== null && !isTimestamp(value.latestCheckedAt))
     || !Array.isArray(value.recentChecks)
     || value.recentChecks.length > 5
@@ -196,6 +204,7 @@ function decodeOverview(value: unknown): Overview {
     failed: value.failed,
     insufficientEvidence: value.insufficientEvidence,
     repositoryCount: value.repositoryCount,
+    tenantCount: value.tenantCount ?? 0,
     latestCheckedAt: value.latestCheckedAt,
     recentChecks: value.recentChecks.map(decodeCheckSummary),
     ...(access !== undefined ? { access } : {}),

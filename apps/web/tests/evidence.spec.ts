@@ -177,7 +177,7 @@ test("shows the selected check and exposes its evidence at this width", async ({
   const observations = details.getByRole("region", { name: "Observations", exact: true });
   await expect(observations.getByRole("heading", { name: "Observations", exact: true })).toBeVisible();
   await expect(details.locator(`time[datetime="${checkedAt}"]`)).toHaveText(/14:20 UTC$/);
-  await expect(observations.getByText(/14:20:17\.123456/)).toHaveAttribute("datetime", recordedAt);
+  await expect(observations.locator(`time[datetime="${recordedAt}"]`)).toHaveText(/14:20 UTC$/);
   await expect(details.getByText(incompleteCheck.rule, { exact: true })).toBeVisible();
   await expect(details.getByText(incompleteCheck.observations[0].detail, { exact: true })).toBeVisible();
   await expect(details.getByText(incompleteCheck.observations[0].source, { exact: true })).toBeVisible();
@@ -244,6 +244,7 @@ test("opens a connector check and copies its full check ID", async ({ page }) =>
       targetName: "Google Workspace C03n7wnd",
       coverage: "partial",
       coverageReasons: ["missing_permission"],
+      health: "revoked",
     },
   } as const satisfies Check;
   await page.addInitScript(() => {
@@ -260,7 +261,9 @@ test("opens a connector check and copies its full check ID", async ({ page }) =>
   const details = page.getByRole("article", { name: connectorCheck.title, exact: true });
   await expect(details).toBeVisible();
   await expect(details.getByText(connectorCheck.id, { exact: true })).toHaveCount(0);
-  await details.getByRole("button", { name: "Copy check ID", exact: true }).click();
+  await expect(details.getByRole("img", { name: "Needs attention", exact: true })).toBeVisible();
+  await expect(details.locator("code", { hasText: connectorCheck.repository })).toHaveCount(0);
+  await details.getByRole("button", { name: "Copy check", exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { copied?: string }).copied)).toBe(connectorCheck.id);
   const viewport = await page.evaluate(() => ({
     available: document.documentElement.clientWidth,
