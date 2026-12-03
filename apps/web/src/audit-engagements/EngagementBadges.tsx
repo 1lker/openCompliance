@@ -1,7 +1,9 @@
 import { Badge } from "@astryxdesign/core/Badge";
 import { Divider } from "@astryxdesign/core/Divider";
+import { HStack } from "@astryxdesign/core/HStack";
 import { Icon, type IconName } from "@astryxdesign/core/Icon";
 import { Skeleton, type SkeletonRadius } from "@astryxdesign/core/Skeleton";
+import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import { isValidIsoDate } from "./helpers";
@@ -103,25 +105,13 @@ export function SemanticBadge({ spec }: { spec: BadgeSpec }) {
   );
 }
 
-export function EngagementStateBadge({ revoked }: { revoked: boolean }) {
+/** Lifecycle of an engagement: icon and text, never a status pill. */
+export function EngagementState({ revoked }: { revoked: boolean }) {
   return (
-    <SemanticBadge
-      spec={
-        revoked
-          ? {
-              label: "Revoked",
-              icon: "close",
-              variant: "warning",
-              toneClass: "engagements-badge-warning",
-            }
-          : {
-              label: "Active",
-              icon: "check",
-              variant: "neutral",
-              toneClass: "engagements-badge-neutral",
-            }
-      }
-    />
+    <HStack as="span" gap={1} vAlign="center">
+      <Icon icon={revoked ? "close" : "check"} size="sm" />
+      <Text type="label">{revoked ? "Revoked" : "Active"}</Text>
+    </HStack>
   );
 }
 

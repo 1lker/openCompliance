@@ -1,12 +1,12 @@
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { pixel, proportional, Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
-import { EngagementStateBadge } from "./EngagementBadges";
+import { CalendarDate, formatCalendarDate } from "../WorkspaceOverview";
+import { EngagementState } from "./EngagementBadges";
 import type { AuditEngagement } from "./types";
 
 export function EngagementList({
@@ -69,7 +69,11 @@ export function EngagementList({
                       ref={selected ? selectedRowButtonRef : undefined}
                       aria-current={selected ? "true" : undefined}
                       aria-controls="engagement-detail"
-                      label={`${engagement.title} ${engagement.periodFrom} to ${engagement.periodUntil} ${engagement.reviewerMemberId}`}
+                      label={[
+                        engagement.title,
+                        `${formatCalendarDate(engagement.periodFrom)} to ${formatCalendarDate(engagement.periodUntil)}`,
+                        access.role === "operator" && engagement.reviewerMemberId,
+                      ].filter(Boolean).join(" ")}
                       variant={selected ? "secondary" : "ghost"}
                       width="100%"
                       className="engagements-trigger"
@@ -85,12 +89,13 @@ export function EngagementList({
                           {engagement.title}
                         </Text>{" "}
                         <Text type="supporting" color={selected ? "primary" : "secondary"} display="block">
-                          <time dateTime={engagement.periodFrom}>{engagement.periodFrom}</time> to{" "}
-                          <time dateTime={engagement.periodUntil}>{engagement.periodUntil}</time>
+                          <CalendarDate value={engagement.periodFrom} /> to <CalendarDate value={engagement.periodUntil} />
                         </Text>{" "}
-                        <Code color={selected ? "primary" : "secondary"} className="engagements-code">
-                          <bdi>{engagement.reviewerMemberId}</bdi>
-                        </Code>
+                        {access.role === "operator" && (
+                          <Text type="supporting" color={selected ? "primary" : "secondary"} display="block">
+                            <bdi>{engagement.reviewerMemberId}</bdi>
+                          </Text>
+                        )}
                       </VStack>
                     </Button>
                   );
@@ -101,7 +106,7 @@ export function EngagementList({
                 header: "Status",
                 width: pixel(112),
                 renderCell: (engagement) => (
-                  <EngagementStateBadge revoked={Boolean(engagement.revokedAt)} />
+                  <EngagementState revoked={Boolean(engagement.revokedAt)} />
                 ),
               },
             ]}

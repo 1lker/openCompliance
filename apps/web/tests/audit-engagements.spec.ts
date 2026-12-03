@@ -537,7 +537,7 @@ test("reviewer inspects pinned evidence strictly via engagement routes, handles 
   // Switch to pinned external report and verify report metadata
   await page.getByRole("button", { name: "Finding finding-1 / Report report-1 finding-1/report-1", exact: true }).click();
   await expect(page.getByRole("heading", { name: /External report · Revision 1/ })).toBeVisible();
-  await expect(page.getByText(docDigest)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy document digest" })).toBeVisible();
   await expect(page).toHaveURL((url) => url.searchParams.get("item") === "report");
 
   // Disposition retry keeps same requestId, rotates on input change, and retires form immediately before refresh

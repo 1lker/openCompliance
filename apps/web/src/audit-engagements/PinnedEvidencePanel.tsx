@@ -9,7 +9,9 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { CheckResult, CheckTimestamp } from "../WorkspaceOverview";
+import TruncatedIdentifier from "../identifiers/TruncatedIdentifier";
+import MemberReference from "../people/MemberReference";
+import { CalendarDate, CheckResult, CheckTimestamp } from "../WorkspaceOverview";
 import { ReportOutcomeBadge } from "./EngagementBadges";
 import { parsePinnedCheckEvidence } from "./helpers";
 import type { AuditCheckEvidence, AuditReportEvidence, AuditSelection } from "./types";
@@ -23,6 +25,7 @@ export function PinnedEvidencePanel({
   onRetry,
   onClearInvalid,
   isInvalidItem,
+  currentMemberId,
 }: {
   selection?: AuditSelection;
   checkEvidence?: AuditCheckEvidence;
@@ -32,6 +35,7 @@ export function PinnedEvidencePanel({
   onRetry: () => void;
   onClearInvalid: () => void;
   isInvalidItem: boolean;
+  currentMemberId: string;
 }) {
   if (isInvalidItem) {
     return (
@@ -75,9 +79,7 @@ export function PinnedEvidencePanel({
       return (
         <VStack gap={3} className="engagements-card-surface">
           <Heading level={4}>Pinned check receipt</Heading>
-          <Code className="engagements-code">
-            <bdi>{checkEvidence.evidenceRevisionDigest}</bdi>
-          </Code>
+          <TruncatedIdentifier value={checkEvidence.evidenceRevisionDigest} name="evidence revision" />
           <pre className="engagements-raw-receipt">
             {JSON.stringify(checkEvidence.evidence, null, 2)}
           </pre>
@@ -91,9 +93,6 @@ export function PinnedEvidencePanel({
           <Heading level={4} id="pinned-check-heading">{parsedCheck.title}</Heading>
           <HStack gap={2} wrap="wrap" vAlign="center">
             <CheckResult status={parsedCheck.status} />
-            <Code color="secondary" className="engagements-code">
-              <bdi>{parsedCheck.id}</bdi>
-            </Code>
           </HStack>
           <Text as="p" color="secondary">{parsedCheck.description}</Text>
         </VStack>
@@ -107,11 +106,11 @@ export function PinnedEvidencePanel({
               <CheckTimestamp value={parsedCheck.checkedAt} />
             </MetadataListItem>
             <MetadataListItem label="Evidence revision">
-              <Code className="engagements-code"><bdi>{checkEvidence.evidenceRevisionDigest}</bdi></Code>
+              <TruncatedIdentifier value={checkEvidence.evidenceRevisionDigest} name="evidence revision" />
             </MetadataListItem>
             {checkEvidence.captureDigest && (
               <MetadataListItem label="Capture digest">
-                <Code className="engagements-code"><bdi>{checkEvidence.captureDigest}</bdi></Code>
+                <TruncatedIdentifier value={checkEvidence.captureDigest} name="capture" />
               </MetadataListItem>
             )}
           </MetadataList>
@@ -166,32 +165,24 @@ export function PinnedEvidencePanel({
             </Heading>
             <ReportOutcomeBadge outcome={report.outcome} />
           </HStack>
-          <HStack gap={2} wrap="wrap">
-            <Code color="secondary" className="engagements-code">
-              <bdi>{report.findingId}</bdi>
-            </Code>
-            <Code color="secondary" className="engagements-code">
-              <bdi>{report.id}</bdi>
-            </Code>
-          </HStack>
         </VStack>
 
         <div className="evidence-metadata-panel">
           <MetadataList label={{ position: "top" }} orientation="horizontal">
             <MetadataListItem label="Assessed on (UTC)">
-              <time dateTime={report.assessedOn}>{report.assessedOn}</time>
+              <CalendarDate value={report.assessedOn} />
             </MetadataListItem>
             <MetadataListItem label="Recorded">
               <CheckTimestamp value={report.recordedAt} />
             </MetadataListItem>
             <MetadataListItem label="Recorded by">
-              <Code className="engagements-code"><bdi>{report.recordedByMemberId}</bdi></Code>
+              <MemberReference memberId={report.recordedByMemberId} currentMemberId={currentMemberId} />
             </MetadataListItem>
             <MetadataListItem label="Document reference">
               <Code className="engagements-code"><bdi>{report.documentReference}</bdi></Code>
             </MetadataListItem>
             <MetadataListItem label="Document digest">
-              <Code className="engagements-code"><bdi>{report.documentDigest}</bdi></Code>
+              <TruncatedIdentifier value={report.documentDigest} name="document digest" />
             </MetadataListItem>
           </MetadataList>
         </div>

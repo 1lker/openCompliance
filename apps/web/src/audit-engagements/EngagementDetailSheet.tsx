@@ -1,7 +1,6 @@
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -13,9 +12,10 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, type RefCallback, type RefObject } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { CheckTimestamp } from "../WorkspaceOverview";
+import MemberReference from "../people/MemberReference";
+import { CalendarDate, CheckTimestamp } from "../WorkspaceOverview";
 import EngagementGitHubWindow from "./EngagementGitHubWindow";
-import { EngagementStateBadge } from "./EngagementBadges";
+import { EngagementState } from "./EngagementBadges";
 import { EngagementFeedbackSection } from "./EngagementFeedbackSection";
 import { FollowUpThreadPanel } from "./FollowUpThreadPanel";
 import { focusNarrowHeading, formatSelectionLabel, selectionKey, selectionMatches } from "./helpers";
@@ -205,10 +205,7 @@ export function EngagementDetailSheet({
         </HStack>
 
         <HStack gap={2} wrap="wrap" vAlign="center">
-          <EngagementStateBadge revoked={revoked} />
-          <Code color="secondary" className="engagements-code">
-            <bdi>{engagement.id}</bdi>
-          </Code>
+          <EngagementState revoked={revoked} />
         </HStack>
 
         <Button
@@ -245,15 +242,15 @@ export function EngagementDetailSheet({
         <MetadataList label={{ position: "top" }} orientation="horizontal">
           <MetadataListItem label="Period (UTC)">
             <Text hasTabularNumbers>
-              <time dateTime={engagement.periodFrom}>{engagement.periodFrom}</time> (inclusive) to{" "}
-              <time dateTime={engagement.periodUntil}>{engagement.periodUntil}</time> (exclusive)
+              <CalendarDate value={engagement.periodFrom} /> (inclusive) to{" "}
+              <CalendarDate value={engagement.periodUntil} /> (exclusive)
             </Text>
           </MetadataListItem>
           <MetadataListItem label="Reviewer">
-            <Code className="engagements-code"><bdi>{engagement.reviewerMemberId}</bdi></Code>
+            <MemberReference memberId={engagement.reviewerMemberId} currentMemberId={access.memberId} />
           </MetadataListItem>
           <MetadataListItem label="Created by">
-            <Code className="engagements-code"><bdi>{engagement.createdByMemberId}</bdi></Code>
+            <MemberReference memberId={engagement.createdByMemberId} currentMemberId={access.memberId} />
           </MetadataListItem>
           <MetadataListItem label="Created">
             <CheckTimestamp value={engagement.createdAt} />
@@ -265,7 +262,7 @@ export function EngagementDetailSheet({
           )}
           {engagement.revokedByMemberId && (
             <MetadataListItem label="Revoked by">
-              <Code className="engagements-code"><bdi>{engagement.revokedByMemberId}</bdi></Code>
+              <MemberReference memberId={engagement.revokedByMemberId} currentMemberId={access.memberId} />
             </MetadataListItem>
           )}
         </MetadataList>
@@ -295,12 +292,7 @@ export function EngagementDetailSheet({
                   className="engagements-selection-button"
                   onClick={() => onSelectItem(selection)}
                 >
-                  <VStack gap={0.5}>
-                    <Text type="label" weight="semibold">{formatSelectionLabel(selection)}</Text>{" "}
-                    <Code color={selected ? "primary" : "secondary"} className="engagements-code">
-                      <bdi>{detailText}</bdi>
-                    </Code>
-                  </VStack>
+                  <Text type="label" weight="semibold">{formatSelectionLabel(selection)}</Text>
                 </Button>
               );
             })}
@@ -313,6 +305,7 @@ export function EngagementDetailSheet({
           reportEvidence={reportEvidence}
           loading={evidenceLoading}
           error={evidenceError || undefined}
+          currentMemberId={access.memberId}
           onRetry={retryEvidence}
           onClearInvalid={() => onSelectItem(undefined)}
           isInvalidItem={isInvalidItem}
