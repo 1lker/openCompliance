@@ -522,7 +522,7 @@ function deriveChecksStage({
     };
   }
 
-  if (remediation.phase === "error") {
+  if (remediation.phase === "error" || (!isDemoWorkspace && remediation.phase === "unavailable")) {
     return {
       id: "checks",
       title: "Check results & evidence",

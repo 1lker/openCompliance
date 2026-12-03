@@ -200,6 +200,7 @@ test.describe("Workflow navigation and path derivations", () => {
       { exceptions: { phase: "error" } },
       { exceptions: { phase: "unavailable" } },
       { remediation: { phase: "error" } },
+      { remediation: { phase: "unavailable" } },
       { isDemoWorkspace: true },
     ];
 
