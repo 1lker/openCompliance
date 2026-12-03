@@ -79,17 +79,20 @@ export function listStatements(access: WorkspaceAccess, before: string | null, s
   return listProgramRecords(statementsPath, "statements", decodeStatement, access, before, signal);
 }
 
-export async function listStatementControls(access: WorkspaceAccess, selected: Statement, before: string | null, signal: AbortSignal) {
+export async function listStatementControls(
+  access: WorkspaceAccess, selected: Statement, before: string | null, acceptedBefore: number, signal: AbortSignal,
+) {
   const query = before === null ? "" : `?${new URLSearchParams({ before })}`;
   const { payload, status } = await requestControlResponse(`${statementsPath}/${encodeURIComponent(selected.id)}${query}`, access, { signal });
   const actual = decodeStatement(payload.statement);
   const { entries, nextBefore } = payload;
   if (status !== 200 || actual.id !== selected.id || actual.title !== selected.title || actual.createdAt !== selected.createdAt
     || actual.createdByMemberId !== selected.createdByMemberId || actual.entryCount !== selected.entryCount
-    || !Array.isArray(entries) || entries.length > Math.min(30, selected.entryCount)
-    || (before === null && nextBefore === null && entries.length !== selected.entryCount)) {
+    || !Array.isArray(entries) || entries.length > 30) {
     throw new ControlScopeError();
   }
+  const total = acceptedBefore + entries.length;
+  if (nextBefore === null ? total !== selected.entryCount : total >= selected.entryCount) throw new ControlScopeError();
   const items = entries.map(decodeEntry);
   let bound = before === null ? null : BigInt(before);
   for (const item of items) {

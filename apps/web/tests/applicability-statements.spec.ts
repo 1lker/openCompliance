@@ -193,6 +193,58 @@ test("pages statement headers and aborts a previous detail response when another
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 
+test("requires the cumulative statement count at the end and below the total when more pages are reported", async ({ page }) => {
+  await sessions(page);
+  const larger = { ...header, entryCount: 31 };
+  const first = catalogue.slice(0, 30).map((control) => entry(control, { controlId: control.id, controlRevision: control.revision }));
+  const last = catalogue.slice(30, 32).map((control) => entry(control, { controlId: control.id, controlRevision: control.revision }));
+  let olderPage: "temporary" | "truncated" | "continuation" | "overflow" | "complete" = "temporary";
+  await page.route(statementsPath, (route) =>
+    route.fulfill({ json: { access: operator, statements: [larger], nextBefore: null } }));
+  await page.route(/\/api\/program\/applicability-statements\/48(?:\?|$)/, (route) => {
+    if (!new URL(route.request().url()).searchParams.has("before")) {
+      return route.fulfill({ json: { access: operator, statement: larger, entries: first, nextBefore: "64" } });
+    }
+    if (olderPage === "temporary") return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    return route.fulfill({ json: {
+      access: operator, statement: larger,
+      entries: olderPage === "truncated" ? [] : olderPage === "overflow" ? last : last.slice(0, 1),
+      nextBefore: olderPage === "continuation" ? last[0]!.controlId : null,
+    } });
+  });
+  await page.goto("/?view=applicability-statements");
+  const details = page.getByRole("region", { name: "Statement details" });
+  const open = () => page.getByRole("button", { name: header.title, exact: true }).click();
+  const older = () => details.getByRole("button", { name: "Load older statement controls" }).click();
+  const unavailable = page.getByRole("heading", { name: "Applicability statements unavailable" });
+  const reopen = async () => {
+    await page.getByRole("button", { name: "Recheck access" }).click();
+    await open();
+    await expect(details).toContainText("Showing 30 of 31 controls");
+  };
+
+  await open();
+  await older();
+  await expect(details.getByRole("alert")).toContainText("Could not load older statement controls.");
+  await expect(details).toContainText("Showing 30 of 31 controls");
+  olderPage = "truncated";
+  await details.getByRole("button", { name: "Retry loading statement controls" }).click();
+  await expect(unavailable).toBeVisible();
+  await expect(details).toHaveCount(0);
+  for (const malformed of ["continuation", "overflow"] as const) {
+    olderPage = malformed;
+    await reopen();
+    await older();
+    await expect(unavailable).toBeVisible();
+    await expect(details).toHaveCount(0);
+  }
+  olderPage = "complete";
+  await reopen();
+  await older();
+  await expect(details).toContainText("Showing 31 of 31 controls");
+  await expect(details.getByRole("button", { name: "Load older statement controls" })).toHaveCount(0);
+});
+
 test("clears statement details on an unreadable older success and blocks restricted reads", async ({ page }) => {
   let active: WorkspaceAccess | undefined = operator;
   let reads = 0;

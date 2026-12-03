@@ -6,6 +6,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useCallback, useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
 import { ScopePageActions, ScopeRecordTime } from "../program-scope/ScopeRecords";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
 import { applicabilityLabels, implementationLabels, listStatementControls, type Statement } from "./transport";
@@ -15,8 +16,16 @@ const plainText = { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } as const;
 export default function StatementDetail({ access, statement, onAccessError }: {
   access: WorkspaceAccess; statement: Statement; onAccessError: (failure: unknown) => void;
 }) {
-  const read = useCallback((before: string | null, signal: AbortSignal) =>
-    listStatementControls(access, statement, before, signal), [access, statement]);
+  const countsByCursor = useRef(new Map<string, number>());
+  const read = useCallback(async (before: string | null, signal: AbortSignal) => {
+    const acceptedBefore = before === null ? 0 : countsByCursor.current.get(before);
+    if (acceptedBefore === undefined) throw new ControlScopeError();
+    const page = await listStatementControls(access, statement, before, acceptedBefore, signal);
+    if (!signal.aborted && page.nextBefore !== null) {
+      countsByCursor.current.set(page.nextBefore, acceptedBefore + page.items.length);
+    }
+    return page;
+  }, [access, statement]);
   const controls = useScopeRecords(read, onAccessError);
   const heading = useRef<HTMLHeadingElement>(null);
   const cursor = controls.page?.nextBefore ?? null;
