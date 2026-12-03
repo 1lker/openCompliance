@@ -1,10 +1,10 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { EvidenceRequest } from "../src/controls/evidenceRequestTransport";
 import type { ManualEvidence } from "../src/controls/manualEvidenceTransport";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
 
 /** Hashes show middle-truncated: the first and last eight hex characters. */
 const shortDigest = (digest: string) => `${digest.slice(7, 15)}…${digest.slice(-8)}`;
@@ -176,7 +176,7 @@ test("submits a past request with an exact historical custody record and recogni
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[1]).toEqual({ workspaceId: assignee.workspaceId, memberId: assignee.memberId, requestId: writes[0]?.requestId,
     submission: { kind: "existing", manualEvidenceId: originalEvidence.id } });
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
@@ -455,7 +455,7 @@ test("requests a historical follow-up and visits and submits its exact linked de
   await linked.getByRole("button", { name: "Back to evidence requests", exact: true }).press("Enter");
   await expect(openChild).toBeFocused();
   expect(detailIds).toEqual([open.id, child.id, child.id, child.id, open.id]);
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });

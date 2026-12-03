@@ -1,8 +1,8 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
 
 type AttachProwler = components["schemas"]["AttachProwlerEvidence"];
 type ProwlerEvidence = components["schemas"]["ProwlerEvidence"];
@@ -275,9 +275,7 @@ test("validates UTF-8 and 256 KiB boundaries, preserves exact bytes, retries wit
     expect(writes[2]?.report).toBe(exact256KiB);
 
     // Accessibility & overflow check at current viewport (360, 768, 1440)
-    const accessibility = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-      .analyze();
+    const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
     expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),

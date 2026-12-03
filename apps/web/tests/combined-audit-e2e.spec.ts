@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
 
 const project = process.env.OPEN_COMPLIANCE_AUDIT_TEST_PROJECT;
 const repoRoot = new URL("../../../", import.meta.url);
@@ -35,9 +35,8 @@ async function expectNoHorizontalOverflow(page: Page) {
 }
 
 async function expectZeroAxeViolations(page: Page) {
-  const accessibility = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
-    .analyze();
+  const accessibility = await scanAccessibility(page, (axe) =>
+    axe.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]));
   expect(
     accessibility.violations.map(({ id, nodes }) => ({
       id,

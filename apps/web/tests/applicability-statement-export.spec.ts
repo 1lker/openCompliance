@@ -1,8 +1,8 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
 
 type Header = components["schemas"]["StatementHeader"];
 type Entry = components["schemas"]["StatementEntry"];
@@ -70,7 +70,7 @@ test("hands off the original complete statement bytes after the exact scoped req
   await expect(exportButton).toBeFocused();
   expect(bodies).toEqual(Array.from({ length: 2 }, () => ({ workspaceId: operator.workspaceId, memberId: operator.memberId })));
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
 });
 

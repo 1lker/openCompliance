@@ -1,8 +1,8 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Check, Overview, WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
 
 type ScopeEntry = components["schemas"]["ScopeEntry"];
 type ScopeEvidenceControl = components["schemas"]["ScopeEvidenceControl"];
@@ -153,10 +153,8 @@ const themeModes = [
 ] as const;
 
 async function expectAccessible(page: Page) {
-  await settleAnimations(page);
-  const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"])
-    .analyze();
+  const results = await scanAccessibility(page, (axe) =>
+    axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
   const violations = results.violations.map(({ id, nodes }) => ({
     id,
     nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })),
@@ -562,6 +560,17 @@ async function focusInKeyboardModality(page: Page, target: Locator, browserName?
   await settleAnimations(page);
 }
 
+// Astryx lands focus on the first row of a keyboard-opened menu one frame after the menu is visible, and that
+// landing replaces any focus an earlier ArrowDown already set. Wait for the landing, then step down with real
+// key presses until the row has focus.
+async function arrowDownToMenuItem(page: Page, menu: Locator, item: Locator) {
+  await expect(menu.getByRole("menuitemradio").first()).toBeFocused();
+  for (let step = 0; step < 12; step += 1) {
+    if (await item.evaluate((el) => document.activeElement === el)) break;
+    await page.keyboard.press("ArrowDown");
+  }
+}
+
 async function measureControlStates(
   page: Page,
   control: Locator,
@@ -783,6 +792,10 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
   });
 
   async function verifyTriggerOnShortViewport(trigger: Locator, contextLabel: string) {
+    // Astryx moves focus to the row under the mouse on pointermove, and WebKit repeats pointermove at the
+    // resting position whenever the menu scrolls. This check is keyboard-only, so park the pointer outside the
+    // menu instead of wherever the previous click left it.
+    await page.mouse.move(1, 1);
     await expect(trigger, `${contextLabel} trigger visible`).toBeVisible();
     await focusInKeyboardModality(page, trigger, browserName);
     await page.keyboard.press("Enter");
@@ -815,10 +828,7 @@ test("keeps Appearance popover strictly within short viewports and keeps Amber k
 
     // Step through every item down to Amber with real ArrowDown
     const amber = menu.getByRole("menuitemradio", { name: "Amber", exact: true });
-    for (let step = 0; step < 12; step += 1) {
-      if (await amber.evaluate((el) => document.activeElement === el)) break;
-      await page.keyboard.press("ArrowDown");
-    }
+    await arrowDownToMenuItem(page, menu, amber);
     await expect(amber, `${contextLabel} Amber focused via ArrowDown`).toBeFocused();
 
     const amberVisibility = await amber.evaluate((item) => {
@@ -1234,10 +1244,7 @@ for (const { mode, colorScheme, label: modeLabel } of themeModes) {
       await settleAnimations(page);
 
       const accentItem = menu.getByRole("menuitemradio", { name: accentLabel, exact: true });
-      for (let step = 0; step < 12; step += 1) {
-        if (await accentItem.evaluate((el) => document.activeElement === el)) break;
-        await page.keyboard.press("ArrowDown");
-      }
+      await arrowDownToMenuItem(page, menu, accentItem);
       await expect(accentItem).toBeFocused();
       await settleAnimations(page);
 

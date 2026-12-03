@@ -1,4 +1,3 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { Check, Overview, WorkspaceAccess } from "../src/api";
 import {
@@ -6,6 +5,7 @@ import {
   type WorkflowDerivationInput,
 } from "../src/overview-workflow/workflowState";
 import { resolveWorkflowNavGroups } from "../src/workspace-nav";
+import { scanAccessibility } from "./support/accessibility";
 
 const coveredControls = {
   phase: "ready",
@@ -82,7 +82,7 @@ test.describe("Workflow navigation and path derivations", () => {
     );
     expect(opGroups.map((g) => ({ title: g.title, keys: g.items.map((i) => i.key) }))).toEqual([
       { title: "Your work", keys: ["my-work"] },
-      { title: "Monitoring & evidence", keys: ["overview", "evidence", "github", "google-workspace"] },
+      { title: "Monitoring & evidence", keys: ["overview", "evidence", "github", "google-workspace", "tests"] },
       {
         title: "Controls & governance",
         keys: ["controls", "program-scope", "risk-register", "applicability-statements", "policies", "frameworks"],
@@ -105,7 +105,7 @@ test.describe("Workflow navigation and path derivations", () => {
     );
     expect(reviewerGroups.map((g) => ({ title: g.title, keys: g.items.map((i) => i.key) }))).toEqual([
       { title: "Your work", keys: ["my-work"] },
-      { title: "Monitoring & evidence", keys: ["overview", "evidence"] },
+      { title: "Monitoring & evidence", keys: ["overview", "evidence", "tests"] },
       { title: "Audits & review", keys: ["engagements", "roadmap"] },
     ]);
 
@@ -356,10 +356,8 @@ async function expectNoOverflowAndAccessible(page: Page) {
   }));
   expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
 
-  const axe = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
-    .analyze();
-  expect(axe.violations.map(({ id }) => id)).toEqual([]);
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]));
+  expect(scan.violations.map(({ id }) => id)).toEqual([]);
 }
 
 test("groups signed-in navigation by workflow and restores mobile drawer focus on pointer open + Escape", async ({
