@@ -15,7 +15,7 @@ enum Probe {
     WrongRepository,
     RateLimited,
     Unavailable,
-    PausedFailure,
+    PausedSuccess,
 }
 
 struct Fixture {
@@ -64,14 +64,10 @@ async fn installation_repositories(
     );
     let probe = *fixture.probe.lock().unwrap();
     let repository = match probe {
-        Probe::PausedFailure => {
+        Probe::PausedSuccess => {
             fixture.started.notify_one();
             fixture.proceed.notified().await;
-            return (
-                StatusCode::SERVICE_UNAVAILABLE,
-                "private paused fixture error",
-            )
-                .into_response();
+            "Example/App"
         }
         Probe::Unavailable => {
             return (
@@ -99,7 +95,8 @@ async fn workspace_snapshot(pool: &sqlx::PgPool, workspace: &str) -> Value {
             'checks', (SELECT count(*) FROM checks WHERE workspace_id = $1),
             'captures', (SELECT count(*) FROM github_change_captures WHERE workspace_id = $1),
             'runs', (SELECT count(*) FROM github_collection_runs WHERE workspace_id = $1),
-            'checkpoint', (SELECT to_jsonb(c) FROM github_collection_checkpoints c WHERE workspace_id = $1),
+            'checkpoints', (SELECT jsonb_agg(to_jsonb(c) ORDER BY installation_id, repository_id)
+                            FROM github_collection_checkpoints c WHERE workspace_id = $1),
             'auditEvents', (SELECT count(*) FROM access_events WHERE workspace_id = $1)
         )",
     )
@@ -159,14 +156,6 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
     sqlx::query(
         "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
          VALUES ($1,'existing','Fixture','Synthetic','example/app','2026-01-01','passed','Fixture')",
-    )
-    .bind(&workspace)
-    .execute(&pool)
-    .await
-    .unwrap();
-    sqlx::query(
-        "INSERT INTO github_collection_checkpoints (workspace_id,installation_id,repository_id,checkpoint)
-         VALUES ($1,2,51,'2026-01-01')",
     )
     .bind(&workspace)
     .execute(&pool)
@@ -266,10 +255,104 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
         serde_json::from_slice(&to_bytes(success.into_body(), 4096).await.unwrap()).unwrap();
     assert_eq!(
         verified,
-        json!({"workspaceId":workspace,"memberId":"operator","reachability":"reachable"})
+        json!({
+            "workspaceId":workspace,"memberId":"operator","reachability":"reachable",
+            "coverage":{"checkpoint":null,"lastWindow":null}
+        })
     );
     assert_eq!(upstream.tokens.load(Ordering::SeqCst), 1);
     assert_eq!(upstream.metadata.load(Ordering::SeqCst), 1);
+    assert_eq!(workspace_snapshot(&pool, &workspace).await, snapshot);
+
+    let installed = NonZeroU64::new(2).unwrap();
+    let repository_id = NonZeroU64::new(51).unwrap();
+    let from = "2026-01-01T00:00:00Z";
+    let checkpoint = "2026-01-02T00:00:00Z";
+    let until = "2026-01-03T00:00:00Z";
+    let complete_at = record_fixture_window(
+        &pool,
+        &workspace,
+        installed,
+        from..checkpoint,
+        WindowCaptures {
+            repository_id,
+            captures: Vec::new(),
+            failure: None,
+        },
+    )
+    .await;
+    let (status, complete) = post_fixture(&router, &operator, PATH, body.clone()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        complete["coverage"],
+        json!({
+            "checkpoint": checkpoint,
+            "lastWindow": {"from":from,"until":checkpoint,"recordedAt":complete_at,"complete":true,"reason":null}
+        })
+    );
+    let failure_at = record_fixture_window(
+        &pool,
+        &workspace,
+        installed,
+        checkpoint..until,
+        WindowCaptures {
+            repository_id,
+            captures: vec![(
+                NonZeroU64::new(7).unwrap(),
+                crate::github_transport::Capture {
+                    repository_id: Some(repository_id),
+                    review_failure: Some(SourceError::RateLimited),
+                    dismissal_failure: None,
+                    snapshot: serde_json::from_value(json!({
+                        "authorId":1,"mergedAt":"2026-01-02T12:00:00Z",
+                        "headSha":"abcdef0123abcdef0123abcdef0123abcdef0123",
+                        "reviewsComplete":false,"dismissalHistoryComplete":true,
+                        "reviews":[],"dismissals":[]
+                    }))
+                    .unwrap(),
+                },
+            )],
+            failure: None,
+        },
+    )
+    .await;
+
+    // Include newer complete windows that differ by just one scope component.
+    for (other_workspace, other_installation, other_repository) in [
+        (foreign_workspace.as_str(), 2, 51),
+        (workspace.as_str(), 3, 51),
+        (workspace.as_str(), 2, 52),
+    ] {
+        record_fixture_window(
+            &pool,
+            other_workspace,
+            NonZeroU64::new(other_installation).unwrap(),
+            until.."2026-01-04T00:00:00Z",
+            WindowCaptures {
+                repository_id: NonZeroU64::new(other_repository).unwrap(),
+                captures: Vec::new(),
+                failure: None,
+            },
+        )
+        .await;
+    }
+    let snapshot = workspace_snapshot(&pool, &workspace).await;
+    let (status, partial) = post_fixture(&router, &operator, PATH, body.clone()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        partial,
+        json!({
+            "workspaceId":workspace,"memberId":"operator","reachability":"reachable",
+            "coverage":{
+                "checkpoint":checkpoint,
+                "lastWindow":{
+                    "from":checkpoint,"until":until,"recordedAt":failure_at,
+                    "complete":false,"reason":"source_rate_limited"
+                }
+            }
+        })
+    );
+    assert_eq!(snapshot["captures"], 1);
     assert_eq!(workspace_snapshot(&pool, &workspace).await, snapshot);
 
     for (probe, status, code) in [
@@ -310,11 +393,11 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
             (status, json!({"error":code}))
         );
     }
-    assert_eq!(upstream.tokens.load(Ordering::SeqCst), 7);
-    assert_eq!(upstream.metadata.load(Ordering::SeqCst), 4);
+    assert_eq!(upstream.tokens.load(Ordering::SeqCst), 9);
+    assert_eq!(upstream.metadata.load(Ordering::SeqCst), 6);
     assert_eq!(workspace_snapshot(&pool, &workspace).await, snapshot);
 
-    *upstream.probe.lock().unwrap() = Probe::PausedFailure;
+    *upstream.probe.lock().unwrap() = Probe::PausedSuccess;
     let pending = tokio::spawn({
         let router = router.clone();
         async move { post_fixture(&router, &operator, PATH, body).await }
@@ -338,4 +421,42 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
         )
     );
     server.abort();
+}
+
+async fn record_fixture_window(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    installation_id: NonZeroU64,
+    range: std::ops::Range<&str>,
+    captures: WindowCaptures,
+) -> DateTime<Utc> {
+    let repository_id = captures.repository_id;
+    let mut tx = pool.begin().await.unwrap();
+    github_window_store::record(
+        &mut tx,
+        None,
+        workspace,
+        installation_id,
+        &Repository {
+            owner: "example",
+            name: "app",
+        },
+        range.start.parse().unwrap()..range.end.parse().unwrap(),
+        captures,
+    )
+    .await
+    .unwrap();
+    let recorded_at = sqlx::query_scalar(
+        "SELECT recorded_at FROM github_collection_runs
+         WHERE workspace_id=$1 AND installation_id=$2::text::numeric AND repository_id=$3::text::numeric
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(workspace)
+    .bind(installation_id.to_string())
+    .bind(repository_id.to_string())
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    recorded_at
 }

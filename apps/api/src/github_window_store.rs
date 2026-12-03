@@ -1,6 +1,7 @@
 use std::{num::NonZeroU64, ops::Range};
 
 use chrono::{DateTime, Utc};
+use serde::Deserialize;
 use sqlx::{Acquire, PgPool, Postgres, Transaction, types::Json};
 
 use crate::{
@@ -123,6 +124,45 @@ pub(crate) async fn checkpoint(
     .fetch_optional(pool)
     .await
     .map(Option::flatten)
+}
+
+#[derive(Deserialize)]
+pub(crate) struct RecordedWindow {
+    pub(crate) from: DateTime<Utc>,
+    pub(crate) until: DateTime<Utc>,
+    pub(crate) recorded_at: DateTime<Utc>,
+    pub(crate) failure: Option<String>,
+}
+
+pub(crate) async fn recorded_coverage(
+    transaction: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    installation_id: NonZeroU64,
+    repository_id: NonZeroU64,
+) -> Result<(Option<DateTime<Utc>>, Option<RecordedWindow>), sqlx::Error> {
+    let (checkpoint, latest): (Option<DateTime<Utc>>, Option<Json<RecordedWindow>>) =
+        sqlx::query_as(
+            "SELECT scope.checkpoint, (
+             SELECT jsonb_build_object(
+                 'from', run.window_from, 'until', run.window_until,
+                 'recorded_at', run.recorded_at, 'failure', run.failure
+             )
+             FROM github_collection_runs run
+             WHERE (run.workspace_id, run.installation_id, run.repository_id) =
+                   (scope.workspace_id, scope.installation_id, scope.repository_id)
+             ORDER BY run.id DESC LIMIT 1
+         )
+         FROM github_collection_checkpoints scope
+         WHERE scope.workspace_id = $1 AND scope.installation_id = $2::text::numeric
+           AND scope.repository_id = $3::text::numeric",
+        )
+        .bind(workspace)
+        .bind(installation_id.to_string())
+        .bind(repository_id.to_string())
+        .fetch_optional(&mut **transaction)
+        .await?
+        .unwrap_or_default();
+    Ok((checkpoint, latest.map(|Json(window)| window)))
 }
 
 pub(crate) async fn preflight(
