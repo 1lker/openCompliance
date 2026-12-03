@@ -1,4 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
@@ -16,6 +17,7 @@ export default function PolicyComparison({ access, policyId, from, to, onScopeEr
   const headingId = useId();
   const [changes, setChanges] = useState<Changes>();
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     setFailed(false);
@@ -23,12 +25,15 @@ export default function PolicyComparison({ access, policyId, from, to, onScopeEr
       if (!controller.signal.aborted && !onScopeError(failure)) setFailed(true);
     });
     return () => controller.abort();
-  }, [access, policyId, from, to, onScopeError]);
+  }, [access, policyId, from, to, onScopeError, attempt]);
 
   return (
     <VStack as="section" aria-labelledby={headingId} gap={2}>
       <Heading level={3} id={headingId}>Changes from revision {from} to revision {to}</Heading>
-      {failed && <Banner status="error" role="alert" title="Could not load the comparison." />}
+      {failed && (
+        <Banner status="error" role="alert" title="Could not load the comparison."
+          endContent={<Button label="Retry comparison" variant="secondary" onClick={() => setAttempt((count) => count + 1)} />} />
+      )}
       {!changes && !failed && <Skeleton height="6rem" />}
       {changes && (
         <VStack as="ol" gap={2} className="policy-comparison" aria-label={`Changes from revision ${from} to revision ${to}`}>

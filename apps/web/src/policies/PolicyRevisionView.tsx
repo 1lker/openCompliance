@@ -6,7 +6,7 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import PolicyStatus, { PolicyDate } from "./PolicyStatus";
 import type { PolicyRevision } from "./transport";
 
-export function PolicyPublication({ revision }: { revision: PolicyRevision }) {
+function PolicyPublication({ revision }: { revision: PolicyRevision }) {
   const publication = revision.publication;
   return publication && (
     <VStack gap={1}>
@@ -22,7 +22,7 @@ export function PolicyPublication({ revision }: { revision: PolicyRevision }) {
   );
 }
 
-export function PolicyApproval({ revision }: { revision: PolicyRevision }) {
+function PolicyApproval({ revision }: { revision: PolicyRevision }) {
   const review = revision.review;
   return review && (
     <VStack gap={1}>

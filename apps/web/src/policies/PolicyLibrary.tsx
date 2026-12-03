@@ -21,7 +21,7 @@ import { PolicyPublishConfirmation, PolicyReviewForm } from "./PolicyDecisionFor
 import PolicyDraftForm from "./PolicyDraftForm";
 import PolicyComparison from "./PolicyComparison";
 import PolicyHistory from "./PolicyHistory";
-import PolicyRevisionView, { PolicyApproval, PolicyPublication } from "./PolicyRevisionView";
+import PolicyRevisionView from "./PolicyRevisionView";
 import PolicyStatus, { PolicyDate } from "./PolicyStatus";
 import { policyExportPath, type Policy, type PolicyDetail } from "./transport";
 import "./policies.css";
@@ -114,12 +114,6 @@ function PolicyDetails({ access, detail, vm }: { access: WorkspaceAccess; detail
             <PolicyRevisionView revision={inForceRevision} />
           </VStack>
         </>
-      )}
-      {inForceRevision && inForceRevision.revision === currentRevision.revision && (
-        <VStack gap={1}>
-          <PolicyApproval revision={inForceRevision} />
-          <PolicyPublication revision={inForceRevision} />
-        </VStack>
       )}
       <Divider />
       <VStack as="section" aria-labelledby="latest-published-policy-heading" gap={3}>
