@@ -145,15 +145,7 @@ pub(crate) async fn append(
         return finish_write(tx, member, saved, &input.definition, StatusCode::OK).await;
     }
 
-    let current = sqlx::query_scalar::<_, i32>(
-        "SELECT COALESCE(max(revision), 1) FROM program_control_revisions
-         WHERE workspace_id=$1 AND control_id=$2",
-    )
-    .bind(&member.workspace_id)
-    .bind(id)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(access::unavailable)?;
+    let current = current_revision(&mut tx, &member, id).await?;
     if current != request.expected_revision {
         return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
     }
@@ -187,7 +179,23 @@ pub(crate) async fn append(
     finish_write(tx, member, control, &input.definition, StatusCode::CREATED).await
 }
 
-async fn require_control(
+pub(super) async fn current_revision(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<i32, ApiFailure> {
+    sqlx::query_scalar(
+        "SELECT COALESCE(max(revision), 1) FROM program_control_revisions
+         WHERE workspace_id=$1 AND control_id=$2",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_one(connection)
+    .await
+    .map_err(access::unavailable)
+}
+
+pub(super) async fn require_control(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,

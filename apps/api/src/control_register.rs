@@ -33,6 +33,7 @@ const ORIGINAL_DEFINITION: &str = "jsonb_build_object(
     'nextReviewOn', c.next_review_on
 )";
 
+pub(crate) mod evidence_links;
 pub(crate) mod revisions;
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]

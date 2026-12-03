@@ -484,3 +484,231 @@ async fn control_revisions_are_scoped_serialized_and_replay_the_original_snapsho
     );
     assert!(older["nextBefore"].is_null());
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn control_evidence_links_are_scoped_idempotent_and_pin_both_revisions() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let foreign_workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+    let foreign = sign_in(&pool, &app, &foreign_workspace, "operator", Role::Operator).await;
+    let initial_definition = json!({
+        "workspaceId":workspace,"memberId":"operator","requestId":"control",
+        "title":"Change approval","objective":"Review releases.","scope":"Production",
+        "ownerMemberId":"operator","applicability":"applicable","nextReviewOn":"2027-03-01"
+    });
+    let (status, control) = call(
+        &app,
+        CONTROLS,
+        Some(&operator),
+        Some(initial_definition.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{control}");
+    let id = control["control"]["id"].as_str().unwrap();
+    let path = format!("{CONTROLS}/{id}/evidence-links");
+    let check_id = format!("fixture-{}", "a".repeat(72));
+    sqlx::query(
+        "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+         VALUES ($1,$3,'Original check','Synthetic','fixture/changes','2026-01-01','failed','Fixture'),
+                ($2,$3,'Foreign duplicate','Synthetic','foreign/changes','2026-01-01','passed','Fixture'),
+                ($2,'foreign-only','Foreign check','Synthetic','foreign/changes','2026-01-01','passed','Fixture')",
+    )
+    .bind(&workspace)
+    .bind(&foreign_workspace)
+    .bind(&check_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO review_grants (workspace_id,member_id,check_id) VALUES ($1,'reviewer',$2)",
+    )
+    .bind(&workspace)
+    .bind(&check_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let review_path = format!("/api/checks/{check_id}/review");
+    let (status, checked) = call(&app, &review_path, Some(&operator), None).await;
+    assert_eq!(status, StatusCode::OK, "{checked}");
+    let original_digest = checked["evidenceRevisionDigest"].as_str().unwrap();
+    let request = |expected_revision, check: &str, digest: &str| {
+        json!({
+            "workspaceId":workspace,"memberId":"operator","expectedRevision":expected_revision,
+            "checkId":check,"evidenceRevisionDigest":digest,
+        })
+    };
+    let original_link = request(1, &check_id, original_digest);
+    let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    assert_eq!(
+        call(&app, &review_path, Some(&reviewer), None).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(call(&app, &path, Some(&reviewer), None).await, hidden);
+    assert_eq!(call(&app, &path, Some(&foreign), None).await, hidden);
+    let mut foreign_request = original_link.clone();
+    foreign_request["workspaceId"] = json!(foreign_workspace);
+    assert_eq!(
+        call(&app, &path, Some(&foreign), Some(foreign_request)).await,
+        hidden
+    );
+    assert_eq!(
+        call(
+            &app,
+            &path,
+            Some(&operator),
+            Some(request(1, "foreign-only", original_digest))
+        )
+        .await,
+        hidden
+    );
+    let mut wrong_actor = original_link.clone();
+    wrong_actor["memberId"] = json!("reviewer");
+    assert_eq!(
+        call(&app, &path, Some(&operator), Some(wrong_actor)).await,
+        (
+            StatusCode::FORBIDDEN,
+            json!({"error":"session_binding_mismatch"})
+        )
+    );
+    let foreign_origin = Request::post(&path)
+        .header(header::ORIGIN, "http://127.0.0.1:3009")
+        .header(header::COOKIE, &operator)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(original_link.to_string()))
+        .unwrap();
+    assert_eq!(
+        app.clone().oneshot(foreign_origin).await.unwrap().status(),
+        StatusCode::FORBIDDEN
+    );
+
+    let (left, right) = tokio::join!(
+        call(&app, &path, Some(&operator), Some(original_link.clone())),
+        call(&app, &path, Some(&operator), Some(original_link.clone())),
+    );
+    let (created, replayed) = if left.0 == StatusCode::CREATED {
+        (left, right)
+    } else {
+        (right, left)
+    };
+    assert_eq!(created.0, StatusCode::CREATED, "{}", created.1);
+    assert_eq!(replayed, (StatusCode::OK, created.1.clone()));
+    let retained = &created.1["link"];
+    assert_eq!(retained["controlRevision"], 1);
+    assert_eq!(retained["checkId"], check_id);
+    assert_eq!(retained["checkTitle"], "Original check");
+    assert_eq!(retained["result"], "failed");
+    assert_eq!(retained["checkedAt"], "2026-01-01T00:00:00Z");
+    assert_eq!(retained["evidenceRevisionDigest"], original_digest);
+    assert_eq!(retained["linkedByMemberId"], "operator");
+
+    sqlx::query(
+        "UPDATE checks SET title='New check', status='passed', checked_at='2026-01-02'
+         WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(&workspace)
+    .bind(&check_id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, reevaluated) = call(&app, &review_path, Some(&operator), None).await;
+    let current_digest = reevaluated["evidenceRevisionDigest"].as_str().unwrap();
+    assert_ne!(current_digest, original_digest);
+    let mut update = initial_definition;
+    update["expectedRevision"] = json!(1);
+    update["requestId"] = json!("control-edit");
+    update["scope"] = json!("Expanded production");
+    let revisions = format!("{CONTROLS}/{id}/revisions");
+    let (status, updated_control) = call(&app, &revisions, Some(&operator), Some(update)).await;
+    assert_eq!(status, StatusCode::CREATED, "{updated_control}");
+
+    assert_eq!(
+        call(
+            &app,
+            &path,
+            Some(&operator),
+            Some(request(1, &check_id, current_digest))
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error":"revision_changed"}))
+    );
+    assert_eq!(
+        call(
+            &app,
+            &path,
+            Some(&operator),
+            Some(request(2, &check_id, original_digest))
+        )
+        .await,
+        (
+            StatusCode::CONFLICT,
+            json!({"error":"evidence_revision_changed"})
+        )
+    );
+    assert_eq!(
+        call(&app, &path, Some(&operator), Some(original_link)).await,
+        (StatusCode::OK, created.1.clone())
+    );
+    let (status, current) = call(
+        &app,
+        &path,
+        Some(&operator),
+        Some(request(2, &check_id, current_digest)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{current}");
+    assert_eq!(current["link"]["controlRevision"], 2);
+    assert_eq!(current["link"]["checkTitle"], "New check");
+    assert_eq!(current["link"]["checkedAt"], "2026-01-02T00:00:00Z");
+    assert_eq!(current["link"]["result"], "passed");
+
+    let (_, history) = call(&app, &path, Some(&operator), None).await;
+    assert_eq!(history["links"], json!([current["link"], retained]));
+    let before = current["link"]["id"].as_str().unwrap();
+    let (_, older) = call(
+        &app,
+        &format!("{path}?before={before}"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(older["links"], json!([retained]));
+    assert!(older["nextBefore"].is_null());
+    let (_, control_history) = call(&app, &revisions, Some(&operator), None).await;
+    assert_eq!(
+        control_history["revisions"],
+        json!([updated_control["control"], control["control"]])
+    );
+
+    let retained_evidence: Value = sqlx::query_scalar(
+        "SELECT evidence FROM review_evidence_receipts
+         WHERE workspace_id=$1 AND check_id=$2 AND evidence_revision_digest=$3",
+    )
+    .bind(&workspace)
+    .bind(&check_id)
+    .bind(original_digest)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(retained_evidence, checked["evidence"]);
+    let (_, review_state) = call(&app, &review_path, Some(&reviewer), None).await;
+    assert_eq!(review_state["disposition"], "pending_review");
+    assert_eq!(review_state["followUps"], json!([]));
+}
