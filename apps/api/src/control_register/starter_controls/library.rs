@@ -15,7 +15,11 @@ use open_compliance_api::google_workspace;
 
 use crate::{
     ApiFailure, api_error,
-    control_register::{TEXT_MAX, TITLE_MAX, evidence_basis::EvidenceCategory, text},
+    control_register::{
+        TEXT_MAX, TITLE_MAX,
+        evidence_schedule::{EvidenceCadence, EvidenceInterval, EvidenceSchedule},
+        text,
+    },
     framework_packs::{catalogue, format::ValidPack},
     github_approval,
 };
@@ -34,6 +38,32 @@ fn shipped_rules() -> [&'static str; 2] {
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
+pub(crate) enum EvidenceType {
+    /// A shipped automated rule checks the control.
+    AutomatedRule,
+    /// Someone records evidence on a schedule.
+    RecurringManualEvidence,
+    /// An approved policy document.
+    Policy,
+    /// A record kept as the work happens.
+    Record,
+}
+
+impl EvidenceType {
+    /// The evidence type a control adopted from an entry of this type gets. Migration 0074
+    /// maps the words of earlier adoptions with the same table.
+    pub(crate) const fn cadence(self) -> EvidenceCadence {
+        match self {
+            Self::AutomatedRule => EvidenceCadence::ContinuousAutomated,
+            Self::RecurringManualEvidence => EvidenceCadence::PeriodicManual,
+            Self::Policy => EvidenceCadence::Policy,
+            Self::Record => EvidenceCadence::EventDriven,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum ReviewInterval {
     Monthly,
     Quarterly,
@@ -48,6 +78,15 @@ impl ReviewInterval {
             Self::Quarterly => 3,
             Self::HalfYearly => 6,
             Self::Yearly => 12,
+        }
+    }
+
+    const fn evidence_interval(self) -> EvidenceInterval {
+        match self {
+            Self::Monthly => EvidenceInterval::Monthly,
+            Self::Quarterly => EvidenceInterval::Quarterly,
+            Self::HalfYearly => EvidenceInterval::HalfYearly,
+            Self::Yearly => EvidenceInterval::Yearly,
         }
     }
 }
@@ -69,7 +108,7 @@ pub(crate) struct LibraryEntry {
     pub(crate) title: String,
     pub(crate) objective: String,
     pub(crate) scope: String,
-    pub(crate) evidence_type: EvidenceCategory,
+    pub(crate) evidence_type: EvidenceType,
     pub(crate) review_interval: ReviewInterval,
     /// Identifier of the shipped automated rule that checks this control.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -84,6 +123,15 @@ impl LibraryEntry {
             .iter()
             .find(|mapping| mapping.framework == framework && mapping.edition == edition)
             .map_or(&[], |mapping| mapping.requirements.as_slice())
+    }
+
+    /// How a control adopted from this entry is evidenced: the entry's type and automated
+    /// test, and for recurring evidence one collection per review interval.
+    pub(crate) fn evidence(&self) -> EvidenceSchedule {
+        let cadence = self.evidence_type.cadence();
+        let interval = (cadence == EvidenceCadence::PeriodicManual)
+            .then(|| self.review_interval.evidence_interval());
+        EvidenceSchedule::new(cadence, interval, self.automated_rule.as_deref())
     }
 }
 
@@ -187,9 +235,9 @@ pub(crate) fn validate(mut library: Library, packs: &[ValidPack]) -> Result<Libr
             }
         }
         match (&entry.automated_rule, entry.evidence_type) {
-            (Some(rule), EvidenceCategory::AutomatedRule)
+            (Some(rule), EvidenceType::AutomatedRule)
                 if shipped_rules().contains(&rule.as_str()) => {}
-            (None, evidence) if evidence != EvidenceCategory::AutomatedRule => {}
+            (None, evidence) if evidence != EvidenceType::AutomatedRule => {}
             _ => problems.push(format!(
                 "{id}: automated rule does not match a shipped rule"
             )),

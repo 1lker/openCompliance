@@ -25,7 +25,7 @@ use crate::{
     access::{self, Member},
     api_error,
     control_register::{
-        TEXT_MAX, TITLE_MAX, evidence_basis::EvidenceBasis, invalid, operator, text,
+        TEXT_MAX, TITLE_MAX, evidence_schedule::EvidenceSchedule, invalid, operator, text,
     },
     framework_packs::{
         REQUIREMENT_IS_SECTION, WriteBinding,
@@ -378,7 +378,7 @@ pub(crate) async fn import(
             &input.owner_member_id,
             today,
             row.interval,
-            EvidenceBasis::default(),
+            EvidenceSchedule::default(),
         )?;
         let prefix = format!("import:{adoption_id}:{position}");
         let control_id = create_control(&mut tx, &member, &definition, &prefix).await?;

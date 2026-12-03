@@ -1,6 +1,7 @@
-//! How a control is evidenced and how often: cadence, calendar interval, grace window and the
-//! person asked for each period's evidence. The rules for freshness and periods live here so
-//! readiness, the period list and the recurring-request job share one definition.
+//! How a control is evidenced and how often: its evidence type (cadence), the automated test
+//! that checks it, calendar interval, grace window and the person asked for each period's
+//! evidence. The rules for freshness and periods live here so readiness, the period list and the
+//! recurring-request job share one definition.
 
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
@@ -11,7 +12,7 @@ use super::{TODAY_UTC, invalid};
 use crate::{
     ApiFailure,
     access::{self, Role},
-    api_error, valid_id,
+    api_error, test_catalog, valid_id,
 };
 
 pub(crate) mod job;
@@ -26,6 +27,8 @@ pub(crate) enum EvidenceCadence {
     PeriodicManual,
     /// Evidence is recorded when the event happens.
     EventDriven,
+    /// An approved policy is the evidence.
+    Policy,
     /// Design evidence recorded once; it stays current until the control revision changes.
     OneTimeDesign,
 }
@@ -36,9 +39,38 @@ impl EvidenceCadence {
             Self::ContinuousAutomated => "continuous_automated",
             Self::PeriodicManual => "periodic_manual",
             Self::EventDriven => "event_driven",
+            Self::Policy => "policy",
             Self::OneTimeDesign => "one_time_design",
         }
     }
+}
+
+/// The register filter on the evidence type: one type, or the controls without one.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum CadenceFilter {
+    /// Controls whose definition sets no evidence type.
+    NotSet,
+    #[serde(untagged)]
+    Is(EvidenceCadence),
+}
+
+impl CadenceFilter {
+    /// The value [`cadence_of`] gives a matching definition.
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::NotSet => NOT_SET,
+            Self::Is(cadence) => cadence.as_str(),
+        }
+    }
+}
+
+const NOT_SET: &str = "not_set";
+
+/// SQL: the evidence type of a definition document (an SQL expression) as the register filter
+/// compares it, `not_set` when the definition has none.
+pub(crate) fn cadence_of(definition: &str) -> String {
+    format!("COALESCE({definition}->>'evidenceCadence', '{NOT_SET}')")
 }
 
 /// Calendar-aligned collection intervals: months, quarters, half years and years.
@@ -73,12 +105,16 @@ impl EvidenceInterval {
     }
 }
 
-/// The evidence schedule fields of a control definition. All are absent on controls that
-/// declare no schedule; such controls keep counting any evidence on their current revision.
+/// The evidence fields of a control definition. All are absent on controls that declare no
+/// evidence type; such controls keep counting any evidence on their current revision.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct EvidenceSchedule {
     evidence_cadence: Option<EvidenceCadence>,
+    /// The test that checks a continuous automated control, with its version, such as
+    /// `google-workspace.selected-super-admin-2sv@1`. Optional, only for that type, and always
+    /// a test this release knows.
+    automated_rule: Option<String>,
     /// Required for periodic manual evidence, absent otherwise.
     evidence_interval: Option<EvidenceInterval>,
     /// Days after a period starts during which the previous period's evidence still keeps the
@@ -89,7 +125,39 @@ pub(crate) struct EvidenceSchedule {
 }
 
 impl EvidenceSchedule {
-    pub(super) fn validate(&self) -> Result<(), ApiFailure> {
+    /// A control of `cadence` checked by `automated_rule`, collecting evidence every `interval`.
+    /// No grace window, and the control owner is asked for each period's evidence.
+    pub(crate) fn new(
+        cadence: EvidenceCadence,
+        interval: Option<EvidenceInterval>,
+        automated_rule: Option<&str>,
+    ) -> Self {
+        Self {
+            evidence_cadence: Some(cadence),
+            automated_rule: automated_rule.map(str::to_owned),
+            evidence_interval: interval,
+            evidence_grace_days: None,
+            evidence_assignee_member_id: None,
+        }
+    }
+
+    /// Trims the automated test and refuses a test the release does not know, and any field
+    /// sent with an evidence type that does not use it.
+    pub(super) fn normalize(&mut self) -> Result<(), ApiFailure> {
+        self.automated_rule = self
+            .automated_rule
+            .as_deref()
+            .map(str::trim)
+            .filter(|rule| !rule.is_empty())
+            .map(str::to_owned);
+        if let Some(rule) = self.automated_rule.as_deref() {
+            if test_catalog::rule_of(rule).is_none() {
+                return Err(api_error(StatusCode::BAD_REQUEST, "automated_rule_unknown"));
+            }
+            if self.evidence_cadence != Some(EvidenceCadence::ContinuousAutomated) {
+                return Err(invalid());
+            }
+        }
         let periodic = self.evidence_cadence == Some(EvidenceCadence::PeriodicManual);
         if periodic != self.evidence_interval.is_some() {
             return Err(invalid());
@@ -142,6 +210,10 @@ impl EvidenceSchedule {
 
     pub(super) fn assignee(&self) -> Option<&str> {
         self.evidence_assignee_member_id.as_deref()
+    }
+
+    pub(super) fn automated_rule(&self) -> Option<&str> {
+        self.automated_rule.as_deref()
     }
 }
 
@@ -246,4 +318,91 @@ pub(crate) fn freshness_join(
             ) evidence
         ) freshness ON TRUE"
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    const GITHUB_RULE: &str = "github.change-approval@1";
+
+    fn outcome(fields: Value) -> Result<EvidenceSchedule, &'static str> {
+        let mut schedule: EvidenceSchedule = serde_json::from_value(fields).unwrap();
+        schedule
+            .normalize()
+            .map(|()| schedule)
+            .map_err(|(status, body)| {
+                assert_eq!(status, StatusCode::BAD_REQUEST);
+                body.0.error
+            })
+    }
+
+    #[test]
+    fn an_automated_test_is_optional_known_and_only_for_the_automated_type() {
+        let automated = json!({"evidenceCadence": "continuous_automated"});
+        assert!(outcome(automated.clone()).is_ok());
+        let named = outcome(json!({
+            "evidenceCadence": "continuous_automated", "automatedRule": format!(" {GITHUB_RULE} ")
+        }))
+        .unwrap();
+        assert_eq!(named.automated_rule(), Some(GITHUB_RULE));
+        let blank = outcome(json!({
+            "evidenceCadence": "continuous_automated", "automatedRule": "  "
+        }))
+        .unwrap();
+        assert_eq!(blank.automated_rule(), None);
+        assert!(outcome(json!({"evidenceCadence": "policy"})).is_ok());
+        assert!(outcome(json!({})).is_ok());
+        for (fields, error) in [
+            (
+                json!({"evidenceCadence": "continuous_automated", "automatedRule": "github.change-approval@9"}),
+                "automated_rule_unknown",
+            ),
+            (
+                json!({"automatedRule": "other.rule@1"}),
+                "automated_rule_unknown",
+            ),
+            (
+                json!({"evidenceCadence": "policy", "automatedRule": GITHUB_RULE}),
+                "invalid_request",
+            ),
+            (
+                json!({"evidenceCadence": "periodic_manual", "evidenceInterval": "monthly", "automatedRule": GITHUB_RULE}),
+                "invalid_request",
+            ),
+            (json!({"automatedRule": GITHUB_RULE}), "invalid_request"),
+            (
+                json!({"evidenceCadence": "policy", "evidenceInterval": "monthly"}),
+                "invalid_request",
+            ),
+            (
+                json!({"evidenceCadence": "periodic_manual"}),
+                "invalid_request",
+            ),
+        ] {
+            assert_eq!(outcome(fields.clone()).err(), Some(error), "{fields}");
+        }
+    }
+
+    #[test]
+    fn the_register_filter_reads_every_type_and_not_set() {
+        for cadence in [
+            EvidenceCadence::ContinuousAutomated,
+            EvidenceCadence::PeriodicManual,
+            EvidenceCadence::EventDriven,
+            EvidenceCadence::Policy,
+            EvidenceCadence::OneTimeDesign,
+        ] {
+            let stored = serde_json::to_value(cadence).unwrap();
+            assert_eq!(stored, json!(cadence.as_str()));
+            let filter: CadenceFilter = serde_json::from_value(stored).unwrap();
+            assert_eq!(filter, CadenceFilter::Is(cadence));
+            assert_eq!(filter.as_str(), cadence.as_str());
+        }
+        let not_set: CadenceFilter = serde_json::from_value(json!("not_set")).unwrap();
+        assert_eq!(not_set.as_str(), NOT_SET);
+        assert!(serde_json::from_value::<CadenceFilter>(json!("record")).is_err());
+    }
 }

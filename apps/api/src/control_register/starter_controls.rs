@@ -8,8 +8,7 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    Applicability, ControlActivity, ControlDefinition, evidence_basis::EvidenceBasis,
-    evidence_schedule::EvidenceSchedule,
+    Applicability, ControlActivity, ControlDefinition, evidence_schedule::EvidenceSchedule,
     insert_control, record_activity,
 };
 use crate::{
@@ -81,7 +80,7 @@ async fn today(connection: &mut PgConnection) -> Result<NaiveDate, ApiFailure> {
 }
 
 /// A new control's definition: applicable, owned by `owner`, first review one interval from
-/// today, evidenced as `evidence_basis` says.
+/// today, evidenced as `evidence` says.
 fn definition(
     title: &str,
     objective: &str,
@@ -89,7 +88,7 @@ fn definition(
     owner: &str,
     today: NaiveDate,
     interval: library::ReviewInterval,
-    evidence_basis: EvidenceBasis,
+    evidence: EvidenceSchedule,
 ) -> Result<ControlDefinition, ApiFailure> {
     let mut definition = ControlDefinition {
         title: title.to_owned(),
@@ -101,8 +100,7 @@ fn definition(
         next_review_on: today
             .checked_add_months(Months::new(interval.months()))
             .ok_or_else(super::invalid)?,
-        evidence: EvidenceSchedule::default(),
-        evidence_basis,
+        evidence,
     };
     definition.normalize()?;
     Ok(definition)

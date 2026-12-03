@@ -376,10 +376,10 @@ async fn create_control(
     });
     match rule {
         Some(rule) => {
-            body["evidenceCategory"] = json!("automated_rule");
+            body["evidenceCadence"] = json!("continuous_automated");
             body["automatedRule"] = json!(rule);
         }
-        None => body["evidenceCategory"] = json!("policy"),
+        None => body["evidenceCadence"] = json!("policy"),
     }
     let response = app
         .clone()

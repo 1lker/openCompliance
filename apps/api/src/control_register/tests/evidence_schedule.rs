@@ -440,6 +440,30 @@ async fn one_time_design_evidence_stays_current_until_the_revision_changes() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_policy_control_counts_valid_evidence_on_its_current_revision_and_is_never_asked() {
+    let fixture = fixture().await;
+    let policy = fixture.control("policy", "policy", None, None, None).await;
+    assert_eq!(
+        fixture.row(policy).await["freshness"]["state"],
+        "never_provided"
+    );
+    fixture
+        .evidence(policy, NaiveDate::from_ymd_opt(2021, 3, 1).unwrap(), None)
+        .await;
+    assert_eq!(fixture.row(policy).await["freshness"]["state"], "current");
+    assert_eq!(
+        job::run_for(&fixture.pool, None, Some(&fixture.workspace))
+            .await
+            .unwrap(),
+        0
+    );
+    let periods = fixture.periods(policy, "").await;
+    assert_eq!(periods["evidenceCadence"], "policy");
+    assert_eq!(periods["periods"], json!([]));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn fresh_manual_evidence_does_not_count_while_a_pinned_check_fails() {
     let fixture = fixture().await;
     let control = fixture
