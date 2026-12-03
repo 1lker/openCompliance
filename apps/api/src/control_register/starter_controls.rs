@@ -7,7 +7,10 @@ use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::{Applicability, ControlActivity, ControlDefinition, insert_control, record_activity};
+use super::{
+    Applicability, ControlActivity, ControlDefinition, evidence_schedule::EvidenceSchedule,
+    insert_control, record_activity,
+};
 use crate::{
     ApiFailure,
     access::{self, Member, Role},
@@ -95,6 +98,7 @@ fn definition(
         next_review_on: today
             .checked_add_months(Months::new(interval.months()))
             .ok_or_else(super::invalid)?,
+        evidence: EvidenceSchedule::default(),
     };
     definition.normalize()?;
     Ok(definition)

@@ -43,7 +43,7 @@ use std::{
     error::Error,
     fs::{self, File},
     io::{self, Write},
-    path::{Path, PathBuf},
+    path::Path,
     sync::Arc,
     time::Duration,
 };
@@ -165,6 +165,8 @@ pub(crate) struct AppState {
         control_register::evidence_requests::submit,
         control_register::evidence_requests::detail,
         control_register::evidence_requests::review::record,
+        control_register::evidence_schedule::periods::list,
+        control_register::evidence_schedule::periods::request,
         access::sign_in,
         access::sign_out,
         google_routes::start,
@@ -390,18 +392,18 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if command.is_none() {
         vendors::tiering::require_valid()?;
     }
-    let evidence_store = if command.is_none() {
-        configured_evidence_store()?
+    let runtime_access = if command.is_none() {
+        Some(runtime_access_configuration()?)
+    } else {
+        None
+    };
+    let evidence_store = if runtime_access.is_some() {
+        environment_evidence_store(true)?
     } else {
         None
     };
     let document_limits = if command.is_none() {
         Some(evidence_documents::settings::configure()?)
-    } else {
-        None
-    };
-    let runtime_access = if command.is_none() {
-        Some(runtime_access_configuration()?)
     } else {
         None
     };
@@ -526,6 +528,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     } else {
         None
     };
+    let evidence_schedule =
+        tokio::spawn(control_register::evidence_schedule::job::run(state.clone()));
     let google = google_routes::Config::load(&state.access, state.oidc.is_some())?;
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
@@ -564,6 +568,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         scheduler.abort();
         let _ = scheduler.await;
     }
+    evidence_schedule.abort();
+    let _ = evidence_schedule.await;
     if let Some(notifier) = notifier {
         notifier.abort();
         let _ = notifier.await;
@@ -580,7 +586,7 @@ struct RuntimeAccess {
 
 fn runtime_access_configuration() -> io::Result<RuntimeAccess> {
     let seed_demo = env::var("DEMO_DATA").is_ok_and(|value| value == "true");
-    let seed_example = env::var("APPROVAL_EXAMPLE").is_ok_and(|value| value == "true");
+    let seed_example = approval_example::requested();
     let policy = AccessPolicy::new(
         &env::var("APP_ORIGIN").unwrap_or_else(|_| "http://127.0.0.1:3000".into()),
         seed_demo,
@@ -629,11 +635,22 @@ fn database_options() -> io::Result<PgConnectOptions> {
         .options([("timezone", "UTC")]))
 }
 
+/// The private evidence store the commands and the check use: the one
+/// `OPEN_COMPLIANCE_EVIDENCE_DIRECTORY` names or, in the approval example, its default directory.
 fn configured_evidence_store() -> io::Result<Option<EvidenceStore>> {
-    env::var_os("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY")
-        .filter(|value| !value.is_empty())
-        .map(|value| EvidenceStore::open(PathBuf::from(value)))
-        .transpose()
+    environment_evidence_store(false)
+}
+
+/// Only the app's own start creates the example's default directory (`create_example_default`).
+fn environment_evidence_store(create_example_default: bool) -> io::Result<Option<EvidenceStore>> {
+    let working_directory = approval_example::requested()
+        .then(env::current_dir)
+        .transpose()?;
+    approval_example::evidence_store(
+        env::var_os("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY"),
+        working_directory.as_deref(),
+        create_example_default,
+    )
 }
 
 fn required_evidence_store() -> io::Result<EvidenceStore> {
@@ -930,6 +947,12 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             "/controls/{id}/manual-evidence",
             get(control_register::manual_evidence::list)
                 .post(control_register::manual_evidence::record)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/controls/{id}/evidence-periods",
+            get(control_register::evidence_schedule::periods::list)
+                .post(control_register::evidence_schedule::periods::request)
                 .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(

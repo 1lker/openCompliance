@@ -17,8 +17,8 @@ use crate::{
     access::{self, Member, Role},
     api_error,
     control_register::{
-        ControlActivity, invalid, operator, positive_id, record_activity,
-        revisions::require_control, text,
+        ControlActivity, evidence_schedule::periods::PersonRef, invalid, operator, positive_id,
+        record_activity, revisions::require_control, text,
     },
     valid_id,
 };
@@ -91,6 +91,8 @@ pub(super) struct EvidenceRequestReview {
     manual_evidence_id: String,
     reviewed_at: DateTime<Utc>,
     reviewed_by_member_id: String,
+    /// The reviewer by display name.
+    reviewed_by: PersonRef,
     #[schema(required = true)]
     follow_up_request_id: Option<String>,
 }

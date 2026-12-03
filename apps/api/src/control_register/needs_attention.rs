@@ -4,7 +4,10 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, types::Json as DbJson};
 use utoipa::ToSchema;
 
-use super::{PAGE_SIZE, current_control_definitions, date_overdue, evidence_on, operator};
+use super::{
+    PAGE_SIZE, current_control_definitions, date_overdue, evidence_schedule::freshness_join,
+    operator,
+};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
@@ -75,7 +78,7 @@ struct AttentionGroups {
     expired_exceptions: AttentionGroup,
     /// Controls and risks whose owner is not a current operator, and open remediations without one.
     missing_owners: AttentionGroup,
-    /// Applicable controls whose current revision is linked to a scope entry and has no evidence; one row per control.
+    /// Applicable controls whose current revision is linked to a scope entry and has no fresh evidence (stale or never provided); one row per control.
     scope_evidence_gaps: AttentionGroup,
     /// Latest policy revisions not yet reviewed.
     policy_reviews: AttentionGroup,
@@ -205,9 +208,11 @@ pub(crate) async fn list(
     let scope_evidence_gaps = group(
         &format!(
             "(SELECT {}, id FROM current_controls control
-              WHERE applicable AND scope_entries <> '[]'::jsonb AND NOT {}) source",
+              {}
+              WHERE applicable AND scope_entries <> '[]'::jsonb
+                AND freshness.freshness IN ('stale','never_provided')) source",
             control_row("'scopeEntries',scope_entries"),
-            evidence_on("$1", "control.id", "control.revision"),
+            freshness_join("$1", "control.id", "control.revision", "control.definition"),
         ),
         "id",
     );
@@ -291,7 +296,7 @@ pub(crate) async fn list(
     let current_controls = current_control_definitions();
     let snapshot = sqlx::query_as::<_, Snapshot>(&format!(
         "WITH current_controls AS MATERIALIZED (
-             SELECT id,revision,definition->>'title' AS title,definition->>'ownerMemberId' AS owner_member_id,
+             SELECT id,revision,definition,definition->>'title' AS title,definition->>'ownerMemberId' AS owner_member_id,
                     (definition->>'nextReviewOn')::date AS next_review_on,
                     definition->>'applicability'='applicable' AS applicable,
                     EXISTS (
