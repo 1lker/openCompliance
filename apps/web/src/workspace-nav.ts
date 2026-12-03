@@ -13,6 +13,7 @@ export const views = {
   "applicability-statements": { label: "Applicability", href: "/?view=applicability-statements" },
   policies: { label: "Policies", href: "/?view=policies" },
   "assigned-policies": { label: "Assigned policies", href: "/?view=assigned-policies" },
+  members: { label: "Members", href: "/?view=members" },
   activity: { label: "Activity", href: "/?view=activity" },
   roadmap: { label: "Roadmap", href: "/?view=roadmap" },
 } as const;
@@ -32,6 +33,7 @@ export const viewIcons: Record<View, IconName> = {
   "assigned-policies": "check",
   engagements: "checkDouble",
   findings: "search",
+  members: "viewColumns",
   activity: "clock",
   roadmap: "calendar",
 };
@@ -49,6 +51,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "risk-register",
     "applicability-statements",
     "policies",
+    "members",
     "activity",
     "roadmap",
   ],
@@ -82,7 +85,7 @@ export const workflowNavGroups: readonly {
   {
     id: "audits",
     title: "Audits & review",
-    items: ["engagements", "findings", "activity", "roadmap"],
+    items: ["engagements", "findings", "members", "activity", "roadmap"],
   },
 ];
 

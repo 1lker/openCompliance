@@ -19,6 +19,8 @@ const labels = new Map([
   ...policyEventLabels,
   ["access_issued", "Access granted"],
   ["access_revoked", "Access revoked"],
+  ["member_added", "Member added"],
+  ["member_role_changed", "Member role changed"],
   [statementExported, "Statement exported"],
   [auditStatementRead, "Pinned statement viewed"],
   ["audit_github_window_sample_pinned", "Audit collection window pinned"],

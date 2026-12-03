@@ -1,0 +1,56 @@
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
+import { HStack } from "@astryxdesign/core/HStack";
+import { Selector } from "@astryxdesign/core/Selector";
+import { Text } from "@astryxdesign/core/Text";
+import { VStack } from "@astryxdesign/core/VStack";
+import { useState, type FormEvent } from "react";
+import { memberRoles, type MemberRole, type MemberRow } from "./transport";
+
+const roleOptions = Object.entries(memberRoles).map(([value, label]) => ({ value, label }));
+
+export default function ChangeRoleDialog({ member, busy, error, onSubmit, onClose }: {
+  member: MemberRow & { role: MemberRole };
+  busy: boolean;
+  error: string;
+  onSubmit: (role: MemberRole) => void;
+  onClose: () => void;
+}) {
+  const [role, setRole] = useState<MemberRole>(member.role);
+  const [validation, setValidation] = useState("");
+  const name = member.displayName ?? member.memberId;
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    if (role === member.role) {
+      setValidation(`Choose a role other than ${memberRoles[member.role]}.`);
+      return;
+    }
+    onSubmit(role);
+  }
+
+  return (
+    <Dialog isOpen onOpenChange={(open) => { if (!open && !busy) onClose(); }} purpose="form" width="min(32rem, 100%)">
+      <DialogHeader title={`Change role for ${name}`} subtitle={`Current role: ${memberRoles[member.role]}`}
+        onOpenChange={(open) => { if (!open && !busy) onClose(); }} />
+      <form noValidate onSubmit={submit}>
+        <VStack gap={4} padding={4}>
+          <Selector label="New role" options={roleOptions} value={role} width="100%" isRequired isDisabled={busy}
+            onChange={(value) => { if (value && value in memberRoles) setRole(value as MemberRole); setValidation(""); }}
+            status={validation ? { type: "error", message: validation } : undefined} />
+          <Text as="p" type="supporting">
+            {name} is signed out and signs in again with the new role. Review grants, audit engagement access,
+            finding assignments and policy acknowledgement requests that only the current role can hold end now.
+          </Text>
+          {error && <Banner status="error" role="alert" title={error} />}
+          <HStack gap={2} wrap="wrap" justify="end">
+            <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={onClose} />
+            <Button type="submit" label="Change role" isLoading={busy} isDisabled={busy} />
+          </HStack>
+        </VStack>
+      </form>
+    </Dialog>
+  );
+}

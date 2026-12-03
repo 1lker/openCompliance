@@ -5,7 +5,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Theme } from "@astryxdesign/core/theme";
 import { VStack } from "@astryxdesign/core/VStack";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import WorkspaceActivity from "./activity/WorkspaceActivity";
 import ApplicabilityStatements from "./applicability-statements/ApplicabilityStatements";
 import { AppearanceMenu, useAppearance } from "./appearance";
@@ -17,6 +17,7 @@ import EvidenceWorkspace from "./evidence/EvidenceWorkspace";
 import FocusedCheckException from "./evidence/FocusedCheckException";
 import { parseExceptionTarget } from "./evidence/exceptionRoute";
 import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
+import MembersView, { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
 import ExternalFindings from "./ExternalFindings";
 import GitHubConnection from "./GitHubConnection";
 import OperatorOverviewWorkflow from "./overview-workflow/OperatorOverviewWorkflow";
@@ -75,6 +76,7 @@ function WorkspaceApp({
     handleReviewNotFound,
     onAccessChange,
   } = useWorkspaceSession();
+  const [memberAddRequest, setMemberAddRequest] = useState(0);
 
   if ((!sessionResolved || (protectedView && state.kind === "loading")) && !access) {
     return <WorkspaceEntryPending appearanceMenu={appearanceMenu} />;
@@ -193,6 +195,12 @@ function WorkspaceApp({
     ) : (
       <WorkspaceActivity key={sessionKey} access={access} onAccessChange={onAccessChange} />
     );
+  } else if (view === "members" && access?.role === "operator") {
+    content = verifyingNavigation ? (
+      <WorkspacePending view="members" />
+    ) : (
+      <MembersView key={sessionKey} access={access} addRequest={memberAddRequest} onAccessChange={onAccessChange} />
+    );
   } else if (view === "program-scope" && access?.role === "operator") {
     content = verifyingNavigation ? (
       <WorkspacePending view="program-scope" />
@@ -280,7 +288,9 @@ function WorkspaceApp({
           <WorkspaceSignOut busy={signOutState.busy} onSignOut={() => void signOutState.signOut()} isCompact />
         )}
         onNavigate={navigate}
-        actions={access && view === "evidence" && !focusedException && selected && !hideProtectedContent && access.role !== "tester" ? (
+        actions={access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
+          <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" onClick={() => setMemberAddRequest((count) => count + 1)} />
+        ) : access && view === "evidence" && !focusedException && selected && !hideProtectedContent && access.role !== "tester" ? (
           <EvidenceExportAction
             key={`${sessionKey}:${selected.id}`}
             access={access}
