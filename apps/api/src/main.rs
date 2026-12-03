@@ -53,7 +53,7 @@ use axum::{
         rejection::{JsonRejection, QueryRejection},
     },
     http::{HeaderMap, HeaderValue, StatusCode, header},
-    routing::{get, post},
+    routing::{delete, get, post},
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -221,6 +221,11 @@ pub(crate) struct AppState {
         evidence_documents::detail,
         evidence_documents::upload_version,
         evidence_documents::download,
+        evidence_documents::holders::delete_version,
+        control_register::document_pins::list,
+        control_register::document_pins::pin,
+        audit_engagement::document_versions::download,
+        audit_engagement::document_versions::withdraw,
         framework_packs::packs::list,
         framework_packs::packs::preview,
         framework_packs::packs::import,
@@ -1136,6 +1141,24 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/documents/{id}/versions/{version}/download",
             get(evidence_documents::download),
+        )
+        .route(
+            "/documents/{id}/versions/{version}",
+            delete(evidence_documents::holders::delete_version),
+        )
+        .route(
+            "/controls/{id}/document-pins",
+            get(control_register::document_pins::list)
+                .post(control_register::document_pins::pin)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/audit-engagements/{id}/documents/{document_id}/versions/{version}/download",
+            get(audit_engagement::document_versions::download),
+        )
+        .route(
+            "/audit-engagements/{id}/documents/{document_id}/versions/{version}/withdraw",
+            post(audit_engagement::document_versions::withdraw).layer(DefaultBodyLimit::max(1024)),
         )
         .route(
             "/controls",
