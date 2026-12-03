@@ -23,6 +23,7 @@ use crate::{
 pub(crate) mod export;
 
 const MAX_ENTRIES: usize = 250;
+const MAX_CITATIONS_PER_ENTRY: i64 = 30;
 const HEADER_FIELDS: &str = "statement.id::text AS id, statement.title, statement.created_at, statement.created_by_member_id,
     (SELECT count(*)::integer FROM applicability_statement_entries entry
      WHERE (entry.workspace_id,entry.statement_id)=(statement.workspace_id,statement.id)) AS entry_count";
@@ -106,9 +107,23 @@ pub(crate) struct StatementHeader {
     entry_count: i32,
 }
 
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct StatementFrameworkCitation {
+    id: String,
+    framework: super::framework_references::Framework,
+    edition: String,
+    reference_code: String,
+}
+
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct StatementEntry {
+    /// Absent when this historical entry predates citation snapshots.
+    #[sqlx(json(nullable))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Vec<StatementFrameworkCitation>, required = false, max_items = 30)]
+    framework_citations: Option<Vec<StatementFrameworkCitation>>,
     control_id: String,
     control_revision: i32,
     control_title: String,
@@ -254,6 +269,7 @@ pub(crate) async fn read_page(
         (status = 403, description = "Origin or session binding refused", body = ApiError),
         (status = 404, description = "Statement creation or a selected control revision unavailable in this scope", body = ApiError),
         (status = 409, description = "Request ID belongs to a different statement", body = ApiError),
+        (status = 422, description = "A selected revision exceeds 30 framework citations", body = ApiError),
         (status = 500, description = "Statement could not be recorded", body = ApiError)
     )
 )]
@@ -336,16 +352,34 @@ pub(crate) async fn create(
         .await
         .map_err(access::unavailable)?;
         let status = if let Some(id) = created {
-            sqlx::query(&format!(
-                "INSERT INTO applicability_statement_entries (workspace_id,statement_id,control_id,control_revision,rationale,implementation_status)
-                 SELECT $1,$2,control_id,control_revision,rationale,implementation_status FROM {ENTRY_INPUT}"
+            let inserted = sqlx::query(&format!(
+                "INSERT INTO applicability_statement_entries (workspace_id,statement_id,control_id,control_revision,rationale,implementation_status,framework_citations)
+                 SELECT $1,$2,authored.control_id,authored.control_revision,authored.rationale,authored.implementation_status,
+                        COALESCE(captured.citations,'[]'::jsonb)
+                 FROM {ENTRY_INPUT}
+                 CROSS JOIN LATERAL (
+                     SELECT jsonb_agg(jsonb_build_object('id',ref.id::text,'framework',ref.framework,
+                                  'edition',ref.edition,'referenceCode',ref.reference_code) ORDER BY ref.id) AS citations,
+                            count(*) AS total
+                     FROM (SELECT id,framework,edition,reference_code FROM control_framework_references
+                           WHERE workspace_id=$1 AND control_id=authored.control_id
+                             AND control_revision=authored.control_revision
+                           ORDER BY id LIMIT $4) ref
+                 ) captured WHERE captured.total < $4"
             ))
             .bind(&member.workspace_id)
             .bind(id)
             .bind(DbJson(&entries))
+            .bind(MAX_CITATIONS_PER_ENTRY + 1)
             .execute(&mut *tx)
             .await
             .map_err(access::unavailable)?;
+            if inserted.rows_affected() != entries.len() as u64 {
+                return Err(api_error(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "statement_too_many_framework_citations",
+                ));
+            }
             StatusCode::CREATED
         } else {
             StatusCode::OK
@@ -404,7 +438,7 @@ async fn read_entries(
     limit: i64,
 ) -> Result<Vec<StatementEntry>, ApiFailure> {
     sqlx::query_as::<_, StatementEntry>(
-        "SELECT entry.control_id::text AS control_id, entry.control_revision, entry.rationale, entry.implementation_status,
+        "SELECT entry.control_id::text AS control_id, entry.control_revision, entry.framework_citations, entry.rationale, entry.implementation_status,
              CASE WHEN entry.control_revision=1 THEN control.title ELSE revision.definition->>'title' END AS control_title,
              CASE WHEN entry.control_revision=1 THEN control.scope ELSE revision.definition->>'scope' END AS control_scope,
              CASE WHEN entry.control_revision=1 THEN control.applicability

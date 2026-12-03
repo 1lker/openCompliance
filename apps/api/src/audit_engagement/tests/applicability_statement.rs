@@ -54,6 +54,36 @@ async fn audit_statement_is_explicitly_granted_retained_and_exported() {
          SELECT $1,'Scope fixture ' || n,'Check readiness','Synthetic scope','operator','applicable',
                 '2027-03-01','operator','audit-statement-fixture-' || n FROM generate_series(1,250) n RETURNING id",
     ).bind(&workspace).fetch_all(&pool).await.unwrap();
+    let seed_citation = "INSERT INTO control_framework_references
+        (workspace_id,control_id,control_revision,framework,edition,reference_code,mapped_by_member_id)
+        VALUES ($1,$2,1,'iso27001','2022',$3,'operator') RETURNING id::text";
+    let pinned: String = sqlx::query_scalar(seed_citation)
+        .bind(&workspace)
+        .bind(control_id.parse::<i64>().unwrap())
+        .bind("A.5.1")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    sqlx::query(seed_citation)
+        .bind(&foreign_workspace)
+        .bind(
+            beta_control["control"]["id"]
+                .as_str()
+                .unwrap()
+                .parse::<i64>()
+                .unwrap(),
+        )
+        .bind("FOREIGN")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(seed_citation)
+        .bind(&workspace)
+        .bind(fixture_ids[92])
+        .bind("UNSELECTED")
+        .execute(&pool)
+        .await
+        .unwrap();
     let entries: Vec<_> = std::iter::once(json!({"controlId":control_id,"controlRevision":1,
         "rationale":"Excluded scope documented.","implementationStatus":"in_progress"}))
     .chain(
@@ -192,6 +222,14 @@ async fn audit_statement_is_explicitly_granted_retained_and_exported() {
     );
     assert_eq!(exported["checks"], json!([]));
     assert_eq!(exported["reports"], json!([]));
+    let all_citations: Vec<_> = rows
+        .iter()
+        .flat_map(|row| row["frameworkCitations"].as_array().unwrap())
+        .collect();
+    assert_eq!(
+        all_citations,
+        vec![&json!({"id":pinned,"framework":"iso27001","edition":"2022","referenceCode":"A.5.1"})]
+    );
     let (_, activity) = call(&app, "/api/workspace/activity", &operator, None).await;
     let reads: Vec<_> = activity["events"]
         .as_array()
@@ -216,6 +254,13 @@ async fn audit_statement_is_explicitly_granted_retained_and_exported() {
         assert!(read.get("statement").is_none());
     }
 
+    sqlx::query(seed_citation)
+        .bind(&workspace)
+        .bind(control_id.parse::<i64>().unwrap())
+        .bind("LATER")
+        .execute(&pool)
+        .await
+        .unwrap();
     definition["requestId"] = json!("control-edit");
     definition["expectedRevision"] = json!(1);
     definition["title"] = json!("Current approval procedure");

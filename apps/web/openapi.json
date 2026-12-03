@@ -6094,6 +6094,16 @@
               }
             }
           },
+          "422": {
+            "description": "A selected revision exceeds 30 framework citations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Statement could not be recorded",
             "content": {
@@ -14774,6 +14784,14 @@
           "controlTitle": {
             "type": "string"
           },
+          "frameworkCitations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatementFrameworkCitation"
+            },
+            "description": "Absent when this historical entry predates citation snapshots.",
+            "maxItems": 30
+          },
           "implementationStatus": {
             "oneOf": [
               {
@@ -14789,6 +14807,29 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "StatementFrameworkCitation": {
+        "type": "object",
+        "required": [
+          "id",
+          "framework",
+          "edition",
+          "referenceCode"
+        ],
+        "properties": {
+          "edition": {
+            "type": "string"
+          },
+          "framework": {
+            "$ref": "#/components/schemas/Framework"
+          },
+          "id": {
+            "type": "string"
+          },
+          "referenceCode": {
+            "type": "string"
           }
         }
       },
