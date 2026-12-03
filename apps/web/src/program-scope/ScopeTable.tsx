@@ -43,7 +43,9 @@ export default function ScopeTable({ entries, selectedId, anchorId, anchorRef, o
                   onClick={() => onSelect(entry)}
                 >
                   <Text type="label" weight="semibold" display="block">{entry.name}</Text>
-                  <Text type="supporting" color="secondary" display="block">{scopeKinds[entry.kind]}</Text>
+                  <Text type="supporting" color="secondary" display="block">
+                    {scopeKinds[entry.kind]} · <ScopeDates from={entry.inScopeFrom} retiredOn={entry.retiredOn} />
+                  </Text>
                 </Button>
               );
             },
@@ -53,23 +55,6 @@ export default function ScopeTable({ entries, selectedId, anchorId, anchorRef, o
             header: "Status",
             width: pixel(150),
             renderCell: (entry) => <ScopeLifecycle entry={entry} />,
-          },
-          {
-            key: "inScopeFrom",
-            header: "In scope",
-            width: pixel(210),
-            renderCell: (entry) => <ScopeDates from={entry.inScopeFrom} retiredOn={entry.retiredOn} />,
-          },
-          {
-            key: "linkedControls",
-            header: "Linked",
-            width: pixel(150),
-            renderCell: (entry) => (
-              <Text type="supporting" className="scope-counts">
-                {entry.linkedControls} {entry.linkedControls === 1 ? "control" : "controls"} · {entry.linkedRisks}{" "}
-                {entry.linkedRisks === 1 ? "risk" : "risks"}
-              </Text>
-            ),
           },
         ]}
       />

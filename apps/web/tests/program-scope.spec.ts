@@ -107,7 +107,7 @@ test("records a scope entry with an exact canonical retry and reads older entrie
   await expect(created.locator(`time[datetime="${environment.inScopeFrom}"]`)).toBeVisible();
   await page.getByRole("button", { name: "Load older scope entries" }).press("Enter");
   await expect(rows.getByRole("row").filter({ hasText: entity.name })).toContainText("Organizational entity");
-  await expect(rows.getByRole("row").filter({ hasText: environment.name })).toContainText("2 controls · 1 risk");
+  await expect(rows.getByRole("row").filter({ hasText: environment.name })).toContainText("Environment");
   await expect(created).toBeVisible();
   expect(cursors.filter((cursor) => cursor !== null)).toEqual([environment.id]);
   const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();

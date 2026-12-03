@@ -5,9 +5,14 @@ import type { ScopeRegisterEntry, ScopeStatus } from "./transport";
 
 const dayFormatter = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
+/** A UTC calendar day as plain text, `3 Dec 2026`. */
+export function formatScopeDay(value: string) {
+  return dayFormatter.format(new Date(`${value}T00:00:00Z`));
+}
+
 /** A UTC calendar day as `3 Dec 2026`, keeping the ISO day in `dateTime`. */
 export function ScopeDay({ value }: { value: string }) {
-  return <time dateTime={value}>{dayFormatter.format(new Date(`${value}T00:00:00Z`))}</time>;
+  return <time dateTime={value}>{formatScopeDay(value)}</time>;
 }
 
 /** The day before an exclusive retirement day: the last day an entry was in scope. */
@@ -29,8 +34,8 @@ export function ScopeLifecycle({ entry }: { entry: Pick<ScopeRegisterEntry, "sta
   const { label, icon } = lifecycle[entry.status];
   const day = entry.status === "pending" ? entry.inScopeFrom : entry.status === "retiring" ? entry.retiredOn : null;
   return (
-    <HStack gap={1} vAlign="center" wrap="wrap" className="scope-lifecycle">
-      <Icon icon={icon} size="xsm" color="inherit" />
+    <HStack gap={1} vAlign="start" className="scope-lifecycle">
+      <Icon icon={icon} size="xsm" color="inherit" className="scope-lifecycle-icon" />
       <Text type="label">{label}{day && <> <ScopeDay value={day} /></>}</Text>
     </HStack>
   );

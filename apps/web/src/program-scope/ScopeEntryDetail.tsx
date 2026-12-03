@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -117,7 +116,7 @@ function Loaded({ state: { detail: { entry, periods }, revisions }, headingRef, 
         <Heading level={3} id="scope-history-heading">History</Heading>
         <List aria-labelledby="scope-history-heading" hasDividers>
           {revisions.map((revision) => (
-            <ListItem key={revision.revision} label={<>Revision {revision.revision} · <Code>{revision.name}</Code></>}
+            <ListItem key={revision.revision} label={`Revision ${revision.revision} · ${revision.name}`}
               description={(
                 <VStack gap={1}>
                   <Text type="supporting">{revision.description}</Text>
