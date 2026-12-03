@@ -3,6 +3,7 @@ import type { Check, Overview, WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { checkSummaryPage } from "./support/checkRoutes";
 
 type ScopeEntry = components["schemas"]["ScopeEntry"];
 type ScopeEvidenceControl = components["schemas"]["ScopeEvidenceControl"];
@@ -396,7 +397,14 @@ async function mockSignedInWorkspace(
     if (pathname === "/api/session") return route.fulfill({ json: access });
     if (pathname === "/api/authentication") return route.fulfill({ json: { oidc: false } });
     if (pathname === "/api/overview") return route.fulfill({ json: overviewPayload });
-    if (pathname === "/api/checks") return route.fulfill({ json: { access, checks: sampleChecks } });
+    if (pathname === "/api/check-summaries") {
+      return route.fulfill({ json: checkSummaryPage({ access, checks: sampleChecks }, route.request().url()) });
+    }
+    const detail = pathname.match(/^\/api\/checks\/([^/]+)$/);
+    if (detail) {
+      const check = sampleChecks.find(({ id }) => id === decodeURIComponent(detail[1]!));
+      return check ? route.fulfill({ json: { access, check } }) : route.fulfill({ status: 404, json: { error: "not_found" } });
+    }
     if (pathname === "/api/program/scope") {
       return route.fulfill({ json: { access, entries: [primaryScope], nextBefore: null } });
     }

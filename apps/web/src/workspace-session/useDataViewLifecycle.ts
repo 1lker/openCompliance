@@ -1,11 +1,18 @@
-import { useEffect, type Dispatch, type RefObject, type SetStateAction } from "react";
-import { ApiError, loadChecks, loadOverview, loadSession, type WorkspaceAccess } from "../api";
+import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { ApiError, loadOverview, loadSession, type CheckPage, type WorkspaceAccess } from "../api";
+import { pageKey, parseEvidenceRoute } from "../evidence/route";
+import { withRequestTimeout } from "../requestTimeout";
+import { readEvidence } from "./readEvidence";
 import { accessFailure, sameAccess } from "./selectors";
 import { monitorSession } from "./sessionMonitor";
 import type { PendingSessionDenial, WorkspaceState, WorkspaceView } from "./types";
 
+/** The Evidence page last read, with what it was read for; a later read of the same page can reuse it. */
+type HeldPage = { key: string; search: string; attempt: number; revision: number; page: CheckPage };
+
 export function useDataViewLifecycle({
   view,
+  evidenceSearch,
   checkView,
   protectedView,
   attempt,
@@ -29,6 +36,7 @@ export function useDataViewLifecycle({
   clearReviewScope,
   discardScope,
   onFailure,
+  onInvalidEvidenceCursor,
   setAccess,
   setSessionResolved,
   setVerifiedNavRevision,
@@ -36,6 +44,8 @@ export function useDataViewLifecycle({
   setAttempt,
 }: {
   view: WorkspaceView;
+  /** The URL query while Evidence is open, else empty; names the page and the opened check to read. */
+  evidenceSearch: string;
   checkView: boolean;
   protectedView: boolean;
   attempt: number;
@@ -59,14 +69,19 @@ export function useDataViewLifecycle({
   clearReviewScope: () => void;
   discardScope: (state: WorkspaceState) => void;
   onFailure: (error: unknown) => void;
+  /** Called when the server refuses the page cursor in the Evidence URL; the caller drops it from the URL. */
+  onInvalidEvidenceCursor: () => void;
   setAccess: Dispatch<SetStateAction<WorkspaceAccess | undefined>>;
   setSessionResolved: Dispatch<SetStateAction<boolean>>;
   setVerifiedNavRevision: Dispatch<SetStateAction<number>>;
   setState: Dispatch<SetStateAction<WorkspaceState>>;
   setAttempt: Dispatch<SetStateAction<number>>;
 }) {
+  const heldPageRef = useRef<HeldPage | undefined>(undefined);
+
   useEffect(() => {
     if (!checkView) {
+      heldPageRef.current = undefined;
       if (pendingSessionDenialRef.current) {
         const pending = pendingSessionDenialRef.current;
         pendingSessionDenialRef.current = undefined;
@@ -85,6 +100,7 @@ export function useDataViewLifecycle({
     }
 
     const targetView = view === "overview" ? "overview" : "evidence";
+    if (targetView !== "evidence") heldPageRef.current = undefined;
     const controller = new AbortController();
     const revision = scopeRevision.current;
     const startedNav = navRevision;
@@ -93,7 +109,7 @@ export function useDataViewLifecycle({
     inFlightDataSeq.current = requestSeq;
     inFlightDataControllerRef.current = controller;
     const active = () => !controller.signal.aborted && revision === scopeRevision.current;
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
+    const signal = withRequestTimeout(controller.signal);
 
     const settleInFlight = () => {
       if (inFlightDataSeq.current === requestSeq) {
@@ -197,12 +213,23 @@ export function useDataViewLifecycle({
           loadedAt: new Date().toISOString(),
         });
       } else {
-        const evidence = await loadChecks(signal);
+        const route = parseEvidenceRoute(evidenceSearch);
+        const key = pageKey(route.cursor);
+        const held = heldPageRef.current;
+        const sameVisit = held !== undefined && held.attempt === attempt && held.revision === revision;
+        // Only the opened check changed since the held page was read: read that check, not the page again.
+        const reusable = sameVisit && held.key === key && held.search !== evidenceSearch ? held.page : undefined;
+        const read = await readEvidence(route, reusable, signal);
         settleInFlight();
         if (isSuperseded()) return;
-        applyAuthorizedResult(evidence.access, {
+        if (read.kind === "invalid_cursor") {
+          onInvalidEvidenceCursor();
+          return;
+        }
+        heldPageRef.current = { key, search: evidenceSearch, attempt, revision, page: read.page };
+        applyAuthorizedResult(read.evidence.access, {
           kind: "ready",
-          evidence,
+          evidence: read.evidence,
           loadedAt: new Date().toISOString(),
         });
       }
@@ -215,6 +242,7 @@ export function useDataViewLifecycle({
     };
   }, [
     view,
+    evidenceSearch,
     checkView,
     accessRef,
     attempt,
@@ -228,6 +256,7 @@ export function useDataViewLifecycle({
     inFlightDataSeq,
     latestStartedDataSeqRef,
     minGateDataSeqRef,
+    onInvalidEvidenceCursor,
     pendingSessionDenialRef,
     resetScopeWatermarks,
     scopeRevision,

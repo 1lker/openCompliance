@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { paths } from "../src/generated/schema";
+import { routeChecks } from "./support/checkRoutes";
 
 type ReviewResponse =
   paths["/api/checks/{id}/review"]["get"]["responses"][200]["content"]["application/json"];
@@ -55,7 +56,7 @@ function mockReviews(page: Page, checksById: Record<string, Check>, isAuthorized
 }
 
 test("downloads the exact scoped verification bundle and preserves the JSON action", async ({ page }) => {
-  await page.route("**/api/checks", (route) => route.fulfill({ json: {
+  await routeChecks(page, (route) => route.fulfill({ json: {
     checks: [jsonCheck, bundledCheck], access,
   } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
@@ -92,7 +93,7 @@ test("keeps bundle access scoped and sanitizes unavailable responses", async ({ 
   let status = 403;
   let downloads = 0;
   page.on("download", () => { downloads += 1; });
-  await page.route("**/api/checks", (route) => session === "expired"
+  await routeChecks(page, (route) => session === "expired"
     ? route.fulfill({ status: 401 })
     : route.fulfill({ json: { checks: [bundledCheck], access: session === "authenticated" ? access : null } }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
@@ -134,7 +135,7 @@ test("cancels a pending bundle when session revalidation reports expiry", async 
   page.on("download", () => { downloads += 1; });
   const held = new Promise<void>((resolve) => { releaseBundle = resolve; });
   const completed = new Promise<void>((resolve) => { bundleSettled = resolve; });
-  await page.route("**/api/checks", (route) => authorized
+  await routeChecks(page, (route) => authorized
     ? route.fulfill({ json: { checks: [bundledCheck], access } })
     : route.fulfill({ status: 401 }));
   await page.route("**/api/session", (route) => authorized

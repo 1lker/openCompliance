@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { routeChecks } from "./support/checkRoutes";
 
 type Assignment = components["schemas"]["PolicyAcknowledgementAssignment"];
 type Revision = components["schemas"]["PolicyRevision"];
@@ -391,7 +392,7 @@ test("an authoritative participant session retires a later in-flight legacy view
     insufficientEvidence: 0, repositoryCount: 0, latestCheckedAt: null, recentChecks: [] } }));
   await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ status: 404 }));
   await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
-  await page.route("**/api/checks", async (route) => {
+  await routeChecks(page, async (route) => {
     checksRequests += 1;
     await evidenceGate.promise;
     try {
@@ -413,7 +414,7 @@ test("an authoritative participant session retires a later in-flight legacy view
   }
   mode = "hold-participant";
   const probe = page.waitForRequest("**/api/session");
-  const checks = page.waitForRequest("**/api/checks");
+  const checks = page.waitForRequest("**/api/check-summaries*");
   try {
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await probe;

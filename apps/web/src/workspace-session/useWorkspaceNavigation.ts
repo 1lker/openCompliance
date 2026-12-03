@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
-import type { Check } from "../api";
-import { evidenceHref } from "../WorkspaceOverview";
+import type { CheckSummary } from "../api";
+import { openCheckSearch } from "../evidence/route";
 import {
   isCheckView,
   isProtectedView,
@@ -89,9 +89,8 @@ export function useWorkspaceNavigation(
     commitSearch(target.search);
   }, [commitSearch]);
 
-  const selectCheck = useCallback((selectedCheck: Check) => {
-    const href = evidenceHref(selectedCheck.id);
-    const nextSearch = new URL(href, window.location.origin).search;
+  const selectCheck = useCallback((selectedCheck: Pick<CheckSummary, "id">) => {
+    const nextSearch = openCheckSearch(searchRef.current, selectedCheck);
     if (nextSearch === searchRef.current) {
       if (hasProtectedScopeRef.current) {
         setRestoreSelectionFocus(true);
@@ -99,7 +98,7 @@ export function useWorkspaceNavigation(
       }
       return;
     }
-    window.history.replaceState(null, "", href);
+    window.history.replaceState(null, "", `/${nextSearch}`);
     setRestoreSelectionFocus(true);
     commitSearch(nextSearch);
   }, [bumpNavRevision, commitSearch]);

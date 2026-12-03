@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { loadChecks, type ApiError, type Check, type WorkspaceAccess } from "../api";
+import { loadCheckPage, type ApiError, type CheckSummary, type WorkspaceAccess } from "../api";
+import { withRequestTimeout } from "../requestTimeout";
 import { isAuthError, sameAccess } from "./helpers";
 import {
   getOperatorExternalFinding,
@@ -8,7 +9,7 @@ import {
 } from "./transport";
 import type { AuditSelection, CheckCandidateState, FindingCandidateState } from "./types";
 
-/** Operator-only hook loading workspace checks, revision digests, and external finding reports. */
+/** Operator-only hook paging and searching workspace checks on the server, resolving revision digests, and loading external finding reports. */
 export function useCreateEngagementCandidates({
   access,
   selections,
@@ -24,7 +25,10 @@ export function useCreateEngagementCandidates({
 }) {
   const [checkState, setCheckState] = useState<CheckCandidateState>({
     loading: true,
+    loadingMore: false,
+    search: "",
     checks: [],
+    nextCursor: null,
     digests: {},
   });
   const [findingState, setFindingState] = useState<FindingCandidateState>({
@@ -36,19 +40,29 @@ export function useCreateEngagementCandidates({
   });
 
   const controllerRef = useRef<AbortController | null>(null);
+  const checkReadRef = useRef<AbortController | null>(null);
+  const checkSearch = checkState.search;
 
   useEffect(() => {
     const controller = new AbortController();
-    controllerRef.current = controller;
+    checkReadRef.current = controller;
+    // The cursor belongs to the search that returned it; no cursor means no "Load more" until this read ends.
+    setCheckState((prev) => ({ ...prev, loading: true, loadingMore: false, nextCursor: null, error: undefined }));
 
-    void loadChecks(AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)])).then(
-      (response) => {
+    void loadCheckPage({ search: checkSearch }, withRequestTimeout(controller.signal)).then(
+      (page) => {
         if (controller.signal.aborted) return;
-        if (response.access && !sameAccess(response.access, access)) {
+        if (page.access && !sameAccess(page.access, access)) {
           onAuthFailure();
           return;
         }
-        setCheckState((prev) => ({ ...prev, loading: false, error: undefined, checks: response.checks }));
+        setCheckState((prev) => ({
+          ...prev,
+          loading: false,
+          error: undefined,
+          checks: page.checks,
+          nextCursor: page.nextCursor,
+        }));
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
@@ -64,9 +78,16 @@ export function useCreateEngagementCandidates({
       },
     );
 
+    return () => controller.abort();
+  }, [access, checkSearch, onAuthFailure]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    controllerRef.current = controller;
+
     void listOperatorExternalFindings(
       undefined,
-      AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+      withRequestTimeout(controller.signal),
     ).then(
       (page) => {
         if (controller.signal.aborted) return;
@@ -100,7 +121,7 @@ export function useCreateEngagementCandidates({
   }, [access, onAuthFailure]);
 
   const toggleCheckSelection = useCallback(
-    async (check: Check) => {
+    async (check: CheckSummary) => {
       const existing = selections.find(
         (entry): entry is Extract<AuditSelection, { kind: "check" }> =>
           entry.kind === "check" && entry.checkId === check.id,
@@ -120,7 +141,7 @@ export function useCreateEngagementCandidates({
       try {
         const review = await loadOperatorCheckReview(
           check.id,
-          AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+          withRequestTimeout(signal),
         );
         if (signal.aborted) return;
         if (
@@ -157,6 +178,46 @@ export function useCreateEngagementCandidates({
     [access, checkState.digests, onAddSelection, onAuthFailure, onRemoveSelection, selections],
   );
 
+  const searchChecks = useCallback((text: string) => {
+    const search = text.trim();
+    setCheckState((prev) => (prev.search === search ? prev : { ...prev, search, nextCursor: null }));
+  }, []);
+
+  const loadMoreChecks = useCallback(async () => {
+    const controller = checkReadRef.current;
+    const cursor = checkState.nextCursor;
+    if (!controller || controller.signal.aborted || !cursor) return;
+    setCheckState((prev) => ({ ...prev, loadingMore: true, error: undefined }));
+    try {
+      const page = await loadCheckPage({ search: checkSearch, cursor }, withRequestTimeout(controller.signal));
+      if (controller.signal.aborted) return;
+      if (page.access && !sameAccess(page.access, access)) {
+        onAuthFailure();
+        return;
+      }
+      setCheckState((prev) => ({
+        ...prev,
+        loadingMore: false,
+        checks: [
+          ...prev.checks,
+          ...page.checks.filter((item) => !prev.checks.some((existing) => existing.id === item.id)),
+        ],
+        nextCursor: page.nextCursor,
+      }));
+    } catch (error: unknown) {
+      if (controller.signal.aborted) return;
+      if (isAuthError(error)) {
+        onAuthFailure(error);
+        return;
+      }
+      setCheckState((prev) => ({
+        ...prev,
+        loadingMore: false,
+        error: "Could not load additional checks.",
+      }));
+    }
+  }, [access, checkSearch, checkState.nextCursor, onAuthFailure]);
+
   const loadFindingReports = useCallback(
     async (findingId: string, beforeRevision?: number) => {
       const signal = controllerRef.current?.signal;
@@ -166,7 +227,7 @@ export function useCreateEngagementCandidates({
         const details = await getOperatorExternalFinding(
           findingId,
           beforeRevision,
-          AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+          withRequestTimeout(signal),
         );
         if (signal.aborted) return;
         if (details.workspaceId !== access.workspaceId) {
@@ -215,7 +276,7 @@ export function useCreateEngagementCandidates({
     try {
       const page = await listOperatorExternalFindings(
         findingState.nextAfter,
-        AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+        withRequestTimeout(signal),
       );
       if (signal.aborted) return;
       if (page.findings.some((item) => item.workspaceId !== access.workspaceId)) {
@@ -250,6 +311,8 @@ export function useCreateEngagementCandidates({
     checkState,
     findingState,
     toggleCheckSelection,
+    searchChecks,
+    loadMoreChecks,
     loadFindingReports,
     loadMoreFindings,
   };

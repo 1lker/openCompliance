@@ -4,8 +4,8 @@ import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewedEvidenceReceipt, ReviewResponse } from "../src/auditor-review/types";
 import { truncateMiddle } from "../src/ui/truncate";
 import { scanAccessibility } from "./support/accessibility";
+import { routeChecks, unrouteChecks } from "./support/checkRoutes";
 
-const checksPath = "**/api/checks";
 const sessionPath = "**/api/session";
 const authPath = "**/api/authentication";
 const reviewPath = "**/api/checks/check-42/review";
@@ -115,7 +115,7 @@ async function expectNoHorizontalOverflow(page: Page) {
 
 async function mockSession(page: Page, access: WorkspaceAccess, checks: Check[] = [evidenceV1]) {
   await page.route(sessionPath, (route) => route.fulfill({ json: access }));
-  await page.route(checksPath, (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks, access },
   }));
 }
@@ -180,7 +180,7 @@ async function switchAppearance(page: Page, mode: "Light" | "Dark", accent: "Mon
 }
 
 test("binds CheckDetail to same-response review evidence and records/revises dispositions in light and dark modes", async ({ page }) => {
-  // Simulate /api/checks returning an out-of-date observation while /review returns the authoritative snapshot.
+  // Simulate /api/check-summaries returning an out-of-date observation while /review returns the authoritative snapshot.
   const staleListCheck: Check = {
     ...evidenceV1,
     observations: [
@@ -239,7 +239,7 @@ test("binds CheckDetail to same-response review evidence and records/revises dis
   await expect(metadata.getByRole("button", { name: "Copy check", exact: true })).toBeVisible();
   await expect(metadata.getByText(digestV1, { exact: true })).toHaveCount(0);
 
-  // Same-response evidence binding: CheckDetail displays review.evidence, never stale /api/checks evidence.
+  // Same-response evidence binding: CheckDetail displays review.evidence, never stale /api/check-summaries evidence.
   const article = page.getByRole("article", { name: evidenceV1.title, exact: true });
   await expect(article.getByText("Passed", { exact: true })).toBeVisible();
   await expect(article.getByText(evidenceV1.observations[0]!.detail, { exact: true })).toBeVisible();
@@ -456,7 +456,7 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
   // 2. Switch to Operator: read-only disposition, posts response (reusing stable requestId across retry), rejects unsafe scheme.
   activeAccess = operatorAccess;
   await page.unroute(sessionPath);
-  await page.unroute(checksPath);
+  await unrouteChecks(page);
   await mockSession(page, operatorAccess, [evidenceV1]);
   await page.goto("/?view=evidence&check=check-42");
 
@@ -485,7 +485,7 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
   // 3. Reviewer resolves follow-up #1 (retrying once after 500 with stable requestId), then evidence advances to digestV2.
   activeAccess = reviewerAccess;
   await page.unroute(sessionPath);
-  await page.unroute(checksPath);
+  await unrouteChecks(page);
   await mockSession(page, reviewerAccess, [evidenceV1]);
   await page.goto("/?view=evidence&check=check-42");
 
@@ -846,13 +846,13 @@ test("handles 404, 500 retry, 409 conflicts, corrupted snapshot error, card vali
   // 5. Session drift (403 session_changed on POST or mismatched card identity) revalidates /api/session and transitions cleanly.
   let switchedToOperator = false;
   await page.unroute(sessionPath);
-  await page.unroute(checksPath);
+  await unrouteChecks(page);
   await page.unroute(reviewPath);
   await page.unroute(dispositionPath);
   await page.route(sessionPath, (route) => route.fulfill({
     json: switchedToOperator ? operatorAccess : reviewerAccess,
   }));
-  await page.route(checksPath, (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: [evidenceV1], access: switchedToOperator ? operatorAccess : reviewerAccess },
   }));
   await page.route(reviewPath, (route) => route.fulfill({
@@ -1124,7 +1124,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     }
   }
 
-  // 1. Same-scope 404 (initial GET /review, held POST /disposition 404, and snapshot 404) when GET /api/checks confirms check-42 IS STILL LISTED — with ZERO loops.
+  // 1. Same-scope 404 (initial GET /review, held POST /disposition 404, and snapshot 404) when GET /api/check-summaries confirms check-42 IS STILL LISTED — with ZERO loops.
   let checksGetCalls = 0;
   let reviewGetCalls = 0;
   let snapshotGetCalls = 0;
@@ -1142,7 +1142,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
   });
 
   await page.route(sessionPath, (route) => route.fulfill({ json: reviewerAccess }));
-  await page.route(checksPath, async (route) => {
+  await routeChecks(page, async (route) => {
     checksGetCalls += 1;
     if (sameScopePhase === "get_404" && reviewGetCalls > 0) reviewsBeforeScopeRecheck ??= reviewGetCalls;
     if (holdSameScopeChecks) {
@@ -1170,7 +1170,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     return route.fulfill({ status: 404, json: { error: "not_found" } });
   });
 
-  // 1a. Initial GET /review 404 re-reads /api/checks once, renders same-scope fallback, and does NOT loop.
+  // 1a. Initial GET /review 404 re-reads /api/check-summaries once, renders same-scope fallback, and does NOT loop.
   await page.goto("/?view=evidence&check=check-42");
   await expect(reviewRegion.getByText("Independent review unavailable", { exact: true })).toBeVisible();
   await expect(page.getByRole("article", { name: bundledCheck42.title, exact: true })).toBeVisible();
@@ -1193,7 +1193,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
   expect(reviewGetCalls).toBe(settledReviews + 1);
   expect(checksGetCalls).toBe(settledChecks + 1);
 
-  // 1b. Snapshot 404 when check-42 is still listed re-verifies /api/checks and renders snapshot error without looping.
+  // 1b. Snapshot 404 when check-42 is still listed re-verifies /api/check-summaries and renders snapshot error without looping.
   sameScopePhase = "ready_then_post_404";
   await page.goto("/?view=evidence&check=check-42");
   await expect(
@@ -1210,7 +1210,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
   expect(checksGetCalls).toBe(checksBeforeSnapshot404 + 1);
   expect(snapshotGetCalls).toBe(snapshotsBefore404 + 1);
 
-  // 1c. Held GET /api/checks on POST 404 -> hides CheckTable, CheckDetail, review details, and exports behind WorkspacePending while WorkspaceShell stays mounted, then settles to same-scope 404 without looping!
+  // 1c. Held GET /api/check-summaries on POST 404 -> hides CheckTable, CheckDetail, review details, and exports behind WorkspacePending while WorkspaceShell stays mounted, then settles to same-scope 404 without looping!
   try {
     const shellIdentity = await captureShellIdentity();
     await expect(downloadEvidence).toBeVisible();
@@ -1244,7 +1244,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     releaseSameScopeHeld?.();
   }
 
-  // 2. Held GET /api/checks on revoked-grant review GET 404 -> hides everything behind WorkspacePending while WorkspaceShell stays mounted, then keeps check-42 discarded when excluded!
+  // 2. Held GET /api/check-summaries on revoked-grant review GET 404 -> hides everything behind WorkspacePending while WorkspaceShell stays mounted, then keeps check-42 discarded when excluded!
   let grantRevoked = false;
   let revokedGetPhase: "ready" | "refresh_error" | "revoked" = "ready";
   let releaseHeldChecks: (() => void) | undefined;
@@ -1256,9 +1256,9 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     releaseHeldChecks = resolve;
   });
 
-  await page.unroute(checksPath);
+  await unrouteChecks(page);
   await page.unroute(reviewPath);
-  await page.route(checksPath, async (route) => {
+  await routeChecks(page, async (route) => {
     checksGetCalls += 1;
     if (grantRevoked) {
       notifyChecksHeld?.();
@@ -1306,13 +1306,13 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     const checksBeforeRevokedGet = checksGetCalls;
     await reviewRegion.getByRole("button", { name: "Retry", exact: true }).click();
 
-    // Immediately while GET /api/checks is pending, cached CheckTable, cached CheckDetail, prior review details, Download evidence, and Download verification bundle are ALL hidden behind WorkspacePending while WorkspaceShell stays mounted!
+    // Immediately while GET /api/check-summaries is pending, cached CheckTable, cached CheckDetail, prior review details, Download evidence, and Download verification bundle are ALL hidden behind WorkspacePending while WorkspaceShell stays mounted!
     await checksHeldReady;
     await expectPendingGateWhileShellMounted(shellIdentity);
 
     releaseHeldChecks?.();
 
-    // Once GET /api/checks resolves without check-42, check-42 stays discarded!
+    // Once GET /api/check-summaries resolves without check-42, check-42 stays discarded!
     await expect(page.getByRole("heading", { name: "Check unavailable", exact: true })).toBeVisible();
     await expect(page.getByRole("article", { name: bundledCheck42.title })).toHaveCount(0);
     await expect(page.getByText(bundledCheck42.observations[0]!.detail)).toHaveCount(0);
@@ -1325,12 +1325,12 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     releaseHeldChecks?.();
   }
 
-  // 3. Revoked-grant 404 on review POST with identical /api/session reviewer identity when GET /api/checks excludes check-42.
+  // 3. Revoked-grant 404 on review POST with identical /api/session reviewer identity when GET /api/check-summaries excludes check-42.
   let postRevoked = false;
-  await page.unroute(checksPath);
+  await unrouteChecks(page);
   await page.unroute(reviewPath);
   await page.unroute(dispositionPath);
-  await page.route(checksPath, (route) => {
+  await routeChecks(page, (route) => {
     checksGetCalls += 1;
     return route.fulfill({
       json: {
@@ -1366,9 +1366,9 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
   await expect(downloadBundle).toHaveCount(0);
   expect(checksGetCalls).toBe(checksBeforeRevokedPost + 1);
 
-  // 4. Snapshot 404 -> first GET /api/checks still authorizes check-42 -> fresh GET /review returns 404 (grant narrowed after first /api/checks confirmation):
-  //    (a) Hold the second GET /api/checks -> verify CheckTable, CheckDetail, review details, and download buttons are hidden behind WorkspacePending while held, and revoked check stays discarded once excluded.
-  //    (b) Also verify zero loop if that second GET /api/checks still authorizes check-42.
+  // 4. Snapshot 404 -> first GET /api/check-summaries still authorizes check-42 -> fresh GET /review returns 404 (grant narrowed after first /api/check-summaries confirmation):
+  //    (a) Hold the second GET /api/check-summaries -> verify CheckTable, CheckDetail, review details, and download buttons are hidden behind WorkspacePending while held, and revoked check stays discarded once excluded.
+  //    (b) Also verify zero loop if that second GET /api/check-summaries still authorizes check-42.
   let snapshotRaceChecksCall = 0;
   let snapshotRaceReviewCall = 0;
   let snapshotRacePhase: "initial" | "snapshot_missing" | "snapshot_rechecked" | "review_missing" = "initial";
@@ -1383,11 +1383,11 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     releaseSecondRecheckHeld = resolve;
   });
 
-  await page.unroute(checksPath);
+  await unrouteChecks(page);
   await page.unroute(reviewPath);
   await page.unroute("**/api/checks/check-42/review/revisions/*");
 
-  await page.route(checksPath, async (route) => {
+  await routeChecks(page, async (route) => {
     snapshotRaceChecksCall += 1;
     if (snapshotRacePhase === "review_missing") {
       reviewsBeforeSecondRecheck ??= snapshotRaceReviewCall;
@@ -1419,7 +1419,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     return route.fulfill({ status: 404, json: { error: "not_found" } });
   });
 
-  // 4a. Narrowed grant after first /api/checks confirmation: hides behind WorkspacePending while held, then discards check-42!
+  // 4a. Narrowed grant after first /api/check-summaries confirmation: hides behind WorkspacePending while held, then discards check-42!
   try {
     await page.goto("/?view=evidence&check=check-42");
     await expect(
@@ -1453,7 +1453,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     releaseSecondRecheckHeld?.();
   }
 
-  // 4b. When the second /api/checks recheck STILL authorizes check-42, renders same-scope 404 fallback cleanly with ZERO loops!
+  // 4b. When the second /api/check-summaries recheck STILL authorizes check-42, renders same-scope 404 fallback cleanly with ZERO loops!
   snapshotRaceChecksCall = 0;
   snapshotRaceReviewCall = 0;
   snapshotRacePhase = "initial";

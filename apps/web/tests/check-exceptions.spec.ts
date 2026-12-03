@@ -4,6 +4,7 @@ import type { ReviewResponse } from "../src/auditor-review/types";
 import type { CheckException } from "../src/check-exceptions/transport";
 import type { Control } from "../src/controls/transport";
 import { scanAccessibility } from "./support/accessibility";
+import { routeChecks } from "./support/checkRoutes";
 
 const operator = { workspaceId: "exceptions-fixture", memberId: "operator-primary", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "external-auditor", role: "reviewer" } satisfies WorkspaceAccess;
@@ -52,7 +53,7 @@ function envelope(access: WorkspaceAccess, exception: CheckException | null, rev
 
 async function mockWorkspace(page: Page, active: () => WorkspaceAccess, revision = () => digest, legacy = false) {
   await page.route("**/api/session", (request) => request.fulfill({ json: active() }));
-  await page.route("**/api/checks", (request) => request.fulfill({ json: { access: active(), checks: [check] } }));
+  await routeChecks(page, (request) => request.fulfill({ json: { access: active(), checks: [check] } }));
   await page.route("**/api/checks/check-42/review", (request) => {
     const access = active();
     const currentDisposition = legacy ? {
@@ -617,7 +618,7 @@ test("ignores a held decision after the active actor switches and clears a refus
 test("rechecks the workspace when the explicit check grant is revoked before a decision", async ({ page }) => {
   await mockWorkspace(page, () => reviewer);
   let revoked = false;
-  await page.route("**/api/checks", (request) =>
+  await routeChecks(page, (request) =>
     request.fulfill({ json: { access: reviewer, checks: revoked ? [] : [check] } }));
   await page.route(readPath, (request) => request.fulfill({ json: envelope(reviewer, proposal) }));
   await page.route(decisionPath, (request) => {

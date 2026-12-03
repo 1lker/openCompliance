@@ -5,6 +5,7 @@ import type { CheckException, VerifiedRetest } from "../src/check-exceptions/tra
 import type { RemediationTask } from "../src/remediation/types";
 import { truncateMiddle } from "../src/ui/truncate";
 import { scanAccessibility } from "./support/accessibility";
+import { routeChecks } from "./support/checkRoutes";
 
 const operator = { workspaceId: "retest-fixture", memberId: "operator-primary", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "auditor-external", role: "reviewer" } satisfies WorkspaceAccess;
@@ -57,7 +58,7 @@ async function mockReview(page: Page, access: WorkspaceAccess, archived = false)
     disposition: "pending_review", currentDisposition: earlier, dispositionHistory: earlier ? [earlier] : [], followUps: [],
   };
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
-  await page.route("**/api/checks", (route) => route.fulfill({ json: { access, checks: [evidence] } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access, checks: [evidence] } }));
   await page.route("**/api/checks/check-42/review", (route) => route.fulfill({ json: response }));
   await page.route("**/api/checks/check-42/review/revisions/*", (route) =>
     route.fulfill({ json: { evidenceRevisionDigest: failedDigest, evidence: failed } }));

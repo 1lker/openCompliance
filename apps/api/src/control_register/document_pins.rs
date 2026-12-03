@@ -1,0 +1,268 @@
+use axum::{
+    Json,
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
+    http::{HeaderMap, StatusCode},
+};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::{FromRow, PgConnection};
+use utoipa::ToSchema;
+
+use super::{
+    ControlActivity, ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id,
+    record_activity,
+    revisions::{current_revision, require_control},
+};
+use crate::{
+    ApiError, ApiFailure, AppState,
+    access::{self, Member},
+    api_error, valid_id,
+};
+
+/// Columns of one pin, its document and the document's newest version. Alias `p` is the pin.
+pub(crate) const PIN_FIELDS: &str = "p.id::text AS id, p.control_id::text AS control_id,
+    p.control_revision, p.document_id::text AS document_id, d.title AS document_title,
+    p.document_version AS version, 'sha256:' || p.content_digest AS digest, v.file_name,
+    v.content_type, v.size_bytes, v.uploaded_at, p.evidence_on, p.pinned_by_member_id,
+    pinned_by.display_name AS pinned_by_name, p.pinned_at, latest.version AS latest_version,
+    latest.version > p.document_version AS newer_version_exists";
+
+/// Joins for `PIN_FIELDS`.
+pub(crate) const PIN_JOINS: &str = "JOIN evidence_documents d
+           ON (d.workspace_id, d.id) = (p.workspace_id, p.document_id)
+         JOIN evidence_document_versions v
+           ON (v.workspace_id, v.document_id, v.version) = (p.workspace_id, p.document_id, p.document_version)
+         CROSS JOIN LATERAL (
+             SELECT max(l.version) AS version FROM evidence_document_versions l
+             WHERE (l.workspace_id, l.document_id) = (p.workspace_id, p.document_id)
+         ) latest
+         LEFT JOIN workspace_member_profiles pinned_by
+           ON (pinned_by.workspace_id, pinned_by.member_id) = (p.workspace_id, p.pinned_by_member_id)";
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct PinDocumentVersion {
+    workspace_id: String,
+    member_id: String,
+    request_id: String,
+    expected_revision: i32,
+    document_id: String,
+    version: i32,
+    /// The date or period end the document is evidence for.
+    evidence_on: NaiveDate,
+}
+
+/// One exact document version pinned to a control. It stays this version after newer ones exist.
+#[derive(FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DocumentPin {
+    id: String,
+    control_id: String,
+    control_revision: i32,
+    document_id: String,
+    document_title: String,
+    version: i32,
+    /// SHA-256 of the pinned bytes, prefixed with sha256:.
+    digest: String,
+    file_name: String,
+    content_type: String,
+    size_bytes: i64,
+    /// When the server stored this version.
+    uploaded_at: DateTime<Utc>,
+    /// The date the evidence is about.
+    evidence_on: NaiveDate,
+    pinned_by_member_id: String,
+    pinned_by_name: Option<String>,
+    pinned_at: DateTime<Utc>,
+    latest_version: i32,
+    /// Whether the document has a version newer than the pinned one. Operators may pin it.
+    newer_version_exists: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct DocumentPinResponse {
+    access: Member,
+    pin: DocumentPin,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DocumentPinPage {
+    access: Member,
+    pins: Vec<DocumentPin>,
+    #[schema(required = true)]
+    next_before: Option<String>,
+}
+
+#[utoipa::path(
+    get, path = "/api/controls/{id}/document-pins", operation_id = "listControlDocumentPins",
+    params(
+        ("id" = String, Path, description = "Control ID"),
+        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page")
+    ),
+    responses(
+        (status = 200, description = "Up to 30 pinned document versions, newest pin first, each with whether a newer version exists", body = DocumentPinPage),
+        (status = 400, description = "Invalid control ID or page cursor", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 404, description = "Control unavailable in this scope", body = ApiError),
+        (status = 500, description = "Pins could not be read", body = ApiError)
+    )
+)]
+pub(crate) async fn list(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    query: Result<Query<ControlQuery>, QueryRejection>,
+) -> Result<Json<DocumentPinPage>, ApiFailure> {
+    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let id = positive_id(&id)?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    let before = query.before.as_deref().map(positive_id).transpose()?;
+    require_control(&mut tx, &member, id, false).await?;
+    let mut pins = sqlx::query_as::<_, DocumentPin>(&format!(
+        "SELECT {PIN_FIELDS} FROM control_document_pins p {PIN_JOINS}
+         WHERE p.workspace_id = $1 AND p.control_id = $2 AND ($3::bigint IS NULL OR p.id < $3)
+         ORDER BY p.id DESC LIMIT $4"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(before)
+    .bind((PAGE_SIZE + 1) as i64)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let next_before = if pins.len() > PAGE_SIZE {
+        pins.truncate(PAGE_SIZE);
+        pins.last().map(|pin| pin.id.clone())
+    } else {
+        None
+    };
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(DocumentPinPage {
+        access: member,
+        pins,
+        next_before,
+    }))
+}
+
+#[utoipa::path(
+    post, path = "/api/controls/{id}/document-pins", operation_id = "pinControlDocumentVersion",
+    params(("id" = String, Path, description = "Control ID")), request_body = PinDocumentVersion,
+    responses(
+        (status = 200, description = "Original pin for the exact request", body = DocumentPinResponse),
+        (status = 201, description = "Exact document version pinned to the current control revision", body = DocumentPinResponse),
+        (status = 400, description = "Invalid control ID, version or evidence date", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin or session binding refused", body = ApiError),
+        (status = 404, description = "Control or document version unavailable in this scope", body = ApiError),
+        (status = 409, description = "Expected control revision is stale or the request ID conflicts", body = ApiError),
+        (status = 500, description = "Pin could not be recorded", body = ApiError)
+    )
+)]
+pub(crate) async fn pin(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<PinDocumentVersion>, JsonRejection>,
+) -> Result<(StatusCode, Json<DocumentPinResponse>), ApiFailure> {
+    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let id = positive_id(&id)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    if input.workspace_id != member.workspace_id {
+        return Err(not_found());
+    }
+    if input.member_id != member.member_id {
+        return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+    }
+    let document = positive_id(&input.document_id)?;
+    if !valid_id(&input.request_id)
+        || input.expected_revision < 1
+        || input.version < 1
+        || !(1..=9999).contains(&input.evidence_on.year())
+    {
+        return Err(invalid());
+    }
+    require_control(&mut tx, &member, id, true).await?;
+    if let Some(saved) = by_request(&mut tx, &member, &input.request_id).await? {
+        let same = saved.control_id == id.to_string()
+            && saved.control_revision == input.expected_revision
+            && saved.document_id == input.document_id
+            && saved.version == input.version
+            && saved.evidence_on == input.evidence_on;
+        if !same {
+            return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+        }
+        tx.commit().await.map_err(access::unavailable)?;
+        return Ok((
+            StatusCode::OK,
+            Json(DocumentPinResponse {
+                access: member,
+                pin: saved,
+            }),
+        ));
+    }
+    if current_revision(&mut tx, &member, id).await? != input.expected_revision {
+        return Err(api_error(StatusCode::CONFLICT, "revision_changed"));
+    }
+    let inserted = sqlx::query(
+        "INSERT INTO control_document_pins
+             (workspace_id, control_id, control_revision, document_id, document_version, content_digest,
+              evidence_on, pinned_by_member_id, request_id)
+         SELECT v.workspace_id, $2, $3, v.document_id, v.version, v.content_digest, $6, $7, $8
+         FROM evidence_document_versions v
+         WHERE (v.workspace_id, v.document_id, v.version) = ($1, $4, $5)",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(input.expected_revision)
+    .bind(document)
+    .bind(input.version)
+    .bind(input.evidence_on)
+    .bind(&member.member_id)
+    .bind(&input.request_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    if inserted.rows_affected() != 1 {
+        return Err(not_found());
+    }
+    record_activity(
+        &mut tx,
+        &member,
+        id,
+        input.expected_revision,
+        ControlActivity::EvidenceAttached,
+    )
+    .await?;
+    let pin = by_request(&mut tx, &member, &input.request_id)
+        .await?
+        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok((
+        StatusCode::CREATED,
+        Json(DocumentPinResponse {
+            access: member,
+            pin,
+        }),
+    ))
+}
+
+async fn by_request(
+    connection: &mut PgConnection,
+    member: &Member,
+    request_id: &str,
+) -> Result<Option<DocumentPin>, ApiFailure> {
+    sqlx::query_as(&format!(
+        "SELECT {PIN_FIELDS} FROM control_document_pins p {PIN_JOINS}
+         WHERE p.workspace_id = $1 AND p.pinned_by_member_id = $2 AND p.request_id = $3"
+    ))
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(access::unavailable)
+}

@@ -1,7 +1,7 @@
 use chrono::NaiveDate;
 use sqlx::PgPool;
 
-pub(super) async fn control(
+pub(crate) async fn control(
     pool: &PgPool,
     workspace: &str,
     owner: &str,
@@ -24,7 +24,7 @@ pub(super) async fn control(
     .unwrap()
 }
 
-pub(super) async fn evidence_request(
+pub(crate) async fn evidence_request(
     pool: &PgPool,
     workspace: &str,
     control_id: i64,

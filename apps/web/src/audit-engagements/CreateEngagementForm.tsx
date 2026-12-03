@@ -17,6 +17,7 @@ import CreateEngagementWindow from "./CreateEngagementWindow";
 import { CreateEngagementSelectionPicker } from "./CreateEngagementSelectionPicker";
 import EngagementStatementPicker from "./EngagementStatementPicker";
 import { canonicalWindowSample, windowFits, type WindowSample } from "./githubWindowTransport";
+import DocumentVersionPicker, { documentRecord, type SelectedDocumentPin } from "./DocumentVersionPicker";
 import ManualEvidencePicker from "./ManualEvidencePicker";
 import CreateEngagementProwler from "./ProwlerEvidencePicker";
 import {
@@ -49,6 +50,7 @@ type EngagementPins = {
   selections: AuditSelection[];
   manualEvidence: SelectedManualEvidence[];
   prowlerEvidence: PinnedProwlerCandidate[];
+  documents: SelectedDocumentPin[];
   statement?: Statement;
   windowSample?: WindowSample;
 };
@@ -61,6 +63,7 @@ function countSelections(pins: EngagementPins) {
   return effectiveSelections(pins.selections, pins.windowSample?.samples).length
     + pins.manualEvidence.length
     + pins.prowlerEvidence.length
+    + pins.documents.length
     + Number(Boolean(pins.statement))
     + Number(Boolean(pins.windowSample));
 }
@@ -93,8 +96,9 @@ export function CreateEngagementForm({
     selections: [],
     manualEvidence: [],
     prowlerEvidence: [],
+    documents: [],
   });
-  const { selections, manualEvidence, prowlerEvidence, statement, windowSample } = pinned;
+  const { selections, manualEvidence, prowlerEvidence, documents, statement, windowSample } = pinned;
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -168,6 +172,8 @@ export function CreateEngagementForm({
     checkState,
     findingState,
     toggleCheckSelection,
+    searchChecks,
+    loadMoreChecks,
     loadFindingReports,
     loadMoreFindings,
   } = useCreateEngagementCandidates({
@@ -184,6 +190,9 @@ export function CreateEngagementForm({
     () => canonicalizeProwlerSelections(prowlerEvidence.map(({ selection }) => selection)),
     [prowlerEvidence],
   );
+  const canonicalDocumentSelections = useMemo(() => documents
+    .map(({ pin }) => ({ controlId: pin.controlId, pinId: pin.id }))
+    .sort((a, b) => a.controlId.localeCompare(b.controlId) || a.pinId.localeCompare(b.pinId)), [documents]);
   const normalizedTitle = title.trim();
   const normalizedReviewer = reviewerMemberId.trim();
   const periodValid = isValidIsoDate(periodFrom) && isValidIsoDate(periodUntil) && periodFrom < periodUntil;
@@ -199,8 +208,9 @@ export function CreateEngagementForm({
       ...canonicalSelections.map(selectionRecord),
       ...manualEvidence.map(manualRecord),
       ...prowlerEvidence.map(prowlerRecord),
+      ...documents.map(documentRecord),
     ].map(periodKey)),
-    [canonicalSelections, manualEvidence, prowlerEvidence],
+    [canonicalSelections, documents, manualEvidence, prowlerEvidence],
   );
   const refused = useMemo(
     () => refusal?.period === `${periodFrom}/${periodUntil}`
@@ -243,8 +253,9 @@ export function CreateEngagementForm({
         prowlerEvidenceSelections: canonicalProwlerSelections,
         applicabilityStatementId: statement?.id,
         githubWindowSample: canonicalWindow,
+        documentVersionSelections: canonicalDocumentSelections,
       }),
-    [access.memberId, access.workspaceId, canonicalManualSelections, canonicalProwlerSelections, canonicalSelections, canonicalWindow, normalizedReviewer, normalizedTitle, periodFrom, periodUntil, statement?.id],
+    [access.memberId, access.workspaceId, canonicalDocumentSelections, canonicalManualSelections, canonicalProwlerSelections, canonicalSelections, canonicalWindow, normalizedReviewer, normalizedTitle, periodFrom, periodUntil, statement?.id],
   );
   const { getRequestId, rotateRequestId } = useStableRequestId(normalizedKey);
 
@@ -272,6 +283,7 @@ export function CreateEngagementForm({
           ...(canonicalProwlerSelections.length ? { prowlerEvidenceSelections: canonicalProwlerSelections } : {}),
           ...(statement ? { applicabilityStatementId: statement.id } : {}),
           ...(canonicalWindow ? { githubWindowSample: canonicalWindow } : {}),
+          ...(canonicalDocumentSelections.length ? { documentVersionSelections: canonicalDocumentSelections } : {}),
         },
         AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
       );
@@ -447,6 +459,8 @@ export function CreateEngagementForm({
             findingState={findingState}
             submitting={submitting}
             onToggleCheck={(check) => void toggleCheckSelection(check)}
+            onSearchChecks={searchChecks}
+            onLoadMoreChecks={() => void loadMoreChecks()}
             onLoadFindingReports={(findingId, beforeRevision) => void loadFindingReports(findingId, beforeRevision)}
             onLoadMoreFindings={() => void loadMoreFindings()}
             onAddSelection={addSelection}
@@ -456,6 +470,19 @@ export function CreateEngagementForm({
             }))}
             onRemoveProwlerEvidence={removeProwlerEvidence}
             refusals={refusals}
+            onAuthFailure={guardAccess}
+          />
+
+          <DocumentVersionPicker
+            access={access}
+            periodFrom={periodFrom}
+            periodUntil={periodUntil}
+            selected={documents}
+            atLimit={selectionCount >= 50}
+            disabled={submitting}
+            onSelect={(item) => setPinned((prev) => prev.documents.some(({ pin }) => pin.id === item.pin.id)
+              ? prev : { ...prev, documents: [...prev.documents, item] })}
+            onRemove={(item) => setPinned((prev) => ({ ...prev, documents: prev.documents.filter((entry) => entry !== item) }))}
             onAuthFailure={guardAccess}
           />
 
@@ -487,6 +514,7 @@ export function CreateEngagementForm({
               effectiveSelections(selections, samples).length
               + manualEvidence.length
               + prowlerEvidence.length
+              + documents.length
               + Number(Boolean(statement))
               < 50}
             onPin={(sample) => setPinned((previous) => {
