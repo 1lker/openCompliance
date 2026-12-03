@@ -1,7 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
@@ -15,6 +14,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { ApiError, loadSession, type WorkspaceAccess } from "./api";
 import type { components } from "./generated/schema";
 import GitHubWindow from "./GitHubWindow";
+import type { ScheduleSnapshot } from "./overview-workflow/workflowState";
 import { CheckResult, CheckTimestamp, evidenceHref } from "./WorkspaceOverview";
 
 const schedulePath = "/api/connectors/github/schedule";
@@ -55,17 +55,29 @@ function isInterval(value: unknown): value is number {
 }
 
 function isSchedule(value: unknown): value is Schedule {
-  return isRecord(value) && typeof value.enabled === "boolean" && isInterval(value.intervalHours)
-    && (value.nextRunAt === null || isTimestamp(value.nextRunAt));
+  return (
+    isRecord(value) &&
+    typeof value.enabled === "boolean" &&
+    isInterval(value.intervalHours) &&
+    (value.nextRunAt === null || isTimestamp(value.nextRunAt))
+  );
 }
 
 function isRun(value: unknown): value is Run {
-  return isRecord(value) && typeof value.id === "string" && isTimestamp(value.dueAt)
-    && isTimestamp(value.observedAt) && isTimestamp(value.windowFrom) && isTimestamp(value.windowUntil)
-    && typeof value.ruleVersion === "string" && typeof value.complete === "boolean"
-    && (value.result === "passed" || value.result === "failed" || value.result === "insufficient_evidence")
-    && (value.reason == null || typeof value.reason === "string")
-    && Array.isArray(value.checkIds) && value.checkIds.every((id) => typeof id === "string" && id.length > 0);
+  return (
+    isRecord(value) &&
+    typeof value.id === "string" &&
+    isTimestamp(value.dueAt) &&
+    isTimestamp(value.observedAt) &&
+    isTimestamp(value.windowFrom) &&
+    isTimestamp(value.windowUntil) &&
+    typeof value.ruleVersion === "string" &&
+    typeof value.complete === "boolean" &&
+    (value.result === "passed" || value.result === "failed" || value.result === "insufficient_evidence") &&
+    (value.reason == null || typeof value.reason === "string") &&
+    Array.isArray(value.checkIds) &&
+    value.checkIds.every((id) => typeof id === "string" && id.length > 0)
+  );
 }
 
 async function readSummary(signal: AbortSignal, before?: string, update?: Update): Promise<Summary> {
@@ -81,12 +93,17 @@ async function readSummary(signal: AbortSignal, before?: string, update?: Update
   });
   if (!response.ok) throw new ApiError(response.status);
   const payload: unknown = await response.json();
-  if (!isRecord(payload) || typeof payload.configured !== "boolean"
-    || typeof payload.requiresScopeRefresh !== "boolean"
-    || typeof payload.workspaceId !== "string" || typeof payload.memberId !== "string"
-    || (payload.schedule !== null && !isSchedule(payload.schedule))
-    || !Array.isArray(payload.runs) || !payload.runs.every(isRun)
-    || (payload.nextBefore !== null && (typeof payload.nextBefore !== "string" || !payload.nextBefore))) {
+  if (
+    !isRecord(payload) ||
+    typeof payload.configured !== "boolean" ||
+    typeof payload.requiresScopeRefresh !== "boolean" ||
+    typeof payload.workspaceId !== "string" ||
+    typeof payload.memberId !== "string" ||
+    (payload.schedule !== null && !isSchedule(payload.schedule)) ||
+    !Array.isArray(payload.runs) ||
+    !payload.runs.every(isRun) ||
+    (payload.nextBefore !== null && (typeof payload.nextBefore !== "string" || !payload.nextBefore))
+  ) {
     throw new Error("Invalid GitHub schedule summary");
   }
   return {
@@ -114,18 +131,24 @@ function sameAccess(
   memberId: string,
   role: WorkspaceAccess["role"],
 ) {
-  return session.workspaceId === workspaceId
-    && session.memberId === memberId
-    && session.role === role;
+  return (
+    session.workspaceId === workspaceId &&
+    session.memberId === memberId &&
+    session.role === role
+  );
 }
 
 function RunRow({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
   const explanation = run.reason ? runMessages.get(run.reason) : undefined;
   return (
     <ListItem
-      label={<Text weight="semibold">Due <CheckTimestamp value={run.dueAt} /></Text>}
+      label={
+        <Text weight="semibold">
+          Due <CheckTimestamp value={run.dueAt} />
+        </Text>
+      }
       description={
-        <VStack as="span" gap={2}>
+        <VStack as="span" gap={1.5}>
           <HStack as="span" gap={3} wrap="wrap" vAlign="center">
             <HStack as="span" gap={1} vAlign="center">
               <Text type="supporting">Result</Text>
@@ -133,20 +156,29 @@ function RunRow({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
             </HStack>
             <HStack as="span" gap={1} vAlign="center">
               <Text type="supporting">Coverage</Text>
-              <Badge label={run.complete ? "Complete" : "Incomplete"} variant={run.complete ? "neutral" : "warning"} />
+              <Badge
+                label={run.complete ? "Complete" : "Incomplete"}
+                variant={run.complete ? "neutral" : "warning"}
+              />
             </HStack>
           </HStack>
           <Text type="supporting" color="secondary">
-            Observed <CheckTimestamp value={run.observedAt} />
+            Observed <CheckTimestamp value={run.observedAt} /> · Window{" "}
+            <CheckTimestamp value={run.windowFrom} /> to <CheckTimestamp value={run.windowUntil} /> · Rule
+            version {run.ruleVersion}
           </Text>
-          <Text type="supporting" color="secondary">
-            Window <CheckTimestamp value={run.windowFrom} /> to <CheckTimestamp value={run.windowUntil} />
-          </Text>
-          <Text type="supporting" color="secondary">Rule version {run.ruleVersion}</Text>
-          {explanation && <Text type="supporting" color="secondary">{explanation}</Text>}
+          {explanation && (
+            <Text type="supporting" color="secondary">
+              {explanation}
+            </Text>
+          )}
           {run.checkIds.length > 0 && (
             <HStack as="span" wrap="wrap" gap={2}>
-              {run.checkIds.map((id) => <Link key={id} href={evidenceHref(id)} hasUnderline>Check {id}</Link>)}
+              {run.checkIds.map((id) => (
+                <Link key={id} href={evidenceHref(id)} hasUnderline>
+                  Check {id}
+                </Link>
+              ))}
             </HStack>
           )}
           {onBackfill && (
@@ -161,15 +193,18 @@ function RunRow({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
 export default function GitHubSchedule({
   access,
   onAccessChange,
+  onSnapshot,
 }: {
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
+  onSnapshot?: (snapshot: ScheduleSnapshot) => void;
 }) {
   const { workspaceId, memberId, role } = access;
   const [summary, setSummary] = useState<Summary>();
   const [interval, setInterval] = useState(String(defaultIntervalHours));
   const [busy, setBusy] = useState<Action>();
   const [initialError, setInitialError] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [older, setOlder] = useState(false);
@@ -184,45 +219,44 @@ export default function GitHubSchedule({
   const canBackfill = summary?.configured === true && !summary.requiresScopeRefresh;
   const backfillSignal = lifetime.current?.signal;
 
-  const revalidateAccess = useCallback(async (
-    failure: ApiError,
-    signal: AbortSignal,
-    source: "initial" | "action",
-  ): Promise<boolean> => {
-    if (signal.aborted || revalidation.current !== null) return true;
-    const token = {};
-    revalidation.current = token;
-    try {
-      const session = await loadSession(AbortSignal.any([signal, AbortSignal.timeout(5_000)]));
-      if (signal.aborted) return true;
-      if (!sameAccess(session, workspaceId, memberId, role)) {
-        onAccessChange();
-        return true;
-      }
-      if (failure.status === 403 && source === "action" && session.role === "operator") {
-        return false;
-      }
-      if (failure.status === 401) {
-        if (source === "action") {
+  const revalidateAccess = useCallback(
+    async (failure: ApiError, signal: AbortSignal, source: "initial" | "action"): Promise<boolean> => {
+      if (signal.aborted || revalidation.current !== null) return true;
+      const token = {};
+      revalidation.current = token;
+      try {
+        const session = await loadSession(AbortSignal.any([signal, AbortSignal.timeout(5_000)]));
+        if (signal.aborted) return true;
+        if (!sameAccess(session, workspaceId, memberId, role)) {
           onAccessChange();
           return true;
         }
-        if (!retriedInitialAuth.current) {
-          retriedInitialAuth.current = true;
-          setAttempt((current) => current + 1);
-          return true;
+        if (failure.status === 403 && source === "action" && session.role === "operator") {
+          return false;
         }
+        if (failure.status === 401) {
+          if (source === "action") {
+            onAccessChange();
+            return true;
+          }
+          if (!retriedInitialAuth.current) {
+            retriedInitialAuth.current = true;
+            setAttempt((current) => current + 1);
+            return true;
+          }
+        }
+        onAccessChange(failure);
+        return true;
+      } catch (sessionFailure) {
+        if (signal.aborted) return true;
+        onAccessChange(sessionFailure instanceof ApiError ? sessionFailure : failure);
+        return true;
+      } finally {
+        if (revalidation.current === token) revalidation.current = null;
       }
-      onAccessChange(failure);
-      return true;
-    } catch (sessionFailure) {
-      if (signal.aborted) return true;
-      onAccessChange(sessionFailure instanceof ApiError ? sessionFailure : failure);
-      return true;
-    } finally {
-      if (revalidation.current === token) revalidation.current = null;
-    }
-  }, [memberId, onAccessChange, role, workspaceId]);
+    },
+    [memberId, onAccessChange, role, workspaceId],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -237,6 +271,7 @@ export default function GitHubSchedule({
           return;
         }
         retriedInitialAuth.current = false;
+        setUnavailable(false);
         setSummary(next);
         setInterval(String(next.schedule?.intervalHours ?? defaultIntervalHours));
       },
@@ -245,12 +280,37 @@ export default function GitHubSchedule({
         if (isAccessError(failure)) {
           void revalidateAccess(failure, controller.signal, "initial");
         } else {
+          if (failure instanceof ApiError && failure.status === 404) {
+            setUnavailable(true);
+          }
           setInitialError(true);
         }
       },
     );
     return () => controller.abort();
   }, [attempt, memberId, onAccessChange, revalidateAccess, workspaceId]);
+
+  useEffect(() => {
+    if (!onSnapshot) return;
+    if (summary) {
+      onSnapshot({
+        phase: "ready",
+        configured: summary.configured,
+        enabled: summary.schedule?.enabled === true,
+        requiresScopeRefresh: summary.requiresScopeRefresh,
+      });
+      return;
+    }
+    if (unavailable) {
+      onSnapshot({ phase: "unavailable" });
+      return;
+    }
+    if (initialError) {
+      onSnapshot({ phase: "error" });
+      return;
+    }
+    onSnapshot({ phase: "loading" });
+  }, [initialError, onSnapshot, summary, unavailable]);
 
   async function run(action: Action) {
     const signal = lifetime.current?.signal;
@@ -260,11 +320,12 @@ export default function GitHubSchedule({
     if (action === "older" && !summary.nextBefore) return;
 
     const before = action === "older" ? summary.nextBefore ?? undefined : undefined;
-    const update = action === "save"
-      ? { workspaceId, memberId, intervalHours, enabled: true }
-      : action === "disable" && summary.schedule
-        ? { workspaceId, memberId, intervalHours: summary.schedule.intervalHours, enabled: false }
-        : undefined;
+    const update =
+      action === "save"
+        ? { workspaceId, memberId, intervalHours, enabled: true }
+        : action === "disable" && summary.schedule
+          ? { workspaceId, memberId, intervalHours: summary.schedule.intervalHours, enabled: false }
+          : undefined;
     pending.current = true;
     setBusy(action);
     setError("");
@@ -282,7 +343,7 @@ export default function GitHubSchedule({
     } catch (failure) {
       if (signal.aborted) return;
       if (isAccessError(failure)) {
-        if (await revalidateAccess(failure, signal, "action") || signal.aborted) return;
+        if ((await revalidateAccess(failure, signal, "action")) || signal.aborted) return;
       }
       setError(update ? "Could not update the schedule. Try again." : "Could not load runs. Try again.");
     } finally {
@@ -297,30 +358,59 @@ export default function GitHubSchedule({
   }
 
   return (
-    <VStack as="section" gap={4} className="workspace-overview" aria-labelledby="github-schedule-heading">
-      <Divider />
-      <Heading level={2} id="github-schedule-heading" tabIndex={-1}>GitHub schedule</Heading>
+    <VStack
+      as="section"
+      gap={2}
+      className="workspace-overview overview-workflow-section"
+      aria-labelledby="github-schedule-heading"
+    >
+      <HStack gap={2} justify="between" vAlign="center" wrap="wrap" className="overview-section-header">
+        <Heading level={2} id="github-schedule-heading" tabIndex={-1}>
+          GitHub schedule
+        </Heading>
+      </HStack>
+
       {!summary ? (
         initialError ? (
-          <Banner status="error" title="Could not load the GitHub schedule" role="alert"
-            endContent={<Button label="Retry" onClick={() => {
-              setInitialError(false);
-              setAttempt((current) => current + 1);
-            }} />} />
-        ) : <Spinner label="Loading GitHub schedule" />
+          <Banner
+            status="error"
+            title="Could not load the GitHub schedule"
+            role="alert"
+            endContent={
+              <Button
+                label="Retry"
+                onClick={() => {
+                  setInitialError(false);
+                  setUnavailable(false);
+                  setAttempt((current) => current + 1);
+                }}
+              />
+            }
+          />
+        ) : (
+          <Spinner label="Loading GitHub schedule" />
+        )
       ) : (
-        <>
+        <VStack gap={4} className="overview-surface overview-surface-padded">
           {!summary.configured && (
-            <Banner status="warning" title="GitHub connection unavailable"
-              description="Configure a GitHub App connection to schedule checks." />
+            <Banner
+              status="warning"
+              title="GitHub connection unavailable"
+              description="Configure a GitHub App connection to schedule checks."
+            />
           )}
           {summary.requiresScopeRefresh && (
-            <Banner status="warning" title="GitHub schedule connection changed"
-              description="Save the schedule again to use the current GitHub App installation." />
+            <Banner
+              status="warning"
+              title="GitHub schedule connection changed"
+              description="Save the schedule again to use the current GitHub App installation."
+            />
           )}
           {(summary.configured || summary.schedule) && (
-            <MetadataList>
-              <MetadataListItem label="Schedule"><Badge label={enabled ? "Enabled" : "Disabled"} /></MetadataListItem>
+            <MetadataList columns="multi">
+              <MetadataListItem label="Schedule">
+                <Badge label={enabled ? "Enabled" : "Disabled"} />
+              </MetadataListItem>
               {summary.configured && enabled && !summary.requiresScopeRefresh && summary.schedule?.nextRunAt && (
                 <MetadataListItem label="Next run">
                   <CheckTimestamp value={summary.schedule.nextRunAt} />
@@ -332,24 +422,43 @@ export default function GitHubSchedule({
             <form onSubmit={save}>
               <VStack gap={3} maxWidth="26rem">
                 {summary.configured && (
-                  <TextInput label="Interval (hours)" type="text" inputMode="numeric"
+                  <TextInput
+                    label="Interval (hours)"
+                    type="text"
+                    inputMode="numeric"
                     description="Enter a whole number from 1 to 168."
-                    value={interval} onChange={setInterval} isDisabled={busy !== undefined} />
+                    value={interval}
+                    onChange={setInterval}
+                    isDisabled={busy !== undefined}
+                  />
                 )}
                 <HStack gap={2} wrap="wrap">
                   {summary.configured && (
-                    <Button type="submit" label={enabled ? "Update schedule" : "Enable schedule"}
-                      variant="primary" isLoading={busy === "save"} isDisabled={!valid || busy !== undefined} />
+                    <Button
+                      type="submit"
+                      label={enabled ? "Update schedule" : "Enable schedule"}
+                      variant="primary"
+                      isLoading={busy === "save"}
+                      isDisabled={!valid || busy !== undefined}
+                    />
                   )}
                   {enabled && (
-                    <Button label="Disable schedule" isLoading={busy === "disable"} isDisabled={busy !== undefined}
-                      onClick={() => void run("disable")} />
+                    <Button
+                      label="Disable schedule"
+                      isLoading={busy === "disable"}
+                      isDisabled={busy !== undefined}
+                      onClick={() => void run("disable")}
+                    />
                   )}
                 </HStack>
               </VStack>
             </form>
           )}
-          {error && <Text as="p" role="alert">{error}</Text>}
+          {error && (
+            <Text as="p" role="alert">
+              {error}
+            </Text>
+          )}
           {canBackfill && backfill && backfillSignal && (
             <VStack gap={3} maxWidth="34rem" hAlign="start">
               <GitHubWindow
@@ -369,28 +478,52 @@ export default function GitHubSchedule({
             </VStack>
           )}
           <VStack gap={3} as="section" aria-labelledby="github-runs-heading">
-            <Heading level={3} id="github-runs-heading">Run history</Heading>
+            <Heading level={3} id="github-runs-heading">
+              Run history
+            </Heading>
             {summary.runs.length ? (
-              <List density="balanced" hasDividers edge="flush">
+              <List density="compact" hasDividers edge="flush">
                 {summary.runs.map((run) => (
-                  <RunRow key={run.id} run={run}
-                    onBackfill={canBackfill && run.reason === "source_window_limit"
-                      ? () => setBackfill(run) : undefined} />
+                  <RunRow
+                    key={run.id}
+                    run={run}
+                    onBackfill={
+                      canBackfill && run.reason === "source_window_limit"
+                        ? () => setBackfill(run)
+                        : undefined
+                    }
+                  />
                 ))}
               </List>
             ) : (
-              <Text as="p" color="secondary">Scheduled runs will appear here.</Text>
+              <Text as="p" color="secondary">
+                Scheduled runs will appear here.
+              </Text>
             )}
             {(older || summary.nextBefore) && (
               <HStack gap={2} wrap="wrap">
-                {older && <Button label="Latest runs" isLoading={busy === "latest"}
-                  isDisabled={busy !== undefined} onClick={() => void run("latest")} />}
-                {summary.nextBefore && <Button label="Older runs" isLoading={busy === "older"}
-                  isDisabled={busy !== undefined} onClick={() => void run("older")} />}
+                {older && (
+                  <Button
+                    label="Latest runs"
+                    size="sm"
+                    isLoading={busy === "latest"}
+                    isDisabled={busy !== undefined}
+                    onClick={() => void run("latest")}
+                  />
+                )}
+                {summary.nextBefore && (
+                  <Button
+                    label="Older runs"
+                    size="sm"
+                    isLoading={busy === "older"}
+                    isDisabled={busy !== undefined}
+                    onClick={() => void run("older")}
+                  />
+                )}
               </HStack>
             )}
           </VStack>
-        </>
+        </VStack>
       )}
     </VStack>
   );

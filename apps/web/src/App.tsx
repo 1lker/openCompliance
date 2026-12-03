@@ -17,20 +17,15 @@ import EvidenceWorkspace from "./evidence/EvidenceWorkspace";
 import FocusedCheckException from "./evidence/FocusedCheckException";
 import { parseExceptionTarget } from "./evidence/exceptionRoute";
 import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
-import ExceptionReadiness from "./exception-readiness/ExceptionReadiness";
 import ExternalFindings from "./ExternalFindings";
-import RecordedGitHubCoverage from "./github-connection/RecordedGitHubCoverage";
 import GitHubConnection from "./GitHubConnection";
-import GitHubSchedule from "./GitHubSchedule";
-import OverdueEvidenceRequests from "./overdue-evidence/OverdueEvidenceRequests";
+import OperatorOverviewWorkflow from "./overview-workflow/OperatorOverviewWorkflow";
 import PolicyLibrary from "./policies/PolicyLibrary";
 import AssignedPolicies from "./policy-acknowledgements/AssignedPolicies";
 import ParticipantShell from "./policy-acknowledgements/ParticipantShell";
 import ProgramScope from "./program-scope/ProgramScope";
-import { OverviewRemediationSection } from "./remediation";
 import RiskRegister from "./risk-register/RiskRegister";
 import Roadmap from "./Roadmap";
-import ScopedControlEvidence from "./scoped-control-evidence/ScopedControlEvidence";
 import { isProtectedView, isReadyWorkspaceState } from "./workspace-session/selectors";
 import { useWorkspaceSession } from "./workspace-session/useWorkspaceSession";
 import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
@@ -252,33 +247,21 @@ function WorkspaceApp({
         onSelect={selectCheck}
       />
     );
-  } else {
-    const overviewChecks = overview?.recentChecks ?? [];
+  } else if (view === "overview" && access?.role === "operator") {
     content = (
-      <>
-        {overview && overview.total > 0 ? <WorkspaceOverview overview={overview} /> : (
-          <EmptyState title="No checks yet" description="Recorded check results will appear here." headingLevel={2} />
-        )}
-        {view === "overview" && access?.role === "operator" && (
-          <>
-            {access.workspaceId !== "demo" && (
-              <>
-                <OverdueEvidenceRequests key={`overdue:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
-                <ScopedControlEvidence key={`scoped-evidence:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
-                <ExceptionReadiness key={`exception-readiness:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
-                <RecordedGitHubCoverage key={`coverage:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
-              </>
-            )}
-            <GitHubSchedule key={`schedule:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
-            <OverviewRemediationSection
-              key={`remediation:${sessionKey}`}
-              access={access}
-              checks={overviewChecks}
-              onAccessChange={onAccessChange}
-            />
-          </>
-        )}
-      </>
+      <OperatorOverviewWorkflow
+        key={`operator-overview:${sessionKey}`}
+        access={access}
+        sessionKey={sessionKey}
+        overview={overview}
+        onAccessChange={onAccessChange}
+      />
+    );
+  } else {
+    content = overview && overview.total > 0 ? (
+      <WorkspaceOverview overview={overview} />
+    ) : (
+      <EmptyState title="No checks yet" description="Recorded check results will appear here." headingLevel={2} />
     );
   }
 
