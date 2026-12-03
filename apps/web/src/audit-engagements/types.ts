@@ -1,14 +1,17 @@
 import { ApiError, type CheckCursor, type CheckSummary, type WorkspaceAccess } from "../api";
 import type { Statement } from "../applicability-statements/transport";
 import type { components, paths } from "../generated/schema";
+import type { OptionalPeople } from "../people/personRecord";
 import type { WindowSample, WindowSampleInput } from "./githubWindowTransport";
 
-export type AuditEngagement = components["schemas"]["AuditEngagement"];
+export type AuditEngagement = OptionalPeople<components["schemas"]["AuditEngagement"], "reviewer" | "createdBy" | "revokedBy">;
 export type AuditEngagementPage =
-  paths["/api/audit-engagements"]["get"]["responses"][200]["content"]["application/json"];
+  Omit<paths["/api/audit-engagements"]["get"]["responses"][200]["content"]["application/json"], "engagements">
+  & { engagements: AuditEngagement[] };
 export type AuditEngagementDetail =
-  paths["/api/audit-engagements/{id}"]["get"]["responses"][200]["content"]["application/json"]
-  & { applicabilityStatement?: Statement; githubWindowSample?: WindowSample };
+  Omit<paths["/api/audit-engagements/{id}"]["get"]["responses"][200]["content"]["application/json"],
+    "engagement" | "applicabilityStatement">
+  & { engagement: AuditEngagement; applicabilityStatement?: Statement; githubWindowSample?: WindowSample };
 export type AuditSelection = components["schemas"]["AuditSelection"];
 export type ManualEvidenceSelection = components["schemas"]["ManualEvidenceSelection"];
 export type AuditManualEvidence = components["schemas"]["AuditManualEvidence"];

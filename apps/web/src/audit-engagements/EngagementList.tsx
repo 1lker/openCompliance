@@ -8,6 +8,7 @@ import type { WorkspaceAccess } from "../api";
 import { CalendarDate, formatCalendarDate } from "../WorkspaceOverview";
 import { EngagementAccessState, EngagementPeriodState } from "./EngagementStates";
 import type { AuditEngagement } from "./types";
+import { personInSentence } from "../program-scope/ScopeRecords";
 
 export function EngagementList({
   access,
@@ -72,7 +73,7 @@ export function EngagementList({
                       label={[
                         engagement.title,
                         `${formatCalendarDate(engagement.periodFrom)} to ${formatCalendarDate(engagement.periodUntil)}`,
-                        access.role === "operator" && engagement.reviewerMemberId,
+                        access.role === "operator" && personInSentence(engagement.reviewer ?? engagement.reviewerMemberId),
                       ].filter(Boolean).join(" ")}
                       variant={selected ? "secondary" : "ghost"}
                       width="100%"
@@ -93,7 +94,7 @@ export function EngagementList({
                         </Text>{" "}
                         {access.role === "operator" && (
                           <Text type="supporting" color={selected ? "primary" : "secondary"} display="block">
-                            <bdi>{engagement.reviewerMemberId}</bdi>
+                            <bdi>{personInSentence(engagement.reviewer ?? engagement.reviewerMemberId)}</bdi>
                           </Text>
                         )}
                       </VStack>

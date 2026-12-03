@@ -122,13 +122,13 @@ export function FindingDetailSheet({
       <div className="findings-metadata-panel">
         <MetadataList label={{ position: "top" }} orientation="horizontal">
           <MetadataListItem label="Assigned tester">
-            {people(details.testerMemberId)}
+            {people(details.tester ?? details.testerMemberId)}
           </MetadataListItem>
           <MetadataListItem label="Remediation owner">
-            {people(details.remediationOwnerMemberId)}
+            {people(details.remediationOwner ?? details.remediationOwnerMemberId)}
           </MetadataListItem>
           <MetadataListItem label="Assigned by">
-            {people(details.createdByMemberId)}
+            {people(details.createdBy ?? details.createdByMemberId)}
           </MetadataListItem>
           <MetadataListItem label="Created">
             <CheckTimestamp value={details.createdAt} />

@@ -231,6 +231,7 @@ export default function ControlDefinitionForm({
             onAuthFailure={(failure) => onAccessChange(failure?.status === 404 ? undefined : failure)}
             isRequired
             isDisabled={locked}
+            knownPeople={initial?.owner ? [initial.owner] : undefined}
           />
           <RadioList
             label="Applicability"

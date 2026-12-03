@@ -3,7 +3,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
 import { useExampleRoster } from "../example-roles/useExampleRoster";
 import { Identifier } from "../ui/Identifier";
-import { Person } from "../ui/Person";
+import { Person, type PersonRecord } from "../ui/Person";
 
 /** Supporting text that marks the signed-in member in a record. */
 export const SIGNED_IN_PERSON_LABEL = "You";
@@ -21,26 +21,30 @@ function UnnamedMember({ memberId, secondary }: { memberId: string; secondary?: 
   );
 }
 
+/** A person the record names: by name when the server sent one, else by member ID. */
+export function MemberPerson({ person, memberId, secondary }: {
+  person: PersonRecord | null | undefined; memberId: string; secondary?: string;
+}) {
+  if (person) return <Person person={person} secondary={secondary} />;
+  return <UnnamedMember memberId={memberId} secondary={secondary} />;
+}
+
 /**
- * Shows the members a record points at. Only staff screens use it, and they read the shared
- * example roster once for the page. A member the roster knows is a `Person` with the roster's
- * display name; "Name not set" appears only when the roster lists the member with an empty name.
- * Every other member has no name here and is shown by member ID.
+ * Shows the people a record names, marking the signed-in member as "You". A person the API
+ * returned by name is shown as is. A record that still carries only a member ID is looked up in
+ * the shared example roster (read once for the page); a member the roster does not know is shown
+ * by member ID.
  */
-export function useMemberPeople(currentMemberId: string): (memberId: string) => ReactNode {
+export function useMemberPeople(currentMemberId: string): (member: PersonRecord | string) => ReactNode {
   const { state } = useExampleRoster(true);
-  return (memberId) => {
+  return (member) => {
+    const memberId = typeof member === "string" ? member : member.id;
     const secondary = memberId === currentMemberId ? SIGNED_IN_PERSON_LABEL : undefined;
-    const member = state.kind === "ready"
+    if (typeof member !== "string") return <Person person={member} secondary={secondary} />;
+    const listed = state.kind === "ready"
       ? state.roster.members.find((candidate) => candidate.memberId === memberId)
       : undefined;
-    if (!member) return <UnnamedMember memberId={memberId} secondary={secondary} />;
-    return (
-      <Person
-        person={{ id: memberId, displayName: member.displayName, active: true }}
-        secondary={secondary}
-        showId={member.displayName.trim() === ""}
-      />
-    );
+    if (!listed) return <UnnamedMember memberId={memberId} secondary={secondary} />;
+    return <Person person={{ id: memberId, displayName: listed.displayName, active: true }} secondary={secondary} />;
   };
 }

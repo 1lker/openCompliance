@@ -28,6 +28,7 @@ import { ReviewerFeedbackForms } from "./ReviewerFeedbackForms";
 import type { AuditSelection, FeedbackSelection, ManualFeedbackTarget } from "./types";
 import { useEngagementDetail } from "./useEngagementDetail";
 import { useEngagementFeedbackLedger } from "./useEngagementFeedback";
+import { personInSentence } from "../program-scope/ScopeRecords";
 
 export function EngagementDetailSheet({
   access,
@@ -251,10 +252,10 @@ export function EngagementDetailSheet({
             </Text>
           </MetadataListItem>
           <MetadataListItem label="Reviewer">
-            {people(engagement.reviewerMemberId)}
+            {people(engagement.reviewer ?? engagement.reviewerMemberId)}
           </MetadataListItem>
           <MetadataListItem label="Created by">
-            {people(engagement.createdByMemberId)}
+            {people(engagement.createdBy ?? engagement.createdByMemberId)}
           </MetadataListItem>
           <MetadataListItem label="Created">
             <DateText value={engagement.createdAt} withTime />
@@ -266,7 +267,7 @@ export function EngagementDetailSheet({
           )}
           {engagement.revokedByMemberId && (
             <MetadataListItem label="Revoked by">
-              {people(engagement.revokedByMemberId)}
+              {people(engagement.revokedBy ?? engagement.revokedByMemberId)}
             </MetadataListItem>
           )}
         </MetadataList>
@@ -400,7 +401,7 @@ export function EngagementDetailSheet({
         isOpen={revokeOpen}
         onOpenChange={setRevokeOpen}
         title="Revoke engagement access?"
-        description={`Assigned reviewer ${engagement.reviewerMemberId} will immediately lose access to this engagement and its pinned evidence. You will retain read-only access to the engagement and feedback history.`}
+        description={`Assigned reviewer ${personInSentence(engagement.reviewer ?? engagement.reviewerMemberId)} will immediately lose access to this engagement and its pinned evidence. You will retain read-only access to the engagement and feedback history.`}
         actionLabel="Revoke engagement"
         actionVariant="destructive"
         isActionLoading={revokeBusy}

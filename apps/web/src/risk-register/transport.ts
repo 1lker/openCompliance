@@ -2,13 +2,17 @@ import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { ControlScopeError, requestControlResponse } from "../controls/transport";
 import type { paths } from "../generated/schema";
+import { peopleOf, type OptionalPeople } from "../people/personRecord";
 import { decodeScopeEntrySummary, isProgramRecordId, listProgramRecords, trimProgramText } from "../program-scope/transport";
 
 type Endpoint = paths["/api/program/risks"];
 type Revisions = paths["/api/program/risks/{id}/revisions"];
 type Create = Endpoint["post"]["requestBody"]["content"]["application/json"];
 type Revise = Revisions["post"]["requestBody"]["content"]["application/json"];
-export type Risk = Endpoint["get"]["responses"][200]["content"]["application/json"]["risks"][number];
+export type Risk = OptionalPeople<
+  Endpoint["get"]["responses"][200]["content"]["application/json"]["risks"][number],
+  "owner" | "createdBy" | "revisedBy"
+>;
 export type RiskDefinition = Required<Omit<Create, "workspaceId" | "memberId" | "requestId">>;
 export type RiskScopeSelection = Risk["scopeEntries"][number] & { description?: string };
 type RiskWriteResult = { status: 200 | 201; risk: Risk };
@@ -76,10 +80,13 @@ function decodeTreatment(value: unknown): Risk["treatment"] {
 }
 
 function decodeRisk(value: unknown): Risk {
+  const raw = record(value);
   const {
     id, title, riskStatement, ownerMemberId, ownerActive, scopeEntries, likelihood, impact, treatment, createdAt, createdByMemberId,
     revision, revisedAt, revisedByMemberId,
-  } = record(value);
+  } = raw;
+  const people = peopleOf(raw, { owner: "ownerMemberId", createdBy: "createdByMemberId", revisedBy: "revisedByMemberId" });
+  if (!people) throw new ControlScopeError();
   if (!isProgramRecordId(id) || !validText(title, 160) || !validText(riskStatement, 2000)
     || !isValidMemberId(ownerMemberId) || typeof ownerActive !== "boolean" || !isValidMemberId(createdByMemberId)
     || typeof createdAt !== "string" || !Number.isFinite(Date.parse(createdAt))
@@ -97,6 +104,7 @@ function decodeRisk(value: unknown): Risk {
     last = entryId;
   }
   return {
+    ...people,
     id, title, riskStatement, ownerMemberId, ownerActive, scopeEntries: entries,
     likelihood, impact, treatment: decodeTreatment(treatment), createdAt, createdByMemberId,
     revision, revisedAt, revisedByMemberId,

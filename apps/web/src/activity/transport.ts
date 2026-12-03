@@ -1,16 +1,23 @@
 import { ApiError, decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import type { components, paths } from "../generated/schema";
+import { personOf } from "../people/personRecord";
 import { sameAccess } from "../workspace-session/selectors";
 import { controlEventLabels } from "./controlEventLabels";
 
 type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["content"]["application/json"];
-export type ActivityEvent = components["schemas"]["ActivityEvent"] & {
+type PersonRef = components["schemas"]["PersonRef"];
+export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member" | "actor" | "previousMember"> & {
   applicabilityStatementId: string | null;
   policyId: string | null;
   policyRevision: number | null;
   documentId: string | null;
   documentVersion: number | null;
   previousMemberId: string | null;
+  actorMemberId: string | null;
+  /** The people of the event by display name; null when the server sent only member IDs. */
+  member: PersonRef | null;
+  actor: PersonRef | null;
+  previousMember: PersonRef | null;
 };
 export const statementExported = "applicability_statement_exported";
 export const auditStatementRead = "audit_applicability_statement_read";
@@ -99,6 +106,19 @@ function decodePreviousMember(kind: string, { previousMemberId }: Record<string,
   throw new Error("Invalid activity previous member");
 }
 
+function decodeActor({ actorMemberId }: Record<string, unknown>): string | null {
+  if (actorMemberId === undefined || actorMemberId === null) return null;
+  if (isMemberId(actorMemberId)) return actorMemberId;
+  throw new Error("Invalid activity actor");
+}
+
+/** The person named by `memberId`, when the server sent one; it must name that same member. */
+function decodePerson(value: unknown, memberId: string | null): PersonRef | null {
+  const person = personOf(value, memberId);
+  if (person === undefined) throw new Error("Invalid activity person");
+  return person;
+}
+
 function decodeEvent(value: unknown): ActivityEvent {
   if (!isRecord(value)) throw new Error("Invalid activity event");
   const { id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, applicabilityStatementId } = value;
@@ -111,6 +131,7 @@ function decodeEvent(value: unknown): ActivityEvent {
   const policy = decodePolicyTarget(kind, value);
   const document = decodeDocumentTarget(kind, value);
   const previousMemberId = decodePreviousMember(kind, value);
+  const actorMemberId = decodeActor(value);
   const otherTargets = [checkId, externalFindingId, auditEngagementId, auditItemId];
   if (control.controlId !== null && otherTargets.some((target) => target !== null)) {
     throw new Error("Invalid activity control target");
@@ -134,6 +155,10 @@ function decodeEvent(value: unknown): ActivityEvent {
     id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, ...control, ...policy, ...document,
     applicabilityStatementId: typeof applicabilityStatementId === "string" ? applicabilityStatementId : null,
     previousMemberId,
+    actorMemberId,
+    member: decodePerson(value.member, memberId),
+    actor: decodePerson(value.actor, actorMemberId),
+    previousMember: decodePerson(value.previousMember, previousMemberId),
   };
 }
 

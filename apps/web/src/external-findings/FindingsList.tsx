@@ -82,7 +82,7 @@ export function FindingsList({
               key: "testerMemberId",
               header: "Assigned tester",
               width: pixel(140),
-              renderCell: (finding) => people(finding.testerMemberId),
+              renderCell: (finding) => people(finding.tester ?? finding.testerMemberId),
             },
           ]}
         />

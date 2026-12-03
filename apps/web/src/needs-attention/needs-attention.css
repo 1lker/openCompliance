@@ -17,11 +17,6 @@
   white-space: normal;
 }
 
-.needs-attention-code {
-  overflow-wrap: break-word;
-  word-break: normal;
-}
-
 .needs-attention-partial {
   padding: 0 var(--spacing-4) var(--spacing-3);
 }

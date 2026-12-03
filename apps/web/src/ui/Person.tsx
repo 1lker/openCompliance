@@ -13,6 +13,11 @@ export const NO_OWNER_LABEL = "No owner";
 export const UNNAMED_PERSON_LABEL = "Name not set";
 export const INACTIVE_PERSON_LABEL = "Left the workspace";
 
+/** The name a person is shown by inside a sentence: the display name, or "Name not set". */
+export function personName(person: PersonRecord): string {
+  return person.displayName.trim() || UNNAMED_PERSON_LABEL;
+}
+
 /**
  * A person is always a name. The ID is secondary text, shown only where people
  * can share a name (`showId`), and it never becomes the label. `null` is an
@@ -38,7 +43,7 @@ export function Person({
     );
   }
   const displayName = person.displayName.trim();
-  const name = displayName || UNNAMED_PERSON_LABEL;
+  const name = personName(person);
   const supporting = [secondary, person.active ? null : INACTIVE_PERSON_LABEL, showId ? person.id : null]
     .filter((part): part is string => Boolean(part))
     .join(" · ");

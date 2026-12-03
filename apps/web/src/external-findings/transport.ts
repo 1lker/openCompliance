@@ -1,9 +1,10 @@
 import { ApiError } from "../api";
 import type { components } from "../generated/schema";
+import { peopleOf, type OptionalPeople } from "../people/personRecord";
 
-export type Finding = components["schemas"]["Finding"];
-export type FindingDetails = components["schemas"]["FindingDetails"];
-export type FindingPage = components["schemas"]["FindingPage"];
+export type Finding = OptionalPeople<components["schemas"]["Finding"], "createdBy" | "tester" | "remediationOwner">;
+export type FindingDetails = Finding & Omit<components["schemas"]["FindingDetails"], keyof components["schemas"]["Finding"]>;
+export type FindingPage = Omit<components["schemas"]["FindingPage"], "findings"> & { findings: Finding[] };
 export type CreateFinding = components["schemas"]["CreateFinding"];
 export type RecordReport = components["schemas"]["RecordReport"];
 export type Report = components["schemas"]["Report"];
@@ -68,7 +69,10 @@ function isFinding(value: unknown): value is Finding {
     && isNonEmptyString(value.createdByMemberId)
     && isNonEmptyString(value.testerMemberId)
     && isNonEmptyString(value.remediationOwnerMemberId)
-    && isTimestamp(value.createdAt);
+    && isTimestamp(value.createdAt)
+    && peopleOf(value, {
+      createdBy: "createdByMemberId", tester: "testerMemberId", remediationOwner: "remediationOwnerMemberId",
+    }) !== undefined;
 }
 
 function isReport(value: unknown): value is Report {

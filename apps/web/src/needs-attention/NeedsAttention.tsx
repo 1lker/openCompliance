@@ -1,7 +1,6 @@
 import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -12,6 +11,7 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ApiError, WorkspaceAccess } from "../api";
 import type { NeedsAttentionSnapshot } from "../overview-workflow/workflowState";
+import { personName } from "../ui/Person";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import {
   attentionGroupKeys,
@@ -75,7 +75,7 @@ function Owner({ row }: { row: AttentionRow }) {
   if (!row.ownerMemberId) return <>No owner</>;
   return (
     <>
-      Owner <Code size="inherit" className="needs-attention-code"><bdi>{row.ownerMemberId}</bdi></Code>
+      Owner <bdi>{row.owner ? personName(row.owner) : row.ownerMemberId}</bdi>
       {row.ownerActive ? "" : " (inactive)"}
     </>
   );

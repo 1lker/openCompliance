@@ -2,6 +2,7 @@ import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
 import type { components, paths } from "../generated/schema";
+import { peopleOf, type OptionalPeople } from "../people/personRecord";
 import { isProgramRecordId, listProgramRecords, trimProgramText } from "../program-scope/transport";
 
 type Schemas = components["schemas"];
@@ -10,9 +11,20 @@ type Append = paths["/api/program/policies/{id}/revisions"]["post"]["requestBody
 type Review = paths["/api/program/policies/{id}/revisions/{revision}/review"]["post"]["requestBody"]["content"]["application/json"];
 type Publish = paths["/api/program/policies/{id}/revisions/{revision}/publish"]["post"]["requestBody"]["content"]["application/json"];
 type Submit = paths["/api/program/policies/{id}/revisions/{revision}/submit"]["post"]["requestBody"]["content"]["application/json"];
-export type Policy = Schemas["PolicySummary"];
-export type PolicyDetail = Schemas["PolicyDetail"];
-export type PolicyRevision = Schemas["PolicyRevision"];
+export type Policy = OptionalPeople<Schemas["PolicySummary"], "owner" | "createdBy">;
+export type PolicyDetail = Omit<Schemas["PolicyDetail"], "policy" | "currentRevision" | "inForceRevision" | "lastPublishedRevision"> & {
+  policy: Policy;
+  currentRevision: PolicyRevision;
+  inForceRevision: PolicyRevision | null;
+  lastPublishedRevision: PolicyRevision | null;
+};
+type RevisionSchema = Schemas["PolicyRevision"];
+/** A revision whose people may be missing, as on a server that sends only member IDs. */
+export type PolicyRevision = Omit<OptionalPeople<RevisionSchema, "createdBy">, "submission" | "review" | "publication"> & {
+  submission: OptionalPeople<NonNullable<RevisionSchema["submission"]>, "submittedBy"> | null;
+  review: OptionalPeople<NonNullable<RevisionSchema["review"]>, "reviewedBy"> | null;
+  publication: OptionalPeople<NonNullable<RevisionSchema["publication"]>, "publishedBy"> | null;
+};
 export type PolicyDraft = Pick<Create, "title" | "content">;
 export type PolicyChange = Pick<Append, "changeClass" | "changeReason">;
 export type PolicyReview = Pick<Review, "decision" | "reason" | "singleOperator" | "effectiveFrom" | "nextReviewOn">;
@@ -85,8 +97,11 @@ function knownState(value: unknown): value is PolicyState {
 }
 
 function decodeSummary(value: unknown): Policy {
+  const raw = record(value);
   const { id, title, currentRevision, currentState, latestPublishedRevision, lastPublishedAt, createdAt, createdByMemberId,
-    ownerMemberId, reviewIntervalMonths, inForceRevision, effectiveFrom, nextReviewOn, reviewDue, retiredAt } = record(value);
+    ownerMemberId, reviewIntervalMonths, inForceRevision, effectiveFrom, nextReviewOn, reviewDue, retiredAt } = raw;
+  const people = peopleOf(raw, { owner: "ownerMemberId", createdBy: "createdByMemberId" });
+  if (!people) throw new ControlScopeError();
   if (!isProgramRecordId(id) || !validTitle(title) || !revisionNumber(currentRevision) || !knownState(currentState)
     || !timestamp(createdAt) || !isValidMemberId(createdByMemberId) || !isValidMemberId(ownerMemberId)
     || !optionalRevision(reviewIntervalMonths) || !optionalRevision(inForceRevision) || !optionalDate(effectiveFrom)
@@ -95,12 +110,21 @@ function decodeSummary(value: unknown): Policy {
   if (lastPublishedAt !== null && !timestamp(lastPublishedAt)) throw new ControlScopeError();
   if ((latestPublishedRevision === null) !== (lastPublishedAt === null)) throw new ControlScopeError();
   if ((inForceRevision === null) !== (effectiveFrom === null)) throw new ControlScopeError();
-  return { id, title, currentRevision, currentState, latestPublishedRevision, lastPublishedAt, createdAt, createdByMemberId,
+  return { ...people, id, title, currentRevision, currentState, latestPublishedRevision, lastPublishedAt, createdAt, createdByMemberId,
     ownerMemberId, reviewIntervalMonths, inForceRevision, effectiveFrom, nextReviewOn, reviewDue, retiredAt };
 }
 
+/** The people of a revision or one of its receipts; throws when one names another member. */
+function receiptPeople<K extends string>(value: Record<string, unknown>, fields: Record<K, string>) {
+  const people = peopleOf(value, fields);
+  if (!people) throw new ControlScopeError();
+  return people;
+}
+
 function decodeRevision(value: unknown, expectedId?: string): PolicyRevision {
-  const { policyId, revision, title, content, createdAt, createdByMemberId, state, change, submission, review, publication } = record(value);
+  const raw = record(value);
+  const { policyId, revision, title, content, createdAt, createdByMemberId, state, change, submission, review, publication } = raw;
+  const people = receiptPeople(raw, { createdBy: "createdByMemberId" });
   if (!isProgramRecordId(policyId) || (expectedId !== undefined && policyId !== expectedId) || !revisionNumber(revision)
     || !validTitle(title) || !validContent(content) || !timestamp(createdAt) || !isValidMemberId(createdByMemberId)
     || !knownState(state)) throw new ControlScopeError();
@@ -117,22 +141,27 @@ function decodeRevision(value: unknown, expectedId?: string): PolicyRevision {
   if (submission !== null) {
     const { submittedAt, submittedByMemberId } = record(submission);
     if (!timestamp(submittedAt) || !isValidMemberId(submittedByMemberId)) throw new ControlScopeError();
-    submissionReceipt = { submittedAt, submittedByMemberId };
+    submissionReceipt = { ...receiptPeople(record(submission), { submittedBy: "submittedByMemberId" }), submittedAt, submittedByMemberId };
   }
   if (review !== null) {
     const { decision, reason, reviewedAt, reviewedByMemberId, singleOperator } = record(review);
     if ((decision !== "approved" && decision !== "changes_requested") || typeof reason !== "string" || normalizePolicyReason(reason) !== reason
       || !timestamp(reviewedAt) || !isValidMemberId(reviewedByMemberId) || typeof singleOperator !== "boolean") throw new ControlScopeError();
-    reviewReceipt = { decision, reason, reviewedAt, reviewedByMemberId, singleOperator };
+    reviewReceipt = {
+      ...receiptPeople(record(review), { reviewedBy: "reviewedByMemberId" }), decision, reason, reviewedAt, reviewedByMemberId, singleOperator,
+    };
   }
   if (publication !== null) {
     const { publishedAt, publishedByMemberId, effectiveFrom, nextReviewOn, supersedesRevision, approvalRecorded } = record(publication);
     if (reviewReceipt?.decision !== "approved" || !timestamp(publishedAt) || !isValidMemberId(publishedByMemberId)
       || !isControlDate(effectiveFrom) || !optionalDate(nextReviewOn) || !optionalRevision(supersedesRevision)
       || typeof approvalRecorded !== "boolean") throw new ControlScopeError();
-    publicationReceipt = { publishedAt, publishedByMemberId, effectiveFrom, nextReviewOn, supersedesRevision, approvalRecorded };
+    publicationReceipt = {
+      ...receiptPeople(record(publication), { publishedBy: "publishedByMemberId" }),
+      publishedAt, publishedByMemberId, effectiveFrom, nextReviewOn, supersedesRevision, approvalRecorded,
+    };
   }
-  return { policyId, revision, title, content, createdAt, createdByMemberId, state, change: changeReceipt, submission: submissionReceipt,
+  return { ...people, policyId, revision, title, content, createdAt, createdByMemberId, state, change: changeReceipt, submission: submissionReceipt,
     review: reviewReceipt, publication: publicationReceipt };
 }
 

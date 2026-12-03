@@ -4,6 +4,7 @@ import { ControlScopeError, requestControlResponse } from "../controls/transport
 import { isCheckId } from "../exception-readiness/transport";
 import type { components } from "../generated/schema";
 import { evidenceHref } from "../overview-workflow/workflowState";
+import { personOf } from "../people/personRecord";
 import { isProgramRecordId } from "../program-scope/transport";
 import { scopedControlHref } from "../scoped-control-evidence/transport";
 import { views } from "../workspace-nav";
@@ -65,12 +66,15 @@ function decodeRow(value: unknown): AttentionRow {
     || (revision !== null && (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1))) {
     throw new ControlScopeError();
   }
+  const owner = personOf(value.owner, ownerMemberId);
+  if (owner === undefined) throw new ControlScopeError();
   return {
     recordKind: recordKind as AttentionRow["recordKind"],
     id,
     label,
     ownerMemberId,
     ownerActive,
+    owner,
     since,
     checkId,
     evidenceRevisionDigest,

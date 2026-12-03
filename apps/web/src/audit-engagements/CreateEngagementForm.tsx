@@ -320,7 +320,7 @@ export function CreateEngagementForm({
         } else if (error.status === 404) {
           setSubmitError("The reviewer or a selected evidence record is unavailable in this workspace.");
         } else if (error.status === 400) {
-          setSubmitError("Verify the title, reviewer member ID, UTC dates, and selected items.");
+          setSubmitError("Verify the title, reviewer, UTC dates, and selected items.");
         } else {
           setSubmitError("Could not create the audit engagement. Try again.");
         }
@@ -383,7 +383,7 @@ export function CreateEngagementForm({
           <AssignmentMemberSelector
             access={access}
             role="reviewer"
-            label="Reviewer member ID"
+            label="Reviewer"
             description="Provisioned reviewer in this workspace (different from the operator)."
             placeholder="Select reviewer"
             value={reviewerMemberId}

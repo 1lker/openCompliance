@@ -15,7 +15,7 @@ import ManualEvidenceDetails from "./ManualEvidenceDetails";
 function RecordedBy({ label, person, member, timestamp }: {
   label: string; person: PersonRecord | undefined; member: string; timestamp: string;
 }) {
-  if (!person) return <ScopeRecordTime label={`${label} by`} member={member} timestamp={timestamp} plain />;
+  if (!person) return <ScopeRecordTime label={`${label} by`} member={member} timestamp={timestamp} />;
   return <Person person={person} secondary={`${label} ${formatDateTime(timestamp)}`} />;
 }
 

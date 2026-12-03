@@ -1,6 +1,7 @@
 import { ApiError, type Check, type Observation, type WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
+import { peopleOf } from "../people/personRecord";
 import type {
   AuditEngagement,
   AuditFeedbackEvent,
@@ -143,7 +144,8 @@ export function isAuditEngagement(value: unknown): value is AuditEngagement {
     && (value.revokedAt === undefined || value.revokedAt === null || isTimestamp(value.revokedAt))
     && (value.revokedByMemberId === undefined
       || value.revokedByMemberId === null
-      || isNonEmptyString(value.revokedByMemberId));
+      || isNonEmptyString(value.revokedByMemberId))
+    && peopleOf(value, { reviewer: "reviewerMemberId", createdBy: "createdByMemberId", revokedBy: "revokedByMemberId" }) !== undefined;
 }
 
 function isFeedbackSelection(value: unknown): value is FeedbackSelection {
