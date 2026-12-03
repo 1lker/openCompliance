@@ -13,14 +13,22 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useState, type ReactNode } from "react";
 import type { Check } from "../api";
 import { CheckResult } from "../WorkspaceOverview";
-import { PeriodCoverageBadge, REPORT_OUTCOMES, ReportOutcomeBadge } from "./EngagementBadges";
+import { PeriodCoverageBadge, ProwlerVerdictBadge, REPORT_OUTCOMES, ReportOutcomeBadge } from "./EngagementBadges";
 import {
   formatSelectionLabel,
   isValidSha256,
+  prowlerObservedUtcDate,
+  prowlerSelectionKey,
   selectionKey,
   selectionMatches,
 } from "./helpers";
-import type { AuditSelection, CheckCandidateState, FindingCandidateState, SelectedManualEvidence } from "./types";
+import type {
+  AuditSelection,
+  CheckCandidateState,
+  FindingCandidateState,
+  PinnedProwlerCandidate,
+  SelectedManualEvidence,
+} from "./types";
 
 export function CreateEngagementSelectionPicker({
   periodFrom,
@@ -28,6 +36,7 @@ export function CreateEngagementSelectionPicker({
   selections,
   canonicalSelections,
   manualEvidence,
+  prowlerEvidence,
   statementSelected,
   windowSelected,
   manualEvidencePicker,
@@ -40,12 +49,14 @@ export function CreateEngagementSelectionPicker({
   onAddSelection,
   onRemoveSelection,
   onRemoveManualEvidence,
+  onRemoveProwlerEvidence,
 }: {
   periodFrom: string;
   periodUntil: string;
   selections: AuditSelection[];
   canonicalSelections: AuditSelection[];
   manualEvidence: SelectedManualEvidence[];
+  prowlerEvidence: readonly PinnedProwlerCandidate[];
   statementSelected: boolean;
   windowSelected: boolean;
   manualEvidencePicker: ReactNode;
@@ -58,6 +69,7 @@ export function CreateEngagementSelectionPicker({
   onAddSelection: (selection: AuditSelection) => void;
   onRemoveSelection: (selection: AuditSelection) => void;
   onRemoveManualEvidence: (item: SelectedManualEvidence) => void;
+  onRemoveProwlerEvidence: (item: PinnedProwlerCandidate) => void;
 }) {
   const [pickerSource, setPickerSource] = useState<"checks" | "findings" | "manual" | "manual-evidence">("checks");
   const [manualKind, setManualKind] = useState<"check" | "report">("check");
@@ -66,7 +78,8 @@ export function CreateEngagementSelectionPicker({
   const [manualFindingId, setManualFindingId] = useState("");
   const [manualReportId, setManualReportId] = useState("");
   const [manualError, setManualError] = useState("");
-  const count = canonicalSelections.length + manualEvidence.length + Number(statementSelected) + Number(windowSelected);
+  const listedSelectionCount = canonicalSelections.length + manualEvidence.length + prowlerEvidence.length;
+  const count = listedSelectionCount + Number(statementSelected) + Number(windowSelected);
   const atLimit = count >= 50;
 
   function addManualSelection() {
@@ -334,7 +347,7 @@ export function CreateEngagementSelectionPicker({
 
       {pickerSource === "manual-evidence" && manualEvidencePicker}
 
-      {count > 0 && (
+      {listedSelectionCount > 0 && (
         <VStack gap={2} className="engagements-card-surface" aria-label="Selected evidence items">
           <Text type="label" weight="semibold">Selected items</Text>
           <List density="compact" hasDividers edge="flush">
@@ -372,6 +385,42 @@ export function CreateEngagementSelectionPicker({
                 description={<Text as="span" type="supporting" color="secondary">Manual evidence · Control {item.selection.controlId}</Text>}
                 endContent={<Button label={`Remove ${item.evidence.title}`} variant="ghost" size="sm"
                   isDisabled={submitting} onClick={() => onRemoveManualEvidence(item)} />}
+              />
+            ))}
+            {prowlerEvidence.map((item) => (
+              <ListItem
+                key={`prowler:${prowlerSelectionKey(item.selection)}`}
+                align="start"
+                label={
+                  <Text weight="semibold" className="engagements-prowler-title">
+                    Prowler {item.evidence.scannerVersion} · {item.evidence.checkId}
+                  </Text>
+                }
+                description={
+                  <VStack gap={1}>
+                    <Text type="supporting" color="secondary">
+                      Prowler result · Control {item.selection.controlId} · Revision {item.selection.controlRevision} · Result {item.selection.prowlerEvidenceId}
+                    </Text>
+                    <HStack gap={1.5} wrap="wrap" vAlign="center">
+                      <ProwlerVerdictBadge verdict={item.evidence.reportedVerdict} />
+                      <PeriodCoverageBadge
+                        date={prowlerObservedUtcDate(item.evidence.observedAt)}
+                        periodFrom={periodFrom}
+                        periodUntil={periodUntil}
+                      />
+                    </HStack>
+                  </VStack>
+                }
+                endContent={
+                  <Button
+                    type="button"
+                    label={`Remove Prowler result ${item.selection.prowlerEvidenceId}`}
+                    variant="ghost"
+                    size="sm"
+                    isDisabled={submitting}
+                    onClick={() => onRemoveProwlerEvidence(item)}
+                  />
+                }
               />
             ))}
           </List>

@@ -5,6 +5,7 @@ import { Skeleton, type SkeletonRadius } from "@astryxdesign/core/Skeleton";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import { isValidIsoDate } from "./helpers";
+import type { FreshnessAtImport, ReportedCoverage, ReportedVerdict } from "../controls/prowlerEvidenceTransport";
 import type { AuditFeedbackKind, RecordedDisposition, ReportOutcome } from "./types";
 
 type BadgeTone = "neutral" | "warning" | "error";
@@ -168,6 +169,82 @@ export function DispositionBadge({ disposition }: { disposition: RecordedDisposi
 
 export function FeedbackKindBadge({ kind }: { kind: AuditFeedbackKind }) {
   return <SemanticBadge spec={FEEDBACK_KINDS[kind]} />;
+}
+
+const PROWLER_VERDICTS: Record<ReportedVerdict, BadgeSpec> = {
+  pass: {
+    label: "Scanner reported: Pass",
+    icon: "check",
+    variant: "neutral",
+    toneClass: "engagements-badge-neutral",
+  },
+  fail: {
+    label: "Scanner reported: Fail",
+    icon: "close",
+    variant: "error",
+    toneClass: "engagements-badge-error",
+  },
+};
+
+const PROWLER_COVERAGE: Record<ReportedCoverage, BadgeSpec> = {
+  complete: {
+    label: "Coverage: Complete",
+    icon: "check",
+    variant: "neutral",
+    toneClass: "engagements-badge-neutral",
+  },
+  partial: {
+    label: "Coverage: Partial",
+    icon: "warning",
+    variant: "warning",
+    toneClass: "engagements-badge-warning",
+  },
+  unknown: {
+    label: "Coverage: Unknown",
+    icon: "info",
+    variant: "warning",
+    toneClass: "engagements-badge-warning",
+  },
+};
+
+const PROWLER_FRESHNESS: Record<FreshnessAtImport, BadgeSpec> = {
+  recent: {
+    label: "Freshness at import: Recent",
+    icon: "info",
+    variant: "neutral",
+    toneClass: "engagements-badge-neutral",
+  },
+  stale: {
+    label: "Freshness at import: Stale",
+    icon: "warning",
+    variant: "warning",
+    toneClass: "engagements-badge-warning",
+  },
+};
+
+export function ProwlerVerdictBadge({ verdict }: { verdict: ReportedVerdict }) {
+  return <SemanticBadge spec={PROWLER_VERDICTS[verdict]} />;
+}
+
+export function ProwlerCoverageBadge({ coverage }: { coverage: ReportedCoverage }) {
+  return <SemanticBadge spec={PROWLER_COVERAGE[coverage]} />;
+}
+
+export function ProwlerFreshnessBadge({ freshness }: { freshness: FreshnessAtImport }) {
+  return <SemanticBadge spec={PROWLER_FRESHNESS[freshness]} />;
+}
+
+export function ProwlerPinnedBadge() {
+  return (
+    <SemanticBadge
+      spec={{
+        label: "Pinned",
+        icon: "check",
+        variant: "neutral",
+        toneClass: "engagements-badge-neutral",
+      }}
+    />
+  );
 }
 
 export function ThreadStatusBadge({ resolved }: { resolved: boolean }) {

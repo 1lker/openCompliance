@@ -10,6 +10,7 @@ import type {
   ExternalFinding,
   ExternalReport,
   ParsedEngagementParams,
+  ProwlerEvidenceSelection,
   RecordedDisposition,
   ReportOutcome,
 } from "./types";
@@ -250,6 +251,45 @@ export function canonicalizeSelections(selections: AuditSelection[]): AuditSelec
     }
     return 0;
   });
+}
+
+export function prowlerObservedUtcDate(observedAt: string): string {
+  const timestamp = Date.parse(observedAt);
+  if (!Number.isFinite(timestamp)) return "";
+  return new Date(timestamp).toISOString().slice(0, 10);
+}
+
+export function isProwlerEvidenceInPeriod(observedAt: string, from: string, until: string): boolean {
+  if (!isValidIsoDate(from) || !isValidIsoDate(until) || from >= until) return false;
+  const observedOn = prowlerObservedUtcDate(observedAt);
+  return isValidIsoDate(observedOn) && observedOn >= from && observedOn < until;
+}
+
+export function prowlerRecordKey(controlId: string, prowlerEvidenceId: string): string {
+  return `${controlId}:${prowlerEvidenceId}`;
+}
+
+export function prowlerSelectionKey(selection: ProwlerEvidenceSelection): string {
+  return `${selection.controlId}:${selection.controlRevision}:${selection.prowlerEvidenceId}`;
+}
+
+/** Deduplicates and sorts Prowler selections canonically to match backend request hashing. */
+export function canonicalizeProwlerSelections(
+  selections: readonly ProwlerEvidenceSelection[],
+): ProwlerEvidenceSelection[] {
+  const unique = new Map<string, ProwlerEvidenceSelection>();
+  for (const { controlId, controlRevision, prowlerEvidenceId } of selections) {
+    unique.set(prowlerRecordKey(controlId, prowlerEvidenceId), {
+      controlId,
+      controlRevision,
+      prowlerEvidenceId,
+    });
+  }
+  return [...unique.values()].sort((left, right) =>
+    compareStrings(left.controlId, right.controlId)
+    || (left.controlRevision - right.controlRevision)
+    || compareStrings(left.prowlerEvidenceId, right.prowlerEvidenceId),
+  );
 }
 
 /** Generates a `valid_id`-compliant request token (`1..64` chars in `[a-z0-9_-]`). */
