@@ -15,6 +15,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "policies"
     || requestedView === "assigned-policies"
     || requestedView === "members"
+    || requestedView === "my-work"
     || requestedView === "activity"
     || requestedView === "roadmap"
     || requestedView === "github"
@@ -32,7 +33,8 @@ export function isCheckView(view: WorkspaceView): view is "overview" | "evidence
 export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedView, "overview" | "evidence"> {
   return view === "engagements" || view === "findings" || view === "controls" || view === "activity" || view === "members"
     || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies"
-    || view === "assigned-policies" || view === "frameworks" || view === "google-workspace" || view === "setup-check";
+    || view === "assigned-policies" || view === "frameworks" || view === "my-work" || view === "google-workspace"
+    || view === "setup-check";
 }
 
 export function isProtectedView(view: WorkspaceView): view is ProtectedView {
@@ -72,6 +74,7 @@ export function isRoleRestricted(
   view: WorkspaceView,
 ): boolean {
   if (!access) return false;
+  if (view === "my-work") return access.workspaceId === "demo";
   if (access.role === "participant") return view !== "assigned-policies" || access.workspaceId === "demo";
   if (view === "assigned-policies") return true;
   if (view === "google-workspace") return access.role !== "operator";
@@ -137,6 +140,7 @@ export function resolveInternalNavigationTarget(
     && requested !== "policies"
     && requested !== "assigned-policies"
     && requested !== "members"
+    && requested !== "my-work"
     && requested !== "activity"
     && requested !== "roadmap"
     && requested !== "github"

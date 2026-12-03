@@ -115,7 +115,7 @@ macro_rules! exception_state_sql {
     };
 }
 
-pub(super) const EXCEPTION_STATE: &str = exception_state_sql!();
+pub(crate) const EXCEPTION_STATE: &str = exception_state_sql!();
 
 const EXCEPTION_SELECT: &str = concat!(
     "SELECT p.id::text AS id, p.evidence_revision_digest, p.owner_member_id,

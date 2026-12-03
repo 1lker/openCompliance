@@ -8,11 +8,11 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, types::Json as DbJson};
 use utoipa::ToSchema;
 
-use super::{PINNED_REQUEST_FIELDS, PINNED_REQUEST_JOINS};
+use super::{PINNED_REQUEST_FIELDS, PINNED_REQUEST_JOINS, REQUEST_UNSUBMITTED};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
-    control_register::{PAGE_SIZE, invalid, operator, positive_id},
+    control_register::{PAGE_SIZE, TODAY_UTC, date_overdue, invalid, operator, positive_id},
 };
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize, ToSchema)]
@@ -131,17 +131,17 @@ pub(crate) async fn list(
     } else {
         ""
     };
+    let overdue = date_overdue("request.due_on");
     let snapshot:Snapshot=sqlx::query_as(&format!(
         "WITH input AS NOT MATERIALIZED (
-            SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date AS as_of,
+            SELECT {TODAY_UTC} AS as_of,
                    $2::text AS assignee_member_id,$3::date AS after_due_on,$4::bigint AS after_id,$5::bigint AS after_control_id
          ), matching AS NOT MATERIALIZED (
             SELECT request.workspace_id,request.control_id,request.id,request.control_revision,request.later_control_revision,
                    request.prompt,request.assignee_member_id,request.due_on,request.requested_at,request.requested_by_member_id
             FROM control_evidence_requests request CROSS JOIN input
-            WHERE request.workspace_id=$1 AND request.due_on<input.as_of {assignee_filter}
-              AND NOT EXISTS (SELECT 1 FROM control_evidence_request_submissions submission
-                  WHERE (submission.workspace_id,submission.control_id,submission.evidence_request_id)=(request.workspace_id,request.control_id,request.id))
+            WHERE request.workspace_id=$1 AND {overdue} {assignee_filter}
+              AND {REQUEST_UNSUBMITTED}
          ), page AS MATERIALIZED (
             SELECT request.* FROM matching request CROSS JOIN input {cursor_filter}
             ORDER BY request.due_on,request.id,request.control_id LIMIT $6
