@@ -338,6 +338,55 @@ async fn every_example_role_starts_with_assigned_content() {
     )
     .await;
     assert_eq!(assigned["assignments"].as_array().unwrap().len(), 1);
+
+    let feedback = json_body(
+        send(
+            &app,
+            "GET",
+            &format!(
+                "/api/audit-engagements/{}/feedback",
+                engagement["id"].as_str().unwrap()
+            ),
+            Some(&reviewer),
+            None,
+        )
+        .await,
+    )
+    .await;
+    let entries = feedback["entries"].as_array().unwrap();
+    assert!(entries.iter().any(|entry| entry["kind"] == "disposition"));
+    assert!(entries.iter().any(|entry| entry["kind"] == "response"));
+
+    let reports: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM external_finding_reports WHERE workspace_id = $1 AND recorded_by_member_id = $2",
+    )
+    .bind(WORKSPACE)
+    .bind(roster::TESTER)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(reports, 1);
+
+    let operator = enter(roster::OPERATOR).await;
+    let work = json_body(send(&app, "GET", "/api/my-work", Some(&operator), None).await).await;
+    assert!(work["groups"]["overdue"]["total"].as_i64().unwrap() > 0);
+    let attention = json_body(
+        send(
+            &app,
+            "GET",
+            "/api/workspace/readiness/needs-attention",
+            Some(&operator),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert!(
+        attention["groups"]["overdueReviews"]["total"]
+            .as_i64()
+            .unwrap()
+            > 0
+    );
 }
 
 async fn operator(app: &Router) -> String {
@@ -583,4 +632,154 @@ async fn restart_seeding_restores_the_roster_and_keeps_removed_members_removed()
     .await
     .unwrap();
     assert_eq!((profiles, deactivated, added), (1, 1, 1));
+}
+
+/// Every table the example content writes, so a repeated seed can be compared with the first.
+const SEEDED_TABLES: [&str; 21] = [
+    "framework_packs",
+    "framework_pack_activations",
+    "framework_requirement_mappings",
+    "control_adoptions",
+    "control_adoption_entries",
+    "program_controls",
+    "program_control_revisions",
+    "program_scope_entries",
+    "program_risks",
+    "program_risk_revisions",
+    "risk_treatment_controls",
+    "control_scope_links",
+    "control_evidence_links",
+    "control_evidence_requests",
+    "audit_engagements",
+    "audit_engagement_feedback",
+    "external_findings",
+    "external_finding_reports",
+    "program_policies",
+    "program_policy_revisions",
+    "policy_acknowledgement_assignments",
+];
+
+async fn seeded_counts(pool: &PgPool) -> Vec<i64> {
+    let mut counts = Vec::with_capacity(SEEDED_TABLES.len());
+    for table in SEEDED_TABLES {
+        counts.push(workspace_count(pool, table).await);
+    }
+    counts
+}
+
+async fn get(app: &Router, cookie: &str, path: &str) -> Value {
+    let response = send(app, "GET", path, Some(cookie), None).await;
+    assert_eq!(response.status(), StatusCode::OK, "{path}");
+    json_body(response).await
+}
+
+fn items<'a>(value: &'a Value, key: &str) -> &'a Vec<Value> {
+    value[key].as_array().unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_example_program_is_seeded_once_and_a_restart_adds_nothing() {
+    let (pool, _turn) = example_pool().await;
+    let state = state(&pool, true);
+    content::seed(&state).await.unwrap();
+    let first = seeded_counts(&pool).await;
+    super::seed(&pool, None).await.unwrap();
+    content::seed(&state).await.unwrap();
+    assert_eq!(seeded_counts(&pool).await, first);
+
+    let app = crate::app(state, Path::new("unused"));
+    let operator = operator(&app).await;
+    let packs = get(&app, &operator, "/api/framework-packs").await;
+    let active: Vec<&Value> = items(&packs, "packs")
+        .iter()
+        .filter(|pack| pack["active"] == true)
+        .collect();
+    assert_eq!(active.len(), 1);
+    assert_eq!(active[0]["origin"], "shipped");
+
+    let controls = get(&app, &operator, "/api/controls").await;
+    assert!(!items(&controls, "controls").is_empty());
+    let adopted: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM control_adoption_entries WHERE workspace_id = $1 AND control_id IS NOT NULL",
+    )
+    .bind(WORKSPACE)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let owned_elsewhere: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM program_controls WHERE workspace_id = $1 AND owner_member_id <> $2",
+    )
+    .bind(WORKSPACE)
+    .bind(roster::OPERATOR)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(adopted > 1);
+    assert_eq!(owned_elsewhere, 0, "only operators own controls");
+
+    assert_eq!(
+        items(&get(&app, &operator, "/api/program/risks").await, "risks").len(),
+        2
+    );
+    assert_eq!(
+        items(&get(&app, &operator, "/api/program/scope").await, "entries").len(),
+        3
+    );
+    let linked: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM control_evidence_links WHERE workspace_id = $1),
+                (SELECT count(*) FROM control_scope_links WHERE workspace_id = $1),
+                (SELECT count(*) FROM risk_treatment_controls WHERE workspace_id = $1)",
+    )
+    .bind(WORKSPACE)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(linked.0 > 0 && linked.1 > 0 && linked.2 >= 2, "{linked:?}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_example_starts_with_overdue_work_by_the_example_clock() {
+    let (pool, _turn) = example_pool().await;
+    let state = state(&pool, true);
+    content::seed(&state).await.unwrap();
+    let first_day = super::program::first_day(&pool).await.unwrap();
+    let today: chrono::NaiveDate =
+        sqlx::query_scalar(&format!("SELECT {}", crate::control_register::TODAY_UTC))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let app = crate::app(state, Path::new("unused"));
+    let operator = operator(&app).await;
+
+    let work = get(&app, &operator, "/api/my-work").await;
+    let due =
+        |item: &Value| -> chrono::NaiveDate { item["dueOn"].as_str().unwrap().parse().unwrap() };
+    let review = items(&work["groups"]["overdue"], "items")
+        .iter()
+        .find(|item| item["kind"] == "control_review")
+        .unwrap();
+    assert!(due(review) < first_day);
+
+    let request = ["overdue", "dueSoon", "upcoming"]
+        .iter()
+        .flat_map(|group| items(&work["groups"][*group], "items"))
+        .find(|item| item["kind"] == "evidence_request")
+        .unwrap();
+    assert_eq!(due(request), first_day);
+    let requests = get(
+        &app,
+        &operator,
+        &format!(
+            "/api/controls/{}/evidence-requests",
+            request["parentId"].as_str().unwrap()
+        ),
+    )
+    .await;
+    let listed = items(&requests, "requests")
+        .iter()
+        .find(|listed| listed["id"] == request["id"])
+        .unwrap();
+    assert_eq!(listed["overdue"], first_day < today);
 }

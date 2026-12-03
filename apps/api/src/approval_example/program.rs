@@ -1,0 +1,414 @@
+//! The approval example's compliance program: SOC 2 active with the starter set adopted,
+//! program scope, two treated risks, check evidence on the change approval control, reviewer
+//! dispositions with an answered follow-up, a recorded penetration test report, an overdue
+//! access review and an open evidence request. Written through the product's own routes, like
+//! the role content, so every invariant and activity event applies.
+
+use std::{collections::HashMap, error::Error, io};
+
+use axum::{Router, http::Method};
+use chrono::{Days, NaiveDate};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+use super::{
+    WORKSPACE,
+    content::{Actor, request, send, string},
+    program_content::{self as text, Risk, ScopeEntry},
+    roster,
+};
+use crate::{AppState, control_register::TODAY_UTC, evidence_store};
+
+/// The program is complete once its last write, the evidence request, exists.
+pub(super) async fn seeded(pool: &PgPool) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM control_evidence_requests
+                        WHERE workspace_id = $1 AND requested_by_member_id = $2 AND request_id = $3)",
+    )
+    .bind(WORKSPACE)
+    .bind(roster::OPERATOR)
+    .bind(text::EVIDENCE_REQUEST)
+    .fetch_one(pool)
+    .await
+}
+
+pub(super) async fn seed(
+    app: &Router,
+    state: &AppState,
+    operator: &Actor,
+    reviewer: &Actor,
+    tester: &Actor,
+) -> Result<(), Box<dyn Error>> {
+    let pack = format!(
+        "/api/framework-packs/shipped/{}/{}",
+        text::FRAMEWORK,
+        text::EDITION
+    );
+    send(
+        app,
+        operator,
+        &format!("{pack}/activation"),
+        write(
+            operator,
+            text::ACTIVATION_REQUEST,
+            json!({ "active": true }),
+        ),
+    )
+    .await?;
+    let first_day = first_day(&state.pool).await?;
+    let controls = adopt(app, operator).await?;
+    let change_control = control(&controls, text::CHANGE_APPROVAL_ENTRY)?;
+    let access_control = control(&controls, text::ACCESS_REVIEW_ENTRY)?;
+    let access_revision = overdue_review(app, operator, access_control, first_day).await?;
+
+    let service = scope_entry(app, operator, &text::SERVICE).await?;
+    let production = scope_entry(app, operator, &text::PRODUCTION).await?;
+    let entity = scope_entry(app, operator, &text::ENTITY).await?;
+    risk(
+        app,
+        operator,
+        &text::UNAPPROVED_CHANGE,
+        &[&service, &production],
+        (change_control, 1),
+    )
+    .await?;
+    risk(
+        app,
+        operator,
+        &text::DEPARTED_ACCESS,
+        &[&entity],
+        (access_control, access_revision),
+    )
+    .await?;
+    for entry in [&service, &production] {
+        send(
+            app,
+            operator,
+            &format!("/api/controls/{change_control}/scope-links"),
+            json!({
+                "workspaceId": WORKSPACE, "memberId": operator.member_id,
+                "scopeEntryId": entry, "expectedRevision": 1,
+            }),
+        )
+        .await?;
+    }
+
+    engagement_feedback(app, state, operator, reviewer, change_control).await?;
+    finding_report(app, state, tester, first_day).await?;
+
+    // Evidence requests may not be due before today, so this one is due on the day the program
+    // is completed, normally its first day, and is overdue from the next.
+    let today: NaiveDate = sqlx::query_scalar(&format!("SELECT {TODAY_UTC}"))
+        .fetch_one(&state.pool)
+        .await?;
+    send(
+        app,
+        operator,
+        &format!("/api/controls/{change_control}/evidence-requests"),
+        json!({
+            "workspaceId": WORKSPACE, "memberId": operator.member_id,
+            "requestId": text::EVIDENCE_REQUEST, "assigneeMemberId": roster::OPERATOR,
+            "dueOn": today, "prompt": text::EVIDENCE_REQUEST_PROMPT, "expectedRevision": 1,
+        }),
+    )
+    .await?;
+    Ok(())
+}
+
+fn write(actor: &Actor, request_id: &str, extra: Value) -> Value {
+    let mut body = json!({
+        "workspaceId": WORKSPACE, "memberId": actor.member_id, "requestId": request_id,
+    });
+    if let (Some(body), Value::Object(extra)) = (body.as_object_mut(), extra) {
+        body.extend(extra);
+    }
+    body
+}
+
+/// The example's clock: the UTC day its framework was first activated, on the database clock.
+/// Dates in the program count from this day, so a restart repeats the same requests.
+pub(super) async fn first_day(pool: &PgPool) -> Result<NaiveDate, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT (recorded_at AT TIME ZONE 'UTC')::date FROM framework_pack_activations
+         WHERE workspace_id = $1 AND recorded_by_member_id = $2 AND request_id = $3",
+    )
+    .bind(WORKSPACE)
+    .bind(roster::OPERATOR)
+    .bind(text::ACTIVATION_REQUEST)
+    .fetch_one(pool)
+    .await
+}
+
+fn days_before(day: NaiveDate, days: u64) -> Result<NaiveDate, io::Error> {
+    day.checked_sub_days(Days::new(days))
+        .ok_or_else(|| io::Error::other("the example program date is out of range"))
+}
+
+/// Adopts every starter entry the framework maps to, owned by the operator, and returns the
+/// created control of each entry.
+async fn adopt(app: &Router, operator: &Actor) -> Result<HashMap<String, String>, Box<dyn Error>> {
+    let library = request(app, operator, Method::GET, "/api/starter-controls", None).await?;
+    let mapped = |entry: &&Value| {
+        entry["mappings"].as_array().is_some_and(|mappings| {
+            mappings.iter().any(|mapping| {
+                mapping["framework"] == text::FRAMEWORK && mapping["edition"] == text::EDITION
+            })
+        })
+    };
+    let entries: Vec<&str> = library["entries"]
+        .as_array()
+        .ok_or_else(|| io::Error::other("the starter library has no entries"))?
+        .iter()
+        .filter(mapped)
+        .filter_map(|entry| entry["id"].as_str())
+        .collect();
+    send(
+        app,
+        operator,
+        "/api/starter-controls/adoptions",
+        write(
+            operator,
+            text::ADOPTION_REQUEST,
+            json!({
+                "libraryVersion": library["version"],
+                "packs": [{ "framework": text::FRAMEWORK, "edition": text::EDITION }],
+                "entryIds": entries,
+                "ownerMemberId": roster::OPERATOR,
+            }),
+        ),
+    )
+    .await?;
+    let adopted = request(app, operator, Method::GET, "/api/starter-controls", None).await?;
+    Ok(adopted["entries"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| {
+            Some((
+                entry["id"].as_str()?.to_owned(),
+                entry["controlId"].as_str()?.to_owned(),
+            ))
+        })
+        .collect())
+}
+
+/// Revises the control's original definition so its next review falls before the program's
+/// first day, and returns the new revision.
+async fn overdue_review(
+    app: &Router,
+    operator: &Actor,
+    control: &str,
+    first_day: NaiveDate,
+) -> Result<i64, Box<dyn Error>> {
+    let path = format!("/api/controls/{control}/revisions");
+    let revisions = request(app, operator, Method::GET, &path, None).await?;
+    let original = revisions["revisions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|revision| revision["revision"] == 1)
+        .ok_or_else(|| io::Error::other("the adopted control has no first revision"))?;
+    let definition: serde_json::Map<String, Value> = text::DEFINITION_FIELDS
+        .into_iter()
+        .map(|field| (field.to_owned(), original[field].clone()))
+        .collect();
+    let mut body = write(
+        operator,
+        text::OVERDUE_REVIEW_REQUEST,
+        Value::Object(definition),
+    );
+    body["nextReviewOn"] = json!(days_before(first_day, text::REVIEW_OVERDUE_DAYS)?);
+    body["expectedRevision"] = json!(1);
+    let revised = send(app, operator, &path, body).await?;
+    revised["control"]["revision"]
+        .as_i64()
+        .ok_or_else(|| io::Error::other("the revised control has no revision").into())
+}
+
+fn control<'a>(controls: &'a HashMap<String, String>, entry: &str) -> Result<&'a str, io::Error> {
+    controls
+        .get(entry)
+        .map(String::as_str)
+        .ok_or_else(|| io::Error::other(format!("the starter entry {entry} was not adopted")))
+}
+
+async fn scope_entry(
+    app: &Router,
+    operator: &Actor,
+    entry: &ScopeEntry,
+) -> Result<String, Box<dyn Error>> {
+    let created = send(
+        app,
+        operator,
+        "/api/program/scope",
+        write(
+            operator,
+            entry.request_id,
+            json!({ "kind": entry.kind, "name": entry.name, "description": entry.description }),
+        ),
+    )
+    .await?;
+    Ok(string(&created["entry"], "id")?.to_owned())
+}
+
+async fn risk(
+    app: &Router,
+    operator: &Actor,
+    risk: &Risk,
+    scope: &[&String],
+    (treatment_control, control_revision): (&str, i64),
+) -> Result<(), Box<dyn Error>> {
+    let mut body = write(operator, risk.request_id, text::risk_body(risk));
+    body["ownerMemberId"] = json!(roster::OPERATOR);
+    body["scopeEntryIds"] = json!(scope);
+    let created = send(app, operator, "/api/program/risks", body).await?;
+    let id = string(&created["risk"], "id")?;
+    send(
+        app,
+        operator,
+        &format!("/api/program/risks/{id}/treatment-controls"),
+        json!({
+            "workspaceId": WORKSPACE, "memberId": operator.member_id,
+            "controlId": treatment_control, "controlRevision": control_revision,
+            "expectedRiskRevision": 1,
+        }),
+    )
+    .await?;
+    Ok(())
+}
+
+/// Pins every engagement check to the change approval control, records the reviewer's
+/// disposition on each check without an open follow-up, and answers the follow-up.
+async fn engagement_feedback(
+    app: &Router,
+    state: &AppState,
+    operator: &Actor,
+    reviewer: &Actor,
+    change_control: &str,
+) -> Result<(), Box<dyn Error>> {
+    let (engagement, follow_up, follow_up_check) = sqlx::query_as::<_, (String, String, String)>(
+        "SELECT e.id, f.id::text, f.check_id FROM audit_engagements e
+         JOIN audit_engagement_feedback f
+           ON (f.workspace_id, f.engagement_id) = (e.workspace_id, e.id)
+          AND f.author_member_id = $3 AND f.request_id = $4
+         WHERE e.workspace_id = $1 AND e.created_by_member_id = $2 AND e.request_id = $5",
+    )
+    .bind(WORKSPACE)
+    .bind(roster::OPERATOR)
+    .bind(roster::REVIEWER)
+    .bind(text::FOLLOW_UP_REQUEST)
+    .bind(text::ENGAGEMENT_REQUEST)
+    .fetch_one(&state.pool)
+    .await?;
+    let detail = request(
+        app,
+        reviewer,
+        Method::GET,
+        &format!("/api/audit-engagements/{engagement}"),
+        None,
+    )
+    .await?;
+    let mut selections: Vec<&Value> = detail["selections"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|selection| selection["kind"] == "check")
+        .collect();
+    selections.sort_by_key(|selection| selection["checkId"].as_str());
+    let feedback = format!("/api/audit-engagements/{engagement}/feedback");
+    for (position, selection) in selections.into_iter().enumerate() {
+        let check = string(selection, "checkId")?;
+        send(
+            app,
+            operator,
+            &format!("/api/controls/{change_control}/evidence-links"),
+            json!({
+                "workspaceId": WORKSPACE, "memberId": operator.member_id, "checkId": check,
+                "evidenceRevisionDigest": string(selection, "evidenceRevisionDigest")?,
+                "expectedRevision": 1,
+            }),
+        )
+        .await?;
+        if check == follow_up_check {
+            continue;
+        }
+        let recorded = request(
+            app,
+            operator,
+            Method::GET,
+            &format!("/api/checks/{check}"),
+            None,
+        )
+        .await?;
+        let (disposition, rationale) = match string(&recorded["check"], "status")? {
+            "passed" => ("accepted", text::ACCEPTED_RATIONALE),
+            "failed" => ("exception_noted", text::EXCEPTION_RATIONALE),
+            _ => continue,
+        };
+        send(
+            app,
+            reviewer,
+            &feedback,
+            write(
+                reviewer,
+                &format!("{}-{position}", text::DISPOSITION_REQUEST),
+                json!({
+                    "action": "disposition", "selection": selection,
+                    "disposition": disposition, "rationale": rationale,
+                }),
+            ),
+        )
+        .await?;
+    }
+    send(
+        app,
+        operator,
+        &feedback,
+        write(
+            operator,
+            text::FOLLOW_UP_ANSWER_REQUEST,
+            json!({ "action": "response", "followUpId": follow_up, "note": text::FOLLOW_UP_ANSWER }),
+        ),
+    )
+    .await?;
+    Ok(())
+}
+
+/// The tester's original report on the example finding.
+async fn finding_report(
+    app: &Router,
+    state: &AppState,
+    tester: &Actor,
+    first_day: NaiveDate,
+) -> Result<(), Box<dyn Error>> {
+    let finding: String = sqlx::query_scalar(
+        "SELECT id FROM external_findings
+         WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3",
+    )
+    .bind(WORKSPACE)
+    .bind(roster::OPERATOR)
+    .bind(text::FINDING_REQUEST)
+    .fetch_one(&state.pool)
+    .await?;
+    send(
+        app,
+        tester,
+        &format!("/api/external-findings/{finding}/reports"),
+        write(
+            tester,
+            text::REPORT_REQUEST,
+            json!({
+                "assessedOn": days_before(first_day, text::REPORT_ASSESSED_DAYS)?,
+                "documentReference": text::REPORT_REFERENCE,
+                "documentDigest": format!(
+                    "sha256:{}",
+                    evidence_store::sha256(text::REPORT_DIGEST_SOURCE.as_bytes())
+                ),
+                "outcome": "finding_confirmed",
+                "summary": text::REPORT_SUMMARY,
+            }),
+        ),
+    )
+    .await?;
+    Ok(())
+}

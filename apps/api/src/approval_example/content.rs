@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use sqlx::PgConnection;
 use tower::ServiceExt;
 
-use super::{WORKSPACE, roster};
+use super::{WORKSPACE, program, program_content as text, roster};
 use crate::{AppState, access};
 
 /// The bundled approval snapshots were merged in January 2026.
@@ -21,25 +21,34 @@ const PERIOD_UNTIL: &str = "2026-02-01";
 /// Upper bound for one seeding response body.
 const RESPONSE_LIMIT: usize = 256 * 1024;
 
-struct Actor {
-    member_id: &'static str,
+pub(super) struct Actor {
+    pub(super) member_id: &'static str,
     cookie: String,
     origin: String,
 }
 
-/// Seeds the engagement, finding and policy each example role starts with.
-/// Safe to repeat: every write carries a fixed request ID, and a completed
-/// seed is detected by the participant's acknowledgement assignment.
+/// Seeds the engagement, finding and policy each example role starts with, then the
+/// example's compliance program. Safe to repeat: every write carries a fixed request ID, a
+/// completed role seed is detected by the participant's acknowledgement assignment and a
+/// completed program by its overdue evidence request.
 pub(crate) async fn seed(state: &AppState) -> Result<(), Box<dyn Error>> {
-    if seeded(state).await? {
+    let roles_seeded = seeded(state).await?;
+    if roles_seeded && program::seeded(&state.pool).await? {
         return Ok(());
     }
     let operator = open(state, roster::OPERATOR).await?;
     let reviewer = open(state, roster::REVIEWER).await?;
+    let tester = open(state, roster::TESTER).await?;
     let app = crate::app(state.clone(), Path::new(""));
-    let result = seed_with(&app, state, &operator, &reviewer).await;
+    let result = async {
+        if !roles_seeded {
+            seed_with(&app, state, &operator, &reviewer).await?;
+        }
+        program::seed(&app, state, &operator, &reviewer, &tester).await
+    }
+    .await;
     let mut connection = state.pool.acquire().await?;
-    for actor in [&operator, &reviewer] {
+    for actor in [&operator, &reviewer, &tester] {
         close(&mut connection, &state.access, &actor.cookie).await?;
     }
     result
@@ -69,7 +78,7 @@ async fn seed_with(
         "/api/audit-engagements",
         json!({
             "workspaceId": WORKSPACE, "memberId": operator.member_id,
-            "requestId": "example-engagement",
+            "requestId": text::ENGAGEMENT_REQUEST,
             "title": "Example change approval review (synthetic)",
             "reviewerMemberId": roster::REVIEWER,
             "periodFrom": PERIOD_FROM, "periodUntil": PERIOD_UNTIL,
@@ -88,7 +97,7 @@ async fn seed_with(
         &format!("/api/audit-engagements/{engagement_id}/feedback"),
         json!({
             "workspaceId": WORKSPACE, "memberId": reviewer.member_id,
-            "requestId": "example-follow-up", "action": "follow_up",
+            "requestId": text::FOLLOW_UP_REQUEST, "action": "follow_up",
             "selection": follow_up_selection,
             "prompt": "Synthetic question: please confirm who approved the final commit.",
         }),
@@ -101,7 +110,7 @@ async fn seed_with(
         "/api/external-findings",
         json!({
             "workspaceId": WORKSPACE, "memberId": operator.member_id,
-            "requestId": "example-finding",
+            "requestId": text::FINDING_REQUEST,
             "title": "Example penetration test finding (synthetic)",
             "scope": "Synthetic scope: the example change approval service.",
             "testerMemberId": roster::TESTER,
@@ -207,7 +216,7 @@ async fn close(
     Ok(())
 }
 
-async fn send(
+pub(super) async fn send(
     app: &Router,
     actor: &Actor,
     path: &str,
@@ -216,7 +225,7 @@ async fn send(
     request(app, actor, Method::POST, path, Some(body)).await
 }
 
-async fn request(
+pub(super) async fn request(
     app: &Router,
     actor: &Actor,
     method: Method,
@@ -246,7 +255,7 @@ async fn request(
     Ok(serde_json::from_slice(&bytes)?)
 }
 
-fn string<'a>(value: &'a Value, key: &str) -> Result<&'a str, io::Error> {
+pub(super) fn string<'a>(value: &'a Value, key: &str) -> Result<&'a str, io::Error> {
     value[key]
         .as_str()
         .ok_or_else(|| io::Error::other(format!("seeding response is missing {key}")))
