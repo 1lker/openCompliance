@@ -96,6 +96,11 @@ impl AppCredentials {
         self.installation_id
     }
 
+    /// The same App and installation signed with another private key, as during key rotation.
+    pub(crate) fn with_key(&self, pem: &[u8]) -> Result<Self, SourceError> {
+        Self::new(self.app_id, self.installation_id, pem)
+    }
+
     fn assertion(&self) -> Result<String, SourceError> {
         #[derive(Serialize)]
         struct Claims {

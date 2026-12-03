@@ -51,6 +51,7 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
     let config = Arc::new(Config {
         workspace,
         scope: Scope::new("C1".into(), vec!["123".into()]).unwrap(),
+        secret_file: "/run/secrets/google_workspace_client_secret".into(),
         fingerprint: vec![1; 32],
         oauth: OAuth::new(
             "fixture",

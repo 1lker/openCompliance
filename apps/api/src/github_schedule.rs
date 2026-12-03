@@ -21,6 +21,7 @@ use crate::{
         CatchUp, CatchUpSettings, CoverageLag, Resume, RunBudget, SourceLimits, Step,
         WindowCollector, catch_up,
     },
+    connector_inventory,
     evidence_store::EvidenceStore,
     github_approval::Outcome,
     github_routes::{self, Connection},
@@ -34,7 +35,7 @@ use crate::{
     oidc_store,
 };
 
-const PREPARE_TIMEOUT: Duration = Duration::from_secs(30);
+pub(crate) const PREPARE_TIMEOUT: Duration = Duration::from_secs(30);
 const CAPTURE_TIMEOUT: Duration = Duration::from_secs(90);
 const POLL_INTERVAL: Duration = Duration::from_secs(30);
 
@@ -259,6 +260,9 @@ pub(crate) async fn run_once(
     let Some(policy) = state.access.oidc.as_ref() else {
         return Ok(false);
     };
+    if !connector_inventory::github::prepare_run(&state.pool, connection).await? {
+        return Ok(false);
+    }
     let generation = policy.generation;
     let mut claim_tx = state.pool.begin().await?;
     if !oidc_store::require_current_policy(&mut claim_tx, generation).await? {
@@ -322,6 +326,8 @@ pub(crate) async fn run_once(
     } else {
         progress.reason
     };
+    connector_inventory::github::finish_run(&mut tx, &job.workspace, progress.complete, reason)
+        .await?;
     let completion = Completion {
         window_from: from,
         outcome: aggregate(progress.complete, &results),

@@ -240,12 +240,16 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
             workspace: workspace.clone(),
             owner: "example".into(),
             name: "app".into(),
-            credentials: AppCredentials::new(
-                NonZeroU64::new(1).unwrap(),
-                NonZeroU64::new(2).unwrap(),
-                &key.stdout,
-            )
-            .unwrap(),
+            credentials: std::sync::RwLock::new(Arc::new(
+                AppCredentials::new(
+                    NonZeroU64::new(1).unwrap(),
+                    NonZeroU64::new(2).unwrap(),
+                    &key.stdout,
+                )
+                .unwrap(),
+            )),
+            key_source: KeySource::Setting("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY"),
+            secret_directory: None,
             transport: GitHubTransport::with_api(api.clone()).unwrap(),
         })),
     };
@@ -475,12 +479,16 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
                     workspace: workspace.clone(),
                     owner: owner.into(),
                     name: name.into(),
-                    credentials: AppCredentials::new(
-                        NonZeroU64::new(1).unwrap(),
-                        NonZeroU64::new(installation).unwrap(),
-                        &key.stdout,
-                    )
-                    .unwrap(),
+                    credentials: std::sync::RwLock::new(Arc::new(
+                        AppCredentials::new(
+                            NonZeroU64::new(1).unwrap(),
+                            NonZeroU64::new(installation).unwrap(),
+                            &key.stdout,
+                        )
+                        .unwrap(),
+                    )),
+                    key_source: KeySource::Setting("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY"),
+                    secret_directory: None,
                     transport: GitHubTransport::with_api(api.clone()).unwrap(),
                 })),
                 ..state.clone()

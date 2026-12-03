@@ -11,7 +11,7 @@ pub(super) async fn probes(setup: &Setup<Connection>, scope: Scope<'_>) -> Vec<P
     match setup {
         Setup::Ready(connection) if scope.includes(connection.workspace()) => {
             let (transport, credentials, repository) = connection.verification_parts();
-            vec![app(transport, credentials, &repository).await]
+            vec![app(transport, &credentials, &repository).await]
         }
         Setup::Invalid => vec![Probe::skipped(
             ProbeId::GithubApp,

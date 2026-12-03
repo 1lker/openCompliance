@@ -286,12 +286,16 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
             workspace,
             owner: "example".into(),
             name: "app".into(),
-            credentials: AppCredentials::new(
-                NonZeroU64::new(1).unwrap(),
-                NonZeroU64::new(installation).unwrap(),
-                &key.stdout,
-            )
-            .unwrap(),
+            credentials: std::sync::RwLock::new(Arc::new(
+                AppCredentials::new(
+                    NonZeroU64::new(1).unwrap(),
+                    NonZeroU64::new(installation).unwrap(),
+                    &key.stdout,
+                )
+                .unwrap(),
+            )),
+            key_source: KeySource::Setting("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY"),
+            secret_directory: None,
             transport: GitHubTransport::with_api(api.clone()).unwrap(),
         })
     };

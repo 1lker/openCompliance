@@ -1,4 +1,10 @@
-use std::{fs, io, num::NonZeroU64, time::Duration};
+use std::{
+    fs, io,
+    num::NonZeroU64,
+    path::PathBuf,
+    sync::{Arc, RwLock},
+    time::Duration,
+};
 
 use axum::{
     Json,
@@ -28,11 +34,20 @@ pub(crate) mod coverage;
 #[cfg(test)]
 mod tests;
 
+/// Where the bootstrap private key was read from: the setting's name, never its value.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum KeySource {
+    Setting(&'static str),
+    File(String),
+}
+
 pub(crate) struct Connection {
     workspace: String,
     owner: String,
     name: String,
-    credentials: AppCredentials,
+    credentials: RwLock<Arc<AppCredentials>>,
+    key_source: KeySource,
+    secret_directory: Option<PathBuf>,
     transport: GitHubTransport,
 }
 
@@ -42,12 +57,42 @@ impl Connection {
     }
 
     pub(crate) fn installation_id(&self) -> NonZeroU64 {
-        self.credentials.installation_id()
+        self.credentials().installation_id()
+    }
+
+    /// The credentials the next source call uses.
+    pub(crate) fn credentials(&self) -> Arc<AppCredentials> {
+        match self.credentials.read() {
+            Ok(credentials) => Arc::clone(&credentials),
+            Err(poisoned) => Arc::clone(&poisoned.into_inner()),
+        }
+    }
+
+    /// Replaces the credentials for every later source call without a restart.
+    pub(crate) fn use_credentials(&self, credentials: AppCredentials) {
+        let credentials = Arc::new(credentials);
+        match self.credentials.write() {
+            Ok(mut current) => *current = credentials,
+            Err(poisoned) => *poisoned.into_inner() = credentials,
+        }
+    }
+
+    pub(crate) fn key_source(&self) -> &KeySource {
+        &self.key_source
+    }
+
+    /// The directory a rotated private key reference must resolve inside, when configured.
+    pub(crate) fn secret_directory(&self) -> Option<&std::path::Path> {
+        self.secret_directory.as_deref()
+    }
+
+    pub(crate) fn transport(&self) -> &GitHubTransport {
+        &self.transport
     }
 
     pub(crate) async fn prepare_window(&self) -> Result<WindowSource, SourceError> {
         self.transport
-            .prepare_window(&self.credentials, &self.repository())
+            .prepare_window(&self.credentials(), &self.repository())
             .await
     }
 
@@ -74,8 +119,10 @@ impl Connection {
     }
 
     /// The pieces that prove the installation can read the configured repository.
-    pub(crate) fn verification_parts(&self) -> (&GitHubTransport, &AppCredentials, Repository<'_>) {
-        (&self.transport, &self.credentials, self.repository())
+    pub(crate) fn verification_parts(
+        &self,
+    ) -> (&GitHubTransport, Arc<AppCredentials>, Repository<'_>) {
+        (&self.transport, self.credentials(), self.repository())
     }
 }
 
@@ -90,7 +137,27 @@ impl Connection {
             workspace,
             owner: "example".into(),
             name: "app".into(),
-            credentials,
+            credentials: RwLock::new(Arc::new(credentials)),
+            key_source: KeySource::Setting("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY"),
+            secret_directory: None,
+            transport,
+        }
+    }
+
+    pub(crate) fn fixture_for(
+        workspace: String,
+        repository: (&str, &str),
+        credentials: AppCredentials,
+        transport: GitHubTransport,
+        secret_directory: Option<PathBuf>,
+    ) -> Self {
+        Self {
+            workspace,
+            owner: repository.0.into(),
+            name: repository.1.into(),
+            credentials: RwLock::new(Arc::new(credentials)),
+            key_source: KeySource::File("/run/secrets/github_app_key".into()),
+            secret_directory,
             transport,
         }
     }
@@ -144,11 +211,17 @@ pub(crate) fn configure(
     let installation_id = installation_id
         .and_then(|id| id.parse().ok())
         .ok_or_else(invalid)?;
-    let key = match (pem, file) {
-        (Some(pem), None) => pem.into_bytes(),
-        (None, Some(file)) => fs::read(file).map_err(|_| {
-            io::Error::other("could not read the configured GitHub App private key file")
-        })?,
+    let (key, key_source) = match (pem, file) {
+        (Some(pem), None) => (
+            pem.into_bytes(),
+            KeySource::Setting("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY"),
+        ),
+        (None, Some(file)) => (
+            fs::read(&file).map_err(|_| {
+                io::Error::other("could not read the configured GitHub App private key file")
+            })?,
+            KeySource::File(file),
+        ),
         _ => return Err(invalid()),
     };
 
@@ -156,8 +229,11 @@ pub(crate) fn configure(
         workspace,
         owner: owner.to_owned(),
         name: name.to_owned(),
-        credentials: AppCredentials::new(app_id, installation_id, &key)
-            .map_err(io::Error::other)?,
+        credentials: RwLock::new(Arc::new(
+            AppCredentials::new(app_id, installation_id, &key).map_err(io::Error::other)?,
+        )),
+        key_source,
+        secret_directory: crate::connector_inventory::secret_reference::configured_directory()?,
         transport: GitHubTransport::new().map_err(io::Error::other)?,
     }))
 }
@@ -315,6 +391,17 @@ pub(crate) fn connection_for<'a>(
         .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))
 }
 
+/// A disconnected connector starts no new collection.
+async fn require_connected(state: &AppState, member: &Member) -> Result<(), ApiFailure> {
+    let mut connection = state.pool.acquire().await.map_err(access::unavailable)?;
+    crate::connector_inventory::require_connected(
+        &mut connection,
+        &member.workspace_id,
+        crate::connector_contract::Provider::Github,
+    )
+    .await
+}
+
 pub(crate) async fn require_same_operator(
     transaction: &mut Transaction<'_, Postgres>,
     policy: &AccessPolicy,
@@ -426,7 +513,7 @@ pub(crate) async fn verify(
         Duration::from_secs(30),
         connection
             .transport
-            .verify_repository(&connection.credentials, &repository),
+            .verify_repository(&connection.credentials(), &repository),
     )
     .await;
 
@@ -481,12 +568,13 @@ pub(crate) async fn capture(
         .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "invalid_pull_request"))?;
     let member = operator(&state, &headers).await?;
     let connection = connection_for(&state, &member, &payload.workspace_id)?;
+    require_connected(&state, &member).await?;
     let repository = connection.repository();
     let captured = tokio::time::timeout(
         Duration::from_secs(30),
         connection
             .transport
-            .capture(&connection.credentials, connection.repository(), number),
+            .capture(&connection.credentials(), connection.repository(), number),
     )
     .await
     .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
@@ -575,6 +663,7 @@ pub(crate) async fn capture_window(
         ));
     }
     let connection = connection_for(&state, &member, &payload.workspace_id)?;
+    require_connected(&state, &member).await?;
     let repository = connection.repository();
     let installation_id = connection.installation_id();
     let backfill = if let Some(run_id) = payload.backfill_run_id.as_deref() {
