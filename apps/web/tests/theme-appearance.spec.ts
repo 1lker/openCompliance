@@ -6,7 +6,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { checkSummaryPage } from "./support/checkRoutes";
 
 type ScopeEntry = components["schemas"]["ScopeEntry"];
-type ScopeEvidenceControl = components["schemas"]["ScopeEvidenceControl"];
+type ScopeEvidenceControl = import("../src/scoped-control-evidence/transport").ScopeEvidenceControl;
 
 const checkedAt = "2026-10-15T14:20:32.654321Z";
 const recordedAt = "2026-10-15T14:20:17.123456Z";
@@ -105,6 +105,8 @@ const sampleScopedControl: ScopeEvidenceControl = {
   hasCurrentManualEvidence: true,
   hasCurrentCheckEvidence: true,
   currentCheckOutcomes: { passed: 1, failed: 0, insufficientEvidence: 0 },
+  freshness: { state: "current", date: "2026-10-12" },
+  evidenced: true,
 };
 
 const sampleCompensatingControl: Control = {

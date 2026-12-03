@@ -10,7 +10,7 @@ import type {
 import { scanAccessibility } from "./support/accessibility";
 
 type ScopeEntry = components["schemas"]["ScopeEntry"];
-type EvidenceRequest = components["schemas"]["EvidenceRequest"];
+type EvidenceRequest = import("../src/controls/evidenceRequestTransport").EvidenceRequest;
 
 const actor = { workspaceId: "scope-readiness-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
 
@@ -237,17 +237,15 @@ test("picks an exact saved scope including duplicate names and distinguishes evi
   await page.goto("/");
   const section = panel(page);
   await expect(section).toContainText("Check results and review decisions are recorded separately.");
-  await expect(section).toContainText(`${primaryScope.name} · System · Scope ${primaryScope.id}`);
+  await expect(section).toContainText(`${primaryScope.name} · System`);
   await expect(section.locator(`time[datetime="${asOf}"]`)).toBeVisible();
 
   const rows = section.getByRole("list", { name: "Scoped controls", exact: true }).getByRole("listitem");
   await expect(rows).toHaveCount(3);
-  await expect(rows.nth(0)).toContainText("Current revision evidence");
   await expect(rows.nth(0)).toContainText("Manual custody and linked check evidence on revision 2");
-  await expect(rows.nth(1)).toContainText("Earlier-revision evidence only");
   await expect(rows.nth(1)).toContainText("No evidence on current revision 3; recorded evidence exists only on an earlier scoped revision");
-  await expect(rows.nth(1)).toContainText(`${controlEarlierOnly.ownerMemberId} (inactive)`);
-  await expect(rows.nth(2)).toContainText("Missing evidence");
+  await expect(rows.nth(1)).toContainText(controlEarlierOnly.ownerMemberId);
+  await expect(rows.nth(1)).toContainText("Left the workspace");
   await expect(rows.nth(2)).toContainText("No manual custody or linked check evidence recorded on revision 1 or earlier scoped revisions");
 
   const loadOlderScopes = section.getByRole("button", { name: "Load older scope entries", exact: true });
@@ -258,9 +256,9 @@ test("picks an exact saved scope including duplicate names and distinguishes evi
   await expect(combobox).toBeFocused();
 
   await combobox.click();
-  await page.getByRole("option", { name: new RegExp(`Scope ${duplicateScope.id}`) }).click();
+  await page.getByRole("option", { name: /Environment/ }).click();
 
-  await expect(section).toContainText(`${duplicateScope.name} · Environment · Scope ${duplicateScope.id}`);
+  await expect(section).toContainText(`${duplicateScope.name} · Environment`);
   await expect(section).toContainText(
     "No current applicable control revisions are assigned to this scope. 2 applicable controls have scope links only on earlier revisions.",
   );
@@ -477,7 +475,7 @@ test("paginates scoped controls, resets on snapshot changes, and preserves keybo
   await expect(section.getByRole("link", { name: "Program scope", exact: true })).toBeFocused();
 
   await section.getByRole("combobox", { name: /^Program scope/ }).click();
-  await page.getByRole("option", { name: new RegExp(`Scope ${duplicateScope.id}`) }).click();
+  await page.getByRole("option", { name: /Environment/ }).click();
   await expect(scopedLinks).toHaveText([controlCurrent.title]);
 
   await section.getByRole("button", { name: "Load more scoped controls", exact: true }).press("Enter");
@@ -494,7 +492,7 @@ test("paginates scoped controls, resets on snapshot changes, and preserves keybo
     await section.getByRole("button", { name: "Refresh scoped evidence", exact: true }).press("Enter");
     await heldRefresh;
     await section.getByRole("combobox", { name: /^Program scope/ }).click();
-    await page.getByRole("option", { name: new RegExp(`Scope ${primaryScope.id}`) }).click();
+    await page.getByRole("option", { name: /System/ }).click();
     await expect(scopedLinks).toHaveText([controlCurrent.title, controlEarlierOnly.title]);
   } finally {
     heldSwitch.resolve();
@@ -685,7 +683,7 @@ test("restores selected scope, requested page depth, and exact opening row focus
   await expect(section.getByRole("link", { name: controlCurrent.title, exact: true })).toBeVisible();
 
   await section.getByRole("combobox", { name: /^Program scope/ }).click();
-  await page.getByRole("option", { name: new RegExp(`Scope ${duplicateScope.id}`) }).click();
+  await page.getByRole("option", { name: /Environment/ }).click();
 
   const scopedLinks = section.getByRole("list", { name: "Scoped controls", exact: true }).getByRole("link");
   await expect(scopedLinks).toHaveCount(30);
@@ -699,7 +697,7 @@ test("restores selected scope, requested page depth, and exact opening row focus
   await expect(page.getByRole("heading", { level: 2, name: control32.title, exact: true })).toBeFocused();
 
   await page.goBack();
-  await expect(section).toContainText(`${duplicateScope.name} · Environment · Scope ${duplicateScope.id}`);
+  await expect(section).toContainText(`${duplicateScope.name} · Environment`);
   await expect(scopedLinks).toHaveCount(32);
   await expect(link32).toBeFocused();
   expect(trackedReads).toEqual([

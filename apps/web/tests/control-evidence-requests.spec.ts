@@ -387,6 +387,22 @@ test("loads the exact custody record before accepting and retries the same revie
     manualEvidenceId: originalEvidence.id, review: { kind: "accepted", reason: acceptedReason } });
 });
 
+test("names the requester, submitter and reviewer instead of showing member IDs", async ({ page }) => {
+  const priya = { id: requester.memberId, displayName: "Priya Shah", active: true };
+  const daniel = { id: assignee.memberId, displayName: "Daniel Okafor", active: true };
+  const named: EvidenceRequest = { ...accepted, assignee: daniel, requestedBy: priya,
+    submission: { ...accepted.submission!, submittedBy: daniel }, review: { ...accepted.review!, reviewedBy: priya } };
+  await mockWorkspace(page, () => requester);
+  await page.route(requests, (route) => route.fulfill({ json: { access: requester, requests: [named], nextBefore: null } }));
+  const panel = await openRequests(page);
+  const row = panel.getByRole("listitem").filter({ hasText: open.prompt });
+  await expect(row.getByText(priya.displayName, { exact: true })).toHaveCount(2);
+  await expect(row.getByText(daniel.displayName, { exact: true })).toHaveCount(2);
+  for (const member of [requester.memberId, assignee.memberId]) {
+    await expect(row.locator("code").filter({ hasText: member })).toHaveCount(0);
+  }
+});
+
 test("requests a historical follow-up and visits and submits its exact linked detail outside the list", async ({ page }) => {
   await mockWorkspace(page, () => requester, [changed]);
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: {
