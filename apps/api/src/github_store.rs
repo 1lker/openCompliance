@@ -166,6 +166,18 @@ struct Observation {
     source: &'static str,
 }
 
+impl Observation {
+    fn into_contract(self) -> connector_contract::Observation {
+        connector_contract::Observation {
+            key: self.id,
+            label: self.label.to_owned(),
+            detail: self.detail,
+            source: self.source.to_owned(),
+            observed_at: self.recorded_at,
+        }
+    }
+}
+
 /// Save a capture in the workspace already authorized by the caller.
 pub(crate) async fn store_capture(
     transaction: &mut Transaction<'_, Postgres>,
@@ -311,6 +323,7 @@ async fn store(
         .execute(&mut *write)
         .await?;
 
+        let facts = observations(&record, recorded_at);
         sqlx::query(
             "INSERT INTO observations (workspace_id, id, check_id, label, detail, recorded_at, source)
              SELECT $1, $2 || ':' || facts.id, $2, facts.label, facts.detail, facts.recorded_at, facts.source
@@ -319,18 +332,22 @@ async fn store(
         )
         .bind(workspace)
         .bind(&check_id)
-        .bind(Json(observations(&record, recorded_at)))
+        .bind(Json(&facts))
         .execute(&mut *write)
         .await?;
 
-        let collection = connector_contract::github::collection(
-            record.repository_id,
-            &record.repository,
-            number,
-            coverage,
-            recorded_at,
+        let result = connector_contract::github::result(
+            connector_contract::github::collection(
+                record.repository_id,
+                &record.repository,
+                number,
+                coverage,
+                recorded_at,
+            ),
+            outcome,
+            facts.into_iter().map(Observation::into_contract).collect(),
         );
-        connector_contract::store::record_collection(&mut write, workspace, &check_id, &collection)
+        connector_contract::store::record_capture(&mut write, workspace, &check_id, &result)
             .await
             .map_err(|_| StoreError::Database)?;
     } else {

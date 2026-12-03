@@ -5,8 +5,8 @@ use std::num::NonZeroU64;
 use chrono::{DateTime, Utc};
 
 use super::{
-    Collection, CollectionRun, Coverage, CoverageReason, Outcome, Provider, RuleIdentity, Target,
-    settle,
+    CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
+    Provider, RuleIdentity, Target, settle,
 };
 use crate::{
     github_approval::{self, ApprovalSnapshot},
@@ -19,6 +19,7 @@ pub(crate) const RULE: RuleIdentity = RuleIdentity {
     provider: Provider::Github,
     permissions: &["pull_requests:read", "metadata:read"],
     check_prefix: "github-approval",
+    record_addressed: false,
     title: "Change approval",
     statement: "The latest effective decision by an independent reviewer must approve the final pull request head before merge.",
 };
@@ -56,15 +57,25 @@ pub(crate) fn coverage(
     coverage
 }
 
-pub(crate) fn outcome(coverage: &Coverage, evaluated: github_approval::Outcome) -> Outcome {
-    settle(
-        coverage,
-        match evaluated {
-            github_approval::Outcome::Passed => Outcome::Passed,
-            github_approval::Outcome::Failed => Outcome::Failed,
-            github_approval::Outcome::InsufficientEvidence => Outcome::InsufficientEvidence,
-        },
-    )
+fn evaluated(outcome: github_approval::Outcome) -> Outcome {
+    match outcome {
+        github_approval::Outcome::Passed => Outcome::Passed,
+        github_approval::Outcome::Failed => Outcome::Failed,
+        github_approval::Outcome::InsufficientEvidence => Outcome::InsufficientEvidence,
+    }
+}
+
+pub(crate) fn outcome(coverage: &Coverage, outcome: github_approval::Outcome) -> Outcome {
+    settle(coverage, evaluated(outcome))
+}
+
+/// The contract document of a stored capture: its collection, outcome and observations.
+pub(crate) fn result(
+    collection: Collection,
+    outcome: github_approval::Outcome,
+    observations: Vec<Observation>,
+) -> CheckResult {
+    CheckResult::new(collection, evaluated(outcome), observations, String::new())
 }
 
 pub(crate) fn collection(

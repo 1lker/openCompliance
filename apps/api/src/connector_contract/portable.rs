@@ -91,6 +91,25 @@ pub(crate) struct Verification {
     pub(crate) outcome: Outcome,
 }
 
+/// A record-addressed check ID is the rule prefix and the record's digest; a
+/// capture-addressed one is the rule prefix and the provider capture's digest.
+fn addresses(check_id: &str, rule: super::RuleIdentity, record_digest: &str) -> bool {
+    let Some(digest) = check_id
+        .strip_prefix(rule.check_prefix)
+        .and_then(|rest| rest.strip_prefix('-'))
+    else {
+        return false;
+    };
+    if rule.record_addressed {
+        digest == record_digest
+    } else {
+        digest.len() == record_digest.len()
+            && digest
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    }
+}
+
 fn invalid() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "invalid connector check record")
 }
@@ -129,7 +148,7 @@ impl Bundle {
         });
         if self.format != FORMAT
             || !crate::valid_id(&self.workspace_id)
-            || self.check_id != format!("{}-{address:x}", rule.check_prefix)
+            || !addresses(&self.check_id, rule, &format!("{address:x}"))
             || record.target.id.is_empty()
             || record.target.name.is_empty()
             || record.run.requested_scope.is_empty()

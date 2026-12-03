@@ -100,16 +100,23 @@ pub(crate) async fn record(
     Ok(check_id)
 }
 
-/// Records the contract fields of a check a provider store has just created.
-pub(crate) async fn record_collection(
+/// Records the contract document of a check a provider store has just created
+/// under its own capture identifier.
+pub(crate) async fn record_capture(
     connection: &mut PgConnection,
     workspace: &str,
     check_id: &str,
-    collection: &Collection,
+    result: &CheckResult,
 ) -> Result<(), StoreError> {
-    let mut document = serde_json::to_value(collection)?;
-    document.sort_all_objects();
-    insert(connection, workspace, check_id, collection, &document).await
+    let document = result.document()?;
+    insert(
+        connection,
+        workspace,
+        check_id,
+        result.collection(),
+        &document,
+    )
+    .await
 }
 
 async fn insert(

@@ -49,6 +49,10 @@ pub(crate) struct RuleIdentity {
     pub(crate) permissions: &'static [&'static str],
     #[serde(skip)]
     pub(crate) check_prefix: &'static str,
+    /// Whether the check ID is the content address of the recorded document.
+    /// Otherwise the provider derives it from its own capture.
+    #[serde(skip)]
+    pub(crate) record_addressed: bool,
     #[serde(skip)]
     pub(crate) title: &'static str,
     #[serde(skip)]

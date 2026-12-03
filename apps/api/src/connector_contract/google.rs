@@ -20,6 +20,7 @@ pub(crate) const RULE: RuleIdentity = RuleIdentity {
     provider: Provider::GoogleWorkspace,
     permissions: &[READ_SCOPE],
     check_prefix: "google-directory-2sv",
+    record_addressed: true,
     title: "Super admin 2-Step Verification",
     statement: "Every selected super admin account must be active, enrolled in 2-Step Verification and have it enforced.",
 };
