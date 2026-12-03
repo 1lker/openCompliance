@@ -152,7 +152,7 @@
           "description": "Define systems, entities, environments, control owners, review periods, and applicability.",
           "status": "in_progress",
           "pullRequest": 46,
-          "relatedPullRequests": [48, 49]
+          "relatedPullRequests": [48, 49, 50]
         },
         {
           "id": "risk-register",
