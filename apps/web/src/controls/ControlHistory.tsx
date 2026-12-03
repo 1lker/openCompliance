@@ -4,6 +4,7 @@ import { Code } from "@astryxdesign/core/Code";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
+import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { WorkspaceAccess } from "../api";
@@ -36,27 +37,40 @@ export default function ControlHistory({
           {state.revisions.map((control, index) => {
             const previous = state.revisions[index + 1];
             const changes = previous ? changedFields(control, previous) : undefined;
-            const changeText = control.revision === 1 ? "Created"
-              : changes ? (changes.length ? `Changed: ${changes.join(", ")}` : "No definition changes")
-              : undefined;
             return (
-            <Collapsible
-              key={control.revision}
-              defaultIsOpen={false}
-              trigger={(
+              <VStack as="article" key={control.revision} aria-label={`Revision ${control.revision}`} gap={2} className="controls-history-entry">
                 <HStack as="span" vAlign="center" wrap="wrap" gap={2}>
                   <Text as="span" weight="semibold">Revision {control.revision}</Text>
-                  <Text as="span" color="secondary"><Code>{control.revisedByMemberId}</Code></Text>
+                  <Text as="span" color="secondary">Recorded by <Code>{control.revisedByMemberId}</Code></Text>
                   <Text as="span" color="secondary"><CheckTimestamp value={control.revisedAt} /></Text>
-                  {changeText && <Text as="span" color="secondary" data-testid="revision-changes">{changeText}</Text>}
                 </HStack>
-              )}
-            >
-              <VStack gap={2}>
-                <Text as="p" weight="semibold">{control.title}</Text>
-                <ControlFields control={control} />
+                {control.revision === 1 ? (
+                  <Text as="p" color="secondary">Created this control.</Text>
+                ) : changes && !changes.length ? (
+                  <Text as="p" color="secondary">No definition fields changed.</Text>
+                ) : changes ? (
+                  <MetadataList label={{ position: "top" }} aria-label={`Changes in revision ${control.revision}`}>
+                    {changes.map((change) => (
+                      <MetadataListItem key={change.field} label={change.label}>
+                        <VStack gap={1}>
+                          <Text as="span" color="secondary" style={{ whiteSpace: "pre-wrap" }}>
+                            <del>{change.before ?? "None"}</del>
+                          </Text>
+                          <Text as="span" style={{ whiteSpace: "pre-wrap" }}><ins>{change.after ?? "None"}</ins></Text>
+                        </VStack>
+                      </MetadataListItem>
+                    ))}
+                  </MetadataList>
+                ) : (
+                  <Text as="p" color="secondary">Load older revisions to compare this revision.</Text>
+                )}
+                <Collapsible defaultIsOpen={false} trigger={<Text as="span">Show full revision {control.revision}</Text>}>
+                  <VStack gap={2}>
+                    <Text as="p" weight="semibold">{control.title}</Text>
+                    <ControlFields control={control} />
+                  </VStack>
+                </Collapsible>
               </VStack>
-            </Collapsible>
             );
           })}
           {paging === "error" && <Text as="p" role="alert">Could not load older revisions.</Text>}

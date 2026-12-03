@@ -27,8 +27,9 @@ async function mockWorkspace(page: Page, getAccess = () => operator) {
 }
 
 async function openManualEvidence(page: Page) {
-  await page.getByRole("button", { name: control.title, exact: true }).click();
-  await page.getByRole("button", { name: "View manual evidence" }).click();
+  for (const back of await page.getByRole("button", { name: "Back to controls" }).all()) await back.click();
+  await page.getByRole("link", { name: control.title, exact: true }).click();
+  await page.getByRole("tab", { name: "Evidence", exact: true }).click();
   return page.getByRole("region", { name: "Manual evidence", exact: true });
 }
 
@@ -80,7 +81,7 @@ test("records only document metadata with a stable retry and retains older manua
   });
 
   await page.goto("/?view=controls");
-  await expect(page.getByRole("button", { name: control.title, exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: control.title, exact: true })).toBeVisible();
   expect(reads).toBe(0);
   const section = await openManualEvidence(page);
   await expect(section.getByText("No manual evidence has been recorded.")).toBeVisible();
@@ -149,8 +150,8 @@ test("requires an explicit reload and fresh entry when the control revision chan
   await expect(section.getByRole("button", { name: "Record manual evidence", exact: true })).toHaveCount(0);
   expect(writes).toHaveLength(1);
   expect(reloads).toBe(0);
-  await page.getByRole("button", { name: "Hide manual evidence" }).click();
-  await page.getByRole("button", { name: "View manual evidence" }).click();
+  await page.getByRole("tab", { name: "Mappings", exact: true }).click();
+  await page.getByRole("tab", { name: "Evidence", exact: true }).click();
   await expect(section.getByRole("button", { name: "Record manual evidence", exact: true })).toHaveCount(0);
   await section.getByRole("button", { name: "Reload control revision" }).click();
   await expect(page.getByText("Revision 3", { exact: true })).toBeVisible();
@@ -187,25 +188,26 @@ test("discards a held write on control switch and makes no manual evidence reque
 
   try {
     await page.goto("/?view=controls");
-    const section = await openManualEvidence(page);
+    await openManualEvidence(page);
     const form = await fillForm(page);
     const started = page.waitForRequest((request) => request.method() === "POST" && manualPath.test(request.url()));
     await form.getByRole("button", { name: "Save manual evidence" }).click();
     await started;
     await expect(form.getByRole("button", { name: "Cancel", exact: true })).toBeDisabled();
     const canceled = page.waitForEvent("requestfailed", (request) => request.method() === "POST" && manualPath.test(request.url()));
-    await page.getByRole("button", { name: other.title, exact: true }).click();
+    for (const back of await page.getByRole("button", { name: "Back to controls" }).all()) await back.click();
+    await page.getByRole("link", { name: other.title, exact: true }).click();
     await canceled;
     release();
     await expect(page.getByRole("heading", { name: other.title, exact: true })).toBeVisible();
-    await expect(section).toHaveCount(0);
+    await expect(form).toHaveCount(0);
     await expect(page.getByText(metadata.title, { exact: true })).toHaveCount(0);
 
     const beforeReviewer = requests;
     access = { ...operator, role: "reviewer", memberId: "alpha-reviewer" };
     await page.reload();
     await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "View manual evidence" })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Evidence", exact: true })).toHaveCount(0);
     expect(requests).toBe(beforeReviewer);
   } finally {
     release();

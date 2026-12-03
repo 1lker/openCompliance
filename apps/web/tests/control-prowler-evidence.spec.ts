@@ -97,8 +97,9 @@ async function mockWorkspace(
 }
 
 async function openProwlerPanel(page: Page): Promise<Locator> {
-  await page.getByRole("button", { name: control.title, exact: true }).click();
-  await page.getByRole("button", { name: "View Prowler scanner results" }).click();
+  for (const back of await page.getByRole("button", { name: "Back to controls" }).all()) await back.click();
+  await page.getByRole("link", { name: control.title, exact: true }).click();
+  await page.getByRole("tab", { name: "Evidence", exact: true }).click();
   return page.getByRole("region", { name: "Prowler scanner results", exact: true });
 }
 
@@ -171,7 +172,7 @@ test("validates UTF-8 and 256 KiB boundaries, preserves exact bytes, retries wit
 
   try {
     await page.goto("/?view=controls");
-    await expect(page.getByRole("button", { name: control.title, exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: control.title, exact: true })).toBeVisible();
     expect(cursors).toHaveLength(0);
 
     // Lazy load + visible loading state
@@ -391,8 +392,8 @@ test("enforces explicit revision reload on 409 revision_changed without silently
   expect(revisionReads).toBe(0);
 
   // Stale conflict state persists across hiding and reopening panel until explicit reload
-  await page.getByRole("button", { name: "Hide Prowler scanner results" }).click();
-  await page.getByRole("button", { name: "View Prowler scanner results" }).click();
+  await page.getByRole("tab", { name: "Mappings", exact: true }).click();
+  await page.getByRole("tab", { name: "Evidence", exact: true }).click();
   await expect(section.getByRole("alert").filter({ hasText: "The control revision changed." })).toBeVisible();
   await expect(section.getByRole("button", { name: "Attach Prowler report", exact: true })).toHaveCount(0);
 
@@ -465,8 +466,8 @@ test("handles unconfigured/disabled import scope, mid-session disable 404, and r
 
   // 2. Configured workspace with historical revision filter entering explicit read-only history state
   configuredAccountId = ACCOUNT;
-  await page.getByRole("button", { name: "Hide Prowler scanner results" }).click();
-  await page.getByRole("button", { name: "View Prowler scanner results" }).click();
+  await page.getByRole("tab", { name: "Mappings", exact: true }).click();
+  await page.getByRole("tab", { name: "Evidence", exact: true }).click();
   await expect(section.getByRole("button", { name: "Attach Prowler report", exact: true })).toBeVisible();
 
   // Opening upload form and then filtering to historical revision closes the form and focuses the section heading
@@ -533,7 +534,8 @@ test("aborts held requests on control switch and blocks non-operator access", as
     const requestStarted = page.waitForRequest(prowlerPath);
     const section = await openProwlerPanel(page);
     await requestStarted;
-    await page.getByRole("button", { name: otherControl.title, exact: true }).click();
+    for (const back of await page.getByRole("button", { name: "Back to controls" }).all()) await back.click();
+    await page.getByRole("link", { name: otherControl.title, exact: true }).click();
     await expect(section).toHaveCount(0);
     await expect(page.getByRole("heading", { name: otherControl.title, exact: true })).toBeVisible();
   } finally {
@@ -547,7 +549,7 @@ test("aborts held requests on control switch and blocks non-operator access", as
   access = { ...operator, role: "reviewer", memberId: "fixture-reviewer" };
   await page.goto("/?view=controls");
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "View Prowler scanner results" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Evidence", exact: true })).toHaveCount(0);
   expect(reads).toBe(operatorReads);
 });
 
@@ -601,7 +603,7 @@ test("supports pagination retry, stale-on-load revision detection, and focused c
   await expect(page.getByRole("heading", { name: control.title, exact: true })).toBeVisible();
   await expect(page.getByText(/Opened from revision 1\. Showing current revision 2\./)).toBeVisible();
 
-  await page.getByRole("button", { name: "View Prowler scanner results" }).click();
+  await page.getByRole("tab", { name: "Evidence", exact: true }).click();
   const section = page.getByRole("region", { name: "Prowler scanner results", exact: true });
   const list = section.getByRole("list", { name: "Retained Prowler scanner results", exact: true });
   await expect(list.getByRole("listitem")).toHaveCount(1);
@@ -628,8 +630,8 @@ test("supports pagination retry, stale-on-load revision detection, and focused c
       },
     }),
   );
-  await page.getByRole("button", { name: "Hide Prowler scanner results" }).click();
-  await page.getByRole("button", { name: "View Prowler scanner results" }).click();
+  await page.getByRole("tab", { name: "Mappings", exact: true }).click();
+  await page.getByRole("tab", { name: "Evidence", exact: true }).click();
   await expect(section.getByRole("alert").filter({ hasText: "The control revision changed." })).toBeVisible();
   await expect(section.getByText(/already reference control revision 3/i)).toBeVisible();
   await expect(section.getByRole("button", { name: "Attach Prowler report", exact: true })).toHaveCount(0);
@@ -689,21 +691,20 @@ test("preserves selected file, in-flight POST, and idempotency nonce across unre
     await selectValidFile(form, "stable-nonce.ocsf.json", exactReportText);
     await form.getByRole("radio", { name: /^Partial/ }).check();
 
-    // Toggling an unrelated sibling panel before submit must preserve selected file, form, and avoid extra Prowler GETs
-    await page.getByRole("button", { name: "View manual evidence" }).click();
+    // Selecting the already open Evidence tab before submit must preserve selected file, form, and avoid extra Prowler GETs
+    await page.getByRole("tab", { name: "Evidence", exact: true }).click();
     await expect(page.getByRole("region", { name: "Manual evidence", exact: true })).toBeVisible();
     await expect(form.getByText(/UTF-8 file ready/i)).toBeVisible();
     expect(getCount).toBe(initialGets);
 
-    // Start pending POST and toggle sibling panels while the POST is in flight
+    // Start pending POST while the sibling evidence panels stay mounted beside it
     const postStarted = page.waitForRequest((req) => req.method() === "POST" && prowlerPath.test(req.url()));
     const submit = form.getByRole("button", { name: "Attach Prowler report", exact: true });
     await submit.click();
     await postStarted;
 
-    await page.getByRole("button", { name: "View revision history" }).click();
-    await expect(page.getByRole("region", { name: "Revision history", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Hide manual evidence" }).click();
+    await expect(page.getByRole("region", { name: "Manual evidence", exact: true })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Evidence", exact: true })).toHaveAttribute("aria-selected", "true");
     await expect(form).toBeVisible();
     await expect(form.getByText(/UTF-8 file ready/i)).toBeVisible();
     expect(abortedPosts).toBe(0);

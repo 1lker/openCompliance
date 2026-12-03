@@ -3,6 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Drawer } from "@astryxdesign/core/Drawer";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { pixel, proportional, Table, type TableColumn, useTableSortable, useTableSortableState } from "@astryxdesign/core/Table";
@@ -41,10 +42,12 @@ function matches(control: Control, query: string, applicability: ApplicabilityFi
 export default function ControlRegister({
   access,
   initialSelectedId,
+  initialTab,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   initialSelectedId?: string;
+  initialTab?: ControlDetailTab;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { state, paging, receiptRefresh, refreshReplayed, loadOlder, save, revise, loadLatest, openById, handleHistoryError, retry } =
@@ -54,7 +57,7 @@ export default function ControlRegister({
   const [opened, setOpened] = useState<Opened>();
   const [openAttempt, setOpenAttempt] = useState(0);
   const stalePins = useStaleControlPins();
-  const [tab, setTab] = useState<ControlDetailTab>("evidence");
+  const [tab, setTabState] = useState<ControlDetailTab>(initialTab ?? "evidence");
   const [announcement, setAnnouncement] = useState("");
   const [query, setQuery] = useState("");
   const [applicability, setApplicability] = useState<ApplicabilityFilter>("all");
@@ -63,8 +66,9 @@ export default function ControlRegister({
   const newControl = useRef<HTMLButtonElement>(null);
   const editControl = useRef<HTMLButtonElement>(null);
   const detailHeading = useRef<HTMLHeadingElement>(null);
-  const rowButtons = useRef(new Map<string, HTMLButtonElement>());
+  const rowLinks = useRef(new Map<string, HTMLAnchorElement | HTMLButtonElement>());
   const pendingFocus = useRef<"new" | "edit" | "detail" | { row: string } | undefined>(undefined);
+  const afterDrawerClose = useRef<(() => void) | undefined>(undefined);
   const editing = form === "new" ? undefined : form;
   const controls = state.kind === "ready" ? state.controls : [];
   const selected = controls.find(({ id }) => id === selectedId);
@@ -75,19 +79,25 @@ export default function ControlRegister({
   const openByIdRef = useRef(openById);
   openByIdRef.current = openById;
 
-  function writeUrl(id?: string) {
-    const href = controlsRegisterHref(id);
+  function setTab(next: ControlDetailTab) {
+    setTabState(next);
+    writeUrl(selectedId, next);
+  }
+
+  function writeUrl(id?: string, detailTab: ControlDetailTab = "evidence") {
+    const href = controlsRegisterHref(id, detailTab);
     if (window.location.pathname + window.location.search !== href) window.history.replaceState(window.history.state, "", href);
   }
 
   function openDetail(control: Control) {
+    const nextTab = control.id === selectedId ? tab : "evidence";
     if (control.id !== selectedId) {
       if (editing) setForm(undefined);
-      setTab("evidence");
+      setTabState("evidence");
     }
     setOpened(undefined);
     setSelectedId(control.id);
-    writeUrl(control.id);
+    writeUrl(control.id, nextTab);
     if (control.id === selectedId && detailHeading.current) {
       detailHeading.current.focus();
     } else {
@@ -119,6 +129,18 @@ export default function ControlRegister({
     return () => controller.abort();
   }, [state.kind, selectedId, hasSelected, openAttempt]);
 
+  useEffect(() => {
+    // The native dialog returns focus to its opener before it fires "close"; move focus after that.
+    const onClose = (event: Event) => {
+      if (!(event.target instanceof HTMLDialogElement)) return;
+      const next = afterDrawerClose.current;
+      afterDrawerClose.current = undefined;
+      next?.();
+    };
+    document.addEventListener("close", onClose, true);
+    return () => document.removeEventListener("close", onClose, true);
+  }, []);
+
   async function reloadSelectedControl(signal: AbortSignal) {
     if (!selected) return;
     const latest = await loadLatest(selected, signal);
@@ -137,7 +159,7 @@ export default function ControlRegister({
     const element = target === "detail" ? detailHeading.current
       : target === "edit" ? editControl.current
       : target === "new" ? newControl.current
-      : typeof target === "object" ? rowButtons.current.get(target.row) ?? null
+      : typeof target === "object" ? rowLinks.current.get(target.row) ?? null
       : null;
     if (element) {
       pendingFocus.current = undefined;
@@ -169,6 +191,7 @@ export default function ControlRegister({
   if (state.kind !== "ready") return null;
 
   const detailOpen = Boolean(selectedId);
+  const stacked = compact || (wide && detailOpen);
   const showList = wide || !detailOpen;
   const backAction = !wide && detailOpen ? (
     <VStack hAlign="start"><Button label="Back to controls" variant="ghost" icon="arrowLeft" onClick={closeDetail} /></VStack>
@@ -178,21 +201,25 @@ export default function ControlRegister({
     key: "title",
     header: "Control",
     sortable: true,
-    width: proportional(1, { minWidth: compact ? 0 : 160 }),
+    width: proportional(1, { minWidth: stacked ? 0 : 160 }),
     renderCell: (control) => (
       <VStack gap={0.5} hAlign="start" className="controls-row-title">
-        <Button
+        <Link
           ref={(element) => {
-            if (element) rowButtons.current.set(control.id, element);
-            else rowButtons.current.delete(control.id);
+            if (element) rowLinks.current.set(control.id, element);
+            else rowLinks.current.delete(control.id);
           }}
-          label={control.title}
+          href={controlsRegisterHref(control.id)}
           aria-current={control.id === selectedId ? "true" : undefined}
-          variant={control.id === selectedId ? "secondary" : "ghost"}
-          className="controls-row-button"
-          onClick={() => openDetail(control)}
-        />
-        {compact && (
+          className="controls-row-link"
+          onClick={(event) => {
+            event.preventDefault();
+            openDetail(control);
+          }}
+        >
+          {control.title}
+        </Link>
+        {stacked && (
           <Text as="span" type="supporting" color="secondary">
             <ControlOwner control={control} /> · {applicabilityLabel(control)} · Review <time dateTime={control.nextReviewOn}>{control.nextReviewOn}</time>
           </Text>
@@ -200,7 +227,7 @@ export default function ControlRegister({
       </VStack>
     ),
   };
-  const columns: TableColumn<Control>[] = compact ? [titleColumn] : [
+  const columns: TableColumn<Control>[] = stacked ? [titleColumn] : [
     titleColumn,
     { key: "owner", header: "Owner", width: proportional(1, { minWidth: 120 }), renderCell: (control) => <ControlOwner control={control} /> },
     { key: "applicability", header: "Applicability", width: pixel(112), renderCell: applicabilityLabel },
@@ -217,8 +244,8 @@ export default function ControlRegister({
     <VStack as="section" aria-label="Control definitions" gap={3} className="controls-list">
       {controls.length ? (
         <>
-          <HStack gap={3} wrap="wrap" vAlign="end" className="controls-filters">
-            <TextInput label="Search controls" type="search" startIcon="search" value={query} onChange={setQuery} width="min(100%, 20rem)" />
+          <HStack gap={3} wrap="wrap" vAlign="end" role="search" aria-label="Filter controls" className="controls-filters">
+            <TextInput label="Search controls" type="search" startIcon="search" value={query} onChange={setQuery} width="18rem" />
             <Selector
               label="Applicability"
               options={applicabilityOptions}
@@ -238,10 +265,10 @@ export default function ControlRegister({
             />
           ) : (
             <EmptyState
-              title="No matching controls"
+              title="No controls match"
               headingLevel={3}
               description="Change the search or the applicability filter to see more controls."
-              actions={<Button label="Clear search and filter" variant="secondary" onClick={() => { setQuery(""); setApplicability("all"); }} />}
+              actions={<Button label="Clear filters" variant="secondary" onClick={() => { setQuery(""); setApplicability("all"); }} />}
             />
           )}
           {paging === "error" && <Text as="p" role="alert">Could not load older controls.</Text>}
@@ -311,6 +338,7 @@ export default function ControlRegister({
         onOpenChange={(isOpen) => {
           if (!isOpen) {
             pendingFocus.current = editing ? "edit" : "new";
+            afterDrawerClose.current = () => (editing ? editControl : newControl).current?.focus();
             setForm(undefined);
           }
         }}
@@ -331,9 +359,10 @@ export default function ControlRegister({
               if (!signal.aborted && latest) setForm(latest);
             } : undefined}
             onSaved={({ status, control }) => {
+              afterDrawerClose.current = () => detailHeading.current?.focus();
               setForm(undefined);
               if (status === 200) {
-                setTab((current) => current === "history" ? "evidence" : current);
+                if (tab === "history") setTabState("evidence");
                 loadSavedControl(control);
               } else {
                 setAnnouncement(editing ? "Control revision saved." : "Control saved.");
@@ -342,6 +371,7 @@ export default function ControlRegister({
             }}
             onCancel={() => {
               pendingFocus.current = editing ? "edit" : "new";
+              afterDrawerClose.current = () => (editing ? editControl : newControl).current?.focus();
               setForm(undefined);
             }}
           />

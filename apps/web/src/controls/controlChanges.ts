@@ -10,8 +10,10 @@ const definitionFields = [
   ["nextReviewOn", "Next review"],
 ] as const satisfies ReadonlyArray<readonly [keyof Control, string]>;
 
-export function changedFields(revision: Control, previous: Control): string[] {
+export type ControlFieldChange = { field: (typeof definitionFields)[number][0]; label: string; before: string | null; after: string | null };
+
+export function changedFields(revision: Control, previous: Control): ControlFieldChange[] {
   return definitionFields
     .filter(([key]) => (revision[key] ?? null) !== (previous[key] ?? null))
-    .map(([, label]) => label);
+    .map(([field, label]) => ({ field, label, before: previous[field] ?? null, after: revision[field] ?? null }));
 }

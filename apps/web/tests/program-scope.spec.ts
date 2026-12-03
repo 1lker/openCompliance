@@ -38,8 +38,9 @@ async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefi
 
 async function openControl(page: Page) {
   await page.goto("/?view=controls");
-  await page.getByRole("button", { name: control.title, exact: true }).click();
-  await page.getByRole("button", { name: "View scope assignments", exact: true }).click();
+  for (const back of await page.getByRole("button", { name: "Back to controls" }).all()) await back.click();
+  await page.getByRole("link", { name: control.title, exact: true }).click();
+  await page.getByRole("tab", { name: "Mappings", exact: true }).click();
   return page.getByRole("region", { name: "Scope assignments", exact: true });
 }
 
@@ -159,8 +160,8 @@ test("picks an older scope entry and requires explicit reload and a fresh choice
   await form.getByRole("button", { name: "Save scope assignment" }).click();
   await expect(section.getByRole("alert").filter({ hasText: "The control revision changed." })).toBeVisible();
   expect(reloads).toBe(0);
-  await page.getByRole("button", { name: "Hide scope assignments" }).click();
-  await page.getByRole("button", { name: "View scope assignments" }).click();
+  await page.getByRole("tab", { name: "Evidence", exact: true }).click();
+  await page.getByRole("tab", { name: "Mappings", exact: true }).click();
   await expect(section.getByRole("button", { name: "Assign scope entry", exact: true })).toHaveCount(0);
   await section.getByRole("button", { name: "Reload control revision" }).click();
   await section.getByRole("button", { name: "Assign scope entry", exact: true }).click();

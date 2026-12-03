@@ -92,8 +92,9 @@ function review(digest: string, evidence: Check = check): ReviewResponse {
 }
 
 async function showLinks(page: Page, selected = control) {
-  await page.getByRole("button", { name: selected.title, exact: true }).click();
-  await page.getByRole("button", { name: "View linked evidence" }).click();
+  for (const back of await page.getByRole("button", { name: "Back to controls" }).all()) await back.click();
+  await page.getByRole("link", { name: selected.title, exact: true }).click();
+  await page.getByRole("tab", { name: "Evidence", exact: true }).click();
   return page.getByRole("region", { name: "Linked evidence" });
 }
 
@@ -252,14 +253,15 @@ test("discards a held preview on control switch and rejects results from another
     await selectCheck(page);
     await pending;
     const canceled = page.waitForEvent("requestfailed", (request) => request.url().endsWith("/review"));
-    await page.getByRole("button", { name: otherControl.title, exact: true }).click();
+    for (const back of await page.getByRole("button", { name: "Back to controls" }).all()) await back.click();
+    await page.getByRole("link", { name: otherControl.title, exact: true }).click();
     await canceled;
     releasePreview();
     await expect(links).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Confirm link" })).toHaveCount(0);
 
     choiceAccess = { ...operator, memberId: "another-operator" };
-    await page.getByRole("button", { name: "View linked evidence" }).click();
+    await page.getByRole("tab", { name: "Evidence", exact: true }).click();
     await links.getByRole("button", { name: "Link evidence", exact: true }).click();
     await expect(page.getByRole("alert").filter({ hasText: "Could not load controls" })).toBeVisible();
     await expect(links).toHaveCount(0);
@@ -496,7 +498,7 @@ test("keeps pinned snapshot after live check changes and shows historic control 
   await showLinks(page, currentControl);
 
   await page.getByRole("button", { name: "Edit control" }).click();
-  const editForm = page.getByRole("region", { name: "Edit control definition" });
+  const editForm = page.getByRole("dialog", { name: "Edit control definition" });
   await editForm.getByLabel("Objective").fill("Capture an independent review and release ticket before deployment.");
   await editForm.getByRole("button", { name: "Save revision" }).click();
   await expect(page.getByRole("region", { name: currentControl.title }).getByText("Revision 2", { exact: true })).toBeVisible();
@@ -565,7 +567,7 @@ test("preserves historic control context when opened from an older control revis
 
   await page.goto("/?view=controls&control=12&revision=1");
   await expect(page.getByText("Opened from revision 1. Showing current revision 2.")).toBeVisible();
-  await page.getByRole("button", { name: "View linked evidence" }).click();
+  await page.getByRole("tab", { name: "Evidence", exact: true }).click();
   const links = page.getByRole("region", { name: "Linked evidence" });
   const trigger = links.getByRole("button", { name: "Inspect receipt" });
   await trigger.click();
@@ -811,13 +813,16 @@ test("cancels stale receipt loads on link or control switch and enforces 401/403
     await firstTrigger.click();
     await heldControlSwitch;
     const abortedOnControlChange = page.waitForEvent("requestfailed", (req) => req.url().includes(encodeURIComponent(validDigest)));
-    await page.getByRole("button", { name: otherControl.title, exact: true }).click();
+    for (const back of await page.getByRole("button", { name: "Back to controls" }).all()) await back.click();
+    await page.getByRole("link", { name: otherControl.title, exact: true }).click();
     await abortedOnControlChange;
     releaseHeld();
     await expect(page.getByRole("region", { name: "Pinned evidence receipt" })).toHaveCount(0);
 
-    await page.getByRole("button", { name: control.title, exact: true }).click();
-    await page.getByRole("button", { name: "View linked evidence" }).click();
+    for (const back of await page.getByRole("button", { name: "Back to controls" }).all()) await back.click();
+
+    await page.getByRole("link", { name: control.title, exact: true }).click();
+    await page.getByRole("tab", { name: "Evidence", exact: true }).click();
     validMode = "403";
     await links.getByRole("listitem").nth(0).getByRole("button", { name: "Inspect receipt" }).click();
     await expect(links).toHaveCount(0);

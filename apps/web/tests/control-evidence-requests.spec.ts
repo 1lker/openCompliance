@@ -52,8 +52,9 @@ async function mockWorkspace(page: Page, getAccess: () => WorkspaceAccess | unde
 
 async function openRequests(page: Page, selected: Control = control) {
   await page.goto("/?view=controls");
-  await page.getByRole("button", { name: selected.title, exact: true }).click();
-  await page.getByRole("button", { name: "View evidence requests", exact: true }).press("Enter");
+  for (const back of await page.getByRole("button", { name: "Back to controls" }).all()) await back.click();
+  await page.getByRole("link", { name: selected.title, exact: true }).click();
+  await page.getByRole("tab", { name: "Evidence", exact: true }).press("Enter");
   return page.getByRole("region", { name: "Evidence requests", exact: true });
 }
 
@@ -243,7 +244,7 @@ test("reviewers and testers cannot open Controls or read evidence request and cu
     access = { ...requester, role };
     await page.goto("/?view=controls");
     await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "View evidence requests", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Evidence", exact: true })).toHaveCount(0);
   }
   expect(calls).toBe(0);
 });
@@ -292,7 +293,8 @@ test("late submission success cannot reopen a previously selected control", asyn
   await form.getByRole("button", { name: "Submit new evidence", exact: true }).click();
   await write;
   try {
-    await page.getByRole("button", { name: other.title, exact: true }).click();
+    for (const back of await page.getByRole("button", { name: "Back to controls" }).all()) await back.click();
+    await page.getByRole("link", { name: other.title, exact: true }).click();
     await expect(page.getByRole("heading", { name: other.title, exact: true })).toBeFocused();
   } finally {
     release();

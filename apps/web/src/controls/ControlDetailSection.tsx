@@ -1,10 +1,12 @@
+import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { type Dispatch, type ReactNode, type RefObject, type SetStateAction, useCallback, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { CheckTimestamp } from "../WorkspaceOverview";
 import ControlScopeAssignments from "../program-scope/ControlScopeAssignments";
 import ControlEvidence from "./ControlEvidence";
 import ControlEvidenceRequests from "./ControlEvidenceRequests";
@@ -17,7 +19,8 @@ import ControlSummary from "./ControlSummary";
 import type { Control } from "./transport";
 import { useControlSummary } from "./useControlSummary";
 
-export type ControlDetailTab = "evidence" | "mappings" | "history";
+export const controlDetailTabs = ["evidence", "mappings", "history"] as const;
+export type ControlDetailTab = (typeof controlDetailTabs)[number];
 
 export type StaleControlPins = {
   manual: Set<string>;
@@ -75,7 +78,7 @@ export default function ControlDetailSection({
   backAction?: ReactNode;
   editAction?: ReactNode;
   tab: ControlDetailTab;
-  setTab: Dispatch<SetStateAction<ControlDetailTab>>;
+  setTab: (tab: ControlDetailTab) => void;
   stalePins: StaleControlPins;
   onAccessError: (failure: unknown) => boolean;
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
@@ -95,6 +98,7 @@ export default function ControlDetailSection({
           {editAction}
         </HStack>
         <Text as="p" color="secondary">Revision {control.revision}</Text>
+        <Text as="p" type="supporting" color="secondary">Recorded by <Code>{control.revisedByMemberId}</Code> · <CheckTimestamp value={control.revisedAt} compact /></Text>
       </VStack>
       {banner}
       <ControlSummary control={control} summary={summary} />

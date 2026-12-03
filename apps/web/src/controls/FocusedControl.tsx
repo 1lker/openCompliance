@@ -7,14 +7,14 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { isProgramRecordId } from "../program-scope/transport";
 import { bounded } from "../program-scope/useScopeRecords";
-import ControlDetailSection, { type ControlDetailTab, useStaleControlPins } from "./ControlDetailSection";
+import ControlDetailSection, { controlDetailTabs, type ControlDetailTab, useStaleControlPins } from "./ControlDetailSection";
 import { ControlScopeError, listControlRevisions, type Control } from "./transport";
 
 export type FocusedControlTarget = { controlId: string; expectedRevision: number };
 export type FocusedEvidenceRequestTarget = { controlId: string; requestId: string };
 
 export type ControlsRoute =
-  | { kind: "catalogue"; selectedId?: string }
+  | { kind: "catalogue"; selectedId?: string; tab?: ControlDetailTab }
   | { kind: "control"; focus: FocusedControlTarget | null }
   | { kind: "evidence-request"; focus: FocusedEvidenceRequestTarget | null };
 
@@ -24,8 +24,15 @@ function parseControlRevision(value: string): number | undefined {
   return revision >= 1 && revision <= 2147483647 ? revision : undefined;
 }
 
-export function controlsRegisterHref(selectedId?: string) {
-  return selectedId ? `/?${new URLSearchParams({ view: "controls", control: selectedId })}` : "/?view=controls";
+export function controlsRegisterHref(selectedId?: string, tab: ControlDetailTab = "evidence") {
+  if (!selectedId) return "/?view=controls";
+  const params = new URLSearchParams({ view: "controls", control: selectedId });
+  if (tab !== "evidence") params.set("tab", tab);
+  return `/?${params}`;
+}
+
+function isDetailTab(value: string | undefined): value is ControlDetailTab {
+  return controlDetailTabs.some((tab) => tab === value);
 }
 
 export function parseControlsRoute(search: string): ControlsRoute {
@@ -39,8 +46,10 @@ export function parseControlsRoute(search: string): ControlsRoute {
 
   if (!params.has("request") && !params.has("revision")) {
     const selected = params.getAll("control");
-    if (keys.every((k) => k === "view" || k === "control") && hasSingleView && selected.length === 1 && isProgramRecordId(selected[0])) {
-      return { kind: "catalogue", selectedId: selected[0] };
+    const tabs = params.getAll("tab");
+    if (keys.every((k) => k === "view" || k === "control" || k === "tab") && hasSingleView && selected.length === 1
+      && isProgramRecordId(selected[0]) && tabs.length <= 1 && (!tabs.length || isDetailTab(tabs[0]))) {
+      return { kind: "catalogue", selectedId: selected[0], tab: tabs[0] as ControlDetailTab | undefined };
     }
   }
 

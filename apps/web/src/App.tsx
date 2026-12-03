@@ -181,7 +181,7 @@ function WorkspaceApp({
     content = verifyingNavigation ? (
       <WorkspacePending view="controls" />
     ) : route.kind === "catalogue" ? (
-      <ControlRegister key={sessionKey} access={access} initialSelectedId={route.selectedId} onAccessChange={onAccessChange} />
+      <ControlRegister key={sessionKey} access={access} initialSelectedId={route.selectedId} initialTab={route.tab} onAccessChange={onAccessChange} />
     ) : route.kind === "evidence-request" ? (
       <FocusedEvidenceRequest key={`${sessionKey}:${search}`} access={access} focus={route.focus} onAccessChange={onAccessChange} />
     ) : (

@@ -30,8 +30,9 @@ async function mockWorkspace(page: Page, current = () => control, access: () => 
 }
 
 async function openReferences(page: Page) {
-  await page.getByRole("button", { name: control.title, exact: true }).click();
-  await page.getByRole("button", { name: "View framework references" }).click();
+  for (const back of await page.getByRole("button", { name: "Back to controls" }).all()) await back.click();
+  await page.getByRole("link", { name: control.title, exact: true }).click();
+  await page.getByRole("tab", { name: "Mappings", exact: true }).click();
   return page.getByRole("region", { name: "Framework references", exact: true });
 }
 
@@ -72,7 +73,7 @@ test("loads citations lazily, retries canonical input and keeps the original map
   });
 
   await page.goto("/?view=controls");
-  await expect(page.getByRole("button", { name: control.title, exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: control.title, exact: true })).toBeVisible();
   expect(cursors).toHaveLength(0);
   const section = await openReferences(page);
   const list = section.getByRole("list", { name: "Control framework references", exact: true });
@@ -137,8 +138,8 @@ test("requires explicit reload and re-entry on a changed revision and preserves 
   await expect(section.getByRole("alert").filter({ hasText: "The control revision changed." })).toBeVisible();
   await expect(form).toHaveCount(0);
   expect(revisionReads).toBe(0);
-  await page.getByRole("button", { name: "Hide framework references" }).click();
-  await page.getByRole("button", { name: "View framework references" }).click();
+  await page.getByRole("tab", { name: "Evidence", exact: true }).click();
+  await page.getByRole("tab", { name: "Mappings", exact: true }).click();
   await expect(section.getByRole("button", { name: "Add framework reference", exact: true })).toHaveCount(0);
   await section.getByRole("button", { name: "Reload control revision" }).click();
   await section.getByRole("button", { name: "Add framework reference", exact: true }).click();
@@ -214,7 +215,8 @@ test("aborts a held control-specific read on selection change and blocks reviewe
   const section = await openReferences(page);
   try {
     await request;
-    await page.getByRole("button", { name: other.title, exact: true }).click();
+    for (const back of await page.getByRole("button", { name: "Back to controls" }).all()) await back.click();
+    await page.getByRole("link", { name: other.title, exact: true }).click();
     await expect(section).toHaveCount(0);
   } finally {
     release();
@@ -225,6 +227,6 @@ test("aborts a held control-specific read on selection change and blocks reviewe
   access = { ...operator, role: "reviewer" };
   await page.goto("/?view=controls");
   await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "View framework references" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Mappings", exact: true })).toHaveCount(0);
   expect(reads).toBe(operatorReads);
 });
