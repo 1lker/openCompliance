@@ -67,8 +67,8 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
             owner.clone(),
         )
     };
-    let nonce = |url: Json<Value>| {
-        Url::parse(url["authorizationUrl"].as_str().unwrap())
+    let nonce = |url: Json<GoogleConsentStart>| {
+        Url::parse(&url.authorization_url)
             .unwrap()
             .query_pairs()
             .find(|(k, _)| k == "state")
@@ -114,31 +114,67 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
     let (first, second) = tokio::join!(take(), take());
     assert_ne!(first.is_ok(), second.is_ok());
     let (_, member, _) = first.or(second).ok().unwrap();
-    let run = record(&state, &owner, &member, &config.scope, &[], "incomplete")
-        .await
-        .map_err(|e| e.0)
-        .unwrap();
-    assert_eq!(run["receipt"]["check"]["outcome"], "insufficient_evidence");
+    let run = record(
+        &state,
+        &owner,
+        &member,
+        &config.scope,
+        &[],
+        Some(open_compliance_api::google_workspace::SourceError::ScopeDenied),
+    )
+    .await
+    .map_err(|e| e.0)
+    .unwrap();
+    assert_eq!(run.receipt["check"]["outcome"], "insufficient_evidence");
     assert_eq!(
         latest(State(state.clone()), owner.clone())
             .await
             .map_err(|e| e.0)
-            .unwrap()["latest"]["receipt"],
-        run["receipt"]
+            .unwrap()
+            .latest
+            .as_ref()
+            .unwrap()
+            .receipt,
+        run.receipt
     );
     assert!(
         latest(State(state.clone()), foreign)
             .await
             .map_err(|e| e.0)
-            .unwrap()["latest"]
-            .is_null()
+            .unwrap()
+            .latest
+            .is_none()
     );
+    let observed = open_compliance_api::google_workspace::AccountObservation {
+        user_id: "123".into(),
+        customer_id: "C1".into(),
+        super_admin: true,
+        suspended: false,
+        archived: false,
+        enrolled: true,
+        enforced: true,
+    };
+    let complete = record(&state, &owner, &member, &config.scope, &[observed], None)
+        .await
+        .map_err(|e| e.0)
+        .unwrap();
+    assert_eq!(complete.receipt["check"]["outcome"], "passed");
+    assert_eq!(complete.receipt["coverage"], "complete");
+    assert!(complete.receipt["sourceError"].is_null());
+    assert_eq!(run.receipt["sourceError"], "scope_denied");
     access::revoke(&pool, &member.workspace_id, &member.member_id)
         .await
         .unwrap();
     assert!(
-        record(&state, &owner, &member, &config.scope, &[], "incomplete")
-            .await
-            .is_err()
+        record(
+            &state,
+            &owner,
+            &member,
+            &config.scope,
+            &[],
+            Some(open_compliance_api::google_workspace::SourceError::ScopeDenied)
+        )
+        .await
+        .is_err()
     );
 }

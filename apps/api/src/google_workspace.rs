@@ -20,7 +20,9 @@ const MAX_BODY: usize = 4096;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 const COLLECTION_TIMEOUT: Duration = Duration::from_secs(30);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = GoogleDirectorySourceError)]
 pub enum SourceError {
     Configuration,
     Authentication,
@@ -88,8 +90,9 @@ fn valid_id(id: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
 }
 
-#[derive(Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[derive(utoipa::ToSchema, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = GoogleDirectoryObservation)]
 pub struct AccountObservation {
     #[serde(rename = "id")]
     pub user_id: String,
@@ -104,16 +107,18 @@ pub struct AccountObservation {
     pub enforced: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(utoipa::ToSchema, Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
+#[schema(as = GoogleDirectoryOutcome)]
 pub enum Outcome {
     Passed,
     Failed,
     InsufficientEvidence,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(utoipa::ToSchema, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[schema(as = GoogleDirectoryEvaluation)]
 pub struct Evaluation {
     pub rule_version: &'static str,
     pub outcome: Outcome,

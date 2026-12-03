@@ -8,9 +8,10 @@ use axum::{
 };
 use oauth2::{AuthorizationCode, ClientSecret, CsrfToken, PkceCodeChallenge, PkceCodeVerifier};
 use open_compliance_api::google_workspace::{Directory, Scope, evaluate, oauth::OAuth};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use utoipa::ToSchema;
 
 use crate::{ApiFailure, AppState, access, api_error, oidc_routes::setting};
 
@@ -89,11 +90,19 @@ fn invalid() -> ApiFailure {
     api_error(StatusCode::BAD_REQUEST, "invalid_google_consent")
 }
 
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct GoogleConsentStart {
+    authorization_url: String,
+}
+
+#[utoipa::path(post,path="/api/connectors/google-workspace/start",operation_id="startGoogleWorkspaceConsent",
+responses((status=200,description="One-time operator consent URL",body=GoogleConsentStart),(status=401,description="Sign-in required"),(status=403,description="Origin refused"),(status=404,description="Connector unavailable in this workspace")))]
 pub(crate) async fn start(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
-) -> Result<Json<Value>, ApiFailure> {
+) -> Result<Json<GoogleConsentStart>, ApiFailure> {
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::workspace_operator(&state, &headers).await?;
     let config = config
@@ -118,10 +127,13 @@ pub(crate) async fn start(
         return Err(hidden());
     }
     tx.commit().await.map_err(access::unavailable)?;
-    Ok(Json(json!({"authorizationUrl":url.as_str()})))
+    Ok(Json(GoogleConsentStart {
+        authorization_url: url.to_string(),
+    }))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ToSchema)]
+#[schema(as = GoogleConsentCallback)]
 pub(crate) struct Callback {
     state: String,
     code: String,
@@ -129,6 +141,9 @@ pub(crate) struct Callback {
 
 // The top-level cross-site redirect cannot carry the Strict session cookie. An
 // explicit same-origin form submission restores the original session binding.
+#[utoipa::path(get,path="/api/connectors/google-workspace/callback",operation_id="returnGoogleWorkspaceConsent",
+params(("code"=String, Query),("state"=String, Query)),
+responses((status=200,description="Same-origin consent confirmation",body=String,content_type="text/html"),(status=400,description="Invalid Google consent response")))]
 pub(crate) async fn callback(Query(input): Query<Callback>) -> Result<Response, ApiFailure> {
     if access::digest_token(&input.state).is_none()
         || input.code.is_empty()
@@ -157,12 +172,49 @@ pub(crate) async fn callback(Query(input): Query<Callback>) -> Result<Response, 
         .into_response())
 }
 
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct GoogleReceipt<'a> {
+    customer_id: &'a str,
+    selected_user_ids: &'a [String],
+    coverage: &'a str,
+    #[schema(required = true)]
+    source_error: Option<open_compliance_api::google_workspace::SourceError>,
+    check: open_compliance_api::google_workspace::Evaluation,
+    observations: &'a [open_compliance_api::google_workspace::AccountObservation],
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct GoogleRun {
+    id: String,
+    #[schema(value_type=GoogleReceipt)]
+    receipt: Value,
+}
+
+#[derive(Serialize, sqlx::FromRow, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct GoogleRecordedRun {
+    id: String,
+    recorded_at: chrono::DateTime<chrono::Utc>,
+    #[schema(value_type=GoogleReceipt)]
+    receipt: Value,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct GoogleLatestRun {
+    #[schema(required = true)]
+    latest: Option<GoogleRecordedRun>,
+}
+
+#[utoipa::path(post,path="/api/connectors/google-workspace/complete",operation_id="completeGoogleWorkspaceConsent",
+request_body(content=Callback,content_type="application/x-www-form-urlencoded"),
+responses((status=200,description="Saved scoped Directory run",body=GoogleRun),(status=400,description="Expired or invalid consent"),(status=401,description="Sign-in required"),(status=403,description="Origin refused"),(status=404,description="Connector unavailable"),(status=502,description="Exchange failed")))]
 pub(crate) async fn complete(
     State(state): State<AppState>,
     config: Option<Extension<Arc<Config>>>,
     headers: HeaderMap,
     Form(input): Form<Callback>,
-) -> Result<Json<Value>, ApiFailure> {
+) -> Result<Json<GoogleRun>, ApiFailure> {
     let (config, member, verifier) = consume(&state, config, &headers, &input).await?;
     let grant = config
         .oauth
@@ -173,9 +225,9 @@ pub(crate) async fn complete(
         )
         .await
         .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "google_exchange_failed"))?;
-    let (observations, coverage) = match grant.collect(&config.directory, &config.scope).await {
-        Ok(observations) => (observations, "complete"),
-        Err(_) => (Vec::new(), "incomplete"),
+    let (observations, source_error) = match grant.collect(&config.directory, &config.scope).await {
+        Ok(observations) => (observations, None),
+        Err(error) => (Vec::new(), Some(error)),
     };
     record(
         &state,
@@ -183,7 +235,7 @@ pub(crate) async fn complete(
         &member,
         &config.scope,
         &observations,
-        coverage,
+        source_error,
     )
     .await
 }
@@ -230,9 +282,21 @@ async fn record(
     member: &access::Member,
     scope: &Scope,
     observations: &[open_compliance_api::google_workspace::AccountObservation],
-    coverage: &str,
-) -> Result<Json<Value>, ApiFailure> {
-    let receipt = json!({"customerId":scope.customer_id(),"selectedUserIds":scope.user_ids(),"coverage":coverage,"check":evaluate(scope,observations),"observations":observations});
+    source_error: Option<open_compliance_api::google_workspace::SourceError>,
+) -> Result<Json<GoogleRun>, ApiFailure> {
+    let coverage = if source_error.is_none() {
+        "complete"
+    } else {
+        "incomplete"
+    };
+    let receipt = json!(GoogleReceipt {
+        customer_id: scope.customer_id(),
+        selected_user_ids: scope.user_ids(),
+        coverage,
+        source_error,
+        check: evaluate(scope, observations),
+        observations
+    });
     let (mut tx, current) = access::workspace_operator(state, headers).await?;
     if current.workspace_id != member.workspace_id || current.member_id != member.member_id {
         return Err(hidden());
@@ -261,19 +325,23 @@ async fn record(
         .bind(&receipt)
         .fetch_one(&mut *tx).await.map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
-    Ok(Json(json!({"id":id.to_string(),"receipt":receipt})))
+    Ok(Json(GoogleRun {
+        id: id.to_string(),
+        receipt,
+    }))
 }
 
+#[utoipa::path(get,path="/api/connectors/google-workspace/latest",operation_id="getLatestGoogleWorkspaceRun",
+responses((status=200,description="Most recent scoped run, with coverage separate from check outcome",body=GoogleLatestRun),(status=401,description="Sign-in required"),(status=404,description="Operator access required")))]
 pub(crate) async fn latest(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<Value>, ApiFailure> {
+) -> Result<Json<GoogleLatestRun>, ApiFailure> {
     let (mut tx, member) = access::workspace_operator(&state, &headers).await?;
-    let row: Option<Value> = sqlx::query_scalar("SELECT jsonb_build_object('id',id::text,'recordedAt',recorded_at,'receipt',receipt) FROM google_directory_runs WHERE workspace_id=$1 ORDER BY id DESC LIMIT 1")
-        .bind(&member.workspace_id)
-        .fetch_optional(&mut *tx).await.map_err(access::unavailable)?;
+    let latest=sqlx::query_as::<_,GoogleRecordedRun>("SELECT id::text, recorded_at, receipt FROM google_directory_runs WHERE workspace_id=$1 ORDER BY id DESC LIMIT 1")
+        .bind(&member.workspace_id).fetch_optional(&mut *tx).await.map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
-    Ok(Json(json!({"latest":row})))
+    Ok(Json(GoogleLatestRun { latest }))
 }
 
 #[cfg(test)]
