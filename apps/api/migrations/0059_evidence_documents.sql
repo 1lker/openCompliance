@@ -13,8 +13,6 @@ CREATE TABLE evidence_documents (
     UNIQUE (workspace_id, created_by_member_id, request_id)
 );
 
-CREATE INDEX evidence_documents_recent ON evidence_documents (workspace_id, id DESC);
-
 CREATE TABLE evidence_document_versions (
     workspace_id text NOT NULL,
     document_id bigint NOT NULL,
