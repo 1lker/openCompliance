@@ -55,3 +55,15 @@ export function ApplicabilityIcon(props: SVGProps<SVGSVGElement>) {
     </NavIcon>
   );
 }
+
+/** Two people: the workspace's members. */
+export function MembersIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+      <path d="M15.5 4.6a3.5 3.5 0 0 1 0 6.8" />
+      <path d="M18 14.4a6.5 6.5 0 0 1 3.5 5.6" />
+    </NavIcon>
+  );
+}

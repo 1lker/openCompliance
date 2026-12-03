@@ -1,7 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
-import { ApplicabilityIcon, FrameworksIcon, PoliciesIcon } from "./nav-icons";
+import { ApplicabilityIcon, FrameworksIcon, MembersIcon, PoliciesIcon } from "./nav-icons";
 import { isRoleRestricted } from "./workspace-session/selectors";
 
 export const views = {
@@ -38,7 +38,7 @@ export const viewIcons: Record<View, NavIcon> = {
   "assigned-policies": "check",
   engagements: "checkDouble",
   findings: "search",
-  members: "viewColumns",
+  members: MembersIcon,
   activity: "clock",
   roadmap: "calendar",
   frameworks: FrameworksIcon,
