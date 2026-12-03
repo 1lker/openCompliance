@@ -7,6 +7,7 @@ mod check_review_store;
 mod checks;
 mod control_register;
 mod deployment_check;
+mod evidence_documents;
 mod evidence_store;
 mod external_findings;
 mod github_approval;
@@ -186,7 +187,12 @@ pub(crate) struct AppState {
         audit_engagement::feedback::list,
         audit_engagement::feedback::thread,
         audit_engagement::feedback::record,
-        audit_engagement::handoff::export
+        audit_engagement::handoff::export,
+        evidence_documents::list,
+        evidence_documents::upload,
+        evidence_documents::detail,
+        evidence_documents::upload_version,
+        evidence_documents::download
     ),
     components(schemas(Health, ApiError)),
     info(title = "Open Compliance API")
@@ -287,6 +293,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     } else {
         None
     };
+    let document_limits = if command.is_none() {
+        Some(evidence_documents::settings::configure()?)
+    } else {
+        None
+    };
     let runtime_access = if command.is_none() {
         Some(runtime_access_configuration()?)
     } else {
@@ -345,8 +356,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     if let Some(store) = &evidence_store {
         let digests = sqlx::query_scalar::<_, String>(
-            "SELECT DISTINCT artifact_digest FROM github_change_captures
-             WHERE artifact_digest IS NOT NULL",
+            "SELECT artifact_digest FROM github_change_captures WHERE artifact_digest IS NOT NULL
+             UNION SELECT content_digest FROM evidence_document_versions",
         )
         .fetch_all(&pool)
         .await?;
@@ -354,7 +365,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
             io::Error::other("The private evidence directory is missing required artifacts")
         })?;
     } else if sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS (SELECT 1 FROM github_change_captures WHERE artifact_digest IS NOT NULL)",
+        "SELECT EXISTS (SELECT 1 FROM github_change_captures WHERE artifact_digest IS NOT NULL)
+             OR EXISTS (SELECT 1 FROM evidence_document_versions)",
     )
     .fetch_one(&pool)
     .await?
@@ -413,6 +425,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     if let Some(scope) = prowler {
         router = router.layer(Extension(scope));
+    }
+    if let Some(limits) = document_limits {
+        router = router.layer(Extension(limits));
     }
     let result = axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
@@ -939,6 +954,22 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             post(members::routes::deactivate).layer(DefaultBodyLimit::max(1024)),
         )
         .route("/workspace/activity", get(workspace_activity::list))
+        .route(
+            "/documents",
+            get(evidence_documents::list)
+                .post(evidence_documents::upload)
+                .layer(DefaultBodyLimit::max(evidence_store::MAX_OBJECT_BYTES)),
+        )
+        .route("/documents/{id}", get(evidence_documents::detail))
+        .route(
+            "/documents/{id}/versions",
+            post(evidence_documents::upload_version)
+                .layer(DefaultBodyLimit::max(evidence_store::MAX_OBJECT_BYTES)),
+        )
+        .route(
+            "/documents/{id}/versions/{version}/download",
+            get(evidence_documents::download),
+        )
         .route(
             "/controls",
             get(control_register::list)

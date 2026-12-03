@@ -1,0 +1,863 @@
+use axum::{
+    Extension, Json,
+    body::Bytes,
+    extract::{
+        Path, Query, State,
+        rejection::{BytesRejection, QueryRejection},
+    },
+    http::{HeaderMap, HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
+};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::{FromRow, PgConnection, Postgres, Transaction};
+use utoipa::ToSchema;
+
+use crate::{
+    ApiError, ApiFailure, AppState,
+    access::{self, Member, Role},
+    api_error,
+    control_register::{invalid, not_found, positive_id, text},
+    evidence_store::{self, EvidenceStore},
+    oidc_store, valid_id,
+};
+
+pub(crate) mod settings;
+
+use settings::DocumentLimits;
+
+const PAGE_SIZE: usize = 30;
+const DIGEST_PREFIX: &str = "sha256:";
+const TITLE_LIMIT: usize = 160;
+const FILE_NAME_LIMIT: usize = 255;
+const DOCUMENT_FIELDS: &str = "d.id::text AS id, d.title, d.classification, d.owner_member_id,
+    d.created_by_member_id, d.created_at";
+/// Binds $2 (title search) and $3 (classification).
+const DOCUMENT_FILTER: &str = "($2::text IS NULL OR strpos(lower(d.title), lower($2)) > 0)
+    AND ($3::evidence_document_classification IS NULL OR d.classification = $3)";
+const VERSION_FIELDS: &str = "v.version, 'sha256:' || v.content_digest AS digest, v.size_bytes,
+    v.content_type, v.file_name, v.uploaded_by_member_id, v.uploaded_at";
+
+#[derive(Clone, Copy, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(
+    type_name = "evidence_document_classification",
+    rename_all = "snake_case"
+)]
+pub(crate) enum Classification {
+    Internal,
+    Confidential,
+    Restricted,
+}
+
+#[derive(Clone, FromRow, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DocumentVersion {
+    version: i32,
+    /// SHA-256 the server computed over the stored bytes, prefixed with sha256:.
+    digest: String,
+    size_bytes: i64,
+    content_type: String,
+    file_name: String,
+    uploaded_by_member_id: String,
+    uploaded_at: DateTime<Utc>,
+}
+
+#[derive(FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Document {
+    id: String,
+    title: String,
+    classification: Classification,
+    owner_member_id: String,
+    created_by_member_id: String,
+    created_at: DateTime<Utc>,
+    version_count: i32,
+    #[sqlx(flatten)]
+    current_version: DocumentVersion,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DocumentPage {
+    access: Member,
+    limits: DocumentLimits,
+    documents: Vec<Document>,
+    /// Documents matching the search and filter across all pages.
+    total: i64,
+    #[schema(required = true)]
+    next_before: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DocumentDetail {
+    access: Member,
+    limits: DocumentLimits,
+    document: Document,
+    /// Newest first.
+    versions: Vec<DocumentVersion>,
+    #[schema(required = true)]
+    next_before: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DocumentUpload {
+    access: Member,
+    document: Document,
+    version: DocumentVersion,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct PageQuery {
+    before: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ListQuery {
+    before: Option<String>,
+    search: Option<String>,
+    classification: Option<Classification>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NewDocument {
+    workspace_id: String,
+    member_id: String,
+    request_id: String,
+    title: String,
+    classification: Classification,
+    owner_member_id: String,
+    file_name: String,
+    sha256: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct NewVersion {
+    workspace_id: String,
+    member_id: String,
+    request_id: String,
+    file_name: String,
+    sha256: String,
+}
+
+/// The validated bytes of one upload, hashed by the server.
+struct Received {
+    digest: String,
+    content_type: String,
+    file_name: String,
+    bytes: Bytes,
+}
+
+#[utoipa::path(
+    get, path = "/api/documents", operation_id = "listEvidenceDocuments",
+    params(
+        ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page"),
+        ("search" = Option<String>, Query, description = "Text the document title contains, ignoring case"),
+        ("classification" = Option<Classification>, Query, description = "Only documents with this classification")
+    ),
+    responses(
+        (status = 200, description = "Up to 30 private evidence documents, newest first, with their current version", body = DocumentPage),
+        (status = 400, description = "Invalid page cursor", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "This role cannot open private documents; the attempt is recorded", body = ApiError),
+        (status = 404, description = "Documents unavailable in this scope", body = ApiError),
+        (status = 500, description = "Documents could not be read", body = ApiError)
+    )
+)]
+pub(crate) async fn list(
+    State(state): State<AppState>,
+    Extension(limits): Extension<DocumentLimits>,
+    headers: HeaderMap,
+    query: Result<Query<ListQuery>, QueryRejection>,
+) -> Result<Json<DocumentPage>, ApiFailure> {
+    let (mut tx, member) = documents_operator(&state, &headers, false, None).await?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    let before = query.before.as_deref().map(positive_id).transpose()?;
+    let search = query
+        .search
+        .as_deref()
+        .filter(|search| !search.trim().is_empty())
+        .map(|search| text(search, TITLE_LIMIT))
+        .transpose()?;
+    let total = sqlx::query_scalar::<_, i64>(&format!(
+        "SELECT count(*) FROM evidence_documents d WHERE d.workspace_id = $1 AND {DOCUMENT_FILTER}"
+    ))
+    .bind(&member.workspace_id)
+    .bind(&search)
+    .bind(query.classification)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let mut documents = sqlx::query_as::<_, Document>(&format!(
+        "SELECT {DOCUMENT_FIELDS}, current.version_count, {VERSION_FIELDS}
+         FROM evidence_documents d
+         CROSS JOIN LATERAL (
+             SELECT count(*)::integer AS version_count FROM evidence_document_versions c
+             WHERE (c.workspace_id, c.document_id) = (d.workspace_id, d.id)
+         ) current
+         JOIN LATERAL (
+             SELECT * FROM evidence_document_versions latest
+             WHERE (latest.workspace_id, latest.document_id) = (d.workspace_id, d.id)
+             ORDER BY latest.version DESC LIMIT 1
+         ) v ON TRUE
+         WHERE d.workspace_id = $1 AND {DOCUMENT_FILTER} AND ($4::bigint IS NULL OR d.id < $4)
+         ORDER BY d.id DESC LIMIT $5"
+    ))
+    .bind(&member.workspace_id)
+    .bind(&search)
+    .bind(query.classification)
+    .bind(before)
+    .bind((PAGE_SIZE + 1) as i64)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let next_before = if documents.len() > PAGE_SIZE {
+        documents.truncate(PAGE_SIZE);
+        documents.last().map(|document| document.id.clone())
+    } else {
+        None
+    };
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(DocumentPage {
+        access: member,
+        limits,
+        documents,
+        total,
+        next_before,
+    }))
+}
+
+#[utoipa::path(
+    get, path = "/api/documents/{id}", operation_id = "getEvidenceDocument",
+    params(
+        ("id" = String, Path, description = "Document ID"),
+        ("before" = Option<String>, Query, description = "Use nextBefore to read older versions")
+    ),
+    responses(
+        (status = 200, description = "Document with up to 30 of its versions, newest first", body = DocumentDetail),
+        (status = 400, description = "Invalid document ID or version cursor", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "This role cannot open the document; the attempt is recorded", body = ApiError),
+        (status = 404, description = "Document not found in this workspace", body = ApiError),
+        (status = 500, description = "Document could not be read", body = ApiError)
+    )
+)]
+pub(crate) async fn detail(
+    State(state): State<AppState>,
+    Extension(limits): Extension<DocumentLimits>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    query: Result<Query<PageQuery>, QueryRejection>,
+) -> Result<Json<DocumentDetail>, ApiFailure> {
+    let id = positive_id(&id)?;
+    let (mut tx, member) = documents_operator(&state, &headers, false, Some(id)).await?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    let before = query.before.as_deref().map(positive_id).transpose()?;
+    let document = workspace_document(&mut tx, &member, id, false).await?;
+    let mut versions = sqlx::query_as::<_, DocumentVersion>(&format!(
+        "SELECT {VERSION_FIELDS} FROM evidence_document_versions v
+         WHERE (v.workspace_id, v.document_id) = ($1, $2) AND ($3::bigint IS NULL OR v.version < $3)
+         ORDER BY v.version DESC LIMIT $4"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(before)
+    .bind((PAGE_SIZE + 1) as i64)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let next_before = if versions.len() > PAGE_SIZE {
+        versions.truncate(PAGE_SIZE);
+        versions.last().map(|version| version.version.to_string())
+    } else {
+        None
+    };
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(DocumentDetail {
+        access: member,
+        limits,
+        document,
+        versions,
+        next_before,
+    }))
+}
+
+#[utoipa::path(
+    post, path = "/api/documents", operation_id = "uploadEvidenceDocument",
+    params(
+        ("workspaceId" = String, Query, description = "Active workspace"),
+        ("memberId" = String, Query, description = "Signed-in member"),
+        ("requestId" = String, Query, description = "Idempotency key for this upload"),
+        ("title" = String, Query, description = "Document title"),
+        ("classification" = Classification, Query, description = "Document classification"),
+        ("ownerMemberId" = String, Query, description = "Operator who owns the document"),
+        ("fileName" = String, Query, description = "Original file name"),
+        ("sha256" = String, Query, description = "SHA-256 of the file computed by the client, prefixed with sha256:")
+    ),
+    request_body(content = Vec<u8>, description = "The original file bytes. Content-Type must be on the allow-list.", content_type = "application/octet-stream"),
+    responses(
+        (status = 200, description = "Original upload for the exact request", body = DocumentUpload),
+        (status = 201, description = "Document and its first version stored", body = DocumentUpload),
+        (status = 400, description = "Invalid metadata, empty file, or the declared hash does not match the bytes", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin, session binding or role refused; a role refusal is recorded", body = ApiError),
+        (status = 404, description = "Documents or the requested owner are unavailable in this scope", body = ApiError),
+        (status = 409, description = "Request ID already belongs to a different upload", body = ApiError),
+        (status = 413, description = "File exceeds the configured size limit", body = ApiError),
+        (status = 415, description = "File type is not on the allow-list", body = ApiError),
+        (status = 500, description = "Document could not be stored", body = ApiError),
+        (status = 503, description = "Private document storage is not configured", body = ApiError)
+    )
+)]
+pub(crate) async fn upload(
+    State(state): State<AppState>,
+    Extension(limits): Extension<DocumentLimits>,
+    headers: HeaderMap,
+    query: Result<Query<NewDocument>, QueryRejection>,
+    body: Result<Bytes, BytesRejection>,
+) -> Result<(StatusCode, Json<DocumentUpload>), ApiFailure> {
+    let (mut tx, member) = documents_operator(&state, &headers, true, None).await?;
+    let Query(input) = query.map_err(|_| invalid())?;
+    bind_request(
+        &member,
+        &input.workspace_id,
+        &input.member_id,
+        &input.request_id,
+    )?;
+    let title = text(&input.title, TITLE_LIMIT)?;
+    let store = storage(&state)?;
+    let received = receive(&limits, &headers, &input.file_name, &input.sha256, body)?;
+
+    if let Some(upload) = upload_by_request(&mut tx, &member, &input.request_id).await? {
+        let same = upload.document.title == title
+            && upload.document.classification == input.classification
+            && upload.document.owner_member_id == input.owner_member_id
+            && upload.version.version == 1
+            && received.matches(&upload.version);
+        return finish(tx, member, upload, same, StatusCode::OK).await;
+    }
+    access::require_workspace_role(
+        &mut tx,
+        &member.workspace_id,
+        &input.owner_member_id,
+        Role::Operator,
+    )
+    .await?;
+    let created = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO evidence_documents
+            (workspace_id, title, classification, owner_member_id, created_by_member_id, request_id)
+         VALUES ($1,$2,$3,$4,$5,$6)
+         ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING RETURNING id",
+    )
+    .bind(&member.workspace_id)
+    .bind(&title)
+    .bind(input.classification)
+    .bind(&input.owner_member_id)
+    .bind(&member.member_id)
+    .bind(&input.request_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let Some(id) = created else {
+        let upload = upload_by_request(&mut tx, &member, &input.request_id)
+            .await?
+            .ok_or_else(|| api_error(StatusCode::CONFLICT, "request_id_reused"))?;
+        let same = upload.document.title == title && received.matches(&upload.version);
+        return finish(tx, member, upload, same, StatusCode::OK).await;
+    };
+    store_version(&mut tx, store, &member, id, 1, &input.request_id, received).await?;
+    let upload = upload_by_request(&mut tx, &member, &input.request_id)
+        .await?
+        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+    finish(tx, member, upload, true, StatusCode::CREATED).await
+}
+
+#[utoipa::path(
+    post, path = "/api/documents/{id}/versions", operation_id = "uploadEvidenceDocumentVersion",
+    params(
+        ("id" = String, Path, description = "Document ID"),
+        ("workspaceId" = String, Query, description = "Active workspace"),
+        ("memberId" = String, Query, description = "Signed-in member"),
+        ("requestId" = String, Query, description = "Idempotency key for this upload"),
+        ("fileName" = String, Query, description = "Original file name"),
+        ("sha256" = String, Query, description = "SHA-256 of the file computed by the client, prefixed with sha256:")
+    ),
+    request_body(content = Vec<u8>, description = "The original file bytes. Content-Type must be on the allow-list.", content_type = "application/octet-stream"),
+    responses(
+        (status = 200, description = "Original version for the exact request", body = DocumentUpload),
+        (status = 201, description = "New immutable version stored; earlier versions are unchanged", body = DocumentUpload),
+        (status = 400, description = "Invalid metadata, empty file, or the declared hash does not match the bytes", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin, session binding or role refused; a role refusal is recorded", body = ApiError),
+        (status = 404, description = "Document not found in this workspace", body = ApiError),
+        (status = 409, description = "Request ID already belongs to a different upload", body = ApiError),
+        (status = 413, description = "File exceeds the configured size limit", body = ApiError),
+        (status = 415, description = "File type is not on the allow-list", body = ApiError),
+        (status = 500, description = "Version could not be stored", body = ApiError),
+        (status = 503, description = "Private document storage is not configured", body = ApiError)
+    )
+)]
+pub(crate) async fn upload_version(
+    State(state): State<AppState>,
+    Extension(limits): Extension<DocumentLimits>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    query: Result<Query<NewVersion>, QueryRejection>,
+    body: Result<Bytes, BytesRejection>,
+) -> Result<(StatusCode, Json<DocumentUpload>), ApiFailure> {
+    let id = positive_id(&id)?;
+    let (mut tx, member) = documents_operator(&state, &headers, true, Some(id)).await?;
+    workspace_document(&mut tx, &member, id, true).await?;
+    let Query(input) = query.map_err(|_| invalid())?;
+    bind_request(
+        &member,
+        &input.workspace_id,
+        &input.member_id,
+        &input.request_id,
+    )?;
+    let store = storage(&state)?;
+    let received = receive(&limits, &headers, &input.file_name, &input.sha256, body)?;
+
+    if let Some(upload) = upload_by_request(&mut tx, &member, &input.request_id).await? {
+        let same = upload.document.id == id.to_string() && received.matches(&upload.version);
+        return finish(tx, member, upload, same, StatusCode::OK).await;
+    }
+    let version = sqlx::query_scalar::<_, i32>(
+        "SELECT COALESCE(max(version), 0) + 1 FROM evidence_document_versions
+         WHERE workspace_id = $1 AND document_id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    store_version(
+        &mut tx,
+        store,
+        &member,
+        id,
+        version,
+        &input.request_id,
+        received,
+    )
+    .await?;
+    let upload = upload_by_request(&mut tx, &member, &input.request_id)
+        .await?
+        .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+    finish(tx, member, upload, true, StatusCode::CREATED).await
+}
+
+#[utoipa::path(
+    get, path = "/api/documents/{id}/versions/{version}/download", operation_id = "downloadEvidenceDocumentVersion",
+    params(
+        ("id" = String, Path, description = "Document ID"),
+        ("version" = String, Path, description = "Version number")
+    ),
+    responses(
+        (status = 200, description = "The stored bytes as an attachment, never rendered inline", content_type = "application/octet-stream", body = Vec<u8>),
+        (status = 400, description = "Invalid document ID or version", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "This role cannot download the document; the attempt is recorded", body = ApiError),
+        (status = 404, description = "Document version not found in this workspace", body = ApiError),
+        (status = 500, description = "Stored bytes are missing or no longer match their hash", body = ApiError),
+        (status = 503, description = "Private document storage is not configured", body = ApiError)
+    )
+)]
+pub(crate) async fn download(
+    State(state): State<AppState>,
+    Path((id, version)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Result<Response, ApiFailure> {
+    let id = positive_id(&id)?;
+    let version = i32::try_from(positive_id(&version)?).map_err(|_| invalid())?;
+    let (mut tx, member) = documents_operator(&state, &headers, false, Some(id)).await?;
+    let stored = sqlx::query_as::<_, DocumentVersion>(&format!(
+        "SELECT {VERSION_FIELDS} FROM evidence_document_versions v
+         WHERE (v.workspace_id, v.document_id, v.version) = ($1, $2, $3)"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(version)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(access::unavailable)?
+    .ok_or_else(not_found)?;
+    let store = storage(&state)?;
+    let digest = stored.digest.trim_start_matches(DIGEST_PREFIX);
+    let bytes = store.read(digest).await.map_err(|_| {
+        tracing::error!("Stored evidence document bytes are missing or changed");
+        api_error(StatusCode::INTERNAL_SERVER_ERROR, "document_unavailable")
+    })?;
+    record(
+        &mut tx,
+        &member,
+        "document_downloaded",
+        Some(id),
+        Some(version),
+    )
+    .await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(attachment(&stored, bytes))
+}
+
+/// Response headers that keep a stored document from rendering or running in the browser.
+fn attachment(version: &DocumentVersion, bytes: Vec<u8>) -> Response {
+    let content_type = HeaderValue::from_str(&version.content_type)
+        .unwrap_or(HeaderValue::from_static("application/octet-stream"));
+    let disposition = HeaderValue::from_str(&content_disposition(&version.file_name))
+        .unwrap_or(HeaderValue::from_static("attachment"));
+    (
+        [
+            (header::CONTENT_TYPE, content_type),
+            (header::CONTENT_DISPOSITION, disposition),
+            (
+                header::X_CONTENT_TYPE_OPTIONS,
+                HeaderValue::from_static("nosniff"),
+            ),
+            (
+                header::CONTENT_SECURITY_POLICY,
+                HeaderValue::from_static("sandbox; default-src 'none'"),
+            ),
+        ],
+        bytes,
+    )
+        .into_response()
+}
+
+fn content_disposition(file_name: &str) -> String {
+    let fallback: String = file_name
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || "-_. ".contains(character) {
+                character
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let mut encoded = String::new();
+    for byte in file_name.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) {
+            encoded.push(char::from(byte));
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    format!("attachment; filename=\"{fallback}\"; filename*=UTF-8''{encoded}")
+}
+
+/// A document in the member's workspace. Another workspace's document is reported exactly
+/// like a missing one.
+async fn workspace_document(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    lock: bool,
+) -> Result<Document, ApiFailure> {
+    let lock = if lock { "FOR UPDATE OF d" } else { "" };
+    sqlx::query_as::<_, Document>(&format!(
+        "SELECT {DOCUMENT_FIELDS}, current.version_count, {VERSION_FIELDS}
+         FROM evidence_documents d
+         CROSS JOIN LATERAL (
+             SELECT count(*)::integer AS version_count FROM evidence_document_versions c
+             WHERE (c.workspace_id, c.document_id) = (d.workspace_id, d.id)
+         ) current
+         JOIN evidence_document_versions v
+           ON (v.workspace_id, v.document_id, v.version) = (d.workspace_id, d.id, current.version_count)
+         WHERE (d.workspace_id, d.id) = ($1, $2) {lock}"
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_optional(connection)
+    .await
+    .map_err(access::unavailable)?
+    .ok_or_else(not_found)
+}
+
+/// Signed-in operator outside the demo workspace. Any other role is refused with 403 and
+/// the attempt is recorded; a target document outside the member's workspace stays a 404.
+async fn documents_operator(
+    state: &AppState,
+    headers: &HeaderMap,
+    write: bool,
+    document: Option<i64>,
+) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
+    state.access.require_private_mode()?;
+    if write {
+        state.access.require_origin(headers)?;
+    }
+    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    let sign_in_required = || api_error(StatusCode::UNAUTHORIZED, "sign_in_required");
+    let member = access::session_member(&mut tx, &state.access, headers)
+        .await?
+        .ok_or_else(sign_in_required)?;
+    if member.workspace_id == access::DEMO_WORKSPACE {
+        return Err(not_found());
+    }
+    if write {
+        let current = match &state.access.oidc {
+            Some(policy) => oidc_store::require_current_policy(&mut tx, policy.generation).await,
+            None => oidc_store::require_preview_policy(&mut tx).await,
+        }
+        .map_err(access::unavailable)?;
+        if !current {
+            return Err(sign_in_required());
+        }
+    }
+    if member.role == Role::Operator {
+        return Ok((tx, member));
+    }
+    if let Some(id) = document {
+        sqlx::query_scalar::<_, bool>(
+            "SELECT true FROM evidence_documents WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(access::unavailable)?
+        .ok_or_else(not_found)?;
+    }
+    Err(deny(tx, &member, document, None).await)
+}
+
+/// Records the refused attempt and returns the refusal.
+async fn deny(
+    mut tx: Transaction<'static, Postgres>,
+    member: &Member,
+    document: Option<i64>,
+    version: Option<i32>,
+) -> ApiFailure {
+    let recorded = async {
+        record(&mut tx, member, "document_access_denied", document, version).await?;
+        tx.commit().await.map_err(access::unavailable)
+    }
+    .await;
+    match recorded {
+        Ok(()) => api_error(StatusCode::FORBIDDEN, "document_access_denied"),
+        Err(failure) => failure,
+    }
+}
+
+async fn record(
+    connection: &mut PgConnection,
+    member: &Member,
+    kind: &str,
+    document: Option<i64>,
+    version: Option<i32>,
+) -> Result<(), ApiFailure> {
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, document_id, document_version)
+         VALUES ($1,$2,$3,$4,$5)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(kind)
+    .bind(document)
+    .bind(version)
+    .execute(connection)
+    .await
+    .map_err(access::unavailable)?;
+    Ok(())
+}
+
+fn bind_request(
+    member: &Member,
+    workspace_id: &str,
+    member_id: &str,
+    request_id: &str,
+) -> Result<(), ApiFailure> {
+    if workspace_id != member.workspace_id {
+        return Err(not_found());
+    }
+    if member_id != member.member_id {
+        return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+    }
+    if !valid_id(request_id) {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+fn storage(state: &AppState) -> Result<&EvidenceStore, ApiFailure> {
+    state.evidence_store.as_ref().ok_or_else(|| {
+        api_error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "document_storage_unavailable",
+        )
+    })
+}
+
+/// Checks type, size and the declared hash before anything is stored.
+fn receive(
+    limits: &DocumentLimits,
+    headers: &HeaderMap,
+    file_name: &str,
+    declared: &str,
+    body: Result<Bytes, BytesRejection>,
+) -> Result<Received, ApiFailure> {
+    let file_name = text(file_name, FILE_NAME_LIMIT)?;
+    if file_name.chars().any(char::is_control) {
+        return Err(invalid());
+    }
+    let declared = declared
+        .strip_prefix(DIGEST_PREFIX)
+        .filter(|digest| evidence_store::validate_digest(digest).is_ok())
+        .ok_or_else(invalid)?;
+    let content_type = limits.allowed_type(headers).ok_or_else(|| {
+        api_error(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "document_type_not_allowed",
+        )
+    })?;
+    let too_large = || api_error(StatusCode::PAYLOAD_TOO_LARGE, "document_too_large");
+    let bytes = body.map_err(|rejection| {
+        if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            too_large()
+        } else {
+            invalid()
+        }
+    })?;
+    if bytes.is_empty() {
+        return Err(api_error(StatusCode::BAD_REQUEST, "document_empty"));
+    }
+    if bytes.len() > limits.max_bytes() {
+        return Err(too_large());
+    }
+    let digest = evidence_store::sha256(&bytes);
+    if digest != declared {
+        return Err(api_error(StatusCode::BAD_REQUEST, "document_hash_mismatch"));
+    }
+    Ok(Received {
+        digest,
+        content_type,
+        file_name,
+        bytes,
+    })
+}
+
+impl Received {
+    fn matches(&self, version: &DocumentVersion) -> bool {
+        version.digest.trim_start_matches(DIGEST_PREFIX) == self.digest
+            && version.content_type == self.content_type
+            && version.file_name == self.file_name
+    }
+}
+
+async fn store_version(
+    connection: &mut PgConnection,
+    store: &EvidenceStore,
+    member: &Member,
+    document: i64,
+    version: i32,
+    request_id: &str,
+    received: Received,
+) -> Result<(), ApiFailure> {
+    let size = i64::try_from(received.bytes.len()).map_err(|_| invalid())?;
+    let stored = store.write(received.bytes.to_vec()).await.map_err(|_| {
+        tracing::error!("Evidence document bytes could not be stored");
+        api_error(StatusCode::INTERNAL_SERVER_ERROR, "document_unavailable")
+    })?;
+    if stored != received.digest {
+        return Err(api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "document_unavailable",
+        ));
+    }
+    sqlx::query(
+        "INSERT INTO evidence_document_versions
+            (workspace_id, document_id, version, content_digest, size_bytes, content_type, file_name,
+             uploaded_by_member_id, request_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+    )
+    .bind(&member.workspace_id)
+    .bind(document)
+    .bind(version)
+    .bind(&received.digest)
+    .bind(size)
+    .bind(&received.content_type)
+    .bind(&received.file_name)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .execute(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
+    record(
+        connection,
+        member,
+        "document_uploaded",
+        Some(document),
+        Some(version),
+    )
+    .await
+}
+
+struct Upload {
+    document: Document,
+    version: DocumentVersion,
+}
+
+/// The document and version an earlier upload with this request ID created.
+async fn upload_by_request(
+    connection: &mut PgConnection,
+    member: &Member,
+    request_id: &str,
+) -> Result<Option<Upload>, ApiFailure> {
+    let found = sqlx::query_as::<_, (String, i32)>(
+        "SELECT document_id::text, version FROM evidence_document_versions
+         WHERE workspace_id = $1 AND uploaded_by_member_id = $2 AND request_id = $3",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
+    let Some((document, version)) = found else {
+        return Ok(None);
+    };
+    let document = positive_id(&document)?;
+    let current = workspace_document(connection, member, document, false).await?;
+    let version = sqlx::query_as::<_, DocumentVersion>(&format!(
+        "SELECT {VERSION_FIELDS} FROM evidence_document_versions v
+         WHERE (v.workspace_id, v.document_id, v.version) = ($1, $2, $3)"
+    ))
+    .bind(&member.workspace_id)
+    .bind(document)
+    .bind(version)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(access::unavailable)?;
+    Ok(Some(Upload {
+        document: current,
+        version,
+    }))
+}
+
+async fn finish(
+    tx: Transaction<'static, Postgres>,
+    member: Member,
+    upload: Upload,
+    same_request: bool,
+    status: StatusCode,
+) -> Result<(StatusCode, Json<DocumentUpload>), ApiFailure> {
+    if !same_request {
+        return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+    }
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok((
+        status,
+        Json(DocumentUpload {
+            access: member,
+            document: upload.document,
+            version: upload.version,
+        }),
+    ))
+}
+
+#[cfg(test)]
+mod tests;

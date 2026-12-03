@@ -8,7 +8,8 @@ use std::{
 
 use sha2::{Digest, Sha256};
 
-const MAX_OBJECT_BYTES: usize = 8 * 1024 * 1024;
+/// Largest object the private evidence store accepts, archives or restores.
+pub(crate) const MAX_OBJECT_BYTES: usize = 8 * 1024 * 1024;
 const TAR_BLOCK: usize = 512;
 
 #[derive(Clone)]
@@ -209,7 +210,7 @@ pub(crate) fn validate_digest(digest: &str) -> io::Result<()> {
     Ok(())
 }
 
-fn sha256(bytes: &[u8]) -> String {
+pub(crate) fn sha256(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 

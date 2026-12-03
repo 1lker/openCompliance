@@ -55,6 +55,10 @@ struct ActivityEvent {
     previous_role: Option<Role>,
     #[serde(skip_serializing_if = "Option::is_none")]
     role: Option<Role>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    document_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    document_version: Option<i32>,
 }
 
 impl ActivityEvent {
@@ -113,7 +117,8 @@ pub(crate) async fn list(
                 control_id::text AS control_id, control_revision,
                 applicability_statement_id::text AS applicability_statement_id,
                 policy_id::text AS policy_id, policy_revision,
-                actor_member_id, previous_role, role
+                actor_member_id, previous_role, role,
+                document_id::text AS document_id, document_version
          FROM access_events WHERE workspace_id=$1 {cursor}
          ORDER BY access_events.id DESC LIMIT $2"
     );

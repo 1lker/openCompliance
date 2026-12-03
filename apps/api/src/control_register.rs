@@ -428,7 +428,7 @@ async fn operator(
     Ok((tx, member))
 }
 
-fn text(value: &str, maximum: usize) -> Result<String, ApiFailure> {
+pub(crate) fn text(value: &str, maximum: usize) -> Result<String, ApiFailure> {
     let value = value.trim();
     if value.is_empty() || value.contains('\0') || value.chars().count() > maximum {
         return Err(invalid());
@@ -444,11 +444,11 @@ pub(crate) fn positive_id(value: &str) -> Result<i64, ApiFailure> {
         .ok_or_else(invalid)
 }
 
-fn invalid() -> ApiFailure {
+pub(crate) fn invalid() -> ApiFailure {
     api_error(StatusCode::BAD_REQUEST, "invalid_request")
 }
 
-fn not_found() -> ApiFailure {
+pub(crate) fn not_found() -> ApiFailure {
     api_error(StatusCode::NOT_FOUND, "not_found")
 }
 
