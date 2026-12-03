@@ -136,7 +136,7 @@
             }
           },
           "404": {
-            "description": "Reviewer or selected evidence unavailable in this workspace",
+            "description": "The caller cannot create engagements here, or the reviewer, saved statement or collection window is unavailable in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -146,11 +146,11 @@
             }
           },
           "409": {
-            "description": "Selection outside the period or unavailable, or the request ID conflicts",
+            "description": "Selected records outside the period or unavailable (listed in refused), or the request ID conflicts",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/CreateConflict"
                 }
               }
             }
@@ -166,7 +166,7 @@
             }
           },
           "500": {
-            "description": "Engagement or selected statement could not be recorded",
+            "description": "Engagement could not be recorded, or selected evidence could not be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -319,6 +319,86 @@
           },
           "500": {
             "description": "Window could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audit-engagements/period-preview": {
+      "post": {
+        "tags": [
+          "audit_engagement::period"
+        ],
+        "operationId": "previewAuditPeriod",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeriodPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Per-record governing date and period result, using the rule engagement creation applies",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeriodPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid period or records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Operator-scoped preview unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Preview could not be computed, for example when selected evidence could not be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -11507,6 +11587,7 @@
           "reviewerMemberId",
           "periodFrom",
           "periodUntil",
+          "periodState",
           "createdByMemberId",
           "createdAt"
         ],
@@ -11524,6 +11605,10 @@
           "periodFrom": {
             "type": "string",
             "format": "date"
+          },
+          "periodState": {
+            "$ref": "#/components/schemas/PeriodState",
+            "description": "Whether the period has not started, is in progress or has ended, judged on the server's UTC date. Independent of revocation."
           },
           "periodUntil": {
             "type": "string",
@@ -12836,6 +12921,25 @@
             }
           }
         ]
+      },
+      "CreateConflict": {
+        "type": "object",
+        "description": "Body of a 409 from engagement creation.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "refused": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordPeriod"
+            },
+            "description": "Present with `selection_unavailable` only: every refused record with its reason. Accepted records are not listed."
+          }
+        }
       },
       "CreateControl": {
         "allOf": [
@@ -14514,6 +14618,17 @@
           }
         }
       },
+      "GoverningDateKind": {
+        "type": "string",
+        "description": "The date a record is judged by and what that date means.",
+        "enum": [
+          "pull_request_merged",
+          "checked",
+          "assessed",
+          "evidence_dated",
+          "observed"
+        ]
+      },
       "Handoff": {
         "type": "object",
         "required": [
@@ -15768,6 +15883,169 @@
           }
         }
       },
+      "PeriodPreview": {
+        "type": "object",
+        "required": [
+          "access",
+          "records"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecordPeriod"
+            },
+            "description": "One answer per requested record, in request order. Check records requested without a digest return the current one."
+          }
+        }
+      },
+      "PeriodPreviewRequest": {
+        "type": "object",
+        "required": [
+          "periodFrom",
+          "periodUntil",
+          "records"
+        ],
+        "properties": {
+          "periodFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "First included UTC date."
+          },
+          "periodUntil": {
+            "type": "string",
+            "format": "date",
+            "description": "First excluded UTC date."
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeriodRecord"
+            },
+            "maxItems": 50
+          }
+        }
+      },
+      "PeriodRecord": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "checkId",
+              "kind"
+            ],
+            "properties": {
+              "checkId": {
+                "type": "string"
+              },
+              "evidenceRevisionDigest": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "check"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "findingId",
+              "reportId",
+              "kind"
+            ],
+            "properties": {
+              "findingId": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "report"
+                ]
+              },
+              "reportId": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "controlId",
+              "manualEvidenceId",
+              "kind"
+            ],
+            "properties": {
+              "controlId": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "manual_evidence"
+                ]
+              },
+              "manualEvidenceId": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "controlId",
+              "controlRevision",
+              "prowlerEvidenceId",
+              "kind"
+            ],
+            "properties": {
+              "controlId": {
+                "type": "string"
+              },
+              "controlRevision": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "prowler"
+                ]
+              },
+              "prowlerEvidenceId": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "A record named for the period check. Check digests may be omitted to use the current revision."
+      },
+      "PeriodState": {
+        "type": "string",
+        "description": "Where an engagement's UTC period stands today. A period is half-open: its first date is included and its end date is not.",
+        "enum": [
+          "not_started",
+          "in_progress",
+          "ended"
+        ]
+      },
+      "PeriodStatus": {
+        "type": "string",
+        "enum": [
+          "in_period",
+          "outside_period",
+          "unavailable"
+        ]
+      },
       "PinGitHubWindowSample": {
         "type": "object",
         "required": [
@@ -16662,6 +16940,39 @@
           }
         },
         "additionalProperties": false
+      },
+      "RecordPeriod": {
+        "type": "object",
+        "description": "The server's answer for one record. Unavailable records carry no date.",
+        "required": [
+          "record",
+          "status"
+        ],
+        "properties": {
+          "governingDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "governingDateKind": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GoverningDateKind"
+              }
+            ]
+          },
+          "record": {
+            "$ref": "#/components/schemas/PeriodRecord"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PeriodStatus"
+          }
+        }
       },
       "RecordReport": {
         "allOf": [

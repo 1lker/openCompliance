@@ -11,7 +11,7 @@ const reviewer = { ...operator, memberId: "reviewer", role: "reviewer" } satisfi
 const engagement: components["schemas"]["AuditEngagement"] = {
   id: "window-audit", title: "Review the sampled changes", workspaceId: operator.workspaceId,
   reviewerMemberId: reviewer.memberId, createdByMemberId: operator.memberId,
-  periodFrom: "2026-10-01", periodUntil: "2026-11-01", createdAt: "2026-11-02T12:30:00Z",
+  periodFrom: "2026-10-01", periodUntil: "2026-11-01", periodState: "ended", createdAt: "2026-11-02T12:30:00Z",
 };
 const check: Check = {
   id: "check-41", title: "Production check 41", repository: "fixture/production", status: "failed",

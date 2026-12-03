@@ -52,6 +52,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/period-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewAuditPeriod"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}": {
         parameters: {
             query?: never;
@@ -1803,6 +1819,8 @@ export interface components {
             id: string;
             /** Format: date */
             periodFrom: string;
+            /** @description Whether the period has not started, is in progress or has ended, judged on the server's UTC date. Independent of revocation. */
+            periodState: components["schemas"]["PeriodState"];
             /** Format: date */
             periodUntil: string;
             reviewerMemberId: string;
@@ -2120,6 +2138,12 @@ export interface components {
             /** @description Selected check revisions and external reports. */
             selections: components["schemas"]["AuditSelection"][];
             title: string;
+        };
+        /** @description Body of a 409 from engagement creation. */
+        CreateConflict: {
+            error: string;
+            /** @description Present with `selection_unavailable` only: every refused record with its reason. Accepted records are not listed. */
+            refused?: components["schemas"]["RecordPeriod"][];
         };
         CreateControl: components["schemas"]["ControlDefinition"] & {
             memberId: string;
@@ -2534,6 +2558,11 @@ export interface components {
             id: string;
             receipt: components["schemas"]["GoogleReceipt"];
         };
+        /**
+         * @description The date a record is judged by and what that date means.
+         * @enum {string}
+         */
+        GoverningDateKind: "pull_request_merged" | "checked" | "assessed" | "evidence_dated" | "observed";
         Handoff: {
             applicabilityStatement?: null | components["schemas"]["ApplicabilityStatementExport"];
             checks: components["schemas"]["SelectedCheck"][];
@@ -2855,6 +2884,55 @@ export interface components {
             requirementCount: number;
             sourceNote: string;
         };
+        PeriodPreview: {
+            access: components["schemas"]["Member"];
+            /** @description One answer per requested record, in request order. Check records requested without a digest return the current one. */
+            records: components["schemas"]["RecordPeriod"][];
+        };
+        PeriodPreviewRequest: {
+            /**
+             * Format: date
+             * @description First included UTC date.
+             */
+            periodFrom: string;
+            /**
+             * Format: date
+             * @description First excluded UTC date.
+             */
+            periodUntil: string;
+            records: components["schemas"]["PeriodRecord"][];
+        };
+        /** @description A record named for the period check. Check digests may be omitted to use the current revision. */
+        PeriodRecord: {
+            checkId: string;
+            evidenceRevisionDigest?: string | null;
+            /** @enum {string} */
+            kind: "check";
+        } | {
+            findingId: string;
+            /** @enum {string} */
+            kind: "report";
+            reportId: string;
+        } | {
+            controlId: string;
+            /** @enum {string} */
+            kind: "manual_evidence";
+            manualEvidenceId: string;
+        } | {
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            /** @enum {string} */
+            kind: "prowler";
+            prowlerEvidenceId: string;
+        };
+        /**
+         * @description Where an engagement's UTC period stands today. A period is half-open: its first date is included and its end date is not.
+         * @enum {string}
+         */
+        PeriodState: "not_started" | "in_progress" | "ended";
+        /** @enum {string} */
+        PeriodStatus: "in_period" | "outside_period" | "unavailable";
         PinGitHubWindowSample: {
             collectionRunId: string;
             samples: components["schemas"]["GitHubWindowSampleCheck"][];
@@ -3071,6 +3149,14 @@ export interface components {
             requestId: string;
             title: string;
             workspaceId: string;
+        };
+        /** @description The server's answer for one record. Unavailable records carry no date. */
+        RecordPeriod: {
+            /** Format: date */
+            governingDate?: string | null;
+            governingDateKind?: null | components["schemas"]["GoverningDateKind"];
+            record: components["schemas"]["PeriodRecord"];
+            status: components["schemas"]["PeriodStatus"];
         };
         RecordReport: components["schemas"]["FindingRequestBinding"] & {
             /** Format: date */
@@ -3860,7 +3946,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Reviewer or selected evidence unavailable in this workspace */
+            /** @description The caller cannot create engagements here, or the reviewer, saved statement or collection window is unavailable in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3869,13 +3955,13 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Selection outside the period or unavailable, or the request ID conflicts */
+            /** @description Selected records outside the period or unavailable (listed in refused), or the request ID conflicts */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["CreateConflict"];
                 };
             };
             /** @description The selected statement exceeds 250 entries */
@@ -3887,7 +3973,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Engagement or selected statement could not be recorded */
+            /** @description Engagement could not be recorded, or selected evidence could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -4015,6 +4101,75 @@ export interface operations {
                 };
             };
             /** @description Window could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    previewAuditPeriod: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeriodPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Per-record governing date and period result, using the rule engagement creation applies */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeriodPreview"];
+                };
+            };
+            /** @description Invalid period or records */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator-scoped preview unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Preview could not be computed, for example when selected evidence could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
