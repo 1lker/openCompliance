@@ -131,6 +131,33 @@ async fn recorded(router: &Router, cookie: &str) -> (StatusCode, Value) {
     )
 }
 
+fn coverage_with_count(response: &Value, count: Option<i64>) -> Value {
+    let mut coverage = response["coverage"].clone();
+    coverage["lastWindow"]["captured"] = json!(count);
+    coverage
+}
+
+fn fixture_capture(
+    repository_id: NonZeroU64,
+    review_failure: Option<SourceError>,
+) -> (NonZeroU64, crate::github_transport::Capture) {
+    (
+        NonZeroU64::new(7).unwrap(),
+        crate::github_transport::Capture {
+            repository_id: Some(repository_id),
+            review_failure,
+            dismissal_failure: None,
+            snapshot: serde_json::from_value(json!({
+                "authorId":1,"mergedAt":"2026-01-02T12:00:00Z",
+                "headSha":"abcdef0123abcdef0123abcdef0123abcdef0123",
+                "reviewsComplete":review_failure.is_none(),"dismissalHistoryComplete":true,
+                "reviews":[],"dismissals":[]
+            }))
+            .unwrap(),
+        },
+    )
+}
+
 async fn recorded_identity(pool: &sqlx::PgPool, workspace: &str) -> Option<Value> {
     sqlx::query_scalar("SELECT to_jsonb(o) FROM github_scope_observations o WHERE workspace_id=$1")
         .bind(workspace)
@@ -347,7 +374,10 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
         })
     );
     let (_, complete_locally) = recorded(&router, &operator).await;
-    assert_eq!(complete_locally["coverage"], complete["coverage"]);
+    assert_eq!(
+        complete_locally["coverage"],
+        coverage_with_count(&complete, Some(0))
+    );
     assert_eq!(complete_locally["freshness"], "unscheduled");
     assert_eq!(complete_locally["cadence"], Value::Null);
     let failure_at = record_fixture_window(
@@ -357,20 +387,9 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
         checkpoint..until,
         WindowCaptures {
             repository_id,
-            captures: vec![(
-                NonZeroU64::new(7).unwrap(),
-                crate::github_transport::Capture {
-                    repository_id: Some(repository_id),
-                    review_failure: Some(SourceError::RateLimited),
-                    dismissal_failure: None,
-                    snapshot: serde_json::from_value(json!({
-                        "authorId":1,"mergedAt":"2026-01-02T12:00:00Z",
-                        "headSha":"abcdef0123abcdef0123abcdef0123abcdef0123",
-                        "reviewsComplete":false,"dismissalHistoryComplete":true,
-                        "reviews":[],"dismissals":[]
-                    }))
-                    .unwrap(),
-                },
+            captures: vec![fixture_capture(
+                repository_id,
+                Some(SourceError::RateLimited),
             )],
             failure: None,
         },
@@ -436,7 +455,10 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
     assert_eq!(workspace_snapshot(&pool, &workspace).await, snapshot);
 
     let (_, partial_locally) = recorded(&router, &operator).await;
-    assert_eq!(partial_locally["coverage"], partial["coverage"]);
+    assert_eq!(
+        partial_locally["coverage"],
+        coverage_with_count(&partial, None)
+    );
     let verified_identity = recorded_identity(&pool, &workspace).await.unwrap();
     assert_eq!(verified_identity["repository_id"], 51);
     assert_eq!(verified_identity["repository"], "example/app");
@@ -473,7 +495,7 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
             assert_eq!(coverage["cadence"], Value::Null);
             assert_eq!(coverage["lastVerifiedAt"], Value::Null);
         } else {
-            assert_eq!(coverage["coverage"], partial["coverage"]);
+            assert_eq!(coverage["coverage"], partial_locally["coverage"]);
         }
     }
 
@@ -482,7 +504,7 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
             .fetch_one(&pool)
             .await
             .unwrap();
-    // A complete zero window advances the horizon even after a recorded partial attempt.
+    // A complete window with a captured failed check still advances the coverage horizon.
     let recent_end = checkpoint_near_now.to_rfc3339_opts(chrono::SecondsFormat::Micros, true);
     record_fixture_window(
         &pool,
@@ -491,7 +513,7 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
         checkpoint..&recent_end,
         WindowCaptures {
             repository_id,
-            captures: Vec::new(),
+            captures: vec![fixture_capture(repository_id, None)],
             failure: None,
         },
     )
@@ -500,6 +522,7 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
     let (_, current) = recorded(&router, &operator).await;
     assert_eq!(current["freshness"], "current");
     assert_eq!(current["coverage"]["lastWindow"]["complete"], true);
+    assert_eq!(current["coverage"]["lastWindow"]["captured"], 1);
     assert_eq!(
         current["coverage"]["checkpoint"],
         json!(checkpoint_near_now)
@@ -623,7 +646,10 @@ async fn verifies_only_configured_read_scope_and_rechecks_access_without_recordi
     .await;
     assert_eq!(status, StatusCode::OK);
     let (_, replaced) = recorded(&signed_in_router, &replacement_operator).await;
-    assert_eq!(replaced["coverage"], verification["coverage"]);
+    assert_eq!(
+        replaced["coverage"],
+        coverage_with_count(&verification, Some(0))
+    );
     assert_eq!(replaced["coverage"]["checkpoint"], "2026-01-04T00:00:00Z");
     assert_eq!(replaced["memberId"], "replacement");
     assert_eq!(

@@ -132,12 +132,13 @@ pub(crate) struct RecordedWindow {
     pub(crate) until: DateTime<Utc>,
     pub(crate) recorded_at: DateTime<Utc>,
     pub(crate) failure: Option<String>,
+    pub(crate) captured: i64,
 }
 
 pub(crate) const RECORDED_COVERAGE_FIELDS: &str = "scope.checkpoint, (
              SELECT jsonb_build_object(
                  'from', run.window_from, 'until', run.window_until,
-                 'recorded_at', run.recorded_at, 'failure', run.failure
+                 'recorded_at', run.recorded_at, 'failure', run.failure, 'captured', run.captured
              )
              FROM github_collection_runs run
              WHERE (run.workspace_id, run.installation_id, run.repository_id) =

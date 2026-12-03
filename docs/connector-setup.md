@@ -24,7 +24,7 @@ A signed-in operator can send a same-origin `POST /api/connectors/github/verify`
 
 ### Read recorded coverage
 
-Operators can use `GET /api/connectors/github/coverage` to read recorded coverage for the configured scope without contacting GitHub. The view shows the last successful verification time, the exclusive end of the last complete collection, and the latest stored window. A partial window leaves the complete checkpoint in place. A complete window with zero pull requests advances it. A configured scope without a saved verification displays as unverified.
+Operators can use `GET /api/connectors/github/coverage` to read recorded coverage for the configured scope without contacting GitHub. The view shows the last successful verification time, the exclusive end of the last complete collection, and the latest stored window. A complete window includes its stored pull request capture count, which may be zero. A partial window reports no count and leaves the complete checkpoint in place. A configured scope without a saved verification displays as unverified.
 
 An enabled schedule for the matching installation and immutable repository provides a cadence. Coverage becomes stale when the checkpoint is older than that interval at the database UTC time. Without a matching enabled schedule, the view shows recorded coverage without classifying its freshness. Verify reports live reachability separately from the saved coverage and rule outcomes.
 

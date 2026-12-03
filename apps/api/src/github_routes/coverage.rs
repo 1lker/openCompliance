@@ -10,7 +10,7 @@ use serde::Serialize;
 use sqlx::{FromRow, Postgres, Transaction, types::Json as DbJson};
 use utoipa::ToSchema;
 
-use super::{CollectionCoverage, Connection, operator};
+use super::{Connection, CoverageWindow, operator};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, AccessPolicy, Member},
@@ -56,10 +56,40 @@ pub(crate) struct RecordedConnectionCoverage {
     last_verified_at: Option<DateTime<Utc>>,
     as_of: DateTime<Utc>,
     #[schema(required = true)]
-    coverage: Option<CollectionCoverage>,
+    coverage: Option<RecordedCollectionCoverage>,
     #[schema(required = true)]
     cadence: Option<CollectionCadence>,
     freshness: CoverageFreshness,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct RecordedCollectionCoverage {
+    /// Exclusive end of the last complete collection window, when recorded.
+    #[schema(required = true)]
+    checkpoint: Option<DateTime<Utc>>,
+    /// Latest recorded collection attempt, including an incomplete attempt.
+    #[schema(required = true)]
+    last_window: Option<RecordedCoverageWindow>,
+}
+
+#[derive(Serialize, ToSchema)]
+struct RecordedCoverageWindow {
+    #[serde(flatten)]
+    window: CoverageWindow,
+    /// Stored capture count for a complete collection. Incomplete windows return null.
+    #[schema(required = true, minimum = 0)]
+    captured: Option<i64>,
+}
+
+impl From<RecordedWindow> for RecordedCoverageWindow {
+    fn from(window: RecordedWindow) -> Self {
+        let captured = window.failure.is_none().then_some(window.captured);
+        Self {
+            window: window.into(),
+            captured,
+        }
+    }
 }
 
 #[derive(FromRow)]
@@ -143,7 +173,7 @@ pub(crate) async fn read(
         (Some(checkpoint), Some(_)) if checkpoint <= snapshot.as_of => CoverageFreshness::Current,
         _ => CoverageFreshness::Unknown,
     };
-    let coverage = snapshot.verified_at.map(|_| CollectionCoverage {
+    let coverage = snapshot.verified_at.map(|_| RecordedCollectionCoverage {
         checkpoint: snapshot.checkpoint,
         last_window: snapshot.last_window.map(|window| window.0.into()),
     });

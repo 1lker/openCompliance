@@ -12278,6 +12278,34 @@
           }
         ]
       },
+      "RecordedCollectionCoverage": {
+        "type": "object",
+        "required": [
+          "checkpoint",
+          "lastWindow"
+        ],
+        "properties": {
+          "checkpoint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Exclusive end of the last complete collection window, when recorded."
+          },
+          "lastWindow": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RecordedCoverageWindow",
+                "description": "Latest recorded collection attempt, including an incomplete attempt."
+              }
+            ]
+          }
+        }
+      },
       "RecordedConnectionCoverage": {
         "type": "object",
         "required": [
@@ -12316,7 +12344,7 @@
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/CollectionCoverage"
+                "$ref": "#/components/schemas/RecordedCollectionCoverage"
               }
             ]
           },
@@ -12346,6 +12374,30 @@
             "type": "string"
           }
         }
+      },
+      "RecordedCoverageWindow": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CoverageWindow"
+          },
+          {
+            "type": "object",
+            "required": [
+              "captured"
+            ],
+            "properties": {
+              "captured": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64",
+                "description": "Stored capture count for a complete collection. Incomplete windows return null.",
+                "minimum": 0
+              }
+            }
+          }
+        ]
       },
       "RecordedDisposition": {
         "type": "string",

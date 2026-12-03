@@ -2185,12 +2185,20 @@ export interface components {
             outcome: components["schemas"]["ReportOutcome"];
             summary: string;
         };
+        RecordedCollectionCoverage: {
+            /**
+             * Format: date-time
+             * @description Exclusive end of the last complete collection window, when recorded.
+             */
+            checkpoint: string | null;
+            lastWindow: null | components["schemas"]["RecordedCoverageWindow"];
+        };
         RecordedConnectionCoverage: {
             /** Format: date-time */
             asOf: string;
             cadence: null | components["schemas"]["CollectionCadence"];
             configured: boolean;
-            coverage: null | components["schemas"]["CollectionCoverage"];
+            coverage: null | components["schemas"]["RecordedCollectionCoverage"];
             freshness: components["schemas"]["CoverageFreshness"];
             /** Format: date-time */
             lastVerifiedAt: string | null;
@@ -2198,6 +2206,13 @@ export interface components {
             repository: string | null;
             scopeStatus: components["schemas"]["RecordedScopeStatus"];
             workspaceId: string;
+        };
+        RecordedCoverageWindow: components["schemas"]["CoverageWindow"] & {
+            /**
+             * Format: int64
+             * @description Stored capture count for a complete collection. Incomplete windows return null.
+             */
+            captured: number | null;
         };
         /** @enum {string} */
         RecordedDisposition: "accepted" | "follow_up_requested" | "exception_noted";
