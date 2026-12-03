@@ -338,37 +338,51 @@ async fn policy_versions_need_independent_approval_and_take_effect_on_their_date
     let governance = format!("{policy}/governance");
     let periodic = format!("{policy}/periodic-reviews");
     let retire = format!("{policy}/retire");
-    for cookie in [&reviewer, &tester, &participant, &foreign] {
-        for path in [&policy, &revisions, &comparison, &DUE.to_owned()] {
+    for cookie in [&reviewer, &tester, &participant] {
+        assert_eq!(call(&app, DUE, Some(cookie), None).await, hidden);
+    }
+    let (status, foreign_due) = call(&app, DUE, Some(&foreign), None).await;
+    assert_eq!(
+        (status, &foreign_due["policies"]),
+        (StatusCode::OK, &json!([]))
+    );
+    let next_year = utc_day(&pool, 365).await;
+    for (cookie, workspace_id, member) in [
+        (&reviewer, &workspace, "reviewer"),
+        (&tester, &workspace, "tester"),
+        (&participant, &workspace, "staff"),
+        (&foreign, &beta, "approver"),
+    ] {
+        for path in [&policy, &revisions, &comparison] {
             assert_eq!(call(&app, path, Some(cookie), None).await, hidden, "{path}");
         }
         assert_eq!(
             download(&app, &at(1, "export"), cookie).await.0,
             StatusCode::NOT_FOUND
         );
-        for path in [
-            &at(3, "submit"),
-            &at(3, "review"),
-            &governance,
-            &periodic,
-            &retire,
+        let denied = json!({"workspaceId":workspace_id,"memberId":member,"requestId":"denied"});
+        let mut review = denied.clone();
+        review["decision"] = json!("approved");
+        review["reason"] = json!("Ready.");
+        let mut periodic_review = denied.clone();
+        periodic_review["expectedRevision"] = json!(2);
+        periodic_review["nextReviewOn"] = json!(next_year);
+        periodic_review["note"] = json!("No change needed.");
+        let owner = json!({"workspaceId":workspace_id,"memberId":member,"ownerMemberId":member});
+        for (path, body) in [
+            (&at(3, "submit"), denied.clone()),
+            (&at(3, "review"), review),
+            (&governance, owner),
+            (&periodic, periodic_review),
+            (&retire, denied),
         ] {
             assert_eq!(
-                call(&app, path, Some(cookie), Some(actor("approver", "denied")))
-                    .await
-                    .0,
-                StatusCode::NOT_FOUND,
+                call(&app, path, Some(cookie), Some(body)).await,
+                hidden,
                 "{path}"
             );
         }
     }
-    let mut foreign_body = actor("approver", "foreign");
-    foreign_body["workspaceId"] = json!(beta);
-    let foreign_policy = format!("{POLICIES}/{id}/retire");
-    assert_eq!(
-        call(&app, &foreign_policy, Some(&foreign), Some(foreign_body)).await,
-        hidden
-    );
     assert_eq!(
         download(&app, &at(3, "export"), &author).await.0,
         StatusCode::CONFLICT
@@ -429,6 +443,8 @@ async fn policies_become_due_the_day_after_their_review_date_and_reviews_add_no_
     let workspace = access::random_token().unwrap();
     let author = sign_in(&pool, &app, &workspace, "author", Role::Operator).await;
     let approver = sign_in(&pool, &app, &workspace, "approver", Role::Operator).await;
+    let elsewhere = access::random_token().unwrap();
+    let foreign = sign_in(&pool, &app, &elsewhere, "author", Role::Operator).await;
     let (status, created) = call(
         &app,
         POLICIES,
@@ -461,6 +477,8 @@ async fn policies_become_due_the_day_after_their_review_date_and_reviews_add_no_
     let (_, listed) = call(&app, DUE, Some(&author), None).await;
     assert_eq!(listed["policies"][0]["id"], id.as_str());
     assert_eq!(listed["policies"][0]["reviewDue"], true);
+    let (_, foreign_due) = call(&app, DUE, Some(&foreign), None).await;
+    assert_eq!(foreign_due["policies"], json!([]));
 
     let review = json!({"workspaceId":workspace,"memberId":"approver","requestId":"yearly","expectedRevision":1,
         "nextReviewOn":utc_day(&pool, 365).await,"note":"No change needed."});
@@ -561,7 +579,8 @@ async fn published_policies_from_before_governance_become_in_force_without_appro
                 (SELECT count(*) FROM policy_acknowledgement_assignments WHERE workspace_id='legacy' AND revision=1)
          FROM program_policy_revision_lifecycle lifecycle
          JOIN program_policies policy ON (policy.workspace_id,policy.id)=(lifecycle.workspace_id,lifecycle.policy_id)
-         JOIN program_policy_publications publication USING (workspace_id,policy_id,revision)
+         JOIN program_policy_publications publication
+             ON (publication.workspace_id,publication.policy_id,publication.revision)=(lifecycle.workspace_id,lifecycle.policy_id,lifecycle.revision)
          WHERE lifecycle.workspace_id='legacy'",
     )
     .fetch_one(&pool)

@@ -203,7 +203,7 @@ async fn policies_publish_only_reviewed_current_versions_and_retain_the_last_pub
             json!({"error":"revision_not_approved"})
         )
     );
-    let database_rejection=sqlx::query("INSERT INTO program_policy_publications (workspace_id,policy_id,revision,published_by_member_id,request_id) VALUES ($1,$2,2,'operator','not-approved')")
+    let database_rejection=sqlx::query("INSERT INTO program_policy_publications (workspace_id,policy_id,revision,published_by_member_id,request_id,effective_from) VALUES ($1,$2,2,'operator','not-approved',(statement_timestamp() AT TIME ZONE 'UTC')::date)")
         .bind(&workspace).bind(id.parse::<i64>().unwrap()).execute(&pool).await.unwrap_err();
     assert!(
         database_rejection

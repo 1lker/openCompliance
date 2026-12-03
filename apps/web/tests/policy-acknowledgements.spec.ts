@@ -12,13 +12,16 @@ const revokedMember = "previous-staff";
 const first: Revision = {
   policyId: "9223372036854775807", revision: 1, title: "Production custody policy",
   content: `  Μυστικό · 封存\n\t<custody-text> & retain evidence\n${"c".repeat(330)}`,
-  createdAt: "2026-12-02T15:00:00Z", createdByMemberId: operator.memberId,
-  review: { decision: "approved", reason: "Approved custody wording.", reviewedAt: "2026-12-02T15:10:00Z", reviewedByMemberId: operator.memberId },
-  publication: { publishedAt: "2026-12-02T18:00:00Z", publishedByMemberId: operator.memberId },
+  createdAt: "2026-12-02T15:00:00Z", createdByMemberId: operator.memberId, state: "superseded", change: null, submission: null,
+  review: { decision: "approved", reason: "Approved custody wording.", reviewedAt: "2026-12-02T15:10:00Z", reviewedByMemberId: operator.memberId,
+    singleOperator: false },
+  publication: { publishedAt: "2026-12-02T18:00:00Z", publishedByMemberId: operator.memberId, effectiveFrom: "2026-12-02",
+    nextReviewOn: null, supersedesRevision: null, approvalRecorded: true },
 };
-const latest: Revision = { ...first, revision: 2, content: "The newest published wording belongs to this revision.",
-  publication: { publishedAt: "2026-12-03T01:00:00Z", publishedByMemberId: operator.memberId } };
-const draft: Revision = { ...latest, revision: 3, content: "A draft that is not assigned to participants.", publication: null, review: null };
+const latest: Revision = { ...first, revision: 2, state: "in_force", content: "The newest published wording belongs to this revision.",
+  publication: { publishedAt: "2026-12-03T01:00:00Z", publishedByMemberId: operator.memberId, effectiveFrom: "2026-12-03",
+    nextReviewOn: null, supersedesRevision: 1, approvalRecorded: true } };
+const draft: Revision = { ...latest, revision: 3, content: "A draft that is not assigned to participants.", state: "draft", publication: null, review: null };
 const assignment: Assignment = {
   id: "37", policyId: first.policyId, revision: first.revision, title: first.title, publishedAt: first.publication!.publishedAt,
   recipientMemberId: participant.memberId, assignedAt: "2026-12-03T02:00:00Z", active: true, acknowledgedAt: null,
@@ -290,10 +293,14 @@ test("operators assign the exact published revision and retain active and revoke
   await mockSession(page, () => operator);
   const policy = { id: first.policyId, title: draft.title, currentRevision: draft.revision, currentState: "draft",
     latestPublishedRevision: latest.revision, lastPublishedAt: latest.publication!.publishedAt, createdAt: first.createdAt,
-    createdByMemberId: operator.memberId };
+    createdByMemberId: operator.memberId, ownerMemberId: operator.memberId, reviewIntervalMonths: null, inForceRevision: latest.revision,
+    effectiveFrom: latest.publication!.effectiveFrom, nextReviewOn: null, reviewDue: false, retiredAt: null };
   const policyPath = `**/api/program/policies/${first.policyId}`;
   await page.route("**/api/program/policies", (route) => route.fulfill({ json: { access: operator, policies: [policy], nextBefore: null } }));
-  await page.route(policyPath, (route) => route.fulfill({ json: { access: operator, policy, currentRevision: draft, lastPublishedRevision: latest } }));
+  await page.route(policyPath, (route) => route.fulfill({
+    json: { access: operator, policy, currentRevision: draft, lastPublishedRevision: latest, inForceRevision: latest } }));
+  await page.route(new RegExp(`/api/program/policies/${first.policyId}/comparison\\?`), (route) => route.fulfill({ json: { access: operator, from: latest, to: draft,
+    changes: [{ kind: "removed", text: latest.content }, { kind: "added", text: draft.content }] } }));
   await page.route(`${policyPath}/revisions`, (route) => route.fulfill({ json: { access: operator, revisions: [draft, latest, first], nextBefore: null } }));
   await page.route("**/api/workspace/members?*", (route) => {
     expect(new URL(route.request().url()).searchParams.get("role")).toBe("participant");
@@ -319,11 +326,11 @@ test("operators assign the exact published revision and retain active and revoke
   });
   await page.goto("/?view=policies");
   await page.getByRole("list", { name: "Policy library" }).getByRole("button", { name: first.title, exact: true }).click();
-  const current = page.getByRole("region", { name: "Current policy revision" });
-  await expect(current).toContainText("Revision 3 · Draft");
+  const current = page.getByRole("region", { name: "Current revision", exact: true });
+  await expect(current).toContainText("revision 3");
   await expect(current.getByRole("button", { name: "View acknowledgements" })).toHaveCount(0);
   expect(oldReads + latestReads).toBe(0);
-  const published = page.getByRole("region", { name: "Latest published revision" });
+  const published = page.getByRole("region", { name: "Acknowledgements", exact: true });
   await published.getByRole("button", { name: "View acknowledgements" }).press("Enter");
   await expect(published).toContainText("No acknowledgements assigned for this revision.");
   await published.getByRole("button", { name: "Hide acknowledgements" }).press("Enter");
