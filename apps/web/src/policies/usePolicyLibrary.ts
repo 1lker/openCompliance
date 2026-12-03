@@ -1,0 +1,171 @@
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { ApiError, type WorkspaceAccess } from "../api";
+import { ControlApiError } from "../controls/transport";
+import { bounded, useScopeRecords } from "../program-scope/useScopeRecords";
+import { knownPublication, listPolicies, readPolicy, stateOfRevision, writePolicy, type KnownPublication, type Policy,
+  type PolicyDetail, type PolicyRevision, type PolicyWrite } from "./transport";
+
+type Receipt = { revision: PolicyRevision; message: string };
+type Address = { id: string; minimum: number; receipt?: Receipt; publication?: KnownPublication };
+type Panel = { kind: "closed" | "new" }
+  | ({ kind: "loading" | "error" | "stale" } & Address)
+  | { kind: "ready"; detail: PolicyDetail };
+export type PolicyAction = "revise" | "review" | "publish";
+
+const confirmations: Record<PolicyWrite["kind"], (revision: number) => string> = {
+  create: (revision) => `Draft revision ${revision} saved.`,
+  revise: (revision) => `Draft revision ${revision} saved.`,
+  review: (revision) => `Review recorded for revision ${revision}.`,
+  publish: (revision) => `Revision ${revision} published.`,
+};
+
+function pin(write: PolicyWrite) {
+  return JSON.stringify(write.kind === "create" ? [write.kind, write.draft]
+    : [write.kind, write.base.policyId, write.base.revision, write.kind === "publish" ? null
+      : write.kind === "review" ? write.review : write.draft]);
+}
+
+export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
+  const [panel, setPanel] = useState<Panel>({ kind: "closed" });
+  const [action, setAction] = useState<PolicyAction>();
+  const [writing, setWriting] = useState(false);
+  const [error, setError] = useState("");
+  const [announcement, setAnnouncement] = useState("");
+  const active = useRef<AbortController | null>(null);
+  const writePending = useRef(false);
+  const pendingRequest = useRef<{ key: string; id: string } | undefined>(undefined);
+
+  const onScopeError = useCallback((failure: unknown) => {
+    active.current?.abort();
+    active.current = null;
+    writePending.current = false;
+    pendingRequest.current = undefined;
+    setWriting(false);
+    setPanel({ kind: "closed" });
+    setAction(undefined);
+    setError("");
+    setAnnouncement("");
+    onAccessChange(failure instanceof ApiError && (failure.status === 401 || failure.status === 403) ? failure : undefined);
+  }, [onAccessChange]);
+  const read = useCallback((before: string | null, signal: AbortSignal) => listPolicies(access, before, signal), [access]);
+  const records = useScopeRecords(read, onScopeError);
+  const receiptPending = (panel.kind === "error" || panel.kind === "loading") && panel.receipt !== undefined;
+  const canChoose = Boolean(records.page) && records.status !== "loading" && !writing && !receiptPending;
+
+  useLayoutEffect(() => () => active.current?.abort(), []);
+
+  function launch(operation: (signal: AbortSignal) => Promise<void>, onFailure: (failure: unknown) => void, mutation = false) {
+    if (writePending.current) return;
+    active.current?.abort();
+    const controller = new AbortController();
+    active.current = controller;
+    writePending.current = mutation;
+    setWriting(mutation);
+    setError("");
+    void operation(controller.signal).catch((failure: unknown) => {
+      if (!controller.signal.aborted && !records.rejectScope(failure)) onFailure(failure);
+    }).finally(() => {
+      if (active.current === controller) {
+        active.current = null;
+        writePending.current = false;
+        setWriting(false);
+      }
+    });
+  }
+
+  async function confirm(address: Address, signal: AbortSignal) {
+    const detail = await readPolicy(access, address.id, bounded(signal), address.receipt?.revision, address.publication);
+    if (signal.aborted) return;
+    if (detail.policy.currentRevision < address.minimum) throw new Error("The current policy revision could not be confirmed");
+    records.remember(detail.policy);
+    setPanel({ kind: "ready", detail });
+    if (address.receipt) setAnnouncement(address.receipt.message);
+  }
+
+  function load(address: Address) {
+    if (writePending.current) return;
+    setAction(undefined);
+    setAnnouncement("");
+    setPanel({ ...address, kind: "loading" });
+    launch((signal) => confirm(address, signal), () => setPanel({ ...address, kind: "error" }));
+  }
+
+  function submit(write: PolicyWrite) {
+    const current = panel.kind === "ready" ? panel.detail.currentRevision : undefined;
+    const publication = panel.kind === "ready" ? knownPublication(panel.detail.lastPublishedRevision) : undefined;
+    if (!canChoose || writePending.current) return;
+    if (write.kind === "create" ? panel.kind !== "new"
+      : action !== write.kind || current !== write.base) return;
+    const key = pin(write);
+    if (pendingRequest.current?.key !== key) pendingRequest.current = { key, id: crypto.randomUUID() };
+    const { id: requestId } = pendingRequest.current;
+    setAnnouncement("");
+    launch(async (signal) => {
+      const revision = await writePolicy(access, write, requestId, bounded(signal));
+      if (signal.aborted) return;
+      pendingRequest.current = undefined;
+      const receipt = { revision, message: confirmations[write.kind](revision.revision) };
+      const address = { id: revision.policyId, minimum: revision.revision, receipt, publication };
+      setAction(undefined);
+      setPanel({ ...address, kind: "loading" });
+      try {
+        await confirm(address, signal);
+      } catch (failure) {
+        if (!signal.aborted && !records.rejectScope(failure)) setPanel({ ...address, kind: "error" });
+      }
+    }, (failure) => {
+      const code = failure instanceof ControlApiError ? failure.code : undefined;
+      if (code === "request_id_reused") {
+        pendingRequest.current = undefined;
+        setError("This request conflicts with a saved operation. Review the details before retrying.");
+      } else if (current && (code === "revision_changed" || code === "revision_already_reviewed"
+        || code === "revision_already_published" || code === "revision_not_approved")) {
+        setAction(undefined);
+        setPanel({ kind: "stale", id: current.policyId, minimum: current.revision + Number(code === "revision_changed"), publication });
+      } else if (code === "revision_limit_reached") {
+        setError("This policy has reached its revision limit.");
+      } else {
+        setError(write.kind === "publish" ? "Could not publish the revision. Try again."
+          : write.kind === "review" ? "Could not record the review. Try again." : "Could not save the draft. Try again.");
+      }
+    }, true);
+  }
+
+  return {
+    records, panel, action, writing, canChoose, announcement, error, submit, rejectScope: records.rejectScope,
+    select: ({ id, currentRevision, latestPublishedRevision, lastPublishedAt }: Policy) => {
+      if (!canChoose) return;
+      const prior = "id" in panel && panel.id === id ? panel : undefined;
+      const current = panel.kind === "ready" && panel.detail.policy.id === id ? panel.detail : undefined;
+      const known = current ? knownPublication(current.lastPublishedRevision) : prior?.publication;
+      const pointer = latestPublishedRevision !== null && lastPublishedAt !== null
+        ? { revision: latestPublishedRevision, publishedAt: lastPublishedAt } : undefined;
+      const publication = known && (!pointer || known.revision >= pointer.revision) ? known : pointer;
+      load({ id, minimum: Math.max(currentRevision, prior?.minimum ?? 0, current?.currentRevision.revision ?? 0), publication });
+    },
+    retry: () => { if (panel.kind === "error" || panel.kind === "stale") load(panel); },
+    create: () => {
+      if (!canChoose) return;
+      active.current?.abort();
+      active.current = null;
+      setAction(undefined);
+      setAnnouncement("");
+      setError("");
+      setPanel({ kind: "new" });
+    },
+    start: (next: PolicyAction) => {
+      if (panel.kind !== "ready" || !canChoose || action) return;
+      const state = stateOfRevision(panel.detail.currentRevision);
+      if ((next === "review" && state !== "draft") || (next === "publish" && state !== "approved")) return;
+      setAnnouncement("");
+      setError("");
+      setAction(next);
+    },
+    cancel: () => {
+      if (writePending.current) return;
+      setError("");
+      setAction(undefined);
+      if (panel.kind === "new") setPanel({ kind: "closed" });
+    },
+  };
+}
