@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, types::Json as DbJson};
 use utoipa::ToSchema;
 
-use super::{LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, evidence_on, operator};
+use super::{PAGE_SIZE, current_control_definitions, date_overdue, evidence_on, operator};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
@@ -99,6 +99,16 @@ const OPERATOR_MEMBER: &str = "EXISTS (
     WHERE member.workspace_id=$1 AND member.member_id=owner_member_id AND member.role='operator'
 )";
 
+/// SQL: remediation tasks in the workspace (`$1`) that no passing check has verified yet, with the
+/// failing check's title as the task's human name.
+pub(crate) const OPEN_REMEDIATIONS: &str =
+    "SELECT remediation.id,remediation.owner_member_id,remediation.failure_check_id,
+           COALESCE(recorded.title,remediation.failure_check_id) AS title
+    FROM github_remediations remediation
+    LEFT JOIN checks recorded
+      ON (recorded.workspace_id,recorded.id)=(remediation.workspace_id,remediation.failure_check_id)
+    WHERE remediation.workspace_id=$1 AND remediation.verified_at IS NULL";
+
 fn group(source: &str, order: &str) -> String {
     format!(
         "(SELECT jsonb_build_object(
@@ -140,8 +150,9 @@ pub(crate) async fn list(
     };
     let overdue_reviews = group(
         &format!(
-            "(SELECT {}, next_review_on, id FROM current_controls, today WHERE next_review_on < today.day) source",
-            control_row("'since',next_review_on,'scopeEntries',scope_entries")
+            "(SELECT {}, next_review_on, id FROM current_controls WHERE {}) source",
+            control_row("'since',next_review_on,'scopeEntries',scope_entries"),
+            date_overdue("next_review_on"),
         ),
         "next_review_on, id",
     );
@@ -200,14 +211,8 @@ pub(crate) async fn list(
                   WHERE risk.workspace_id=$1
               ) risks WHERE NOT {OPERATOR_MEMBER}
               UNION ALL
-              SELECT {}, 2, id FROM (
-                  SELECT remediation.id,remediation.owner_member_id,remediation.failure_check_id,
-                         COALESCE(recorded.title,remediation.failure_check_id) AS title
-                  FROM github_remediations remediation
-                  LEFT JOIN checks recorded
-                    ON (recorded.workspace_id,recorded.id)=(remediation.workspace_id,remediation.failure_check_id)
-                  WHERE remediation.workspace_id=$1 AND remediation.verified_at IS NULL
-              ) remediations WHERE owner_member_id IS NULL OR NOT {OPERATOR_MEMBER}) source",
+              SELECT {}, 2, id FROM ({OPEN_REMEDIATIONS}) remediations
+              WHERE owner_member_id IS NULL OR NOT {OPERATOR_MEMBER}) source",
             control_row("'scopeEntries',scope_entries"),
             row(
                 "risk",
@@ -253,10 +258,9 @@ pub(crate) async fn list(
         ),
         "requested_at, id, check_id COLLATE \"C\"",
     );
+    let current_controls = current_control_definitions();
     let snapshot = sqlx::query_as::<_, Snapshot>(&format!(
-        "WITH today AS (
-             SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date AS day
-         ), current_controls AS MATERIALIZED (
+        "WITH current_controls AS MATERIALIZED (
              SELECT id,revision,definition->>'title' AS title,definition->>'ownerMemberId' AS owner_member_id,
                     (definition->>'nextReviewOn')::date AS next_review_on,
                     definition->>'applicability'='applicable' AS applicable,
@@ -272,13 +276,7 @@ pub(crate) async fn list(
                           ON (scope.workspace_id,scope.id)=(link.workspace_id,link.scope_entry_id)
                         WHERE (link.workspace_id,link.control_id,link.control_revision)=($1,snapshot.id,snapshot.revision)
                     ),'[]'::jsonb) AS scope_entries
-             FROM (
-                 SELECT c.id,COALESCE(latest.revision,1) AS revision,
-                        COALESCE(latest.definition,{ORIGINAL_DEFINITION}) AS definition
-                 FROM program_controls c
-                 {LATEST_CONTROL_REVISION}
-                 WHERE c.workspace_id=$1
-             ) snapshot
+             FROM ({current_controls}) snapshot
          )
          SELECT statement_timestamp() AS as_of, jsonb_build_object(
              'overdueReviews',{overdue_reviews},

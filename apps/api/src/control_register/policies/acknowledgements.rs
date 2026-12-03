@@ -21,7 +21,7 @@ use crate::{
     valid_id,
 };
 
-const ASSIGNMENT_SELECT:&str="SELECT assignment.id::text AS id,assignment.policy_id::text AS policy_id,
+pub(crate) const ASSIGNMENT_SELECT:&str="SELECT assignment.id::text AS id,assignment.policy_id::text AS policy_id,
     assignment.revision,draft.title,publication.published_at,assignment.recipient_member_id,assignment.assigned_at,
     grant_row.assignment_id IS NOT NULL AS active,ack.acknowledged_at
     FROM policy_acknowledgement_assignments assignment
