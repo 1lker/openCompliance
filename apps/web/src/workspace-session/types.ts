@@ -20,7 +20,8 @@ export type WorkspaceView =
   | "frameworks"
   | "google-workspace"
   | "setup-check"
-  | "connectors";
+  | "connectors"
+  | "tests";
 
 export type ProtectedView = Exclude<WorkspaceView, "roadmap" | "github">;
 

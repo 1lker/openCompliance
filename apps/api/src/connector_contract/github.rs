@@ -25,6 +25,16 @@ pub(crate) const RULE: RuleIdentity = RuleIdentity {
 };
 
 const COLLECTOR_VERSION: &str = "github-pull-request-collector@1";
+/// Separates the repository from the pull request number in a requested scope.
+const PULL_REQUEST_MARK: char = '#';
+
+/// The pull request a capture's requested scope names, as written by [`collection`].
+pub(crate) fn pull_request(requested_scope: &[String]) -> Option<NonZeroU64> {
+    let [scope] = requested_scope else {
+        return None;
+    };
+    scope.rsplit_once(PULL_REQUEST_MARK)?.1.parse().ok()
+}
 
 fn reason(error: Option<SourceError>) -> CoverageReason {
     match error {
@@ -92,7 +102,7 @@ pub(crate) fn collection(
             name: repository.to_owned(),
         },
         run: CollectionRun {
-            requested_scope: vec![format!("{repository}#{number}")],
+            requested_scope: vec![format!("{repository}{PULL_REQUEST_MARK}{number}")],
             window_from: None,
             as_of: recorded_at,
             collector_version: COLLECTOR_VERSION,

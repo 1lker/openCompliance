@@ -101,3 +101,14 @@ export function ConnectorsIcon(props: SVGProps<SVGSVGElement>) {
     </NavIcon>
   );
 }
+
+/** A flask: the tests each connected source runs. */
+export function TestsIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <path d="M9 3h6" />
+      <path d="M10 3v6.5L4.6 18.4A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.4-2.6L14 9.5V3" />
+      <path d="M7 15h10" />
+    </NavIcon>
+  );
+}

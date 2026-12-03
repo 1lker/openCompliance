@@ -39,6 +39,7 @@ import RiskRegister from "./risk-register/RiskRegister";
 import SetupCheck, { SetupCheckAction } from "./setup-check/SetupCheck";
 import { useSetupCheck } from "./setup-check/useSetupCheck";
 import Roadmap from "./Roadmap";
+import TestCatalog from "./test-catalog/TestCatalog";
 import { isProtectedView, isReadyWorkspaceState } from "./workspace-session/selectors";
 import { useWorkspaceSession } from "./workspace-session/useWorkspaceSession";
 import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
@@ -321,6 +322,12 @@ function WorkspaceApp({
     ) : (
       <FrameworkPacks key={sessionKey} access={access} search={search} onNavigateSearch={onNavigateSearch}
         onAccessChange={onAccessChange} />
+    );
+  } else if (view === "tests" && (access?.role === "operator" || access?.role === "reviewer")) {
+    content = verifyingNavigation ? (
+      <WorkspacePending view="tests" />
+    ) : (
+      <TestCatalog key={sessionKey} access={access} search={search} onAccessChange={onAccessChange} />
     );
   } else if (focusedException && access?.role === "operator") {
     content = verifyingNavigation ? <WorkspacePending view="evidence" /> : (
