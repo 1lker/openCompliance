@@ -287,7 +287,7 @@ export function useAuditorReview({
         // Retire the committed submission synchronously before refreshing GET /review so follow-up GET failures
         // or Retry actions can never re-send a duplicate POST.
         onCommitted();
-        return refreshCommittedLiveReview(
+        return await refreshCommittedLiveReview(
           signal,
           controller,
           submittedDigest,
@@ -310,7 +310,7 @@ export function useAuditorReview({
       onCommitted();
 
       if (result.response.evidenceRevisionDigest !== submittedDigest) {
-        return refreshCommittedLiveReview(
+        return await refreshCommittedLiveReview(
           signal,
           controller,
           submittedDigest,

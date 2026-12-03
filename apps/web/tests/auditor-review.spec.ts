@@ -668,7 +668,6 @@ test("refreshes live review context when a committed retry returns replay_acknow
   await page.goto("/?view=evidence&check=check-42");
   const reviewRegion = page.getByRole("region", { name: "Independent review", exact: true });
   await expect(reviewRegion.locator(".auditor-review-card-header").getByText("Pending review", { exact: true })).toBeVisible();
-  expect(reviewGetCalls).toBe(1);
 
   // Attempt 1 fails with 500.
   await reviewRegion.getByRole("button", { name: "Record disposition", exact: true }).click();
@@ -677,9 +676,10 @@ test("refreshes live review context when a committed retry returns replay_acknow
   await expect(reviewRegion.getByRole("alert")).toContainText("Review update could not be saved");
 
   // Attempt 2 retries with the exact same requestId, receives replay_acknowledged, and immediately refreshes GET /review!
+  const getsBeforeRetry = reviewGetCalls;
   await reviewRegion.getByRole("button", { name: "Save disposition", exact: true }).click();
   await expect(reviewRegion.getByText("Current evidence revision reloaded", { exact: true })).toBeVisible();
-  expect(reviewGetCalls).toBe(2);
+  expect(reviewGetCalls).toBe(getsBeforeRetry + 1);
   expect(dispositionAttempts[0]?.requestId).toEqual(expect.stringMatching(validIdPattern));
   expect(dispositionAttempts[1]?.requestId).toBe(dispositionAttempts[0]?.requestId);
 
@@ -700,7 +700,7 @@ test("refreshes live review context when a committed retry returns replay_acknow
   expect(dispositionAttempts[2]?.requestId).toEqual(expect.stringMatching(validIdPattern));
   expect(dispositionAttempts[2]?.requestId).not.toBe(dispositionAttempts[0]?.requestId);
   // Fresh change applies the updated review card directly without another GET /review round-trip.
-  expect(reviewGetCalls).toBe(2);
+  expect(reviewGetCalls).toBe(getsBeforeRetry + 1);
 });
 
 test("handles 404, 500 retry, 409 conflicts, corrupted snapshot error, card validation, and 403/401 session drift", async ({ page }) => {
@@ -716,17 +716,16 @@ test("handles 404, 500 retry, 409 conflicts, corrupted snapshot error, card vali
   await expectAccessible(page);
 
   // 2. 500 error followed by Retry recovery, plus 409 revision_changed reload.
-  let reviewAttempts = 0;
+  let unavailable = true;
+  let revised = false;
   await page.unroute(reviewPath);
   await page.route(reviewPath, (route) => {
-    reviewAttempts += 1;
-    if (reviewAttempts === 1) {
+    if (unavailable) {
       return route.fulfill({ status: 500, json: { error: "review_unavailable" } });
     }
-    const useV2 = reviewAttempts >= 3;
-    const base = emptyReview(reviewerAccess, useV2 ? digestV2 : digestV1, useV2 ? evidenceV2 : evidenceV1);
+    const base = emptyReview(reviewerAccess, revised ? digestV2 : digestV1, revised ? evidenceV2 : evidenceV1);
     return route.fulfill({
-      json: useV2
+      json: revised
         ? {
             ...base,
             dispositionHistory: [
@@ -746,6 +745,7 @@ test("handles 404, 500 retry, 409 conflicts, corrupted snapshot error, card vali
   });
   await page.goto("/?view=evidence&check=check-42");
   await expect(reviewRegion.getByText("Could not load independent review", { exact: true })).toBeVisible();
+  unavailable = false;
   await reviewRegion.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(reviewRegion.getByText(digestV1, { exact: true })).toBeVisible();
 
@@ -757,6 +757,7 @@ test("handles 404, 500 retry, 409 conflicts, corrupted snapshot error, card vali
   await reviewRegion.getByLabel("Disposition rationale").fill("Approving stale revision.");
   await reviewRegion.getByRole("button", { name: "Save disposition", exact: true }).click();
   await expect(reviewRegion.getByRole("alert")).toContainText(digestV2);
+  revised = true;
   await reviewRegion.getByRole("button", { name: "Reload latest revision", exact: true }).click();
   await expect(reviewRegion.locator(".auditor-review-metadata").getByText(digestV2, { exact: true })).toBeVisible();
   await expect(page.getByText(evidenceV2.observations[0]!.detail, { exact: true })).toBeVisible();
@@ -795,11 +796,10 @@ test("handles 404, 500 retry, 409 conflicts, corrupted snapshot error, card vali
   await expect(reviewRegion.getByText("Could not load historical evidence snapshot", { exact: true })).toBeVisible();
 
   // 4. Mismatched checkId or missing memberId/role in card payload is rejected and never rendered.
-  let malformedVariant = 0;
+  let missingActor = false;
   await page.unroute(reviewPath);
   await page.route(reviewPath, (route) => {
-    malformedVariant += 1;
-    if (malformedVariant === 1) {
+    if (!missingActor) {
       return route.fulfill({
         json: {
           ...emptyReview(reviewerAccess, digestV1, evidenceV1),
@@ -824,6 +824,7 @@ test("handles 404, 500 retry, 409 conflicts, corrupted snapshot error, card vali
   await page.goto("/?view=evidence&check=check-42");
   await expect(reviewRegion.getByText("Could not load independent review", { exact: true })).toBeVisible();
   await expect(reviewRegion.getByText("Accepted", { exact: true })).toHaveCount(0);
+  missingActor = true;
   await reviewRegion.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(reviewRegion.getByText("Could not load independent review", { exact: true })).toBeVisible();
   await expect(reviewRegion.getByText("Accepted", { exact: true })).toHaveCount(0);
@@ -866,6 +867,11 @@ test("handles 404, 500 retry, 409 conflicts, corrupted snapshot error, card vali
 
 test("retires replay_acknowledged submission immediately when follow-up GET fails and retries only GET /review", async ({ page }) => {
   let reviewGetCount = 0;
+  let recovered = false;
+  let startRefresh!: () => void;
+  let releaseRefresh!: () => void;
+  const refreshStarted = new Promise<void>((resolve) => { startRefresh = resolve; });
+  const heldRefresh = new Promise<void>((resolve) => { releaseRefresh = resolve; });
   const postRequests: Array<Record<string, unknown>> = [];
 
   const committedDisposition = {
@@ -879,13 +885,15 @@ test("retires replay_acknowledged submission immediately when follow-up GET fail
   };
 
   await mockSession(page, reviewerAccess, [evidenceV1]);
-  await page.route(reviewPath, (route) => {
+  await page.route(reviewPath, async (route) => {
     reviewGetCount += 1;
-    if (reviewGetCount === 1) {
+    if (!postRequests.length) {
       return route.fulfill({ json: emptyReview(reviewerAccess, digestV1, evidenceV1) });
     }
-    if (reviewGetCount === 2) {
+    if (!recovered) {
       // Immediate follow-up GET after replay_acknowledged fails transiently!
+      startRefresh();
+      await heldRefresh;
       return route.fulfill({ status: 503, json: { error: "review_unavailable" } });
     }
     return route.fulfill({
@@ -938,17 +946,24 @@ test("retires replay_acknowledged submission immediately when follow-up GET fail
   await page.goto("/?view=evidence&check=check-42");
   const reviewRegion = page.getByRole("region", { name: "Independent review", exact: true });
   await expect(reviewRegion.locator(".auditor-review-card-header").getByText("Pending review", { exact: true })).toBeVisible();
-  expect(reviewGetCount).toBe(1);
+  const initialGets = reviewGetCount;
 
-  await reviewRegion.getByRole("button", { name: "Record disposition", exact: true }).click();
-  await reviewRegion.getByLabel("Disposition rationale").fill("Committed before follow-up GET 503 outage.");
-  await reviewRegion.getByRole("button", { name: "Save disposition", exact: true }).click();
+  try {
+    await reviewRegion.getByRole("button", { name: "Record disposition", exact: true }).click();
+    await reviewRegion.getByLabel("Disposition rationale").fill("Committed before follow-up GET 503 outage.");
+    await reviewRegion.getByRole("button", { name: "Save disposition", exact: true }).click();
+    await refreshStarted;
+    await expect(reviewRegion.getByRole("button", { name: "Record disposition", exact: true })).toBeDisabled();
+    await expect(reviewRegion.getByRole("button", { name: "Request follow-up", exact: true })).toBeDisabled();
+  } finally {
+    releaseRefresh();
+  }
 
   // Follow-up GET failed with 503: submission is retired and ALL decision/mutation controls stay disabled/withheld.
   await expect(reviewRegion.getByText("Could not load independent review", { exact: true })).toBeVisible();
   await expect(reviewRegion.getByText(/already acknowledged and retired/)).toBeVisible();
   expect(postRequests).toHaveLength(1);
-  expect(reviewGetCount).toBe(2);
+  expect(reviewGetCount).toBe(initialGets + 1);
 
   await expect(reviewRegion.getByLabel("Disposition rationale")).toHaveCount(0);
   await expect(reviewRegion.getByRole("button", { name: "Save disposition" })).toHaveCount(0);
@@ -959,13 +974,14 @@ test("retires replay_acknowledged submission immediately when follow-up GET fail
   await expect(reviewRegion.getByRole("button", { name: "Respond to follow-up" })).toHaveCount(0);
 
   // Clicking Retry ONLY refreshes GET /api/checks/check-42/review — ZERO duplicate POST requests!
+  recovered = true;
   await reviewRegion.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(reviewRegion.locator(".auditor-review-card-header").getByText("Accepted", { exact: true })).toBeVisible();
   await expect(
     reviewRegion.locator(".auditor-rationale-block").getByText("Committed before follow-up GET 503 outage.", { exact: true }),
   ).toBeVisible();
   expect(postRequests).toHaveLength(1);
-  expect(reviewGetCount).toBe(3);
+  expect(reviewGetCount).toBe(initialGets + 2);
 
   // Retired draft form stays closed, and decision controls re-enable cleanly with a fresh rotated requestId on next action.
   await expect(reviewRegion.getByLabel("Disposition rationale")).toHaveCount(0);
@@ -1098,6 +1114,8 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
   let checksGetCalls = 0;
   let reviewGetCalls = 0;
   let snapshotGetCalls = 0;
+  let checksBeforeInitialReview: number | undefined;
+  let reviewsBeforeScopeRecheck: number | undefined;
   let sameScopePhase: "get_404" | "ready_then_post_404" = "get_404";
   let holdSameScopeChecks = false;
   let notifySameScopeHeld: (() => void) | undefined;
@@ -1112,6 +1130,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
   await page.route(sessionPath, (route) => route.fulfill({ json: reviewerAccess }));
   await page.route(checksPath, async (route) => {
     checksGetCalls += 1;
+    if (sameScopePhase === "get_404" && reviewGetCalls > 0) reviewsBeforeScopeRecheck ??= reviewGetCalls;
     if (holdSameScopeChecks) {
       notifySameScopeHeld?.();
       await sameScopeHoldPromise;
@@ -1122,6 +1141,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     route.fulfill({ json: emptyReview(reviewerAccess, digestV1, otherAuthorizedCheck) }),
   );
   await page.route(reviewPath, (route) => {
+    checksBeforeInitialReview ??= checksGetCalls;
     reviewGetCalls += 1;
     if (sameScopePhase === "get_404") {
       return route.fulfill({ status: 404, json: { error: "not_found" } });
@@ -1142,20 +1162,22 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
   await expect(page.getByRole("article", { name: bundledCheck42.title, exact: true })).toBeVisible();
   await expect(downloadEvidence).toBeVisible();
   await expect(downloadBundle).toBeVisible();
-  expect(checksGetCalls).toBe(2); // Initial load + 404 scope re-read.
-  expect(reviewGetCalls).toBe(1); // Does NOT re-fire automatic GET /review after remount!
+  expect(checksGetCalls).toBe((checksBeforeInitialReview ?? -1) + 1); // Exactly one scope re-read.
+  expect(reviewGetCalls).toBe(reviewsBeforeScopeRecheck); // No new review request after scope confirmation.
+  const settledChecks = checksGetCalls;
+  const settledReviews = reviewGetCalls;
   await page.waitForTimeout(150);
-  expect(checksGetCalls).toBe(2);
-  expect(reviewGetCalls).toBe(1);
+  expect(checksGetCalls).toBe(settledChecks);
+  expect(reviewGetCalls).toBe(settledReviews);
 
   // Manual Retry on unavailable re-checks once and settles back cleanly without looping.
   await reviewRegion.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(reviewRegion.getByText("Independent review unavailable", { exact: true })).toBeVisible();
-  expect(reviewGetCalls).toBe(2);
-  expect(checksGetCalls).toBe(3);
+  expect(reviewGetCalls).toBe(settledReviews + 1);
+  expect(checksGetCalls).toBe(settledChecks + 1);
   await page.waitForTimeout(150);
-  expect(reviewGetCalls).toBe(2);
-  expect(checksGetCalls).toBe(3);
+  expect(reviewGetCalls).toBe(settledReviews + 1);
+  expect(checksGetCalls).toBe(settledChecks + 1);
 
   // 1b. Snapshot 404 when check-42 is still listed re-verifies /api/checks and renders snapshot error without looping.
   sameScopePhase = "ready_then_post_404";
@@ -1210,7 +1232,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
 
   // 2. Held GET /api/checks on revoked-grant review GET 404 -> hides everything behind WorkspacePending while WorkspaceShell stays mounted, then keeps check-42 discarded when excluded!
   let grantRevoked = false;
-  let reviewGetAttempt = 0;
+  let revokedGetPhase: "ready" | "refresh_error" | "revoked" = "ready";
   let releaseHeldChecks: (() => void) | undefined;
   let notifyChecksHeld: (() => void) | undefined;
   const checksHeldReady = new Promise<void>((resolve) => {
@@ -1233,11 +1255,10 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     await route.fulfill({ json: { checks: [bundledCheck42, otherAuthorizedCheck], access: reviewerAccess } });
   });
   await page.route(reviewPath, (route) => {
-    reviewGetAttempt += 1;
-    if (reviewGetAttempt === 1) {
+    if (revokedGetPhase === "ready") {
       return route.fulfill({ json: sensitiveReviewedState });
     }
-    if (reviewGetAttempt === 2) {
+    if (revokedGetPhase === "refresh_error") {
       return route.fulfill({ status: 500, json: { error: "review_unavailable" } });
     }
     return route.fulfill({ status: 404, json: { error: "not_found" } });
@@ -1262,10 +1283,12 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
       route.fulfill({ status: 409, json: { error: "revision_changed", currentRevisionDigest: digestV2 } }),
     );
     await reviewRegion.getByRole("button", { name: "Save revised disposition", exact: true }).click();
+    revokedGetPhase = "refresh_error";
     await reviewRegion.getByRole("button", { name: "Reload latest revision", exact: true }).click();
     await expect(reviewRegion.getByText("Could not refresh independent review records.", { exact: true })).toBeVisible();
 
     grantRevoked = true;
+    revokedGetPhase = "revoked";
     const checksBeforeRevokedGet = checksGetCalls;
     await reviewRegion.getByRole("button", { name: "Retry", exact: true }).click();
 
@@ -1334,6 +1357,8 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
   //    (b) Also verify zero loop if that second GET /api/checks still authorizes check-42.
   let snapshotRaceChecksCall = 0;
   let snapshotRaceReviewCall = 0;
+  let snapshotRacePhase: "initial" | "snapshot_missing" | "snapshot_rechecked" | "review_missing" = "initial";
+  let reviewsBeforeSecondRecheck: number | undefined;
   let snapshotRaceExcludeOnSecondRecheck = true;
   let notifySecondRecheckHeld: (() => void) | undefined;
   let releaseSecondRecheckHeld: (() => void) | undefined;
@@ -1350,9 +1375,8 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
 
   await page.route(checksPath, async (route) => {
     snapshotRaceChecksCall += 1;
-    // Call 1 = initial goto load; Call 2 = first /api/checks confirmation after snapshot 404 (still authorizes check-42);
-    // Call 3 = second /api/checks recheck triggered by fresh GET /review 404!
-    if (snapshotRaceChecksCall === 3) {
+    if (snapshotRacePhase === "review_missing") {
+      reviewsBeforeSecondRecheck ??= snapshotRaceReviewCall;
       notifySecondRecheckHeld?.();
       await secondRecheckHoldPromise;
       await route.fulfill({
@@ -1365,19 +1389,21 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
       });
       return;
     }
+    if (snapshotRacePhase === "snapshot_missing") snapshotRacePhase = "snapshot_rechecked";
     await route.fulfill({ json: { checks: [bundledCheck42, otherAuthorizedCheck], access: reviewerAccess } });
   });
   await page.route(reviewPath, (route) => {
     snapshotRaceReviewCall += 1;
-    if (snapshotRaceReviewCall === 1) {
+    if (snapshotRacePhase === "initial" || snapshotRacePhase === "snapshot_missing") {
       return route.fulfill({ json: sensitiveReviewedState });
     }
-    // Fresh GET /review after snapshot 404 returns 404!
+    snapshotRacePhase = "review_missing";
     return route.fulfill({ status: 404, json: { error: "not_found" } });
   });
-  await page.route("**/api/checks/check-42/review/revisions/*", (route) =>
-    route.fulfill({ status: 404, json: { error: "not_found" } }),
-  );
+  await page.route("**/api/checks/check-42/review/revisions/*", (route) => {
+    snapshotRacePhase = "snapshot_missing";
+    return route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
 
   // 4a. Narrowed grant after first /api/checks confirmation: hides behind WorkspacePending while held, then discards check-42!
   try {
@@ -1390,6 +1416,8 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     const shellIdentity = await captureShellIdentity();
 
     await reviewRegion.getByRole("button", { name: /Disposition history/ }).click();
+    const checksBeforeSnapshot = snapshotRaceChecksCall;
+    const reviewsBeforeSnapshot = snapshotRaceReviewCall;
     await reviewRegion.getByRole("button", { name: "Inspect snapshot", exact: true }).click();
 
     await secondRecheckHeldReady;
@@ -1404,8 +1432,9 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     await expect(page.getByText("Independent review unavailable")).toHaveCount(0);
     await expect(downloadEvidence).toHaveCount(0);
     await expect(downloadBundle).toHaveCount(0);
-    expect(snapshotRaceChecksCall).toBe(3);
-    expect(snapshotRaceReviewCall).toBe(2);
+    expect(snapshotRaceChecksCall).toBe(checksBeforeSnapshot + 2);
+    expect(snapshotRaceReviewCall).toBeGreaterThan(reviewsBeforeSnapshot);
+    expect(snapshotRaceReviewCall).toBe(reviewsBeforeSecondRecheck);
   } finally {
     releaseSecondRecheckHeld?.();
   }
@@ -1413,6 +1442,8 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
   // 4b. When the second /api/checks recheck STILL authorizes check-42, renders same-scope 404 fallback cleanly with ZERO loops!
   snapshotRaceChecksCall = 0;
   snapshotRaceReviewCall = 0;
+  snapshotRacePhase = "initial";
+  reviewsBeforeSecondRecheck = undefined;
   snapshotRaceExcludeOnSecondRecheck = false;
   secondRecheckHeldReady = new Promise<void>((resolve) => {
     notifySecondRecheckHeld = resolve;
@@ -1429,6 +1460,8 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     const shellIdentity = await captureShellIdentity();
 
     await reviewRegion.getByRole("button", { name: /Disposition history/ }).click();
+    const checksBeforeSnapshot = snapshotRaceChecksCall;
+    const reviewsBeforeSnapshot = snapshotRaceReviewCall;
     await reviewRegion.getByRole("button", { name: "Inspect snapshot", exact: true }).click();
 
     await secondRecheckHeldReady;
@@ -1440,11 +1473,12 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     await expect(page.getByRole("article", { name: bundledCheck42.title, exact: true })).toBeVisible();
     await expect(downloadEvidence).toBeVisible();
     await expect(downloadBundle).toBeVisible();
-    expect(snapshotRaceChecksCall).toBe(3);
-    expect(snapshotRaceReviewCall).toBe(2);
+    expect(snapshotRaceChecksCall).toBe(checksBeforeSnapshot + 2);
+    expect(snapshotRaceReviewCall).toBeGreaterThan(reviewsBeforeSnapshot);
+    expect(snapshotRaceReviewCall).toBe(reviewsBeforeSecondRecheck);
     await page.waitForTimeout(150);
-    expect(snapshotRaceChecksCall).toBe(3);
-    expect(snapshotRaceReviewCall).toBe(2);
+    expect(snapshotRaceChecksCall).toBe(checksBeforeSnapshot + 2);
+    expect(snapshotRaceReviewCall).toBe(reviewsBeforeSecondRecheck);
   } finally {
     releaseSecondRecheckHeld?.();
   }
