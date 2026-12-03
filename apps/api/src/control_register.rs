@@ -45,6 +45,7 @@ pub(crate) mod evidence_links;
 pub(crate) mod evidence_requests;
 pub(crate) mod framework_references;
 pub(crate) mod manual_evidence;
+pub(crate) mod needs_attention;
 pub(crate) mod policies;
 pub(crate) mod program_risks;
 pub(crate) mod program_scope;
