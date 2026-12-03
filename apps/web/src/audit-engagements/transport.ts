@@ -37,9 +37,46 @@ import {
   type ExternalFindingPage,
   type ManualEvidenceSelection,
   type RecordPeriod,
+  type SelectedDocumentVersion,
   type ReviewResponse,
   type WriteAuditFeedback,
 } from "./types";
+
+function isSelectedDocumentVersion(value: unknown): value is SelectedDocumentVersion {
+  const id = /^[1-9][0-9]*$/;
+  return isRecord(value)
+    && typeof value.documentId === "string" && id.test(value.documentId)
+    && typeof value.controlId === "string" && id.test(value.controlId)
+    && typeof value.pinId === "string" && id.test(value.pinId)
+    && typeof value.version === "number" && Number.isSafeInteger(value.version) && value.version > 0
+    && typeof value.documentTitle === "string" && typeof value.fileName === "string"
+    && typeof value.digest === "string" && isValidSha256(value.digest)
+    && typeof value.evidenceOn === "string" && typeof value.uploadedAt === "string"
+    && (value.withdrawnAt === null || typeof value.withdrawnAt === "string");
+}
+
+export function auditDocumentDownloadHref(engagementId: string, { documentId, version }: SelectedDocumentVersion): string {
+  return `/api/audit-engagements/${encodeURIComponent(engagementId)}/documents/${encodeURIComponent(documentId)}/versions/${version}/download`;
+}
+
+export async function withdrawAuditDocumentVersion(
+  engagementId: string,
+  { documentId, version }: SelectedDocumentVersion,
+  actor: EngagementActor,
+  signal?: AbortSignal,
+): Promise<SelectedDocumentVersion> {
+  const path = `/api/audit-engagements/${encodeURIComponent(engagementId)}/documents/${encodeURIComponent(documentId)}/versions/${version}/withdraw`;
+  const payload = await fetchJson(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(actor),
+    signal,
+  });
+  if (!isRecord(payload) || !isSelectedDocumentVersion(payload.selection) || payload.selection.withdrawnAt === null) {
+    throw new Error("Invalid withdrawn document version");
+  }
+  return payload.selection;
+}
 
 function isManualSelection(value: unknown): value is ManualEvidenceSelection {
   const id = /^[1-9][0-9]*$/;
@@ -138,10 +175,14 @@ export async function getAuditEngagement(
   const githubWindowSample = payload.githubWindowSample == null ? undefined : decodeSavedWindowSample(
     payload.githubWindowSample, payload.selections, payload.engagement.periodFrom, payload.engagement.periodUntil,
   );
+  const documentVersions = payload.documentVersions;
+  if (documentVersions !== undefined
+    && (!Array.isArray(documentVersions) || !documentVersions.every(isSelectedDocumentVersion))) throw new ControlScopeError();
   const selectedProwler = payload.prowlerEvidence;
   if (selectedProwler !== undefined && !Array.isArray(selectedProwler)) throw new ControlScopeError();
   if (payload.selections.length + (payload.manualEvidenceSelections?.length ?? 0) + (selectedProwler?.length ?? 0)
-    + Number(payload.applicabilityStatement != null) + Number(Boolean(githubWindowSample)) > 50) throw new ControlScopeError();
+    + Number(payload.applicabilityStatement != null) + Number(Boolean(githubWindowSample))
+    + (documentVersions?.length ?? 0) > 50) throw new ControlScopeError();
   const seenProwler = new Set<string>();
   const prowlerEvidence = selectedProwler?.map((item: unknown) => {
     if (!isRecord(item) || !isProgramRecordId(item.controlId)) throw new ControlScopeError();
@@ -159,6 +200,7 @@ export async function getAuditEngagement(
     ...(prowlerEvidence && { prowlerEvidence }),
     ...(payload.applicabilityStatement == null ? {} : { applicabilityStatement: decodeStatement(payload.applicabilityStatement) }),
     ...(githubWindowSample && { githubWindowSample }),
+    ...(documentVersions?.length ? { documentVersions } : {}),
   };
 }
 

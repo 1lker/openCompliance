@@ -29,6 +29,7 @@ use crate::{
 };
 
 pub(crate) mod applicability_statement;
+pub(crate) mod document_versions;
 pub(crate) mod feedback;
 pub(crate) mod github_window_sample;
 pub(crate) mod handoff;
@@ -104,6 +105,9 @@ pub(crate) struct CreateAuditEngagement {
     applicability_statement_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     github_window_sample: Option<github_window_sample::PinGitHubWindowSample>,
+    /// Document versions pinned to controls, frozen with their digest and included in the shared 50-item limit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    document_version_selections: Vec<document_versions::DocumentVersionSelection>,
 }
 
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
@@ -146,6 +150,8 @@ pub(crate) struct AuditEngagementDetail {
     applicability_statement: Option<StatementHeader>,
     #[serde(skip_serializing_if = "Option::is_none")]
     github_window_sample: Option<github_window_sample::GitHubWindowSample>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    document_versions: Vec<document_versions::SelectedDocumentVersion>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -297,6 +303,12 @@ pub(crate) async fn create(
                 .iter()
                 .map(PeriodRecord::from),
         )
+        .chain(
+            input
+                .document_version_selections
+                .iter()
+                .map(PeriodRecord::from),
+        )
         .collect();
     period::refusals(
         &state,
@@ -315,6 +327,9 @@ pub(crate) async fn create(
     }
     for selection in &input.prowler_evidence_selections {
         prowler::attach(&mut tx, &engagement, selection).await?;
+    }
+    for selection in &input.document_version_selections {
+        document_versions::attach(&mut tx, &engagement, selection).await?;
     }
     if let Some(statement_id) = statement_id {
         applicability_statement::attach(&mut tx, &member, &engagement, statement_id).await?;
@@ -373,11 +388,13 @@ pub(crate) async fn read(
     let applicability_statement =
         applicability_statement::header(&mut tx, &member, &engagement).await?;
     let github_window_sample = github_window_sample::read(&mut tx, &engagement).await?;
+    let document_versions = document_versions::selections(&mut tx, &engagement).await?;
     if selections.len()
         + manual_evidence_selections.len()
         + prowler_evidence.len()
         + usize::from(applicability_statement.is_some())
         + usize::from(github_window_sample.is_some())
+        + document_versions.len()
         > MAX_SELECTIONS
     {
         return Err(handoff::too_large());
@@ -398,6 +415,7 @@ pub(crate) async fn read(
         prowler_evidence,
         applicability_statement,
         github_window_sample,
+        document_versions,
     }))
 }
 
@@ -875,7 +893,8 @@ fn validate(input: &mut CreateAuditEngagement) -> Result<(), ApiFailure> {
         + input.manual_evidence_selections.len()
         + input.prowler_evidence_selections.len()
         + usize::from(input.applicability_statement_id.is_some())
-        + usize::from(input.github_window_sample.is_some());
+        + usize::from(input.github_window_sample.is_some())
+        + input.document_version_selections.len();
     if input.title.is_empty()
         || input.title.chars().count() > 160
         || input.title.chars().any(char::is_control)
@@ -899,6 +918,10 @@ fn validate(input: &mut CreateAuditEngagement) -> Result<(), ApiFailure> {
             .manual_evidence_selections
             .iter()
             .any(|selection| !selection.valid())
+        || input
+            .document_version_selections
+            .iter()
+            .any(|selection| !selection.valid())
     {
         return Err(invalid());
     }
@@ -908,6 +931,7 @@ fn validate(input: &mut CreateAuditEngagement) -> Result<(), ApiFailure> {
     input.selections.sort();
     input.manual_evidence_selections.sort();
     input.prowler_evidence_selections.sort();
+    input.document_version_selections.sort();
     if input.selections.windows(2).any(|pair| pair[0] == pair[1])
         || input
             .prowler_evidence_selections
@@ -915,6 +939,10 @@ fn validate(input: &mut CreateAuditEngagement) -> Result<(), ApiFailure> {
             .any(|pair| pair[0] == pair[1])
         || input
             .manual_evidence_selections
+            .windows(2)
+            .any(|pair| pair[0] == pair[1])
+        || input
+            .document_version_selections
             .windows(2)
             .any(|pair| pair[0] == pair[1])
     {

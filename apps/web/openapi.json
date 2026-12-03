@@ -709,6 +709,219 @@
         }
       }
     },
+    "/api/audit-engagements/{id}/documents/{document_id}/versions/{version}/download": {
+      "get": {
+        "tags": [
+          "audit_engagement::document_versions"
+        ],
+        "operationId": "downloadAuditDocumentVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "Selected document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "Selected version number",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The selected version's bytes, matching the frozen digest, as an attachment",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid document ID or version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access to this version was withdrawn, or it is another version of a selected document; the attempt is recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement or document unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Stored bytes are missing or no longer match the frozen digest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private document storage is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audit-engagements/{id}/documents/{document_id}/versions/{version}/withdraw": {
+      "post": {
+        "tags": [
+          "audit_engagement::document_versions"
+        ],
+        "operationId": "withdrawAuditDocumentVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "Selected document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "Selected version number",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EngagementActor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Reviewer access to the version withdrawn, or already withdrawn; the digest stays in the record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WithdrawnDocumentVersion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement or selected version unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/audit-engagements/{id}/export": {
       "post": {
         "tags": [
@@ -788,7 +1001,7 @@
             }
           },
           "422": {
-            "description": "Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON, or 1,000 feedback events",
+            "description": "Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents, or 1,000 feedback events",
             "content": {
               "application/json": {
                 "schema": {
@@ -4113,6 +4326,195 @@
         }
       }
     },
+    "/api/controls/{id}/document-pins": {
+      "get": {
+        "tags": [
+          "control_register::document_pins"
+        ],
+        "operationId": "listControlDocumentPins",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 pinned document versions, newest pin first, each with whether a newer version exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentPinPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID or page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Pins could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "control_register::document_pins"
+        ],
+        "operationId": "pinControlDocumentVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PinDocumentVersion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original pin for the exact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentPinResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Exact document version pinned to the current control revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentPinResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID, version or evidence date",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control or document version unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Expected control revision is stale or the request ID conflicts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Pin could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/controls/{id}/evidence-links": {
       "get": {
         "tags": [
@@ -6345,6 +6747,96 @@
         }
       }
     },
+    "/api/documents/{id}/versions/{version}": {
+      "delete": {
+        "tags": [
+          "evidence_documents::holders"
+        ],
+        "operationId": "deleteEvidenceDocumentVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "description": "Version number",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Invalid document ID or version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; a role refusal is recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Document version not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The version is kept: `document_version_held` lists the controls that pin it and the engagements that selected it; `document_version_retained` means stored versions are kept until a retention rule removes them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionKept"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Holders could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/documents/{id}/versions/{version}/download": {
       "get": {
         "tags": [
@@ -8199,6 +8691,166 @@
           },
           "500": {
             "description": "My work could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notifications": {
+      "get": {
+        "tags": [
+          "notifications::routes"
+        ],
+        "operationId": "listNotificationDeliveries",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Use nextAfter from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Only deliveries in this state: pending, sent, failed or suppressed",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the server sends, how each channel is doing and the workspace's delivery log, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notifications"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor or status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The delivery log could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notifications/test": {
+      "post": {
+        "tags": [
+          "notifications::routes"
+        ],
+        "operationId": "sendTestNotification",
+        "responses": {
+          "202": {
+            "description": "A test message is queued to the signed-in operator on every configured channel; the log lists it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notifications"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access or request origin was refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Neither email nor a webhook is configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The test message could not be queued",
             "content": {
               "application/json": {
                 "schema": {
@@ -14554,6 +15206,12 @@
               }
             ]
           },
+          "documentVersions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SelectedDocumentVersion"
+            }
+          },
           "engagement": {
             "$ref": "#/components/schemas/AuditEngagement"
           },
@@ -14989,6 +15647,49 @@
           }
         },
         "additionalProperties": false
+      },
+      "ChannelHealth": {
+        "type": "object",
+        "description": "How a channel is doing, judged from the newest message attempted on it in the whole log.",
+        "required": [
+          "channel",
+          "health",
+          "lastStatus",
+          "lastFailure",
+          "lastAttemptAt"
+        ],
+        "properties": {
+          "channel": {
+            "type": "string",
+            "description": "`email` or `webhook`."
+          },
+          "health": {
+            "type": "string",
+            "description": "`not_set_up` when the server has no settings for it, `needs_attention` when the newest\nattempt did not deliver, otherwise `connected`."
+          },
+          "lastAttemptAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the newest attempted message was sent or last failed."
+          },
+          "lastFailure": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the newest attempt did not deliver."
+          },
+          "lastStatus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`sent`, `failed` or `pending` (retrying) for the newest attempted message."
+          }
+        }
       },
       "Check": {
         "type": "object",
@@ -16089,6 +16790,13 @@
                 ],
                 "description": "Optional saved statement, counted as one selection."
               },
+              "documentVersionSelections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DocumentVersionSelection"
+                },
+                "description": "Document versions pinned to controls, frozen with their digest and included in the shared 50-item limit."
+              },
               "githubWindowSample": {
                 "oneOf": [
                   {
@@ -16494,6 +17202,83 @@
         },
         "additionalProperties": false
       },
+      "Delivery": {
+        "type": "object",
+        "required": [
+          "id",
+          "event",
+          "channel",
+          "recipientMemberId",
+          "recipientName",
+          "status",
+          "attempts",
+          "failure",
+          "createdAt",
+          "nextAttemptAt",
+          "finishedAt"
+        ],
+        "properties": {
+          "attempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "channel": {
+            "type": "string",
+            "description": "`email` or `webhook`."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "event": {
+            "type": "string",
+            "description": "`work_digest`, `collection_incomplete` or `test`."
+          },
+          "failure": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the last attempt did not deliver, or why the message was suppressed."
+          },
+          "finishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "nextAttemptAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the next attempt is due, while the message is pending."
+          },
+          "recipientMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recipientName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The recipient's display name, when they have one."
+          },
+          "status": {
+            "type": "string",
+            "description": "`pending`, `sent`, `failed` or `suppressed`."
+          }
+        }
+      },
       "DispositionRevision": {
         "type": "object",
         "required": [
@@ -16661,6 +17446,135 @@
           }
         }
       },
+      "DocumentPin": {
+        "type": "object",
+        "description": "One exact document version pinned to a control. It stays this version after newer ones exist.",
+        "required": [
+          "id",
+          "controlId",
+          "controlRevision",
+          "documentId",
+          "documentTitle",
+          "version",
+          "digest",
+          "fileName",
+          "contentType",
+          "sizeBytes",
+          "uploadedAt",
+          "evidenceOn",
+          "pinnedByMemberId",
+          "pinnedAt",
+          "latestVersion",
+          "newerVersionExists"
+        ],
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "digest": {
+            "type": "string",
+            "description": "SHA-256 of the pinned bytes, prefixed with sha256:."
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "documentTitle": {
+            "type": "string"
+          },
+          "evidenceOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The date the evidence is about."
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "latestVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "newerVersionExists": {
+            "type": "boolean",
+            "description": "Whether the document has a version newer than the pinned one. Operators may pin it."
+          },
+          "pinnedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "pinnedByMemberId": {
+            "type": "string"
+          },
+          "pinnedByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the server stored this version."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "DocumentPinPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "pins",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DocumentPin"
+            }
+          }
+        }
+      },
+      "DocumentPinResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "pin"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "pin": {
+            "$ref": "#/components/schemas/DocumentPin"
+          }
+        }
+      },
       "DocumentUpload": {
         "type": "object",
         "required": [
@@ -16718,6 +17632,23 @@
             "format": "int32"
           }
         }
+      },
+      "DocumentVersionSelection": {
+        "type": "object",
+        "description": "A document version pinned to a control, chosen for the engagement by its pin.",
+        "required": [
+          "controlId",
+          "pinId"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "pinId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "DraftAction": {
         "type": "string",
@@ -18351,6 +19282,13 @@
               "$ref": "#/components/schemas/SelectedCheck"
             }
           },
+          "documentVersions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HandoffDocumentVersion"
+            },
+            "description": "Selected document versions. Verify each offline: SHA-256 of the decoded content equals its digest."
+          },
           "engagement": {
             "$ref": "#/components/schemas/AuditEngagement"
           },
@@ -18402,6 +19340,25 @@
             "maxItems": 1000
           }
         }
+      },
+      "HandoffDocumentVersion": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SelectedDocumentVersion"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "contentBase64": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The exact bytes, base64-encoded. Absent once access to the version was withdrawn."
+              }
+            }
+          }
+        ]
       },
       "Health": {
         "type": "string",
@@ -18467,6 +19424,14 @@
         "enum": [
           "assigned",
           "verified"
+        ]
+      },
+      "HolderKind": {
+        "type": "string",
+        "description": "What keeps a document version: a control pin or an audit engagement selection.",
+        "enum": [
+          "control",
+          "audit_engagement"
         ]
       },
       "ImplementationStatus": {
@@ -19432,6 +20397,100 @@
           }
         }
       },
+      "NotificationSettings": {
+        "type": "object",
+        "description": "What the server is set up to send. Secrets, addresses and the webhook URL are never returned.",
+        "required": [
+          "email",
+          "webhook",
+          "dueSoonDays",
+          "digestHourUtc",
+          "maxAttempts",
+          "retrySeconds"
+        ],
+        "properties": {
+          "digestHourUtc": {
+            "type": "integer",
+            "format": "int32",
+            "description": "UTC hour from which each member's daily digest is prepared.",
+            "minimum": 0
+          },
+          "dueSoonDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Days ahead counted as due soon in the digest; null lists only overdue work.",
+            "minimum": 0
+          },
+          "email": {
+            "type": "boolean"
+          },
+          "maxAttempts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Attempts per message before it is recorded as failed.",
+            "minimum": 0
+          },
+          "retrySeconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds before the first retry; each later retry waits that long times the attempt.",
+            "minimum": 0
+          },
+          "webhook": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Notifications": {
+        "type": "object",
+        "required": [
+          "access",
+          "settings",
+          "channels",
+          "deliveries",
+          "nextAfter"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "channels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChannelHealth"
+            },
+            "description": "Email, then webhook."
+          },
+          "deliveries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Delivery"
+            },
+            "description": "Up to 30 deliveries, newest first."
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass as `after` for older deliveries; null on the last page."
+          },
+          "settings": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/NotificationSettings",
+                "description": "Null when neither email nor a webhook is configured on the server."
+              }
+            ]
+          }
+        }
+      },
       "Observation": {
         "type": "object",
         "required": [
@@ -20049,6 +21108,28 @@
                 "type": "string"
               }
             }
+          },
+          {
+            "type": "object",
+            "required": [
+              "controlId",
+              "pinId",
+              "kind"
+            ],
+            "properties": {
+              "controlId": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "document_version"
+                ]
+              },
+              "pinId": {
+                "type": "string"
+              }
+            }
           }
         ],
         "description": "A record named for the period check. Check digests may be omitted to use the current revision."
@@ -20069,6 +21150,46 @@
           "outside_period",
           "unavailable"
         ]
+      },
+      "PinDocumentVersion": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "expectedRevision",
+          "documentId",
+          "version",
+          "evidenceOn"
+        ],
+        "properties": {
+          "documentId": {
+            "type": "string"
+          },
+          "evidenceOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The date or period end the document is evidence for."
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "PinGitHubWindowSample": {
         "type": "object",
@@ -23162,6 +24283,88 @@
           }
         ]
       },
+      "SelectedDocumentVersion": {
+        "type": "object",
+        "description": "The exact version and digest frozen when the engagement was created.",
+        "required": [
+          "controlId",
+          "pinId",
+          "documentId",
+          "documentTitle",
+          "version",
+          "digest",
+          "fileName",
+          "contentType",
+          "sizeBytes",
+          "uploadedAt",
+          "evidenceOn",
+          "withdrawnByMemberId",
+          "withdrawnByName",
+          "withdrawnAt"
+        ],
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string",
+            "description": "SHA-256 frozen at selection, prefixed with sha256:. It stays after access is withdrawn."
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "documentTitle": {
+            "type": "string"
+          },
+          "evidenceOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The date the evidence is about; the period check uses it."
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "pinId": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the server stored this version."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "withdrawnAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Set once an operator withdraws the reviewer's access to this version."
+          },
+          "withdrawnByMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "withdrawnByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "SelectedManualEvidence": {
         "type": "object",
         "required": [
@@ -24413,6 +25616,45 @@
           }
         }
       },
+      "VersionHolder": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/HolderKind"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "VersionKept": {
+        "type": "object",
+        "description": "Body of the 409 that refuses to delete a version.",
+        "required": [
+          "error",
+          "holders"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "holders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VersionHolder"
+            },
+            "description": "Controls that pin the version and engagements that selected it, up to 30."
+          }
+        }
+      },
       "WindowReplyBody": {
         "oneOf": [
           {
@@ -24493,6 +25735,21 @@
           "complete",
           "incomplete"
         ]
+      },
+      "WithdrawnDocumentVersion": {
+        "type": "object",
+        "required": [
+          "access",
+          "selection"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/SelectedDocumentVersion"
+          }
+        }
       },
       "WorkAction": {
         "type": "string",

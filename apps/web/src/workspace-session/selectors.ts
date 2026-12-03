@@ -22,6 +22,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "frameworks"
     || requestedView === "google-workspace"
     || requestedView === "setup-check"
+    || requestedView === "notifications"
     || requestedView === "tests"
     ? requestedView
     : "overview";
@@ -35,7 +36,7 @@ export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedVie
   return view === "engagements" || view === "findings" || view === "controls" || view === "activity" || view === "members"
     || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies"
     || view === "assigned-policies" || view === "frameworks" || view === "my-work" || view === "google-workspace"
-    || view === "setup-check" || view === "tests";
+    || view === "setup-check" || view === "notifications" || view === "tests";
 }
 
 export function isProtectedView(view: WorkspaceView): view is ProtectedView {
@@ -81,7 +82,7 @@ export function isRoleRestricted(
   if (view === "google-workspace") return access.role !== "operator";
   if (view === "tests") return (access.role !== "operator" && access.role !== "reviewer") || access.workspaceId === "demo";
   return (
-    ((view === "controls" || view === "activity" || view === "members" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check")
+    ((view === "controls" || view === "activity" || view === "members" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check" || view === "notifications")
       && (access.role !== "operator" || access.workspaceId === "demo"))
     || (access.role === "tester"
       && (view === "overview" || view === "evidence" || view === "engagements" || view === "github"))
@@ -149,6 +150,7 @@ export function resolveInternalNavigationTarget(
     && requested !== "frameworks"
     && requested !== "google-workspace"
     && requested !== "setup-check"
+    && requested !== "notifications"
     && requested !== "tests"
   ) {
     return null;

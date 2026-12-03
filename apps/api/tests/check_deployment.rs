@@ -30,7 +30,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
             1,
             json!({
                 "access":"valid","authentication":"preview","github":"disabled","googleWorkspace":"disabled",
-                "prowler":"disabled","dueSoonWindow":"disabled","evidenceStore":"disabled","database":"unavailable"
+                "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"disabled","database":"unavailable"
             })
         )
     );
@@ -52,7 +52,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         invalid,
         json!({
             "access":"invalid","authentication":"not_checked","github":"not_checked","googleWorkspace":"not_checked",
-            "prowler":"disabled","dueSoonWindow":"disabled","evidenceStore":"invalid","database":"unavailable"
+            "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"invalid","database":"unavailable"
         })
     );
     assert_eq!(
@@ -101,7 +101,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         check(None, &oidc).1,
         json!({
             "access":"valid","authentication":"oidc_configured","github":"disabled","googleWorkspace":"disabled",
-            "prowler":"disabled","dueSoonWindow":"disabled","evidenceStore":"configured","database":"unavailable"
+            "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"configured","database":"unavailable"
         })
     );
     assert_eq!(
@@ -143,6 +143,14 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         check(None, &[("OPEN_COMPLIANCE_DUE_SOON_DAYS", "")]).1["dueSoonWindow"],
         "disabled"
     );
+    let smtp = [
+        ("OPEN_COMPLIANCE_SMTP_HOST", "smtp.example.invalid"),
+        ("OPEN_COMPLIANCE_SMTP_PORT", "587"),
+        ("OPEN_COMPLIANCE_SMTP_SECURITY", "starttls"),
+        ("OPEN_COMPLIANCE_SMTP_FROM", "alerts@example.invalid"),
+    ];
+    assert_eq!(check(None, &smtp).1["notifications"], "configured");
+    assert_eq!(check(None, &smtp[..1]).1["notifications"], "invalid");
 
     let mut partial = oidc.to_vec();
     partial.push(("OPEN_COMPLIANCE_GOOGLE_WORKSPACE", "example"));
@@ -422,8 +430,8 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     read("incompatible", 1);
 }
 
-const OFFLINE_PREVIEW: &str = r#"{"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","googleWorkspace":"disabled","evidenceStore":"disabled","database":"unavailable"}"#;
-const OFFLINE_INVALID_ACCESS: &str = r#"{"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","googleWorkspace":"not_checked","evidenceStore":"disabled","database":"unavailable"}"#;
+const OFFLINE_PREVIEW: &str = r#"{"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"disabled","evidenceStore":"disabled","database":"unavailable"}"#;
+const OFFLINE_INVALID_ACCESS: &str = r#"{"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"not_checked","evidenceStore":"disabled","database":"unavailable"}"#;
 const LIVE_SECRET: &str = "sentinel-client-secret-that-must-never-be-printed";
 
 fn run(args: &[&str], database: Option<&str>, settings: &[(&str, &str)]) -> (i32, String, String) {

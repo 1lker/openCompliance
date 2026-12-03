@@ -1205,6 +1205,7 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
 }
 
 mod applicability_statement;
+mod document_versions;
 mod period;
 mod prowler;
 mod statement_receipt_links;
