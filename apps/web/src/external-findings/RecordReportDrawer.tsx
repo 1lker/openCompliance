@@ -128,6 +128,9 @@ export function RecordReportDrawer({
 
                 <RadioList
                   label="Report document"
+                  description={fileLimits === null
+                    ? "Private file storage is not set up in this workspace, so the file cannot be stored here. An operator can set it up; until then, keep the report with the custodian."
+                    : undefined}
                   value={documentMode}
                   onChange={(value) => onDocumentModeChange(value as ReportDocumentMode)}
                   isDisabled={busy}
@@ -136,9 +139,7 @@ export function RecordReportDrawer({
                     value="file"
                     label="Attach the report file"
                     isDisabled={fileLimits === null}
-                    description={fileLimits === null
-                      ? "Private file storage is not set up in this workspace, so the file cannot be stored here. An operator can set it up; until then, keep the report with the custodian."
-                      : "Stored privately. The server records the file's SHA-256 fingerprint."}
+                    description={fileLimits === null ? undefined : "Stored privately. The server records the file's SHA-256 fingerprint."}
                   />
                   <RadioListItem
                     value="custodian"

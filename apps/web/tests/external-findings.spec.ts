@@ -523,6 +523,9 @@ test("handles direct-URL 404 after session revalidation, revocation while open, 
 
   let sessionRevalidated = 0;
   let revokeOpenFinding = false;
+  // Holds the list refresh after the revocation so the unavailable state is seen before the list empties.
+  let releaseRevokedList!: () => void;
+  const revokedListGate = new Promise<void>((resolve) => { releaseRevokedList = resolve; });
 
   await page.route(sessionPath, (route) => {
     sessionRevalidated += 1;
@@ -535,6 +538,7 @@ test("handles direct-URL 404 after session revalidation, revocation while open, 
     const pathname = url.pathname;
 
     if (pathname === "/api/external-findings" && request.method() === "GET") {
+      if (revokeOpenFinding) await revokedListGate;
       await route.fulfill({
         json: {
           findings: revokeOpenFinding ? [] : [sampleFinding1],
@@ -594,6 +598,7 @@ test("handles direct-URL 404 after session revalidation, revocation while open, 
   await page.getByRole("button", { name: "Record", exact: true }).click();
 
   await expect(page.getByRole("heading", { name: "Finding unavailable", exact: true })).toBeVisible();
+  releaseRevokedList();
   await expect(page.getByRole("heading", { name: "No assigned findings", exact: true })).toBeVisible();
 });
 
