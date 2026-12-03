@@ -59,6 +59,37 @@ impl Governing {
     }
 }
 
+/// Where an engagement's UTC period stands today. A period is half-open: its first date is included and its end date is not.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum PeriodState {
+    /// The first included date is still ahead.
+    NotStarted,
+    InProgress,
+    /// The end date has been reached.
+    Ended,
+}
+
+impl TryFrom<String> for PeriodState {
+    type Error = &'static str;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        match value.as_str() {
+            "not_started" => Ok(Self::NotStarted),
+            "in_progress" => Ok(Self::InProgress),
+            "ended" => Ok(Self::Ended),
+            _ => Err("unknown period state"),
+        }
+    }
+}
+
+/// Selected next to the engagement's own columns so every read answers `PeriodState` from the database clock, never from the client's.
+pub(super) const PERIOD_STATE_SQL: &str = "CASE
+    WHEN period_until <= (now() AT TIME ZONE 'UTC')::date THEN 'ended'
+    WHEN period_from > (now() AT TIME ZONE 'UTC')::date THEN 'not_started'
+    ELSE 'in_progress'
+END AS period_state";
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum PeriodStatus {
@@ -174,17 +205,18 @@ pub(crate) struct PeriodPreview {
     records: Vec<RecordPeriod>,
 }
 
-/// Body of the 409 returned when selected records are refused.
+/// Body of a 409 from engagement creation.
 #[derive(Serialize, ToSchema)]
-pub(crate) struct SelectionRefusal {
+pub(crate) struct CreateConflict {
     error: &'static str,
-    /// Every refused record with its reason; accepted records are not listed.
+    /// Present with `selection_unavailable` only: every refused record with its reason. Accepted records are not listed.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     refused: Vec<RecordPeriod>,
 }
 
 pub(crate) enum CreateFailure {
     Api(ApiFailure),
-    Refused(SelectionRefusal),
+    Refused(CreateConflict),
 }
 
 impl From<ApiFailure> for CreateFailure {
@@ -274,7 +306,7 @@ async fn governing(
         } => {
             let digest = match evidence_revision_digest {
                 Some(digest) => digest.clone(),
-                None => match check_digest(state, tx, member, check_id).await {
+                None => match check_digest(state, tx, member, check_id).await? {
                     Some(digest) => digest,
                     None => return Ok(None),
                 },
@@ -314,11 +346,12 @@ async fn governing(
     })
 }
 
-/// Records that are missing, withdrawn or unreadable are unavailable; infrastructure failures stay failures.
+/// Records that are missing, withdrawn, stale or unreadable are unavailable. A server error is never a verdict on the record, so it stays a failure of the request.
 fn lookup_failure(failure: ApiFailure) -> Result<Option<Governing>, ApiFailure> {
-    match failure.1.0.error {
-        "access_unavailable" => Err(failure),
-        _ => Ok(None),
+    if failure.0.is_server_error() {
+        Err(failure)
+    } else {
+        Ok(None)
     }
 }
 
@@ -374,7 +407,7 @@ pub(super) async fn refusals(
     if refused.is_empty() {
         Ok(())
     } else {
-        Err(CreateFailure::Refused(SelectionRefusal {
+        Err(CreateFailure::Refused(CreateConflict {
             error: SELECTION_UNAVAILABLE,
             refused,
         }))
@@ -390,7 +423,7 @@ pub(super) async fn refusals(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin refused", body = ApiError),
         (status = 404, description = "Operator-scoped preview unavailable", body = ApiError),
-        (status = 500, description = "Preview could not be computed", body = ApiError)
+        (status = 500, description = "Preview could not be computed, for example when selected evidence could not be read", body = ApiError)
     )
 )]
 pub(crate) async fn preview(

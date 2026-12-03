@@ -88,9 +88,13 @@ async fn scoped_retained_prowler_selections_are_exact_bounded_and_durable() {
                 Some(draft("denied", std::slice::from_ref(selection))),
             )
             .await,
+            &[named("prowler", selection)],
         );
     }
-    assert_refused(call(&app, ENGAGEMENTS, &op, Some(draft("outside", &outside))).await);
+    assert_refused(
+        call(&app, ENGAGEMENTS, &op, Some(draft("outside", &outside))).await,
+        &[named("prowler", &outside[0])],
+    );
     let duplicate = [candidates[0].clone(), candidates[0].clone()];
     assert_eq!(
         call(&app, ENGAGEMENTS, &op, Some(draft("duplicate", &duplicate)))

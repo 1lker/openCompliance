@@ -404,6 +404,35 @@ async fn preview_and_creation_apply_one_period_rule_to_every_evidence_type() {
         StatusCode::NOT_FOUND,
         "reviewer must exist in the caller workspace: {body}"
     );
+    // With a reviewer of its own the foreign workspace is refused: both records are named as unavailable.
+    sign_in(
+        &app,
+        &pool,
+        &other_workspace,
+        "auditor",
+        Role::Reviewer,
+        None,
+    )
+    .await;
+    let (status, body) = call(
+        &app,
+        ENGAGEMENTS,
+        &foreign,
+        Some(input(
+            &other_workspace,
+            "foreign-refused",
+            &[check("check-start"), manual[0].clone()],
+        )),
+    )
+    .await;
+    assert_refused(
+        (status, body.clone()),
+        &[check("check-start"), manual[0].clone()],
+    );
+    for entry in body["refused"].as_array().unwrap() {
+        assert_eq!(entry["status"], "unavailable", "{body}");
+        assert!(entry.get("governingDate").is_none() && entry.get("governingDateKind").is_none());
+    }
 
     // Every accepted record creates the engagement.
     let accepted = input(
@@ -416,10 +445,187 @@ async fn preview_and_creation_apply_one_period_rule_to_every_evidence_type() {
             prowler(&prowler_ids[0]),
         ],
     );
+    let (status, created) = call(&app, ENGAGEMENTS, &operator, Some(accepted)).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
     assert_eq!(
-        call(&app, ENGAGEMENTS, &operator, Some(accepted)).await.0,
-        StatusCode::CREATED
+        created["periodState"], "ended",
+        "the database clock is past the period end: {created}"
     );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn unreadable_evidence_is_a_server_error_never_a_refusal() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    sign_in(&app, &pool, &workspace, "auditor", Role::Reviewer, None).await;
+    let healthy = capture(&pool, &workspace, 31, Some("2026-01-12T00:00:00Z")).await;
+    let unreadable = capture(&pool, &workspace, 32, Some("2026-01-12T00:00:00Z")).await;
+    let healthy_record = check_selection(&app, &operator, &healthy).await;
+    let unreadable_record = check_selection(&app, &operator, &unreadable).await;
+    let preview =
+        |records: &[Value]| json!({"periodFrom":FROM,"periodUntil":UNTIL,"records":records});
+    let (status, answer) = call(
+        &app,
+        PREVIEW,
+        &operator,
+        Some(preview(&[healthy_record.clone()])),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(answer["records"][0]["status"], "in_period");
+
+    // The stored capture of one check can no longer be read back for that check.
+    sqlx::query(
+        "UPDATE github_change_captures SET record = jsonb_set(record, '{repository}', '\"other/repository\"')
+         WHERE workspace_id = $1 AND check_id = $2",
+    )
+    .bind(&workspace)
+    .bind(&unreadable)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let failure = (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        json!({"error":"evidence_unavailable"}),
+    );
+    let without_digest = json!({"kind":"check","checkId":unreadable});
+    for records in [
+        vec![unreadable_record.clone()],
+        vec![without_digest],
+        vec![healthy_record.clone(), unreadable_record.clone()],
+    ] {
+        assert_eq!(
+            call(&app, PREVIEW, &operator, Some(preview(&records))).await,
+            failure,
+            "a read failure is not an answer about the record"
+        );
+    }
+    assert_eq!(
+        call(
+            &app,
+            ENGAGEMENTS,
+            &operator,
+            Some(input(
+                &workspace,
+                "unreadable",
+                &[healthy_record.clone(), unreadable_record]
+            ))
+        )
+        .await,
+        failure,
+        "creation must not tell the operator to drop a record that is only unreadable"
+    );
+    let (_, list) = call(&app, ENGAGEMENTS, &operator, None).await;
+    assert_eq!(
+        list["engagements"],
+        json!([]),
+        "a failed request creates nothing"
+    );
+
+    // The healthy record is still judged on its own.
+    let (status, answer) = call(&app, PREVIEW, &operator, Some(preview(&[healthy_record]))).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert_eq!(answer["records"][0]["status"], "in_period");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn engagement_period_state_follows_the_database_clock_and_revocation_does_not_change_it() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    sign_in(&app, &pool, &workspace, "auditor", Role::Reviewer, None).await;
+    // Periods around today's UTC date on the database: one whose excluded end date is today, one running, one starting tomorrow.
+    let periods: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT title, from_date::text, until_date::text FROM (VALUES
+            ('Ended', current_date - 30, current_date),
+            ('Running', current_date - 1, current_date + 1),
+            ('Upcoming', current_date + 1, current_date + 30)
+         ) AS p(title, from_date, until_date)",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    for (index, (title, from, until)) in periods.iter().enumerate() {
+        sqlx::query(
+            "INSERT INTO audit_engagements
+                 (workspace_id, title, period_from, period_until, reviewer_member_id, created_by_member_id, request_id, request_digest)
+             VALUES ($1, $2, $3::text::date, $4::text::date, 'auditor', 'operator', $5, $6)",
+        )
+        .bind(&workspace)
+        .bind(title)
+        .bind(from)
+        .bind(until)
+        .bind(format!("state-{index}"))
+        .bind(vec![index as u8; 32])
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let state_of = |list: &Value, title: &str| {
+        list["engagements"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["title"] == title)
+            .unwrap_or_else(|| panic!("{title} missing in {list}"))
+            .clone()
+    };
+    let (status, list) = call(&app, ENGAGEMENTS, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    assert_eq!(state_of(&list, "Ended")["periodState"], "ended");
+    assert_eq!(state_of(&list, "Running")["periodState"], "in_progress");
+    assert_eq!(state_of(&list, "Upcoming")["periodState"], "not_started");
+
+    // Revoking changes access, not where the period stands.
+    let running = state_of(&list, "Running");
+    let path = format!("{ENGAGEMENTS}/{}", running["id"].as_str().unwrap());
+    let (status, detail) = call(&app, &path, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["engagement"]["periodState"], "in_progress");
+    let (status, revoked) = call(
+        &app,
+        &format!("{path}/revoke"),
+        &operator,
+        Some(json!({"workspaceId":workspace,"memberId":"operator"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{revoked}");
+    assert_eq!(revoked["periodState"], "in_progress");
+    assert!(revoked["revokedAt"].is_string(), "{revoked}");
 }
 
 #[tokio::test]

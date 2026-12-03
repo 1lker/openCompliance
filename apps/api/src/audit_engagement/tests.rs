@@ -40,10 +40,24 @@ async fn send(
     app.clone().oneshot(request).await.unwrap()
 }
 
-fn assert_refused((status, body): (StatusCode, Value)) {
+/// A selection as the refusal list names its record.
+fn named(kind: &str, selection: &Value) -> Value {
+    let mut record = selection.clone();
+    record["kind"] = json!(kind);
+    record
+}
+
+/// The request was refused, and exactly these records are the ones named.
+fn assert_refused((status, body): (StatusCode, Value), expected: &[Value]) {
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["error"], "selection_unavailable");
-    assert!(!body["refused"].as_array().unwrap().is_empty(), "{body}");
+    let refused: Vec<&Value> = body["refused"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| &entry["record"])
+        .collect();
+    assert_eq!(refused, expected.iter().collect::<Vec<_>>(), "{body}");
 }
 
 async fn call(app: &Router, path: &str, cookie: &str, body: Option<Value>) -> (StatusCode, Value) {
@@ -255,7 +269,10 @@ async fn engagement_shares_exact_evidence_and_period_with_effective_revocation()
     for bad in [earlier, excluded, undated, report_selection(2)] {
         let mut invalid = input.clone();
         invalid["selections"] = json!([manual, bad]);
-        assert_refused(call(&app, ENGAGEMENTS, &operator, Some(invalid)).await);
+        assert_refused(
+            call(&app, ENGAGEMENTS, &operator, Some(invalid)).await,
+            std::slice::from_ref(&bad),
+        );
     }
     assert_eq!(
         call(&app, ENGAGEMENTS, &operator, None).await.1["engagements"],
@@ -964,9 +981,18 @@ async fn engagements_pin_manual_evidence_and_export_only_selected_records() {
         "manualEvidenceSelections":[select(foreign_id, &foreign_record)]
     });
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
-    assert_refused(call(&app, ENGAGEMENTS, &operator, Some(input.clone())).await);
+    assert_refused(
+        call(&app, ENGAGEMENTS, &operator, Some(input.clone())).await,
+        &[named(
+            "manual_evidence",
+            &select(foreign_id, &foreign_record),
+        )],
+    );
     input["manualEvidenceSelections"] = json!([select(control, &end)]);
-    assert_refused(call(&app, ENGAGEMENTS, &operator, Some(input.clone())).await);
+    assert_refused(
+        call(&app, ENGAGEMENTS, &operator, Some(input.clone())).await,
+        &[named("manual_evidence", &select(control, &end))],
+    );
     input["manualEvidenceSelections"] = json!([selected]);
     let (status, engagement) = call(&app, ENGAGEMENTS, &operator, Some(input.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{engagement}");
