@@ -16,6 +16,19 @@ export function parseEvidenceRoute(search: string): EvidenceRoute {
   return { cursor, checkId: params.get("check") };
 }
 
+/** Names the page `cursor` starts, so two reads of one page can be told from reads of two pages. */
+export function pageKey(cursor: CheckCursor | null): string {
+  return cursor ? `${cursor.checkedAt}\n${cursor.id}` : "";
+}
+
+/** The current Evidence URL with its page cursor dropped, which names the newest page; `check` stays. */
+export function withoutPageCursor(search: string): string {
+  const params = new URLSearchParams(search);
+  params.delete(CURSOR_TIME);
+  params.delete(CURSOR_ID);
+  return `?${params}`;
+}
+
 /** The Evidence page that starts after `cursor`; without one, the newest page. */
 export function evidencePageSearch(cursor: CheckCursor | null): string {
   const params = new URLSearchParams({ view: "evidence" });

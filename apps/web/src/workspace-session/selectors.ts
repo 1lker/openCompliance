@@ -175,20 +175,29 @@ export function selectWorkspaceChecks(
 ): {
   checks: CheckSummary[];
   nextCursor: CheckCursor | null;
-  requestedId: string | null;
   requested: Check | undefined;
   selected: Check | undefined;
+  /** The check the URL names while its detail is still being read; the list stays and the detail loads. */
+  openingId: string | null;
+  /** The detail read for the check in the URL answered 404. */
+  unavailable: boolean;
 } {
   const requestedId = view === "evidence" ? new URLSearchParams(search).get("check") : null;
-  const evidence = state.kind === "ready" ? state.evidence : undefined;
+  const ready = state.kind === "ready" ? state : undefined;
+  const evidence = ready?.evidence;
   const checks = (evidence?.checks ?? []).map((entry) => {
     const reviewed = reviewedByCheckId[entry.id];
     return reviewed ? summarize(reviewed) : entry;
   });
   const opened = evidence?.selected && (reviewedByCheckId[evidence.selected.id] ?? evidence.selected);
-  const requested = requestedId !== null && opened?.id === requestedId ? opened : undefined;
-  const selected = requestedId === null ? opened : requested;
-  return { checks, nextCursor: evidence?.nextCursor ?? null, requestedId, requested, selected };
+  const detailRead = evidence !== undefined && (requestedId === null || evidence.openedId === requestedId);
+  const requested = requestedId !== null && detailRead ? opened : undefined;
+  // When the read of the check in the URL failed, the last detail that loaded stays beside the list.
+  const readFailed = requestedId !== null && ready?.stale === true && !detailRead;
+  const selected = requestedId === null || readFailed ? opened : requested;
+  const unavailable = requestedId !== null && detailRead && opened === undefined;
+  const openingId = requestedId !== null && ready !== undefined && !detailRead && !readFailed ? requestedId : null;
+  return { checks, nextCursor: evidence?.nextCursor ?? null, requested, selected, openingId, unavailable };
 }
 
 export function resolveConfirmedReview404(

@@ -1,18 +1,14 @@
-import { useEffect, type Dispatch, type RefObject, type SetStateAction } from "react";
-import {
-  ApiError,
-  loadCheckDetail,
-  loadCheckPage,
-  loadOverview,
-  loadSession,
-  type Check,
-  type WorkspaceAccess,
-} from "../api";
-import { parseEvidenceRoute } from "../evidence/route";
+import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { ApiError, loadOverview, loadSession, type CheckPage, type WorkspaceAccess } from "../api";
+import { pageKey, parseEvidenceRoute } from "../evidence/route";
 import { withRequestTimeout } from "../requestTimeout";
+import { readEvidence } from "./readEvidence";
 import { accessFailure, sameAccess } from "./selectors";
 import { monitorSession } from "./sessionMonitor";
 import type { PendingSessionDenial, WorkspaceState, WorkspaceView } from "./types";
+
+/** The Evidence page last read, with what it was read for; a later read of the same page can reuse it. */
+type HeldPage = { key: string; search: string; attempt: number; revision: number; page: CheckPage };
 
 export function useDataViewLifecycle({
   view,
@@ -40,6 +36,7 @@ export function useDataViewLifecycle({
   clearReviewScope,
   discardScope,
   onFailure,
+  onInvalidEvidenceCursor,
   setAccess,
   setSessionResolved,
   setVerifiedNavRevision,
@@ -72,14 +69,19 @@ export function useDataViewLifecycle({
   clearReviewScope: () => void;
   discardScope: (state: WorkspaceState) => void;
   onFailure: (error: unknown) => void;
+  /** Called when the server refuses the page cursor in the Evidence URL; the caller drops it from the URL. */
+  onInvalidEvidenceCursor: () => void;
   setAccess: Dispatch<SetStateAction<WorkspaceAccess | undefined>>;
   setSessionResolved: Dispatch<SetStateAction<boolean>>;
   setVerifiedNavRevision: Dispatch<SetStateAction<number>>;
   setState: Dispatch<SetStateAction<WorkspaceState>>;
   setAttempt: Dispatch<SetStateAction<number>>;
 }) {
+  const heldPageRef = useRef<HeldPage | undefined>(undefined);
+
   useEffect(() => {
     if (!checkView) {
+      heldPageRef.current = undefined;
       if (pendingSessionDenialRef.current) {
         const pending = pendingSessionDenialRef.current;
         pendingSessionDenialRef.current = undefined;
@@ -98,6 +100,7 @@ export function useDataViewLifecycle({
     }
 
     const targetView = view === "overview" ? "overview" : "evidence";
+    if (targetView !== "evidence") heldPageRef.current = undefined;
     const controller = new AbortController();
     const revision = scopeRevision.current;
     const startedNav = navRevision;
@@ -211,25 +214,22 @@ export function useDataViewLifecycle({
         });
       } else {
         const route = parseEvidenceRoute(evidenceSearch);
-        const page = await loadCheckPage({ cursor: route.cursor }, signal);
-        const openedId = route.checkId ?? page.checks[0]?.id;
-        let selected: Check | undefined;
-        if (openedId !== undefined) {
-          try {
-            const detail = await loadCheckDetail(openedId, signal);
-            if (detail.access && page.access && !sameAccess(detail.access, page.access)) {
-              throw new Error("The workspace session changed while a check was opening");
-            }
-            selected = detail.check;
-          } catch (failure) {
-            if (!(failure instanceof ApiError && failure.status === 404)) throw failure;
-          }
-        }
+        const key = pageKey(route.cursor);
+        const held = heldPageRef.current;
+        const sameVisit = held !== undefined && held.attempt === attempt && held.revision === revision;
+        // Only the opened check changed since the held page was read: read that check, not the page again.
+        const reusable = sameVisit && held.key === key && held.search !== evidenceSearch ? held.page : undefined;
+        const read = await readEvidence(route, reusable, signal);
         settleInFlight();
         if (isSuperseded()) return;
-        applyAuthorizedResult(page.access, {
+        if (read.kind === "invalid_cursor") {
+          onInvalidEvidenceCursor();
+          return;
+        }
+        heldPageRef.current = { key, search: evidenceSearch, attempt, revision, page: read.page };
+        applyAuthorizedResult(read.evidence.access, {
           kind: "ready",
-          evidence: { checks: page.checks, nextCursor: page.nextCursor, selected, access: page.access },
+          evidence: read.evidence,
           loadedAt: new Date().toISOString(),
         });
       }
@@ -256,6 +256,7 @@ export function useDataViewLifecycle({
     inFlightDataSeq,
     latestStartedDataSeqRef,
     minGateDataSeqRef,
+    onInvalidEvidenceCursor,
     pendingSessionDenialRef,
     resetScopeWatermarks,
     scopeRevision,

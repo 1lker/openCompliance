@@ -5,7 +5,9 @@ import type { ConfirmedReview404 } from "../AuditorReview";
 export type Evidence = {
   checks: CheckSummary[];
   nextCursor: CheckCursor | null;
-  /** The check in the URL or, without one, the first on the page; absent when it is unavailable. */
+  /** The check the detail was read for: the one in the URL or, without one, the first on the page. */
+  openedId: string | null;
+  /** The detail of `openedId`; absent only when that read found no such check. */
   selected?: Check;
   access?: WorkspaceAccess | null;
 };

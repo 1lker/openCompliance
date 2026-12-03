@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { ApiError, Check, CheckCursor, CheckSummary, WorkspaceAccess } from "../api";
 import type { ConfirmedReview404, ReviewNotFoundScope } from "../AuditorReview";
+import { CheckDetailPending } from "../WorkspaceFeedback";
 import { CheckDetail } from "./CheckDetail";
 import { CheckTable } from "./CheckTable";
 import { evidencePageSearch } from "./route";
@@ -14,6 +15,7 @@ export default function EvidenceWorkspace({
   cursor,
   nextCursor,
   check,
+  openingId,
   access,
   confirmedReview404,
   openDetail,
@@ -28,7 +30,10 @@ export default function EvidenceWorkspace({
   /** The cursor this page starts after; null on the newest page. */
   cursor: CheckCursor | null;
   nextCursor: CheckCursor | null;
-  check: Check;
+  /** The opened check; absent while the detail of `openingId` is being read. */
+  check?: Check;
+  /** The check the URL names while its detail is read; the list stays and the detail shows a placeholder. */
+  openingId?: string;
   access?: WorkspaceAccess;
   confirmedReview404?: ConfirmedReview404;
   openDetail: boolean;
@@ -42,6 +47,15 @@ export default function EvidenceWorkspace({
   const focusOnMount = useRef(openDetail);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const selectedButtonRef = useRef<HTMLButtonElement>(null);
+  const focusDetailRef = useRef(false);
+  const detailId = check?.id;
+
+  useEffect(() => {
+    if (detailId !== undefined && focusDetailRef.current) {
+      focusDetailRef.current = false;
+      focusNarrowDetail(headingRef.current);
+    }
+  }, [detailId]);
 
   useEffect(() => {
     if (restoreSelectionFocus) {
@@ -60,26 +74,35 @@ export default function EvidenceWorkspace({
     <div className="evidence-layout">
       <CheckTable
         checks={checks}
-        selectedId={check.id}
+        selectedId={openingId ?? check?.id ?? ""}
         newestHref={cursor ? `/${evidencePageSearch(null)}` : undefined}
         olderHref={nextCursor ? `/${evidencePageSearch(nextCursor)}` : undefined}
         selectedButtonRef={selectedButtonRef}
         onSelect={(selected) => {
           onSelect(selected);
-          window.requestAnimationFrame(() => focusNarrowDetail(headingRef.current));
+          focusDetailRef.current = true;
+          window.requestAnimationFrame(() => {
+            if (!headingRef.current) return;
+            focusDetailRef.current = false;
+            focusNarrowDetail(headingRef.current);
+          });
         }}
       />
-      <CheckDetail
-        check={check}
-        checks={checks}
-        access={access}
-        confirmedReview404={confirmedReview404}
-        headingRef={headingRef}
-        onBack={() => selectedButtonRef.current?.focus()}
-        onEvidenceSynced={onEvidenceSynced}
-        onReviewNotFound={onReviewNotFound}
-        onAccessChange={onAccessChange}
-      />
+      {check ? (
+        <CheckDetail
+          check={check}
+          checks={checks}
+          access={access}
+          confirmedReview404={confirmedReview404}
+          headingRef={headingRef}
+          onBack={() => selectedButtonRef.current?.focus()}
+          onEvidenceSynced={onEvidenceSynced}
+          onReviewNotFound={onReviewNotFound}
+          onAccessChange={onAccessChange}
+        />
+      ) : (
+        <CheckDetailPending />
+      )}
     </div>
   );
 }

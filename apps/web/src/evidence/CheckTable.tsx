@@ -80,7 +80,7 @@ export function CheckTable({
       />
       <HStack as="footer" gap={2} wrap="wrap" justify="between" vAlign="center" className="evidence-list-footer">
         <Text type="supporting" color="secondary">
-          {checks.length} {checks.length === 1 ? "check" : "checks"}, newest first
+          Showing {checks.length} {checks.length === 1 ? "check" : "checks"}, newest first
         </Text>
         {(newestHref || olderHref) && (
           <HStack gap={2} wrap="wrap" aria-label="Checks pages">

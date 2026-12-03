@@ -81,9 +81,10 @@ function WorkspaceApp({
     hideProtectedContent,
     checks,
     nextCursor,
-    requestedId,
     requested,
     selected,
+    openingId,
+    unavailable,
     confirmedReview404,
     restoreSelectionFocus,
     clearSelectionFocus,
@@ -327,7 +328,7 @@ function WorkspaceApp({
       <FocusedCheckException key={`${sessionKey}:${search}`} access={access} target={parseExceptionTarget(search)}
         onAccessChange={onAccessChange} />
     );
-  } else if (view === "evidence" && requestedId !== null && !requested) {
+  } else if (view === "evidence" && unavailable) {
     content = (
       <EmptyState
         title="Check unavailable"
@@ -336,7 +337,7 @@ function WorkspaceApp({
         actions={<Link href={views.evidence.href} hasUnderline>Back to checks</Link>}
       />
     );
-  } else if (view === "evidence" && selected) {
+  } else if (view === "evidence" && (selected || openingId !== null)) {
     content = (
       <>
         {documentsAvailable && <EvidenceSections current="checks" />}
@@ -345,6 +346,7 @@ function WorkspaceApp({
           cursor={parseEvidenceRoute(search).cursor}
           nextCursor={nextCursor}
           check={selected}
+          openingId={openingId ?? undefined}
           access={access}
           confirmedReview404={confirmedReview404}
           openDetail={requested !== undefined}
