@@ -313,6 +313,7 @@ mod tests {
         records: Vec<DateTime<Utc>>,
         limit: usize,
         script: VecDeque<Step>,
+        attempted: Vec<(DateTime<Utc>, DateTime<Utc>)>,
         recorded: Vec<(DateTime<Utc>, DateTime<Utc>)>,
         delay: Duration,
     }
@@ -324,6 +325,7 @@ mod tests {
             until: DateTime<Utc>,
         ) -> Result<Step, sqlx::Error> {
             tokio::time::sleep(self.delay).await;
+            self.attempted.push((from, until));
             if let Some(step) = self.script.pop_front() {
                 return Ok(step);
             }
@@ -358,6 +360,7 @@ mod tests {
                 .collect(),
             limit,
             script: script.into(),
+            attempted: Vec::new(),
             recorded: Vec::new(),
             delay: Duration::ZERO,
         }
@@ -388,8 +391,9 @@ mod tests {
 
     #[tokio::test]
     async fn a_window_still_too_large_at_the_smallest_size_stays_incomplete_with_its_reason() {
+        // Splitting without the bound would record windows ever closer to the crowded record.
         let mut crowded = source(0, 0, vec![]);
-        crowded.records = vec![at(1); 3];
+        crowded.records = vec![at(1) + TimeDelta::minutes(30); 3];
         let settings = CatchUpSettings {
             smallest_window: Duration::from_secs(3_600),
             ..CatchUpSettings::defaults(&LIMITS)
