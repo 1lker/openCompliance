@@ -28,7 +28,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
             1,
             json!({
                 "access":"valid","authentication":"preview","github":"disabled",
-                "evidenceStore":"disabled","database":"unavailable"
+                "prowler":"disabled","evidenceStore":"disabled","database":"unavailable"
             })
         )
     );
@@ -50,7 +50,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         invalid,
         json!({
             "access":"invalid","authentication":"not_checked","github":"not_checked",
-            "evidenceStore":"invalid","database":"unavailable"
+            "prowler":"disabled","evidenceStore":"invalid","database":"unavailable"
         })
     );
     assert_eq!(
@@ -87,7 +87,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         check(None, &oidc).1,
         json!({
             "access":"valid","authentication":"oidc_configured","github":"disabled",
-            "evidenceStore":"configured","database":"unavailable"
+            "prowler":"disabled","evidenceStore":"configured","database":"unavailable"
         })
     );
     assert_eq!(
@@ -102,6 +102,12 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
     bad_issuer = oidc;
     bad_issuer[2].1 = "https://issuer.example.invalid/?private-marker=true";
     assert_eq!(check(None, &bad_issuer).1["authentication"], "invalid");
+
+    let workspace = ("OPEN_COMPLIANCE_PROWLER_WORKSPACE", "test-workspace");
+    let account = ("OPEN_COMPLIANCE_PROWLER_AWS_ACCOUNT", "111122223333");
+    assert_eq!(check(None, &[workspace]).1["prowler"], "invalid");
+    assert_eq!(check(None, &[account]).1["prowler"], "invalid");
+    assert_eq!(check(None, &[workspace, account]).1["prowler"], "configured");
 
     let mut bad_connector = oidc.to_vec();
     bad_connector.push((

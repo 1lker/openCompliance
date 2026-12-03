@@ -68,6 +68,7 @@ pub(crate) struct Report {
     access: Access,
     authentication: Authentication,
     github: OptionalConfiguration,
+    prowler: OptionalConfiguration,
     evidence_store: OptionalConfiguration,
     database: Database,
 }
@@ -82,6 +83,7 @@ impl Report {
                     | Authentication::ApprovalExample
             )
             && self.github.valid()
+            && self.prowler.valid()
             && self.evidence_store.valid()
             && matches!(self.database, Database::Current)
     }
@@ -130,6 +132,7 @@ pub(crate) async fn inspect() -> Report {
                 false,
             ),
         };
+    let prowler = OptionalConfiguration::from_result(crate::control_register::prowler::configure());
     let evidence_store = OptionalConfiguration::from_result(configured_evidence_store());
     let (database, preview_blocked) = tokio::time::timeout(
         DATABASE_CHECK_TIMEOUT,
@@ -144,6 +147,7 @@ pub(crate) async fn inspect() -> Report {
         access,
         authentication,
         github,
+        prowler,
         evidence_store,
         database,
     }
