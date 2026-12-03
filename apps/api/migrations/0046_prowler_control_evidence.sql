@@ -1,0 +1,25 @@
+CREATE TABLE control_prowler_evidence (
+    workspace_id text NOT NULL REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
+    control_id bigint NOT NULL,
+    id bigint GENERATED ALWAYS AS IDENTITY,
+    control_revision integer NOT NULL CHECK (control_revision > 0),
+    later_control_revision integer GENERATED ALWAYS AS (NULLIF(control_revision, 1)) STORED,
+    scanner_version text NOT NULL CHECK (scanner_version = '5.53.0'),
+    account_id text NOT NULL CHECK (account_id ~ '^[0-9]{12}$'),
+    check_id text NOT NULL CHECK (check_id = 's3_account_level_public_access_blocks'),
+    resource_id text NOT NULL CHECK (resource_id ~ ('^arn:aws:s3:[a-z0-9-]{1,32}:' || account_id || ':account$')),
+    observed_at timestamptz NOT NULL CHECK (isfinite(observed_at)),
+    source_digest text NOT NULL CHECK (source_digest ~ '^sha256:[0-9a-f]{64}$'),
+    reported_verdict text NOT NULL CHECK (reported_verdict IN ('pass', 'fail')),
+    reported_coverage text NOT NULL CHECK (reported_coverage IN ('complete', 'partial', 'unknown')),
+    submitted_by_member_id text NOT NULL,
+    recorded_at timestamptz NOT NULL DEFAULT statement_timestamp() CHECK (isfinite(recorded_at)),
+    request_id text NOT NULL,
+    CHECK (observed_at <= recorded_at),
+    PRIMARY KEY (workspace_id, control_id, id),
+    UNIQUE (workspace_id, control_id, submitted_by_member_id, request_id),
+    UNIQUE (workspace_id, control_id, control_revision, source_digest),
+    FOREIGN KEY (workspace_id, control_id) REFERENCES program_controls (workspace_id, id),
+    FOREIGN KEY (workspace_id, control_id, later_control_revision)
+        REFERENCES program_control_revisions (workspace_id, control_id, revision)
+);

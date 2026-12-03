@@ -676,6 +676,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/controls/{id}/prowler-evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listProwlerControlEvidence"];
+        put?: never;
+        post: operations["attachProwlerControlEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/controls/{id}/revisions": {
         parameters: {
             query?: never;
@@ -1306,6 +1322,17 @@ export interface components {
             samples: components["schemas"]["GitHubWindowSampleCheck"][];
             workspaceId: string;
         };
+        AttachProwlerEvidence: {
+            /** @description Operator-reported completeness. Omission records unknown coverage. */
+            collectionComplete?: boolean | null;
+            /** Format: int32 */
+            expectedRevision: number;
+            memberId: string;
+            /** @description Exact UTF-8 Prowler JSON-OCSF report text, up to 256 KiB. */
+            report: string;
+            requestId: string;
+            workspaceId: string;
+        };
         AttachScopeEntry: {
             /** Format: int32 */
             expectedRevision: number;
@@ -1902,6 +1929,8 @@ export interface components {
             access: components["schemas"]["Member"];
             reference: components["schemas"]["FrameworkReference"];
         };
+        /** @enum {string} */
+        FreshnessAtImport: "recent" | "stale";
         GitHubCollectionWindow: {
             collectionRunId: string;
             installationId: string;
@@ -2230,6 +2259,34 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        ProwlerEvidence: {
+            accountId: string;
+            checkId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            freshnessAtImport: components["schemas"]["FreshnessAtImport"];
+            id: string;
+            /** Format: date-time */
+            observedAt: string;
+            /** Format: date-time */
+            recordedAt: string;
+            reportedCoverage: components["schemas"]["ReportedCoverage"];
+            reportedVerdict: components["schemas"]["ReportedVerdict"];
+            resourceId: string;
+            scannerVersion: string;
+            sourceDigest: string;
+            submittedByMemberId: string;
+        };
+        ProwlerEvidencePage: {
+            access: components["schemas"]["Member"];
+            configuredAccountId: string | null;
+            evidence: components["schemas"]["ProwlerEvidence"][];
+            nextBefore: string | null;
+        };
+        ProwlerEvidenceResponse: {
+            access: components["schemas"]["Member"];
+            evidence: components["schemas"]["ProwlerEvidence"];
+        };
         PublishPolicy: {
             memberId: string;
             requestId: string;
@@ -2345,6 +2402,10 @@ export interface components {
         };
         /** @enum {string} */
         ReportOutcome: "finding_confirmed" | "resolved" | "still_open" | "inconclusive";
+        /** @enum {string} */
+        ReportedCoverage: "complete" | "partial" | "unknown";
+        /** @enum {string} */
+        ReportedVerdict: "pass" | "fail";
         ResolveFollowUpRequest: components["schemas"]["Binding"] & {
             resolutionNote?: string | null;
         };
@@ -6277,6 +6338,158 @@ export interface operations {
                 };
             };
             /** @description Manual evidence could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listProwlerControlEvidence: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 retained Prowler evidence records across control revisions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProwlerEvidencePage"];
+                };
+            };
+            /** @description Invalid control ID or page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Prowler evidence could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    attachProwlerControlEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachProwlerEvidence"];
+            };
+        };
+        responses: {
+            /** @description Original scanner report attachment for the exact request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProwlerEvidenceResponse"];
+                };
+            };
+            /** @description Reported scanner result attached to the current control revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProwlerEvidenceResponse"];
+                };
+            };
+            /** @description Invalid, unsupported, suppressed, incomplete-format, or out-of-scope report */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control or import unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Stale control revision, changed request, or duplicate report */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Prowler evidence could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;

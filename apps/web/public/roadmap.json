@@ -219,13 +219,15 @@
           "id": "identity-connectors",
           "title": "Identity directory integrations",
           "description": "Start with read-only Google Workspace 2-Step Verification for selected active super-admins. Verify live collection in a consenting test tenant before extending checks to group access and offboarding.",
-          "status": "in_progress"
+          "status": "in_progress",
+          "pullRequest": 93
         },
         {
           "id": "IAN-53",
           "title": "Import scoped scanner findings",
           "description": "Attach one versioned Prowler AWS report to an exact control revision. Retain the source digest, observed account, and reported outcome separately from coverage and readiness.",
-          "status": "in_progress"
+          "status": "in_progress",
+          "pullRequest": 94
         },
         {
           "id": "cloud-connectors",

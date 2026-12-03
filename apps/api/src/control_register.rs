@@ -48,6 +48,7 @@ pub(crate) mod manual_evidence;
 pub(crate) mod policies;
 pub(crate) mod program_risks;
 pub(crate) mod program_scope;
+pub(crate) mod prowler;
 pub(crate) mod readiness;
 pub(crate) mod revisions;
 pub(crate) mod scope_links;
