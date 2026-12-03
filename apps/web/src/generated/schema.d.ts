@@ -1156,6 +1156,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace/readiness/control-evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listScopedControlEvidenceReadiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspace/readiness/evidence-requests": {
         parameters: {
             query?: never;
@@ -1519,6 +1535,15 @@ export interface components {
             ownerMemberId: string;
             scope: string;
             title: string;
+        };
+        ControlEvidenceReadiness: {
+            access: components["schemas"]["Member"];
+            /** Format: date-time */
+            asOf: string;
+            controls: components["schemas"]["ScopeEvidenceControl"][];
+            counts: components["schemas"]["ScopeEvidenceCounts"];
+            nextBefore: string | null;
+            scopeEntry: components["schemas"]["ReadinessScopeEntry"];
         };
         ControlPage: {
             access: components["schemas"]["Member"];
@@ -2152,6 +2177,11 @@ export interface components {
         };
         /** @enum {string} */
         Reachability: "reachable";
+        ReadinessScopeEntry: {
+            id: string;
+            kind: components["schemas"]["ScopeKind"];
+            name: string;
+        };
         Receipt: {
             captureDigest?: string | null;
             evidence: unknown;
@@ -2216,6 +2246,8 @@ export interface components {
         };
         /** @enum {string} */
         RecordedDisposition: "accepted" | "follow_up_requested" | "exception_noted";
+        /** @enum {string} */
+        RecordedEvidenceStatus: "current" | "earlier_only" | "none";
         /** @enum {string} */
         RecordedScopeStatus: "not_configured" | "unverified" | "recorded";
         RemediationResponse: {
@@ -2443,6 +2475,39 @@ export interface components {
         ScopeEntryResponse: {
             access: components["schemas"]["Member"];
             entry: components["schemas"]["ScopeEntry"];
+        };
+        ScopeEvidenceControl: {
+            evidenceStatus: components["schemas"]["RecordedEvidenceStatus"];
+            hasCurrentCheckEvidence: boolean;
+            hasCurrentManualEvidence: boolean;
+            id: string;
+            ownerActive: boolean;
+            ownerMemberId: string;
+            /** Format: int32 */
+            revision: number;
+            title: string;
+        };
+        ScopeEvidenceCounts: {
+            /**
+             * Format: int64
+             * @description Current applicable controls with evidence pinned to their current revision.
+             */
+            currentEvidence: number;
+            /**
+             * Format: int64
+             * @description Current applicable controls linked to this scope, with evidence only on earlier revisions linked to this same scope.
+             */
+            earlierEvidenceOnly: number;
+            /**
+             * Format: int64
+             * @description Applicable current definitions linked to this scope only on earlier revisions, outside the current page and its counts.
+             */
+            earlierScopeOnly: number;
+            /**
+             * Format: int64
+             * @description Current applicable controls linked to this scope with no qualifying evidence on any revision.
+             */
+            noEvidence: number;
         };
         /** @enum {string} */
         ScopeKind: "system" | "entity" | "environment";
@@ -9174,6 +9239,67 @@ export interface operations {
                 };
             };
             /** @description Members could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listScopedControlEvidenceReadiness: {
+        parameters: {
+            query: {
+                /** @description Exact saved program scope entry ID */
+                scopeEntryId: string;
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recorded evidence presence for up to 30 current applicable controls in the selected scope, newest ID first, with unpaged counts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ControlEvidenceReadiness"];
+                };
+            };
+            /** @description Invalid scope entry ID or page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope entry unavailable in this workspace or role */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Recorded evidence presence could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
