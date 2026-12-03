@@ -35,6 +35,10 @@ def container_env(container):
     values = json.loads(docker("inspect", "--format", "{{json .Config.Env}}", container))
     return dict(value.split("=", 1) for value in values if "=" in value)
 
+def refuse_file_database_url(environment):
+    if environment.get("DATABASE_URL_FILE") is not None:
+        sys.exit("Bundled recovery does not support file-configured PostgreSQL. Use your external database backup and restore tools.")
+
 def points_to_bundled_database(value, database):
     url = urlsplit(value)
     return (
@@ -49,7 +53,14 @@ try:
     model = json.loads(compose("config", "--format", "json"))
     services = model["services"]
     app = services["app"]
-    directory = app["environment"].get("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY") or ""
+    environment = app["environment"]
+    refuse_file_database_url(environment)
+    if "db" not in services:
+        sys.exit("Recovery requires the bundled Compose database. Use your external database backup and restore tools.")
+    database = services["db"]["environment"]["POSTGRES_DB"]
+    if not points_to_bundled_database(environment.get("DATABASE_URL") or "", database):
+        sys.exit("Recovery requires the bundled Compose database. Use your external database backup and restore tools.")
+    directory = environment.get("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY") or ""
     volume_name = None
     if directory:
         mounts = [mount for mount in app.get("volumes", []) if mount["target"] == directory]
@@ -57,27 +68,24 @@ try:
             sys.exit("Recovery requires a writable named volume for the private evidence directory.")
         volume_name = model["volumes"][mounts[0]["source"]]["name"]
 
-    database = services["db"]["environment"]["POSTGRES_DB"]
-    if not points_to_bundled_database(app["environment"]["DATABASE_URL"], database):
-        sys.exit("Recovery requires the bundled Compose database. Check the configured database URL.")
-
-    containers = compose("ps", "-aq", "db").split()
-    if len(containers) != 1:
-        sys.exit("Start one bundled Compose db container before backup or restore.")
-    if container_env(containers[0]).get("POSTGRES_DB") != database:
-        sys.exit("The deployed db does not match the configured Compose database.")
-
-    if operation == "backup":
-        for container in compose("ps", "-aq", "app").split():
-            deployed = container_env(container)
-            if not points_to_bundled_database(deployed.get("DATABASE_URL", ""), database):
-                sys.exit("The deployed app is not using the bundled Compose database.")
+    for container in compose("ps", "-aq", "app").split():
+        deployed = container_env(container)
+        refuse_file_database_url(deployed)
+        if not points_to_bundled_database(deployed.get("DATABASE_URL", ""), database):
+            sys.exit("The deployed app is not using the bundled Compose database.")
+        if operation == "backup":
             if (deployed.get("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY") or "") != directory:
                 sys.exit("The deployed app evidence directory does not match the Compose configuration.")
             if directory:
                 actual = json.loads(docker("inspect", "--format", "{{json .Mounts}}", container))
                 if not any(m.get("Destination") == directory and m.get("Name") == volume_name for m in actual):
                     sys.exit("The deployed private evidence volume does not match the Compose configuration.")
+
+    containers = compose("ps", "-aq", "db").split()
+    if len(containers) != 1:
+        sys.exit("Start one bundled Compose db container before backup or restore.")
+    if container_env(containers[0]).get("POSTGRES_DB") != database:
+        sys.exit("The deployed db does not match the configured Compose database.")
     print(containers[0], "external" if directory else "inline")
 except (KeyError, TypeError, ValueError, subprocess.CalledProcessError):
     sys.exit("Could not verify the configured and deployed Compose database. Check the project and Compose files.")
