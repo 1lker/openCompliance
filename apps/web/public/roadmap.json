@@ -113,9 +113,9 @@
           "id": "IAN-12",
           "title": "Scheduled checks and remediation",
           "description": "Record recurring results, assign remediation, and retest exceptions.",
-          "status": "in_progress",
-          "pullRequest": 17,
-          "relatedPullRequests": [19, 20, 23, 26]
+          "status": "done",
+          "pullRequest": 23,
+          "relatedPullRequests": [17, 19, 20, 26]
         },
         {
           "id": "IAN-13",
@@ -381,7 +381,7 @@
           "description": "Manage invitations and reviewer access. Add identity-provider sign-in and lifecycle control when a shared installation needs them.",
           "status": "in_progress",
           "pullRequest": 39,
-          "relatedPullRequests": [6]
+          "relatedPullRequests": [6, 44]
         },
         {
           "id": "production-deployment",
