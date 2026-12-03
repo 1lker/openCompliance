@@ -377,7 +377,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .github
         .is_some()
         .then(|| tokio::spawn(github_schedule::run(state.clone())));
-    let google = google_routes::Config::load(&state.access)?;
+    let google = google_routes::Config::load(&state.access, state.oidc.is_some())?;
     let mut router = app(state, Path::new(&web_dist));
     if let Some(config) = google {
         router = router.layer(Extension(config));

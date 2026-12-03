@@ -162,6 +162,35 @@ async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
     assert_eq!(complete.receipt["coverage"], "complete");
     assert!(complete.receipt["sourceError"].is_null());
     assert_eq!(run.receipt["sourceError"], "scope_denied");
+    // A policy writer may start after the operator session is read. Consent must
+    // wait for that writer before consuming the verifier or contacting Google.
+    let pending = Callback {
+        state: nonce(
+            start(
+                State(state.clone()),
+                Some(Extension(config.clone())),
+                owner.clone(),
+            )
+            .await
+            .map_err(|e| e.0)
+            .unwrap(),
+        ),
+        code: "fixture".into(),
+    };
+    let mut rotating = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM oidc_session_policy WHERE id FOR UPDATE")
+        .execute(&mut *rotating)
+        .await
+        .unwrap();
+    let callback = consume(&state, Some(Extension(config.clone())), &owner, &pending);
+    tokio::pin!(callback);
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(200), &mut callback)
+            .await
+            .is_err()
+    );
+    rotating.rollback().await.unwrap();
+    assert!(callback.await.is_ok());
     access::revoke(&pool, &member.workspace_id, &member.member_id)
         .await
         .unwrap();

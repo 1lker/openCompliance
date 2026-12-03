@@ -68,6 +68,7 @@ pub(crate) struct Report {
     access: Access,
     authentication: Authentication,
     github: OptionalConfiguration,
+    google_workspace: OptionalConfiguration,
     evidence_store: OptionalConfiguration,
     database: Database,
 }
@@ -82,17 +83,19 @@ impl Report {
                     | Authentication::ApprovalExample
             )
             && self.github.valid()
+            && self.google_workspace.valid()
             && self.evidence_store.valid()
             && matches!(self.database, Database::Current)
     }
 }
 
 pub(crate) async fn inspect() -> Report {
-    let (access, mut authentication, github, check_preview_policy) =
+    let (access, mut authentication, github, google_workspace, check_preview_policy) =
         match runtime_access_configuration() {
             Ok(runtime) if runtime.seed_example => (
                 Access::Valid,
                 Authentication::ApprovalExample,
+                OptionalConfiguration::Disabled,
                 OptionalConfiguration::Disabled,
                 true,
             ),
@@ -113,6 +116,10 @@ pub(crate) async fn inspect() -> Report {
                             &runtime.policy,
                             oidc,
                         )),
+                        OptionalConfiguration::from_result(crate::google_routes::Config::load(
+                            &runtime.policy,
+                            oidc,
+                        )),
                         implicit_preview,
                     )
                 }
@@ -120,12 +127,14 @@ pub(crate) async fn inspect() -> Report {
                     Access::Valid,
                     Authentication::Invalid,
                     OptionalConfiguration::NotChecked,
+                    OptionalConfiguration::NotChecked,
                     false,
                 ),
             },
             Err(_) => (
                 Access::Invalid,
                 Authentication::NotChecked,
+                OptionalConfiguration::NotChecked,
                 OptionalConfiguration::NotChecked,
                 false,
             ),
@@ -144,6 +153,7 @@ pub(crate) async fn inspect() -> Report {
         access,
         authentication,
         github,
+        google_workspace,
         evidence_store,
         database,
     }

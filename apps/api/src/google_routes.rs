@@ -27,7 +27,10 @@ pub(crate) struct Config {
 }
 
 impl Config {
-    pub(crate) fn load(policy: &access::AccessPolicy) -> io::Result<Option<Arc<Self>>> {
+    pub(crate) fn load(
+        policy: &access::AccessPolicy,
+        shared_oidc: bool,
+    ) -> io::Result<Option<Arc<Self>>> {
         let keys = [
             "WORKSPACE",
             "CUSTOMER",
@@ -50,7 +53,10 @@ impl Config {
         else {
             return Err(invalid());
         };
-        if policy.public_demo || !crate::valid_id(&workspace) || workspace == access::DEMO_WORKSPACE
+        if !shared_oidc
+            || policy.public_demo
+            || !crate::valid_id(&workspace)
+            || workspace == access::DEMO_WORKSPACE
         {
             return Err(invalid());
         }
@@ -83,6 +89,19 @@ impl Config {
     }
 }
 
+async fn lock_policy(state: &AppState, tx: &mut sqlx::PgConnection) -> Result<(), ApiFailure> {
+    let authorized = if let Some(policy) = &state.access.oidc {
+        crate::oidc_store::require_current_policy(tx, policy.generation).await
+    } else {
+        crate::oidc_store::require_preview_policy(tx).await
+    }
+    .map_err(access::unavailable)?;
+    if !authorized {
+        return Err(hidden());
+    }
+    Ok(())
+}
+
 fn hidden() -> ApiFailure {
     api_error(StatusCode::NOT_FOUND, "not_found")
 }
@@ -108,6 +127,7 @@ pub(crate) async fn start(
     let config = config
         .filter(|c| c.workspace == member.workspace_id)
         .ok_or_else(hidden)?;
+    lock_policy(&state, &mut tx).await?;
     let session = state.access.session_digest(&headers).ok_or_else(hidden)?;
     let nonce = access::random_token()
         .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "entropy_unavailable"))?;
@@ -251,6 +271,7 @@ async fn consume(
     let config = config
         .filter(|c| c.workspace == member.workspace_id)
         .ok_or_else(hidden)?;
+    lock_policy(state, &mut tx).await?;
     let session = state.access.session_digest(headers).ok_or_else(hidden)?;
     let digest = access::digest_token(&input.state).ok_or_else(invalid)?;
     if input.code.is_empty() || input.code.len() > 2048 {
@@ -301,6 +322,7 @@ async fn record(
     if current.workspace_id != member.workspace_id || current.member_id != member.member_id {
         return Err(hidden());
     }
+    lock_policy(state, &mut tx).await?;
     let session = state.access.session_digest(headers).ok_or_else(hidden)?;
     sqlx::query_scalar::<_, i32>(
         "SELECT 1 FROM sessions WHERE digest=$1 AND expires_at>statement_timestamp() FOR SHARE",
@@ -310,15 +332,6 @@ async fn record(
     .await
     .map_err(access::unavailable)?
     .ok_or_else(hidden)?;
-    let authorized = if let Some(policy) = &state.access.oidc {
-        crate::oidc_store::require_current_policy(&mut tx, policy.generation).await
-    } else {
-        crate::oidc_store::require_preview_policy(&mut tx).await
-    }
-    .map_err(access::unavailable)?;
-    if !authorized {
-        return Err(hidden());
-    }
     let id: i64 = sqlx::query_scalar("INSERT INTO google_directory_runs (workspace_id,member_id,receipt) VALUES ($1,$2,$3) RETURNING id")
         .bind(&current.workspace_id)
         .bind(&current.member_id)

@@ -29,6 +29,7 @@ pub(crate) fn require_local_settings() -> io::Result<()> {
             && key.to_str().is_some_and(|name| {
                 name.starts_with("OPEN_COMPLIANCE_OIDC_")
                     || name.starts_with("OPEN_COMPLIANCE_GITHUB_")
+                    || name.starts_with("OPEN_COMPLIANCE_GOOGLE_")
             })
     });
     if configured_provider {
