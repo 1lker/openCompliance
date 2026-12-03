@@ -122,6 +122,7 @@ async fn seed_with(
     let mut review = policy_body("example-policy-review");
     review["decision"] = json!("approved");
     review["reason"] = json!("Synthetic approval for the example workspace.");
+    review["singleOperator"] = json!(true);
     send(app, operator, &format!("{revision}/review"), review).await?;
     send(
         app,
