@@ -77,10 +77,10 @@ export function useCheckDraft(access: WorkspaceAccess, checkId: string, onAccess
     }
   }
 
-  const generate = () => {
+  const generate = (evidenceRevisionDigest?: string) => {
     generationRequest.current ??= createRequestId();
     const requestId = generationRequest.current;
-    return run("generate", (signal) => generateCheckDraft(access, checkId, requestId, signal)).then((done) => {
+    return run("generate", (signal) => generateCheckDraft(access, checkId, requestId, evidenceRevisionDigest, signal)).then((done) => {
       if (done) generationRequest.current = null;
       return done;
     });

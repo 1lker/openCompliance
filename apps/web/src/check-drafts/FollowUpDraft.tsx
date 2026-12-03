@@ -44,33 +44,46 @@ const GENERATION_FAILURE: Record<DraftFailure, string> = {
   failed: "The draft could not be created. The check result is unchanged.",
 };
 
+/** Each version with who acted and when; a version's text shows where a later version replaced it. */
 function DraftHistory({ draft }: { draft: CheckDraft }) {
   return (
     <VStack as="ol" gap={2} className="check-draft-history" aria-label="Draft activity">
-      {draft.history.map((event) => (
-        <li key={event.version}>
-          <Person
-            person={event.actor}
-            secondary={`${ACTION[event.action]} · ${formatDateTime(event.recordedAt)}`}
-          />
-        </li>
-      ))}
+      {draft.history.map((event, index) => {
+        const replaced = index > 0 && draft.history[index - 1]!.text !== event.text;
+        return (
+          <li key={event.version}>
+            <VStack gap={1}>
+              <Person
+                person={event.actor}
+                secondary={`${ACTION[event.action]} · ${formatDateTime(event.recordedAt)}`}
+              />
+              {replaced && <Text as="p" color="secondary" className="check-draft-version-text">{event.text}</Text>}
+            </VStack>
+          </li>
+        );
+      })}
     </VStack>
+  );
+}
+
+function DraftSummary({ draft }: { draft: CheckDraft }) {
+  return (
+    <>
+      <HStack gap={3} wrap="wrap" vAlign="center">
+        <LifecycleText state={STATUS[draft.status]} />
+        <Text type="supporting" color="secondary">{`Model ${draft.model}`}</Text>
+      </HStack>
+      <div className="check-draft-text">
+        <Text as="p">{draft.text}</Text>
+      </div>
+    </>
   );
 }
 
 function DraftBody({ draft }: { draft: CheckDraft }) {
   return (
     <VStack gap={3}>
-      <HStack gap={3} wrap="wrap" vAlign="center">
-        <LifecycleText state={STATUS[draft.status]} />
-        <Text type="supporting" color="secondary">
-          {`Model ${draft.model} · instructions ${draft.promptVersion}`}
-        </Text>
-      </HStack>
-      <div className="check-draft-text">
-        <Text as="p">{draft.text}</Text>
-      </div>
+      <DraftSummary draft={draft} />
       <CitationWarning draft={draft} />
       <DraftSources draft={draft} />
       <DraftHistory draft={draft} />
@@ -78,13 +91,32 @@ function DraftBody({ draft }: { draft: CheckDraft }) {
   );
 }
 
+function EarlierDrafts({ drafts }: { drafts: CheckDraft[] }) {
+  return (
+    <VStack gap={3} className="check-draft-earlier">
+      <Heading level={4} id="earlier-drafts-heading">Earlier drafts</Heading>
+      <VStack as="ol" gap={4} aria-labelledby="earlier-drafts-heading">
+        {drafts.map((draft) => (
+          <VStack as="li" gap={3} key={draft.id}>
+            <DraftSummary draft={draft} />
+            <DraftHistory draft={draft} />
+          </VStack>
+        ))}
+      </VStack>
+    </VStack>
+  );
+}
+
 export function FollowUpDraft({
   access,
   checkId,
+  evidenceRevisionDigest,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   checkId: string;
+  /** The evidence revision of the check shown on screen, once the review has loaded it. */
+  evidenceRevisionDigest?: string;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { load, busy, failure, generate, decide, retry, clearFailure } = useCheckDraft(access, checkId, onAccessChange);
@@ -99,7 +131,7 @@ export function FollowUpDraft({
 
   async function startDraft() {
     setGenerationFailed(false);
-    const done = await generate();
+    const done = await generate(evidenceRevisionDigest);
     setGenerationFailed(!done);
   }
 
@@ -144,7 +176,7 @@ export function FollowUpDraft({
 
       {state && !draft && state.drafting === "not_configured" && (
         <Text as="p" color="secondary">
-          Drafting is not set up for this workspace. An administrator can connect a model provider; until then, write follow-up requests yourself.
+          Drafting is not set up on this server. An administrator can connect a model provider; until then, write follow-up requests yourself.
         </Text>
       )}
 
@@ -155,6 +187,8 @@ export function FollowUpDraft({
       )}
 
       {draft && <DraftBody draft={draft} />}
+
+      {state && state.earlier.length > 0 && <EarlierDrafts drafts={state.earlier} />}
 
       {draft && draft.status === "pending" && (
         <ReviewDraftDrawer

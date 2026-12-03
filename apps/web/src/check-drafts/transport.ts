@@ -33,7 +33,8 @@ async function decode(response: Response): Promise<CheckDraftState> {
     throw new CheckDraftError(response.status, code);
   }
   const body: unknown = await response.json();
-  if (!isRecord(body) || (body.drafting !== "available" && body.drafting !== "not_configured") || !("draft" in body)) {
+  if (!isRecord(body) || (body.drafting !== "available" && body.drafting !== "not_configured") || !("draft" in body)
+    || !Array.isArray(body.earlier)) {
     throw new CheckDraftError(500);
   }
   return body as CheckDraftState;
@@ -43,13 +44,15 @@ export async function loadCheckDraft(checkId: string, signal?: AbortSignal): Pro
   return decode(await fetch(draftsPath(checkId), { signal, cache: "no-store" }));
 }
 
+/** Binds the draft to the revision on screen; without one, to the revision the review reports now. */
 export async function generateCheckDraft(
   access: WorkspaceAccess,
   checkId: string,
   requestId: string,
+  evidenceRevisionDigest: string | undefined,
   signal?: AbortSignal,
 ): Promise<CheckDraftState> {
-  const review = await loadCheckReview(checkId, signal);
+  const revision = evidenceRevisionDigest ?? (await loadCheckReview(checkId, signal)).evidenceRevisionDigest;
   const response = await fetch(draftsPath(checkId), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -57,7 +60,7 @@ export async function generateCheckDraft(
       workspaceId: access.workspaceId,
       memberId: access.memberId,
       requestId,
-      evidenceRevisionDigest: review.evidenceRevisionDigest,
+      evidenceRevisionDigest: revision,
     } satisfies components["schemas"]["GenerateCheckDraft"]),
     signal,
   });
