@@ -11,13 +11,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { DigestValue } from "../evidence-documents/DigestValue";
+import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
 import { DateText } from "../ui/DateText";
 import { Person } from "../ui/Person";
 import { DocumentPinDrawer } from "./DocumentPinDrawer";
 import { listDocumentPins, pinDocumentVersion, type DocumentPin, type DocumentPinPage, type PinChoice } from "./documentPinsTransport";
 import { ControlApiError, type Control } from "./transport";
 
-const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
+const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
 
 const pinMessages: Record<string, string> = {
   revision_changed: "The control changed. Reload it, then pin the document again.",

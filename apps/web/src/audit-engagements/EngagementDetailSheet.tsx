@@ -13,7 +13,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, type RefCallback, type RefObject } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useMemberPeople } from "../people/useMemberPeople";
-import { CalendarDate, CheckTimestamp } from "../WorkspaceOverview";
+import { DateText } from "../ui/DateText";
 import EngagementGitHubWindow from "./EngagementGitHubWindow";
 import { EngagementAccessState, EngagementPeriodState } from "./EngagementStates";
 import { EngagementFeedbackSection } from "./EngagementFeedbackSection";
@@ -226,7 +226,7 @@ export function EngagementDetailSheet({
           status="warning"
           role="status"
           title="Engagement details could not be refreshed"
-          description={<>Showing data loaded at <CheckTimestamp value={detailLoadedAt} />.</>}
+          description={<>Showing data loaded at <DateText value={detailLoadedAt} withTime />.</>}
           endContent={<Button label="Retry" onClick={refreshDetail} />}
         />
       )}
@@ -246,8 +246,8 @@ export function EngagementDetailSheet({
         <MetadataList label={{ position: "top" }} orientation="horizontal">
           <MetadataListItem label="Period (UTC)">
             <Text hasTabularNumbers>
-              <CalendarDate value={engagement.periodFrom} /> (inclusive) to{" "}
-              <CalendarDate value={engagement.periodUntil} /> (exclusive)
+              <DateText value={engagement.periodFrom} /> (inclusive) to{" "}
+              <DateText value={engagement.periodUntil} /> (exclusive)
             </Text>
           </MetadataListItem>
           <MetadataListItem label="Reviewer">
@@ -257,11 +257,11 @@ export function EngagementDetailSheet({
             {people(engagement.createdByMemberId)}
           </MetadataListItem>
           <MetadataListItem label="Created">
-            <CheckTimestamp value={engagement.createdAt} />
+            <DateText value={engagement.createdAt} withTime />
           </MetadataListItem>
           {engagement.revokedAt && (
             <MetadataListItem label="Revoked">
-              <CheckTimestamp value={engagement.revokedAt} />
+              <DateText value={engagement.revokedAt} withTime />
             </MetadataListItem>
           )}
           {engagement.revokedByMemberId && (

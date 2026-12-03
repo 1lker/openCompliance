@@ -6,17 +6,24 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { listDocumentPins, type DocumentPin } from "../controls/documentPinsTransport";
 import { listControls, type Control } from "../controls/transport";
+import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
 import { DateText } from "../ui/DateText";
 import { PeriodAnswerText, PeriodCheckFailure, reviewBlockedReason } from "./EngagementStates";
 import { isAuthError } from "./helpers";
 import type { PeriodRecord } from "./types";
 import { usePeriodPreview } from "./usePeriodPreview";
 
-const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
+const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]);
+
+/** Appends a further page, skipping records the earlier pages already hold. */
+function appendPage<T extends { id: string }>(current: T[] | undefined, page: T[], before: string | null): T[] {
+  if (!before || !current) return page;
+  return [...current, ...page.filter((item) => !current.some(({ id }) => id === item.id))];
+}
 
 export type SelectedDocumentPin = { pin: DocumentPin; controlTitle: string };
 
@@ -39,46 +46,74 @@ export default function DocumentVersionPicker({
   onAuthFailure: (failure?: ApiError) => void;
 }) {
   const [controls, setControls] = useState<Control[]>();
+  const [olderControls, setOlderControls] = useState<string | null>(null);
+  const [loadingControls, setLoadingControls] = useState(false);
   const [control, setControl] = useState<Control>();
   const [pins, setPins] = useState<DocumentPin[]>();
+  const [olderPins, setOlderPins] = useState<string | null>(null);
+  const [loadingPins, setLoadingPins] = useState(false);
   const [error, setError] = useState("");
   const [browsing, setBrowsing] = useState(false);
+  const controlsRead = useRef<AbortController | null>(null);
   const reading = useRef<AbortController | null>(null);
 
-  useEffect(() => {
-    if (!browsing || access.role !== "operator") return;
+  const readControls = useCallback((before: string | null) => {
+    if (access.role !== "operator") return;
+    controlsRead.current?.abort();
     const controller = new AbortController();
-    listControls(access, null, bounded(controller.signal)).then(
-      (page) => { if (!controller.signal.aborted) setControls(page.controls); },
+    controlsRead.current = controller;
+    setLoadingControls(true);
+    setError("");
+    listControls(access, before, bounded(controller.signal)).then(
+      (page) => {
+        if (controller.signal.aborted) return;
+        setControls((current) => appendPage(current, page.controls, before));
+        setOlderControls(page.nextBefore);
+      },
       (failure: unknown) => {
         if (controller.signal.aborted) return;
         if (isAuthError(failure)) onAuthFailure(failure);
         else setError("Could not load controls.");
       },
-    );
+    ).finally(() => { if (!controller.signal.aborted) setLoadingControls(false); });
+  }, [access, onAuthFailure]);
+
+  useEffect(() => {
+    if (!browsing) return;
+    readControls(null);
     return () => {
-      controller.abort();
+      controlsRead.current?.abort();
       reading.current?.abort();
     };
-  }, [access, browsing, onAuthFailure]);
+  }, [browsing, readControls]);
+
+  function readPins(next: Control, before: string | null) {
+    setError("");
+    reading.current?.abort();
+    const controller = new AbortController();
+    reading.current = controller;
+    setLoadingPins(true);
+    listDocumentPins(access, next.id, before, bounded(controller.signal)).then(
+      (page) => {
+        if (controller.signal.aborted) return;
+        setPins((current) => appendPage(current, page.pins, before));
+        setOlderPins(page.nextBefore);
+      },
+      (failure: unknown) => {
+        if (controller.signal.aborted) return;
+        if (isAuthError(failure)) onAuthFailure(failure);
+        else setError("Could not load pinned documents.");
+      },
+    ).finally(() => { if (!controller.signal.aborted) setLoadingPins(false); });
+  }
 
   function chooseControl(id: string) {
     const next = controls?.find((item) => item.id === id);
     if (!next) return;
     setControl(next);
     setPins(undefined);
-    setError("");
-    reading.current?.abort();
-    const controller = new AbortController();
-    reading.current = controller;
-    listDocumentPins(access, next.id, null, bounded(controller.signal)).then(
-      (page) => { if (!controller.signal.aborted) setPins(page.pins); },
-      (failure: unknown) => {
-        if (controller.signal.aborted) return;
-        if (isAuthError(failure)) onAuthFailure(failure);
-        else setError("Could not load pinned documents.");
-      },
-    );
+    setOlderPins(null);
+    readPins(next, null);
   }
 
   const records = useMemo<PeriodRecord[]>(() => (pins ?? []).map((pin) => ({
@@ -113,6 +148,12 @@ export default function DocumentVersionPicker({
           isDisabled={disabled}
         />
       )}
+      {olderControls && (
+        <HStack>
+          <Button label="Load older controls" variant="secondary" className="engagements-touch-action"
+            isDisabled={disabled} isLoading={loadingControls} onClick={() => readControls(olderControls)} />
+        </HStack>
+      )}
       {control && !pins && !error && <Spinner label="Loading pinned documents" />}
       {pins?.length === 0 && (
         <Text as="p" color="secondary">No documents are pinned to this control. Pin one from the control first.</Text>
@@ -130,6 +171,12 @@ export default function DocumentVersionPicker({
             onClick={() => { if (canSelect(pin) && control) onSelect({ pin, controlTitle: control.title }); }} />
         </HStack>
       ))}
+      {control && pins && olderPins && (
+        <HStack>
+          <Button label="Load older documents" variant="secondary" className="engagements-touch-action"
+            isDisabled={disabled} isLoading={loadingPins} onClick={() => readPins(control, olderPins)} />
+        </HStack>
+      )}
       {selected.length > 0 && (
         <VStack gap={2} aria-label="Selected documents">
           {selected.map((item) => (

@@ -1,6 +1,7 @@
 import { Code } from "@astryxdesign/core/Code";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
+import { DateText } from "../ui/DateText";
 import type { Control } from "./transport";
 
 export function applicabilityLabel(control: Control) {
@@ -23,7 +24,7 @@ export function ControlFields({ control }: { control: Control }) {
           <Text as="span" style={{ whiteSpace: "pre-wrap" }}>{control.applicabilityRationale}</Text>
         </MetadataListItem>
       )}
-      <MetadataListItem label="Next review"><time dateTime={control.nextReviewOn}>{control.nextReviewOn}</time></MetadataListItem>
+      <MetadataListItem label="Next review"><DateText value={control.nextReviewOn} /></MetadataListItem>
     </MetadataList>
   );
 }

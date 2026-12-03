@@ -198,3 +198,114 @@ test("the create form selects a pinned version inside the period and sends it as
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({ documentVersionSelections: [{ controlId: control.id, pinId: pin.id }] });
 });
+
+test("the pin drawer searches documents and reaches older documents and versions page by page", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route("**/api/controls", (route) => route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } }));
+  await page.route("**/api/controls/12/manual-evidence*", (route) => route.fulfill({ json: { access: operator, evidence: [], nextBefore: null } }));
+  const writes: components["schemas"]["PinDocumentVersion"][] = [];
+  await page.route("**/api/controls/12/document-pins*", (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as components["schemas"]["PinDocumentVersion"];
+      writes.push(body);
+      return route.fulfill({ status: 201, json: { access: operator, pin: { ...pin, id: "45", documentId: "3", documentTitle: "Vendor security policy", version: 1, evidenceOn: body.evidenceOn, newerVersionExists: true } } });
+    }
+    return route.fulfill({ json: { access: operator, pins: [pin], nextBefore: null } });
+  });
+  const limits = { maxBytes: 8388608, contentTypes: ["application/pdf"] };
+  const documentReads: string[] = [];
+  await page.route((url) => url.pathname === "/api/documents", (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    documentReads.push(query.toString());
+    const documents = query.get("search") === "vendor"
+      ? [{ id: "3", title: "Vendor security policy" }]
+      : query.get("before") === "7"
+        ? [{ id: "3", title: "Vendor security policy" }]
+        : [{ id: "7", title: pin.documentTitle }];
+    const nextBefore = query.has("search") || query.has("before") ? null : "7";
+    return route.fulfill({ json: { access: operator, documents, total: 2, nextBefore, limits } });
+  });
+  const version = (number: number, uploadedAt: string) => ({
+    version: number, digest: number === 1 ? digestOne : digestTwo, sizeBytes: 48213, contentType: "application/pdf",
+    fileName: `vendor-security-v${number}.pdf`, uploadedByMemberId: operator.memberId, uploadedAt,
+  });
+  await page.route((url) => url.pathname === "/api/documents/3", (route) => {
+    const older = new URL(route.request().url()).searchParams.get("before") === "2";
+    return route.fulfill({ json: {
+      access: operator, document: { id: "3", title: "Vendor security policy" }, limits,
+      versions: older ? [version(1, "2026-03-02T08:00:00Z")] : [version(2, "2026-11-02T08:00:00Z")],
+      nextBefore: older ? null : "2",
+    } });
+  });
+
+  await page.goto("/?view=controls");
+  await page.getByRole("button", { name: control.title, exact: true }).click();
+  await page.getByRole("button", { name: "View manual evidence" }).click();
+  await page.getByRole("region", { name: "Pinned documents", exact: true }).getByRole("button", { name: "Pin document", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Pin document" });
+  await drawer.getByRole("button", { name: "Load more documents" }).click();
+  await expect(drawer.getByRole("button", { name: "Load more documents" })).toHaveCount(0);
+  await drawer.getByRole("combobox", { name: "Document" }).click();
+  await expect(page.getByRole("option")).toHaveText([pin.documentTitle, "Vendor security policy"]);
+  await page.getByRole("option", { name: "Vendor security policy" }).click();
+  await expect(drawer.getByRole("combobox", { name: "Version" })).toContainText("Version 2");
+  await drawer.getByRole("button", { name: "Load older versions" }).click();
+  await expect(drawer.getByRole("button", { name: "Load older versions" })).toHaveCount(0);
+  await drawer.getByRole("combobox", { name: "Version" }).click();
+  await page.getByRole("option", { name: /^Version 1,/ }).click();
+  await drawer.getByLabel("Search documents").fill("vendor");
+  await expect.poll(() => documentReads.at(-1)).toBe("search=vendor");
+  await expect(drawer.getByRole("combobox", { name: "Document" })).toContainText("Vendor security policy");
+  await drawer.getByLabel("Evidence date").fill("2026-03-31");
+  await drawer.getByRole("button", { name: "Pin version" }).click();
+  await expect(page.getByRole("dialog", { name: "Pin document" })).toHaveCount(0);
+  expect(documentReads).toEqual(["", "before=7", "search=vendor"]);
+  expect(writes).toEqual([expect.objectContaining({ documentId: "3", version: 1, evidenceOn: "2026-03-31" })]);
+});
+
+test("the create form reaches controls and pinned documents beyond the first page", async ({ page }) => {
+  await mockSession(page, operator);
+  await mockPeriodPreview(page, { "41": { date: pin.evidenceOn, kind: "evidence_dated" }, "46": { date: "2026-08-14", kind: "evidence_dated" } });
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({
+    json: { access: operator, memberIds: [reviewer.memberId], nextAfter: null },
+  }));
+  const older = { ...control, id: "3", title: "Vendor risk review" };
+  const controlReads: string[] = [];
+  await page.route((url) => url.pathname === "/api/controls", (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    controlReads.push(before ?? "");
+    return route.fulfill({ json: before === "12"
+      ? { access: operator, controls: [older], nextBefore: null }
+      : { access: operator, controls: [control], nextBefore: "12" } });
+  });
+  const olderPin = { ...pin, id: "46", controlId: older.id, documentId: "3", documentTitle: "Vendor security policy", evidenceOn: "2026-08-14" };
+  const pinReads: string[] = [];
+  await page.route("**/api/controls/3/document-pins*", (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    pinReads.push(before ?? "");
+    return route.fulfill({ json: before === "47"
+      ? { access: operator, pins: [olderPin], nextBefore: null }
+      : { access: operator, pins: [{ ...olderPin, id: "47", documentTitle: "Vendor contract register", evidenceOn: "2026-09-01" }], nextBefore: "47" } });
+  });
+  await page.route("**/api/audit-engagements", (route) =>
+    route.fulfill({ json: { access: operator, engagements: [], nextAfter: null } }));
+
+  await page.goto("/?view=engagements");
+  await page.getByRole("button", { name: "New engagement", exact: true }).click();
+  const form = page.getByRole("region", { name: "Create audit engagement", exact: true });
+  await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
+  await form.getByLabel("Period end (UTC, exclusive)").fill(engagement.periodUntil);
+  const picker = form.getByRole("region", { name: "Documents", exact: true });
+  await picker.getByRole("button", { name: "Browse documents" }).click();
+  await picker.getByRole("button", { name: "Load older controls" }).click();
+  await expect(picker.getByRole("button", { name: "Load older controls" })).toHaveCount(0);
+  await picker.getByRole("combobox", { name: "Control" }).click();
+  await page.getByRole("option", { name: older.title }).click();
+  await picker.getByRole("button", { name: "Load older documents" }).click();
+  await expect(picker.getByRole("button", { name: "Load older documents" })).toHaveCount(0);
+  const row = picker.locator(".engagements-picker-row").filter({ hasText: olderPin.documentTitle });
+  await row.getByRole("button", { name: "Select" }).click();
+  await expect(picker.getByLabel("Selected documents")).toContainText(olderPin.documentTitle);
+  expect(controlReads).toEqual(["", "12"]);
+  expect(pinReads).toEqual(["", "47"]);
+});

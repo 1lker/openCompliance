@@ -7,9 +7,10 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { DigestValue } from "../evidence-documents/DigestValue";
+import { REQUEST_TIMEOUT_MS } from "../evidence-documents/transport";
 import { DateText } from "../ui/DateText";
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -50,19 +51,32 @@ export default function PinnedDocumentVersions({ access, engagementId, revoked, 
   const [confirming, setConfirming] = useState<SelectedDocumentVersion>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const withdrawing = useRef<AbortController | null>(null);
+
+  useEffect(() => () => withdrawing.current?.abort(), []);
 
   async function withdraw(item: SelectedDocumentVersion) {
+    withdrawing.current?.abort();
+    const controller = new AbortController();
+    withdrawing.current = controller;
     setBusy(true);
     setError("");
     try {
-      await withdrawAuditDocumentVersion(engagementId, item, { workspaceId: access.workspaceId, memberId: access.memberId });
+      await withdrawAuditDocumentVersion(
+        engagementId,
+        item,
+        { workspaceId: access.workspaceId, memberId: access.memberId },
+        AbortSignal.any([controller.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
+      );
+      if (controller.signal.aborted) return;
       setConfirming(undefined);
       onChanged();
     } catch (failure) {
+      if (controller.signal.aborted) return;
       if (isAuthError(failure)) onAuthFailure(failure);
       else setError("Access could not be withdrawn. Try again.");
     } finally {
-      setBusy(false);
+      if (!controller.signal.aborted) setBusy(false);
     }
   }
 

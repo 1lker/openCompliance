@@ -1,15 +1,16 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { DateInput } from "@astryxdesign/core/DateInput";
 import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
 import { listDocuments, loadDocument, type DocumentVersion, type EvidenceDocument } from "../evidence-documents/transport";
+import { DateField } from "../ui/DateField";
 import { formatDate } from "../ui/format";
 import type { PinChoice } from "./documentPinsTransport";
 import { isControlDate } from "./transport";
@@ -22,49 +23,94 @@ export function DocumentPinDrawer({ isOpen, busy, error, onPin, onClose }: {
   onPin: (choice: PinChoice) => void;
   onClose: () => void;
 }) {
+  const [search, setSearch] = useState("");
   const [documents, setDocuments] = useState<EvidenceDocument[]>();
+  const [olderDocuments, setOlderDocuments] = useState<string | null>(null);
+  const [loadingDocuments, setLoadingDocuments] = useState(false);
+  const [chosen, setChosen] = useState<EvidenceDocument>();
   const [versions, setVersions] = useState<DocumentVersion[]>();
-  const [documentId, setDocumentId] = useState<string>();
+  const [olderVersions, setOlderVersions] = useState<string | null>(null);
+  const [loadingVersions, setLoadingVersions] = useState(false);
   const [version, setVersion] = useState<number>();
   const [evidenceOn, setEvidenceOn] = useState<ISODateString>();
   const [loadError, setLoadError] = useState("");
   const [submitted, setSubmitted] = useState(false);
-  const reading = useRef<AbortController | null>(null);
+  const documentsRead = useRef<AbortController | null>(null);
+  const versionsRead = useRef<AbortController | null>(null);
+  const documentId = chosen?.id;
 
   useEffect(() => {
     if (!isOpen) return;
-    setDocumentId(undefined);
+    setSearch("");
+    setChosen(undefined);
     setVersion(undefined);
     setVersions(undefined);
+    setOlderVersions(null);
     setEvidenceOn(undefined);
     setSubmitted(false);
     setLoadError("");
-    reading.current?.abort();
-    const controller = new AbortController();
-    reading.current = controller;
-    listDocuments({ search: "", classification: null }, null, controller.signal).then(
-      (page) => { if (!controller.signal.aborted) setDocuments(page.documents); },
-      () => { if (!controller.signal.aborted) setLoadError("Could not load documents."); },
-    );
-    return () => controller.abort();
+    versionsRead.current?.abort();
   }, [isOpen]);
 
-  function chooseDocument(id: string) {
-    setDocumentId(id);
-    setVersion(undefined);
-    setVersions(undefined);
-    reading.current?.abort();
+  function readDocuments(term: string, before: string | null) {
+    documentsRead.current?.abort();
     const controller = new AbortController();
-    reading.current = controller;
-    loadDocument(id, null, controller.signal).then(
+    documentsRead.current = controller;
+    setLoadingDocuments(true);
+    setLoadError("");
+    listDocuments({ search: term, classification: null }, before, controller.signal).then(
+      (page) => {
+        if (controller.signal.aborted) return;
+        setDocuments((current) => before && current
+          ? [...current, ...page.documents.filter((item) => !current.some(({ id }) => id === item.id))]
+          : page.documents);
+        setOlderDocuments(page.nextBefore);
+      },
+      () => { if (!controller.signal.aborted) setLoadError("Could not load documents."); },
+    ).finally(() => { if (!controller.signal.aborted) setLoadingDocuments(false); });
+    return controller;
+  }
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setDocuments(undefined);
+    const controller = readDocuments(search, null);
+    return () => controller.abort();
+  }, [isOpen, search]);
+
+  useEffect(() => () => versionsRead.current?.abort(), []);
+
+  function readVersions(id: string, before: string | null) {
+    versionsRead.current?.abort();
+    const controller = new AbortController();
+    versionsRead.current = controller;
+    setLoadingVersions(true);
+    setLoadError("");
+    loadDocument(id, before, controller.signal).then(
       (detail) => {
         if (controller.signal.aborted) return;
-        setVersions(detail.versions);
-        setVersion(detail.versions[0]?.version);
+        setVersions((current) => before && current ? [...current, ...detail.versions] : detail.versions);
+        setOlderVersions(detail.nextBefore);
+        if (!before) setVersion(detail.versions[0]?.version);
       },
       () => { if (!controller.signal.aborted) setLoadError("Could not load the document's versions."); },
-    );
+    ).finally(() => { if (!controller.signal.aborted) setLoadingVersions(false); });
   }
+
+  function chooseDocument(id: string) {
+    const next = documents?.find((item) => item.id === id);
+    if (!next) return;
+    setChosen(next);
+    setVersion(undefined);
+    setVersions(undefined);
+    setOlderVersions(null);
+    readVersions(id, null);
+  }
+
+  const documentOptions = [
+    ...(chosen && !documents?.some(({ id }) => id === chosen.id) ? [chosen] : []),
+    ...(documents ?? []),
+  ].map((document) => ({ value: document.id, label: document.title }));
 
   const missing = !documentId
     ? "Choose a document."
@@ -102,15 +148,29 @@ export function DocumentPinDrawer({ isOpen, busy, error, onPin, onClose }: {
             <form id="document-pin-form" noValidate onSubmit={(event) => { event.preventDefault(); submit(); }}>
               <FormLayout defaultOptionality="required">
                 {(error || loadError) && <Banner status="error" role="alert" title={error || loadError} />}
+                <TextInput
+                  label="Search documents"
+                  type="search"
+                  value={search}
+                  onChange={setSearch}
+                  isOptional
+                  isDisabled={busy}
+                />
                 <Selector
                   label="Document"
-                  placeholder={documents ? "Choose a document" : "Loading documents"}
+                  placeholder={!documents ? "Loading documents" : documents.length === 0 ? "No documents match" : "Choose a document"}
                   value={documentId ?? ""}
                   onChange={(value) => { if (value) chooseDocument(value); }}
-                  options={(documents ?? []).map((document) => ({ value: document.id, label: document.title }))}
+                  options={documentOptions}
                   status={submitted && !documentId ? { type: "error", message: "Choose a document." } : undefined}
-                  isDisabled={busy || !documents}
+                  isDisabled={busy || documentOptions.length === 0}
                 />
+                {olderDocuments && (
+                  <HStack>
+                    <Button label="Load more documents" variant="secondary" isDisabled={busy}
+                      isLoading={loadingDocuments} onClick={() => readDocuments(search, olderDocuments)} />
+                  </HStack>
+                )}
                 <Selector
                   label="Version"
                   value={version === undefined ? "" : String(version)}
@@ -121,10 +181,15 @@ export function DocumentPinDrawer({ isOpen, busy, error, onPin, onClose }: {
                   }))}
                   isDisabled={busy || !versions}
                 />
-                <DateInput
+                {documentId && olderVersions && (
+                  <HStack>
+                    <Button label="Load older versions" variant="secondary" isDisabled={busy}
+                      isLoading={loadingVersions} onClick={() => readVersions(documentId, olderVersions)} />
+                  </HStack>
+                )}
+                <DateField
                   label="Evidence date"
                   description="The date or period end this document is evidence for."
-                  presentation="native"
                   value={evidenceOn}
                   onChange={setEvidenceOn}
                   status={submitted && (!evidenceOn || !isControlDate(evidenceOn))
