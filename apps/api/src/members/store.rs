@@ -138,6 +138,30 @@ pub(crate) async fn issue_code(
     Ok(IssuedCode { code, expires_at })
 }
 
+/// Answers a repeated add or reissue. The first response's code is stored only as a digest,
+/// so it cannot be returned again: while the member's code is still unused it is replaced by
+/// a new one, and once it was used there is nothing to return.
+pub(crate) async fn replace_unused_code(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    actor: &str,
+) -> Result<Option<IssuedCode>, MemberError> {
+    let unused: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM access_codes WHERE workspace_id = $1 AND member_id = $2)",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_one(&mut *connection)
+    .await?;
+    if !unused {
+        return Ok(None);
+    }
+    issue_code(connection, workspace, member, Some(actor), None)
+        .await
+        .map(Some)
+}
+
 /// Links an external identity to an existing member.
 pub(crate) async fn link_identity(
     connection: &mut PgConnection,

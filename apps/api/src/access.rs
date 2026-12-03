@@ -186,6 +186,10 @@ pub(crate) fn unavailable(_: sqlx::Error) -> ApiFailure {
     api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable")
 }
 
+pub(crate) fn invalid() -> ApiFailure {
+    api_error(StatusCode::BAD_REQUEST, "invalid_request")
+}
+
 fn unauthorized() -> ApiFailure {
     api_error(StatusCode::UNAUTHORIZED, "sign_in_required")
 }

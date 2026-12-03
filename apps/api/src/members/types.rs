@@ -26,6 +26,7 @@ pub(crate) enum MemberError {
     RoleUnchanged,
     IdentityTaken,
     SignInMethodUnavailable,
+    RequestReused,
     Entropy,
     Database(sqlx::Error),
 }
@@ -45,6 +46,7 @@ impl fmt::Display for MemberError {
             Self::RoleUnchanged => "member already has this role",
             Self::IdentityTaken => "identity or member is already linked",
             Self::SignInMethodUnavailable => "access codes are available only in preview mode",
+            Self::RequestReused => "request ID was used for a different request",
             Self::Entropy => "could not generate an access code",
             Self::Database(_) => "database operation failed",
         })
@@ -64,6 +66,7 @@ impl From<MemberError> for ApiFailure {
             MemberError::SignInMethodUnavailable => {
                 api_error(StatusCode::CONFLICT, "sign_in_method_unavailable")
             }
+            MemberError::RequestReused => api_error(StatusCode::CONFLICT, "request_id_reused"),
             MemberError::Entropy => {
                 api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable")
             }
@@ -132,23 +135,30 @@ pub(crate) struct MemberChange {
     pub(crate) access_code: Option<OneTimeCode>,
 }
 
-/// Every write names the session it expects, as other workspace writes do.
+/// Every write names the session it expects and carries a request ID, as other workspace
+/// writes do.
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Binding {
     pub(crate) workspace_id: String,
     pub(crate) member_id: String,
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    pub(crate) request_id: String,
 }
 
 impl Binding {
-    pub(crate) fn check(&self, actor: &Member) -> Result<(), ApiFailure> {
+    /// Confirms the session and returns the request ID.
+    pub(crate) fn check(self, actor: &Member) -> Result<String, ApiFailure> {
         if self.workspace_id != actor.workspace_id {
             return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
         }
         if self.member_id != actor.member_id {
             return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
         }
-        Ok(())
+        if !valid_id(&self.request_id) {
+            return Err(access::invalid());
+        }
+        Ok(self.request_id)
     }
 }
 
@@ -167,6 +177,14 @@ pub(crate) struct AddMember {
     /// Required when the workspace signs in with OIDC; refused in access-code mode.
     #[schema(min_length = 1, max_length = 255)]
     pub(crate) oidc_subject: Option<String>,
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    pub(crate) request_id: String,
+}
+
+pub(crate) struct ValidAdd {
+    pub(crate) member: NewMember,
+    pub(crate) oidc_subject: Option<String>,
+    pub(crate) request_id: String,
 }
 
 pub(crate) struct NewMember {
@@ -178,42 +196,40 @@ pub(crate) struct NewMember {
 }
 
 impl AddMember {
-    pub(crate) fn validate(
-        self,
-        actor: &Member,
-    ) -> Result<(NewMember, Option<String>), ApiFailure> {
-        Binding {
+    pub(crate) fn validate(self, actor: &Member) -> Result<ValidAdd, ApiFailure> {
+        let request_id = Binding {
             workspace_id: self.workspace_id,
             member_id: self.member_id,
+            request_id: self.request_id,
         }
         .check(actor)?;
-        let invalid = || api_error(StatusCode::BAD_REQUEST, "invalid_request");
         if !valid_id(&self.new_member_id) {
-            return Err(invalid());
+            return Err(access::invalid());
         }
         let display_name =
-            bounded_text(&self.display_name, DISPLAY_NAME_MAX_CHARS).ok_or_else(invalid)?;
+            bounded_text(&self.display_name, DISPLAY_NAME_MAX_CHARS).ok_or_else(access::invalid)?;
         let contact_email = match self.contact_email.as_deref().map(str::trim) {
             None | Some("") => None,
-            Some(email) => Some(valid_email(email).ok_or_else(invalid)?),
+            Some(email) => Some(valid_email(email).ok_or_else(access::invalid)?),
         };
         if self
             .oidc_subject
             .as_deref()
             .is_some_and(|subject| !valid_subject(subject))
         {
-            return Err(invalid());
+            return Err(access::invalid());
         }
-        Ok((
-            NewMember {
+        Ok(ValidAdd {
+            member: NewMember {
                 workspace_id: actor.workspace_id.clone(),
                 member_id: self.new_member_id,
                 display_name,
                 contact_email,
                 role: self.role,
             },
-            self.oidc_subject,
-        ))
+            oidc_subject: self.oidc_subject,
+            request_id,
+        })
     }
 }
 
@@ -222,6 +238,8 @@ impl AddMember {
 pub(crate) struct ChangeRole {
     pub(crate) workspace_id: String,
     pub(crate) member_id: String,
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    pub(crate) request_id: String,
     pub(crate) role: Role,
 }
 

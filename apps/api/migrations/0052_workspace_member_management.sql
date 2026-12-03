@@ -11,6 +11,14 @@ CREATE TABLE workspace_member_profiles (
     CHECK (deactivated_by_member_id IS NULL OR deactivated_at IS NOT NULL)
 );
 
+CREATE TABLE workspace_member_requests (
+    workspace_id text NOT NULL REFERENCES workspaces (id),
+    actor_member_id text NOT NULL,
+    request_id text NOT NULL,
+    request jsonb NOT NULL CHECK (jsonb_typeof(request) = 'object'),
+    PRIMARY KEY (workspace_id, actor_member_id, request_id)
+);
+
 ALTER TABLE access_events
     ADD COLUMN actor_member_id text,
     ADD COLUMN previous_role workspace_role,
