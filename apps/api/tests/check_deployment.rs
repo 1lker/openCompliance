@@ -28,7 +28,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
             1,
             json!({
                 "access":"valid","authentication":"preview","github":"disabled","googleWorkspace":"disabled",
-                "prowler":"disabled","evidenceStore":"disabled","database":"unavailable"
+                "prowler":"disabled","dueSoonWindow":"disabled","evidenceStore":"disabled","database":"unavailable"
             })
         )
     );
@@ -50,7 +50,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         invalid,
         json!({
             "access":"invalid","authentication":"not_checked","github":"not_checked","googleWorkspace":"not_checked",
-            "prowler":"disabled","evidenceStore":"invalid","database":"unavailable"
+            "prowler":"disabled","dueSoonWindow":"disabled","evidenceStore":"invalid","database":"unavailable"
         })
     );
     assert_eq!(
@@ -87,7 +87,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         check(None, &oidc).1,
         json!({
             "access":"valid","authentication":"oidc_configured","github":"disabled","googleWorkspace":"disabled",
-            "prowler":"disabled","evidenceStore":"configured","database":"unavailable"
+            "prowler":"disabled","dueSoonWindow":"disabled","evidenceStore":"configured","database":"unavailable"
         })
     );
     assert_eq!(
@@ -110,6 +110,24 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
     assert_eq!(
         check(None, &[workspace, account]).1["prowler"],
         "configured"
+    );
+
+    for (days, expected) in [
+        ("7", "configured"),
+        ("7d", "invalid"),
+        ("0", "invalid"),
+        ("-3", "invalid"),
+        ("70000", "invalid"),
+    ] {
+        assert_eq!(
+            check(None, &[("OPEN_COMPLIANCE_DUE_SOON_DAYS", days)]).1["dueSoonWindow"],
+            expected,
+            "{days}"
+        );
+    }
+    assert_eq!(
+        check(None, &[("OPEN_COMPLIANCE_DUE_SOON_DAYS", "")]).1["dueSoonWindow"],
+        "disabled"
     );
 
     let mut partial = oidc.to_vec();
