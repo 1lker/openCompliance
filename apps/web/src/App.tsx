@@ -11,6 +11,8 @@ import ApplicabilityStatements from "./applicability-statements/ApplicabilitySta
 import { AppearanceMenu, useAppearance } from "./appearance";
 import AuditEngagements from "./AuditEngagements";
 import ControlRegister from "./controls/ControlRegister";
+import EvidenceDocuments from "./evidence-documents/EvidenceDocuments";
+import { EvidenceSections, UploadDocumentAction } from "./evidence-documents/EvidenceSections";
 import FocusedControl, { parseControlsRoute } from "./controls/FocusedControl";
 import FocusedEvidenceRequest from "./controls/FocusedEvidenceRequest";
 import EvidenceWorkspace from "./evidence/EvidenceWorkspace";
@@ -47,6 +49,7 @@ function WorkspaceApp({
     search,
     view,
     focusedException,
+    evidenceDocuments,
     shellView,
     checkView,
     protectedView,
@@ -225,6 +228,11 @@ function WorkspaceApp({
     ) : (
       <PolicyLibrary key={sessionKey} access={access} onAccessChange={onAccessChange} />
     );
+  } else if (evidenceDocuments && access?.role === "operator") {
+    content = (
+      <EvidenceDocuments key={sessionKey} access={access} search={search}
+        onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
+    );
   } else if (focusedException && access?.role === "operator") {
     content = verifyingNavigation ? <WorkspacePending view="evidence" /> : (
       <FocusedCheckException key={`${sessionKey}:${search}`} access={access} target={parseExceptionTarget(search)}
@@ -241,19 +249,22 @@ function WorkspaceApp({
     );
   } else if (view === "evidence" && selected) {
     content = (
-      <EvidenceWorkspace
-        checks={checks}
-        check={selected}
-        access={access}
-        confirmedReview404={confirmedReview404}
-        openDetail={requested !== undefined}
-        restoreSelectionFocus={restoreSelectionFocus}
-        onFocusRestored={clearSelectionFocus}
-        onEvidenceSynced={syncReviewedEvidence}
-        onReviewNotFound={handleReviewNotFound}
-        onAccessChange={onAccessChange}
-        onSelect={selectCheck}
-      />
+      <>
+        {access?.role === "operator" && access.workspaceId !== "demo" && <EvidenceSections current="checks" />}
+        <EvidenceWorkspace
+          checks={checks}
+          check={selected}
+          access={access}
+          confirmedReview404={confirmedReview404}
+          openDetail={requested !== undefined}
+          restoreSelectionFocus={restoreSelectionFocus}
+          onFocusRestored={clearSelectionFocus}
+          onEvidenceSynced={syncReviewedEvidence}
+          onReviewNotFound={handleReviewNotFound}
+          onAccessChange={onAccessChange}
+          onSelect={selectCheck}
+        />
+      </>
     );
   } else if (view === "overview" && access?.role === "operator") {
     content = (
@@ -290,7 +301,9 @@ function WorkspaceApp({
         onNavigate={navigate}
         actions={access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
           <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
-        ) : access && view === "evidence" && !focusedException && selected && !hideProtectedContent && access.role !== "tester" ? (
+        ) : evidenceDocuments && access?.role === "operator" && !hideProtectedContent ? (
+          <UploadDocumentAction />
+        ) : access && view === "evidence" && !focusedException && !evidenceDocuments && selected && !hideProtectedContent && access.role !== "tester" ? (
           <EvidenceExportAction
             key={`${sessionKey}:${selected.id}`}
             access={access}

@@ -1,0 +1,158 @@
+import { createHash } from "node:crypto";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page, type Route } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { DocumentVersion, EvidenceDocument } from "../src/evidence-documents/transport";
+
+const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
+const reviewer = { workspaceId: "northwind", memberId: "external-auditor", role: "reviewer" } satisfies WorkspaceAccess;
+const limits = { maxBytes: 8 * 1024 * 1024, contentTypes: ["application/pdf", "image/png", "image/jpeg", "text/plain", "text/csv"] };
+const documentsPath = /\/api\/documents(?:\?|$)/;
+
+function sha256(bytes: Buffer) {
+  return `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
+}
+
+async function sessions(page: Page, access: WorkspaceAccess) {
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+  await page.route("**/api/workspace/members*", (route) =>
+    route.fulfill({ json: { access, memberIds: ["priya-shah", "alex-kim"], nextAfter: null } }));
+}
+
+/** Stateful document API that checks each declared hash against the uploaded bytes. */
+function documentApi(page: Page) {
+  const documents: EvidenceDocument[] = [];
+  const versions = new Map<string, DocumentVersion[]>();
+  const uploads: Array<{ path: string; params: URLSearchParams; contentType: string }> = [];
+
+  async function store(route: Route, documentId: string | null) {
+    const request = route.request();
+    const url = new URL(request.url());
+    const bytes = request.postDataBuffer() ?? Buffer.alloc(0);
+    uploads.push({ path: url.pathname, params: url.searchParams, contentType: request.headers()["content-type"] ?? "" });
+    if (url.searchParams.get("sha256") !== sha256(bytes)) {
+      return route.fulfill({ status: 400, json: { error: "document_hash_mismatch" } });
+    }
+    const id = documentId ?? String(documents.length + 1);
+    const history = versions.get(id) ?? [];
+    const version: DocumentVersion = {
+      version: history.length + 1,
+      digest: sha256(bytes),
+      sizeBytes: bytes.length,
+      contentType: request.headers()["content-type"] ?? "",
+      fileName: url.searchParams.get("fileName") ?? "",
+      uploadedByMemberId: operator.memberId,
+      uploadedAt: `2026-12-0${history.length + 2}T09:00:00Z`,
+    };
+    history.unshift(version);
+    versions.set(id, history);
+    let document = documents.find((item) => item.id === id);
+    if (!document) {
+      document = {
+        id,
+        title: url.searchParams.get("title") ?? "",
+        classification: url.searchParams.get("classification") as EvidenceDocument["classification"],
+        ownerMemberId: url.searchParams.get("ownerMemberId") ?? "",
+        createdByMemberId: operator.memberId,
+        createdAt: version.uploadedAt,
+        versionCount: 0,
+        currentVersion: version,
+      };
+      documents.unshift(document);
+    }
+    document.versionCount = history.length;
+    document.currentVersion = version;
+    return route.fulfill({ status: 201, json: { access: operator, document, version } });
+  }
+
+  return {
+    uploads,
+    versions,
+    async install() {
+      await page.route(documentsPath, (route) => {
+        if (route.request().method() === "POST") return store(route, null);
+        const search = new URL(route.request().url()).searchParams.get("search")?.toLowerCase() ?? "";
+        const matching = documents.filter((item) => item.title.toLowerCase().includes(search));
+        return route.fulfill({ json: { access: operator, limits, documents: matching, total: matching.length, nextBefore: null } });
+      });
+      await page.route(/\/api\/documents\/(\d+)\/versions(?:\?|$)/, (route) =>
+        store(route, /\/api\/documents\/(\d+)\//.exec(route.request().url())![1]!));
+      await page.route(/\/api\/documents\/(\d+)(?:\?|$)/, (route) => {
+        const id = /\/api\/documents\/(\d+)/.exec(route.request().url())![1]!;
+        const document = documents.find((item) => item.id === id);
+        if (!document) return route.fulfill({ status: 404, json: { error: "not_found" } });
+        return route.fulfill({ json: { access: operator, limits, document, versions: versions.get(id), nextBefore: null } });
+      });
+    },
+  };
+}
+
+test("uploads a document, adds a version and keeps the first version downloadable with its hash", async ({ page }) => {
+  await sessions(page, operator);
+  const api = documentApi(page);
+  await api.install();
+  await page.goto("/?view=evidence&section=documents");
+  await expect(page.getByRole("heading", { name: "No documents yet" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Documents", exact: true })).toHaveAttribute("aria-current", "true");
+
+  const first = Buffer.from("%PDF-1.7 Northwind access review, first quarter");
+  await page.getByRole("button", { name: "Upload document" }).click();
+  const drawer = page.getByRole("dialog", { name: "Upload document" });
+  await drawer.getByRole("button", { name: "Upload" }).click();
+  await expect(drawer).toBeVisible();
+  expect(api.uploads).toHaveLength(0);
+  await drawer.locator("input[type=file]").setInputFiles({ name: "Access review Q1.pdf", mimeType: "application/pdf", buffer: first });
+  await expect(drawer.getByRole("textbox", { name: /^Title/ })).toHaveValue("Access review Q1");
+  await drawer.getByRole("button", { name: "Upload" }).click();
+  await expect(drawer).toBeHidden();
+  expect(api.uploads[0]!.params.get("sha256")).toBe(sha256(first));
+  expect(api.uploads[0]!.params.get("ownerMemberId")).toBe(operator.memberId);
+  expect(api.uploads[0]!.contentType).toBe("application/pdf");
+
+  const detail = page.getByRole("region", { name: "Access review Q1" });
+  await expect(detail.getByRole("heading", { name: "Access review Q1" })).toBeVisible();
+  const second = Buffer.from("%PDF-1.7 Northwind access review, second quarter");
+  await detail.getByRole("button", { name: "Upload new version" }).click();
+  const versionDrawer = page.getByRole("dialog", { name: "Upload new version" });
+  await versionDrawer.locator("input[type=file]").setInputFiles({ name: "Access review Q2.pdf", mimeType: "application/pdf", buffer: second });
+  await versionDrawer.getByRole("button", { name: "Upload" }).click();
+  await expect(versionDrawer).toBeHidden();
+  expect(api.uploads[1]!.path).toBe("/api/documents/1/versions");
+
+  const rows = detail.getByRole("table", { name: "Versions" }).getByRole("row");
+  await expect(rows).toHaveCount(3);
+  await expect(detail.getByRole("link", { name: "Download version 1" }))
+    .toHaveAttribute("href", "/api/documents/1/versions/1/download");
+  expect(api.versions.get("1")!.at(-1)!.digest).toBe(sha256(first));
+  await expect(detail.getByText(sha256(first))).toHaveCount(0);
+  await expect(detail.getByRole("button", { name: "Copy SHA-256 hash" })).toHaveCount(2);
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(results.violations).toEqual([]);
+});
+
+test("refuses a file type outside the allow-list before uploading", async ({ page }) => {
+  await sessions(page, operator);
+  const api = documentApi(page);
+  await api.install();
+  await page.goto("/?view=evidence&section=documents");
+  await page.getByRole("button", { name: "Upload document" }).click();
+  const drawer = page.getByRole("dialog", { name: "Upload document" });
+  await drawer.locator("input[type=file]").setInputFiles({ name: "payload.html", mimeType: "text/html", buffer: Buffer.from("<script></script>") });
+  await drawer.getByRole("button", { name: "Upload" }).click();
+  await expect(drawer).toBeVisible();
+  expect(api.uploads).toHaveLength(0);
+});
+
+test("keeps reviewers out of the documents section", async ({ page }) => {
+  await sessions(page, reviewer);
+  let documentRequests = 0;
+  await page.route(documentsPath, (route) => {
+    documentRequests += 1;
+    return route.fulfill({ status: 403, json: { error: "document_access_denied" } });
+  });
+  await page.goto("/?view=evidence&section=documents");
+  await expect(page.getByRole("heading", { name: "View unavailable" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Upload document" })).toHaveCount(0);
+  expect(documentRequests).toBe(0);
+});

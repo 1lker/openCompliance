@@ -10,13 +10,14 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { controlEventLabels } from "./controlEventLabels";
-import { auditStatementRead, checkExceptionEventLabels, policyEventLabels, statementExported, type ActivityEvent } from "./transport";
+import { auditStatementRead, checkExceptionEventLabels, documentEventLabels, policyEventLabels, statementExported, type ActivityEvent } from "./transport";
 import { useWorkspaceActivity } from "./useWorkspaceActivity";
 
 const labels = new Map([
   ...controlEventLabels,
   ...checkExceptionEventLabels,
   ...policyEventLabels,
+  ...documentEventLabels,
   ["access_issued", "Access granted"],
   ["access_revoked", "Access revoked"],
   ["member_added", "Member added"],
@@ -63,6 +64,8 @@ const targets = [
   ["Statement", "applicabilityStatementId"],
   ["Policy", "policyId"],
   ["Revision", "policyRevision"],
+  ["Document", "documentId"],
+  ["Version", "documentVersion"],
 ] as const;
 
 function ActivityId({ label, value }: { label: string; value: string }) {
