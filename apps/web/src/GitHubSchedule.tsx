@@ -1,7 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
-import { Badge } from "@astryxdesign/core/Badge";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
+import { Icon } from "@astryxdesign/core/Icon";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
@@ -18,7 +18,8 @@ import { isCoverageLag, RUN_REASONS } from "./collection-coverage/coverageText";
 import GitHubWindow from "./GitHubWindow";
 import type { ScheduleSnapshot } from "./overview-workflow/workflowState";
 import { DateText } from "./ui/DateText";
-import { CheckResult, CheckTimestamp, evidenceHref } from "./WorkspaceOverview";
+import "./ui/icons";
+import { CheckResult, evidenceHref } from "./WorkspaceOverview";
 
 const schedulePath = "/api/connectors/github/schedule";
 const maxIntervalHours = 168;
@@ -134,7 +135,7 @@ function RunRow({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
     <ListItem
       label={
         <Text weight="semibold">
-          Due <CheckTimestamp value={run.dueAt} />
+          Due <DateText value={run.dueAt} withTime />
         </Text>
       }
       description={
@@ -144,17 +145,19 @@ function RunRow({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
               <Text type="supporting">Result</Text>
               <CheckResult status={run.result} />
             </HStack>
-            <HStack as="span" gap={1} vAlign="center">
+            <HStack as="span" gap={1} vAlign="center" className="oc-status-text">
               <Text type="supporting">Coverage</Text>
-              <Badge
-                label={run.complete ? "Complete" : "Incomplete"}
-                variant={run.complete ? "neutral" : "warning"}
+              <Icon
+                icon={run.complete ? "oc:coverageCurrent" : "warning"}
+                size="sm"
+                color={run.complete ? "secondary" : "warning"}
               />
+              <Text type="body">{run.complete ? "Complete" : "Incomplete"}</Text>
             </HStack>
           </HStack>
           <Text type="supporting" color="secondary">
-            Observed <CheckTimestamp value={run.observedAt} /> · Window{" "}
-            <CheckTimestamp value={run.windowFrom} /> to <CheckTimestamp value={run.windowUntil} /> · Rule
+            Observed <DateText value={run.observedAt} withTime /> · Window{" "}
+            <DateText value={run.windowFrom} withTime /> to <DateText value={run.windowUntil} withTime /> · Rule
             version {run.ruleVersion}
           </Text>
           {explanation && (
@@ -400,7 +403,7 @@ export default function GitHubSchedule({
           {(summary.configured || summary.schedule) && (
             <MetadataList columns="multi">
               <MetadataListItem label="Schedule">
-                <Badge label={enabled ? "Enabled" : "Disabled"} />
+                <Text type="body">{enabled ? "Enabled" : "Disabled"}</Text>
               </MetadataListItem>
               {summary.configured && enabled && !summary.requiresScopeRefresh && summary.schedule?.nextRunAt && (
                 <MetadataListItem label="Next run">
