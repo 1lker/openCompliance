@@ -61,6 +61,52 @@ function decodeEntry(value: unknown): StatementEntry & { id: string } {
   };
 }
 
+function sameStatement(actual: Statement, selected: Statement) {
+  return actual.id === selected.id && actual.title === selected.title && actual.createdAt === selected.createdAt
+    && actual.createdByMemberId === selected.createdByMemberId && actual.entryCount === selected.entryCount;
+}
+
+function sameEntry(actual: StatementEntry, known: StatementEntry) {
+  return actual.controlRevision === known.controlRevision && actual.controlTitle === known.controlTitle
+    && actual.controlScope === known.controlScope && actual.applicability === known.applicability
+    && actual.controlApplicabilityRationale === known.controlApplicabilityRationale
+    && actual.rationale === known.rationale && actual.implementationStatus === known.implementationStatus;
+}
+
+export function verifyStatementExport(text: string, selected: Statement, known: readonly StatementEntry[]) {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw new ControlScopeError();
+  }
+  const payload = record(value);
+  const { formatVersion, statement, entries } = payload;
+  if (Object.keys(payload).length !== 3 || formatVersion !== 1
+    || Object.keys(record(statement)).length !== 5 || !sameStatement(decodeStatement(statement), selected)
+    || !Array.isArray(entries) || entries.length !== selected.entryCount) throw new ControlScopeError();
+
+  // Original bytes are downloaded. Reject duplicate keys hidden by JSON.parse.
+  let fieldCount = 0;
+  for (const token of text.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?/g)) {
+    if (token[1] !== undefined) fieldCount += 1;
+  }
+  if (fieldCount !== 8 + entries.length * 8) throw new ControlScopeError();
+
+  const remaining = new Map(known.map((entry) => [entry.controlId, entry]));
+  let before: bigint | undefined;
+  for (const raw of entries) {
+    if (Object.keys(record(raw)).length !== 8) throw new ControlScopeError();
+    const entry = decodeEntry(raw);
+    const id = BigInt(entry.controlId);
+    const observed = remaining.get(entry.controlId);
+    if ((before !== undefined && id >= before) || (observed && !sameEntry(entry, observed))) throw new ControlScopeError();
+    remaining.delete(entry.controlId);
+    before = id;
+  }
+  if (remaining.size > 0) throw new ControlScopeError();
+}
+
 export function normalizeStatement(rawTitle: string, selected: readonly DraftEntry[]): { value: StatementInput } | { error: string } {
   const title = trimProgramText(rawTitle);
   if (!validText(title, 160)) return { error: "Enter a title of up to 160 characters." };
@@ -86,8 +132,7 @@ export async function listStatementControls(
   const { payload, status } = await requestControlResponse(`${statementsPath}/${encodeURIComponent(selected.id)}${query}`, access, { signal });
   const actual = decodeStatement(payload.statement);
   const { entries, nextBefore } = payload;
-  if (status !== 200 || actual.id !== selected.id || actual.title !== selected.title || actual.createdAt !== selected.createdAt
-    || actual.createdByMemberId !== selected.createdByMemberId || actual.entryCount !== selected.entryCount
+  if (status !== 200 || !sameStatement(actual, selected)
     || !Array.isArray(entries) || entries.length > 30) {
     throw new ControlScopeError();
   }

@@ -3,8 +3,9 @@ import type { components, paths } from "../generated/schema";
 import { sameAccess } from "../workspace-session/selectors";
 import { controlEventLabels } from "./controlEventLabels";
 
-export type ActivityEvent = components["schemas"]["ActivityEvent"];
 type ActivityPage = paths["/api/workspace/activity"]["get"]["responses"][200]["content"]["application/json"];
+export type ActivityEvent = components["schemas"]["ActivityEvent"] & { applicabilityStatementId: string | null };
+export const statementExported = "applicability_statement_exported";
 
 export class ActivityScopeError extends Error {}
 
@@ -35,20 +36,29 @@ function decodeControlTarget(kind: string, { controlId, controlRevision }: Recor
 
 function decodeEvent(value: unknown): ActivityEvent {
   if (!isRecord(value)) throw new Error("Invalid activity event");
-  const { id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId } = value;
+  const { id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, applicabilityStatementId } = value;
   if (!isPositiveId(id) || typeof recordedAt !== "string" || !Number.isFinite(Date.parse(recordedAt))
     || typeof kind !== "string" || typeof memberId !== "string" || !/^[a-z0-9_-]{1,64}$/.test(memberId)
     || !isTargetId(checkId) || !isTargetId(externalFindingId) || !isTargetId(auditEngagementId) || !isTargetId(auditItemId)) {
     throw new Error("Invalid activity event");
   }
   const control = decodeControlTarget(kind, value);
-  if (control.controlId !== null && [checkId, externalFindingId, auditEngagementId, auditItemId].some((target) => target !== null)) {
+  const otherTargets = [checkId, externalFindingId, auditEngagementId, auditItemId];
+  if (control.controlId !== null && otherTargets.some((target) => target !== null)) {
     throw new Error("Invalid activity control target");
   }
-  return { id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, ...control };
+  if (kind === statementExported
+    ? !isPositiveId(applicabilityStatementId) || otherTargets.some((target) => target !== null)
+    : applicabilityStatementId != null) throw new Error("Invalid activity statement target");
+  return {
+    id, recordedAt, kind, memberId, checkId, externalFindingId, auditEngagementId, auditItemId, ...control,
+    applicabilityStatementId: typeof applicabilityStatementId === "string" ? applicabilityStatementId : null,
+  };
 }
 
-export async function listActivity(access: WorkspaceAccess, before: string | null, signal: AbortSignal): Promise<ActivityPage> {
+export async function listActivity(
+  access: WorkspaceAccess, before: string | null, signal: AbortSignal,
+): Promise<Omit<ActivityPage, "events"> & { events: ActivityEvent[] }> {
   const query = before === null ? "" : `?${new URLSearchParams({ before })}`;
   const response = await fetch(`/api/workspace/activity${query}`, {
     cache: "no-store",
