@@ -82,6 +82,7 @@ pub(crate) mod prowler;
 pub(crate) mod readiness;
 pub(crate) mod revisions;
 pub(crate) mod scope_links;
+pub(crate) mod starter_controls;
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -276,26 +277,7 @@ pub(crate) async fn create(
         Role::Operator,
     )
     .await?;
-    let created = sqlx::query_scalar::<_, i64>(
-        "INSERT INTO program_controls
-            (workspace_id, title, objective, scope, owner_member_id, applicability,
-             applicability_rationale, next_review_on, created_by_member_id, request_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-         ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING RETURNING id",
-    )
-    .bind(&member.workspace_id)
-    .bind(&definition.title)
-    .bind(&definition.objective)
-    .bind(&definition.scope)
-    .bind(&definition.owner_member_id)
-    .bind(definition.applicability)
-    .bind(&definition.applicability_rationale)
-    .bind(definition.next_review_on)
-    .bind(&member.member_id)
-    .bind(&input.request_id)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(access::unavailable)?;
+    let created = insert_control(&mut tx, &member, definition, &input.request_id).await?;
     let control = by_request(&mut tx, &member, &input.request_id)
         .await?
         .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
@@ -313,6 +295,35 @@ pub(crate) async fn create(
         StatusCode::OK
     };
     finish_write(tx, member, control, definition, status).await
+}
+
+/// Records a control at revision 1. Returns None when the member already used the request ID.
+async fn insert_control(
+    connection: &mut PgConnection,
+    member: &Member,
+    definition: &ControlDefinition,
+    request_id: &str,
+) -> Result<Option<i64>, ApiFailure> {
+    sqlx::query_scalar::<_, i64>(
+        "INSERT INTO program_controls
+            (workspace_id, title, objective, scope, owner_member_id, applicability,
+             applicability_rationale, next_review_on, created_by_member_id, request_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+         ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING RETURNING id",
+    )
+    .bind(&member.workspace_id)
+    .bind(&definition.title)
+    .bind(&definition.objective)
+    .bind(&definition.scope)
+    .bind(&definition.owner_member_id)
+    .bind(definition.applicability)
+    .bind(&definition.applicability_rationale)
+    .bind(definition.next_review_on)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(access::unavailable)
 }
 
 enum ControlActivity {

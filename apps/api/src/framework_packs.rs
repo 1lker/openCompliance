@@ -34,11 +34,11 @@ pub(crate) enum Origin {
 pub(crate) struct WriteBinding {
     workspace_id: String,
     member_id: String,
-    request_id: String,
+    pub(crate) request_id: String,
 }
 
 impl WriteBinding {
-    fn authorize(&self, member: &Member) -> Result<(), ApiFailure> {
+    pub(crate) fn authorize(&self, member: &Member) -> Result<(), ApiFailure> {
         if self.workspace_id != member.workspace_id {
             return Err(not_found());
         }

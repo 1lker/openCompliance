@@ -202,7 +202,12 @@ pub(crate) struct AppState {
         framework_packs::packs::set_activation,
         framework_packs::gaps::requirements,
         framework_packs::gaps::map,
-        framework_packs::gaps::for_control
+        framework_packs::gaps::for_control,
+        control_register::starter_controls::adoption::list,
+        control_register::starter_controls::adoption::adopt,
+        control_register::starter_controls::import::import,
+        control_register::starter_controls::updates::read,
+        control_register::starter_controls::updates::apply_update
     ),
     components(schemas(Health, ApiError)),
     info(title = "Open Compliance API")
@@ -1043,6 +1048,23 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/framework-packs/controls/{id}/requirements",
             get(framework_packs::gaps::for_control),
+        )
+        .route(
+            "/starter-controls",
+            get(control_register::starter_controls::adoption::list),
+        )
+        .route(
+            "/starter-controls/adoptions",
+            post(control_register::starter_controls::adoption::adopt),
+        )
+        .route(
+            "/starter-controls/imports",
+            post(control_register::starter_controls::import::import),
+        )
+        .route(
+            "/starter-controls/controls/{id}/library-update",
+            get(control_register::starter_controls::updates::read)
+                .post(control_register::starter_controls::updates::apply_update),
         )
         .fallback(api_not_found)
         .layer(SetResponseHeaderLayer::overriding(

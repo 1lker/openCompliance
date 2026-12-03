@@ -23,6 +23,7 @@ use crate::{
     control_register::{
         ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id,
         revisions::{current_revision, require_control},
+        starter_controls::adoption::{self as starter_adoption, NotAdoptedEntry},
     },
 };
 
@@ -79,6 +80,8 @@ pub(crate) struct Requirement {
     description: Option<String>,
     state: RequirementState,
     controls: Vec<MappedControl>,
+    /// Starter controls for this requirement the team chose not to adopt.
+    not_adopted: Vec<NotAdoptedEntry>,
 }
 
 #[derive(Default, Serialize, ToSchema)]
@@ -201,6 +204,11 @@ pub(crate) async fn requirements(
     .await
     .map_err(access::unavailable)?;
     let summary = packs::summary(&mut tx, &member, &path).await?;
+    let mut not_adopted = if path.origin == Origin::Shipped {
+        starter_adoption::not_adopted(&mut tx, &member, &path.framework, &path.edition).await?
+    } else {
+        HashMap::new()
+    };
     tx.commit().await.map_err(access::unavailable)?;
 
     let parents: HashSet<&str> = rows
@@ -238,6 +246,7 @@ pub(crate) async fn requirements(
             description: row.description.clone(),
             state,
             controls,
+            not_adopted: not_adopted.remove(&row.identifier).unwrap_or_default(),
         });
     }
     if let Some(section) = &section {
