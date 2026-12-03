@@ -28,7 +28,7 @@ mod workspace_activity;
 use std::{
     env,
     error::Error,
-    fs::File,
+    fs::{self, File},
     io::{self, Write},
     path::{Path, PathBuf},
     sync::Arc,
@@ -250,7 +250,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .max_connections(5)
         .acquire_timeout(Duration::from_secs(3))
         .connect_with(options)
-        .await?;
+        .await
+        .map_err(|_| io::Error::other("Could not connect to the configured PostgreSQL database"))?;
     MIGRATIONS.run(&pool).await?;
 
     if let Some(command) = command {
@@ -395,9 +396,31 @@ fn runtime_access_configuration() -> io::Result<RuntimeAccess> {
     })
 }
 
-fn database_options() -> Result<PgConnectOptions, Box<dyn Error>> {
-    Ok(env::var("DATABASE_URL")?
-        .parse::<PgConnectOptions>()?
+fn database_options() -> io::Result<PgConnectOptions> {
+    let invalid_url = || io::Error::other("Invalid PostgreSQL connection URL");
+    let source = match (
+        env::var_os("DATABASE_URL"),
+        env::var_os("DATABASE_URL_FILE"),
+    ) {
+        (Some(url), None) => url.into_string().map_err(|_| invalid_url())?,
+        (None, Some(path)) => fs::read_to_string(path)
+            .map_err(|_| io::Error::other("Could not read the PostgreSQL connection URL file"))?,
+        _ => {
+            return Err(io::Error::other(
+                "Configure exactly one of DATABASE_URL or DATABASE_URL_FILE",
+            ));
+        }
+    };
+    let url = source
+        .strip_suffix("\r\n")
+        .or_else(|| source.strip_suffix('\n'))
+        .unwrap_or(&source);
+    if url.is_empty() || url.chars().any(char::is_control) {
+        return Err(invalid_url());
+    }
+    Ok(url
+        .parse::<PgConnectOptions>()
+        .map_err(|_| invalid_url())?
         .options([("timezone", "UTC")]))
 }
 

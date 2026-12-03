@@ -39,6 +39,21 @@ The command prints one JSON object containing only status labels. It exits 0 whe
 
 Origin, sign-in, and optional connector settings use the same local validators as startup. On a current database, implicit preview sign-in and the approval example also check the saved authentication policy. The example requires a database that has never used shared sign-in. The evidence store check validates its directory configuration. Provider discovery, live connection verification, artifact reference checks, and validation of every database object are outside this check.
 
+### Use external PostgreSQL
+
+Store the provider's PostgreSQL connection URL on the Docker host as a single line in a private file. The app container runs as UID/GID `10001`. Give that identity read access to the file and restrict access to it on the host. For a server outside a private local network, use `sslmode=verify-full` in the URL and the hostname on the server certificate. If the provider requires a custom CA, mount it read-only in the app container and supply its container path with `sslrootcert`.
+
+```sh
+export OPEN_COMPLIANCE_DATABASE_URL_FILE=/secure/open-compliance/postgres-url
+docker compose -p open-compliance-external -f compose.yaml -f compose.external-postgres.yaml up --build -d
+docker compose -p open-compliance-external -f compose.yaml -f compose.external-postgres.yaml \
+  run --rm --no-deps app check-deployment
+```
+
+A new external database reports `empty` until the app applies its first migrations. Run the deployment check before starting against an existing database.
+
+The overlay mounts the URL as a read-only Compose secret and leaves the bundled database inactive. Run it under a separate Compose project. The external host must be reachable from the app container. For direct binary or custom container deployments, configure exactly one of `DATABASE_URL` and `DATABASE_URL_FILE`. Use the external database's backup and restore tooling. [Recovery procedures](docs/workspace-recovery.md)
+
 ### Run the change approval example
 
 The example runs the same versioned approval check used by the GitHub connector. It uses a dedicated Compose project and database volume, local sign-in, and bundled synthetic snapshots. It starts without a GitHub App or identity provider.

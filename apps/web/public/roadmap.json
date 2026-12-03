@@ -409,9 +409,10 @@
         {
           "id": "production-deployment",
           "title": "Production deployment and diagnostics",
-          "description": "Check deployment settings and PostgreSQL migrations with a read-only command. Add production guidance for TLS, secrets, external storage, and recovery.",
+          "description": "Check deployment and migration status and connect to external PostgreSQL with a mounted URL file. Add shared HTTPS ingress, external evidence storage, and recovery checks.",
           "status": "in_progress",
-          "pullRequest": 87
+          "pullRequest": 87,
+          "relatedPullRequests": [89]
         },
         {
           "id": "public-release",
