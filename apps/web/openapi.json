@@ -8265,16 +8265,29 @@
           {
             "name": "before",
             "in": "query",
-            "description": "Use nextBefore from the preceding page",
+            "description": "Use nextBefore from the preceding page.",
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Active by default.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "retired"
+              ]
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "Up to 30 scope entries in the active operator workspace, newest first",
+            "description": "Up to 30 active or retired scope entries in the active operator workspace, newest first",
             "content": {
               "application/json": {
                 "schema": {
@@ -8284,7 +8297,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor",
+            "description": "Invalid page cursor or status filter",
             "content": {
               "application/json": {
                 "schema": {
@@ -8352,7 +8365,7 @@
             }
           },
           "201": {
-            "description": "Scope entry recorded",
+            "description": "Scope entry recorded with its first in-scope period",
             "content": {
               "application/json": {
                 "schema": {
@@ -8413,6 +8426,650 @@
           },
           "500": {
             "description": "The scope entry could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/program/scope/{id}": {
+      "get": {
+        "tags": [
+          "control_register::program_scope"
+        ],
+        "operationId": "getProgramScopeEntry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Scope entry ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current definition, status and in-scope periods of one entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeEntryDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scope entry ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scope entry unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Scope entry could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/program/scope/{id}/coverage": {
+      "get": {
+        "tags": [
+          "control_register::program_scope::periods"
+        ],
+        "operationId": "getProgramScopeCoverage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Scope entry ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First UTC day of the period, inclusive.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "description": "Last UTC day of the period, inclusive.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Whether the entry was in scope during the period",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeCoverage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid entry ID or period",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scope entry unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Scope coverage could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/program/scope/{id}/open-work": {
+      "get": {
+        "tags": [
+          "control_register::program_scope::periods"
+        ],
+        "operationId": "listProgramScopeOpenWork",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Scope entry ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Open evidence requests on controls currently assigned to the entry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeOpenWork"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid scope entry ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scope entry unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Open work could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/program/scope/{id}/periods": {
+      "post": {
+        "tags": [
+          "control_register::program_scope::periods"
+        ],
+        "operationId": "reenterProgramScopeEntry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Scope entry ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReenterScopeEntry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The original period for an identical request by this operator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeEntryResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "A new in-scope period recorded after the retirement gap",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeEntryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing reason, invalid date, or a start before the previous retirement day",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scope entry unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The latest period changed, the entry is still in scope, or the request ID belongs to a different period",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The period could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/program/scope/{id}/retirement": {
+      "post": {
+        "tags": [
+          "control_register::program_scope::periods"
+        ],
+        "operationId": "retireProgramScopeEntry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Scope entry ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetireScopeEntry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The original retirement for an identical request by this operator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeEntryResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Retirement recorded on the open in-scope period",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeEntryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing reason, invalid date, or a retirement day before the period starts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scope entry or period unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The period changed or the request ID belongs to a different retirement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The retirement could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/program/scope/{id}/revisions": {
+      "get": {
+        "tags": [
+          "control_register::program_scope::revisions"
+        ],
+        "operationId": "listProgramScopeEntryRevisions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Scope entry ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding history page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 immutable name and description revisions, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeEntryRevisionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid entry ID or revision cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scope entry unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Scope entry revisions could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "control_register::program_scope::revisions"
+        ],
+        "operationId": "appendProgramScopeEntryRevision",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Scope entry ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviseScopeEntry"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The original revision for an identical request by this operator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeEntryResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New name and description recorded as a revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeEntryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid revision, name, description or request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Scope entry unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Expected revision is stale or request ID belongs to a different revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The revision could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -11598,6 +12255,14 @@
             "maxLength": 1000,
             "minLength": 1
           },
+          "inScopeFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "First UTC day in scope. Defaults to the day the entry is recorded."
+          },
           "kind": {
             "$ref": "#/components/schemas/ScopeKind"
           },
@@ -13617,6 +14282,38 @@
           }
         }
       },
+      "OpenEvidenceRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "controlId",
+          "controlTitle",
+          "assigneeMemberId",
+          "prompt",
+          "dueOn"
+        ],
+        "properties": {
+          "assigneeMemberId": {
+            "type": "string"
+          },
+          "controlId": {
+            "type": "string"
+          },
+          "controlTitle": {
+            "type": "string"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "prompt": {
+            "type": "string"
+          }
+        }
+      },
       "OperatorRequest": {
         "type": "object",
         "description": "Every write names the session it expects and carries a request ID.",
@@ -14861,6 +15558,45 @@
           "recorded"
         ]
       },
+      "ReenterScopeEntry": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "expectedPeriodId",
+          "inScopeFrom",
+          "reason"
+        ],
+        "properties": {
+          "expectedPeriodId": {
+            "type": "string",
+            "description": "The latest, retired period this new period follows."
+          },
+          "inScopeFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "First UTC day back in scope; on or after the previous retirement day."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Up to 2,000 characters after trimming."
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "RemediationResponse": {
         "type": "object",
         "required": [
@@ -15025,6 +15761,45 @@
             }
           }
         ]
+      },
+      "RetireScopeEntry": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "periodId",
+          "retiredOn",
+          "reason"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "periodId": {
+            "type": "string",
+            "description": "The open in-scope period this retirement closes."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Up to 2,000 characters after trimming."
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "retiredOn": {
+            "type": "string",
+            "format": "date",
+            "description": "First UTC day the entry is out of scope. A future day takes effect on that day."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "ReviewDecision": {
         "type": "string",
@@ -15378,6 +16153,46 @@
                 "$ref": "#/components/schemas/RiskTreatment"
               }
             ]
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReviseScopeEntry": {
+        "type": "object",
+        "required": [
+          "expectedRevision",
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "name",
+          "description"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
           },
           "workspaceId": {
             "type": "string"
@@ -15747,6 +16562,36 @@
           }
         }
       },
+      "ScopeCoverage": {
+        "type": "object",
+        "required": [
+          "access",
+          "scopeEntryId",
+          "from",
+          "until",
+          "inScope"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "inScope": {
+            "type": "boolean",
+            "description": "True when the entry is in scope on at least one day of the period."
+          },
+          "scopeEntryId": {
+            "type": "string"
+          },
+          "until": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
       "ScopeEntry": {
         "type": "object",
         "required": [
@@ -15779,6 +16624,29 @@
           }
         }
       },
+      "ScopeEntryDetail": {
+        "type": "object",
+        "required": [
+          "access",
+          "entry",
+          "periods"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "entry": {
+            "$ref": "#/components/schemas/ScopeRegisterEntry"
+          },
+          "periods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScopePeriod"
+            },
+            "description": "Up to 30 in-scope periods, newest first."
+          }
+        }
+      },
       "ScopeEntryPage": {
         "type": "object",
         "required": [
@@ -15793,7 +16661,7 @@
           "entries": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ScopeEntry"
+              "$ref": "#/components/schemas/ScopeRegisterEntry"
             }
           },
           "nextBefore": {
@@ -15815,7 +16683,61 @@
             "$ref": "#/components/schemas/Member"
           },
           "entry": {
-            "$ref": "#/components/schemas/ScopeEntry"
+            "$ref": "#/components/schemas/ScopeRegisterEntry"
+          }
+        }
+      },
+      "ScopeEntryRevision": {
+        "type": "object",
+        "required": [
+          "revision",
+          "name",
+          "description",
+          "revisedAt",
+          "revisedByMemberId"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "revisedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revisedByMemberId": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ScopeEntryRevisionPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "revisions",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScopeEntryRevision"
+            }
           }
         }
       },
@@ -15906,6 +16828,166 @@
           "system",
           "entity",
           "environment"
+        ]
+      },
+      "ScopeOpenWork": {
+        "type": "object",
+        "required": [
+          "access",
+          "evidenceRequests",
+          "openEvidenceRequests"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "evidenceRequests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpenEvidenceRequest"
+            },
+            "description": "Up to 30 open requests, earliest due first."
+          },
+          "openEvidenceRequests": {
+            "type": "integer",
+            "format": "int64",
+            "description": "All open requests on controls whose current revision is assigned to this entry."
+          }
+        }
+      },
+      "ScopePeriod": {
+        "type": "object",
+        "required": [
+          "id",
+          "inScopeFrom",
+          "enteredAt",
+          "enteredByMemberId",
+          "entryReason",
+          "retiredOn",
+          "retiredAt",
+          "retiredByMemberId",
+          "retirementReason"
+        ],
+        "properties": {
+          "enteredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "enteredByMemberId": {
+            "type": "string"
+          },
+          "entryReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "inScopeFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "retiredAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "retiredByMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "retiredOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "retirementReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ScopeRegisterEntry": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ScopeEntry"
+          },
+          {
+            "type": "object",
+            "required": [
+              "revision",
+              "revisedAt",
+              "revisedByMemberId",
+              "status",
+              "latestPeriodId",
+              "inScopeFrom",
+              "retiredOn",
+              "linkedControls",
+              "linkedRisks"
+            ],
+            "properties": {
+              "inScopeFrom": {
+                "type": "string",
+                "format": "date",
+                "description": "First UTC day of the latest in-scope period."
+              },
+              "latestPeriodId": {
+                "type": "string"
+              },
+              "linkedControls": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Controls whose current revision is assigned to this entry."
+              },
+              "linkedRisks": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Risks whose current assessment names this entry."
+              },
+              "retiredOn": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date",
+                "description": "First UTC day out of scope for the latest period, when a retirement is recorded."
+              },
+              "revisedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "revisedByMemberId": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "status": {
+                "$ref": "#/components/schemas/ScopeStatus"
+              }
+            }
+          }
+        ]
+      },
+      "ScopeStatus": {
+        "type": "string",
+        "description": "Where an entry stands on the current UTC day, from its in-scope periods.",
+        "enum": [
+          "pending",
+          "active",
+          "retiring",
+          "retired"
         ]
       },
       "SelectedCheck": {
