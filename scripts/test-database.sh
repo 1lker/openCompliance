@@ -12,7 +12,9 @@
 # <prefix>_main is created once and reused, so a second run proves the tests
 # do not depend on an empty database. The other seven tests change the
 # deployment-wide sign-in policy, seed the fixed bundled example or demand a blank database, so each gets its own
-# freshly created database on every run.
+# freshly created database on every run. Those seven are dropped when the script
+# exits, pass or fail; <prefix>_main stays until you drop it:
+#   psql <admin-database-url> -c "DROP DATABASE <prefix>_main WITH (FORCE)"
 # Set PSQL to a different client command when psql is not on the PATH.
 set -eu
 
@@ -44,17 +46,27 @@ recreate() {
     sql "CREATE DATABASE $1"
 }
 
+per_run="deploy oidc google policy capture_policy verify_policy example"
+cleanup() {
+    result=$?
+    trap - EXIT
+    for name in $per_run; do
+        sql "DROP DATABASE IF EXISTS ${prefix}_$name WITH (FORCE)" || result=1
+    done
+    exit "$result"
+}
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 main="${prefix}_main"
 if ! database_exists "$main"; then
     sql "CREATE DATABASE $main"
 fi
-recreate "${prefix}_deploy"
-recreate "${prefix}_oidc"
-recreate "${prefix}_google"
-recreate "${prefix}_policy"
-recreate "${prefix}_capture_policy"
-recreate "${prefix}_verify_policy"
-recreate "${prefix}_example"
+for name in $per_run; do
+    recreate "${prefix}_$name"
+done
 
 OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL="$server_url/$main" \
 OPEN_COMPLIANCE_DEPLOYMENT_TEST_DATABASE_URL="$server_url/${prefix}_deploy" \
