@@ -1,9 +1,7 @@
 import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Card } from "@astryxdesign/core/Card";
 import { Code } from "@astryxdesign/core/Code";
-import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
@@ -11,7 +9,9 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
+import { useEffect } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import type { RemediationSnapshot } from "../overview-workflow/workflowState";
 import { CheckResult, evidenceHref } from "../WorkspaceOverview";
 import { OverviewAssignPanel } from "./OverviewAssignPanel";
 import { RemediationStatusBadge, TabularTimestamp } from "./RemediationPrimitives";
@@ -25,12 +25,14 @@ export interface OverviewRemediationSectionProps {
   access: WorkspaceAccess;
   checks: readonly RemediationCheckRef[];
   onAccessChange: (error?: ApiError) => void;
+  onSnapshot?: (snapshot: RemediationSnapshot) => void;
 }
 
 export function OverviewRemediationSection({
   access,
   checks,
   onAccessChange,
+  onSnapshot,
 }: OverviewRemediationSectionProps) {
   const {
     state,
@@ -62,13 +64,41 @@ export function OverviewRemediationSection({
     handleVerifyTask,
   } = useOverviewRemediations({ access, checks, onAccessChange });
 
+  useEffect(() => {
+    if (!onSnapshot) return;
+    if (state.kind === "unavailable" || state.kind === "denied") {
+      onSnapshot({ phase: "unavailable" });
+      return;
+    }
+    if (state.kind === "error") {
+      onSnapshot({ phase: "error" });
+      return;
+    }
+    if (ready) {
+      const openTasks = ready.page.tasks.filter((task) => task.proof == null).length;
+      onSnapshot({
+        phase: "ready",
+        openTasks,
+        totalTasksShown: ready.page.tasks.length,
+      });
+      return;
+    }
+    onSnapshot({ phase: "loading" });
+  }, [onSnapshot, ready, state.kind]);
+
   if (state.kind === "unavailable") return null;
 
   return (
-    <VStack as="section" gap={4} className="workspace-overview remediation-section" aria-labelledby="github-remediations-heading">
-      <Divider />
-      <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-        <Heading level={2} id="github-remediations-heading">GitHub remediations</Heading>
+    <VStack
+      as="section"
+      gap={2}
+      className="workspace-overview remediation-section overview-workflow-section"
+      aria-labelledby="github-remediations-heading"
+    >
+      <HStack gap={2} justify="between" vAlign="center" wrap="wrap" className="overview-section-header">
+        <Heading level={2} id="github-remediations-heading" tabIndex={-1}>
+          GitHub remediations
+        </Heading>
         <HStack gap={2} wrap="wrap">
           <Button
             label="Refresh"
@@ -105,7 +135,12 @@ export function OverviewRemediationSection({
               : "Remediation tasks could not be retrieved. Try again."
           }
           endContent={
-            <Button label="Retry" variant="secondary" className="remediation-action-button" onClick={reload} />
+            <Button
+              label="Retry"
+              variant="secondary"
+              className="remediation-action-button"
+              onClick={reload}
+            />
           }
         />
       )}
@@ -143,32 +178,36 @@ export function OverviewRemediationSection({
         />
       )}
 
-      {ready && (
-        ready.page.tasks.length === 0 ? (
-          <Text as="p" color="secondary">
+      {ready &&
+        (ready.page.tasks.length === 0 ? (
+          <Text as="p" color="secondary" className="overview-quiet-empty">
             Assigned GitHub remediation tasks will appear here.
           </Text>
         ) : (
           <VStack gap={3}>
-            {ready.page.tasks.map((task) => {
-              const isVerified = task.proof != null;
-              const ownerRemoved = !task.ownerMemberId;
-              const failureRun = runs?.find((run) => run.id === task.failureRunId) ?? null;
-              const proofCandidates = runs
-                ? selectEligibleProofCandidates(task, failureRun, runs, checks)
-                : [];
-              const verifyingThis = activeVerifyTaskId === task.id;
+            <VStack gap={0} className="overview-surface">
+              {ready.page.tasks.map((task) => {
+                const isVerified = task.proof != null;
+                const ownerRemoved = !task.ownerMemberId;
+                const failureRun = runs?.find((run) => run.id === task.failureRunId) ?? null;
+                const proofCandidates = runs
+                  ? selectEligibleProofCandidates(task, failureRun, runs, checks)
+                  : [];
+                const verifyingThis = activeVerifyTaskId === task.id;
 
-              return (
-                <Card key={task.id} className="remediation-card" padding={4}>
-                  <VStack gap={3}>
+                return (
+                  <VStack key={task.id} gap={3} className="remediation-card overview-remediation-row">
                     <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
                       <HStack gap={2} wrap="wrap" vAlign="center">
                         <CheckResult status="failed" />
                         <RemediationStatusBadge status={isVerified ? "verified" : "open"} />
                         {ownerRemoved && <Badge variant="neutral" label="Owner removed" />}
-                        {task.historyTruncated && <Badge variant="neutral" label="Latest 30 history entries" />}
-                        <Code color="secondary" className="remediation-code-wrap">Task {task.id}</Code>
+                        {task.historyTruncated && (
+                          <Badge variant="neutral" label="Latest 30 history entries" />
+                        )}
+                        <Code color="secondary" className="remediation-code-wrap">
+                          Task {task.id}
+                        </Code>
                       </HStack>
                       {!isVerified && (
                         <Button
@@ -198,20 +237,26 @@ export function OverviewRemediationSection({
                         {task.ownerMemberId ? (
                           <Code className="remediation-code-wrap">{task.ownerMemberId}</Code>
                         ) : (
-                          <Text type="supporting" color="secondary">Former operator removed</Text>
+                          <Text type="supporting" color="secondary">
+                            Former operator removed
+                          </Text>
                         )}
                       </MetadataListItem>
                       <MetadataListItem label="History entries">
                         <Text type="supporting" hasTabularNumbers>
-                          {task.historyTruncated ? `${task.history.length}+ retained` : String(task.history.length)}
+                          {task.historyTruncated
+                            ? `${task.history.length}+ retained`
+                            : String(task.history.length)}
                         </Text>
                       </MetadataListItem>
                     </MetadataList>
 
                     {task.proof && (
-                      <VStack gap={2} className="remediation-plan-block">
+                      <VStack gap={1.5} className="remediation-plan-block">
                         <HStack gap={2} wrap="wrap" vAlign="center">
-                          <Text type="supporting" weight="semibold">Later passing proof</Text>
+                          <Text type="supporting" weight="semibold">
+                            Later passing proof
+                          </Text>
                           <CheckResult status="passed" />
                         </HStack>
                         <HStack gap={2} wrap="wrap" vAlign="center">
@@ -229,8 +274,9 @@ export function OverviewRemediationSection({
                       </VStack>
                     )}
 
-                    {verifyingThis && !isVerified && (
-                      loadingRuns ? (
+                    {verifyingThis &&
+                      !isVerified &&
+                      (loadingRuns ? (
                         <Spinner label="Loading passing scheduled runs" />
                       ) : (
                         <RemediationProofPanel
@@ -254,18 +300,18 @@ export function OverviewRemediationSection({
                           }
                           onRefreshRuns={() => void fetchScheduleRuns({ append: false })}
                         />
-                      )
-                    )}
+                      ))}
                   </VStack>
-                </Card>
-              );
-            })}
+                );
+              })}
+            </VStack>
 
             {(ready.older || ready.page.nextBefore) && (
               <HStack gap={2} wrap="wrap">
                 {ready.older && (
                   <Button
                     label="Latest remediations"
+                    size="sm"
                     className="remediation-action-button"
                     isLoading={busyPage === "latest"}
                     isDisabled={busyPage !== undefined || reloading}
@@ -275,6 +321,7 @@ export function OverviewRemediationSection({
                 {ready.page.nextBefore && (
                   <Button
                     label="Older remediations"
+                    size="sm"
                     className="remediation-action-button"
                     isLoading={busyPage === "older"}
                     isDisabled={busyPage !== undefined || reloading}
@@ -284,8 +331,7 @@ export function OverviewRemediationSection({
               </HStack>
             )}
           </VStack>
-        )
-      )}
+        ))}
     </VStack>
   );
 }

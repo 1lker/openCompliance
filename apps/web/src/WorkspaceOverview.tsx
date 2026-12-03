@@ -7,7 +7,10 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { CheckStatus, Overview } from "./api";
+import { evidenceHref } from "./overview-workflow/workflowState";
 import "./workspace-overview.css";
+
+export { evidenceHref };
 
 const results: Record<
   CheckStatus,
@@ -46,23 +49,28 @@ const compactDateFormatter = new Intl.DateTimeFormat("en-GB", {
   timeZoneName: "short",
 });
 
-export function evidenceHref(checkId: string) {
-  return `/?${new URLSearchParams({ view: "evidence", check: checkId })}`;
-}
-
 export function CheckTimestamp({ value, compact = false }: { value: string; compact?: boolean }) {
   const date = new Date(value);
   if (compact) {
-    return <time dateTime={value} className="check-timestamp">{compactDateFormatter.format(date)}</time>;
+    return (
+      <time dateTime={value} className="check-timestamp">
+        {compactDateFormatter.format(date)}
+      </time>
+    );
   }
   const fraction = value.match(/\.(\d+)(?:Z|[+-]\d{2}:\d{2})$/)?.[1];
   const text = fraction
-    ? fullDateFormatter.formatToParts(date).map((part) =>
-        part.type === "second" ? `${part.value}.${fraction}` : part.value,
-      ).join("")
+    ? fullDateFormatter
+        .formatToParts(date)
+        .map((part) => (part.type === "second" ? `${part.value}.${fraction}` : part.value))
+        .join("")
     : fullDateFormatter.format(date);
 
-  return <time dateTime={value} className="check-timestamp">{text}</time>;
+  return (
+    <time dateTime={value} className="check-timestamp">
+      {text}
+    </time>
+  );
 }
 
 export function CheckResult({ status }: { status: CheckStatus }) {
@@ -91,7 +99,8 @@ function shareLabel(count: number, total: number) {
 }
 
 export default function WorkspaceOverview({ overview }: { overview: Overview }) {
-  const { total, passed, failed, insufficientEvidence, repositoryCount, latestCheckedAt, recentChecks } = overview;
+  const { total, passed, failed, insufficientEvidence, repositoryCount, latestCheckedAt, recentChecks } =
+    overview;
   const metrics: MetricSpec[] = [
     {
       label: "Total checks",
@@ -127,7 +136,9 @@ export default function WorkspaceOverview({ overview }: { overview: Overview }) 
     <VStack gap={5} className="workspace-overview">
       <VStack as="section" gap={2} aria-labelledby="check-results-heading">
         <HStack gap={2} justify="between" vAlign="center" wrap="wrap" className="overview-section-header">
-          <Heading level={2} id="check-results-heading">Check results</Heading>
+          <Heading level={2} id="check-results-heading">
+            Check results
+          </Heading>
           {latestCheckedAt && (
             <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
               Latest observation · <CheckTimestamp value={latestCheckedAt} compact />
@@ -146,7 +157,9 @@ export default function WorkspaceOverview({ overview }: { overview: Overview }) 
                 <span className={`overview-metric-icon overview-metric-icon-${tone}`} aria-hidden="true">
                   <Icon icon={icon} size="xsm" color="inherit" />
                 </span>
-                <Text type="label" color="secondary" className="overview-metric-label">{label}</Text>
+                <Text type="label" color="secondary" className="overview-metric-label">
+                  {label}
+                </Text>
               </dt>
               <dd className="overview-metric-value">
                 <Text type="display-3" weight="semibold" hasTabularNumbers className="overview-metric-count">
@@ -165,12 +178,16 @@ export default function WorkspaceOverview({ overview }: { overview: Overview }) 
 
       <VStack as="section" gap={2} aria-labelledby="recent-checks-heading">
         <HStack gap={2} justify="between" vAlign="center" wrap="wrap" className="overview-section-header">
-          <Heading level={2} id="recent-checks-heading">Recent checks</Heading>
+          <Heading level={2} id="recent-checks-heading">
+            Recent checks
+          </Heading>
           <HStack gap={3} vAlign="center" wrap="wrap">
             <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
               Showing {recentChecks.length} of {total}
             </Text>
-            <Link href="/?view=evidence" hasUnderline>View all checks</Link>
+            <Link href="/?view=evidence" hasUnderline>
+              View all checks
+            </Link>
           </HStack>
         </HStack>
 
