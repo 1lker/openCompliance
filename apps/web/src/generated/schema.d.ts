@@ -1812,6 +1812,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/test-catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listTestCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/test-catalog/{ruleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readTestCatalogRule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspace/activity": {
         parameters: {
             query?: never;
@@ -4407,6 +4439,100 @@ export interface components {
             ownerMemberId?: string | null;
             proof?: null | components["schemas"]["VerifiedProof"];
         };
+        TestCadence: {
+            /** Format: int32 */
+            intervalHours: number;
+            /** @enum {string} */
+            kind: "scheduled";
+        } | {
+            /** @enum {string} */
+            kind: "on_request";
+        };
+        TestCatalog: {
+            access?: null | components["schemas"]["Member"];
+            entries: components["schemas"]["TestCatalogEntry"][];
+            unknown: components["schemas"]["UnknownTestRule"][];
+        };
+        TestCatalogEntry: {
+            cadence: components["schemas"]["TestCadence"];
+            howToFix: string;
+            permissions: string[];
+            provider: components["schemas"]["ConnectorProvider"];
+            requirements: components["schemas"]["TestRequirement"][];
+            resourceScope: string;
+            ruleId: string;
+            scopes: components["schemas"]["TestScopeState"][];
+            state: components["schemas"]["TestRuleState"];
+            title: string;
+            version: string;
+            /** @description Newest first; the first is the version this release runs. */
+            versions: components["schemas"]["TestRuleVersion"][];
+        };
+        TestPinnedControl: {
+            checkId: string;
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            title: string;
+        };
+        TestRequirement: {
+            edition: string;
+            framework: string;
+            identifier: string;
+            title: string;
+        };
+        TestRuleDetail: {
+            access?: null | components["schemas"]["Member"];
+            controls: components["schemas"]["TestPinnedControl"][];
+            entry: components["schemas"]["TestCatalogEntry"];
+            /** @description Pass as `after` to read older runs. */
+            nextAfter?: string | null;
+            runs: components["schemas"]["TestRun"][];
+        };
+        /**
+         * @description Where a rule stands in the workspace. A rule that is disabled or has never run
+         *     has no outcome and never counts as passed.
+         * @enum {string}
+         */
+        TestRuleState: "disabled" | "never_run" | "run";
+        /** @description What one version of a rule checks and how its outcomes are decided. */
+        TestRuleVersion: {
+            checks: string;
+            failsWhen: string;
+            insufficientWhen: string;
+            passesWhen: string;
+            version: string;
+        };
+        TestRun: {
+            checkId: string;
+            /** Format: date-time */
+            checkedAt: string;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            result: components["schemas"]["CheckStatus"];
+            ruleVersion: string;
+            targetName: string;
+            versionKnown: boolean;
+        };
+        /** @description The latest result of a rule for one resource scope. */
+        TestScopeState: {
+            checkId: string;
+            /** Format: date-time */
+            checkedAt: string;
+            coverage: components["schemas"]["ConnectorCoverage"];
+            coverageReasons: components["schemas"]["ConnectorCoverageReason"][];
+            /**
+             * Format: date-time
+             * @description The most recent run that read its full scope, whatever its outcome.
+             */
+            lastCompleteRunAt: string | null;
+            result: components["schemas"]["CheckStatus"];
+            ruleVersion: string;
+            targetId: string;
+            targetName: string;
+            /** @description False when the result names a version this release does not describe. */
+            versionKnown: boolean;
+        };
         TreatmentControlLink: {
             controlId: string;
             /** Format: int32 */
@@ -4427,6 +4553,12 @@ export interface components {
         TreatmentControlResponse: {
             access: components["schemas"]["Member"];
             link: components["schemas"]["TreatmentControlLink"];
+        };
+        /** @description Stored results whose rule this release does not describe. */
+        UnknownTestRule: {
+            provider: components["schemas"]["ConnectorProvider"];
+            ruleId: string;
+            scopes: components["schemas"]["TestScopeState"][];
         };
         /** @description A free-text citation on a control that is not yet mapped to this pack. */
         UnmappedCitation: {
@@ -14557,6 +14689,133 @@ export interface operations {
                 };
             };
             /** @description Session could not be ended */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listTestCatalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Shipped rules with their versions, permissions, cadence, mapped requirements and per-scope state, plus stored results of unknown rules */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestCatalog"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator or reviewer access is required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The catalog could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readTestCatalogRule: {
+        parameters: {
+            query?: {
+                /** @description The nextAfter value of the previous page of runs */
+                after?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Rule identifier, such as github.change-approval */
+                ruleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rule's entry, its runs newest first and the controls that pin it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestRuleDetail"];
+                };
+            };
+            /** @description Invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator or reviewer access is required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unknown rule, or no selected record of it for this reviewer */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The rule could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
