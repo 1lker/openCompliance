@@ -260,12 +260,15 @@ pub(crate) async fn run_once(
     let Some(policy) = state.access.oidc.as_ref() else {
         return Ok(false);
     };
-    if !connector_inventory::github::prepare_run(&state.pool, connection).await? {
-        return Ok(false);
-    }
     let generation = policy.generation;
     let mut claim_tx = state.pool.begin().await?;
     if !oidc_store::require_current_policy(&mut claim_tx, generation).await? {
+        return Ok(false);
+    }
+    // Checked under the claim: a disconnect or scope change waits for it, then stops later runs.
+    if connector_inventory::github::gate(&mut claim_tx, connection).await?
+        != connector_inventory::github::Gate::Collect
+    {
         return Ok(false);
     }
     let job = schedules::claim(
@@ -278,6 +281,15 @@ pub(crate) async fn run_once(
     let Some(job) = job else {
         return Ok(false);
     };
+    // The key is read once per claimed run, from the reference the inventory holds now. The
+    // run records that reference, so only a complete run that used it retires the previous one.
+    let key = {
+        let mut database = state.pool.acquire().await?;
+        connector_inventory::github::active_key(&mut database, connection).await?
+    };
+    let readable = key.credentials.is_ok();
+    let used = key.reference.clone();
+    connection.use_key(key);
     let limits = source_limits();
     let budget = RunBudget {
         started: tokio::time::Instant::now(),
@@ -301,7 +313,12 @@ pub(crate) async fn run_once(
         check_ids: Vec::new(),
         results: Vec::new(),
     };
-    let (from, progress) = if from >= job.due_at {
+    let (from, progress) = if !readable {
+        (
+            job.from,
+            incomplete_progress(job.from, "source_authentication_failed"),
+        )
+    } else if from >= job.due_at {
         (job.from, incomplete_progress(job.from, "checkpoint_ahead"))
     } else {
         let Some(progress) = catch_up(&mut collector, from, job.due_at, settings, &budget).await?
@@ -326,8 +343,14 @@ pub(crate) async fn run_once(
     } else {
         progress.reason
     };
-    connector_inventory::github::finish_run(&mut tx, &job.workspace, progress.complete, reason)
-        .await?;
+    connector_inventory::github::finish_run(
+        &mut tx,
+        &job.workspace,
+        progress.complete,
+        reason,
+        used.as_deref(),
+    )
+    .await?;
     let completion = Completion {
         window_from: from,
         outcome: aggregate(progress.complete, &results),

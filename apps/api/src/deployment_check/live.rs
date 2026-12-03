@@ -246,7 +246,7 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
     };
     let (oidc, github, google, tls, evidence, clock, operator, workspaces) = tokio::join!(
         oidc::probes(&target.oidc),
-        github::probes(&target.github, scope),
+        github::probes(&target.github, pool, scope),
         google::probes(&target.google, scope),
         tls::certificate(&target.origin, target.thresholds.tls_warning_days),
         evidence::directory(

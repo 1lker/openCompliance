@@ -1,5 +1,8 @@
+use sqlx::PgPool;
+
 use crate::{
-    github_routes::Connection,
+    connector_inventory::{self, SecretProblem},
+    github_routes::{ActiveKey, Connection},
     github_transport::{AppCredentials, GitHubTransport, Repository, SourceError},
 };
 
@@ -7,11 +10,33 @@ use super::{FIX_CONFIGURATION, Probe, ProbeId, Scope, Setup};
 
 const NOT_ENABLED: &str = "The GitHub connector is not enabled.";
 
-pub(super) async fn probes(setup: &Setup<Connection>, scope: Scope<'_>) -> Vec<Probe> {
+/// The key the server signs with: the inventory's active reference when a rotation stored
+/// one, else the environment bootstrap. Without a database only the bootstrap is known.
+async fn key(connection: &Connection, pool: Option<&PgPool>) -> ActiveKey {
+    let Some(pool) = pool else {
+        return connection.bootstrap_key();
+    };
+    let Ok(mut database) = pool.acquire().await else {
+        return connection.bootstrap_key();
+    };
+    connector_inventory::github::active_key(&mut database, connection)
+        .await
+        .unwrap_or_else(|_| connection.bootstrap_key())
+}
+
+pub(super) async fn probes(
+    setup: &Setup<Connection>,
+    pool: Option<&PgPool>,
+    scope: Scope<'_>,
+) -> Vec<Probe> {
     match setup {
         Setup::Ready(connection) if scope.includes(connection.workspace()) => {
-            let (transport, credentials, repository) = connection.verification_parts();
-            vec![app(transport, &credentials, &repository).await]
+            let (transport, repository) = connection.verification_parts();
+            let probe = match key(connection, pool).await.credentials {
+                Ok(credentials) => app(transport, &credentials, &repository).await,
+                Err(problem) => unreadable_key(problem),
+            };
+            vec![probe]
         }
         Setup::Invalid => vec![Probe::skipped(
             ProbeId::GithubApp,
@@ -24,6 +49,21 @@ pub(super) async fn probes(setup: &Setup<Connection>, scope: Scope<'_>) -> Vec<P
             "not_enabled",
             NOT_ENABLED,
         )],
+    }
+}
+
+fn unreadable_key(problem: SecretProblem) -> Probe {
+    match problem {
+        SecretProblem::InvalidKey => Probe::failed(
+            ProbeId::GithubApp,
+            "invalid_private_key",
+            "The active private key file holds no valid RSA private key. Rotate to the key file GitHub generated for this App on the Connectors page.",
+        ),
+        SecretProblem::Unreadable | SecretProblem::Refused => Probe::failed(
+            ProbeId::GithubApp,
+            "private_key_unreadable",
+            "The active private key file cannot be read. Restore it, or rotate to a readable key file inside the connector secret directory on the Connectors page.",
+        ),
     }
 }
 

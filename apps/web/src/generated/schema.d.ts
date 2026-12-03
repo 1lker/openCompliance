@@ -2666,6 +2666,12 @@ export interface components {
             record: Record<string, never>;
             workspaceId: string;
         };
+        /** @description The one resource a provider's runs read when it reads only one of its selection. */
+        ConnectorCollectedResource: {
+            resource: string;
+            /** @description False when the selection leaves it out: then no run starts and no next run is shown. */
+            selected: boolean;
+        };
         /**
          * @description Whether a provider may collect for a workspace. Other features, such as a rule catalog
          *     that marks rules of an unavailable source, read this instead of the settings.
@@ -2694,6 +2700,7 @@ export interface components {
         ConnectorInventoryHealth: "unchecked" | "healthy" | "degraded" | "failing" | "disconnected";
         ConnectorInventoryItem: {
             actions: components["schemas"]["ConnectorActions"];
+            collectedResource: null | components["schemas"]["ConnectorCollectedResource"];
             collection: components["schemas"]["ConnectorCollectionState"];
             disconnected: null | components["schemas"]["ConnectorDisconnection"];
             health: components["schemas"]["ConnectorInventoryHealth"];
@@ -2714,6 +2721,7 @@ export interface components {
             resources: string[];
             /** Format: date-time */
             rotatedAt: string | null;
+            secretProblem: null | components["schemas"]["ConnectorSecretProblem"];
             secretReference: components["schemas"]["ConnectorSecretReference"];
         };
         ConnectorPerson: {
@@ -2738,6 +2746,11 @@ export interface components {
             /** @description GitHub repositories as `owner/name`. */
             resources: string[];
         };
+        /**
+         * @description Why the active secret reference cannot serve source calls.
+         * @enum {string}
+         */
+        ConnectorSecretProblem: "unreadable" | "refused" | "invalid_key";
         ConnectorSecretReference: {
             reference: string;
             source: components["schemas"]["ConnectorSecretSource"];
@@ -7827,6 +7840,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description The connector is disconnected or its selection leaves out the configured repository */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description GitHub rate limited the call */
             429: {
                 headers: {
@@ -8203,7 +8225,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Checkpoint conflict or changed backfill scope */
+            /** @description Checkpoint conflict, changed backfill scope, a disconnected connector or a selection without the configured repository */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8736,7 +8758,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The connector is disconnected, no secret directory is configured, or the provider does not rotate here */
+            /** @description The connector is disconnected, its selection changed during the dry read, no secret directory is configured, or the provider does not rotate here */
             409: {
                 headers: {
                     [name: string]: unknown;

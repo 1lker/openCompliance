@@ -8,6 +8,7 @@
 //! merged with coverage or a check result.
 
 pub(crate) mod github;
+pub(crate) mod limits;
 pub(crate) mod routes;
 pub(crate) mod secret_reference;
 pub(crate) mod store;
@@ -147,6 +148,29 @@ impl SecretReference {
     }
 }
 
+/// Why the active secret reference cannot serve source calls.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = ConnectorSecretProblem)]
+pub(crate) enum SecretProblem {
+    /// The reference names nothing that can be read.
+    Unreadable,
+    /// The reference is a link, leaves the secret directory, or is not a small regular file.
+    Refused,
+    /// The file was read but holds no valid private key.
+    InvalidKey,
+}
+
+/// The one resource a provider's runs read when it reads only one of its selection.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = ConnectorCollectedResource)]
+pub(crate) struct CollectedResource {
+    resource: String,
+    /// False when the selection leaves it out: then no run starts and no next run is shown.
+    selected: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = ConnectorRunCoverage)]
@@ -208,6 +232,13 @@ pub(crate) struct Connector {
     last_run_coverage: Option<RunCoverage>,
     #[schema(required = true)]
     next_run_at: Option<DateTime<Utc>>,
+    /// GitHub collects only the deployment's repository; null for a provider that reads
+    /// every selected resource.
+    #[schema(required = true)]
+    collected_resource: Option<CollectedResource>,
+    /// Set while the active secret reference cannot serve source calls; health is failing.
+    #[schema(required = true)]
+    secret_problem: Option<SecretProblem>,
     actions: Actions,
 }
 
@@ -217,6 +248,18 @@ pub(crate) struct Bootstrap {
     pub(crate) resources: Vec<String>,
     pub(crate) secret: SecretReference,
     pub(crate) runtime_changes: bool,
+    /// The one resource runs read, when the provider reads only one of its selection.
+    pub(crate) collected: Option<String>,
+    /// Whether a secret directory is configured, so a reference can be rotated.
+    pub(crate) rotatable: bool,
+    pub(crate) secret_problem: Option<SecretProblem>,
+}
+
+/// GitHub owner and repository names compare case-insensitively, as GitHub treats them.
+pub(crate) fn selects(resources: &[String], resource: &str) -> bool {
+    resources
+        .iter()
+        .any(|selected| selected.eq_ignore_ascii_case(resource))
 }
 
 impl Bootstrap {
@@ -255,6 +298,17 @@ pub(crate) async fn describe(
         Health::from_recorded(health::current(connection, workspace, provider).await?)
     };
     let connected = disconnected.is_none();
+    let collected_resource = bootstrap
+        .collected
+        .as_ref()
+        .map(|resource| CollectedResource {
+            selected: selects(&resources, resource),
+            resource: resource.clone(),
+        });
+    let collecting = connected
+        && collected_resource
+            .as_ref()
+            .is_none_or(|collected| collected.selected);
     Ok(Connector {
         provider,
         collection: if connected {
@@ -279,11 +333,13 @@ pub(crate) async fn describe(
                 RunCoverage::Incomplete
             }
         }),
-        next_run_at: times.next_run_at.filter(|_| connected),
+        next_run_at: times.next_run_at.filter(|_| collecting),
+        collected_resource,
+        secret_problem: bootstrap.secret_problem.filter(|_| connected),
         actions: Actions {
             validate: connected && bootstrap.runtime_changes,
             change_scope: connected && bootstrap.runtime_changes,
-            rotate_secret: connected && bootstrap.runtime_changes,
+            rotate_secret: connected && bootstrap.runtime_changes && bootstrap.rotatable,
         },
     })
 }

@@ -282,22 +282,16 @@ async fn operator_captures_scoped_evidence_and_advances_only_complete_contiguous
     std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     let evidence_store = EvidenceStore::open(directory.path().to_path_buf()).unwrap();
     let connection = |workspace: String, installation: u64| {
-        Arc::new(Connection {
+        Arc::new(Connection::fixture(
             workspace,
-            owner: "example".into(),
-            name: "app".into(),
-            credentials: std::sync::RwLock::new(Arc::new(
-                AppCredentials::new(
-                    NonZeroU64::new(1).unwrap(),
-                    NonZeroU64::new(installation).unwrap(),
-                    &key.stdout,
-                )
-                .unwrap(),
-            )),
-            key_source: KeySource::Setting("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY"),
-            secret_directory: None,
-            transport: GitHubTransport::with_api(api.clone()).unwrap(),
-        })
+            AppCredentials::new(
+                NonZeroU64::new(1).unwrap(),
+                NonZeroU64::new(installation).unwrap(),
+                &key.stdout,
+            )
+            .unwrap(),
+            GitHubTransport::with_api(api.clone()).unwrap(),
+        ))
     };
     let state = AppState {
         pool: pool.clone(),

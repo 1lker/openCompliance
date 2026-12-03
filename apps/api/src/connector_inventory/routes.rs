@@ -13,7 +13,7 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use super::{
-    Bootstrap, Connector, SecretReference, describe,
+    Bootstrap, Connector, SecretProblem, SecretReference, describe,
     github::{self, ResourceCheck},
     secret_reference::{self, ReferenceError},
     store,
@@ -23,7 +23,7 @@ use crate::{
     access::{self, Member},
     api_error,
     connector_contract::{Provider, health},
-    github_routes::Connection,
+    github_routes::{ActiveKey, Connection},
     google_routes,
 };
 
@@ -104,6 +104,9 @@ fn bootstraps(state: &AppState, google: &GoogleConfig, workspace: &str) -> Vec<B
             resources,
             secret: SecretReference::file(config.secret_file()),
             runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
         });
     }
     items
@@ -248,24 +251,17 @@ pub(crate) async fn validate(
         return Err(disconnected());
     }
     tx.commit().await.map_err(access::unavailable)?;
-    let (resources, secret) = bootstrap.effective(row.as_ref());
-    let credentials = if row
-        .as_ref()
-        .is_some_and(|row| row.secret_reference.is_some())
-    {
-        let directory = connection
-            .secret_directory()
-            .ok_or_else(|| unreadable(ReferenceError::Unreadable))?;
-        let key = secret_reference::read(directory, secret.reference()).map_err(unreadable)?;
-        Arc::new(
-            connection
-                .credentials()
-                .with_key(&key)
-                .map_err(|_| unreadable(ReferenceError::Unreadable))?,
-        )
-    } else {
-        connection.credentials()
-    };
+    let (resources, _) = bootstrap.effective(row.as_ref());
+    let reference = row.and_then(|row| row.secret_reference);
+    let credentials = github::read_key(connection, reference.as_deref())
+        .await
+        .credentials
+        .map_err(|problem| {
+            unreadable(match problem {
+                SecretProblem::Refused => ReferenceError::Refused,
+                SecretProblem::Unreadable | SecretProblem::InvalidKey => ReferenceError::Unreadable,
+            })
+        })?;
     let checks = github::validate(connection, &credentials, &resources).await;
 
     let mut tx = same_operator(&state, &headers, &member).await?;
@@ -386,7 +382,7 @@ pub(crate) async fn change_scope(
         (status = 401, description = "A current session is required", body = ApiError),
         (status = 403, description = "Operator access or request origin was refused", body = ApiError),
         (status = 404, description = "No such connector in this workspace", body = ApiError),
-        (status = 409, description = "The connector is disconnected, no secret directory is configured, or the provider does not rotate here", body = ApiError),
+        (status = 409, description = "The connector is disconnected, its selection changed during the dry read, no secret directory is configured, or the provider does not rotate here", body = ApiError),
         (status = 422, description = "The reference cannot be read or its credential does not reach every selected resource", body = ApiError)
     )
 )]
@@ -422,10 +418,11 @@ pub(crate) async fn rotate_secret_reference(
     tx.commit().await.map_err(access::unavailable)?;
     let (resources, _) = bootstrap.effective(row.as_ref());
 
-    let key = secret_reference::read(directory, &payload.reference).map_err(unreadable)?;
+    let key = secret_reference::read(directory, &payload.reference)
+        .await
+        .map_err(unreadable)?;
     let credentials = connection
-        .credentials()
-        .with_key(&key)
+        .credentials_with_key(&key)
         .map_err(|_| unreadable(ReferenceError::Unreadable))?;
     drop(key);
     let checks = github::validate(connection, &credentials, &resources).await;
@@ -449,7 +446,11 @@ pub(crate) async fn rotate_secret_reference(
     if row.disconnected_at.is_some() {
         return Err(disconnected());
     }
-    let (_, current) = bootstrap.effective(Some(&row));
+    // The key was validated against the selection read before; a change since then was not.
+    let (locked, current) = bootstrap.effective(Some(&row));
+    if locked != resources {
+        return Err(api_error(StatusCode::CONFLICT, "connector_scope_changed"));
+    }
     let previous = current.reference().to_owned();
     store::rotate(
         &mut tx,
@@ -474,7 +475,10 @@ pub(crate) async fn rotate_secret_reference(
         .await
         .map_err(access::unavailable)?;
     tx.commit().await.map_err(access::unavailable)?;
-    connection.use_credentials(credentials);
+    connection.use_key(ActiveKey {
+        credentials: Ok(Arc::new(credentials)),
+        reference: Some(payload.reference),
+    });
     Ok(Json(Validation {
         access: member,
         connector,

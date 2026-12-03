@@ -485,6 +485,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
             github_routes::configure(&access, access.oidc.is_some())?.map(Arc::new),
         )
     };
+    if let Some(connection) = github.as_deref() {
+        connector_inventory::github::load_at_startup(&pool, connection).await?;
+    }
     if seed_demo {
         checks::seed_demo(&pool).await?;
     }

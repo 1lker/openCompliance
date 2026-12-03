@@ -3316,6 +3316,16 @@
               }
             }
           },
+          "409": {
+            "description": "The connector is disconnected or its selection leaves out the configured repository",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "GitHub rate limited the call",
             "content": {
@@ -3746,7 +3756,7 @@
             }
           },
           "409": {
-            "description": "Checkpoint conflict or changed backfill scope",
+            "description": "Checkpoint conflict, changed backfill scope, a disconnected connector or a selection without the configured repository",
             "content": {
               "application/json": {
                 "schema": {
@@ -4315,7 +4325,7 @@
             }
           },
           "409": {
-            "description": "The connector is disconnected, no secret directory is configured, or the provider does not rotate here",
+            "description": "The connector is disconnected, its selection changed during the dry read, no secret directory is configured, or the provider does not rotate here",
             "content": {
               "application/json": {
                 "schema": {
@@ -16152,6 +16162,23 @@
         },
         "additionalProperties": false
       },
+      "ConnectorCollectedResource": {
+        "type": "object",
+        "description": "The one resource a provider's runs read when it reads only one of its selection.",
+        "required": [
+          "resource",
+          "selected"
+        ],
+        "properties": {
+          "resource": {
+            "type": "string"
+          },
+          "selected": {
+            "type": "boolean",
+            "description": "False when the selection leaves it out: then no run starts and no next run is shown."
+          }
+        }
+      },
       "ConnectorCollectionState": {
         "type": "string",
         "description": "Whether a provider may collect for a workspace. Other features, such as a rule catalog\nthat marks rules of an unavailable source, read this instead of the settings.",
@@ -16249,11 +16276,24 @@
           "lastCompleteRunAt",
           "lastRunCoverage",
           "nextRunAt",
+          "collectedResource",
+          "secretProblem",
           "actions"
         ],
         "properties": {
           "actions": {
             "$ref": "#/components/schemas/ConnectorActions"
+          },
+          "collectedResource": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorCollectedResource",
+                "description": "GitHub collects only the deployment's repository; null for a provider that reads\nevery selected resource."
+              }
+            ]
           },
           "collection": {
             "$ref": "#/components/schemas/ConnectorCollectionState"
@@ -16326,6 +16366,17 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "secretProblem": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectorSecretProblem",
+                "description": "Set while the active secret reference cannot serve source calls; health is failing."
+              }
+            ]
           },
           "secretReference": {
             "$ref": "#/components/schemas/ConnectorSecretReference"
@@ -16423,6 +16474,15 @@
           }
         },
         "additionalProperties": false
+      },
+      "ConnectorSecretProblem": {
+        "type": "string",
+        "description": "Why the active secret reference cannot serve source calls.",
+        "enum": [
+          "unreadable",
+          "refused",
+          "invalid_key"
+        ]
       },
       "ConnectorSecretReference": {
         "type": "object",

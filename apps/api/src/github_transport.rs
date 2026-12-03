@@ -92,13 +92,12 @@ impl AppCredentials {
         })
     }
 
-    pub(crate) fn installation_id(&self) -> NonZeroU64 {
-        self.installation_id
+    pub(crate) fn app_id(&self) -> NonZeroU64 {
+        self.app_id
     }
 
-    /// The same App and installation signed with another private key, as during key rotation.
-    pub(crate) fn with_key(&self, pem: &[u8]) -> Result<Self, SourceError> {
-        Self::new(self.app_id, self.installation_id, pem)
+    pub(crate) fn installation_id(&self) -> NonZeroU64 {
+        self.installation_id
     }
 
     fn assertion(&self) -> Result<String, SourceError> {

@@ -4,13 +4,19 @@ use serde::Serialize;
 use sqlx::{PgConnection, PgPool};
 use utoipa::ToSchema;
 
-use super::{Bootstrap, SecretReference, secret_reference, store};
+use std::sync::Arc;
+
+use super::{
+    Bootstrap, SecretProblem, SecretReference,
+    secret_reference::{self, ReferenceError},
+    selects, store,
+};
 use crate::{
     connector_contract::{
         CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
     },
-    github_routes::{Connection, KeySource},
+    github_routes::{ActiveKey, Connection, KeySource},
     github_schedule::PREPARE_TIMEOUT,
     github_transport::{AppCredentials, Repository, SourceError},
 };
@@ -20,15 +26,113 @@ pub(crate) const REQUIRED_PERMISSIONS: [&str; 2] = ["metadata:read", "pull_reque
 
 pub(crate) fn bootstrap(connection: &Connection) -> Bootstrap {
     let repository = connection.repository();
+    let configured = format!("{}/{}", repository.owner, repository.name);
     Bootstrap {
         provider: Provider::Github,
-        resources: vec![format!("{}/{}", repository.owner, repository.name)],
+        resources: vec![configured.clone()],
         secret: match connection.key_source() {
             KeySource::Setting(name) => SecretReference::setting(name),
             KeySource::File(path) => SecretReference::file(path.clone()),
         },
         runtime_changes: true,
+        collected: Some(configured),
+        rotatable: connection.secret_directory().is_some(),
+        secret_problem: connection.active().credentials.err(),
     }
+}
+
+/// Whether GitHub may start collecting for the connection's workspace.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Gate {
+    Collect,
+    Disconnected,
+    /// The selection leaves out the repository the deployment collects.
+    NotSelected,
+}
+
+/// Checks the inventory before work starts: connected, and the configured repository
+/// selected. The row is held `FOR SHARE` until the caller's transaction ends, so a
+/// disconnect or scope change waits for the work it would have stopped to be recorded.
+pub(crate) async fn gate(
+    database: &mut PgConnection,
+    connection: &Connection,
+) -> Result<Gate, sqlx::Error> {
+    let row = sqlx::query_as::<_, (bool, Vec<String>)>(
+        "SELECT disconnected_at IS NOT NULL, resources FROM connector_inventory
+         WHERE workspace_id = $1 AND provider = $2
+         FOR SHARE",
+    )
+    .bind(connection.workspace())
+    .bind(Provider::Github.as_str())
+    .fetch_optional(database)
+    .await?;
+    let repository = connection.repository();
+    let configured = format!("{}/{}", repository.owner, repository.name);
+    Ok(match row {
+        None => Gate::Collect,
+        Some((true, _)) => Gate::Disconnected,
+        Some((false, resources)) if !selects(&resources, &configured) => Gate::NotSelected,
+        Some(_) => Gate::Collect,
+    })
+}
+
+/// Reads the key a reference names, or the environment bootstrap without one.
+pub(crate) async fn read_key(connection: &Connection, reference: Option<&str>) -> ActiveKey {
+    let Some(reference) = reference else {
+        return connection.bootstrap_key();
+    };
+    let credentials = match connection.secret_directory() {
+        None => Err(SecretProblem::Unreadable),
+        Some(directory) => match secret_reference::read(directory, reference).await {
+            Ok(key) => connection
+                .credentials_with_key(&key)
+                .map(Arc::new)
+                .map_err(|_| SecretProblem::InvalidKey),
+            Err(ReferenceError::Refused) => Err(SecretProblem::Refused),
+            Err(ReferenceError::Unreadable) => Err(SecretProblem::Unreadable),
+        },
+    };
+    ActiveKey {
+        credentials,
+        reference: Some(reference.to_owned()),
+    }
+}
+
+/// The key in force: the inventory's active reference when a rotation stored one, else the
+/// environment bootstrap. Startup, each scheduled run and the setup checks read it here.
+pub(crate) async fn active_key(
+    database: &mut PgConnection,
+    connection: &Connection,
+) -> Result<ActiveKey, sqlx::Error> {
+    let reference = store::read(database, connection.workspace(), Provider::Github)
+        .await?
+        .and_then(|row| row.secret_reference);
+    Ok(read_key(connection, reference.as_deref()).await)
+}
+
+/// Loads the active key at startup. A key that cannot be read never stops the server: health
+/// becomes failing, recorded once, and every source call fails until the key is readable.
+pub(crate) async fn load_at_startup(
+    pool: &PgPool,
+    connection: &Connection,
+) -> Result<(), sqlx::Error> {
+    let mut database = pool.acquire().await?;
+    let key = active_key(&mut database, connection).await?;
+    let failing = key.credentials.is_err();
+    connection.use_key(key);
+    if failing {
+        health::record_change(
+            &mut database,
+            connection.workspace(),
+            Provider::Github,
+            HealthChange {
+                state: HealthState::Revoked,
+                reason: None,
+            },
+        )
+        .await?;
+    }
+    Ok(())
 }
 
 /// Splits `owner/name` and accepts only a valid repository name.
@@ -172,59 +276,15 @@ pub(crate) fn run_health(complete: bool, reason: Option<&str>) -> HealthChange {
     HealthChange { state, reason }
 }
 
-/// Reads the inventory before a scheduled run. A disconnected connector, or one whose
-/// selection no longer names the configured repository, starts no run. A rotated
-/// reference is read now, so the run uses it without a restart.
-pub(crate) async fn prepare_run(
-    pool: &PgPool,
-    connection: &Connection,
-) -> Result<bool, sqlx::Error> {
-    let mut database = pool.acquire().await?;
-    let workspace = connection.workspace();
-    let Some(row) = store::read(&mut database, workspace, Provider::Github).await? else {
-        return Ok(true);
-    };
-    let bootstrap = bootstrap(connection);
-    if row.disconnected_at.is_some() || !row.resources.contains(&bootstrap.resources[0]) {
-        return Ok(false);
-    }
-    let Some(reference) = row.secret_reference.as_deref() else {
-        return Ok(true);
-    };
-    let credentials = connection
-        .secret_directory()
-        .ok_or(secret_reference::ReferenceError::Refused)
-        .and_then(|directory| secret_reference::read(directory, reference))
-        .ok()
-        .and_then(|key| connection.credentials().with_key(&key).ok());
-    match credentials {
-        Some(credentials) => {
-            connection.use_credentials(credentials);
-            Ok(true)
-        }
-        None => {
-            health::record(
-                &mut database,
-                workspace,
-                Provider::Github,
-                HealthChange {
-                    state: HealthState::Revoked,
-                    reason: None,
-                },
-            )
-            .await?;
-            Ok(false)
-        }
-    }
-}
-
-/// Records the health of a finished run inside its transaction and, after a complete run,
-/// retires the reference the last rotation replaced.
+/// Records the health of a finished run inside its transaction. A complete run that read its
+/// key from the current reference retires the reference the last rotation replaced; `used`
+/// is None for a run that used the environment bootstrap.
 pub(crate) async fn finish_run(
     transaction: &mut PgConnection,
     workspace: &str,
     complete: bool,
     reason: Option<&str>,
+    used: Option<&str>,
 ) -> Result<(), sqlx::Error> {
     health::record(
         transaction,
@@ -233,8 +293,8 @@ pub(crate) async fn finish_run(
         run_health(complete, reason),
     )
     .await?;
-    if complete {
-        store::retire_previous_reference(transaction, workspace, Provider::Github).await?;
+    if complete && let Some(used) = used {
+        store::retire_previous_reference(transaction, workspace, Provider::Github, used).await?;
     }
     Ok(())
 }

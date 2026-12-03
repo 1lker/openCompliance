@@ -2,12 +2,26 @@
 //!
 //! A reference is a file name inside the connector secret directory, or an absolute path
 //! inside it. The value read from it stays in memory and is never stored, returned or logged.
+//!
+//! The file is opened once, relative to the opened directory, without following a link at
+//! any step, and only the opened handle is checked and read: a regular file with one link,
+//! no larger than [`MAX_SECRET_BYTES`]. Opening is non-blocking, so a FIFO cannot hold a
+//! thread, and reads run on the blocking pool.
 
 use std::{
-    fs, io,
+    ffi::OsStr,
+    fs,
+    io::{self, Read},
+    os::fd::OwnedFd,
     path::{Component, Path, PathBuf},
 };
 
+use rustix::{
+    fs::{FileType, Mode, OFlags},
+    io::Errno,
+};
+
+use super::limits::MAX_SECRET_BYTES;
 use crate::oidc_routes::setting;
 
 /// The directory every runtime secret reference must resolve inside.
@@ -15,7 +29,8 @@ pub(crate) const SECRET_DIRECTORY_SETTING: &str = "OPEN_COMPLIANCE_CONNECTOR_SEC
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ReferenceError {
-    /// A parent component, a path or link outside the directory, or not a regular file.
+    /// A parent component, a path or link outside the directory, a hard link, or not a
+    /// regular file within the size bound.
     Refused,
     /// The reference names nothing that can be read.
     Unreadable,
@@ -43,43 +58,100 @@ pub(crate) fn configured_directory() -> io::Result<Option<PathBuf>> {
     Ok(Some(canonical))
 }
 
-/// Resolves a reference inside `directory`, which must already be canonical.
-pub(crate) fn resolve(directory: &Path, reference: &str) -> Result<PathBuf, ReferenceError> {
+/// The reference's components below `directory`, which must already be canonical.
+fn components<'a>(directory: &Path, reference: &'a str) -> Result<Vec<&'a OsStr>, ReferenceError> {
     let candidate = Path::new(reference);
-    if reference.is_empty()
-        || reference.trim() != reference
-        || reference.contains('\0')
-        || candidate
-            .components()
-            .any(|part| matches!(part, Component::ParentDir | Component::CurDir))
-        || (candidate.is_absolute() && !candidate.starts_with(directory))
+    if reference.is_empty() || reference.trim() != reference || reference.contains('\0') {
+        return Err(ReferenceError::Refused);
+    }
+    let relative = if candidate.is_absolute() {
+        candidate
+            .strip_prefix(directory)
+            .map_err(|_| ReferenceError::Refused)?
+    } else {
+        candidate
+    };
+    let parts = relative
+        .components()
+        .map(|part| match part {
+            Component::Normal(name) => Ok(name),
+            _ => Err(ReferenceError::Refused),
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    if parts.is_empty() {
+        return Err(ReferenceError::Refused);
+    }
+    Ok(parts)
+}
+
+/// A link where no link may be, or a file where a directory belongs, is refused.
+fn open_error(error: Errno) -> ReferenceError {
+    if error == Errno::LOOP || error == Errno::NOTDIR {
+        ReferenceError::Refused
+    } else {
+        ReferenceError::Unreadable
+    }
+}
+
+fn open(directory: &Path, reference: &str) -> Result<OwnedFd, ReferenceError> {
+    let mut parts = components(directory, reference)?;
+    let file = parts.pop().ok_or(ReferenceError::Refused)?;
+    let walk = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    let mut current = rustix::fs::open(directory, walk, Mode::empty()).map_err(open_error)?;
+    for part in parts {
+        current = rustix::fs::openat(&current, part, walk, Mode::empty()).map_err(open_error)?;
+    }
+    rustix::fs::openat(
+        &current,
+        file,
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC,
+        Mode::empty(),
+    )
+    .map_err(open_error)
+}
+
+/// Reads the secret a reference names. Blocking; use [`read`] from async code.
+pub(crate) fn read_blocking(directory: &Path, reference: &str) -> Result<Vec<u8>, ReferenceError> {
+    let file = open(directory, reference)?;
+    let stat = rustix::fs::fstat(&file).map_err(|_| ReferenceError::Unreadable)?;
+    if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile
+        || stat.st_nlink != 1
+        || u64::try_from(stat.st_size).map_or(true, |size| size > MAX_SECRET_BYTES)
     {
         return Err(ReferenceError::Refused);
     }
-    let joined = if candidate.is_absolute() {
-        candidate.to_path_buf()
-    } else {
-        directory.join(candidate)
-    };
-    let canonical = fs::canonicalize(&joined).map_err(|_| ReferenceError::Unreadable)?;
-    if !canonical.starts_with(directory) || canonical == directory {
+    let mut bytes = Vec::new();
+    fs::File::from(file)
+        .take(MAX_SECRET_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| ReferenceError::Unreadable)?;
+    if u64::try_from(bytes.len()).map_or(true, |size| size > MAX_SECRET_BYTES) {
         return Err(ReferenceError::Refused);
     }
-    let metadata = fs::metadata(&canonical).map_err(|_| ReferenceError::Unreadable)?;
-    if !metadata.is_file() {
-        return Err(ReferenceError::Refused);
-    }
-    Ok(canonical)
+    Ok(bytes)
 }
 
-/// Reads the secret a reference names, for a dry read or the next run.
-pub(crate) fn read(directory: &Path, reference: &str) -> Result<Vec<u8>, ReferenceError> {
-    let path = resolve(directory, reference)?;
-    fs::read(path).map_err(|_| ReferenceError::Unreadable)
+/// Reads the secret a reference names on the blocking pool, for a dry read or a run.
+pub(crate) async fn read(directory: &Path, reference: &str) -> Result<Vec<u8>, ReferenceError> {
+    let directory = directory.to_path_buf();
+    let reference = reference.to_owned();
+    tokio::task::spawn_blocking(move || read_blocking(&directory, &reference))
+        .await
+        .unwrap_or(Err(ReferenceError::Unreadable))
 }
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        process::Command,
+        sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+            mpsc,
+        },
+        time::{Duration, Instant},
+    };
+
     use super::*;
 
     fn directory() -> (tempfile::TempDir, PathBuf, PathBuf) {
@@ -93,14 +165,17 @@ mod tests {
     }
 
     #[test]
-    fn references_resolve_only_to_regular_files_inside_the_directory() {
+    fn references_read_only_regular_files_inside_the_directory() {
         let (_root, canonical, secrets) = directory();
-        assert_eq!(
-            resolve(&secrets, "github_app_key").unwrap(),
-            secrets.join("github_app_key")
-        );
+        assert_eq!(read_blocking(&secrets, "github_app_key").unwrap(), b"key");
         let absolute = secrets.join("github_app_key");
-        assert!(resolve(&secrets, absolute.to_str().unwrap()).is_ok());
+        assert_eq!(
+            read_blocking(&secrets, absolute.to_str().unwrap()).unwrap(),
+            b"key"
+        );
+        fs::create_dir(secrets.join("nested")).unwrap();
+        fs::write(secrets.join("nested/key"), b"nested").unwrap();
+        assert_eq!(read_blocking(&secrets, "nested/key").unwrap(), b"nested");
 
         for refused in [
             "../outside",
@@ -110,27 +185,120 @@ mod tests {
             " github_app_key",
         ] {
             assert_eq!(
-                resolve(&secrets, refused),
+                read_blocking(&secrets, refused),
                 Err(ReferenceError::Refused),
                 "{refused}"
             );
         }
         let outside = canonical.join("outside");
         assert_eq!(
-            resolve(&secrets, outside.to_str().unwrap()),
+            read_blocking(&secrets, outside.to_str().unwrap()),
             Err(ReferenceError::Refused)
         );
-
-        std::os::unix::fs::symlink(&outside, secrets.join("escape")).unwrap();
-        assert_eq!(resolve(&secrets, "escape"), Err(ReferenceError::Refused));
-        std::os::unix::fs::symlink(secrets.join("github_app_key"), secrets.join("inside")).unwrap();
-        assert!(resolve(&secrets, "inside").is_ok());
-
         fs::create_dir(secrets.join("folder")).unwrap();
-        assert_eq!(resolve(&secrets, "folder"), Err(ReferenceError::Refused));
         assert_eq!(
-            resolve(&secrets, "missing"),
+            read_blocking(&secrets, "folder"),
+            Err(ReferenceError::Refused)
+        );
+        assert_eq!(
+            read_blocking(&secrets, "missing"),
             Err(ReferenceError::Unreadable)
+        );
+    }
+
+    #[test]
+    fn links_are_never_followed_and_hard_links_are_refused() {
+        let (_root, canonical, secrets) = directory();
+        let outside = canonical.join("outside");
+        std::os::unix::fs::symlink(&outside, secrets.join("escape")).unwrap();
+        assert_eq!(
+            read_blocking(&secrets, "escape"),
+            Err(ReferenceError::Refused)
+        );
+        std::os::unix::fs::symlink(secrets.join("github_app_key"), secrets.join("inside")).unwrap();
+        assert_eq!(
+            read_blocking(&secrets, "inside"),
+            Err(ReferenceError::Refused)
+        );
+        std::os::unix::fs::symlink(&canonical, secrets.join("up")).unwrap();
+        assert_eq!(
+            read_blocking(&secrets, "up/outside"),
+            Err(ReferenceError::Refused)
+        );
+        fs::hard_link(&outside, secrets.join("hard")).unwrap();
+        assert_eq!(
+            read_blocking(&secrets, "hard"),
+            Err(ReferenceError::Refused)
+        );
+    }
+
+    #[test]
+    fn swapping_the_file_for_a_link_never_reads_outside_bytes() {
+        let (_root, canonical, secrets) = directory();
+        let stop = Arc::new(AtomicBool::new(false));
+        let flipper = {
+            let stop = Arc::clone(&stop);
+            let secrets = secrets.clone();
+            let outside = canonical.join("outside");
+            std::thread::spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    let _ = fs::remove_file(secrets.join(".link"));
+                    std::os::unix::fs::symlink(&outside, secrets.join(".link")).unwrap();
+                    fs::rename(secrets.join(".link"), secrets.join("key")).unwrap();
+                    fs::write(secrets.join(".file"), b"inside").unwrap();
+                    fs::rename(secrets.join(".file"), secrets.join("key")).unwrap();
+                }
+            })
+        };
+        let started = Instant::now();
+        let mut read_inside = 0;
+        while started.elapsed() < Duration::from_secs(1) {
+            match read_blocking(&secrets, "key") {
+                Ok(bytes) => {
+                    assert_eq!(bytes, b"inside");
+                    read_inside += 1;
+                }
+                Err(_) => {}
+            }
+        }
+        stop.store(true, Ordering::Relaxed);
+        flipper.join().unwrap();
+        assert!(read_inside > 0);
+    }
+
+    #[test]
+    fn a_fifo_is_refused_without_blocking() {
+        let (_root, _canonical, secrets) = directory();
+        let fifo = secrets.join("fifo");
+        assert!(
+            Command::new("mkfifo")
+                .arg(&fifo)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let (sender, receiver) = mpsc::channel();
+        std::thread::spawn(move || sender.send(read_blocking(&secrets, "fifo")).unwrap());
+        assert_eq!(
+            receiver.recv_timeout(Duration::from_secs(5)),
+            Ok(Err(ReferenceError::Refused))
+        );
+    }
+
+    #[test]
+    fn a_file_over_the_bound_is_refused() {
+        let (_root, _canonical, secrets) = directory();
+        let at_bound = fs::File::create(secrets.join("at_bound")).unwrap();
+        at_bound.set_len(MAX_SECRET_BYTES).unwrap();
+        assert_eq!(
+            read_blocking(&secrets, "at_bound").map(|bytes| bytes.len()),
+            Ok(usize::try_from(MAX_SECRET_BYTES).unwrap())
+        );
+        let over = fs::File::create(secrets.join("over")).unwrap();
+        over.set_len(256 << 20).unwrap();
+        assert_eq!(
+            read_blocking(&secrets, "over"),
+            Err(ReferenceError::Refused)
         );
     }
 }

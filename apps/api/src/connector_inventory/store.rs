@@ -95,7 +95,9 @@ pub(crate) async fn set_resources(
     Ok(())
 }
 
-/// The new reference serves the next run; the one it replaces is kept until then.
+/// The new reference serves the next run. The last reference that completed a run is kept
+/// until the new one completes a run too: a second rotation before that keeps it, and
+/// rotating back to it clears it.
 pub(crate) async fn rotate(
     connection: &mut PgConnection,
     workspace: &str,
@@ -106,7 +108,8 @@ pub(crate) async fn rotate(
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE connector_inventory
-         SET secret_reference = $3, previous_secret_reference = NULLIF($4, $3),
+         SET secret_reference = $3,
+             previous_secret_reference = NULLIF(COALESCE(previous_secret_reference, $4), $3),
              rotated_by_member_id = $5, rotated_at = statement_timestamp(),
              updated_by_member_id = $5, updated_at = statement_timestamp()
          WHERE workspace_id = $1 AND provider = $2",
@@ -121,18 +124,23 @@ pub(crate) async fn rotate(
     Ok(())
 }
 
-/// After the current reference completes a run, the replaced one is never used again.
+/// Once a complete run used the current reference, the replaced one is never used again.
+/// `used` is the reference the run read its key from; a run that started before the
+/// rotation used another one and retires nothing.
 pub(crate) async fn retire_previous_reference(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,
+    used: &str,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE connector_inventory SET previous_secret_reference = NULL
-         WHERE workspace_id = $1 AND provider = $2 AND previous_secret_reference IS NOT NULL",
+         WHERE workspace_id = $1 AND provider = $2 AND previous_secret_reference IS NOT NULL
+           AND secret_reference = $3",
     )
     .bind(workspace)
     .bind(provider.as_str())
+    .bind(used)
     .execute(connection)
     .await?;
     Ok(())

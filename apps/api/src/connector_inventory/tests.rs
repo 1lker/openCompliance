@@ -247,6 +247,34 @@ async fn seed_schedule(pool: &sqlx::PgPool, workspace: &str) {
     .unwrap();
 }
 
+/// What a scheduled run does before it collects: the gate under the claim transaction,
+/// then the active key, whose reference the run records as the one it used.
+async fn start_run(pool: &sqlx::PgPool, connection: &Connection) -> Option<Option<String>> {
+    let mut tx = pool.begin().await.unwrap();
+    if github::gate(&mut tx, connection).await.unwrap() != github::Gate::Collect {
+        return None;
+    }
+    tx.commit().await.unwrap();
+    let mut database = pool.acquire().await.unwrap();
+    let key = github::active_key(&mut database, connection).await.unwrap();
+    let used = key.reference.clone();
+    connection.use_key(key);
+    Some(used)
+}
+
+async fn finish(pool: &sqlx::PgPool, workspace: &str, complete: bool, used: Option<&str>) {
+    let reason = if complete {
+        "no_changes"
+    } else {
+        "source_authentication_failed"
+    };
+    let mut tx = pool.begin().await.unwrap();
+    github::finish_run(&mut tx, workspace, complete, Some(reason), used)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+}
+
 async fn seed_run(pool: &sqlx::PgPool, workspace: &str, id: i64, due: &str, complete: bool) {
     seed_schedule(pool, workspace).await;
     sqlx::query(
@@ -372,9 +400,15 @@ async fn partial_collection_is_degraded_and_does_not_advance_the_last_complete_r
     )
     .await;
     let mut tx = test.pool.begin().await.unwrap();
-    github::finish_run(&mut tx, &test.workspace, false, Some("source_rate_limited"))
-        .await
-        .unwrap();
+    github::finish_run(
+        &mut tx,
+        &test.workspace,
+        false,
+        Some("source_rate_limited"),
+        None,
+    )
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
 
     let after = inventory(&test).await;
@@ -399,11 +433,7 @@ async fn disconnect_stops_new_runs_and_keeps_earlier_checks_visible_and_exportab
     .execute(&test.pool)
     .await
     .unwrap();
-    assert!(
-        github::prepare_run(&test.pool, &test.connection)
-            .await
-            .unwrap()
-    );
+    assert!(start_run(&test.pool, &test.connection).await.is_some());
 
     let (status, change) = json_call(
         &test.router,
@@ -420,11 +450,7 @@ async fn disconnect_stops_new_runs_and_keeps_earlier_checks_visible_and_exportab
     assert_eq!(connector["disconnected"]["by"]["id"], "priya");
     assert_eq!(connector["nextRunAt"], Value::Null);
 
-    assert!(
-        !github::prepare_run(&test.pool, &test.connection)
-            .await
-            .unwrap()
-    );
+    assert!(start_run(&test.pool, &test.connection).await.is_none());
     let (status, refused) = json_call(
         &test.router,
         &test.operator,
@@ -471,7 +497,7 @@ async fn rotated_reference_serves_the_next_run_and_the_old_one_is_retired_after_
     let test = fixture().await;
     seed_schedule(&test.pool, &test.workspace).await;
     std::fs::write(test.secrets.join("github_app_key_2026"), private_key()).unwrap();
-    let before = test.connection.credentials();
+    let before = test.connection.credentials().unwrap();
 
     let (status, refused) = json_call(
         &test.router,
@@ -500,19 +526,15 @@ async fn rotated_reference_serves_the_next_run_and_the_old_one_is_retired_after_
     );
     assert_eq!(connector["previousSecretReference"], BOOTSTRAP_KEY);
     assert_eq!(connector["nextRunAt"], "2026-11-02T00:00:00Z");
-    assert!(!Arc::ptr_eq(&before, &test.connection.credentials()));
+    assert!(!Arc::ptr_eq(
+        &before,
+        &test.connection.credentials().unwrap()
+    ));
 
     // The next run reads the new reference again; the schedule is untouched.
-    assert!(
-        github::prepare_run(&test.pool, &test.connection)
-            .await
-            .unwrap()
-    );
-    let mut tx = test.pool.begin().await.unwrap();
-    github::finish_run(&mut tx, &test.workspace, true, Some("no_changes"))
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    let used = start_run(&test.pool, &test.connection).await.unwrap();
+    assert_eq!(used.as_deref(), Some("github_app_key_2026"));
+    finish(&test.pool, &test.workspace, true, used.as_deref()).await;
 
     let (_, inventory) = json_call(
         &test.router,
@@ -606,17 +628,9 @@ async fn validate_rotate_run_and_disconnect_keep_one_connector_history() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{rotated}");
-    assert!(
-        github::prepare_run(&test.pool, &test.connection)
-            .await
-            .unwrap()
-    );
+    let used = start_run(&test.pool, &test.connection).await.unwrap();
     seed_run(&test.pool, &test.workspace, 1, "2026-11-02T00:00:00Z", true).await;
-    let mut tx = test.pool.begin().await.unwrap();
-    github::finish_run(&mut tx, &test.workspace, true, Some("no_changes"))
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    finish(&test.pool, &test.workspace, true, used.as_deref()).await;
     let (_, inventory) = request(Method::GET, "/api/connectors/inventory", None).await;
     let completed = github(&inventory);
     assert_eq!(completed["health"], "healthy");
@@ -630,11 +644,7 @@ async fn validate_rotate_run_and_disconnect_keep_one_connector_history() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert!(
-        !github::prepare_run(&test.pool, &test.connection)
-            .await
-            .unwrap()
-    );
+    assert!(start_run(&test.pool, &test.connection).await.is_none());
     let (_, inventory) = request(Method::GET, "/api/connectors/inventory", None).await;
     let disconnected = github(&inventory);
     assert_eq!(disconnected["collection"], "disconnected");
@@ -843,4 +853,336 @@ async fn no_response_log_line_or_activity_event_contains_a_secret_value() {
             "{source} contains key material"
         );
     }
+}
+
+fn public_key(private: &[u8]) -> Vec<u8> {
+    let mut child = Command::new("openssl")
+        .args(["pkey", "-pubout"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(private).unwrap();
+    child.wait_with_output().unwrap().stdout
+}
+
+/// A GitHub App installation that accepts only tokens signed by `accepted` and records, per
+/// token request, whether that key signed it.
+async fn keyed_source(accepted: &[u8], signed: Arc<Mutex<Vec<bool>>>) -> Url {
+    let public = public_key(accepted);
+    let token = move |headers: axum::http::HeaderMap| {
+        let public = public.clone();
+        let signed = Arc::clone(&signed);
+        async move {
+            let jwt = headers[header::AUTHORIZATION]
+                .to_str()
+                .unwrap()
+                .trim_start_matches("Bearer ")
+                .to_owned();
+            let mut validation = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::RS256);
+            validation.validate_exp = false;
+            validation.required_spec_claims.clear();
+            let accepted = jsonwebtoken::decode::<Value>(
+                &jwt,
+                &jsonwebtoken::DecodingKey::from_rsa_pem(&public).unwrap(),
+                &validation,
+            )
+            .is_ok();
+            signed.lock().unwrap().push(accepted);
+            if accepted {
+                (
+                    StatusCode::CREATED,
+                    Json(json!({"token": "synthetic-installation-token",
+                        "permissions": {"metadata": "read", "pull_requests": "read"}})),
+                )
+                    .into_response()
+            } else {
+                StatusCode::UNAUTHORIZED.into_response()
+            }
+        }
+    };
+    let server = Router::new()
+        .route("/app/installations/2/access_tokens", post(token))
+        .route(
+            "/installation/repositories",
+            get(|| async {
+                Json(json!({"total_count": 1, "repositories": [
+                    {"id": 987, "full_name": "example/app"}
+                ]}))
+            }),
+        );
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let api = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+    tokio::spawn(async move { axum::serve(listener, server).await.unwrap() });
+    api
+}
+
+/// A process start: the connection built from the bootstrap (`None` when its key file is
+/// gone), the active key loaded from the inventory, and a router over them.
+async fn start(
+    pool: &sqlx::PgPool,
+    workspace: &str,
+    api: &Url,
+    bootstrap: Option<&[u8]>,
+    secrets: Option<&Path>,
+) -> (Arc<Connection>, Router) {
+    let transport = GitHubTransport::with_api(api.clone()).unwrap();
+    let directory = secrets.map(Path::to_path_buf);
+    let connection = Arc::new(match bootstrap {
+        Some(key) => Connection::fixture_for(
+            workspace.to_owned(),
+            ("example", "app"),
+            AppCredentials::new(
+                std::num::NonZeroU64::new(1).unwrap(),
+                std::num::NonZeroU64::new(2).unwrap(),
+                key,
+            )
+            .unwrap(),
+            transport,
+            directory,
+        ),
+        None => {
+            Connection::fixture_without_bootstrap_key(workspace.to_owned(), transport, directory)
+        }
+    });
+    github::load_at_startup(pool, &connection).await.unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: Some(Arc::clone(&connection)),
+    };
+    (connection, crate::app(state, Path::new("unused")))
+}
+
+async fn inventory(router: &Router, cookie: &str) -> Value {
+    github(
+        &json_call(
+            router,
+            cookie,
+            Method::GET,
+            "/api/connectors/inventory",
+            None,
+        )
+        .await
+        .1,
+    )
+}
+
+async fn rotate(router: &Router, cookie: &str, reference: &str) -> (StatusCode, Value) {
+    json_call(
+        router,
+        cookie,
+        Method::PUT,
+        "/api/connectors/inventory/github/secret-reference",
+        Some(json!({ "reference": reference })),
+    )
+    .await
+}
+
+async fn capture(router: &Router, cookie: &str, workspace: &str) -> (StatusCode, Value) {
+    json_call(
+        router,
+        cookie,
+        Method::POST,
+        "/api/connectors/github/capture",
+        Some(json!({"workspaceId": workspace, "pullRequest": 10})),
+    )
+    .await
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn a_rotated_key_survives_restarts_and_an_unreadable_one_never_stops_the_server() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let secrets = std::fs::canonicalize(directory.path()).unwrap();
+    let (old, new) = (private_key(), private_key());
+    let signed = Arc::new(Mutex::new(Vec::new()));
+    let api = keyed_source(&new, Arc::clone(&signed)).await;
+    seed_schedule(&pool, &workspace).await;
+
+    // Rotate, then a complete run with the new key retires the bootstrap reference.
+    let (connection, router) = start(&pool, &workspace, &api, Some(&old), Some(&secrets)).await;
+    let operator = session(&pool, &router, &workspace, "priya", Role::Operator).await;
+    std::fs::write(secrets.join("github_app_key_2026"), &new).unwrap();
+    assert_eq!(
+        rotate(&router, &operator, "github_app_key_2026").await.0,
+        StatusCode::OK
+    );
+    let used = start_run(&pool, &connection).await.unwrap();
+    finish(&pool, &workspace, true, used.as_deref()).await;
+    assert_eq!(
+        inventory(&router, &operator).await["previousSecretReference"],
+        Value::Null
+    );
+
+    // Restart with the old bootstrap key still configured: manual capture signs with the
+    // rotated key, so GitHub accepts the token request.
+    let (_, router) = start(&pool, &workspace, &api, Some(&old), Some(&secrets)).await;
+    signed.lock().unwrap().clear();
+    capture(&router, &operator, &workspace).await;
+    assert_eq!(*signed.lock().unwrap(), [true]);
+
+    // Restart after the retired key file was deleted: the server starts and signs with the
+    // rotated key.
+    let (connection, router) = start(&pool, &workspace, &api, None, Some(&secrets)).await;
+    signed.lock().unwrap().clear();
+    capture(&router, &operator, &workspace).await;
+    assert_eq!(*signed.lock().unwrap(), [true]);
+    assert_eq!(
+        start_run(&pool, &connection).await.unwrap().as_deref(),
+        Some("github_app_key_2026")
+    );
+    let github = inventory(&router, &operator).await;
+    assert_eq!(github["secretProblem"], Value::Null);
+
+    // The active key file is gone too: the server still starts, GitHub is failing with the
+    // reason, and no source call is signed.
+    std::fs::remove_file(secrets.join("github_app_key_2026")).unwrap();
+    let (_, router) = start(&pool, &workspace, &api, None, Some(&secrets)).await;
+    let github = inventory(&router, &operator).await;
+    assert_eq!(github["health"], "failing");
+    assert_eq!(github["secretProblem"], "unreadable");
+    signed.lock().unwrap().clear();
+    let (status, refused) = capture(&router, &operator, &workspace).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY);
+    assert_eq!(refused["error"], "source_authentication_failed");
+    assert!(signed.lock().unwrap().is_empty());
+
+    // Health is recorded once while the key stays unreadable, not on every start.
+    let failing = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM connector_health_events
+             WHERE workspace_id = $1 AND provider = 'github' AND state = 'revoked'",
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    let recorded = failing().await;
+    let _restarted = start(&pool, &workspace, &api, None, Some(&secrets)).await;
+    assert_eq!(failing().await, recorded);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn the_previous_reference_is_retired_only_by_a_complete_run_with_the_newest_one() {
+    let test = fixture().await;
+    seed_schedule(&test.pool, &test.workspace).await;
+    for name in ["b", "c"] {
+        std::fs::write(test.secrets.join(name), private_key()).unwrap();
+    }
+    let previous = |test: &Fixture| {
+        let router = test.router.clone();
+        let cookie = test.operator.clone();
+        async move { inventory(&router, &cookie).await["previousSecretReference"].clone() }
+    };
+
+    // A run that started before the rotation used the bootstrap and retires nothing.
+    let in_flight = start_run(&test.pool, &test.connection).await.unwrap();
+    assert_eq!(in_flight, None);
+    assert_eq!(
+        rotate(&test.router, &test.operator, "b").await.0,
+        StatusCode::OK
+    );
+    finish(&test.pool, &test.workspace, true, in_flight.as_deref()).await;
+    assert_eq!(previous(&test).await, BOOTSTRAP_KEY);
+
+    // A failed run with the new reference retires nothing either.
+    let used = start_run(&test.pool, &test.connection).await.unwrap();
+    assert_eq!(used.as_deref(), Some("b"));
+    finish(&test.pool, &test.workspace, false, used.as_deref()).await;
+    assert_eq!(previous(&test).await, BOOTSTRAP_KEY);
+
+    // A second rotation before any complete run keeps the last proven reference.
+    assert_eq!(
+        rotate(&test.router, &test.operator, "c").await.0,
+        StatusCode::OK
+    );
+    assert_eq!(previous(&test).await, BOOTSTRAP_KEY);
+    finish(&test.pool, &test.workspace, true, Some("b")).await;
+    assert_eq!(previous(&test).await, BOOTSTRAP_KEY);
+
+    // The newest reference completes a run: only now is the previous one retired.
+    let used = start_run(&test.pool, &test.connection).await.unwrap();
+    assert_eq!(used.as_deref(), Some("c"));
+    finish(&test.pool, &test.workspace, true, used.as_deref()).await;
+    assert_eq!(previous(&test).await, Value::Null);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn the_selection_gates_scheduled_and_manual_collection_of_the_configured_repository() {
+    let test = fixture().await;
+    seed_schedule(&test.pool, &test.workspace).await;
+    let scope = |resources: Value| {
+        let router = test.router.clone();
+        let cookie = test.operator.clone();
+        async move {
+            json_call(
+                &router,
+                &cookie,
+                Method::PUT,
+                "/api/connectors/inventory/github/scope",
+                Some(json!({ "resources": resources })),
+            )
+            .await
+            .0
+        }
+    };
+
+    // GitHub names compare case-insensitively: the configured repository is still selected.
+    assert_eq!(scope(json!(["Example/App"])).await, StatusCode::OK);
+    assert!(start_run(&test.pool, &test.connection).await.is_some());
+    let github = inventory(&test.router, &test.operator).await;
+    assert_eq!(github["nextRunAt"], "2026-11-02T00:00:00Z");
+    assert_eq!(
+        github["collectedResource"],
+        json!({"resource": "example/app", "selected": true})
+    );
+
+    // Deselected: no scheduled run, no next run, and manual collection is refused before
+    // GitHub is asked.
+    assert_eq!(scope(json!(["example/docs"])).await, StatusCode::OK);
+    assert!(start_run(&test.pool, &test.connection).await.is_none());
+    let github = inventory(&test.router, &test.operator).await;
+    assert_eq!(github["nextRunAt"], Value::Null);
+    assert_eq!(
+        github["collectedResource"],
+        json!({"resource": "example/app", "selected": false})
+    );
+    let (status, refused) = capture(&test.router, &test.operator, &test.workspace).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(refused["error"], "connector_repository_not_selected");
+    let (status, refused) = json_call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/connectors/github/window",
+        Some(json!({
+            "workspaceId": test.workspace,
+            "from": "2026-11-01T00:00:00Z",
+            "until": "2026-11-02T00:00:00Z"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(refused["error"], "connector_repository_not_selected");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn rotation_is_offered_only_with_a_secret_directory() {
+    let pool = pool().await;
+    let workspace = access::random_token().unwrap();
+    let api = github_source().await;
+    let (_, router) = start(&pool, &workspace, &api, Some(&private_key()), None).await;
+    let operator = session(&pool, &router, &workspace, "priya", Role::Operator).await;
+    let github = inventory(&router, &operator).await;
+    assert_eq!(github["actions"]["rotateSecret"], false);
+    assert_eq!(github["actions"]["validate"], true);
 }
