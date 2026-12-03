@@ -82,6 +82,7 @@ test("browses controls by keyboard, shows inactive owners and retries older page
   await expect(details.getByText(first.applicabilityRationale!)).toBeVisible();
   await expect(details.getByText(/inactive/)).toBeVisible();
   await expect(details.locator(`time[datetime="${first.nextReviewOn}"]`)).toBeVisible();
+  for (const back of await page.getByRole("button", { name: "Back to controls" }).all()) await back.click();
   await page.getByRole("button", { name: "Load older controls" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Could not load older controls." })).toBeVisible();
   await expect(firstButton).toBeVisible();
