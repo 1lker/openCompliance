@@ -246,12 +246,25 @@ pub(crate) async fn require_current_sign_in(
     connection: &mut PgConnection,
     policy: &AccessPolicy,
 ) -> Result<(), ApiFailure> {
-    let current = match &policy.oidc {
+    if sign_in_is_current(connection, policy)
+        .await
+        .map_err(unavailable)?
+    {
+        Ok(())
+    } else {
+        Err(unauthorized())
+    }
+}
+
+/// The check behind `require_current_sign_in`, for a caller that answers with its own errors.
+pub(crate) async fn sign_in_is_current(
+    connection: &mut PgConnection,
+    policy: &AccessPolicy,
+) -> Result<bool, sqlx::Error> {
+    match &policy.oidc {
         Some(config) => oidc_store::require_current_policy(connection, config.generation).await,
         None => oidc_store::require_preview_policy(connection).await,
     }
-    .map_err(unavailable)?;
-    if current { Ok(()) } else { Err(unauthorized()) }
 }
 
 pub(crate) async fn policy_participant(
@@ -330,14 +343,7 @@ pub(crate) async fn member_manager(
         return Err(api_error(StatusCode::FORBIDDEN, "operator_required"));
     }
     if write {
-        let current = match &state.access.oidc {
-            Some(config) => oidc_store::require_current_policy(&mut tx, config.generation).await,
-            None => oidc_store::require_preview_policy(&mut tx).await,
-        }
-        .map_err(unavailable)?;
-        if !current {
-            return Err(unauthorized());
-        }
+        require_current_sign_in(&mut tx, &state.access).await?;
     }
     Ok((tx, member))
 }

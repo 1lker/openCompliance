@@ -90,12 +90,9 @@ impl Config {
 }
 
 async fn lock_policy(state: &AppState, tx: &mut sqlx::PgConnection) -> Result<(), ApiFailure> {
-    let authorized = if let Some(policy) = &state.access.oidc {
-        crate::oidc_store::require_current_policy(tx, policy.generation).await
-    } else {
-        crate::oidc_store::require_preview_policy(tx).await
-    }
-    .map_err(access::unavailable)?;
+    let authorized = access::sign_in_is_current(tx, &state.access)
+        .await
+        .map_err(access::unavailable)?;
     if !authorized {
         return Err(hidden());
     }
