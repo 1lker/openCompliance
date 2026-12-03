@@ -41,6 +41,7 @@ export default function AuditorReview({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const [resetGeneration, setResetGeneration] = useState(0);
+  const [missingHistoricalException, setMissingHistoricalException] = useState<string>();
   const handleResetDrafts = useCallback(() => {
     setResetGeneration((value) => value + 1);
   }, []);
@@ -73,6 +74,10 @@ export default function AuditorReview({
   });
 
   const reviewedObservations = state.kind === "ready" ? state.review.evidence.observations : [];
+  const historicalFailure = state.kind === "ready" && snapshot?.kind === "ready"
+    && snapshot.receipt.evidence.status === "failed"
+    && snapshot.receipt.evidenceRevisionDigest !== state.review.evidenceRevisionDigest
+    && access.workspaceId !== "demo" ? snapshot.receipt.evidenceRevisionDigest : undefined;
 
   return (
     <VStack as="section" gap={3} aria-labelledby="independent-review-heading" className="auditor-review-section">
@@ -208,6 +213,25 @@ export default function AuditorReview({
               <RevisionHistorySection
                 history={state.review.dispositionHistory}
                 snapshot={snapshot}
+                snapshotSupplement={historicalFailure && (missingHistoricalException === historicalFailure ? (
+                  <Banner status="info" title="Historical exception unavailable"
+                    endContent={<Button label="Retry historical exception" variant="secondary" size="sm"
+                      onClick={() => setMissingHistoricalException(undefined)} />} />
+                ) : (
+                  <ExceptionGovernance
+                    key={`${access.workspaceId}:${access.memberId}:${access.role}:${checkId}:${historicalFailure}`}
+                    access={access}
+                    checkId={checkId}
+                    digest={historicalFailure}
+                    historical
+                    revalidateSession={revalidateSession}
+                    onCheckUnavailable={() => {
+                      setMissingHistoricalException(historicalFailure);
+                      retrySnapshot(historicalFailure, true);
+                    }}
+                    reloadEvidence={() => retrySnapshot(historicalFailure, true)}
+                  />
+                ))}
                 inspectedDigest={inspectedDigest}
                 onToggleSnapshot={toggleSnapshot}
                 onCloseSnapshot={closeSnapshot}

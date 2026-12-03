@@ -627,6 +627,7 @@ test("shows check exception activity alongside the original recorded review even
     checkId: check.id, externalFindingId: null, auditEngagementId: null, auditItemId: null,
   };
   await page.route("**/api/workspace/activity", (request) => request.fulfill({ json: { access: operator, nextBefore: null, events: [
+    { ...fields, id: "14", kind: "check_exception_retest_linked" },
     { ...fields, id: "13", kind: "check_exception_approved", memberId: reviewer.memberId },
     { ...fields, id: "12", kind: "check_exception_proposed" },
     { ...fields, id: "11", kind: "review_disposition_recorded", memberId: reviewer.memberId },
@@ -638,4 +639,5 @@ test("shows check exception activity alongside the original recorded review even
   await expect(approved).toContainText(`Member: ${reviewer.memberId}`);
   await expect(list).toContainText("Check exception proposed");
   await expect(list).toContainText("Review disposition recorded");
+  await expect(list.getByRole("listitem").filter({ hasText: "Verified exception retest linked" })).toContainText("Check: check-42");
 });

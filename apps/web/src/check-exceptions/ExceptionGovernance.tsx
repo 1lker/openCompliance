@@ -8,12 +8,13 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useId, useLayoutEffect, useMemo, useRef } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import ExceptionForm from "./ExceptionForm";
-import type { CheckException } from "./transport";
+import type { CheckException, VerifiedRetest } from "./transport";
 import { useCheckException } from "./useCheckException";
+import VerifiedRetestPicker from "./VerifiedRetestPicker";
 import "./check-exceptions.css";
 
 const statusLabels: Record<CheckException["state"], string> = {
@@ -51,12 +52,33 @@ function ExceptionRecord({ proposal }: { proposal: CheckException }) {
   );
 }
 
+function RetestSummary({ retest }: { retest: VerifiedRetest }) {
+  const headingId = useId();
+  return (
+    <VStack as="section" aria-labelledby={headingId} gap={2}>
+      <Heading level={5} id={headingId}>Verified retest</Heading>
+      <MetadataList label={{ position: "top" }}>
+        <MetadataListItem label="Remediation"><Code>{retest.remediationId}</Code></MetadataListItem>
+        <MetadataListItem label="Proof check"><Code className="auditor-digest">{retest.proofCheckId}</Code></MetadataListItem>
+        <MetadataListItem label="Scheduled run"><Code>{retest.proofRunId}</Code></MetadataListItem>
+        <MetadataListItem label="Proof evidence revision"><Code className="auditor-digest">{retest.proofEvidenceRevisionDigest}</Code></MetadataListItem>
+        <MetadataListItem label="Observed"><CheckTimestamp value={retest.observedAt} /></MetadataListItem>
+        <MetadataListItem label="Verified by"><Code>{retest.verifiedByMemberId}</Code></MetadataListItem>
+        <MetadataListItem label="Verified"><CheckTimestamp value={retest.verifiedAt} /></MetadataListItem>
+        <MetadataListItem label="Linked by"><Code>{retest.linkedByMemberId}</Code></MetadataListItem>
+        <MetadataListItem label="Linked"><CheckTimestamp value={retest.linkedAt} /></MetadataListItem>
+      </MetadataList>
+    </VStack>
+  );
+}
+
 export default function ExceptionGovernance({
-  access, checkId, digest, revalidateSession, onCheckUnavailable, reloadEvidence,
+  access, checkId, digest, historical = false, revalidateSession, onCheckUnavailable, reloadEvidence,
 }: {
   access: WorkspaceAccess;
   checkId: string;
   digest: string;
+  historical?: boolean;
   revalidateSession: (error?: ApiError, signal?: AbortSignal) => Promise<boolean>;
   onCheckUnavailable: () => void;
   reloadEvidence: () => void;
@@ -65,15 +87,16 @@ export default function ExceptionGovernance({
   const scope = useMemo(() => ({
     access: { workspaceId, memberId, role }, checkId, digest,
   }), [workspaceId, memberId, role, checkId, digest]);
-  const vm = useCheckException(scope, revalidateSession, onCheckUnavailable);
+  const vm = useCheckException(scope, revalidateSession, onCheckUnavailable, historical);
   const proposal = vm.data?.exception;
-  const canEdit = vm.canPropose || vm.canDecide;
+  const canEdit = vm.canPropose || vm.canDecide || vm.canLinkRetest;
   const showingForm = vm.formOpen && canEdit;
+  const headingId = useId();
   const opened = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const conflictAction = useRef<HTMLButtonElement>(null);
-  const actionLabel = vm.canDecide ? "Record exception decision" : "Propose exception";
+  const actionLabel = vm.canLinkRetest ? "Choose verified retest" : vm.canDecide ? "Record exception decision" : "Propose exception";
 
   useLayoutEffect(() => {
     if (opened.current && !showingForm) (conflictAction.current ?? opener.current ?? heading.current)?.focus();
@@ -81,9 +104,11 @@ export default function ExceptionGovernance({
   }, [showingForm]);
 
   return (
-    <VStack as="section" aria-labelledby="check-exception-heading" gap={3}>
+    <VStack as="section" aria-labelledby={headingId} gap={3}>
       <HStack gap={2} wrap="wrap" vAlign="center">
-        <Heading id="check-exception-heading" level={4} ref={heading} tabIndex={-1}>Exception governance</Heading>
+        <Heading id={headingId} level={historical ? 5 : 4} ref={heading} tabIndex={-1}>
+          {historical ? "Historical exception governance" : "Exception governance"}
+        </Heading>
         {proposal && <Badge label={statusLabels[proposal.state]} variant="neutral" />}
       </HStack>
       {vm.status === "loading" && <Spinner label="Loading exception governance" />}
@@ -105,8 +130,9 @@ export default function ExceptionGovernance({
       )}
       {vm.confirmation && <Text as="p" role="status">{vm.confirmation}</Text>}
       {proposal && <ExceptionRecord proposal={proposal} />}
+      {proposal?.verifiedRetest && <RetestSummary retest={proposal.verifiedRetest} />}
       {vm.status === "ready" && !proposal && (
-        <Text as="p" type="supporting" color="secondary">{vm.data?.eligible
+        <Text as="p" type="supporting" color="secondary">{historical || vm.data?.eligible
           ? "No exception proposal recorded."
           : "Exception proposals are unavailable for this evidence revision."}</Text>
       )}
@@ -115,7 +141,12 @@ export default function ExceptionGovernance({
           <Button ref={opener} label={actionLabel} variant="secondary" className="exception-action" onClick={vm.openForm} />
         </VStack>
       )}
-      {showingForm && (
+      {showingForm && vm.canLinkRetest && proposal && (
+        <VerifiedRetestPicker access={access} checkId={checkId} busy={vm.saving} error={vm.error}
+          onAccessError={vm.ownerAccessError} onCancel={vm.closeForm}
+          onLink={(remediation) => void vm.save({ kind: "retest", exception: proposal, remediation })} />
+      )}
+      {showingForm && !vm.canLinkRetest && (
         <ExceptionForm access={access} proposal={proposal} busy={vm.saving} error={vm.error}
           onOwnerAccessError={vm.ownerAccessError} save={(draft) => void vm.save(draft)} cancel={vm.closeForm} />
       )}

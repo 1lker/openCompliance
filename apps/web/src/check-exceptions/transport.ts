@@ -2,6 +2,7 @@ import { ApiError, decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
 import { isProgramRecordId, trimProgramText } from "../program-scope/transport";
+import type { VerifiedProof } from "../remediation/types";
 import { sameAccess } from "../workspace-session/selectors";
 
 export type Decision = "approved" | "rejected";
@@ -9,18 +10,32 @@ type ExceptionState = "pending" | "approved" | "rejected" | "expired";
 type CompensatingControl = { controlId: string; controlRevision: number; controlTitle: string };
 type Proposal = { ownerMemberId: string; reason: string; expiresAt: string; compensatingControl?: CompensatingControl };
 type RecordedDecision = { decision: Decision; reason: string; decidedByMemberId: string; decidedAt: string };
+export type VerifiedRetest = {
+  remediationId: string;
+  proofRunId: string;
+  proofCheckId: string;
+  proofEvidenceRevisionDigest: string;
+  observedAt: string;
+  verifiedAt: string;
+  verifiedByMemberId: string;
+  linkedAt: string;
+  linkedByMemberId: string;
+};
+export type RetestCandidate = { id: string; proof: VerifiedProof };
 export type CheckException = Proposal & {
   id: string;
   proposedByMemberId: string;
   proposedAt: string;
   state: ExceptionState;
   decision: RecordedDecision | null;
+  verifiedRetest?: VerifiedRetest;
 };
 type ExceptionResponse = { eligible: boolean; exception: CheckException | null; serverClockOffset: number };
 export type ExceptionScope = { access: WorkspaceAccess; checkId: string; digest: string };
 export type ExceptionDraft =
   | { kind: "proposal"; proposal: Proposal }
-  | { kind: "decision"; exceptionId: string; decision: Decision; reason: string; compensatingControl?: CompensatingControl };
+  | { kind: "decision"; exceptionId: string; decision: Decision; reason: string; compensatingControl?: CompensatingControl }
+  | { kind: "retest"; exception: CheckException; remediation: RetestCandidate };
 
 export class ExceptionScopeError extends Error {
   constructor(readonly recheckSession = false) { super(); }
@@ -85,9 +100,21 @@ function sameCompensatingControl(actual?: CompensatingControl, expected?: Compen
     && actual?.controlTitle === expected?.controlTitle;
 }
 
+function decodeVerifiedRetest(value: unknown): VerifiedRetest | undefined {
+  if (value == null) return;
+  const {
+    remediationId, proofRunId, proofCheckId, proofEvidenceRevisionDigest, observedAt, verifiedAt, verifiedByMemberId, linkedAt, linkedByMemberId,
+  } = record(value);
+  if (!isProgramRecordId(remediationId) || !isProgramRecordId(proofRunId) || typeof proofCheckId !== "string" || !proofCheckId
+    || typeof proofEvidenceRevisionDigest !== "string" || !digestPattern.test(proofEvidenceRevisionDigest)
+    || !timestamp(observedAt) || !timestamp(verifiedAt) || !timestamp(linkedAt)
+    || !isValidMemberId(verifiedByMemberId) || !isValidMemberId(linkedByMemberId)) throw new ExceptionScopeError();
+  return { remediationId, proofRunId, proofCheckId, proofEvidenceRevisionDigest, observedAt, verifiedAt, verifiedByMemberId, linkedAt, linkedByMemberId };
+}
+
 function decodeException(value: unknown): CheckException | null {
   if (value === null) return null;
-  const { id, ownerMemberId, proposedByMemberId, proposedAt, reason, expiresAt, state, decision, compensatingControl } = record(value);
+  const { id, ownerMemberId, proposedByMemberId, proposedAt, reason, expiresAt, state, decision, compensatingControl, verifiedRetest } = record(value);
   if (!exceptionId(id) || !isValidMemberId(ownerMemberId) || !isValidMemberId(proposedByMemberId)
     || !timestamp(proposedAt) || !timestamp(expiresAt) || !reasonText(reason)
     || (state !== "pending" && state !== "approved" && state !== "rejected" && state !== "expired")) {
@@ -101,6 +128,7 @@ function decodeException(value: unknown): CheckException | null {
   return {
     id, ownerMemberId, proposedByMemberId, proposedAt, reason, expiresAt, state, decision: recorded,
     compensatingControl: decodeCompensatingControl(compensatingControl),
+    verifiedRetest: decodeVerifiedRetest(verifiedRetest),
   };
 }
 
@@ -142,7 +170,9 @@ async function request(scope: ExceptionScope, path: string, signal: AbortSignal,
   }
   const serverTime = Date.parse(response.headers.get("date") ?? "");
   const serverClockOffset = Number.isFinite(serverTime) ? serverTime - Date.now() : 0;
-  return { eligible, exception: decodeException(exception), serverClockOffset };
+  const decoded = decodeException(exception);
+  if (decoded?.verifiedRetest?.proofCheckId === scope.checkId) throw new ExceptionScopeError();
+  return { eligible, exception: decoded, serverClockOffset };
 }
 
 export function loadCheckException(scope: ExceptionScope, signal: AbortSignal) {
@@ -150,10 +180,37 @@ export function loadCheckException(scope: ExceptionScope, signal: AbortSignal) {
   return request(scope, `${endpoint(scope)}?${query}`, signal);
 }
 
+function sameProposal(actual: CheckException, expected: CheckException) {
+  return actual.id === expected.id && actual.ownerMemberId === expected.ownerMemberId
+    && actual.proposedByMemberId === expected.proposedByMemberId && actual.proposedAt === expected.proposedAt
+    && actual.reason === expected.reason && actual.expiresAt === expected.expiresAt
+    && sameCompensatingControl(actual.compensatingControl, expected.compensatingControl);
+}
+
+function retainedDecision(actual: RecordedDecision | null, expected: RecordedDecision | null) {
+  return !expected || (actual?.decision === expected.decision && actual.reason === expected.reason
+    && actual.decidedByMemberId === expected.decidedByMemberId && actual.decidedAt === expected.decidedAt);
+}
+
 export async function saveCheckException(scope: ExceptionScope, draft: ExceptionDraft, requestId: string, signal: AbortSignal) {
   const { access, digest } = scope;
   const path = endpoint(scope);
   const binding = { workspaceId: access.workspaceId, memberId: access.memberId, requestId, evidenceRevisionDigest: digest };
+  if (draft.kind === "retest") {
+    const { exception, remediation } = draft;
+    if (!exceptionId(exception.id) || !isProgramRecordId(remediation.id)) throw new ExceptionScopeError();
+    const result = await request(scope, `${path}/${encodeURIComponent(exception.id)}/retest`, signal, {
+      ...binding, remediationId: remediation.id,
+    });
+    const saved = result.exception;
+    const proof = saved?.verifiedRetest;
+    if (!saved || !proof || !sameProposal(saved, exception) || !retainedDecision(saved.decision, exception.decision)
+      || proof.remediationId !== remediation.id || proof.proofRunId !== remediation.proof.runId
+      || proof.proofCheckId !== remediation.proof.checkId || proof.observedAt !== remediation.proof.observedAt
+      || proof.verifiedAt !== remediation.proof.verifiedAt || proof.verifiedByMemberId !== remediation.proof.verifiedBy
+      || proof.linkedByMemberId !== access.memberId) throw new ExceptionScopeError();
+    return result;
+  }
   if (draft.kind === "decision" && !exceptionId(draft.exceptionId)) throw new ExceptionScopeError();
   const expectedControl = draft.kind === "proposal" ? draft.proposal.compensatingControl : draft.compensatingControl;
   const result = draft.kind === "proposal"

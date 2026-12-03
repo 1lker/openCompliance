@@ -11,6 +11,7 @@ export const checkExceptionEventLabels = new Map([
   ["check_exception_proposed", "Check exception proposed"],
   ["check_exception_approved", "Check exception approved"],
   ["check_exception_rejected", "Check exception rejected"],
+  ["check_exception_retest_linked", "Verified exception retest linked"],
 ]);
 
 export class ActivityScopeError extends Error {}

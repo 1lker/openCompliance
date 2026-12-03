@@ -48,8 +48,16 @@ export function useReviewSnapshots({
     setLoadedReceipts({});
   }, []);
 
-  const fetchSnapshot = useCallback(async (digest: string) => {
+  const fetchSnapshot = useCallback(async (digest: string, recheck = false) => {
     snapshotAbortRef.current?.abort();
+    if (recheck) {
+      receiptCacheRef.current.delete(digest);
+      setLoadedReceipts((current) => {
+        const remaining = { ...current };
+        delete remaining[digest];
+        return remaining;
+      });
+    }
     const cached = receiptCacheRef.current.get(digest);
     if (cached) {
       setLoadedReceipts((current) => (current[digest] === cached ? current : { ...current, [digest]: cached }));
@@ -117,6 +125,6 @@ export function useReviewSnapshots({
     clearAllSnapshots,
     toggleSnapshot,
     closeSnapshot,
-    retrySnapshot: (digest: string) => void fetchSnapshot(digest),
+    retrySnapshot: (digest: string, recheck = false) => void fetchSnapshot(digest, recheck),
   };
 }
