@@ -1,141 +1,109 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { HStack } from "@astryxdesign/core/HStack";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
-import { ControlApiError, ControlScopeError } from "../controls/transport";
-import { ScopePageActions, ScopeRecordTime } from "../program-scope/ScopeRecords";
-import { scopeKinds } from "../program-scope/transport";
-import { bounded, useScopeRecords } from "../program-scope/useScopeRecords";
+import { useLayoutEffect, useRef } from "react";
+import type { ApiError, WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
+import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import RiskForm from "./RiskForm";
-import { createRisk, listRisks, riskLevels, treatmentStrategies, type Risk, type RiskDefinition } from "./transport";
-
-const plainText = { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } as const;
-
-function RiskRow({ risk }: { risk: Risk }) {
-  return (
-    <ListItem label={<Text weight="semibold">{risk.title}</Text>} description={(
-      <VStack gap={2}>
-        <Text as="p" style={plainText}>{risk.riskStatement}</Text>
-        <HStack gap={3} wrap="wrap">
-          <Text type="supporting">Owner <Code>{risk.ownerMemberId}</Code> · {risk.ownerActive ? "Active operator" : "Inactive operator"}</Text>
-          <ScopeRecordTime member={risk.createdByMemberId} timestamp={risk.createdAt} label="Recorded by" />
-        </HStack>
-        {risk.scopeEntries.length > 0 && (
-          <VStack gap={1}>
-            <Text weight="semibold">Scope entries</Text>
-            {risk.scopeEntries.map((entry) => (
-              <Text key={entry.id} type="supporting">{entry.name} · {scopeKinds[entry.kind]} · <Code>{entry.id}</Code></Text>
-            ))}
-          </VStack>
-        )}
-        {(risk.likelihood || risk.impact) && (
-          <HStack gap={3} wrap="wrap">
-            {risk.likelihood && <Text type="supporting">Likelihood {riskLevels[risk.likelihood]}</Text>}
-            {risk.impact && <Text type="supporting">Impact {riskLevels[risk.impact]}</Text>}
-          </HStack>
-        )}
-        {risk.treatment && (
-          <VStack gap={1}>
-            <Text weight="semibold">Treatment plan · {treatmentStrategies[risk.treatment.strategy]}</Text>
-            <Text as="p" style={plainText}>{risk.treatment.rationale}</Text>
-          </VStack>
-        )}
-      </VStack>
-    )} />
-  );
-}
+import RiskHistory from "./RiskHistory";
+import RiskSnapshot from "./RiskSnapshot";
+import type { Risk } from "./transport";
+import { useRiskRegister } from "./useRiskRegister";
 
 export default function RiskRegister({ access, onAccessChange }: {
   access: WorkspaceAccess; onAccessChange: (error?: ApiError) => void;
 }) {
-  const read = useCallback((before: string | null, signal: AbortSignal) => listRisks(access, before, signal), [access]);
-  const accessFailure = useCallback((failure: unknown) => {
-    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
-  }, [onAccessChange]);
-  const records = useScopeRecords(read, accessFailure);
-  const [formOpen, setFormOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [error, setError] = useState("");
-  const pending = useRef(false);
-  const requests = useRef(new Map<string, string>());
-  const addButton = useRef<HTMLButtonElement>(null);
-  const hadForm = useRef(false);
+  const vm = useRiskRegister(access, onAccessChange);
+  const { records } = vm;
+  const openerId = useRef<string | undefined>(undefined);
+  const previouslyOpen = useRef(false);
+  const savedHeading = useRef<HTMLDivElement>(null);
+  const wasReceipt = useRef(false);
+  const formOpen = vm.form !== undefined;
+  const receiving = vm.receipt !== undefined;
+  const loading = records.status === "loading";
+  const cursor = records.page?.nextBefore ?? null;
 
   useLayoutEffect(() => {
-    if (hadForm.current && !formOpen) addButton.current?.focus();
-    hadForm.current = formOpen;
-  }, [formOpen]);
+    if ((previouslyOpen.current && !formOpen && !receiving) || (wasReceipt.current && !receiving)) {
+      if (openerId.current) document.getElementById(openerId.current)?.focus();
+    }
+    if (!wasReceipt.current && receiving) savedHeading.current?.focus();
+    previouslyOpen.current = formOpen;
+    wasReceipt.current = receiving;
+  }, [formOpen, receiving]);
 
-  async function save(input: RiskDefinition) {
-    const signal = records.mutationSignal();
-    if (!signal || signal.aborted || pending.current || !formOpen) return;
-    pending.current = true;
-    setBusy(true);
-    setError("");
-    const key = JSON.stringify(input);
-    let requestId = requests.current.get(key);
-    if (!requestId) {
-      requestId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
-      requests.current.set(key, requestId);
-    }
-    try {
-      const risk = await createRisk(access, input, requestId, bounded(signal));
-      if (signal.aborted) return;
-      requests.current.delete(key);
-      records.remember(risk);
-      setFormOpen(false);
-      setSaved(true);
-    } catch (failure) {
-      if (signal.aborted || records.rejectScope(failure)) return;
-      if (failure instanceof ControlApiError && failure.status === 409 && failure.code === "request_id_reused") {
-        requests.current.delete(key);
-        setError("This request conflicts with an existing risk. Try saving again.");
-      } else {
-        setError("Could not save the risk. Try again.");
-      }
-    } finally {
-      if (!signal.aborted) {
-        pending.current = false;
-        setBusy(false);
-      }
-    }
+  function edit(risk: "new" | Risk, id: string) {
+    openerId.current = id;
+    vm.openForm(risk);
   }
 
   if (records.status === "unavailable") {
     return <EmptyState title="Risk register unavailable" headingLevel={2}
       actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />;
   }
-  if (!records.page && records.status === "loading") return <WorkspacePending view="risk-register" />;
-  const cursor = records.page?.nextBefore ?? null;
+  if (!records.page && loading) return <WorkspacePending view="risk-register" />;
+  if (vm.receipt) {
+    const failed = vm.receipt.state === "error";
+    return (
+      <VStack ref={savedHeading} tabIndex={-1}>
+        <Banner status={failed ? "warning" : "info"} role={failed ? "alert" : "status"}
+          title={`Risk revision ${vm.receipt.risk.revision} was saved`}
+          description={failed ? "Could not load the current revision. Retry to continue." : "Loading the current revision."}
+          endContent={failed ? <Button label="Retry loading current revision" onClick={vm.retryReceipt} /> : undefined} />
+      </VStack>
+    );
+  }
 
   return (
     <VStack gap={4} style={{ overflowWrap: "anywhere" }}>
       {records.page && !formOpen && (
         <VStack hAlign="start">
-          <Button ref={addButton} label="Add risk" isDisabled={records.status === "loading"}
-            onClick={() => { setError(""); setSaved(false); setFormOpen(true); }} />
+          <Button id="add-risk" label="Add risk" isDisabled={loading} onClick={() => edit("new", "add-risk")} />
         </VStack>
       )}
       {formOpen && (
-        <RiskForm access={access} busy={busy} error={error}
+        <RiskForm key={vm.initial ? `${vm.initial.id}:${vm.initial.revision}` : "new"} access={access}
+          initial={vm.initial} busy={vm.busy} conflict={vm.conflict} error={vm.error}
           onOwnerAccessError={(failure) => records.rejectScope(failure ?? new ControlScopeError())}
-          onScopeAccessError={records.rejectScope} save={(input) => void save(input)} cancel={() => setFormOpen(false)} />
+          onScopeAccessError={records.rejectScope} save={(input) => void vm.save(input)}
+          reload={() => void vm.reload()} cancel={vm.closeForm} />
       )}
-      {saved && <Text as="p" role="status">Risk saved.</Text>}
+      {vm.confirmation && <Text as="p" role="status">{vm.confirmation}</Text>}
       {records.page?.items.length ? (
         <List aria-label="Recorded risks" hasDividers>
-          {records.page.items.map((risk) => <RiskRow key={risk.id} risk={risk} />)}
+          {records.page.items.map((risk) => {
+            const historyOpen = vm.history?.id === risk.id;
+            const editId = `reassess-risk-${risk.id}`;
+            return (
+              <ListItem key={risk.id} label={<Text weight="semibold">{risk.title}</Text>} description={(
+                <VStack gap={2}>
+                  <Text type="supporting">Revision {risk.revision}</Text>
+                  <RiskSnapshot risk={risk} />
+                  <HStack wrap="wrap" gap={2}>
+                    <Button id={editId} label="Reassess risk" variant="secondary" isDisabled={formOpen || loading}
+                      onClick={() => edit(risk, editId)} />
+                    <Button label={historyOpen ? "Hide risk history" : "View risk history"} variant="ghost"
+                      aria-expanded={historyOpen} aria-controls={historyOpen ? "risk-history" : undefined}
+                      isDisabled={formOpen || loading} onClick={() => vm.toggleHistory(risk.id)} />
+                  </HStack>
+                </VStack>
+              )} />
+            );
+          })}
         </List>
       ) : records.page && !formOpen && <EmptyState title="No risks yet" headingLevel={2} />}
       <ScopePageActions label="risks" status={records.status} hasOlder={cursor !== null}
         disabled={formOpen} load={() => void records.load(cursor)} />
+      {vm.history && (
+        <RiskHistory key={vm.history.id} current={vm.history} access={access} onAccessError={records.rejectScope} />
+      )}
     </VStack>
   );
 }
