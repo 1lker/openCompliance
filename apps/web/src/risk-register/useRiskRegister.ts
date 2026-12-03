@@ -54,6 +54,11 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
     return latest;
   }
 
+  async function reloadRisk(reference: Risk, signal: AbortSignal) {
+    const latest = await readLatest(reference, reference.revision + 1, signal);
+    if (!signal.aborted) records.remember(latest);
+  }
+
   async function confirmReceipt(saved: Receipt, signal: AbortSignal) {
     setReceipt({ ...saved, state: "loading" });
     try {
@@ -116,7 +121,7 @@ export function useRiskRegister(access: WorkspaceAccess, onAccessChange: (error?
   }
 
   return {
-    records, form, initial, history, busy, confirmation, error, conflict, receipt, save, reload,
+    records, form, initial, history, busy, confirmation, error, conflict, receipt, save, reload, reloadRisk,
     retryReceipt: () => { if (receipt) void act((signal) => confirmReceipt(receipt, signal), () => undefined); },
     openForm: (risk: "new" | Risk) => {
       setHistoryId(undefined);
