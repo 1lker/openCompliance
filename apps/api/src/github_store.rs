@@ -756,6 +756,7 @@ mod tests {
             "insufficient_evidence"
         );
 
+        let demo_checks_before = check_count(&mut tx, DEMO_WORKSPACE).await;
         let forbidden = store_capture(
             &mut tx,
             None,
@@ -766,7 +767,10 @@ mod tests {
         )
         .await;
         assert!(matches!(forbidden, Err(StoreError::DemoWorkspace)));
-        assert_eq!(check_count(&mut tx, DEMO_WORKSPACE).await, 0);
+        assert_eq!(
+            check_count(&mut tx, DEMO_WORKSPACE).await,
+            demo_checks_before
+        );
 
         sqlx::query("DELETE FROM github_change_captures WHERE workspace_id = 'capture-b'")
             .execute(&mut *tx)

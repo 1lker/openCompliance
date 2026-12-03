@@ -8,3 +8,8 @@
 - Every pull request needs an independent review of its current head before merge.
 - Name the [DESIGN.md](DESIGN.md) pattern you used in the pull request description.
 - In `apps/web`, show people, identifiers, dates and statuses only through the components in `apps/web/src/ui` (`Person`, `Identifier`, `DateText`, `CheckResultBadge`, `LifecycleText`, `DueText`): never a member ID as a label, a full digest, or a raw ISO date.
+
+## Permission tests
+
+- Run the database-backed tests before pushing any change to routes, access checks or queries: `scripts/test-database.sh <admin-database-url> [prefix]`, for example `scripts/test-database.sh postgres://user:password@127.0.0.1:5432/postgres oc_test`. It needs `psql` and a role that may create databases, creates scratch databases named `<prefix>_main`, `_deploy`, `_oidc`, `_google`, `_policy`, `_capture_policy` and `_verify_policy` (default prefix `oc_test`), runs `cargo test --workspace -- --include-ignored`, and never starts containers. Running it twice on the same server must pass both times. The checks workflow runs the same script against a PostgreSQL service.
+- New database-backed tests keep `#[ignore]` with the variable they read, use a unique workspace ID per test, and must not assume an empty database.

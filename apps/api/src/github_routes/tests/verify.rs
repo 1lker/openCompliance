@@ -167,10 +167,10 @@ async fn recorded_identity(pool: &sqlx::PgPool, workspace: &str) -> Option<Value
 }
 
 #[tokio::test]
-#[ignore = "requires openssl and OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_VERIFY_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
 async fn verifies_only_configured_read_scope_and_rechecks_access_without_recording_evidence() {
     let pool = sqlx::PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+        &std::env::var("OPEN_COMPLIANCE_VERIFY_POLICY_TEST_DATABASE_URL").unwrap(),
     )
     .await
     .unwrap();
