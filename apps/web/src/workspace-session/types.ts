@@ -6,10 +6,11 @@ export type WorkspaceView =
   | "evidence"
   | "engagements"
   | "findings"
+  | "controls"
   | "roadmap"
   | "github";
 
-export type ProtectedView = "overview" | "evidence" | "engagements" | "findings";
+export type ProtectedView = "overview" | "evidence" | "engagements" | "findings" | "controls";
 
 export type WorkspaceState =
   | { kind: "loading" }

@@ -8,6 +8,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
 import { AppearanceMenu, useAppearance } from "./appearance";
 import AuditEngagements from "./AuditEngagements";
+import ControlRegister from "./controls/ControlRegister";
 import EvidenceWorkspace from "./evidence/EvidenceWorkspace";
 import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
 import ExternalFindings from "./ExternalFindings";
@@ -147,6 +148,12 @@ function WorkspaceApp({
         onNavigateSearch={onNavigateSearch}
         onAccessChange={onAccessChange}
       />
+    );
+  } else if (view === "controls" && access?.role === "operator") {
+    content = verifyingNavigation ? (
+      <WorkspacePending view="controls" />
+    ) : (
+      <ControlRegister key={sessionKey} access={access} onAccessChange={onAccessChange} />
     );
   } else if (view === "evidence" && requestedId !== null && !requested) {
     content = (
