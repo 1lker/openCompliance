@@ -53,6 +53,10 @@ A submission selects existing custody metadata for the pinned revision or record
 
 An operator can review the submitted custody record and either accept it for the workspace or request follow-up. A follow-up opens a linked request with its own active assignee, prompt, and due date on the original control revision. The first request remains submitted with its original custody record. Each request retains its own submission and internal review. Independent audit conclusions remain recorded through the existing review workflows.
 
+### Overdue evidence work
+
+Operators can see their overdue evidence requests or all overdue requests in the workspace. An open request becomes overdue after its due date passes in UTC. The queue shows the original control revision, request, due date and current assignee availability. Submitting evidence removes the request from this queue. An open overdue follow-up appears as its own request.
+
 ### External finding records
 
 An operator creates a finding with a scope, an external tester, and a remediation owner in the workspace. The assigned tester records an original assessment followed by dated retests. The API retains each report with its own ID, author, assessment date, recording time, and external outcome. Reuse the same request ID to retry an identical write.

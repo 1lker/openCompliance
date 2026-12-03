@@ -15,7 +15,7 @@ import ControlEvidenceSubmission from "./ControlEvidenceSubmission";
 import EvidenceRequestFacts from "./EvidenceRequestFacts";
 import EvidenceRequestForm from "./EvidenceRequestForm";
 import EvidenceRequestReviewForm from "./EvidenceRequestReviewForm";
-import { createEvidenceRequest, listEvidenceRequests, readRelatedRequest, readReviewSubject, reviewEvidenceRequest,
+import { createEvidenceRequest, listEvidenceRequests, readEvidenceRequest, readRelatedRequest, readReviewSubject, reviewEvidenceRequest,
   submitEvidenceRequest, type EvidenceChoice, type EvidenceRequest, type RequestDraft, type RequestRelation,
   type ReviewDraft } from "./evidenceRequestTransport";
 import { ControlApiError, ControlScopeError, type Control } from "./transport";
@@ -24,14 +24,23 @@ type Action = { kind: "create" } | { kind: "submit"; id: string } | { kind: "rev
 type LinkTarget = { source: EvidenceRequest; relation: RequestRelation };
 type LinkedView = { target: LinkTarget } & ({ kind: "loading" | "error" } | { kind: "ready"; request: EvidenceRequest });
 
-export default function ControlEvidenceRequests({ access, control, needsReload, onAccessError, onStaleControl, onReloadControl }: {
+type RequestProps = {
   access: WorkspaceAccess;
   control: Control;
-  needsReload: boolean;
   onAccessError: (failure: unknown) => boolean;
+} & ({
+  requestId?: undefined;
+  needsReload: boolean;
   onStaleControl: () => void;
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
-}) {
+} | {
+  requestId: string;
+  needsReload?: undefined;
+  onStaleControl?: undefined;
+  onReloadControl?: undefined;
+});
+
+export default function ControlEvidenceRequests({ access, control, requestId, needsReload, onAccessError, onStaleControl, onReloadControl }: RequestProps) {
   const [action, setAction] = useState<Action>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -47,6 +56,7 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
   const reloadButton = useRef<HTMLButtonElement>(null);
   const requestButtons = useRef(new Map<string, HTMLButtonElement>());
   const linkedHeading = useRef<HTMLHeadingElement>(null);
+  const focusedRequest = useRef(false);
   const returnToLink = useRef<string | undefined>(undefined);
   const previousAction = useRef<Action | undefined>(undefined);
 
@@ -61,8 +71,14 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
     returnToLink.current = undefined;
     onAccessError(failure);
   }, [onAccessError]);
-  const read = useCallback((before: string | null, signal: AbortSignal) =>
-    listEvidenceRequests(access, control.id, before, signal), [access, control.id]);
+  const read = useCallback(async (before: string | null, signal: AbortSignal) => {
+    if (!requestId) return listEvidenceRequests(access, control.id, before, signal);
+    const request = await readEvidenceRequest(access, control.id, requestId, signal);
+    if (request.controlRevision > control.revision || (request.controlRevision === control.revision && request.controlTitle !== control.title)) {
+      throw new ControlScopeError();
+    }
+    return { items: [request], nextBefore: null };
+  }, [access, control.id, control.revision, control.title, requestId]);
   const records = useScopeRecords(read, rejectScope);
   const requiresRefresh = stalePage !== undefined && stalePage === records.page;
   const canAct = records.page !== undefined && records.status !== "loading" && !requiresRefresh;
@@ -70,6 +86,12 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
   const linkedTarget = linked?.target;
 
   useLayoutEffect(() => () => mutation.current?.abort(), []);
+  useLayoutEffect(() => {
+    if (requestId && records.status === "ready" && !focusedRequest.current) {
+      focusedRequest.current = true;
+      heading.current?.focus();
+    }
+  }, [requestId, records.status]);
   useLayoutEffect(() => {
     if (!action && previousAction.current) {
       const prior = previousAction.current;
@@ -136,7 +158,7 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
     if (!canAct || mutation.current) return;
     const submitting = "request" in draft;
     if (submitting ? action?.kind !== "submit" || action.id !== draft.request.id || draft.request.status !== "open"
-      || !draft.request.assigneeActive || draft.request.assigneeMemberId !== access.memberId : action?.kind !== "create" || needsReload) return;
+      || !draft.request.assigneeActive || draft.request.assigneeMemberId !== access.memberId : action?.kind !== "create" || needsReload || requestId) return;
     const key = submitting
       ? JSON.stringify({ id: draft.request.id, choice: draft.choice.kind === "existing" ? draft.choice.evidence.id : draft.choice })
       : JSON.stringify({ revision: control.revision, draft });
@@ -160,7 +182,7 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
       } else if (records.rejectScope(failure)) {
         return;
       } else if (!submitting && code === "revision_changed") {
-        onStaleControl();
+        onStaleControl?.();
         setAction(undefined);
       } else if (!submitting && code === "invalid_due_date") {
         setError("Choose today or a later UTC date.");
@@ -327,14 +349,16 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
   return (
     <VStack as="section" id="control-evidence-requests" aria-labelledby="evidence-requests-heading" gap={3}>
       <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
-        <Heading level={3} id="evidence-requests-heading" ref={heading} tabIndex={-1}>Evidence requests</Heading>
-        {!linked && !needsReload && action?.kind !== "create" && (
+        <Heading level={requestId ? 2 : 3} id="evidence-requests-heading" ref={heading} tabIndex={-1}>{requestId ? "Evidence request" : "Evidence requests"}</Heading>
+        {!requestId && !linked && !needsReload && action?.kind !== "create" && (
           <Button ref={createButton} label="Request evidence" variant="primary" isDisabled={!canAct || Boolean(action)}
             onClick={() => open({ kind: "create" })} />
         )}
       </HStack>
+      {requestId && records.page && <Text as="p" type="supporting">Current control · {control.title} · Revision {control.revision}</Text>}
+      {requestId && records.status === "unavailable" && <Banner role="alert" status="warning" title="Evidence request unavailable." />}
       {notice && <Text as="p" role="status">{notice}</Text>}
-      {!linked && needsReload && (
+      {!linked && needsReload && onReloadControl && (
         <Banner status="warning" role="alert" title="The control revision changed."
           description="Reload the current revision before requesting evidence."
           endContent={<Button ref={reloadButton} label="Reload control revision" variant="secondary" isLoading={busy}
@@ -350,7 +374,8 @@ export default function ControlEvidenceRequests({ access, control, needsReload, 
         <VStack as="section" aria-labelledby="linked-evidence-request-heading" gap={3}>
           <HStack gap={2} wrap="wrap" justify="between" vAlign="center">
             <Heading id="linked-evidence-request-heading" level={4} ref={linkedHeading} tabIndex={-1}>Linked evidence request</Heading>
-            <Button label="Back to evidence requests" variant="ghost" isDisabled={Boolean(action)} onClick={backToRequests} />
+            <Button label={requestId ? "Back to evidence request" : "Back to evidence requests"} variant="ghost"
+              isDisabled={Boolean(action)} onClick={backToRequests} />
           </HStack>
           {linked.kind === "loading" && <Spinner label="Loading linked evidence request" />}
           {linked.kind === "error" && <Banner status="error" role="alert" title="Could not load the linked request."

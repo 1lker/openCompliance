@@ -11,11 +11,13 @@ import ApplicabilityStatements from "./applicability-statements/ApplicabilitySta
 import { AppearanceMenu, useAppearance } from "./appearance";
 import AuditEngagements from "./AuditEngagements";
 import ControlRegister from "./controls/ControlRegister";
+import FocusedEvidenceRequest, { parseFocusedEvidenceRequest } from "./controls/FocusedEvidenceRequest";
 import EvidenceWorkspace from "./evidence/EvidenceWorkspace";
 import { EvidenceExportAction, WorkspaceSignOut } from "./EvidenceAccess";
 import ExternalFindings from "./ExternalFindings";
 import GitHubConnection from "./GitHubConnection";
 import GitHubSchedule from "./GitHubSchedule";
+import OverdueEvidenceRequests from "./overdue-evidence/OverdueEvidenceRequests";
 import PolicyLibrary from "./policies/PolicyLibrary";
 import AssignedPolicies from "./policy-acknowledgements/AssignedPolicies";
 import ParticipantShell from "./policy-acknowledgements/ParticipantShell";
@@ -173,10 +175,13 @@ function WorkspaceApp({
       />
     );
   } else if (view === "controls" && access?.role === "operator") {
+    const focus = parseFocusedEvidenceRequest(search);
     content = verifyingNavigation ? (
       <WorkspacePending view="controls" />
-    ) : (
+    ) : focus === undefined ? (
       <ControlRegister key={sessionKey} access={access} onAccessChange={onAccessChange} />
+    ) : (
+      <FocusedEvidenceRequest key={`${sessionKey}:${search}`} access={access} focus={focus} onAccessChange={onAccessChange} />
     );
   } else if (view === "activity" && access?.role === "operator") {
     content = verifyingNavigation ? (
@@ -242,6 +247,9 @@ function WorkspaceApp({
         )}
         {view === "overview" && access?.role === "operator" && (
           <>
+            {access.workspaceId !== "demo" && (
+              <OverdueEvidenceRequests key={`overdue:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
+            )}
             <GitHubSchedule key={`schedule:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
             <OverviewRemediationSection
               key={`remediation:${sessionKey}`}
