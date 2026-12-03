@@ -506,7 +506,11 @@ async fn tester_attaches_the_report_file_and_the_server_fingerprints_it() {
         assert_eq!(headers[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
         let after = downloads(&pool, &workspace, member).await;
         assert_eq!(after[..before.len()], before[..], "{member}");
-        assert_eq!(after[before.len()..], [read.clone()], "{member}");
+        assert_eq!(
+            &after[before.len()..],
+            std::slice::from_ref(&read),
+            "{member}"
+        );
     }
     let (status, details) = call(&app, &detail, &operator, None).await;
     assert_eq!(status, StatusCode::OK);
