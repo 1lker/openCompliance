@@ -452,6 +452,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/checks/{id}/review/revisions/{digest}/control-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listReceiptControlLinks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/github": {
         parameters: {
             query?: never;
@@ -2019,6 +2035,18 @@ export interface components {
             remediationId: string;
             requestId: string;
             workspaceId: string;
+        };
+        LinkedControlPage: {
+            access: components["schemas"]["Member"];
+            links: components["schemas"]["LinkedControlRevision"][];
+            nextBefore: string | null;
+        };
+        LinkedControlRevision: {
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            controlTitle: string;
+            id: string;
         };
         ManualEvidence: {
             /** Format: int32 */
@@ -4829,6 +4857,70 @@ export interface operations {
                 };
             };
             /** @description Review unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listReceiptControlLinks: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Workspace check ID */
+                id: string;
+                /** @description Exact evidence revision digest */
+                digest: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 control revisions explicitly linked to this evidence revision, newest links first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkedControlPage"];
+                };
+            };
+            /** @description Invalid digest or page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Check unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control links could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
