@@ -5,11 +5,15 @@ import type { Ref } from "react";
 import { ScopeDates, ScopeLifecycle } from "./ScopeStatus";
 import { scopeKinds, type ScopeRegisterEntry } from "./transport";
 
-/** Register table of scope entries; the name opens the entry beside the list. */
-export default function ScopeTable({ entries, selectedId, selectedRef, onSelect }: {
+/**
+ * Register table of scope entries; the name opens the entry beside the list. The anchor row (the selected entry,
+ * or the last one opened) holds the ref that focus returns to.
+ */
+export default function ScopeTable({ entries, selectedId, anchorId, anchorRef, onSelect }: {
   entries: ScopeRegisterEntry[];
   selectedId: string | null;
-  selectedRef: Ref<HTMLButtonElement>;
+  anchorId: string | null;
+  anchorRef: Ref<HTMLButtonElement>;
   onSelect: (entry: ScopeRegisterEntry) => void;
 }) {
   return (
@@ -31,11 +35,11 @@ export default function ScopeTable({ entries, selectedId, selectedRef, onSelect 
                 <Button
                   label={entry.name}
                   aria-current={selected ? "true" : undefined}
-                  aria-controls="scope-entry-detail"
+                  aria-controls={selectedId ? "scope-entry-detail" : undefined}
                   variant={selected ? "secondary" : "ghost"}
                   width="100%"
                   className="scope-trigger"
-                  ref={selected ? selectedRef : undefined}
+                  ref={entry.id === anchorId ? anchorRef : undefined}
                   onClick={() => onSelect(entry)}
                 >
                   <Text type="label" weight="semibold" display="block">{entry.name}</Text>

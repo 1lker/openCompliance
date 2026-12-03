@@ -202,10 +202,15 @@ function WorkspaceApp({
       <MembersView key={sessionKey} access={access} addRequest={memberAddRequest} onAccessChange={onAccessChange} />
     );
   } else if (view === "program-scope" && access?.role === "operator") {
-    content = verifyingNavigation ? (
-      <WorkspacePending view="program-scope" />
-    ) : (
-      <ProgramScope key={sessionKey} access={access} onAccessChange={onAccessChange} />
+    content = (
+      <ProgramScope
+        key={sessionKey}
+        access={access}
+        search={search}
+        verifyingNavigation={verifyingNavigation}
+        onNavigateSearch={onNavigateSearch}
+        onAccessChange={onAccessChange}
+      />
     );
   } else if (view === "risk-register" && access?.role === "operator") {
     content = verifyingNavigation ? (

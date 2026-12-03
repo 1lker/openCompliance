@@ -5,11 +5,12 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlApiError } from "../controls/transport";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import RetireScopeDialog from "./RetireScopeDialog";
+import { buildScopeSearch, parseScopeRoute, type ScopeRoute } from "./route";
 import ScopeEntryDetail, { type DetailState } from "./ScopeEntryDetail";
 import ScopeEntryForm from "./ScopeEntryForm";
 import { ScopePageActions } from "./ScopeRecords";
@@ -30,16 +31,31 @@ function newRequestId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export default function ProgramScope({ access, onAccessChange }: {
-  access: WorkspaceAccess; onAccessChange: (error?: ApiError) => void;
+function sameRoute(left: ScopeRoute | null, right: ScopeRoute) {
+  return left?.filter === right.filter && left.entryId === right.entryId;
+}
+
+export default function ProgramScope({ access, search, verifyingNavigation, onNavigateSearch, onAccessChange }: {
+  access: WorkspaceAccess;
+  search: string;
+  verifyingNavigation: boolean;
+  onNavigateSearch: (nextSearch: string, options?: { replace?: boolean }) => void;
+  onAccessChange: (error?: ApiError) => void;
 }) {
-  const [filter, setFilter] = useState<ScopeFilter>("active");
-  const read = useCallback((before: string | null, signal: AbortSignal) => listScopeRegister(access, before, signal, filter), [access, filter]);
+  const requested = useMemo(() => parseScopeRoute(search), [search]);
+  // The filter and selected entry follow the URL once its navigation is verified.
+  const [route, setRoute] = useState<ScopeRoute | null>(verifyingNavigation ? null : requested);
+  if (!verifyingNavigation && !sameRoute(route, requested)) setRoute(requested);
+  const filter: ScopeFilter = route?.filter ?? requested.filter;
+  const selectedId = route?.entryId ?? null;
+  const listFilter = route?.filter ?? null;
+  const read = useMemo(() => listFilter
+    ? (before: string | null, signal: AbortSignal) => listScopeRegister(access, before, signal, listFilter)
+    : null, [access, listFilter]);
   const accessFailure = useCallback((failure: unknown) => {
     if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
   }, [onAccessChange]);
   const records = useScopeRecords(read, accessFailure);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<DetailState>({ status: "loading" });
   const [form, setForm] = useState<"create" | "edit" | null>(null);
   const [retiring, setRetiring] = useState(false);
@@ -54,6 +70,9 @@ export default function ProgramScope({ access, onAccessChange }: {
   const detailHeading = useRef<HTMLHeadingElement>(null);
   const detailRequest = useRef<AbortController | null>(null);
   const focusDetail = useRef(false);
+  const focusRow = useRef(false);
+  const [anchorId, setAnchorId] = useState<string | null>(null);
+  if (selectedId && selectedId !== anchorId) setAnchorId(selectedId);
 
   const loadDetail = useCallback(async (id: string) => {
     detailRequest.current?.abort();
@@ -68,12 +87,24 @@ export default function ProgramScope({ access, onAccessChange }: {
       if (controller.signal.aborted) return;
       setDetail({ status: "ready", detail: entry, revisions: history.items });
     } catch (failure) {
-      if (controller.signal.aborted || records.rejectScope(failure)) return;
-      setDetail({ status: "error" });
+      if (controller.signal.aborted) return;
+      if (failure instanceof ApiError && failure.status === 404) setDetail({ status: "missing" });
+      else if (!records.rejectScope(failure)) setDetail({ status: "error" });
     }
   }, [access, records.rejectScope]);
 
+  useEffect(() => {
+    if (selectedId) void loadDetail(selectedId);
+    else detailRequest.current?.abort();
+  }, [selectedId, loadDetail]);
+
   useEffect(() => () => detailRequest.current?.abort(), []);
+
+  useLayoutEffect(() => {
+    if (!focusRow.current || selectedId || !records.page) return;
+    focusRow.current = false;
+    (selectedButton.current ?? addButton.current)?.focus();
+  }, [selectedId, records.page]);
 
   useLayoutEffect(() => {
     if (focusDetail.current && detail.status === "ready") {
@@ -82,22 +113,25 @@ export default function ProgramScope({ access, onAccessChange }: {
     }
   }, [detail]);
 
-  function select(entry: ScopeRegisterEntry) {
-    setSelectedId(entry.id);
+  function navigate(next: ScopeRoute) {
+    onNavigateSearch(buildScopeSearch(next));
+  }
+
+  function select(entry: ScopeRegisterEntry, nextFilter: ScopeFilter = filter) {
     setNotice("");
     focusDetail.current = window.matchMedia("(width < 64rem)").matches;
-    void loadDetail(entry.id);
+    if (entry.id === selectedId && nextFilter === filter) void loadDetail(entry.id);
+    else navigate({ filter: nextFilter, entryId: entry.id });
   }
 
   function back() {
-    detailRequest.current?.abort();
-    setSelectedId(null);
-    requestAnimationFrame(() => (selectedButton.current ?? addButton.current)?.focus());
+    focusRow.current = true;
+    navigate({ filter, entryId: null });
   }
 
   async function write<T>(key: string, run: (requestId: string, signal: AbortSignal) => Promise<T>, done: (value: T) => void) {
     const signal = records.mutationSignal();
-    if (!signal || signal.aborted || busyRef.current) return;
+    if (verifyingNavigation || !signal || signal.aborted || busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
     setError("");
@@ -139,7 +173,7 @@ export default function ProgramScope({ access, onAccessChange }: {
         (entry) => { records.remember(entry); setForm(null); setNotice("Revision saved."); void loadDetail(entry.id); });
     } else {
       void write(`create:${JSON.stringify(input)}`, (requestId, signal) => createScopeEntry(access, input, requestId, signal),
-        (entry) => { records.remember(entry); setForm(null); setNotice("Scope entry saved."); select(entry); });
+        (entry) => { records.remember(entry); setForm(null); select(entry, "active"); setNotice("Scope entry saved."); });
     }
   }
 
@@ -171,7 +205,7 @@ export default function ProgramScope({ access, onAccessChange }: {
     return <EmptyState title="Program scope unavailable" headingLevel={2}
       actions={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />} />;
   }
-  if (!records.page && records.status === "loading" && filter === "active") return <WorkspacePending view="program-scope" />;
+  if (!route || (!records.page && records.status === "loading")) return <WorkspacePending view="program-scope" />;
   const cursor = records.page?.nextBefore ?? null;
   const items = records.page?.items ?? [];
 
@@ -179,7 +213,7 @@ export default function ProgramScope({ access, onAccessChange }: {
     <VStack gap={4} className="scope-workspace">
       <HStack gap={3} wrap="wrap" vAlign="end" hAlign="between" className="scope-toolbar">
         <Selector label="Show" options={filterOptions} value={filter} width="16rem"
-          onChange={(value) => { setFilter(value === "retired" ? "retired" : "active"); setSelectedId(null); }} />
+          onChange={(value) => navigate({ filter: value === "retired" ? "retired" : "active", entryId: null })} />
         <Button ref={addButton} label="Add scope entry" isDisabled={records.status === "loading" && !records.page}
           onClick={() => { setError(""); setForm("create"); }} />
       </HStack>
@@ -187,7 +221,8 @@ export default function ProgramScope({ access, onAccessChange }: {
       <div className={`scope-layout${selectedId ? " has-selection" : ""}`}>
         <VStack gap={3} className="scope-list-panel">
           {items.length > 0 && (
-            <ScopeTable entries={items} selectedId={selectedId} selectedRef={selectedButton} onSelect={select} />
+            <ScopeTable entries={items} selectedId={selectedId} anchorId={anchorId} anchorRef={selectedButton}
+              onSelect={(entry) => select(entry)} />
           )}
           {records.page && items.length === 0 && (
             <EmptyState headingLevel={2}
@@ -214,9 +249,9 @@ export default function ProgramScope({ access, onAccessChange }: {
         <ScopeEntryForm key={form === "edit" ? `edit-${selected?.id}` : "create"} editing={form === "edit" ? selected : undefined}
           busy={busy} error={error} save={save} close={() => setForm(null)} />
       )}
-      {retiring && selected && (
-        <RetireScopeDialog entry={selected} openWork={openWork} busy={busy} error={error} confirm={retire}
-          close={() => setRetiring(false)} />
+      {selected && (
+        <RetireScopeDialog key={selected.id} isOpen={retiring} entry={selected} openWork={openWork} busy={busy} error={error}
+          confirm={retire} close={() => setRetiring(false)} />
       )}
     </VStack>
   );

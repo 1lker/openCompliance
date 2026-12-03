@@ -1,6 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -18,6 +19,7 @@ import { scopeKinds, type ScopeDetail, type ScopeRevision } from "./transport";
 export type DetailState =
   | { status: "loading" }
   | { status: "error" }
+  | { status: "missing" }
   | { status: "ready"; detail: ScopeDetail; revisions: ScopeRevision[] };
 
 /** Selected entry: lifecycle, in-scope periods and revision history. */
@@ -44,6 +46,10 @@ export default function ScopeEntryDetail({ state, headingRef, onBack, onEdit, on
       {state.status === "error" && (
         <Banner status="error" role="alert" title="Could not load this scope entry."
           endContent={<Button label="Retry" variant="secondary" onClick={onRetry} />} />
+      )}
+      {state.status === "missing" && (
+        <EmptyState headingLevel={2} title="Scope entry not found"
+          description="It does not exist in this workspace. Choose an entry from the register." />
       )}
       {state.status === "ready" && <Loaded state={state} headingRef={headingRef} onEdit={onEdit} onRetire={onRetire} />}
     </VStack>
@@ -83,7 +89,7 @@ function Loaded({ state: { detail: { entry, periods }, revisions }, headingRef, 
           {entry.linkedRisks === 1 ? "risk" : "risks"} (current revisions)
         </MetadataListItem>
         <MetadataListItem label="Current revision">
-          <ScopeRecordTime member={entry.revisedByMemberId} timestamp={entry.revisedAt} label={`Revision ${entry.revision}, recorded by`} />
+          <ScopeRecordTime compact member={entry.revisedByMemberId} timestamp={entry.revisedAt} label={`Revision ${entry.revision}, recorded by`} />
         </MetadataListItem>
       </MetadataList>
       <VStack as="section" gap={2} aria-labelledby="scope-periods-heading">
@@ -93,12 +99,12 @@ function Loaded({ state: { detail: { entry, periods }, revisions }, headingRef, 
             <ListItem key={period.id} label={<ScopeDates from={period.inScopeFrom} retiredOn={period.retiredOn} />}
               description={(
                 <VStack gap={1}>
-                  <ScopeRecordTime member={period.enteredByMemberId} timestamp={period.enteredAt} label="Entered by" />
+                  <ScopeRecordTime compact member={period.enteredByMemberId} timestamp={period.enteredAt} label="Entered by" />
                   {period.entryReason && <Text type="supporting">Reason: {period.entryReason}</Text>}
                   {period.retiredOn && period.retiredAt && period.retiredByMemberId && (
                     <>
                       <Text type="supporting">Out of scope from <ScopeDay value={period.retiredOn} /></Text>
-                      <ScopeRecordTime member={period.retiredByMemberId} timestamp={period.retiredAt} label="Retired by" />
+                      <ScopeRecordTime compact member={period.retiredByMemberId} timestamp={period.retiredAt} label="Retired by" />
                     </>
                   )}
                   {period.retirementReason && <Text type="supporting">Reason: {period.retirementReason}</Text>}
@@ -115,7 +121,7 @@ function Loaded({ state: { detail: { entry, periods }, revisions }, headingRef, 
               description={(
                 <VStack gap={1}>
                   <Text type="supporting">{revision.description}</Text>
-                  <ScopeRecordTime member={revision.revisedByMemberId} timestamp={revision.revisedAt} label="Recorded by" />
+                  <ScopeRecordTime compact member={revision.revisedByMemberId} timestamp={revision.revisedAt} label="Recorded by" />
                 </VStack>
               )} />
           ))}

@@ -6,8 +6,10 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { CheckTimestamp } from "../WorkspaceOverview";
 
-export function ScopeRecordTime({ member, timestamp, label }: { member: string; timestamp: string; label: string }) {
-  return <Text type="supporting">{label} <Code>{member}</Code> on <CheckTimestamp value={timestamp} /></Text>;
+export function ScopeRecordTime({ member, timestamp, label, compact = false }: {
+  member: string; timestamp: string; label: string; compact?: boolean;
+}) {
+  return <Text type="supporting">{label} <Code>{member}</Code> on <CheckTimestamp value={timestamp} compact={compact} /></Text>;
 }
 
 export function ScopePageActions({

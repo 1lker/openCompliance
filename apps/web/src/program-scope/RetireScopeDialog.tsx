@@ -17,9 +17,11 @@ import { isScopeDay, trimProgramText, type ScopeRegisterEntry, type ScopeOpenWor
 
 /**
  * Confirmation for retiring an entry. Names the entry, the effective day, what stops and what is kept,
- * lists open evidence requests read-only, and records the one required reason.
+ * lists open evidence requests read-only, and records the one required reason. It stays mounted while closed so
+ * the dialog, not its header, places initial focus on Cancel when it opens.
  */
-export default function RetireScopeDialog({ entry, openWork, busy, error, confirm, close }: {
+export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error, confirm, close }: {
+  isOpen: boolean;
   entry: ScopeRegisterEntry;
   openWork: ScopeOpenWork | "loading" | "error";
   busy: boolean;
@@ -30,6 +32,15 @@ export default function RetireScopeDialog({ entry, openWork, busy, error, confir
   const [retiredOn, setRetiredOn] = useState("");
   const [reason, setReason] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (isOpen !== wasOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) {
+      setRetiredOn("");
+      setReason("");
+      setSubmitted(false);
+    }
+  }
   const trimmed = trimProgramText(reason);
   const dayError = !isScopeDay(retiredOn) ? "Choose the first day out of scope."
     : retiredOn < entry.inScopeFrom ? "Choose a day on or after the day the entry entered scope." : "";
@@ -42,7 +53,7 @@ export default function RetireScopeDialog({ entry, openWork, busy, error, confir
   }
 
   return (
-    <Dialog isOpen onOpenChange={(open) => { if (!open && !busy) close(); }} purpose="form" width={560}>
+    <Dialog isOpen={isOpen} onOpenChange={(open) => { if (!open && !busy) close(); }} purpose="form" width={560}>
       <form noValidate onSubmit={submit}>
         <Layout
           header={<DialogHeader title={`Retire ${entry.name}?`} />}

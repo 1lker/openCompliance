@@ -93,6 +93,8 @@ test("records a scope entry with an exact canonical retry and reads older entrie
   await form.getByRole("button", { name: "Save scope entry" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Scope entry saved." })).toBeVisible();
   await expect(form).toBeHidden();
+  await expect(page).toHaveURL(/[?&]entry=24$/);
+  if (compact) await page.getByRole("button", { name: "Back to program scope" }).click();
   expect(writes).toHaveLength(2);
   expect(writes[0]).toEqual({
     kind: "system", name: "Billing service", description: "Processes invoices.",
@@ -345,8 +347,11 @@ test("retires an entry from its detail with a required reason and lists open req
     periodId: "7", retiredOn, reason: "Region closed.",
   }]);
   await expect(page.getByRole("status").filter({ hasText: "retires on" })).toBeVisible();
-  await expect(table.getByRole("row").filter({ hasText: environment.name })).toContainText("Retires on");
   await expect(heading).toBeFocused();
+  await expect(page.locator("#scope-entry-detail")).toContainText("Retires on");
+  const back = page.getByRole("button", { name: "Back to program scope" });
+  if (await back.isVisible()) await back.click();
+  await expect(table.getByRole("row").filter({ hasText: environment.name })).toContainText("Retires on");
 
   await page.getByRole("combobox", { name: /^Show/ }).click();
   await page.getByRole("option", { name: "Retired", exact: true }).click();
@@ -355,4 +360,52 @@ test("retires an entry from its detail with a required reason and lists open req
   const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
+test("keeps the filter and selected entry in the URL, opens them on load and returns focus on back", async ({ page }) => {
+  await mockSession(page);
+  const retired: Entry = { ...environment, status: "retired", inScopeFrom: "2026-01-01", retiredOn: "2026-11-01" };
+  await page.route(scopePath, (route) => {
+    const status = new URL(route.request().url()).searchParams.get("status");
+    return route.fulfill({ json: { access: operator, entries: status === "retired" ? [retired] : [system], nextBefore: null } });
+  });
+  const period = { id: "7", inScopeFrom: "2026-01-01", enteredAt: "2026-01-01T08:00:00Z", enteredByMemberId: "prior-operator",
+    entryReason: null, retiredOn: "2026-11-01", retiredAt: "2026-10-20T08:00:00Z", retiredByMemberId: operator.memberId,
+    retirementReason: "Region closed." };
+  for (const entry of [retired, system]) {
+    await page.route(`**/api/program/scope/${entry.id}`, (route) => route.fulfill({ json: { access: operator, entry,
+      periods: [entry === retired ? period : { ...period, retiredOn: null, retiredAt: null, retiredByMemberId: null, retirementReason: null }] } }));
+    await page.route(`**/api/program/scope/${entry.id}/revisions`, (route) => route.fulfill({ json: { access: operator,
+      revisions: [{ revision: 1, name: entry.name, description: entry.description, revisedAt: entry.createdAt,
+        revisedByMemberId: entry.createdByMemberId }], nextBefore: null } }));
+  }
+  await page.route(/\/api\/program\/scope\/99(?:\/|$)/, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+
+  await page.goto(`/?view=program-scope&show=retired&entry=${retired.id}`);
+  await expect(page.getByRole("heading", { name: retired.name, level: 2 })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: /^Show/ })).toContainText("Retired");
+
+  await page.getByRole("combobox", { name: /^Show/ }).click();
+  await page.getByRole("option", { name: "Active and upcoming", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]view=program-scope$/);
+  const table = page.getByRole("table", { name: "Scope entries" });
+  const row = table.getByRole("button", { name: system.name });
+  await row.click();
+  await expect(page).toHaveURL(new RegExp(`[?&]entry=${system.id}$`));
+  const heading = page.getByRole("heading", { name: system.name, level: 2 });
+  await expect(heading).toBeVisible();
+
+  const back = page.getByRole("button", { name: "Back to program scope" });
+  if (await back.isVisible()) {
+    await expect(heading).toBeFocused();
+    await back.click();
+    await expect(page).toHaveURL(/[?&]view=program-scope$/);
+    await expect(row).toBeFocused();
+  } else {
+    await expect(row).toHaveAttribute("aria-current", "true");
+  }
+
+  await page.goto("/?view=program-scope&entry=99");
+  await expect(page.getByRole("heading", { name: "Scope entry not found", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Program scope unavailable" })).toHaveCount(0);
 });
