@@ -1,9 +1,8 @@
-import { Badge } from "@astryxdesign/core/Badge";
 import { Code } from "@astryxdesign/core/Code";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Icon } from "@astryxdesign/core/Icon";
+import { Icon, type IconColor } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -17,6 +16,7 @@ import NeedsAttention from "../needs-attention/NeedsAttention";
 import { OverviewRemediationSection } from "../remediation";
 import ScopedControlEvidence from "../scoped-control-evidence/ScopedControlEvidence";
 import WorkspaceOverview from "../WorkspaceOverview";
+import "../ui/ui.css";
 import {
   deriveOperatorWorkflowStages,
   type CoverageSnapshot,
@@ -27,7 +27,15 @@ import {
   type RemediationSnapshot,
   type ScheduleSnapshot,
   type ScopedControlsSnapshot,
+  type WorkflowStageTone,
 } from "./workflowState";
+
+/** Stage states are attention states, not check outcomes: an icon and text, no pill. */
+const STAGE_ICON_COLOR: Record<WorkflowStageTone, IconColor> = {
+  neutral: "secondary",
+  warning: "warning",
+  error: "error",
+};
 
 function workflowHeaderSummary(stages: readonly OperatorWorkflowStage[]): string {
   const upstream = stages.slice(0, 3);
@@ -123,18 +131,10 @@ export default function OperatorOverviewWorkflow({
                   {stage.title}
                 </Text>
                 <HStack gap={1.5} wrap="wrap" vAlign="center">
-                  <Badge
-                    variant={stage.statusTone}
-                    icon={<Icon icon={stage.statusIcon} />}
-                    label={<span className="result-label">{stage.statusLabel}</span>}
-                    className={`result-badge ${
-                      stage.statusTone === "error"
-                        ? "result-badge-failed"
-                        : stage.statusTone === "warning"
-                          ? "result-badge-insufficient"
-                          : "result-badge-passed"
-                    }`}
-                  />
+                  <HStack as="span" gap={1.5} vAlign="center" className="oc-status-text">
+                    <Icon icon={stage.statusIcon} size="sm" color={STAGE_ICON_COLOR[stage.statusTone]} />
+                    <Text type="body">{stage.statusLabel}</Text>
+                  </HStack>
                   {stage.scopeCode && (
                     <Code size="inherit" color="secondary" className="overview-workflow-scope">
                       <bdi>{stage.scopeCode}</bdi>

@@ -129,31 +129,38 @@ async fn prepare_page(
     Ok(())
 }
 
-/// Notifies every active operator once per streak of incomplete scheduled collections.
+/// Notifies every active operator of each collection alert that scheduled collection raised:
+/// one alert per streak of incomplete runs, taken once however often this runs.
 pub(crate) async fn prepare_collection_alerts(
     pool: &PgPool,
     config: &Config,
 ) -> Result<(), sqlx::Error> {
-    let mut tx = pool.begin().await?;
-    for streak in store::incomplete_streaks(&mut tx, config.incomplete_runs).await? {
-        let message = Message::CollectionIncomplete {
-            runs: streak.runs,
-            since: streak.since,
-        };
-        let key = format!("collection_incomplete:{}", streak.first_run);
-        for operator in store::operators(&mut tx, &streak.workspace_id).await? {
-            queue_for(
-                &mut tx,
-                config,
-                &streak.workspace_id,
-                &operator,
-                &key,
-                &message,
-            )
-            .await?;
+    loop {
+        let mut tx = pool.begin().await?;
+        let alerts = store::take_collection_alerts(&mut tx, PAGE_SIZE as i64).await?;
+        if alerts.is_empty() {
+            return tx.commit().await;
         }
+        for alert in alerts {
+            let message = Message::CollectionIncomplete {
+                runs: i64::from(alert.incomplete_runs),
+                raised_at: alert.raised_at,
+            };
+            let key = format!("collection_incomplete:{}", alert.id);
+            for operator in store::operators(&mut tx, &alert.workspace_id).await? {
+                queue_for(
+                    &mut tx,
+                    config,
+                    &alert.workspace_id,
+                    &operator,
+                    &key,
+                    &message,
+                )
+                .await?;
+            }
+        }
+        tx.commit().await?;
     }
-    tx.commit().await
 }
 
 /// Queues a test message to the operator who asked for it, on every configured channel.

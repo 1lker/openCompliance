@@ -135,31 +135,33 @@ pub(crate) async fn operators(
 }
 
 #[derive(FromRow)]
-pub(crate) struct Streak {
+pub(crate) struct CollectionAlert {
+    pub(crate) id: i64,
     pub(crate) workspace_id: String,
-    /// The first run of the streak; it stays the same while the streak lasts.
-    pub(crate) first_run: i64,
-    pub(crate) runs: i64,
-    pub(crate) since: DateTime<Utc>,
+    pub(crate) incomplete_runs: i32,
+    pub(crate) raised_at: DateTime<Utc>,
 }
 
-/// Workspaces whose latest scheduled collections were incomplete at least `runs` times in a
-/// row, counted from the last complete run.
-pub(crate) async fn incomplete_streaks(
+/// Takes up to `limit` collection alerts that scheduled collection raised and nobody has
+/// handed to delivery yet. Each alert is taken once; the caller queues its messages in the
+/// same transaction.
+pub(crate) async fn take_collection_alerts(
     connection: &mut PgConnection,
-    runs: u16,
-) -> Result<Vec<Streak>, sqlx::Error> {
+    limit: i64,
+) -> Result<Vec<CollectionAlert>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT r.workspace_id, min(r.id) AS first_run, count(*) AS runs, min(r.due_at) AS since
-         FROM github_scheduled_check_runs r
-         WHERE NOT r.complete AND r.workspace_id <> $1
-           AND r.id > COALESCE((SELECT max(c.id) FROM github_scheduled_check_runs c
-                                WHERE c.workspace_id = r.workspace_id AND c.complete), 0)
-         GROUP BY r.workspace_id
-         HAVING count(*) >= $2",
+        "UPDATE collection_alerts alert
+         SET delivered_at = statement_timestamp()
+         FROM (SELECT id FROM collection_alerts
+               WHERE delivered_at IS NULL AND workspace_id <> $1
+               ORDER BY raised_at, id
+               LIMIT $2
+               FOR UPDATE SKIP LOCKED) due
+         WHERE alert.id = due.id
+         RETURNING alert.id, alert.workspace_id, alert.incomplete_runs, alert.raised_at",
     )
     .bind(DEMO_WORKSPACE)
-    .bind(i64::from(runs))
+    .bind(limit)
     .fetch_all(connection)
     .await
 }

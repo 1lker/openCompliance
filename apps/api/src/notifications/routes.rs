@@ -30,8 +30,6 @@ pub(crate) struct NotificationSettings {
     /// Days ahead counted as due soon in the digest; null lists only overdue work.
     #[schema(required = true)]
     due_soon_days: Option<u16>,
-    /// Consecutive incomplete scheduled collections that notify operators.
-    incomplete_runs: u16,
     /// UTC hour from which each member's daily digest is prepared.
     digest_hour_utc: u8,
     /// Attempts per message before it is recorded as failed.
@@ -46,7 +44,6 @@ impl NotificationSettings {
             email: config.smtp.is_some(),
             webhook: config.webhook.is_some(),
             due_soon_days: config.due_soon_days,
-            incomplete_runs: config.incomplete_runs,
             digest_hour_utc: config.digest_hour_utc,
             max_attempts: config.max_attempts,
             retry_seconds: config.retry_after.as_secs(),

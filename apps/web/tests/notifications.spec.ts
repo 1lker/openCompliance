@@ -15,7 +15,6 @@ const settings: NonNullable<Notifications["settings"]> = {
   email: true,
   webhook: true,
   dueSoonDays: 3,
-  incompleteRuns: 2,
   digestHourUtc: 7,
   maxAttempts: 3,
   retrySeconds: 300,
@@ -67,7 +66,7 @@ test("shows an operator the channels, reminder settings and every delivery by pe
   const channels = page.getByRole("list", { name: "Notification channels" });
   await expect(channels.getByRole("listitem").filter({ hasText: "Email" }).getByRole("img", { name: "Needs attention" })).toBeVisible();
   await expect(channels.getByRole("listitem").filter({ hasText: "Webhook" }).getByRole("img", { name: "Connected" })).toBeVisible();
-  await expect(page.getByText("After 2 incomplete runs in a row")).toBeVisible();
+  await expect(page.getByText("Within 3 days")).toBeVisible();
 
   const table = page.getByRole("table", { name: "Delivery log" });
   await expect(table).toBeVisible();

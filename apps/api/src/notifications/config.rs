@@ -15,13 +15,10 @@ const SMTP_USERNAME: &str = "OPEN_COMPLIANCE_SMTP_USERNAME";
 const SMTP_PASSWORD_FILE: &str = "OPEN_COMPLIANCE_SMTP_PASSWORD_FILE";
 const WEBHOOK_URL: &str = "OPEN_COMPLIANCE_WEBHOOK_URL";
 const WEBHOOK_SECRET_FILE: &str = "OPEN_COMPLIANCE_WEBHOOK_SECRET_FILE";
-const INCOMPLETE_RUNS: &str = "OPEN_COMPLIANCE_NOTIFY_INCOMPLETE_RUNS";
 const DIGEST_HOUR: &str = "OPEN_COMPLIANCE_NOTIFY_DIGEST_HOUR_UTC";
 const MAX_ATTEMPTS: &str = "OPEN_COMPLIANCE_NOTIFY_MAX_ATTEMPTS";
 const RETRY_SECONDS: &str = "OPEN_COMPLIANCE_NOTIFY_RETRY_SECONDS";
 
-/// Consecutive incomplete scheduled collections that notify operators, when unset.
-pub(crate) const DEFAULT_INCOMPLETE_RUNS: u16 = 2;
 /// UTC hour from which the day's digest is prepared, when unset.
 pub(crate) const DEFAULT_DIGEST_HOUR_UTC: u8 = 7;
 /// Attempts per message before it is recorded as failed, when unset.
@@ -62,7 +59,6 @@ pub(crate) struct Config {
     pub(crate) webhook: Option<Webhook>,
     pub(crate) public_origin: String,
     pub(crate) due_soon_days: Option<u16>,
-    pub(crate) incomplete_runs: u16,
     pub(crate) digest_hour_utc: u8,
     pub(crate) max_attempts: u16,
     pub(crate) retry_after: Duration,
@@ -197,9 +193,6 @@ pub(crate) fn configure_with(
         webhook: webhook(lookup)?,
         public_origin: public_origin.trim_end_matches('/').to_owned(),
         due_soon_days,
-        incomplete_runs: number(lookup, INCOMPLETE_RUNS, DEFAULT_INCOMPLETE_RUNS, |runs| {
-            runs > 0
-        })?,
         digest_hour_utc: number(lookup, DIGEST_HOUR, DEFAULT_DIGEST_HOUR_UTC, |hour| {
             hour < 24
         })?,
@@ -218,7 +211,7 @@ pub(crate) fn configure_with(
 
 /// Every setting this module reads, for the documentation check.
 #[cfg(test)]
-pub(crate) const SETTINGS: [&str; 12] = [
+pub(crate) const SETTINGS: [&str; 11] = [
     SMTP_HOST,
     SMTP_PORT,
     SMTP_SECURITY,
@@ -227,7 +220,6 @@ pub(crate) const SETTINGS: [&str; 12] = [
     SMTP_PASSWORD_FILE,
     WEBHOOK_URL,
     WEBHOOK_SECRET_FILE,
-    INCOMPLETE_RUNS,
     DIGEST_HOUR,
     MAX_ATTEMPTS,
     RETRY_SECONDS,

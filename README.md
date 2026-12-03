@@ -178,11 +178,17 @@ Every member opens **My work** from the navigation to see only the work assigned
 
 Set `OPEN_COMPLIANCE_DUE_SOON_DAYS` to a whole number of days greater than zero to show dated work that falls within that many days under **Due soon**. When it is unset, dated work that is not overdue is listed as upcoming. An invalid value stops the server at startup and fails `check-deployment`.
 
+## Starter controls
+
+Operators open **Add starter controls** on the Frameworks screen to create controls from the shipped starter library, mapped to the active frameworks, or to import their own control list as CSV or JSON. The server validates the shipped library at startup and refuses to start when it is invalid. When a framework is activated after adoption, the same drawer offers the library entries not adopted yet and, for controls already adopted, the new framework's mappings as an update the operator applies as a new revision.
+
+Set `OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES` to the largest control list import request the server accepts, as a whole number of bytes greater than zero. When it is unset, imports up to 2 MiB (2097152 bytes) are accepted. Larger requests are refused with `413` and nothing is created. An invalid value stops the server at startup.
+
 ## Notifications
 
-The server can tell people about work that needs them without opening the app: each member gets one email a day listing their overdue work, and the work due within `OPEN_COMPLIANCE_DUE_SOON_DAYS` (only overdue work when that is unset), by the same rule as **My work**. Operators are told once when the scheduled GitHub collection stays incomplete for several runs in a row; the next alert comes only after a complete run. Messages carry titles, due dates and a link into the app, which still requires sign-in. They never contain evidence, document references, digests or secrets. Deactivated members receive nothing, and members without a contact email are listed as suppressed.
+The server can tell people about work that needs them without opening the app: each member gets one email a day listing their overdue work, and the work due within `OPEN_COMPLIANCE_DUE_SOON_DAYS` (only overdue work when that is unset), by the same rule as **My work**. Operators are told once for each alert scheduled GitHub collection raises when it stays incomplete for `OPEN_COMPLIANCE_COLLECTION_INCOMPLETE_RUNS_ALERT` runs in a row; the next alert comes only after a complete run. Messages carry titles, due dates and a link into the app, which still requires sign-in. They never contain evidence, document references, digests or secrets. Deactivated members receive nothing, and members without a contact email are listed as suppressed.
 
-With neither SMTP nor a webhook configured, nothing is sent and the app works as before. Operators see every delivery (sent, failed, suppressed, or pending with its next attempt) and can send a test message under **Settings → Notifications**. Reviewers, testers and participants cannot open it.
+With neither SMTP nor a webhook configured, nothing is sent and the app works as before. Operators see every delivery (sent, failed, suppressed, or pending with its next attempt) and can send a test message under **Notifications**. Reviewers, testers and participants cannot open it.
 
 | Setting | Effect |
 | --- | --- |
@@ -192,14 +198,13 @@ With neither SMTP nor a webhook configured, nothing is sent and the app works as
 | `OPEN_COMPLIANCE_SMTP_USERNAME`, `OPEN_COMPLIANCE_SMTP_PASSWORD_FILE` | Optional credentials; the password is read from the file |
 | `OPEN_COMPLIANCE_WEBHOOK_URL` | HTTPS endpoint that receives every message as JSON (plain HTTP only on a loopback address) |
 | `OPEN_COMPLIANCE_WEBHOOK_SECRET_FILE` | File holding the signing secret, at least 32 bytes |
-| `OPEN_COMPLIANCE_NOTIFY_INCOMPLETE_RUNS` | Incomplete scheduled collections in a row that notify operators. Default `2` |
 | `OPEN_COMPLIANCE_NOTIFY_DIGEST_HOUR_UTC` | UTC hour (0–23) from which each day's digest is sent. Default `7` |
 | `OPEN_COMPLIANCE_NOTIFY_MAX_ATTEMPTS` | Attempts per message before it is recorded as failed. Default `3` |
 | `OPEN_COMPLIANCE_NOTIFY_RETRY_SECONDS` | Wait before the first retry; each later retry waits that long times the attempts made. Default `300` |
 
 Each SMTP or webhook attempt times out after 10 seconds, the same limit as other outbound requests. An unreachable relay or endpoint is retried up to the attempt limit and then shown as failed; the rest of the app is unaffected. An invalid value stops the server at startup and fails `check-deployment`.
 
-Webhook requests are `POST` with a JSON body that has `"version": 1`, `event` (`work_digest`, `collection_incomplete` or `test`), `workspaceId`, `deliveryId`, `recipientMemberId`, `title` and `link`, plus `items` and `more` for a digest or `runs` and `since` for a collection alert. Each request carries `X-Open-Compliance-Timestamp` (Unix seconds) and `X-Open-Compliance-Signature: v1=<hex>`, the HMAC-SHA256 of `<timestamp>.<body>` with the secret. Receivers recompute it, compare in constant time and reject old timestamps.
+Webhook requests are `POST` with a JSON body that has `"version": 1`, `event` (`work_digest`, `collection_incomplete` or `test`), `workspaceId`, `deliveryId`, `recipientMemberId`, `title` and `link`, plus `items` and `more` for a digest or `runs` and `raisedAt` for a collection alert. Each request carries `X-Open-Compliance-Timestamp` (Unix seconds) and `X-Open-Compliance-Signature: v1=<hex>`, the HMAC-SHA256 of `<timestamp>.<body>` with the secret. Receivers recompute it, compare in constant time and reject old timestamps.
 
 ## Shared sign-in with OIDC
 

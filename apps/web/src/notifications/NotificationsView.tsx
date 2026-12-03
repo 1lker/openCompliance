@@ -151,7 +151,7 @@ function Reminders({ settings }: { settings: NotificationSettings }) {
           </Text>
         </MetadataListItem>
         <MetadataListItem label="Collection alert">
-          <Text>After {settings.incompleteRuns} incomplete runs in a row</Text>
+          <Text>Operators, once per streak of incomplete scheduled runs</Text>
         </MetadataListItem>
         <MetadataListItem label="Retries">
           <Text>Up to {settings.maxAttempts} attempts, first retry after {settings.retrySeconds} s</Text>

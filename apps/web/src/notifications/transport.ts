@@ -50,7 +50,7 @@ function isDelivery(value: unknown): value is Delivery {
 function isSettings(value: unknown): value is NotificationSettings {
   return isRecord(value) && typeof value.email === "boolean" && typeof value.webhook === "boolean"
     && (value.dueSoonDays === null || isCount(value.dueSoonDays))
-    && isCount(value.incompleteRuns) && isCount(value.digestHourUtc)
+    && isCount(value.digestHourUtc)
     && isCount(value.maxAttempts) && isCount(value.retrySeconds);
 }
 

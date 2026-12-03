@@ -71,7 +71,6 @@ fn config(smtp_port: Option<u16>, webhook: Option<String>) -> Config {
         }),
         public_origin: ORIGIN.into(),
         due_soon_days: Some(1),
-        incomplete_runs: config::DEFAULT_INCOMPLETE_RUNS,
         digest_hour_utc: 0,
         max_attempts: 2,
         retry_after: Duration::ZERO,
@@ -310,7 +309,7 @@ async fn a_repeated_or_concurrent_digest_run_sends_no_second_digest() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
-async fn incomplete_collection_twice_in_a_row_notifies_operators_once() {
+async fn a_collection_alert_for_incomplete_runs_notifies_operators_once() {
     let _serial = SERIAL.lock().await;
     let pool = pool().await;
     let (port, received) = fake_smtp().await;
@@ -326,31 +325,18 @@ async fn incomplete_collection_twice_in_a_row_notifies_operators_once() {
         Some("pat@northwind.example"),
     )
     .await;
-    sqlx::query(
-        "INSERT INTO github_check_schedules
-             (workspace_id, installation_id, repository_id, start_at, interval_hours, enabled, next_due_at)
-         VALUES ($1, 1, 1, statement_timestamp() - interval '10 days', 24, true, statement_timestamp())",
-    )
-    .bind(&workspace)
-    .execute(&pool)
-    .await
-    .unwrap();
-    let run = |id: i64, complete: bool| {
+    // Scheduled collection raises one alert when a streak of incomplete runs reaches its
+    // threshold (here the second incomplete run in a row), as `github_schedule_store::finish` does.
+    let raise = |run: i64| {
         let pool = pool.clone();
         let workspace = workspace.clone();
         async move {
             sqlx::query(
-                "INSERT INTO github_scheduled_check_runs
-                     (workspace_id, id, installation_id, repository_id, due_at, window_from, rule_version,
-                      outcome, complete, reason)
-                 VALUES ($1, $2, 1, 1, statement_timestamp() - make_interval(days => 10 - $2::int),
-                         statement_timestamp() - interval '11 days', 'synthetic',
-                         CASE WHEN $3 THEN 'passed' ELSE 'insufficient_evidence' END::check_status, $3,
-                         CASE WHEN $3 THEN NULL ELSE 'source_timeout' END)",
+                "INSERT INTO collection_alerts (workspace_id, source, kind, run_id, incomplete_runs, reason)
+                 VALUES ($1, 'github', 'consecutive_incomplete_runs', $2, 2, 'source_timeout')",
             )
             .bind(&workspace)
-            .bind(id)
-            .bind(complete)
+            .bind(run)
             .execute(&pool)
             .await
             .unwrap();
@@ -367,32 +353,25 @@ async fn incomplete_collection_twice_in_a_row_notifies_operators_once() {
         .unwrap()
     };
 
-    run(1, true).await;
-    run(2, false).await;
     worker::prepare_collection_alerts(&pool, &config)
         .await
         .unwrap();
     assert_eq!(alerts(pool.clone(), workspace.clone()).await, 0);
 
-    run(3, false).await;
+    raise(3).await;
+    // Every poll after the alert finds nothing new: the alert is taken once.
     for _ in 0..3 {
         worker::prepare_collection_alerts(&pool, &config)
             .await
             .unwrap();
     }
-    run(4, false).await;
-    worker::prepare_collection_alerts(&pool, &config)
-        .await
-        .unwrap();
     deliver(&pool, &config, &workspace).await;
     assert_eq!(alerts(pool.clone(), workspace.clone()).await, 1);
     assert_eq!(received_by(&received, &address).len(), 1);
     assert!(received_by(&received, "pat@northwind.example").is_empty());
 
-    // A complete run ends the streak; the next streak notifies again.
-    run(5, true).await;
-    run(6, false).await;
-    run(7, false).await;
+    // A complete run ends the streak; the next streak raises a new alert and notifies again.
+    raise(7).await;
     worker::prepare_collection_alerts(&pool, &config)
         .await
         .unwrap();
@@ -530,7 +509,7 @@ fn no_message_contains_evidence_text_a_digest_or_a_credential() {
         digest,
         Message::CollectionIncomplete {
             runs: 2,
-            since: Utc::now(),
+            raised_at: Utc::now(),
         },
         Message::Test,
     ];
@@ -594,7 +573,6 @@ fn thresholds_are_settings_with_documented_defaults() {
     let defaults = config::configure_with(&channel, ORIGIN, None)
         .unwrap()
         .unwrap();
-    assert_eq!(defaults.incomplete_runs, config::DEFAULT_INCOMPLETE_RUNS);
     assert_eq!(defaults.digest_hour_utc, config::DEFAULT_DIGEST_HOUR_UTC);
     assert_eq!(defaults.max_attempts, config::DEFAULT_MAX_ATTEMPTS);
     assert_eq!(
@@ -603,7 +581,6 @@ fn thresholds_are_settings_with_documented_defaults() {
     );
 
     let set = |key: &str| match key {
-        "OPEN_COMPLIANCE_NOTIFY_INCOMPLETE_RUNS" => Some("3".into()),
         "OPEN_COMPLIANCE_NOTIFY_DIGEST_HOUR_UTC" => Some("6".into()),
         "OPEN_COMPLIANCE_NOTIFY_MAX_ATTEMPTS" => Some("5".into()),
         "OPEN_COMPLIANCE_NOTIFY_RETRY_SECONDS" => Some("60".into()),
@@ -614,17 +591,15 @@ fn thresholds_are_settings_with_documented_defaults() {
         .unwrap();
     assert_eq!(
         (
-            chosen.incomplete_runs,
             chosen.digest_hour_utc,
             chosen.max_attempts,
             chosen.retry_after.as_secs(),
             chosen.due_soon_days
         ),
-        (3, 6, 5, 60, Some(2))
+        (6, 5, 60, Some(2))
     );
 
     for (key, value) in [
-        ("OPEN_COMPLIANCE_NOTIFY_INCOMPLETE_RUNS", "0"),
         ("OPEN_COMPLIANCE_NOTIFY_DIGEST_HOUR_UTC", "24"),
         ("OPEN_COMPLIANCE_NOTIFY_MAX_ATTEMPTS", "none"),
         ("OPEN_COMPLIANCE_NOTIFY_RETRY_SECONDS", "-1"),

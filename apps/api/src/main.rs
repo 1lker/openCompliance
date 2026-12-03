@@ -6,6 +6,7 @@ mod check_drafts;
 mod check_review;
 mod check_review_store;
 mod checks;
+mod collection_catch_up;
 mod connector_contract;
 mod control_register;
 mod deployment_check;
@@ -233,6 +234,11 @@ pub(crate) struct AppState {
         my_work::list,
         my_work::list_group,
         setup_check::read,
+        control_register::starter_controls::adoption::list,
+        control_register::starter_controls::adoption::adopt,
+        control_register::starter_controls::import::import,
+        control_register::starter_controls::updates::read,
+        control_register::starter_controls::updates::apply_update,
         notifications::routes::list,
         notifications::routes::send_test
     ),
@@ -353,6 +359,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     };
     let due_soon = if command.is_none() {
         my_work::configure()?
+    } else {
+        None
+    };
+    let control_import = if command.is_none() {
+        control_register::starter_controls::configure()?
     } else {
         None
     };
@@ -486,10 +497,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if seed_example {
         approval_example::content::seed(&state).await?;
     }
-    let scheduler = state
-        .github
-        .is_some()
-        .then(|| tokio::spawn(github_schedule::run(state.clone())));
+    let scheduler = if state.github.is_some() {
+        let catch_up = github_schedule::settings()?;
+        Some(tokio::spawn(github_schedule::run(state.clone(), catch_up)))
+    } else {
+        None
+    };
     let google = google_routes::Config::load(&state.access, state.oidc.is_some())?;
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
@@ -517,6 +530,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     if let Some(window) = due_soon {
         router = router.layer(Extension(window));
+    }
+    if let Some(limit) = control_import {
+        router = router.layer(Extension(limit));
     }
     let result = axum::serve(listener, router)
         .with_graceful_shutdown(shutdown())
@@ -879,7 +895,7 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             "/controls/{id}/revisions",
             get(control_register::revisions::list)
                 .post(control_register::revisions::append)
-                .layer(DefaultBodyLimit::max(32 * 1024)),
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
             "/controls/{id}/evidence-links",
@@ -1135,7 +1151,7 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             "/controls",
             get(control_register::list)
                 .post(control_register::create)
-                .layer(DefaultBodyLimit::max(32 * 1024)),
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route("/checks", get(list_checks))
         .route("/check-summaries", get(list_check_summaries))
@@ -1208,6 +1224,29 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             post(notifications::routes::send_test).layer(DefaultBodyLimit::max(1024)),
         )
         .merge(approval_example::switch::routes(&state.access))
+        .route(
+            "/starter-controls",
+            get(control_register::starter_controls::adoption::list),
+        )
+        .route(
+            "/starter-controls/adoptions",
+            post(control_register::starter_controls::adoption::adopt)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/starter-controls/imports",
+            post(control_register::starter_controls::import::import)
+                .layer(DefaultBodyLimit::disable())
+                .layer(axum::middleware::from_fn(
+                    control_register::starter_controls::import::limit_body,
+                )),
+        )
+        .route(
+            "/starter-controls/controls/{id}/library-update",
+            get(control_register::starter_controls::updates::read)
+                .post(control_register::starter_controls::updates::apply_update)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
         .fallback(api_not_found)
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,

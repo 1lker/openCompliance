@@ -36,7 +36,7 @@ pub(crate) enum Message {
     #[serde(rename_all = "camelCase")]
     CollectionIncomplete {
         runs: i64,
-        since: DateTime<Utc>,
+        raised_at: DateTime<Utc>,
     },
     Test,
 }
@@ -106,9 +106,9 @@ impl Message {
                     body.push_str(&format!("- and {more} more\n"));
                 }
             }
-            Self::CollectionIncomplete { runs, since } => body.push_str(&format!(
-                "The scheduled GitHub collection has been incomplete for {runs} runs in a row since {}.\n",
-                format_date(since.date_naive())
+            Self::CollectionIncomplete { runs, raised_at } => body.push_str(&format!(
+                "The scheduled GitHub collection was incomplete {runs} times in a row, most recently on {}.\n",
+                format_date(raised_at.date_naive())
             )),
             Self::Test => body.push_str("Notifications from this workspace reach you.\n"),
         }
@@ -141,9 +141,9 @@ impl Message {
                 payload["items"] = json!(lines);
                 payload["more"] = json!(more);
             }
-            Self::CollectionIncomplete { runs, since } => {
+            Self::CollectionIncomplete { runs, raised_at } => {
                 payload["runs"] = json!(runs);
-                payload["since"] = json!(since);
+                payload["raisedAt"] = json!(raised_at);
             }
             Self::Test => {}
         }
