@@ -1,0 +1,217 @@
+import type { WorkspaceAccess } from "../api";
+import { isValidMemberId } from "../assignment-members/transport";
+import { ControlScopeError, requestControlResponse } from "../controls/transport";
+import type { components, paths } from "../generated/schema";
+import { decodeScopeEntrySummary, isProgramRecordId, trimProgramText } from "../program-scope/transport";
+
+export type ControlEvidenceReadiness = components["schemas"]["ControlEvidenceReadiness"];
+export type ScopeEvidenceControl = components["schemas"]["ScopeEvidenceControl"];
+export type ScopeEvidenceCounts = components["schemas"]["ScopeEvidenceCounts"];
+export type RecordedEvidenceStatus = components["schemas"]["RecordedEvidenceStatus"];
+type Query = paths["/api/workspace/readiness/control-evidence"]["get"]["parameters"]["query"];
+
+const readinessPath = "/api/workspace/readiness/control-evidence";
+const isoTimestampPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
+const validEvidenceStatuses = new Set<RecordedEvidenceStatus>(["current", "earlier_only", "none"]);
+
+function record(value: unknown): Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new ControlScopeError();
+  }
+  return value as Record<string, unknown>;
+}
+
+function isNonNegativeSafeInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isIsoTimestamp(value: unknown): value is string {
+  return typeof value === "string" && isoTimestampPattern.test(value) && Number.isFinite(Date.parse(value));
+}
+
+function isValidTitle(value: unknown): value is string {
+  return typeof value === "string"
+    && trimProgramText(value) === value
+    && value.length > 0
+    && [...value].length <= 160
+    && !value.includes("\0");
+}
+
+function isValidRevision(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 2147483647;
+}
+
+function isRecordedEvidenceStatus(value: unknown): value is RecordedEvidenceStatus {
+  return typeof value === "string" && validEvidenceStatuses.has(value as RecordedEvidenceStatus);
+}
+
+function decodeCounts(value: unknown): ScopeEvidenceCounts {
+  const { currentEvidence, earlierEvidenceOnly, noEvidence, earlierScopeOnly } = record(value);
+  if (
+    !isNonNegativeSafeInteger(currentEvidence)
+    || !isNonNegativeSafeInteger(earlierEvidenceOnly)
+    || !isNonNegativeSafeInteger(noEvidence)
+    || !isNonNegativeSafeInteger(earlierScopeOnly)
+  ) {
+    throw new ControlScopeError();
+  }
+  const totalScoped = currentEvidence + earlierEvidenceOnly + noEvidence;
+  if (!Number.isSafeInteger(totalScoped)) {
+    throw new ControlScopeError();
+  }
+  return { currentEvidence, earlierEvidenceOnly, noEvidence, earlierScopeOnly };
+}
+
+function decodeControl(value: unknown): ScopeEvidenceControl {
+  const {
+    id,
+    title,
+    revision,
+    ownerMemberId,
+    ownerActive,
+    evidenceStatus,
+    hasCurrentManualEvidence,
+    hasCurrentCheckEvidence,
+  } = record(value);
+
+  if (
+    !isProgramRecordId(id)
+    || !isValidTitle(title)
+    || !isValidRevision(revision)
+    || !isValidMemberId(ownerMemberId)
+    || typeof ownerActive !== "boolean"
+    || !isRecordedEvidenceStatus(evidenceStatus)
+    || typeof hasCurrentManualEvidence !== "boolean"
+    || typeof hasCurrentCheckEvidence !== "boolean"
+  ) {
+    throw new ControlScopeError();
+  }
+
+  if (evidenceStatus === "current" && !hasCurrentManualEvidence && !hasCurrentCheckEvidence) {
+    throw new ControlScopeError();
+  }
+  if (evidenceStatus !== "current" && (hasCurrentManualEvidence || hasCurrentCheckEvidence)) {
+    throw new ControlScopeError();
+  }
+  if (evidenceStatus === "earlier_only" && revision < 2) {
+    throw new ControlScopeError();
+  }
+
+  return {
+    id,
+    title,
+    revision,
+    ownerMemberId,
+    ownerActive,
+    evidenceStatus,
+    hasCurrentManualEvidence,
+    hasCurrentCheckEvidence,
+  };
+}
+
+/** Counts controls on a page grouped by `RecordedEvidenceStatus`. */
+export function countEvidenceStatuses(controls: readonly ScopeEvidenceControl[]) {
+  let current = 0;
+  let earlierOnly = 0;
+  let none = 0;
+  for (const control of controls) {
+    if (control.evidenceStatus === "current") current += 1;
+    else if (control.evidenceStatus === "earlier_only") earlierOnly += 1;
+    else none += 1;
+  }
+  return { current, earlierOnly, none };
+}
+
+/** Returns the Controls workspace URL for a scoped control revision. */
+export function scopedControlHref(controlId: string, revision: number): string {
+  return `/?${new URLSearchParams({ view: "controls", control: controlId, revision: String(revision) })}`;
+}
+
+/** Fetches and validates one page of scoped control evidence readiness. */
+export async function listScopedControlEvidence(
+  access: WorkspaceAccess,
+  scopeEntryId: string,
+  before: string | null,
+  signal: AbortSignal,
+): Promise<ControlEvidenceReadiness> {
+  if (
+    access.role !== "operator"
+    || access.workspaceId === "demo"
+    || !isProgramRecordId(scopeEntryId)
+    || (before !== null && !isProgramRecordId(before))
+  ) {
+    throw new ControlScopeError();
+  }
+
+  const query: Query = before ? { scopeEntryId, before } : { scopeEntryId };
+  const { payload, status } = await requestControlResponse(
+    `${readinessPath}?${new URLSearchParams(query)}`,
+    access,
+    { signal },
+  );
+  if (status !== 200) {
+    throw new ControlScopeError();
+  }
+
+  const scopeEntry = decodeScopeEntrySummary(payload.scopeEntry);
+  if (scopeEntry.id !== scopeEntryId) {
+    throw new ControlScopeError();
+  }
+
+  const { asOf, counts: rawCounts, controls: rawControls, nextBefore } = payload;
+  if (!isIsoTimestamp(asOf) || !Array.isArray(rawControls) || rawControls.length > 30) {
+    throw new ControlScopeError();
+  }
+
+  const counts = decodeCounts(rawCounts);
+  const totalScoped = counts.currentEvidence + counts.earlierEvidenceOnly + counts.noEvidence;
+  const rows = rawControls.map(decodeControl);
+
+  let bound = before === null ? null : BigInt(before);
+  for (const row of rows) {
+    const id = BigInt(row.id);
+    if (bound !== null && id >= bound) {
+      throw new ControlScopeError();
+    }
+    bound = id;
+  }
+
+  if (nextBefore !== null && (!isProgramRecordId(nextBefore) || nextBefore !== rows.at(-1)?.id)) {
+    throw new ControlScopeError();
+  }
+
+  const pageCounts = countEvidenceStatuses(rows);
+  if (
+    pageCounts.current > counts.currentEvidence
+    || pageCounts.earlierOnly > counts.earlierEvidenceOnly
+    || pageCounts.none > counts.noEvidence
+  ) {
+    throw new ControlScopeError();
+  }
+
+  if (before === null) {
+    if (nextBefore !== null && (rows.length === 0 || rows.length >= totalScoped)) {
+      throw new ControlScopeError();
+    }
+    if (
+      nextBefore === null
+      && (
+        rows.length !== totalScoped
+        || pageCounts.current !== counts.currentEvidence
+        || pageCounts.earlierOnly !== counts.earlierEvidenceOnly
+        || pageCounts.none !== counts.noEvidence
+      )
+    ) {
+      throw new ControlScopeError();
+    }
+  }
+
+  return {
+    access: { workspaceId: access.workspaceId, memberId: access.memberId, role: access.role },
+    scopeEntry,
+    asOf,
+    counts,
+    controls: rows,
+    nextBefore,
+  };
+}

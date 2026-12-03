@@ -2,22 +2,15 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
 import { pixel, proportional, Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import ControlScopeAssignments from "../program-scope/ControlScopeAssignments";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import ControlDefinitionForm from "./ControlDefinitionForm";
-import ControlEvidence from "./ControlEvidence";
-import ControlEvidenceRequests from "./ControlEvidenceRequests";
-import { applicabilityLabel, ControlFields, ControlOwner } from "./ControlFields";
-import ControlFrameworkReferences from "./ControlFrameworkReferences";
-import ControlHistory from "./ControlHistory";
-import ControlManualEvidence from "./ControlManualEvidence";
+import ControlDetailSection, { useStaleControlPins } from "./ControlDetailSection";
+import { applicabilityLabel, ControlOwner } from "./ControlFields";
 import type { Control } from "./transport";
 import { useControlRegister } from "./useControlRegister";
 
@@ -32,16 +25,7 @@ export default function ControlRegister({
     useControlRegister(access, onAccessChange);
   const [form, setForm] = useState<"new" | Control>();
   const [selectedId, setSelectedId] = useState<string>();
-  const [showHistory, setShowHistory] = useState(false);
-  const [showEvidence, setShowEvidence] = useState(false);
-  const [showEvidenceRequests, setShowEvidenceRequests] = useState(false);
-  const [showManualEvidence, setShowManualEvidence] = useState(false);
-  const [showFrameworkReferences, setShowFrameworkReferences] = useState(false);
-  const [showScopeAssignments, setShowScopeAssignments] = useState(false);
-  const [staleManualPins, setStaleManualPins] = useState<Set<string>>(() => new Set());
-  const [staleEvidenceRequestPins, setStaleEvidenceRequestPins] = useState<Set<string>>(() => new Set());
-  const [staleFrameworkPins, setStaleFrameworkPins] = useState<Set<string>>(() => new Set());
-  const [staleScopePins, setStaleScopePins] = useState<Set<string>>(() => new Set());
+  const stalePins = useStaleControlPins();
   const [announcement, setAnnouncement] = useState("");
   const newControl = useRef<HTMLButtonElement>(null);
   const editControl = useRef<HTMLButtonElement>(null);
@@ -49,17 +33,10 @@ export default function ControlRegister({
   const pendingFocus = useRef<"new" | "edit" | "detail" | undefined>(undefined);
   const editing = form === "new" ? undefined : form;
   const selected = state.kind === "ready" ? state.controls.find(({ id }) => id === selectedId) : undefined;
-  const selectedPin = selected && `${selected.id}:${selected.revision}`;
 
   function openDetail(control: Control) {
-    if (control.id !== selectedId) {
-      if (editing) setForm(undefined);
-      setShowHistory(false);
-      setShowEvidence(false);
-      setShowEvidenceRequests(false);
-      setShowManualEvidence(false);
-      setShowFrameworkReferences(false);
-      setShowScopeAssignments(false);
+    if (control.id !== selectedId && editing) {
+      setForm(undefined);
     }
     setSelectedId(control.id);
     if (control.id === selectedId && detailHeading.current) {
@@ -133,7 +110,6 @@ export default function ControlRegister({
           onSaved={({ status, control }) => {
             setForm(undefined);
             if (status === 200) {
-              setShowHistory(false);
               loadSavedControl(control);
             } else {
               setAnnouncement(editing ? "Control revision saved." : "Control saved.");
@@ -200,11 +176,14 @@ export default function ControlRegister({
       {selected && !editing && (
         <>
           <Divider />
-          <VStack as="section" aria-labelledby="control-detail-heading" gap={3}>
-            <Heading level={2} id="control-detail-heading" tabIndex={-1} ref={detailHeading}>{selected.title}</Heading>
-            <Text as="p" color="secondary">Revision {selected.revision}</Text>
-            <ControlFields control={selected} />
-            <HStack gap={2} wrap="wrap">
+          <ControlDetailSection
+            access={access}
+            control={selected}
+            headingRef={detailHeading}
+            stalePins={stalePins}
+            onAccessError={handleHistoryError}
+            onReloadControl={reloadSelectedControl}
+            editAction={(
               <Button
                 ref={editControl}
                 label="Edit control"
@@ -212,111 +191,8 @@ export default function ControlRegister({
                 isDisabled={Boolean(form)}
                 onClick={() => { setAnnouncement(""); setForm(selected); }}
               />
-              <Button
-                label={showHistory ? "Hide revision history" : "View revision history"}
-                variant="ghost"
-                aria-expanded={showHistory}
-                aria-controls={showHistory ? "control-history" : undefined}
-                onClick={() => setShowHistory((visible) => !visible)}
-              />
-              <Button
-                label={showEvidence ? "Hide linked evidence" : "View linked evidence"}
-                variant="ghost"
-                aria-expanded={showEvidence}
-                aria-controls={showEvidence ? "control-evidence" : undefined}
-                onClick={() => setShowEvidence((visible) => !visible)}
-              />
-              <Button
-                label={showManualEvidence ? "Hide manual evidence" : "View manual evidence"}
-                variant="ghost"
-                aria-expanded={showManualEvidence}
-                aria-controls={showManualEvidence ? "control-manual-evidence" : undefined}
-                onClick={() => setShowManualEvidence((visible) => !visible)}
-              />
-              <Button
-                label={showEvidenceRequests ? "Hide evidence requests" : "View evidence requests"}
-                variant="ghost"
-                aria-expanded={showEvidenceRequests}
-                aria-controls={showEvidenceRequests ? "control-evidence-requests" : undefined}
-                onClick={() => setShowEvidenceRequests((visible) => !visible)}
-              />
-              <Button
-                label={showFrameworkReferences ? "Hide framework references" : "View framework references"}
-                variant="ghost"
-                aria-expanded={showFrameworkReferences}
-                aria-controls={showFrameworkReferences ? "control-framework-references" : undefined}
-                onClick={() => setShowFrameworkReferences((visible) => !visible)}
-              />
-              <Button
-                label={showScopeAssignments ? "Hide scope assignments" : "View scope assignments"}
-                variant="ghost"
-                aria-expanded={showScopeAssignments}
-                aria-controls={showScopeAssignments ? "control-scope-assignments" : undefined}
-                onClick={() => setShowScopeAssignments((visible) => !visible)}
-              />
-            </HStack>
-            {showHistory && (
-              <ControlHistory
-                key={`${selected.id}:${selected.revision}`}
-                access={access}
-                controlId={selected.id}
-                onAccessError={handleHistoryError}
-              />
             )}
-            {showEvidence && (
-              <ControlEvidence
-                key={`${selected.id}:${selected.revision}`}
-                access={access}
-                control={selected}
-                onAccessError={handleHistoryError}
-                onReloadControl={reloadSelectedControl}
-              />
-            )}
-            {showManualEvidence && selectedPin && (
-              <ControlManualEvidence
-                key={`manual:${selectedPin}`}
-                access={access}
-                control={selected}
-                needsReload={staleManualPins.has(selectedPin)}
-                onAccessError={handleHistoryError}
-                onReloadControl={reloadSelectedControl}
-                onStaleControl={() => setStaleManualPins((pins) => new Set([...pins, selectedPin]))}
-              />
-            )}
-            {showEvidenceRequests && selectedPin && (
-              <ControlEvidenceRequests
-                key={`requests:${selectedPin}`}
-                access={access}
-                control={selected}
-                needsReload={staleEvidenceRequestPins.has(selectedPin)}
-                onAccessError={handleHistoryError}
-                onReloadControl={reloadSelectedControl}
-                onStaleControl={() => setStaleEvidenceRequestPins((pins) => new Set([...pins, selectedPin]))}
-              />
-            )}
-            {showFrameworkReferences && selectedPin && (
-              <ControlFrameworkReferences
-                key={`framework:${selectedPin}`}
-                access={access}
-                control={selected}
-                needsReload={staleFrameworkPins.has(selectedPin)}
-                onAccessError={handleHistoryError}
-                onReloadControl={reloadSelectedControl}
-                onStaleControl={() => setStaleFrameworkPins((pins) => new Set([...pins, selectedPin]))}
-              />
-            )}
-            {showScopeAssignments && selectedPin && (
-              <ControlScopeAssignments
-                key={`scope:${selectedPin}`}
-                access={access}
-                control={selected}
-                needsReload={staleScopePins.has(selectedPin)}
-                onAccessError={handleHistoryError}
-                onReloadControl={reloadSelectedControl}
-                onStaleControl={() => setStaleScopePins((pins) => new Set([...pins, selectedPin]))}
-              />
-            )}
-          </VStack>
+          />
         </>
       )}
     </VStack>
