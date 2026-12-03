@@ -40,6 +40,23 @@ In the workspace overview, open **Scheduled checks** as an operator. Enable the 
 
 The app resumes persisted work after a restart and records each due run once. Settings changes are audited. Save the schedule again after changing the GitHub App installation or repository so the app can verify the new scope.
 
+#### Catch up after an outage or a busy week
+
+A scheduled run collects from the last complete checkpoint up to its due time. When GitHub reports more than 50 merged pull requests in that window, the run splits it in half and records each complete part, so the checkpoint advances window by window without an operator. A part that still exceeds the limit at the smallest window stays incomplete, records insufficient evidence and names the pull request limit as its reason. A source listing beyond 20 pages of 100 records cannot be split and stays incomplete the same way.
+
+When GitHub rate limits a run, the run waits the time GitHub names in `retry-after` or `x-ratelimit-reset` if the wait and one more attempt fit inside the run's 180-second lease. A longer wait ends the run as incomplete, and the next run starts at the first poll after the wait instead of a whole interval later; the following interval counts from that run. A run that reaches its time budget after collecting part of its window continues at the next poll.
+
+The schedule view and the workspace overview show whether collection is current: **Current** while the last complete checkpoint is within one schedule interval of the database UTC time, **Behind** with the time since that checkpoint otherwise, together with the reason of the latest incomplete run. When the configured number of consecutive runs are incomplete, the app records one collection alert for that streak in `collection_alerts`, where notification delivery reads it.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `OPEN_COMPLIANCE_COLLECTION_SMALLEST_WINDOW_SECONDS` | `1`, GitHub's merge-time resolution | Smallest window a split may produce, in whole seconds (at least 1) |
+| `OPEN_COMPLIANCE_COLLECTION_BACKOFF_MIN_SECONDS` | `60`, GitHub's wait when a rate-limited response names none | Shortest wait after a rate limit |
+| `OPEN_COMPLIANCE_COLLECTION_BACKOFF_MAX_SECONDS` | `60`, the 180-second lease less one 120-second attempt | Longest rate-limit wait slept inside one run; a longer wait ends the run |
+| `OPEN_COMPLIANCE_COLLECTION_INCOMPLETE_RUNS_ALERT` | `1`, the first incomplete run of a streak | Consecutive incomplete runs that record a collection alert (at least 1) |
+
+The app refuses to start when one of these is not a whole number in its range.
+
 If a run exceeds the pull request limit, choose **Backfill a shorter window** from its history entry. Use the recorded UTC start or the current checkpoint and choose an earlier UTC cutoff. A complete backfill advances the checkpoint for the next scheduled run while preserving the original result. Run `scripts/test-scheduled-checks.sh` to exercise scheduling, identity changes, scoped capture windows, and source failures with a synthetic GitHub source and disposable PostgreSQL in Docker. The script runs only those tests, so it points `OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL` and `OPEN_COMPLIANCE_CAPTURE_POLICY_TEST_DATABASE_URL` at the same disposable database; `scripts/test-database.sh` gives each its own.
 
 ## Import a Prowler report
