@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import type { Overview, WorkspaceAccess } from "../src/api";
 
@@ -30,6 +30,12 @@ async function expectWorkspaceScope(page: Page, workspaceId: string, role: "Oper
     await expect(nav.getByText(workspaceId, { exact: true })).toBeVisible();
     await expect(nav.getByText(role, { exact: true })).toBeVisible();
   }
+}
+
+/** Opens the schedule drawer from the section's action and submits it. */
+async function enableSchedule(page: Page, panel: Locator) {
+  await panel.getByRole("button", { name: "Enable schedule" }).click();
+  await page.getByRole("dialog", { name: "Enable schedule" }).getByRole("button", { name: "Enable schedule" }).click();
 }
 
 const path = "**/api/connectors/github/schedule*";
@@ -384,7 +390,7 @@ test("revalidates the session after stale operator 401 and 403 schedule or backf
 
   // Schedule POST 403 from stale operator A -> replacement operator B recovers Overview.
   active = { workspaceId: "example", memberId: "operator-b", role: "operator" };
-  await panel.getByRole("button", { name: "Enable schedule" }).click();
+  await enableSchedule(page, panel);
   await expectWorkspaceScope(page, "example", "Operator");
   await expect(page.getByText("Evidence access unavailable")).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Backfill a shorter window" })).toBeVisible();
@@ -457,7 +463,7 @@ test("shows sign-in or denied without looping when session revalidation confirms
 
   sessionStatus = 401;
   schedulePostStatus = 401;
-  await panel.getByRole("button", { name: "Enable schedule" }).click();
+  await enableSchedule(page, panel);
   await expect(page.getByRole("heading", { name: "Sign in to Open Compliance" })).toBeVisible();
 
   sessionStatus = 200;
@@ -516,8 +522,11 @@ test("keeps overview mounted and shows panel alerts when schedule or backfill PO
   const initialOverviews = overviewGets;
   expect(checksGets).toBe(0);
 
-  await panel.getByRole("button", { name: "Enable schedule" }).click();
-  await expect(panel.getByRole("alert").filter({ hasText: "Could not update the schedule. Try again." })).toBeVisible();
+  await enableSchedule(page, panel);
+  const drawer = page.getByRole("dialog", { name: "Enable schedule" });
+  await expect(drawer.getByRole("alert").filter({ hasText: "Could not update the schedule. Try again." })).toBeVisible();
+  await drawer.getByRole("button", { name: "Cancel" }).click();
+  await expect(drawer).toBeHidden();
   await expectWorkspaceScope(page, "example", "Operator");
   await expect(page.getByRole("heading", { name: "Evidence access unavailable" })).toHaveCount(0);
   expect(checksGets).toBe(0);
