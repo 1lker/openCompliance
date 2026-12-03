@@ -1004,13 +1004,14 @@ async fn exception_names_a_risk_of_its_own_workspace_and_the_risk_lists_it() {
     assert_eq!(status, StatusCode::CREATED, "{created}");
     assert_eq!(created["exception"]["riskId"], own_risk.to_string());
     assert_eq!(created["exception"]["riskTitle"], "Admin 2-Step gap");
+    let own_id = own_risk.to_string();
     let (status, risks) = f.call("/api/program/risks", &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{risks}");
     let listed = risks["risks"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|risk| risk["id"] == own_risk.to_string())
+        .find(|risk| risk["id"].as_str() == Some(own_id.as_str()))
         .unwrap();
     assert_eq!(listed["exceptions"][0]["id"], created["exception"]["id"]);
     assert_eq!(listed["exceptions"][0]["checkId"], failed.as_str());
