@@ -376,18 +376,20 @@ async fn main() -> Result<(), Box<dyn Error>> {
     } else {
         None
     };
-    let evidence_store = if command.is_none() {
-        configured_evidence_store()?
+    let runtime_access = if command.is_none() {
+        Some(runtime_access_configuration()?)
     } else {
         None
+    };
+    let evidence_store = match &runtime_access {
+        Some(runtime) => match configured_evidence_store()? {
+            None if runtime.seed_example => Some(approval_example::local_evidence_store()?),
+            configured => configured,
+        },
+        None => None,
     };
     let document_limits = if command.is_none() {
         Some(evidence_documents::settings::configure()?)
-    } else {
-        None
-    };
-    let runtime_access = if command.is_none() {
-        Some(runtime_access_configuration()?)
     } else {
         None
     };

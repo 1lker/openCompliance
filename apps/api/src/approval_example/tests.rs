@@ -641,7 +641,7 @@ async fn restart_seeding_restores_the_roster_and_keeps_removed_members_removed()
 }
 
 /// Every table the example content writes, so a repeated seed can be compared with the first.
-const SEEDED_TABLES: [&str; 21] = [
+const SEEDED_TABLES: [&str; 24] = [
     "framework_packs",
     "framework_pack_activations",
     "framework_requirement_mappings",
@@ -663,6 +663,9 @@ const SEEDED_TABLES: [&str; 21] = [
     "program_policies",
     "program_policy_revisions",
     "policy_acknowledgement_assignments",
+    "evidence_documents",
+    "evidence_document_versions",
+    "control_document_pins",
 ];
 
 async fn seeded_counts(pool: &PgPool) -> Vec<i64> {
@@ -687,7 +690,11 @@ fn items<'a>(value: &'a Value, key: &str) -> &'a Vec<Value> {
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn the_example_program_is_seeded_once_and_a_restart_adds_nothing() {
     let (pool, _turn) = example_pool().await;
-    let state = state(&pool, true);
+    let documents = tempfile::tempdir().unwrap();
+    let mut state = state(&pool, true);
+    state.evidence_store = Some(
+        crate::evidence_store::EvidenceStore::create(documents.path().join("evidence")).unwrap(),
+    );
     content::seed(&state).await.unwrap();
     let first = seeded_counts(&pool).await;
     super::seed(&pool, None).await.unwrap();
@@ -742,6 +749,30 @@ async fn the_example_program_is_seeded_once_and_a_restart_adds_nothing() {
     .await
     .unwrap();
     assert!(linked.0 > 0 && linked.1 > 0 && linked.2 >= 2, "{linked:?}");
+
+    let access_review: String = sqlx::query_scalar(
+        "SELECT control_id::text FROM control_adoption_entries
+         WHERE workspace_id = $1 AND library_entry_id = 'access-review' AND control_id IS NOT NULL",
+    )
+    .bind(WORKSPACE)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let pins = get(
+        &app,
+        &operator,
+        &format!("/api/controls/{access_review}/document-pins"),
+    )
+    .await;
+    let pins = items(&pins, "pins");
+    assert_eq!(pins.len(), 1);
+    assert_eq!(
+        pins[0]["digest"],
+        format!(
+            "sha256:{}",
+            crate::evidence_store::sha256(super::program_content::DOCUMENT_CONTENT.as_bytes())
+        )
+    );
 }
 
 #[tokio::test]

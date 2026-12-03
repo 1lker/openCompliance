@@ -10,10 +10,11 @@ use axum::{Router, http::Method};
 use chrono::{Days, NaiveDate};
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use url::Url;
 
 use super::{
     WORKSPACE,
-    content::{Actor, request, send, string},
+    content::{Actor, request, send, string, upload},
     program_content::{self as text, Risk, ScopeEntry},
     roster,
 };
@@ -123,6 +124,97 @@ fn write(actor: &Actor, request_id: &str, extra: Value) -> Value {
         body.extend(extra);
     }
     body
+}
+
+/// The document is complete once the access review control holds its pin.
+pub(super) async fn document_seeded(pool: &PgPool) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM control_document_pins
+                        WHERE workspace_id = $1 AND pinned_by_member_id = $2 AND request_id = $3)",
+    )
+    .bind(WORKSPACE)
+    .bind(roster::OPERATOR)
+    .bind(text::DOCUMENT_PIN_REQUEST)
+    .fetch_one(pool)
+    .await
+}
+
+/// Uploads the access review register and pins its first version to the access review
+/// control's current revision. Needs private document storage.
+pub(super) async fn seed_document(
+    app: &Router,
+    state: &AppState,
+    operator: &Actor,
+) -> Result<(), Box<dyn Error>> {
+    let first_day = first_day(&state.pool).await?;
+    let library = request(app, operator, Method::GET, "/api/starter-controls", None).await?;
+    let control = library["entries"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|entry| entry["id"] == text::ACCESS_REVIEW_ENTRY)
+        .and_then(|entry| entry["controlId"].as_str())
+        .ok_or_else(|| io::Error::other("the access review control was not adopted"))?;
+    let revisions = request(
+        app,
+        operator,
+        Method::GET,
+        &format!("/api/controls/{control}/revisions"),
+        None,
+    )
+    .await?;
+    let revision = revisions["revisions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|revision| revision["revision"].as_i64())
+        .max()
+        .ok_or_else(|| io::Error::other("the access review control has no revision"))?;
+
+    let bytes = text::DOCUMENT_CONTENT.as_bytes();
+    let mut location = Url::parse(text::DOCUMENT_UPLOAD_URL)?;
+    location
+        .query_pairs_mut()
+        .append_pair("workspaceId", WORKSPACE)
+        .append_pair("memberId", operator.member_id)
+        .append_pair("requestId", text::DOCUMENT_REQUEST)
+        .append_pair("title", text::DOCUMENT_TITLE)
+        .append_pair("classification", text::DOCUMENT_CLASSIFICATION)
+        .append_pair("ownerMemberId", roster::OPERATOR)
+        .append_pair("fileName", text::DOCUMENT_FILE_NAME)
+        .append_pair(
+            "sha256",
+            &format!("sha256:{}", evidence_store::sha256(bytes)),
+        );
+    let uploaded = upload(
+        app,
+        operator,
+        &format!(
+            "{}?{}",
+            location.path(),
+            location.query().unwrap_or_default()
+        ),
+        text::DOCUMENT_CONTENT_TYPE,
+        bytes.to_vec(),
+    )
+    .await?;
+    send(
+        app,
+        operator,
+        &format!("/api/controls/{control}/document-pins"),
+        write(
+            operator,
+            text::DOCUMENT_PIN_REQUEST,
+            json!({
+                "documentId": string(&uploaded["document"], "id")?,
+                "version": uploaded["version"]["version"],
+                "evidenceOn": first_day,
+                "expectedRevision": revision,
+            }),
+        ),
+    )
+    .await?;
+    Ok(())
 }
 
 /// The example's clock: the UTC day its framework was first activated, on the database clock.

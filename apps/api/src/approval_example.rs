@@ -1,4 +1,4 @@
-use std::{env, error::Error, io, num::NonZeroU64};
+use std::{env, error::Error, io, num::NonZeroU64, path::PathBuf};
 
 use serde::Deserialize;
 use sqlx::PgPool;
@@ -16,6 +16,10 @@ pub(crate) mod switch;
 mod tests;
 
 pub(crate) const WORKSPACE: &str = "approval-example";
+/// Private evidence directory of the example when `OPEN_COMPLIANCE_EVIDENCE_DIRECTORY` is
+/// unset: the image's `/var/lib/open-compliance/evidence`, under the working directory, which
+/// the default `WEB_DIST` is also relative to.
+pub(crate) const LOCAL_EVIDENCE_DIRECTORY: &str = "open-compliance/evidence";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -46,6 +50,12 @@ pub(crate) fn require_local_settings() -> io::Result<()> {
         ));
     }
     Ok(())
+}
+
+/// The example's private document storage when no evidence directory is configured, created
+/// owner-only on first start.
+pub(crate) fn local_evidence_store() -> io::Result<EvidenceStore> {
+    EvidenceStore::create(PathBuf::from(LOCAL_EVIDENCE_DIRECTORY))
 }
 
 pub(crate) async fn seed(

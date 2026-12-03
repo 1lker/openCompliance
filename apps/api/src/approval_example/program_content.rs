@@ -18,6 +18,8 @@ pub(super) const FOLLOW_UP_ANSWER_REQUEST: &str = "example-follow-up-answer";
 pub(super) const REPORT_REQUEST: &str = "example-finding-report";
 pub(super) const OVERDUE_REVIEW_REQUEST: &str = "example-overdue-access-review";
 pub(super) const EVIDENCE_REQUEST: &str = "example-evidence-request";
+pub(super) const DOCUMENT_REQUEST: &str = "example-access-review-register";
+pub(super) const DOCUMENT_PIN_REQUEST: &str = "example-access-review-register-pin";
 
 /// The fields of a control definition that a revision repeats.
 pub(super) const DEFINITION_FIELDS: [&str; 6] = [
@@ -102,6 +104,18 @@ pub(super) const FOLLOW_UP_RATIONALE: &str =
     "Synthetic disposition: the source coverage is incomplete, so the result needs a follow-up.";
 pub(super) const EXCEPTION_RATIONALE: &str =
     "Synthetic disposition: the failed result is noted as an exception for this period.";
+
+/// The synthetic document pinned to the access review control.
+pub(super) const DOCUMENT_TITLE: &str = "Access review register (synthetic)";
+pub(super) const DOCUMENT_CLASSIFICATION: &str = "internal";
+pub(super) const DOCUMENT_FILE_NAME: &str = "access-review-register.csv";
+pub(super) const DOCUMENT_CONTENT_TYPE: &str = "text/csv";
+pub(super) const DOCUMENT_CONTENT: &str = "account,system,decision,note
+synthetic-account-1,Example change approval service (synthetic),keep,Synthetic example row
+synthetic-account-2,Example change approval service (synthetic),remove,Synthetic example row
+";
+/// Only the path and query of this address are sent; the seed calls the router directly.
+pub(super) const DOCUMENT_UPLOAD_URL: &str = "http://localhost/api/documents";
 
 pub(super) const REPORT_REFERENCE: &str = "example-penetration-test-report.pdf";
 /// Hashed to stand in for the report file's digest; the example stores no report file.

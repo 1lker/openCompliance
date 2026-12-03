@@ -28,12 +28,16 @@ pub(super) struct Actor {
 }
 
 /// Seeds the engagement, finding and policy each example role starts with, then the
-/// example's compliance program. Safe to repeat: every write carries a fixed request ID, a
-/// completed role seed is detected by the participant's acknowledgement assignment and a
-/// completed program by its overdue evidence request.
+/// example's compliance program and, when private document storage is available, its
+/// document. Safe to repeat: every write carries a fixed request ID, and each part has its own
+/// completion marker: the participant's acknowledgement assignment, the program's evidence
+/// request and the document's pin.
 pub(crate) async fn seed(state: &AppState) -> Result<(), Box<dyn Error>> {
     let roles_seeded = seeded(state).await?;
-    if roles_seeded && program::seeded(&state.pool).await? {
+    let program_seeded = program::seeded(&state.pool).await?;
+    let document_due =
+        state.evidence_store.is_some() && !program::document_seeded(&state.pool).await?;
+    if roles_seeded && program_seeded && !document_due {
         return Ok(());
     }
     let operator = open(state, roster::OPERATOR).await?;
@@ -44,7 +48,13 @@ pub(crate) async fn seed(state: &AppState) -> Result<(), Box<dyn Error>> {
         if !roles_seeded {
             seed_with(&app, state, &operator, &reviewer).await?;
         }
-        program::seed(&app, state, &operator, &reviewer, &tester).await
+        if !program_seeded {
+            program::seed(&app, state, &operator, &reviewer, &tester).await?;
+        }
+        if document_due {
+            program::seed_document(&app, state, &operator).await?;
+        }
+        Ok::<(), Box<dyn Error>>(())
     }
     .await;
     let mut connection = state.pool.acquire().await?;
@@ -232,17 +242,38 @@ pub(super) async fn request(
     path: &str,
     body: Option<Value>,
 ) -> Result<Value, Box<dyn Error>> {
+    let body = body.map(|value| ("application/json", value.to_string().into_bytes()));
+    call(app, actor, method, path, body).await
+}
+
+/// Posts raw file bytes with their media type, as a document upload does.
+pub(super) async fn upload(
+    app: &Router,
+    actor: &Actor,
+    path: &str,
+    content_type: &str,
+    bytes: Vec<u8>,
+) -> Result<Value, Box<dyn Error>> {
+    call(app, actor, Method::POST, path, Some((content_type, bytes))).await
+}
+
+async fn call(
+    app: &Router,
+    actor: &Actor,
+    method: Method,
+    path: &str,
+    body: Option<(&str, Vec<u8>)>,
+) -> Result<Value, Box<dyn Error>> {
     let mut builder = Request::builder()
         .method(method)
         .uri(path)
         .header(header::COOKIE, &actor.cookie);
-    if body.is_some() {
+    if let Some((content_type, _)) = &body {
         builder = builder
             .header(header::ORIGIN, &actor.origin)
-            .header(header::CONTENT_TYPE, "application/json");
+            .header(header::CONTENT_TYPE, *content_type);
     }
-    let request =
-        builder.body(body.map_or_else(Body::empty, |value| Body::from(value.to_string())))?;
+    let request = builder.body(body.map_or_else(Body::empty, |(_, bytes)| Body::from(bytes)))?;
     let response = app.clone().oneshot(request).await?;
     let status = response.status();
     let bytes = to_bytes(response.into_body(), RESPONSE_LIMIT).await?;

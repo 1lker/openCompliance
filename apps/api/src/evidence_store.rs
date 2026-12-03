@@ -25,6 +25,16 @@ impl EvidenceStore {
         Ok(store)
     }
 
+    /// Opens the store at `root`, first creating the directory and any missing parents
+    /// owner-only.
+    pub(crate) fn create(root: PathBuf) -> io::Result<Self> {
+        DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&root)?;
+        Self::open(root)
+    }
+
     pub(crate) async fn write(&self, bytes: Vec<u8>) -> io::Result<String> {
         if bytes.len() > MAX_OBJECT_BYTES {
             return Err(invalid("evidence object exceeds 8 MiB"));
