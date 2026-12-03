@@ -5,7 +5,9 @@ import { Icon, type IconName } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { DateText } from "../ui/DateText";
-import type { GoverningDateKind, PeriodState, RecordPeriod } from "./types";
+import type { OcIconName } from "../ui/icons";
+import "../ui/icons";
+import type { EngagementState, GoverningDateKind, PeriodState, RecordPeriod } from "./types";
 
 type StateTone = "neutral" | "warning";
 
@@ -15,7 +17,7 @@ export function StateText({
   tone = "neutral",
   children,
 }: {
-  icon: IconName;
+  icon: IconName | OcIconName;
   tone?: StateTone;
   children: ReactNode;
 }) {
@@ -34,6 +36,21 @@ export function EngagementAccessState({ revoked }: { revoked: boolean }) {
   return revoked
     ? <StateText icon="close" tone="warning">Revoked</StateText>
     : <StateText icon="check">Active</StateText>;
+}
+
+export const ENGAGEMENT_STATE_FORMS: Record<EngagementState, { icon: OcIconName; label: string }> = {
+  draft: { icon: "oc:draft", label: "Draft" },
+  released: { icon: "oc:released", label: "Released" },
+  in_review: { icon: "oc:inReview", label: "In review" },
+  completed: { icon: "oc:completed", label: "Completed" },
+  access_ended: { icon: "oc:ended", label: "Access ended" },
+  reviewer_removed: { icon: "oc:reviewerRemoved", label: "Reviewer removed" },
+};
+
+/** Where the engagement stands for its audit team, as the server judged it. Neutral icon and text. */
+export function EngagementLifecycleState({ state }: { state: EngagementState }) {
+  const { icon, label } = ENGAGEMENT_STATE_FORMS[state];
+  return <StateText icon={icon}>{label}</StateText>;
 }
 
 const PERIOD_STATES: Record<PeriodState, { icon: IconName; label: string }> = {

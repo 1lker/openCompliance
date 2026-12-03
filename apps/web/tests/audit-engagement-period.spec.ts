@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mockPeriodPreview } from "./periodPreviewMock";
+import { releasedTeam } from "./support/auditTeam";
 
 const operatorAccess = { workspaceId: "alpha", memberId: "operator", role: "operator" } as const;
 const digestA = `sha256:${"a".repeat(64)}`;
@@ -182,7 +183,7 @@ test("an engagement shows the server's period state next to its access state", a
   // By the browser's clock all three periods are running; only the server's answer can say otherwise.
   await page.clock.setFixedTime(new Date("2026-02-15T10:00:00Z"));
   const engagement = {
-    id: "eng-ended", workspaceId: "alpha", title: "Quarterly review", reviewerMemberId: "auditor",
+    id: "eng-ended", workspaceId: "alpha", title: "Quarterly review", ...releasedTeam,
     periodFrom: "2026-01-01", periodUntil: "2026-04-01", periodState: "ended",
     createdByMemberId: "operator", createdAt: "2026-01-02T09:00:00Z", revokedAt: null, revokedByMemberId: null,
   };

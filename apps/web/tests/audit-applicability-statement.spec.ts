@@ -3,12 +3,13 @@ import type { WorkspaceAccess } from "../src/api";
 import type { CreateAuditEngagement } from "../src/audit-engagements/types";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { releasedTeam } from "./support/auditTeam";
 
 const operator = { workspaceId: "audit-scope", memberId: "operator", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "reviewer", role: "reviewer" } satisfies WorkspaceAccess;
 const engagement = {
   id: "audit-statement-1", workspaceId: operator.workspaceId, title: "Review the saved program statement",
-  reviewerMemberId: reviewer.memberId, createdByMemberId: operator.memberId,
+  ...releasedTeam, createdByMemberId: operator.memberId,
   periodFrom: "2026-10-01", periodUntil: "2026-11-01", periodState: "ended", createdAt: "2026-12-01T12:30:00Z",
 } satisfies components["schemas"]["AuditEngagement"];
 const statement = {

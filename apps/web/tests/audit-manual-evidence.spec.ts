@@ -2,11 +2,12 @@ import { mockPeriodPreview } from "./periodPreviewMock";
 import { expect, test, type Page } from "@playwright/test";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { releasedTeam } from "./support/auditTeam";
 
 const operator = { workspaceId: "alpha", memberId: "operator", role: "operator" } as const;
 const reviewer = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" } as const;
 const engagement = {
-  id: "audit-1", workspaceId: "alpha", title: "Access review assessment", reviewerMemberId: "auditor",
+  id: "audit-1", workspaceId: "alpha", title: "Access review assessment", ...releasedTeam,
   createdByMemberId: "operator", periodFrom: "2026-11-01", periodUntil: "2026-12-01", periodState: "ended", createdAt: "2026-12-02T12:00:00Z",
 } satisfies components["schemas"]["AuditEngagement"];
 const control = {

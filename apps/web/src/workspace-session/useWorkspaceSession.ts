@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, type WorkspaceAccess } from "../api";
+import { ApiError, loadSession, type WorkspaceAccess } from "../api";
 import { useWorkspaceSignOut } from "../EvidenceAccess";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
@@ -149,6 +149,8 @@ export function useWorkspaceSession() {
 
   const onFailure = useCallback((error: unknown) => {
     const failure = accessFailure(error);
+    // A reviewer refused mid-use may have had their audit access end: the session answer says why.
+    if (failure.kind === "sign_in" && accessRef.current?.role === "reviewer") void loadSession().catch(() => undefined);
     if (failure.kind === "sign_in" || failure.kind === "denied") {
       discardScope(failure);
     } else {
@@ -222,6 +224,20 @@ export function useWorkspaceSession() {
     }
   }, [needsTesterHomeRedirect, onNavigateSearch]);
 
+  // A reviewer starts on their engagements once per sign-in; Overview stays one click away after that.
+  const reviewerStartedFor = useRef<string | undefined>(undefined);
+  const reviewerKey = access?.role === "reviewer" ? `${access.workspaceId}:${access.memberId}` : undefined;
+  const needsReviewerHomeRedirect = reviewerKey !== undefined && search === "" && reviewerStartedFor.current !== reviewerKey;
+  useEffect(() => {
+    if (!reviewerKey) {
+      reviewerStartedFor.current = undefined;
+      return;
+    }
+    if (reviewerStartedFor.current === reviewerKey) return;
+    reviewerStartedFor.current = reviewerKey;
+    if (search === "") onNavigateSearch("?view=engagements", { replace: true });
+  }, [reviewerKey, search, onNavigateSearch]);
+
   useEffect(() => {
     if (
       participant
@@ -259,7 +275,7 @@ export function useWorkspaceSession() {
     }
   }, [clearSelectionFocus, restoreSelectionFocus, verifyingNavigation, hideProtectedContent, state.kind, view, selected]);
 
-  const shellView: WorkspaceView = needsTesterHomeRedirect ? "findings" : view;
+  const shellView: WorkspaceView = needsTesterHomeRedirect ? "findings" : needsReviewerHomeRedirect ? "engagements" : view;
   const roleRestricted = isRoleRestricted(access, view)
     || (evidenceSessionRoute && access !== undefined && (access.role !== "operator" || access.workspaceId === "demo"));
 
@@ -273,6 +289,7 @@ export function useWorkspaceSession() {
     protectedView,
     roleRestricted,
     needsTesterHomeRedirect,
+    needsReviewerHomeRedirect,
     state,
     overview,
     access,

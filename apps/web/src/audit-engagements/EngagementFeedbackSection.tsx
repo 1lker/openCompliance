@@ -1,7 +1,6 @@
 import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { List, ListItem } from "@astryxdesign/core/List";
@@ -9,6 +8,8 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { CheckTimestamp } from "../WorkspaceOverview";
+import { Identifier } from "../ui/Identifier";
+import { Person } from "../ui/Person";
 import { DispositionBadge, FeedbackKindBadge } from "./EngagementBadges";
 import { formatSelectionLabel, roleLabel } from "./helpers";
 import type { AuditFeedbackEvent, FeedbackSelection } from "./types";
@@ -60,9 +61,7 @@ export function EngagementFeedbackSection({
                   <HStack gap={2} wrap="wrap" vAlign="center">
                     <FeedbackKindBadge kind={entry.kind} />
                     {entry.disposition && <DispositionBadge disposition={entry.disposition} />}
-                    <Code color="secondary" className="engagements-code">
-                      <bdi>{entry.authorMemberId}</bdi>
-                    </Code>
+                    <FeedbackAuthor memberId={entry.authorMemberId} displayName={entry.authorDisplayName} />
                     <Badge variant="neutral" label={roleLabel(entry.authorRole)} />
                   </HStack>
                 }
@@ -107,4 +106,12 @@ export function EngagementFeedbackSection({
       )}
     </VStack>
   );
+}
+
+/** Who recorded a feedback entry: their name, or the member ID when the API has no name for them. */
+export function FeedbackAuthor({ memberId, displayName }: { memberId: string; displayName?: string | null }) {
+  const name = displayName?.trim();
+  return name
+    ? <Person person={{ id: memberId, displayName: name, active: true }} />
+    : <Identifier value={memberId} label="member ID" />;
 }

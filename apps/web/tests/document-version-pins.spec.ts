@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { components } from "../src/generated/schema";
 import { mockPeriodPreview } from "./periodPreviewMock";
 import { scanAccessibility } from "./support/accessibility";
+import { releasedTeam } from "./support/auditTeam";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } as const;
 const reviewer = { workspaceId: "northwind", memberId: "marco-ruiz", role: "reviewer" } as const;
@@ -20,7 +21,7 @@ const pin = {
   pinnedByName: "Priya Shah", pinnedAt: "2026-10-03T09:00:00Z", latestVersion: 2, newerVersionExists: true,
 } satisfies components["schemas"]["DocumentPin"];
 const engagement = {
-  id: "audit-1", workspaceId: "northwind", title: "Q3 access review audit", reviewerMemberId: reviewer.memberId,
+  id: "audit-1", workspaceId: "northwind", title: "Q3 access review audit", ...releasedTeam,
   createdByMemberId: operator.memberId, periodFrom: "2026-07-01", periodUntil: "2026-10-01", periodState: "ended",
   createdAt: "2026-10-04T12:00:00Z",
 } satisfies components["schemas"]["AuditEngagement"];

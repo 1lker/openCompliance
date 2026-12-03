@@ -5,12 +5,13 @@ import type { CollectionWindow, SampleCheck, WindowSample } from "../src/audit-e
 import type { CreateAuditEngagement } from "../src/audit-engagements/types";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { releasedTeam } from "./support/auditTeam";
 
 const operator = { workspaceId: "sample-fixture", memberId: "operator", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "reviewer", role: "reviewer" } satisfies WorkspaceAccess;
 const engagement: components["schemas"]["AuditEngagement"] = {
   id: "window-audit", title: "Review the sampled changes", workspaceId: operator.workspaceId,
-  reviewerMemberId: reviewer.memberId, createdByMemberId: operator.memberId,
+  ...releasedTeam, createdByMemberId: operator.memberId,
   periodFrom: "2026-10-01", periodUntil: "2026-11-01", periodState: "ended", createdAt: "2026-11-02T12:30:00Z",
 };
 const check: Check = {

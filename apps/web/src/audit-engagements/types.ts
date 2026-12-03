@@ -29,6 +29,10 @@ export type CreateAuditEngagement =
   paths["/api/audit-engagements"]["post"]["requestBody"]["content"]["application/json"]
   & { applicabilityStatementId?: string; githubWindowSample?: WindowSampleInput };
 export type EngagementActor = components["schemas"]["EngagementActor"];
+export type EngagementState = components["schemas"]["EngagementState"];
+export type EngagementReviewer = components["schemas"]["EngagementReviewer"];
+export type InvitedPerson = components["schemas"]["InvitedPerson"];
+export type InvitedReviewer = components["schemas"]["InvitedReviewer"];
 export type AuditCheckEvidence =
   paths["/api/audit-engagements/{id}/checks/{check_id}/revisions/{digest}"]["get"]["responses"][200]["content"]["application/json"];
 export type AuditReportEvidence =

@@ -9,7 +9,7 @@ import { useState, type ReactNode } from "react";
 import WorkspaceActivity from "./activity/WorkspaceActivity";
 import ApplicabilityStatements from "./applicability-statements/ApplicabilityStatements";
 import { AppearanceMenu, useAppearance } from "./appearance";
-import AuditEngagements from "./AuditEngagements";
+import AuditEngagements, { CREATE_ENGAGEMENT_BUTTON_ID } from "./AuditEngagements";
 import ControlRegister from "./controls/ControlRegister";
 import EvidenceDocuments from "./evidence-documents/EvidenceDocuments";
 import { EvidenceSections, UploadDocumentAction } from "./evidence-documents/EvidenceSections";
@@ -70,6 +70,7 @@ function WorkspaceApp({
     protectedView,
     roleRestricted,
     needsTesterHomeRedirect,
+    needsReviewerHomeRedirect,
     state,
     overview,
     access,
@@ -95,6 +96,7 @@ function WorkspaceApp({
     onAccessChange,
   } = useWorkspaceSession();
   const [memberAddRequest, setMemberAddRequest] = useState(0);
+  const [engagementCreateRequest, setEngagementCreateRequest] = useState(0);
   const roleSwitch = (layout: "rail" | "collapsed" | "topbar") => access && <ExampleRoleMenu access={access} layout={layout} />;
   const [googleHeaderAction, setGoogleHeaderAction] = useState<ReactNode>(null);
 
@@ -148,6 +150,8 @@ function WorkspaceApp({
     content = <Roadmap />;
   } else if (needsTesterHomeRedirect) {
     content = <WorkspacePending view="findings" />;
+  } else if (needsReviewerHomeRedirect) {
+    content = <WorkspacePending view="engagements" />;
   } else if (isProtectedView(view) && (state.kind === "loading" || hideProtectedContent)) {
     content = <WorkspacePending view={view} />;
   } else if (protectedView && state.kind === "denied") {
@@ -229,6 +233,7 @@ function WorkspaceApp({
         access={access}
         search={search}
         verifyingNavigation={verifyingNavigation}
+        createRequest={engagementCreateRequest}
         onNavigateSearch={onNavigateSearch}
         onAccessChange={onAccessChange}
       />
@@ -402,6 +407,9 @@ function WorkspaceApp({
           <Button label="Program overview" href={views.overview.href} variant="secondary" />
         ) : access?.role === "operator" && view === "members" && !roleRestricted && !verifyingNavigation ? (
           <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
+        ) : access?.role === "operator" && view === "engagements" && !roleRestricted && !verifyingNavigation ? (
+          <Button id={CREATE_ENGAGEMENT_BUTTON_ID} label="Create engagement" variant="primary"
+            onClick={() => setEngagementCreateRequest((count) => count + 1)} />
         ) : access?.role === "operator" && view === "setup-check" && !verifyingNavigation && !roleRestricted ? (
           <SetupCheckAction state={setupCheck.state} onRerun={setupCheck.rerun} />
         ) : evidenceDocuments && access?.role === "operator" && !hideProtectedContent ? (

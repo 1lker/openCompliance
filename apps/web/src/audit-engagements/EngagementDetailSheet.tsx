@@ -1,4 +1,3 @@
-import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -7,15 +6,23 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useEffect, useRef, type RefCallback, type RefObject } from "react";
+import { useToast } from "@astryxdesign/core/Toast";
+import { useCallback, useEffect, useRef, useState, type RefCallback, type RefObject } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useMemberPeople } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import EngagementGitHubWindow from "./EngagementGitHubWindow";
-import { EngagementAccessState, EngagementPeriodState } from "./EngagementStates";
+import OneTimeCodeDialog from "../members/OneTimeCodeDialog";
+import type { OneTimeCode } from "../members/transport";
+import { EngagementCommandDialogs, type EngagementDialog } from "./EngagementCommandDialogs";
+import { EngagementLifecycleState, EngagementPeriodState } from "./EngagementStates";
+import { EngagementTeamSection, reviewerName } from "./EngagementTeamSection";
+import InviteReviewerDrawer from "./InviteReviewerDrawer";
+import { useEngagementTeam } from "./useEngagementTeam";
 import { EngagementFeedbackSection } from "./EngagementFeedbackSection";
 import { FollowUpThreadPanel } from "./FollowUpThreadPanel";
 import { focusNarrowHeading, formatSelectionLabel, selectionKey, selectionMatches } from "./helpers";
@@ -100,6 +107,16 @@ export function EngagementDetailSheet({
   });
 
   const people = useMemberPeople(access.memberId);
+  const showToast = useToast();
+  const [dialog, setDialog] = useState<EngagementDialog>();
+  const [inviting, setInviting] = useState(false);
+  const [issuedCode, setIssuedCode] = useState<{ name: string; memberId: string; code: OneTimeCode }>();
+  const inviteButton = useRef<HTMLButtonElement>(null);
+  const handleTeamChanged = useCallback(() => {
+    refreshDetail();
+    onRevoked();
+  }, [onRevoked, refreshDetail]);
+  const team = useEngagementTeam({ access, engagementId, onChanged: handleTeamChanged, onAuthFailure });
   const manualInspector = useRef<((target: ManualFeedbackTarget) => void) | null>(null);
   function inspectFeedbackTarget(target: FeedbackSelection) {
     if (target.kind === "manual_evidence") manualInspector.current?.(target);
@@ -167,7 +184,28 @@ export function EngagementDetailSheet({
 
   const { engagement, selections } = detail;
   const revoked = Boolean(engagement.revokedAt);
-  const canReadPinned = access.role === "operator" || (access.role === "reviewer" && !revoked && access.memberId === engagement.reviewerMemberId);
+  const completed = engagement.state === "completed";
+  const locked = revoked || completed;
+  const operator = access.role === "operator";
+  const leadReviewer = access.role === "reviewer"
+    && detail.reviewers.some((reviewer) => reviewer.memberId === access.memberId && reviewer.lead && reviewer.removedAt === null);
+  const canReadPinned = operator || (access.role === "reviewer" && !revoked);
+  const menuItems = [
+    ...(operator && !locked && engagement.accessEndsOn ? [{ label: "Extend access", onClick: () => setDialog("extend" as const) }] : []),
+    ...((operator || leadReviewer) && !locked ? [{ label: "Complete engagement", onClick: () => setDialog("complete" as const) }] : []),
+    ...(operator && completed && !revoked ? [{ label: "Reopen", onClick: () => setDialog("reopen" as const) }] : []),
+    ...(operator && !revoked ? [
+      { type: "divider" as const },
+      { label: "Revoke engagement", variant: "destructive" as const, onClick: () => setRevokeOpen(true) },
+    ] : []),
+  ];
+  async function runCommand(name: "release" | "complete" | "reopen" | "access", body?: { reason?: string; accessEndsOn?: string }, done?: string) {
+    if (await team.command(name, body)) {
+      setDialog(undefined);
+      if (done) showToast({ body: done });
+      window.requestAnimationFrame(() => headingRef.current?.focus());
+    }
+  }
   const manualSelections = canReadPinned ? detail.manualEvidenceSelections ?? [] : [];
   const prowlerEvidence = canReadPinned ? detail.prowlerEvidence ?? [] : [];
   const pinnedStatement = canReadPinned ? detail.applicabilityStatement : undefined;
@@ -186,7 +224,27 @@ export function EngagementDetailSheet({
           <Heading level={2} id="selected-engagement" tabIndex={-1} ref={headingRef}>
             {engagement.title}
           </Heading>
-          <HStack gap={2} wrap="wrap">
+          <HStack gap={2} wrap="wrap" vAlign="center">
+            {operator && engagement.state === "draft" && !revoked && (
+              <Button
+                label="Release to audit team"
+                variant="primary"
+                size="sm"
+                className="engagements-touch-action"
+                isLoading={team.busy && !dialog}
+                onClick={() => void runCommand("release", {}, "Released to the audit team.")}
+              />
+            )}
+            {operator && !locked && (
+              <Button
+                ref={inviteButton}
+                label="Invite reviewer"
+                variant="secondary"
+                size="sm"
+                className="engagements-touch-action"
+                onClick={() => { team.clearError(); setInviting(true); }}
+              />
+            )}
             <Button
               label="Export handoff"
               variant="secondary"
@@ -195,20 +253,14 @@ export function EngagementDetailSheet({
               isLoading={exportBusy}
               onClick={() => void handleExportHandoff()}
             />
-            {access.role === "operator" && !revoked && (
-              <Button
-                label="Revoke engagement"
-                variant="destructive"
-                size="sm"
-                className="engagements-touch-action"
-                onClick={() => setRevokeOpen(true)}
-              />
+            {menuItems.length > 0 && (
+              <MoreMenu label="More engagement actions" size="lg" alignment="end" items={menuItems} />
             )}
           </HStack>
         </HStack>
 
-        <HStack gap={2} wrap="wrap" vAlign="center">
-          <EngagementAccessState revoked={revoked} />
+        <HStack gap={3} wrap="wrap" vAlign="center">
+          <EngagementLifecycleState state={engagement.state} />
           <EngagementPeriodState state={engagement.periodState} />
         </HStack>
 
@@ -232,6 +284,7 @@ export function EngagementDetailSheet({
       )}
 
       {revokeError && <Banner status="error" role="alert" title={revokeError} />}
+      {team.error && !dialog && !inviting && <Banner status="error" role="alert" title={team.error} />}
       {exportError && <Banner status="error" role="alert" title={exportError} />}
 
       {revoked && access.role === "operator" && (
@@ -239,6 +292,14 @@ export function EngagementDetailSheet({
           status="warning"
           title="Engagement revoked"
           description="Assigned reviewer access has been revoked. You retain read-only inspection of pinned evidence and feedback history."
+        />
+      )}
+
+      {completed && !revoked && (
+        <Banner
+          status="info"
+          title="Engagement completed"
+          description="Selections and dispositions are read-only, and the audit team's access has ended."
         />
       )}
 
@@ -250,9 +311,23 @@ export function EngagementDetailSheet({
               <DateText value={engagement.periodUntil} /> (exclusive)
             </Text>
           </MetadataListItem>
-          <MetadataListItem label="Reviewer">
-            {people(engagement.reviewerMemberId)}
-          </MetadataListItem>
+          {engagement.accessStartsOn && engagement.accessEndsOn && (
+            <MetadataListItem label="Access (UTC)">
+              <Text hasTabularNumbers>
+                <DateText value={engagement.accessStartsOn} /> – <DateText value={engagement.accessEndsOn} />
+              </Text>
+            </MetadataListItem>
+          )}
+          {engagement.releasedAt && (
+            <MetadataListItem label="Released">
+              <DateText value={engagement.releasedAt} withTime />
+            </MetadataListItem>
+          )}
+          {engagement.completedAt && (
+            <MetadataListItem label="Completed">
+              <DateText value={engagement.completedAt} withTime />
+            </MetadataListItem>
+          )}
           <MetadataListItem label="Created by">
             {people(engagement.createdByMemberId)}
           </MetadataListItem>
@@ -271,6 +346,21 @@ export function EngagementDetailSheet({
           )}
         </MetadataList>
       </div>
+
+      {(operator || detail.reviewers.length > 0) && (
+        <EngagementTeamSection
+          engagement={engagement}
+          reviewers={detail.reviewers}
+          currentMemberId={access.memberId}
+          canManage={operator && !locked}
+          busy={team.busy}
+          onRemove={async (reviewer) => {
+            const done = await team.remove(reviewer.memberId);
+            if (done) showToast({ body: `${reviewerName(reviewer)} no longer has access to this engagement.` });
+            return done;
+          }}
+        />
+      )}
 
       <Divider />
 
@@ -315,7 +405,7 @@ export function EngagementDetailSheet({
           isInvalidItem={isInvalidItem}
         />}
 
-        {access.role === "reviewer" && !revoked && activeSelection && !isInvalidItem && (
+        {access.role === "reviewer" && !locked && activeSelection && !isInvalidItem && (
           <ReviewerFeedbackForms
             access={access}
             engagementId={engagement.id}
@@ -344,7 +434,7 @@ export function EngagementDetailSheet({
             key={`documents:${engagement.id}`}
             access={access}
             engagementId={engagement.id}
-            revoked={revoked}
+            revoked={locked}
             items={documentVersions}
             onChanged={refreshDetail}
             onAuthFailure={onAuthFailure}
@@ -396,16 +486,59 @@ export function EngagementDetailSheet({
         onOpenFollowUp={onOpenFollowUp}
       />}
 
-      <AlertDialog
-        isOpen={revokeOpen}
-        onOpenChange={setRevokeOpen}
-        title="Revoke engagement access?"
-        description={`Assigned reviewer ${engagement.reviewerMemberId} will immediately lose access to this engagement and its pinned evidence. You will retain read-only access to the engagement and feedback history.`}
-        actionLabel="Revoke engagement"
-        actionVariant="destructive"
-        isActionLoading={revokeBusy}
-        onAction={() => void confirmRevoke()}
+      <EngagementCommandDialogs
+        open={revokeOpen ? "revoke" : dialog}
+        engagement={engagement}
+        busy={team.busy || revokeBusy}
+        error={team.error}
+        onClose={() => { setDialog(undefined); setRevokeOpen(false); team.clearError(); }}
+        onExtend={(input) => void runCommand("access", input, "Access extended.")}
+        onReopen={(input) => void runCommand("reopen", input, "Engagement reopened.")}
+        onComplete={() => void runCommand("complete", {}, "Engagement completed.")}
+        onRevoke={() => void confirmRevoke()}
       />
+
+      {operator && (
+        <InviteReviewerDrawer
+          access={access}
+          isOpen={inviting}
+          team={detail.reviewers}
+          busy={team.busy}
+          error={team.error}
+          onClose={() => {
+            setInviting(false);
+            window.requestAnimationFrame(() => inviteButton.current?.focus());
+          }}
+          onSubmit={(input, name) => {
+            void team.invite(input).then((invited) => {
+              if (!invited) return;
+              setInviting(false);
+              if (invited.accessCode) {
+                setIssuedCode({ name, memberId: invited.reviewer.memberId, code: invited.accessCode });
+              } else {
+                showToast({ body: invited.reviewer.signedIn
+                  ? `${name} is on the audit team.`
+                  : `${name} is invited. The invitation completes at their first sign-in.` });
+              }
+            });
+          }}
+        />
+      )}
+
+      {issuedCode && (
+        <OneTimeCodeDialog
+          member={{
+            memberId: issuedCode.memberId, displayName: issuedCode.name, contactEmail: null, role: "reviewer",
+            deactivatedAt: null, identityLinked: false, codeExpiresAt: issuedCode.code.expiresAt, lastSignedInAt: null,
+            exampleRoster: false,
+          }}
+          code={issuedCode.code}
+          onClose={() => {
+            setIssuedCode(undefined);
+            window.requestAnimationFrame(() => inviteButton.current?.focus());
+          }}
+        />
+      )}
     </VStack>
   );
 }

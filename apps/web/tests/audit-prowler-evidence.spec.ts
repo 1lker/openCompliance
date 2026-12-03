@@ -4,6 +4,7 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { mockPeriodPreview } from "./periodPreviewMock";
 import { scanAccessibility } from "./support/accessibility";
+import { releasedTeam } from "./support/auditTeam";
 
 type AuditEngagement = components["schemas"]["AuditEngagement"];
 type CreateAuditEngagement = components["schemas"]["CreateAuditEngagement"];
@@ -34,7 +35,7 @@ const engagement: AuditEngagement = {
   id: "audit-prowler-1",
   workspaceId: "alpha",
   title: "Q1 AWS S3 Scanner Review",
-  reviewerMemberId: "auditor",
+  ...releasedTeam,
   createdByMemberId: "operator",
   periodFrom: "2026-01-01",
   periodUntil: "2026-02-01",
