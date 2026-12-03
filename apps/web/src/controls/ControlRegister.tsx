@@ -244,16 +244,16 @@ export default function ControlRegister({
     <VStack as="section" aria-label="Control definitions" gap={3} className="controls-list">
       {controls.length ? (
         <>
-          <HStack gap={3} wrap="wrap" vAlign="end" role="search" aria-label="Filter controls" className="controls-filters">
-            <TextInput label="Search controls" type="search" startIcon="search" value={query} onChange={setQuery} width="18rem" />
+          <div role="search" aria-label="Filter controls" className="controls-filters">
+            <TextInput label="Search controls" type="search" startIcon="search" value={query} onChange={setQuery} width="100%" />
             <Selector
               label="Applicability"
               options={applicabilityOptions}
               value={applicability}
               onChange={(value) => setApplicability(value === "applicable" || value === "excluded" ? value : "all")}
-              width="12rem"
+              width="100%"
             />
-          </HStack>
+          </div>
           {sortedData.length ? (
             <Table
               aria-label="Control definitions"

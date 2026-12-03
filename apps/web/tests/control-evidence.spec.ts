@@ -70,6 +70,10 @@ async function mockWorkspace(
   getAccess: () => WorkspaceAccess | undefined = () => operator,
   getControls: () => Control[] = () => [control, otherControl],
 ) {
+  await page.route(/\/api\/controls\/\d+\/(?:evidence-links|manual-evidence|prowler-evidence|evidence-requests|framework-references)(?:\?|$)/, (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ json: { access: getAccess(), links: [], evidence: [], requests: [], references: [], configuredAccountId: null, nextBefore: null } })
+      : route.fallback());
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route("**/api/session", (route) => {
     const access = getAccess();
@@ -257,7 +261,8 @@ test("discards a held preview on control switch and rejects results from another
     await page.getByRole("link", { name: otherControl.title, exact: true }).click();
     await canceled;
     releasePreview();
-    await expect(links).toHaveCount(0);
+    await expect(page.getByRole("region", { name: control.title, exact: true })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: otherControl.title, exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Confirm link" })).toHaveCount(0);
 
     choiceAccess = { ...operator, memberId: "another-operator" };

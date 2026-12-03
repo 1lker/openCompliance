@@ -57,13 +57,13 @@
 }
 
 .controls-filters {
-  display: flex;
-  flex-flow: row wrap;
-  align-items: flex-end;
+  display: grid;
+  gap: var(--spacing-3);
+  align-items: end;
 }
 
-.controls-filters > * {
-  flex: 0 1 auto;
-  min-inline-size: 0;
-  max-inline-size: 100%;
+@media (min-width: 64rem) {
+  .controls-filters {
+    grid-template-columns: minmax(0, 1fr) minmax(9rem, 12rem);
+  }
 }

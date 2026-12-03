@@ -32,6 +32,7 @@ const requests = /\/api\/controls\/17\/evidence-requests(?:\?|$)/;
 const controls = /\/api\/controls(?:\?|$)/;
 const submitPath = "**/api/controls/17/evidence-requests/21/submit";
 const manualPath = /\/api\/controls\/17\/manual-evidence(?:\?|$)/;
+const siblingEvidence = /\/api\/controls\/\d+\/(?:evidence-links|manual-evidence|prowler-evidence|evidence-requests|framework-references)(?:\?|$)/;
 
 function submitted(evidence: ManualEvidence, request: EvidenceRequest = open): EvidenceRequest {
   return { ...request, status: "submitted", overdue: false,
@@ -45,6 +46,9 @@ async function mockWorkspace(page: Page, getAccess: () => WorkspaceAccess | unde
   });
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(controls, (route) => route.fulfill({ json: { access: getAccess(), controls: items, nextBefore: null } }));
+  await page.route(siblingEvidence, (route) => route.request().method() === "GET"
+    ? route.fulfill({ json: { access: getAccess(), links: [], evidence: [], requests: [], references: [], configuredAccountId: null, nextBefore: null } })
+    : route.fallback());
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: {
     access: getAccess(), memberIds: [assignee.memberId], nextAfter: null,
   } }));
@@ -90,10 +94,10 @@ async function chooseNewSubmission(panel: Locator) {
 
 test("requests evidence with exact actor, revision and stable retry, after a recoverable empty list failure", async ({ page }) => {
   await mockWorkspace(page, () => requester);
-  let reads = 0;
+  let listFailing = true;
   const writes: components["schemas"]["CreateEvidenceRequest"][] = [];
   await page.route(requests, (route) => {
-    if (route.request().method() === "GET") return ++reads === 1
+    if (route.request().method() === "GET") return listFailing
       ? route.fulfill({ status: 503, json: { error: "access_unavailable" } })
       : route.fulfill({ json: { access: requester, requests: [], nextBefore: null } });
     writes.push(route.request().postDataJSON());
@@ -103,6 +107,7 @@ test("requests evidence with exact actor, revision and stable retry, after a rec
   });
   const panel = await openRequests(page);
   await expect(panel.getByRole("alert")).toContainText("Could not load evidence requests.");
+  listFailing = false;
   await panel.getByRole("button", { name: "Retry loading evidence requests" }).press("Enter");
   await expect(panel).toContainText("No evidence requests for this control.");
   const form = await fillRequest(page, panel);
@@ -144,7 +149,10 @@ test("submits a past request with an exact historical custody record and recogni
   const panel = await openRequests(page, changed);
   await expect(panel).toContainText("Open · Overdue");
   await expect(panel).toContainText(`${control.title} · Revision 1`);
-  expect(pages).toEqual([]);
+  await expect(page.getByRole("region", { name: "Manual evidence", exact: true })).toBeVisible();
+  // The summary and the Manual evidence section read only the first page; the submission flow reads the rest.
+  expect(pages.every((before) => before === null)).toBe(true);
+  const openingReads = pages.length;
   await panel.getByRole("button", { name: "Submit evidence", exact: true }).press("Enter");
   const section = panel.getByRole("region", { name: "Submit evidence", exact: true });
   await expect(section.getByRole("heading", { name: "Submit evidence", exact: true })).toBeFocused();
@@ -170,7 +178,9 @@ test("submits a past request with an exact historical custody record and recogni
   await expect(row).toContainText(`Recorded by ${requester.memberId}`);
   await expect(row).toContainText(originalEvidence.documentDigest);
   await expect(row.getByRole("link")).toHaveCount(0);
-  expect(pages).toEqual([null, currentEvidence.id]);
+  // Only the submission flow pages past the first page, and it reads the first page before the older one.
+  expect(pages.slice(openingReads).filter((before) => before !== null)).toEqual([currentEvidence.id]);
+  expect(pages.slice(-2)).toEqual([null, currentEvidence.id]);
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[1]).toEqual({ workspaceId: assignee.workspaceId, memberId: assignee.memberId, requestId: writes[0]?.requestId,
     submission: { kind: "existing", manualEvidenceId: originalEvidence.id } });
@@ -183,7 +193,11 @@ test("records new custody against the request's historical revision through only
   await mockWorkspace(page, () => assignee, [changed]);
   await page.route(requests, (route) => route.fulfill({ json: { access: assignee, requests: [open], nextBefore: null } }));
   let standaloneCalls = 0;
-  await page.route(manualPath, (route) => { standaloneCalls += 1; return route.abort(); });
+  await page.route(manualPath, (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { access: assignee, evidence: [], nextBefore: null } });
+    standaloneCalls += 1;
+    return route.abort();
+  });
   const exact = { kind: "record", title: "Historical review memo", documentReference: "review_memo_21",
     documentDigest: `sha256:${"c".repeat(64)}`, evidenceOn: "2026-12-04" } as const;
   const writes: components["schemas"]["SubmitEvidenceRequest"][] = [];
@@ -302,7 +316,8 @@ test("late submission success cannot reopen a previously selected control", asyn
   }
   await expect(page.getByRole("heading", { name: other.title, exact: true })).toBeVisible();
   await expect(page.getByText("Evidence submitted.", { exact: true })).toHaveCount(0);
-  await expect(panel).toHaveCount(0);
+  await expect(page.getByRole("region", { name: changed.title, exact: true })).toHaveCount(0);
+  await expect(panel.getByRole("listitem").filter({ hasText: open.prompt })).toHaveCount(0);
 });
 
 const submittedRequest = submitted(originalEvidence);

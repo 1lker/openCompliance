@@ -88,6 +88,10 @@ async function mockWorkspace(
   getAccess: () => WorkspaceAccess = () => operator,
 ) {
   await page.route("**/api/session", (route) => route.fulfill({ json: getAccess() }));
+  await page.route(/\/api\/controls\/\d+\/(?:evidence-links|manual-evidence|prowler-evidence|evidence-requests|framework-references)(?:\?|$)/, (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ json: { access: getAccess(), links: [], evidence: [], requests: [], references: [], configuredAccountId: null, nextBefore: null } })
+      : route.fallback());
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
   await page.route(/\/api\/controls(?:\?|$)/, (route) =>
     route.fulfill({
@@ -536,7 +540,8 @@ test("aborts held requests on control switch and blocks non-operator access", as
     await requestStarted;
     for (const back of await page.getByRole("button", { name: "Back to controls" }).all()) await back.click();
     await page.getByRole("link", { name: otherControl.title, exact: true }).click();
-    await expect(section).toHaveCount(0);
+    await expect(page.getByRole("region", { name: control.title, exact: true })).toHaveCount(0);
+    await expect(section.getByText(historicalRecord.sourceDigest, { exact: true })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: otherControl.title, exact: true })).toBeVisible();
   } finally {
     releaseRead();
