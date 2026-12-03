@@ -187,6 +187,48 @@ test("rechecks a missing statement once and waits for an explicit retry", async 
   expect(reads).toBe(2);
 });
 
+test("rechecks engagement access on a second missing response after the first recheck failed", async ({ page }) => {
+  await mockWorkspace(page, reviewer);
+  const single = { ...statement, entryCount: 1 };
+  let statementReads = 0;
+  let engagementReads = 0;
+  let revoked = false;
+  await page.route(auditPath, (route) =>
+    route.fulfill({ json: { access: reviewer, engagements: [engagement], nextAfter: null } }));
+  await page.route(detailPath, (route) => {
+    engagementReads += 1;
+    if (revoked) return route.fulfill({ status: 404, json: { error: "not_found" } });
+    if (statementReads > 0) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    return route.fulfill({ json: {
+      access: reviewer, engagement, selections: [], applicabilityStatement: single,
+      manualEvidenceSelections: [{ controlId: "31", manualEvidenceId: "9" }],
+    } });
+  });
+  await page.route(pinnedPath, (route) => {
+    statementReads += 1;
+    return route.fulfill({ status: 404, json: { error: "not_found" } });
+  });
+
+  await page.goto("/?view=engagements&engagement=audit-statement-1");
+  const pinned = page.getByRole("region", { name: "Pinned applicability statement" });
+  const sibling = page.getByRole("region", { name: "Pinned manual evidence" });
+  await expect(sibling).toBeVisible();
+  const initialEngagementReads = engagementReads;
+  const refresh = page.waitForResponse(detailPath);
+  await pinned.getByRole("button", { name: "View pinned statement" }).click();
+  expect((await refresh).status()).toBe(503);
+  await expect(pinned.getByRole("alert").filter({ hasText: "Pinned statement unavailable" })).toBeVisible();
+  expect(statementReads).toBe(1);
+  await expect(sibling).toBeVisible();
+  revoked = true;
+  await pinned.getByRole("button", { name: "Retry pinned statement" }).click();
+  await expect(page.getByRole("heading", { name: "Engagement unavailable" })).toBeVisible();
+  await expect(pinned).toHaveCount(0);
+  await expect(sibling).toHaveCount(0);
+  expect(statementReads).toBe(2);
+  expect(engagementReads).toBe(initialEngagementReads + 2);
+});
+
 test("shows pinned-statement read activity with both identifiers and preserves older activity", async ({ page }) => {
   await mockWorkspace(page, operator);
   const legacy = {

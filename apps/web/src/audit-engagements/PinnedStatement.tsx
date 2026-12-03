@@ -22,12 +22,18 @@ type Props = {
 
 function StatementReader({ access, engagementId, statement, onAuthFailure, onEngagementMissing, retry }: Props & { retry: () => void }) {
   const { id, title, createdAt, createdByMemberId, entryCount } = statement;
+  const probedMissing = useRef(false);
   const read = useCallback((before: string | null, acceptedBefore: number, signal: AbortSignal) =>
     readAuditStatement(access, engagementId, { id, title, createdAt, createdByMemberId, entryCount }, before, acceptedBefore, signal),
   [access, engagementId, id, title, createdAt, createdByMemberId, entryCount]);
   const reject = useCallback((failure: unknown) => {
-    if (isNotFoundError(failure)) onEngagementMissing();
-    else onAuthFailure(isAuthError(failure) ? failure : undefined);
+    if (isNotFoundError(failure)) {
+      if (probedMissing.current) return;
+      probedMissing.current = true;
+      onEngagementMissing();
+    } else {
+      onAuthFailure(isAuthError(failure) ? failure : undefined);
+    }
   }, [onAuthFailure, onEngagementMissing]);
   const controls = useStatementControls(read, reject);
   const cursor = controls.page?.nextBefore ?? null;
@@ -50,13 +56,7 @@ function StatementReader({ access, engagementId, statement, onAuthFailure, onEng
 export default function PinnedStatement(props: Props) {
   const [open, setOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const probedMissing = useRef(false);
-  const { statement, onEngagementMissing } = props;
-  const refreshOnce = useCallback(() => {
-    if (probedMissing.current) return;
-    probedMissing.current = true;
-    onEngagementMissing();
-  }, [onEngagementMissing]);
+  const { statement } = props;
 
   return (
     <VStack as="section" aria-labelledby="pinned-applicability-statement-heading" gap={2}>
@@ -66,14 +66,11 @@ export default function PinnedStatement(props: Props) {
       <VStack hAlign="start">
         <Button label={open ? "Hide pinned statement" : "View pinned statement"} variant="secondary"
           aria-expanded={open} aria-controls={open ? "pinned-applicability-statement" : undefined}
-          className="engagements-touch-action" onClick={() => {
-            if (!open) probedMissing.current = false;
-            setOpen((visible) => !visible);
-          }} />
+          className="engagements-touch-action" onClick={() => setOpen((visible) => !visible)} />
       </VStack>
       {open && (
         <VStack id="pinned-applicability-statement">
-          <StatementReader {...props} key={attempt} onEngagementMissing={refreshOnce} retry={() => setAttempt((value) => value + 1)} />
+          <StatementReader {...props} key={attempt} retry={() => setAttempt((value) => value + 1)} />
         </VStack>
       )}
     </VStack>
