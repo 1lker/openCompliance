@@ -253,12 +253,9 @@ mod tests {
         let started = Instant::now();
         let mut read_inside = 0;
         while started.elapsed() < Duration::from_secs(1) {
-            match read_blocking(&secrets, "key") {
-                Ok(bytes) => {
-                    assert_eq!(bytes, b"inside");
-                    read_inside += 1;
-                }
-                Err(_) => {}
+            if let Ok(bytes) = read_blocking(&secrets, "key") {
+                assert_eq!(bytes, b"inside");
+                read_inside += 1;
             }
         }
         stop.store(true, Ordering::Relaxed);

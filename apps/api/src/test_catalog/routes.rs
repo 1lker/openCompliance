@@ -66,7 +66,7 @@ async fn sources(
         (Provider::Github, github),
         (Provider::GoogleWorkspace, google),
     ] {
-        if connector_inventory::collection_state(&mut **tx, workspace, provider, enabled)
+        if connector_inventory::collection_state(tx, workspace, provider, enabled)
             .await
             .map_err(access::unavailable)?
             == CollectionState::Connected
