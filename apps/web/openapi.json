@@ -3832,6 +3832,213 @@
         }
       }
     },
+    "/api/controls/{id}/evidence-periods": {
+      "get": {
+        "tags": [
+          "control_register::evidence_schedule::periods"
+        ],
+        "operationId": "listControlEvidencePeriods",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First day of the range (UTC date); defaults to the day the control was created",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last day of the range (UTC date); defaults to today and never reaches past today",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Calendar periods of the current evidence interval within the range, newest first, each with whether evidence exists for it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidencePeriodPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID, date range or cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Evidence periods could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "control_register::evidence_schedule::periods"
+        ],
+        "operationId": "requestControlPeriodEvidence",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestPeriodEvidence"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original period request for the exact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeriodRequestResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Evidence requested for the period from the schedule's assignee or the control owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeriodRequestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, a day that does not start a period of the interval, or a future period",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision changed, no periodic schedule, the period overlaps a requested period, or the request ID conflicts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Period request could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/controls/{id}/evidence-requests": {
       "get": {
         "tags": [
@@ -12491,42 +12698,49 @@
         ]
       },
       "ControlDefinition": {
-        "type": "object",
-        "required": [
-          "title",
-          "objective",
-          "scope",
-          "ownerMemberId",
-          "applicability",
-          "nextReviewOn"
-        ],
-        "properties": {
-          "applicability": {
-            "$ref": "#/components/schemas/Applicability"
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EvidenceSchedule"
           },
-          "applicabilityRationale": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "nextReviewOn": {
-            "type": "string",
-            "format": "date"
-          },
-          "objective": {
-            "type": "string"
-          },
-          "ownerMemberId": {
-            "type": "string"
-          },
-          "scope": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
+          {
+            "type": "object",
+            "required": [
+              "title",
+              "objective",
+              "scope",
+              "ownerMemberId",
+              "applicability",
+              "nextReviewOn"
+            ],
+            "properties": {
+              "applicability": {
+                "$ref": "#/components/schemas/Applicability"
+              },
+              "applicabilityRationale": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "nextReviewOn": {
+                "type": "string",
+                "format": "date"
+              },
+              "objective": {
+                "type": "string"
+              },
+              "ownerMemberId": {
+                "type": "string"
+              },
+              "scope": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
           }
-        }
+        ]
       },
       "ControlEvidenceReadiness": {
         "type": "object",
@@ -13190,6 +13404,53 @@
           }
         }
       },
+      "EvidenceCadence": {
+        "type": "string",
+        "enum": [
+          "continuous_automated",
+          "periodic_manual",
+          "event_driven",
+          "one_time_design"
+        ]
+      },
+      "EvidenceDates": {
+        "type": "object",
+        "description": "The period an evidence record covers and how long it stays valid. Without a period the\nrecord covers its evidence date only.",
+        "properties": {
+          "coversFrom": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "coversTo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "validUntil": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Last day the record counts as current evidence."
+          }
+        }
+      },
+      "EvidenceInterval": {
+        "type": "string",
+        "description": "Calendar-aligned collection intervals: months, quarters, half years and years.",
+        "enum": [
+          "monthly",
+          "quarterly",
+          "half_yearly",
+          "yearly"
+        ]
+      },
       "EvidenceLink": {
         "type": "object",
         "required": [
@@ -13277,6 +13538,100 @@
           }
         }
       },
+      "EvidencePeriod": {
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "state",
+          "evidenceCount",
+          "request"
+        ],
+        "properties": {
+          "end": {
+            "type": "string",
+            "format": "date",
+            "description": "Last day of the period."
+          },
+          "evidenceCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Manual evidence records of any control revision dated within the period."
+          },
+          "request": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PeriodRequest"
+              }
+            ]
+          },
+          "start": {
+            "type": "string",
+            "format": "date"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PeriodState"
+          }
+        }
+      },
+      "EvidencePeriodPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "asOf",
+          "evidenceCadence",
+          "evidenceInterval",
+          "periods",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "evidenceCadence": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvidenceCadence"
+              }
+            ]
+          },
+          "evidenceInterval": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvidenceInterval"
+              }
+            ]
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Pass as `before` to read older periods."
+          },
+          "periods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EvidencePeriod"
+            },
+            "description": "Up to 30 periods of the current interval within the range, newest first."
+          }
+        }
+      },
       "EvidenceRequest": {
         "type": "object",
         "required": [
@@ -13330,6 +13685,17 @@
           },
           "overdue": {
             "type": "boolean"
+          },
+          "period": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RequestPeriod",
+                "description": "The calendar period this request asks evidence for, when it was made for a schedule period."
+              }
+            ]
           },
           "prompt": {
             "type": "string"
@@ -13480,6 +13846,48 @@
           },
           "submittedByMemberId": {
             "type": "string"
+          }
+        }
+      },
+      "EvidenceSchedule": {
+        "type": "object",
+        "description": "The evidence schedule fields of a control definition. All are absent on controls that\ndeclare no schedule; such controls keep counting any evidence on their current revision.",
+        "properties": {
+          "evidenceAssigneeMemberId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Operator asked for each period's evidence; the control owner when absent."
+          },
+          "evidenceCadence": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvidenceCadence"
+              }
+            ]
+          },
+          "evidenceGraceDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Days after a period starts during which the previous period's evidence still keeps the\ncontrol due soon rather than stale. Absent means no grace window."
+          },
+          "evidenceInterval": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EvidenceInterval",
+                "description": "Required for periodic manual evidence, absent otherwise."
+              }
+            ]
           }
         }
       },
@@ -14028,11 +14436,80 @@
           }
         }
       },
+      "Freshness": {
+        "type": "object",
+        "required": [
+          "state",
+          "date"
+        ],
+        "properties": {
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Due date while due soon; otherwise the date of the latest evidence. Null when never provided."
+          },
+          "state": {
+            "$ref": "#/components/schemas/FreshnessState"
+          }
+        }
+      },
       "FreshnessAtImport": {
         "type": "string",
         "enum": [
           "recent",
           "stale"
+        ]
+      },
+      "FreshnessCounts": {
+        "type": "object",
+        "required": [
+          "current",
+          "dueSoon",
+          "stale",
+          "neverProvided",
+          "evidenced",
+          "checkNotPassing"
+        ],
+        "properties": {
+          "checkNotPassing": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Fresh controls held back from evidenced by a failed or incomplete pinned check."
+          },
+          "current": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dueSoon": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "evidenced": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Controls counted as evidenced: fresh, with no failed or incomplete pinned check."
+          },
+          "neverProvided": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "stale": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "FreshnessState": {
+        "type": "string",
+        "description": "How recent a control's evidence is, computed on the server against its clock.",
+        "enum": [
+          "current",
+          "due_soon",
+          "stale",
+          "never_provided"
         ]
       },
       "GapView": {
@@ -14917,46 +15394,54 @@
         }
       },
       "ManualEvidence": {
-        "type": "object",
-        "required": [
-          "id",
-          "controlRevision",
-          "title",
-          "documentReference",
-          "documentDigest",
-          "evidenceOn",
-          "recordedAt",
-          "submittedByMemberId"
-        ],
-        "properties": {
-          "controlRevision": {
-            "type": "integer",
-            "format": "int32"
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EvidenceDates"
           },
-          "documentDigest": {
-            "type": "string"
-          },
-          "documentReference": {
-            "type": "string"
-          },
-          "evidenceOn": {
-            "type": "string",
-            "format": "date"
-          },
-          "id": {
-            "type": "string"
-          },
-          "recordedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "submittedByMemberId": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "controlRevision",
+              "title",
+              "documentReference",
+              "documentDigest",
+              "evidenceOn",
+              "recordedAt",
+              "submittedByMemberId"
+            ],
+            "properties": {
+              "controlRevision": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "documentDigest": {
+                "type": "string"
+              },
+              "documentReference": {
+                "type": "string"
+              },
+              "evidenceOn": {
+                "type": "string",
+                "format": "date"
+              },
+              "id": {
+                "type": "string"
+              },
+              "recordedAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the server recorded the evidence."
+              },
+              "submittedByMemberId": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
           }
-        }
+        ]
       },
       "ManualEvidencePage": {
         "type": "object",
@@ -15764,6 +16249,84 @@
             "format": "int64"
           },
           "sourceNote": {
+            "type": "string"
+          }
+        }
+      },
+      "PeriodRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "submitted",
+          "assignee",
+          "reassignedFrom",
+          "dueOn"
+        ],
+        "properties": {
+          "assignee": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "reassignedFrom": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The named assignee who was no longer an active operator when the request was made."
+              }
+            ]
+          },
+          "submitted": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PeriodRequestResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "request"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "request": {
+            "$ref": "#/components/schemas/RequestedPeriod"
+          }
+        }
+      },
+      "PeriodState": {
+        "type": "string",
+        "enum": [
+          "covered",
+          "gap",
+          "open"
+        ]
+      },
+      "PersonRef": {
+        "type": "object",
+        "required": [
+          "id",
+          "displayName",
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
             "type": "string"
           }
         }
@@ -16620,48 +17183,55 @@
         ]
       },
       "RecordManualEvidence": {
-        "type": "object",
-        "required": [
-          "workspaceId",
-          "memberId",
-          "requestId",
-          "expectedRevision",
-          "title",
-          "documentReference",
-          "documentDigest",
-          "evidenceOn"
-        ],
-        "properties": {
-          "documentDigest": {
-            "type": "string",
-            "description": "Submitter-provided SHA-256 of the exact document bytes, prefixed with sha256:."
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EvidenceDates"
           },
-          "documentReference": {
-            "type": "string",
-            "description": "Opaque reference assigned by the document custodian."
-          },
-          "evidenceOn": {
-            "type": "string",
-            "format": "date"
-          },
-          "expectedRevision": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "memberId": {
-            "type": "string"
-          },
-          "requestId": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "workspaceId": {
-            "type": "string"
+          {
+            "type": "object",
+            "required": [
+              "workspaceId",
+              "memberId",
+              "requestId",
+              "expectedRevision",
+              "title",
+              "documentReference",
+              "documentDigest",
+              "evidenceOn"
+            ],
+            "properties": {
+              "documentDigest": {
+                "type": "string",
+                "description": "Submitter-provided SHA-256 of the exact document bytes, prefixed with sha256:."
+              },
+              "documentReference": {
+                "type": "string",
+                "description": "Opaque reference assigned by the document custodian."
+              },
+              "evidenceOn": {
+                "type": "string",
+                "format": "date",
+                "description": "Day the evidenced activity happened, or the as-of date when no period is given."
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "memberId": {
+                "type": "string"
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "workspaceId": {
+                "type": "string"
+              }
+            }
           }
-        },
-        "additionalProperties": false
+        ]
       },
       "RecordReport": {
         "allOf": [
@@ -17039,6 +17609,110 @@
           "pass",
           "fail"
         ]
+      },
+      "RequestPeriod": {
+        "type": "object",
+        "description": "The period an evidence request asks for, as shown on the request.",
+        "required": [
+          "start",
+          "end",
+          "reassignedFromMemberId"
+        ],
+        "properties": {
+          "end": {
+            "type": "string",
+            "format": "date",
+            "description": "Last day of the period."
+          },
+          "reassignedFromMemberId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The named assignee who was no longer an active operator, so the control owner was asked."
+          },
+          "start": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "RequestPeriodEvidence": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "expectedRevision",
+          "periodStart"
+        ],
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "periodStart": {
+            "type": "string",
+            "format": "date",
+            "description": "First day of a calendar period of the control's current interval, not after today."
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RequestedPeriod": {
+        "type": "object",
+        "required": [
+          "id",
+          "controlRevision",
+          "periodStart",
+          "periodEnd",
+          "assignee",
+          "reassignedFrom",
+          "dueOn"
+        ],
+        "properties": {
+          "assignee": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dueOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "periodEnd": {
+            "type": "string",
+            "format": "date"
+          },
+          "periodStart": {
+            "type": "string",
+            "format": "date"
+          },
+          "reassignedFrom": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              }
+            ]
+          }
+        }
       },
       "Requirement": {
         "type": "object",
@@ -18096,7 +18770,9 @@
           "evidenceStatus",
           "hasCurrentManualEvidence",
           "hasCurrentCheckEvidence",
-          "currentCheckOutcomes"
+          "currentCheckOutcomes",
+          "freshness",
+          "evidenced"
         ],
         "properties": {
           "currentCheckOutcomes": {
@@ -18105,6 +18781,14 @@
           },
           "evidenceStatus": {
             "$ref": "#/components/schemas/RecordedEvidenceStatus"
+          },
+          "evidenced": {
+            "type": "boolean",
+            "description": "Fresh (current or due soon) and no pinned check on the current revision failed or lacked evidence."
+          },
+          "freshness": {
+            "$ref": "#/components/schemas/Freshness",
+            "description": "How recent the evidence on the current revision is under the control's schedule."
           },
           "hasCurrentCheckEvidence": {
             "type": "boolean"
@@ -18137,7 +18821,8 @@
           "earlierEvidenceOnly",
           "noEvidence",
           "earlierScopeOnly",
-          "currentCheckOutcomes"
+          "currentCheckOutcomes",
+          "freshness"
         ],
         "properties": {
           "currentCheckOutcomes": {
@@ -18158,6 +18843,10 @@
             "type": "integer",
             "format": "int64",
             "description": "Applicable current definitions linked to this scope only on earlier revisions, outside the current page and its counts."
+          },
+          "freshness": {
+            "$ref": "#/components/schemas/FreshnessCounts",
+            "description": "Freshness of the controls counted in currentEvidence, earlierEvidenceOnly and noEvidence."
           },
           "noEvidence": {
             "type": "integer",
