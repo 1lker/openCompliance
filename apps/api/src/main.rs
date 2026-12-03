@@ -20,6 +20,7 @@ mod github_store;
 mod github_transport;
 mod github_window_store;
 mod google_routes;
+mod members;
 mod oidc_provider;
 mod oidc_routes;
 mod oidc_store;
@@ -83,6 +84,11 @@ pub(crate) struct AppState {
         export_bundle,
         access::current_session,
         assignment_members::list,
+        members::routes::list,
+        members::routes::add,
+        members::routes::reissue_code,
+        members::routes::change_role,
+        members::routes::deactivate,
         workspace_activity::list,
         control_register::list,
         control_register::policies::list,
@@ -326,10 +332,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
                     })?;
                 let mut tx = pool.begin().await?;
                 access::grant(&mut tx, workspace, member, role, check).await?;
-                oidc_store::link(&mut tx, workspace, member, &issuer, subject)
-                    .await
-                    .map_err(|_| io::Error::other("could not link the configured OIDC identity"))?;
-                access::event(&mut tx, workspace, member, "oidc_identity_linked", check).await?;
+                members::store::link_identity(
+                    &mut tx, workspace, member, &issuer, subject, None, check,
+                )
+                .await
+                .map_err(|_| io::Error::other("could not link the configured OIDC identity"))?;
                 tx.commit().await?;
             }
         }
@@ -522,11 +529,7 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
             "usage: open-compliance-api [--print-openapi | check-deployment | verify-recovery | verify-bundle <path> | verify-google-directory <file> <sha256:digest> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
         )
     };
-    let valid_subject = |subject: &str| {
-        !subject.is_empty()
-            && subject.len() <= 255
-            && subject.bytes().all(|byte| byte.is_ascii_graphic())
-    };
+    let valid_subject = members::types::valid_subject;
     let standalone_role = |role: &str| match role {
         "operator" => Ok(Role::Operator),
         "reviewer" => Ok(Role::Reviewer),
@@ -917,6 +920,24 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             get(check_review::exceptions::readiness::list),
         )
         .route("/workspace/members", get(assignment_members::list))
+        .route(
+            "/members",
+            get(members::routes::list)
+                .post(members::routes::add)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/members/{member_id}/access-code",
+            post(members::routes::reissue_code).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/members/{member_id}/role",
+            post(members::routes::change_role).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/members/{member_id}/deactivate",
+            post(members::routes::deactivate).layer(DefaultBodyLimit::max(1024)),
+        )
         .route("/workspace/activity", get(workspace_activity::list))
         .route(
             "/controls",
