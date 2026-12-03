@@ -621,9 +621,13 @@ async fn history_names_only_the_people_it_references_and_stays_operator_only() {
     }
 
     let denied = (StatusCode::FORBIDDEN, json!({"error": "permission_denied"}));
-    for cookie in [reviewer, tester, participant] {
+    for cookie in [reviewer, tester] {
         assert_eq!(call(&app, HISTORY, cookie, None).await, denied);
     }
+    assert_eq!(
+        call(&app, HISTORY, participant, None).await,
+        (StatusCode::NOT_FOUND, json!({"error": "not_found"}))
+    );
 
     let (status, foreign_page) = call(&app, HISTORY, foreign, None).await;
     assert_eq!(status, StatusCode::OK);
