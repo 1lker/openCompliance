@@ -250,7 +250,8 @@ def run(scratch):
         sql(source, fixture)
         require(sql(source, "SELECT string_agg(version::text, ',' ORDER BY version) FROM _sqlx_migrations WHERE success;")
                 == "1,2,3,4,5,6,7,9", "Historical release did not produce the expected migration history")
-        status, body = request("/api/check-summaries", headers={"Cookie": f"oc_loopback_session={OLD_SESSION}"})
+        # The pinned historical release (LEGACY) serves only /api/checks; the paged routes exist from the upgraded image on.
+        status, body = request("/api/checks", headers={"Cookie": f"oc_loopback_session={OLD_SESSION}"})
         require(status == 200 and {item["id"] for item in json.loads(body)["checks"]} == {check, "private-check"},
                 "Historical release could not read its fixture evidence before backup")
         compose(source, "stop", "app")
