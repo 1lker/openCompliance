@@ -7,10 +7,11 @@ export type WorkspaceView =
   | "engagements"
   | "findings"
   | "controls"
+  | "activity"
   | "roadmap"
   | "github";
 
-export type ProtectedView = "overview" | "evidence" | "engagements" | "findings" | "controls";
+export type ProtectedView = Exclude<WorkspaceView, "roadmap" | "github">;
 
 export type WorkspaceState =
   | { kind: "loading" }
