@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Code } from "@astryxdesign/core/Code";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -11,6 +12,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Fragment, type ComponentProps, type ReactNode } from "react";
 import { DateText } from "../ui/DateText";
+import "../ui/icons";
 import type { OcIconName } from "../ui/icons";
 import { views } from "../workspace-nav";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -48,26 +50,28 @@ const itemStatus: Record<ProbeStatus, { label: string; icon: IconName; color: Co
   skipped: { label: "Skipped", icon: "info", color: "secondary" },
 };
 
-// Connector rows use the connector health family.
+// Connector rows use the connector health family: tone and icon differ per state, never the words alone.
 const connectorHealth: Record<ProbeStatus, { label: string; icon: OcIconName | IconName; variant: StatusDotVariant }> = {
   ok: { label: "Connected", icon: "oc:connected", variant: "neutral" },
-  warning: { label: "Needs attention", icon: "warning", variant: "warning" },
-  failed: { label: "Needs attention", icon: "warning", variant: "warning" },
+  warning: { label: "Needs attention", icon: "oc:needsAttention", variant: "warning" },
+  failed: { label: "Needs attention", icon: "oc:needsAttention", variant: "warning" },
   skipped: { label: "Not connected", icon: "oc:notConnected", variant: "neutral" },
 };
 
 const settingName = /([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)/;
 
-// A long setting name wraps at its underscores on narrow screens instead of in the middle of a word.
-function breakable(text: string): ReactNode[] {
+// A setting name is code that moves to the next line as a whole. Only a name wider than the screen breaks, and then at an underscore.
+function withSettingNames(text: string): ReactNode[] {
   return text.split(settingName).map((part, index) => (index % 2 === 0
     ? part
     : (
-      <Fragment key={index}>
-        {part.split("_").map((word, position) => (
-          <Fragment key={position}>{position > 0 && <>_<wbr /></>}{word}</Fragment>
-        ))}
-      </Fragment>
+      <Code key={index} className="setup-check-setting">
+        <bdi>
+          {part.split("_").map((word, position) => (
+            <Fragment key={position}>{position > 0 && <>_<wbr /></>}{word}</Fragment>
+          ))}
+        </bdi>
+      </Code>
     )));
 }
 
@@ -87,7 +91,12 @@ function ProbeStatusText({ probe }: { probe: SetupProbe }) {
     const health = connectorHealth[probe.status];
     return (
       <>
-        <StatusDot variant={health.variant} label={health.label} icon={<Icon icon={health.icon} />} />
+        <StatusDot
+          className="setup-check-health-dot"
+          variant={health.variant}
+          label={health.label}
+          icon={<Icon icon={health.icon} size="xsm" />}
+        />
         <Text weight="medium" aria-hidden="true">{health.label}</Text>
       </>
     );
@@ -112,37 +121,54 @@ function ProbeRow({ probe }: { probe: SetupProbe }) {
             <ProbeStatusText probe={probe} />
             {measured && <Text type="supporting"><Measurement probe={probe} /></Text>}
           </HStack>
-          {probe.hint && <Text type="supporting">{breakable(probe.hint)}</Text>}
+          {probe.hint && <Text type="supporting">{withSettingNames(probe.hint)}</Text>}
         </VStack>
       )}
     />
   );
 }
 
+function needsAttention(probe: SetupProbe) {
+  return probe.status === "failed" || probe.status === "warning";
+}
+
 function summary(probes: readonly SetupProbe[]) {
-  const attention = probes.filter((probe) => probe.status === "failed" || probe.status === "warning").length;
+  const attention = probes.filter(needsAttention).length;
   const tested = `${probes.length} ${probes.length === 1 ? "item" : "items"} tested`;
   if (attention === 0) return `${tested}, none need attention.`;
   return `${tested}, ${attention} ${attention === 1 ? "needs" : "need"} attention.`;
 }
 
+// An item that needs attention comes before any other step, so "working" is only claimed when nothing needs it.
 function NextStep({ result }: { result: SetupCheckResult }) {
+  const attention = result.probes.filter(needsAttention);
+  const expiring = attention.find((probe) => probe.id === "tls_certificate" && probe.status === "warning" && probe.expiresAt);
+  const others = attention.filter((probe) => probe !== expiring);
+  const fixFirst = attention.length > 0 || result.nextStep === "fix_failed_probes";
   return (
     <VStack as="section" gap={2} aria-labelledby="setup-check-next-step">
       <Heading level={2} id="setup-check-next-step">Next step</Heading>
-      {result.nextStep === "fix_failed_probes" && (
-        <Text>Fix the items above that are not working or need attention, then run the setup check again.</Text>
+      {fixFirst && (
+        <>
+          {expiring?.expiresAt && (
+            <Text>Renew the HTTPS certificate before it expires on <DateText value={expiring.expiresAt} />.</Text>
+          )}
+          {(!expiring || others.length > 0) && (
+            <Text>Fix the {expiring ? "other " : ""}items above that are not working or need attention.</Text>
+          )}
+          <Text>Then run the setup check again.</Text>
+        </>
       )}
-      {result.nextStep === "open_github_connection" && (
+      {!fixFirst && result.nextStep === "open_github_connection" && (
         <>
           <Text>Everything this workspace needs is working. Capture a pull request to record your first check.</Text>
           <HStack><Link href="/?view=github" hasUnderline>Open the GitHub connection</Link></HStack>
         </>
       )}
-      {result.nextStep === "enable_connector" && (
+      {!fixFirst && result.nextStep === "enable_connector" && (
         <Text>Set up the GitHub connector for this workspace on the server that runs Open Compliance, restart the server, then run the setup check again. After that, capture a pull request to record your first check.</Text>
       )}
-      {result.nextStep === "open_evidence" && (
+      {!fixFirst && result.nextStep === "open_evidence" && (
         <>
           <Text>This workspace already has recorded checks.</Text>
           <HStack><Link href={views.evidence.href} hasUnderline>Open evidence</Link></HStack>

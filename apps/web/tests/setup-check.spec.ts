@@ -11,6 +11,8 @@ const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "oper
 const reviewer = { workspaceId: "northwind", memberId: "marcus-lee", role: "reviewer" } satisfies WorkspaceAccess;
 
 const scopeHint = "Install the App on the configured repository, then run this check again.";
+const minimumFreeSetting = "OPEN_COMPLIANCE_PREFLIGHT_MIN_FREE_MEBIBYTES";
+const clockSkewSetting = "OPEN_COMPLIANCE_PREFLIGHT_CLOCK_SKEW_SECONDS";
 
 const working: Probe[] = [
   { id: "oidc_discovery", status: "ok", code: "issuer_discovered" },
@@ -19,10 +21,23 @@ const working: Probe[] = [
   { id: "github_app", status: "ok", code: "repository_visible" },
   { id: "github_workspace", status: "ok", code: "workspace_exists" },
   { id: "google_client", status: "skipped", code: "not_configured", hint: "Google Workspace is not enabled for this install." },
-  { id: "evidence_directory", status: "ok", code: "directory_writable", freeMebibytes: 48213 },
-  { id: "clock_skew", status: "ok", code: "clock_in_sync", clockSkewSeconds: 0 },
+  {
+    id: "evidence_directory", status: "ok", code: "directory_writable", freeMebibytes: 48213,
+    hint: `No minimum is set, so free space is shown for information. Set ${minimumFreeSetting} to fail when it runs low.`,
+  },
+  {
+    id: "clock_skew", status: "ok", code: "clock_in_sync", clockSkewSeconds: 0,
+    hint: `No limit is set, so the measured difference is shown for information. Set ${clockSkewSetting} to fail when it grows.`,
+  },
   { id: "active_operator", status: "ok", code: "operator_present" },
 ];
+
+const expiring: Probe[] = working.map((probe) => probe.id === "tls_certificate"
+  ? {
+    id: "tls_certificate", status: "warning", code: "certificate_expires_soon",
+    hint: "Renew the HTTPS certificate before it expires.", expiresAt: "2026-12-20T09:00:00Z",
+  } satisfies Probe
+  : probe);
 
 const broken: Probe[] = working.map((probe) => {
   if (probe.id === "github_app") {
@@ -38,7 +53,7 @@ const broken: Probe[] = working.map((probe) => {
     } satisfies Probe;
   }
   if (probe.id === "clock_skew") {
-    return { id: "clock_skew", status: "ok", code: "clock_in_sync", clockSkewSeconds: -3 } satisfies Probe;
+    return { ...probe, clockSkewSeconds: -3 } satisfies Probe;
   }
   return probe;
 });
@@ -78,8 +93,24 @@ test("shows an operator which sign-in, connector and endpoint checks work and wh
   await expect(github.getByRole("img", { name: "Needs attention" })).toBeVisible();
   await expect(github).not.toContainText("Failed");
   await expect(github).toContainText(scopeHint);
-  await expect(connectors.getByRole("listitem").filter({ hasText: "Google OAuth client" }).getByRole("img", { name: "Not connected" })).toBeVisible();
-  await expect(connectors.getByRole("listitem").filter({ hasText: "GitHub connector workspace" }).getByRole("img", { name: "Connected" })).toBeVisible();
+  const notConnected = connectors.getByRole("listitem").filter({ hasText: "Google OAuth client" }).getByRole("img", { name: "Not connected" });
+  const connected = connectors.getByRole("listitem").filter({ hasText: "GitHub connector workspace" }).getByRole("img", { name: "Connected" });
+  await expect(notConnected).toBeVisible();
+  await expect(connected).toBeVisible();
+  const attentionDot = github.getByRole("img", { name: "Needs attention" });
+  // Each connector state is told apart by its icon or tone, and the icon fits inside the dot that carries it.
+  const glyph = (dot: typeof connected) => dot.locator("svg").evaluate((svg) => svg.innerHTML);
+  expect(await glyph(connected)).not.toBe(await glyph(notConnected));
+  expect(await glyph(attentionDot)).not.toBe(await glyph(connected));
+  const fill = (dot: typeof connected) => dot.evaluate((element) => getComputedStyle(element).backgroundColor);
+  expect(await fill(attentionDot)).not.toBe(await fill(connected));
+  for (const dot of [connected, notConnected, attentionDot]) {
+    const dotBox = await dot.boundingBox();
+    const glyphBox = await dot.locator("svg").boundingBox();
+    expect(glyphBox!.width).toBeGreaterThan(0);
+    expect(glyphBox!.width).toBeLessThanOrEqual(dotBox!.width);
+    expect(glyphBox!.height).toBeLessThanOrEqual(dotBox!.height);
+  }
   const endpoint = page.getByRole("list", { name: "Endpoint and storage items" });
   const certificate = endpoint.getByRole("listitem").filter({ hasText: "HTTPS certificate" });
   await expect(certificate).toContainText("Needs attention");
@@ -91,7 +122,29 @@ test("shows an operator which sign-in, connector and endpoint checks work and wh
   const nextStep = page.getByRole("region", { name: "Next step" });
   await expect(nextStep).toBeVisible();
   await expect(nextStep.getByRole("link")).toHaveCount(0);
+  await expect(nextStep.locator("time")).toHaveAttribute("datetime", "2026-12-20T09:00:00Z");
+  // A setting name is one code element, so it never breaks across lines inside the sentence.
+  for (const setting of [minimumFreeSetting, clockSkewSetting]) {
+    const name = page.locator("code", { hasText: setting });
+    await expect(name).toHaveCount(1);
+    await expect(name).toHaveText(setting);
+    expect(await name.evaluate((element) => element.getClientRects().length)).toBe(1);
+  }
   await expect(page.getByText(/%/)).toHaveCount(0);
+  await expectAccessible(page);
+});
+
+test("asks for the certificate to be renewed instead of saying everything works when one item needs attention", async ({ page }) => {
+  await mockSession(page, operator);
+  await page.route(setupCheckPath, (route) => route.fulfill({ json: report(expiring, "open_github_connection") }));
+  await page.goto("/?view=setup-check");
+
+  await expect(page.getByText("9 items tested, 1 needs attention.")).toBeVisible();
+  const nextStep = page.getByRole("region", { name: "Next step" });
+  await expect(nextStep).toContainText("HTTPS certificate");
+  await expect(nextStep.locator("time")).toHaveAttribute("datetime", "2026-12-20T09:00:00Z");
+  await expect(nextStep).not.toContainText("working");
+  await expect(nextStep.getByRole("link")).toHaveCount(0);
   await expectAccessible(page);
 });
 
