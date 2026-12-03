@@ -19,7 +19,7 @@ const PAGE_SIZE: usize = 100;
 const MAX_PAGES: usize = 20;
 const MAX_BODY: usize = 8 * 1024 * 1024;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum SourceError {
     Configuration,

@@ -79,7 +79,7 @@ impl GitHubTransport {
         &self,
         credentials: &AppCredentials,
         repository: &Repository<'_>,
-    ) -> Result<(), SourceError> {
+    ) -> Result<NonZeroU64, SourceError> {
         let scoped = self
             .scoped_installation_token(credentials, repository)
             .await?;
@@ -90,9 +90,7 @@ impl GitHubTransport {
         {
             return Err(SourceError::ScopeDenied);
         }
-        self.repository_id(&scoped.token, repository)
-            .await
-            .map(|_| ())
+        self.repository_id(&scoped.token, repository).await
     }
 
     async fn scoped_installation_token(
