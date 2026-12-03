@@ -23,6 +23,7 @@ acr='2'
 secret=secrets.token_urlsafe(48)
 pgpw=secrets.token_hex(16)
 user_keys=[f'{mode}-{membership}' for mode in ('chromium','webkit') for membership in ('member','unlinked')]
+user_keys += [f'{mode}-wrong-verifier-member' for mode in ('chromium', 'webkit')]
 user_keys+=['replacement-member','issuer-policy-member','client-policy-member']
 users={key:dict(subject=str(uuid.uuid4()),username=key,password=secrets.token_urlsafe(32),otp=secrets.token_hex(20))
        for key in user_keys}
