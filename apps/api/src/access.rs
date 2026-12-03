@@ -221,14 +221,13 @@ pub(crate) async fn session_member(
     headers: &HeaderMap,
 ) -> Result<Option<Member>, ApiFailure> {
     let member = session_holder(connection, policy, headers).await?;
-    if let Some(member) = &member {
-        if member.role == Role::Reviewer
-            && access_ended::has_ended(connection, &member.workspace_id, &member.member_id)
-                .await
-                .map_err(unavailable)?
-        {
-            return Err(api_error(StatusCode::UNAUTHORIZED, "access_ended"));
-        }
+    if let Some(member) = &member
+        && member.role == Role::Reviewer
+        && access_ended::has_ended(connection, &member.workspace_id, &member.member_id)
+            .await
+            .map_err(unavailable)?
+    {
+        return Err(api_error(StatusCode::UNAUTHORIZED, "access_ended"));
     }
     Ok(member)
 }

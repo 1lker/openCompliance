@@ -241,7 +241,7 @@ async fn invited_audit_team_reviews_released_selections_until_completion() {
     let lead = team.reviewer("lead", "Priya Shah").await;
     let selection = team.check("approval").await;
     let id = team
-        .create("fieldwork", Some("lead"), &[selection.clone()])
+        .create("fieldwork", Some("lead"), std::slice::from_ref(&selection))
         .await;
 
     // Unreleased selections are hidden from the audit team exactly like missing records.
@@ -506,7 +506,7 @@ async fn removing_one_reviewer_leaves_the_other_working_and_shows_in_the_list() 
     let second = team.reviewer("second", "Mina Kaya").await;
     let selection = team.check("approval").await;
     let id = team
-        .create("removal", Some("lead"), &[selection.clone()])
+        .create("removal", Some("lead"), std::slice::from_ref(&selection))
         .await;
     team.invite(
         &id,
@@ -581,7 +581,7 @@ async fn audit_team_boundaries_hold_across_engagements_workspaces_and_roles() {
         .create("engagement-a", Some("auditor"), &[selection_a])
         .await;
     let b = team
-        .create("engagement-b", None, &[selection_b.clone()])
+        .create("engagement-b", None, std::slice::from_ref(&selection_b))
         .await;
     team.release(&a).await;
     team.release(&b).await;
@@ -673,7 +673,7 @@ async fn extensions_need_a_reason_and_stay_within_the_configured_maximum() {
     team.reviewer("lead", "Priya Shah").await;
     let selection = team.check("approval").await;
     let id = team
-        .create("extension", Some("lead"), &[selection.clone()])
+        .create("extension", Some("lead"), std::slice::from_ref(&selection))
         .await;
     let extend = format!("{ENGAGEMENTS}/{id}/access");
     for reason in [json!(""), json!("   ")] {
