@@ -56,7 +56,7 @@ test("keeps a 404 undecided until the pending session check finishes", async ({ 
       return route.fulfill({ status: 404, json: { error: "not_found" } });
     }
     if (request.method() === "GET") {
-      const details: FindingDetails = { ...finding, reports: [latestReport], nextBeforeRevision: 1 };
+      const details: FindingDetails = { ...finding, reports: [latestReport], nextBeforeRevision: 1, reportFileLimits: null };
       return route.fulfill({ json: details });
     }
     notFoundAnswers += 1;

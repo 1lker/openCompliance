@@ -451,5 +451,6 @@ export async function getOperatorExternalFinding(
     ...payload,
     reports: payload.reports,
     nextBeforeRevision,
+    reportFileLimits: null,
   };
 }

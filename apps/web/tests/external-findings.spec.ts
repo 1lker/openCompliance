@@ -201,7 +201,7 @@ test("operator lists findings with cursor pagination, creates with stable reques
         const olderDetails: FindingDetails = {
           ...sampleFinding1,
           reports: [reportRev1],
-          nextBeforeRevision: null,
+          nextBeforeRevision: null, reportFileLimits: null,
         };
         await route.fulfill({ json: olderDetails });
         return;
@@ -209,7 +209,7 @@ test("operator lists findings with cursor pagination, creates with stable reques
       const initialDetails: FindingDetails = {
         ...sampleFinding1,
         reports: [reportRev2],
-        nextBeforeRevision: 2,
+        nextBeforeRevision: 2, reportFileLimits: null,
       };
       await route.fulfill({ json: initialDetails });
       return;
@@ -219,7 +219,7 @@ test("operator lists findings with cursor pagination, creates with stable reques
       const details: FindingDetails = {
         ...createdFinding,
         reports: [],
-        nextBeforeRevision: null,
+        nextBeforeRevision: null, reportFileLimits: null,
       };
       await route.fulfill({ json: details });
       return;
@@ -336,7 +336,7 @@ test("tester records original report then retest with validation, requestId stab
       const details: FindingDetails = {
         ...sampleFinding1,
         reports: [...reports].sort((a, b) => b.revisionNumber - a.revisionNumber),
-        nextBeforeRevision: null,
+        nextBeforeRevision: null, reportFileLimits: null,
       };
       await route.fulfill({ json: details });
       return;
@@ -346,7 +346,7 @@ test("tester records original report then retest with validation, requestId stab
       const details: FindingDetails = {
         ...sampleFinding3,
         reports: finding3Reports,
-        nextBeforeRevision: null,
+        nextBeforeRevision: null, reportFileLimits: null,
       };
       await route.fulfill({ json: details });
       return;
@@ -553,7 +553,7 @@ test("handles direct-URL 404 after session revalidation, revocation while open, 
         json: {
           ...sampleFinding1,
           reports: [],
-          nextBeforeRevision: null,
+          nextBeforeRevision: null, reportFileLimits: null,
         },
       });
       return;
@@ -605,10 +605,10 @@ test("keeps previous tester assignments hidden until the scoped findings list re
     });
   });
   await page.route(`**/api/external-findings/${sampleFinding1.id}`, (route) =>
-    route.fulfill({ json: { ...sampleFinding1, reports: [reportRev1], nextBeforeRevision: null } }),
+    route.fulfill({ json: { ...sampleFinding1, reports: [reportRev1], nextBeforeRevision: null, reportFileLimits: null } }),
   );
   await page.route(`**/api/external-findings/${sampleFinding3.id}`, (route) =>
-    route.fulfill({ json: { ...sampleFinding3, reports: [], nextBeforeRevision: null } }),
+    route.fulfill({ json: { ...sampleFinding3, reports: [], nextBeforeRevision: null, reportFileLimits: null } }),
   );
 
   await page.goto("/?view=findings");
@@ -665,11 +665,11 @@ test("supports narrow-viewport focus flow, 44px touch targets, dark/accent acces
       return;
     }
     if (url.pathname === `/api/external-findings/${sampleFinding1.id}`) {
-      await route.fulfill({ json: { ...sampleFinding1, reports: [reportRev1], nextBeforeRevision: null } });
+      await route.fulfill({ json: { ...sampleFinding1, reports: [reportRev1], nextBeforeRevision: null, reportFileLimits: null } });
       return;
     }
     if (url.pathname === `/api/external-findings/${sampleFinding2.id}`) {
-      await route.fulfill({ json: { ...sampleFinding2, reports: [reportRev2], nextBeforeRevision: null } });
+      await route.fulfill({ json: { ...sampleFinding2, reports: [reportRev2], nextBeforeRevision: null, reportFileLimits: null } });
       return;
     }
     await route.fulfill({ status: 404, json: { error: "not_found" } });

@@ -1,6 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { DateInput } from "@astryxdesign/core/DateInput";
+import { FileInput } from "@astryxdesign/core/FileInput";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -9,8 +9,12 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { FormEvent } from "react";
+import { allowedTypesText } from "../evidence-documents/DocumentUploadDrawer";
+import { acceptedFiles, formatBytes, type DocumentLimits } from "../evidence-documents/transport";
+import { DateField } from "../ui/DateField";
+import { formatDate } from "../ui/format";
 import { ReportOutcomeBadge } from "./FindingsFeedback";
-import { RETEST_OUTCOMES, type RecordReportValidation } from "./helpers";
+import { RETEST_OUTCOMES, type RecordReportValidation, type ReportDocumentMode } from "./helpers";
 import type { Report, RetestOutcome } from "./transport";
 
 export interface RecordReportFormProps {
@@ -18,6 +22,12 @@ export interface RecordReportFormProps {
   latestReport?: Report;
   assessedOn: string;
   onAssessedOnChange: (value: string) => void;
+  /** Null when private document storage is not configured. */
+  fileLimits: DocumentLimits | null;
+  documentMode: ReportDocumentMode;
+  onDocumentModeChange: (value: ReportDocumentMode) => void;
+  file: File | null;
+  onFileChange: (value: File | null) => void;
   documentReference: string;
   onDocumentReferenceChange: (value: string) => void;
   documentDigest: string;
@@ -39,6 +49,11 @@ export function RecordReportForm({
   latestReport,
   assessedOn,
   onAssessedOnChange,
+  fileLimits,
+  documentMode,
+  onDocumentModeChange,
+  file,
+  onFileChange,
   documentReference,
   onDocumentReferenceChange,
   documentDigest,
@@ -71,8 +86,8 @@ export function RecordReportForm({
         </Heading>
         <Text as="p" type="supporting" color="secondary">
           {isRetest && latestReport
-            ? `Appends revision ${latestReport.revisionNumber + 1}. Enter an opaque external custodian reference and SHA-256 digest; raw files are not uploaded.`
-            : "Records revision 1 with outcome Finding confirmed. Enter an opaque external custodian reference and SHA-256 digest; raw files are not uploaded."}
+            ? `Appends revision ${latestReport.revisionNumber + 1}.`
+            : "Records revision 1 with outcome Finding confirmed."}
         </Text>
       </VStack>
 
@@ -102,7 +117,7 @@ export function RecordReportForm({
             </RadioList>
           )}
 
-          <DateInput
+          <DateField
             label="Assessed on (UTC date)"
             presentation="native"
             value={(assessedOn || undefined) as ISODateString | undefined}
@@ -111,38 +126,74 @@ export function RecordReportForm({
             isDisabled={busy}
             description={
               isRetest && latestReport
-                ? `Must be on or after ${latestReport.assessedOn}.`
-                : "Calendar date when the assessment was completed."
+                ? `On or after ${formatDate(latestReport.assessedOn)}.`
+                : "The day the assessment was completed."
             }
             status={submitted && validation.assessedOnError ? { type: "error", message: validation.assessedOnError } : undefined}
           />
 
-          <TextInput
-            label="External document reference"
-            value={documentReference}
-            onChange={onDocumentReferenceChange}
+          <RadioList
+            label="Report document"
+            value={documentMode}
+            onChange={(value) => onDocumentModeChange(value as ReportDocumentMode)}
             isRequired
             isDisabled={busy}
-            autoCapitalize="none"
-            hasAutoCorrect={false}
-            hasSpellCheck={false}
-            description="Custodian reference (1 to 160 characters: A-Z, a-z, 0-9, ., _, -)."
-            status={submitted && validation.docRefError ? { type: "error", message: validation.docRefError } : undefined}
-          />
+          >
+            <RadioListItem
+              value="file"
+              label="Attach the report file"
+              isDisabled={fileLimits === null}
+              description={fileLimits === null
+                ? "Private file storage is not set up in this workspace, so the file cannot be stored here. An operator can set it up; until then, keep the report with the custodian."
+                : "Stored privately. The server records the file's SHA-256 fingerprint."}
+            />
+            <RadioListItem
+              value="custodian"
+              label="The report stays with the custodian"
+              description="Record the custodian's reference and the file's SHA-256 digest instead."
+            />
+          </RadioList>
 
-          <TextInput
-            label="Document SHA-256 digest"
-            value={documentDigest}
-            onChange={onDocumentDigestChange}
-            isRequired
-            isDisabled={busy}
-            autoCapitalize="none"
-            hasAutoCorrect={false}
-            hasSpellCheck={false}
-            placeholder="sha256:..."
-            description="sha256: followed by 64 lowercase hex characters."
-            status={submitted && validation.docDigestError ? { type: "error", message: validation.docDigestError } : undefined}
-          />
+          {documentMode === "file" ? (
+            <FileInput
+              label="Report file"
+              value={file}
+              onChange={(next) => onFileChange(Array.isArray(next) ? next[0] ?? null : next)}
+              accept={fileLimits ? acceptedFiles(fileLimits) : undefined}
+              description={fileLimits ? `${allowedTypesText(fileLimits)}, up to ${formatBytes(fileLimits.maxBytes)}.` : undefined}
+              status={submitted && validation.fileError ? { type: "error", message: validation.fileError } : undefined}
+              isDisabled={busy}
+            />
+          ) : (
+            <>
+              <TextInput
+                label="External document reference"
+                value={documentReference}
+                onChange={onDocumentReferenceChange}
+                isRequired
+                isDisabled={busy}
+                autoCapitalize="none"
+                hasAutoCorrect={false}
+                hasSpellCheck={false}
+                description="1 to 160 characters: A-Z, a-z, 0-9, period, underscore, hyphen."
+                status={submitted && validation.docRefError ? { type: "error", message: validation.docRefError } : undefined}
+              />
+
+              <TextInput
+                label="Document SHA-256 digest"
+                value={documentDigest}
+                onChange={onDocumentDigestChange}
+                isRequired
+                isDisabled={busy}
+                autoCapitalize="none"
+                hasAutoCorrect={false}
+                hasSpellCheck={false}
+                placeholder="sha256:..."
+                description="sha256: followed by 64 lowercase hex characters."
+                status={submitted && validation.docDigestError ? { type: "error", message: validation.docDigestError } : undefined}
+              />
+            </>
+          )}
 
           <TextArea
             label="Report summary"
@@ -152,7 +203,7 @@ export function RecordReportForm({
             isDisabled={busy}
             rows={4}
             maxLength={2000}
-            description="Key findings or retest verification notes (1 to 2,000 characters)."
+            description="Key findings or retest verification notes, up to 2,000 characters."
             status={submitted && validation.summaryError ? { type: "error", message: validation.summaryError } : undefined}
           />
 

@@ -87,7 +87,8 @@ async fn read_snapshot() -> (Database, Option<(bool, Vec<String>)>) {
                  OR EXISTS (SELECT FROM oidc_login_attempts),
                  ARRAY(SELECT artifact_digest FROM github_change_captures
                        WHERE artifact_digest IS NOT NULL
-                       UNION SELECT content_digest FROM evidence_document_versions)",
+                       UNION SELECT content_digest FROM evidence_document_versions
+                       UNION SELECT content_digest FROM external_finding_report_files)",
         )
         .fetch_one(&mut *tx)
         .await?;

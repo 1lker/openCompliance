@@ -5,6 +5,7 @@ use axum::{
         rejection::{JsonRejection, QueryRejection},
     },
     http::{HeaderMap, StatusCode},
+    response::Response,
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -22,7 +23,7 @@ use crate::{
     api_error, check_review,
     check_review_store::{self as reviews, Receipt},
     control_register::{applicability_statements::StatementHeader, positive_id},
-    external_findings::Report,
+    external_findings::{REPORT_COLUMNS, Report, report_files},
     github_store::{self, ReviewCapture},
     page_cursor::{AfterQuery, after_cursor},
     valid_id,
@@ -598,6 +599,44 @@ pub(crate) async fn read_report(
     }))
 }
 
+#[utoipa::path(
+    get, path = "/api/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}/file", operation_id = "downloadAuditExternalReportFile",
+    params(("id" = String, Path, description = "Audit engagement ID"), ("finding_id" = String, Path, description = "External finding ID"), ("report_id" = String, Path, description = "Selected report ID")),
+    responses(
+        (status = 200, description = "The selected report's stored file as an attachment, never rendered inline", content_type = "application/octet-stream", body = Vec<u8>),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 404, description = "Report or its stored file unavailable in this scope", body = ApiError),
+        (status = 500, description = "Stored bytes are missing or no longer match their hash", body = ApiError),
+        (status = 503, description = "Private document storage is not configured", body = ApiError)
+    )
+)]
+pub(crate) async fn read_report_file(
+    State(state): State<AppState>,
+    Path((id, finding_id, report_id)): Path<(String, String, String)>,
+    headers: HeaderMap,
+) -> Result<Response, ApiFailure> {
+    let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
+    let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    selected_report(&mut tx, &member, &engagement, &finding_id, &report_id).await?;
+    let file = report_files::stored(
+        &state,
+        &mut tx,
+        &member.workspace_id,
+        &finding_id,
+        &report_id,
+    )
+    .await?;
+    event(
+        &mut tx,
+        &member,
+        "audit_report_read",
+        AuditTarget::Report(&id, &finding_id, &report_id),
+    )
+    .await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(file)
+}
+
 async fn selected_report(
     tx: &mut PgConnection,
     member: &Member,
@@ -605,14 +644,14 @@ async fn selected_report(
     finding_id: &str,
     report_id: &str,
 ) -> Result<Report, ApiFailure> {
-    sqlx::query_as(
-        "SELECT r.* FROM audit_engagement_reports selection
+    sqlx::query_as(&format!(
+        "SELECT {REPORT_COLUMNS} FROM audit_engagement_reports selection
          JOIN external_finding_reports r ON (r.workspace_id, r.finding_id, r.id) =
              (selection.workspace_id, selection.finding_id, selection.report_id)
          WHERE selection.workspace_id = $1 AND selection.engagement_id = $2
            AND selection.finding_id = $3 AND selection.report_id = $4
-           AND r.assessed_on >= $5 AND r.assessed_on < $6",
-    )
+           AND r.assessed_on >= $5 AND r.assessed_on < $6"
+    ))
     .bind(&member.workspace_id)
     .bind(&engagement.id)
     .bind(finding_id)

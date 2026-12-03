@@ -6,17 +6,60 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
+import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { Ref } from "react";
+import { DigestValue } from "../evidence-documents/DigestValue";
+import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
+import { formatBytes } from "../evidence-documents/transport";
 import { useMemberPeople } from "../people/useMemberPeople";
+import { DateText } from "../ui/DateText";
+import { Identifier } from "../ui/Identifier";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { ReportOutcomeBadge } from "./FindingsFeedback";
 import { RecordReportForm, type RecordReportFormProps } from "./RecordReportForm";
 import type { DetailState } from "./helpers";
+import { reportFileHref, type Report } from "./transport";
+
+/** The report's stored file, or the custodian reference when the report stayed with the custodian. */
+function ReportDocument({ report }: { report: Report }) {
+  const { file } = report;
+  if (!file) {
+    return (
+      <VStack as="span" gap={1}>
+        <ReferenceOnly />
+        <Text as="span" type="supporting" color="secondary">
+          Custodian reference{" "}
+          <Code size="inherit" color="secondary" className="finding-code-value">
+            <bdi>{report.documentReference}</bdi>
+          </Code>
+        </Text>
+        <HStack as="span" gap={2} vAlign="center" wrap="wrap">
+          <Text as="span" type="supporting" color="secondary">SHA-256 digest</Text>
+          <DigestValue digest={report.documentDigest} />
+        </HStack>
+      </VStack>
+    );
+  }
+  return (
+    <VStack as="span" gap={1}>
+      <Link href={reportFileHref(report.findingId, report.id)} download>
+        <bdi className="finding-file-name">{file.fileName}</bdi>
+      </Link>
+      <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
+        {formatBytes(file.sizeBytes)} · Uploaded <DateText value={file.uploadedAt} />
+      </Text>
+      <HStack as="span" gap={2} vAlign="center" wrap="wrap">
+        <Text as="span" type="supporting" color="secondary">Fingerprint</Text>
+        <Identifier value={file.digest} label="report fingerprint" />
+      </HStack>
+    </VStack>
+  );
+}
 
 export interface FindingDetailSheetProps {
   detailState: DetailState;
@@ -197,18 +240,7 @@ export function FindingDetailSheet({
                       <Text as="span" type="supporting" color="secondary">Recorded by</Text>
                       {people(report.recordedByMemberId)}
                     </HStack>
-                    <Text as="span" type="supporting" color="secondary">
-                      Document reference{" "}
-                      <Code size="inherit" color="secondary" className="finding-code-value">
-                        <bdi>{report.documentReference}</bdi>
-                      </Code>
-                    </Text>
-                    <Text as="span" type="supporting" color="secondary">
-                      Document digest{" "}
-                      <Code size="inherit" color="secondary" className="finding-code-value">
-                        <bdi>{report.documentDigest}</bdi>
-                      </Code>
-                    </Text>
+                    <ReportDocument report={report} />
                     <Text as="span" type="supporting" color="secondary">
                       Report ID{" "}
                       <Code size="inherit" color="secondary" className="finding-code-value">
