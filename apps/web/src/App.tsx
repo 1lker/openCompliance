@@ -82,7 +82,7 @@ function WorkspaceApp({
     onAccessChange,
   } = useWorkspaceSession();
   const [memberAddRequest, setMemberAddRequest] = useState(0);
-  const exampleRoles = useExampleRoster();
+  const exampleRoles = useExampleRoster(state.kind === "sign_in" || access !== undefined);
   const isExampleWorkspace = exampleRoles.state.kind === "ready"
     && exampleRoles.state.roster.workspaceId === access?.workspaceId;
   const roleSwitch = (layout: "rail" | "collapsed" | "topbar") => access && isExampleWorkspace

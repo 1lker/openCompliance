@@ -20,13 +20,17 @@ export type ExampleRoleSwitch = {
   switchTo: (member: ExampleRosterMember) => void;
 };
 
-/** Loads the example roster once and switches the session to a roster member. */
-export function useExampleRoster(): ExampleRoleSwitch {
+/**
+ * Loads the example roster once `enabled` turns true (after the session is known) and
+ * switches the session to a roster member.
+ */
+export function useExampleRoster(enabled: boolean): ExampleRoleSwitch {
   const [state, setState] = useState<ExampleRosterState>({ kind: "loading" });
   const [pendingMemberId, setPendingMemberId] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
+    if (!enabled || state.kind !== "loading") return;
     const controller = new AbortController();
     loadExampleRoster(controller.signal).then(
       (roster) => setState(roster === null ? { kind: "unavailable" } : { kind: "ready", roster }),
@@ -35,7 +39,7 @@ export function useExampleRoster(): ExampleRoleSwitch {
       },
     );
     return () => controller.abort();
-  }, []);
+  }, [enabled, state.kind]);
 
   const switchTo = useCallback((member: ExampleRosterMember) => {
     setPendingMemberId(member.memberId);
