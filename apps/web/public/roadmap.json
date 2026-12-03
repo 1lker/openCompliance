@@ -54,8 +54,9 @@
           "id": "IAN-22",
           "title": "OpenID Connect sign-in and required MFA",
           "description": "Use a configurable OIDC provider and Keycloak as the self-hosted reference for shared deployments. Preserve explicit workspace permissions.",
-          "status": "in_progress",
-          "pullRequest": 6
+          "status": "done",
+          "pullRequest": 6,
+          "relatedPullRequests": [47]
         }
       ]
     },
@@ -70,7 +71,7 @@
           "description": "Collect reviews and dismissals from a scoped GitHub App installation. Verify expiry, missing scopes, pagination, retries, and date-window checkpoints.",
           "status": "in_progress",
           "pullRequest": 7,
-          "relatedPullRequests": [10, 42, 43]
+          "relatedPullRequests": [10, 42, 43, 45]
         },
         {
           "id": "IAN-9",
@@ -149,7 +150,8 @@
           "id": "program-scope",
           "title": "Scope and control ownership",
           "description": "Define systems, entities, environments, control owners, review periods, and applicability.",
-          "status": "planned"
+          "status": "in_progress",
+          "pullRequest": 46
         },
         {
           "id": "risk-register",
@@ -182,7 +184,7 @@
           "description": "Select resources and read scopes. Show expiry, permission changes, rate limits, partial sync, and last complete collection.",
           "status": "in_progress",
           "pullRequest": 42,
-          "relatedPullRequests": [43]
+          "relatedPullRequests": [43, 45]
         },
         {
           "id": "connector-setup-guides",

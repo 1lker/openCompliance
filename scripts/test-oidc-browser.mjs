@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { writeSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,6 +9,7 @@ for await (const chunk of stdin) input += chunk;
 const { project, origin, issuer, assurance, users, sessionFd, sessionUser } = JSON.parse(input);
 const { chromium, webkit } = createRequire(join(project, 'apps/web/package.json'))('@playwright/test');
 const demand = (condition, rule) => { if (!condition) throw new Error(rule); };
+const authorizationPath = `${issuer}/protocol/openid-connect/auth?`;
 
 function otp(secret) {
   const moving = Buffer.alloc(8);
@@ -21,7 +22,7 @@ for (const engine of sessionUser ? [chromium] : [chromium, webkit]) {
   let stage = 'browser startup';
   const browser = await engine.launch();
 
-  async function signIn(page, fixture, linked, replacing = false) {
+  async function signIn(page, fixture, accepted, { replacing = false, wrongVerifier = false } = {}) {
     const context = page.context();
     stage = 'app sign-in UI';
     if (!replacing) {
@@ -32,25 +33,41 @@ for (const engine of sessionUser ? [chromium] : [chromium, webkit]) {
     }
 
     stage = 'authorization request';
-    const authorize = page.waitForRequest(request => request.url().startsWith(`${issuer}/protocol/openid-connect/auth?`));
-    if (replacing) {
-      await page.evaluate(() => {
-        const form = document.createElement('form');
-        form.method = 'POST';
-        form.action = '/api/oidc/start';
-        const workspace = document.createElement('input');
-        workspace.type = 'hidden';
-        workspace.name = 'workspaceId';
-        workspace.value = 'default';
-        form.append(workspace);
-        document.body.append(form);
-        form.requestSubmit();
+    let auth;
+    if (wrongVerifier) {
+      const start = await context.request.post(`${origin}/api/oidc/start`, {
+        form: { workspaceId: 'default' },
+        headers: { Origin: origin },
+        maxRedirects: 0,
       });
+      const location = start.headers().location;
+      demand(start.status() === 303 && location?.startsWith(authorizationPath), 'fixture must receive a Keycloak redirect');
+      auth = new URL(location);
+      const differentChallenge = createHash('sha256').update('z'.repeat(43)).digest('base64url');
+      demand(auth.searchParams.get('code_challenge') !== differentChallenge, 'fixture must use a different PKCE challenge');
+      auth.searchParams.set('code_challenge', differentChallenge);
+      await page.goto(auth.href);
     } else {
-      await page.getByRole('button', { name: 'Continue with SSO' }).click();
+      const authorize = page.waitForRequest(request => request.url().startsWith(authorizationPath));
+      if (replacing) {
+        await page.evaluate(() => {
+          const form = document.createElement('form');
+          form.method = 'POST';
+          form.action = '/api/oidc/start';
+          const workspace = document.createElement('input');
+          workspace.type = 'hidden';
+          workspace.name = 'workspaceId';
+          workspace.value = 'default';
+          form.append(workspace);
+          document.body.append(form);
+          form.requestSubmit();
+        });
+      } else {
+        await page.getByRole('button', { name: 'Continue with SSO' }).click();
+      }
+      auth = new URL((await authorize).url());
     }
 
-    const auth = new URL((await authorize).url());
     demand(auth.searchParams.get('code_challenge_method') === 'S256', 'S256 must be negotiated');
     demand((auth.searchParams.get('code_challenge') || '').length === 43, 'valid PKCE challenge');
     demand(auth.searchParams.get('acr_values') === assurance, 'app requests required assurance');
@@ -68,20 +85,48 @@ for (const engine of sessionUser ? [chromium] : [chromium, webkit]) {
       demand((await context.request.get(`${origin}/api/checks`)).status() === 401,
         'password alone must not grant app access');
     }
+    const flowCookie = (await context.cookies(origin)).find(entry => entry.name === 'oc_loopback_oidc_flow');
     const callback = page.waitForResponse(response => new URL(response.url()).pathname === '/api/oidc/callback');
     await codeField.fill(otp(fixture.otp));
     await page.locator('#kc-login').click();
     const response = await callback;
 
+    if (wrongVerifier) {
+      const callbackUrl = new URL(response.url());
+      const cookies = (await response.request().headerValue('cookie'))?.split(/;\s*/);
+      const state = auth.searchParams.get('state');
+      demand(state && callbackUrl.searchParams.get('state') === state
+        && callbackUrl.searchParams.get('code') && !callbackUrl.searchParams.has('error'),
+        'fixture must receive a provider code for the original state');
+      demand(flowCookie && cookies?.includes(`${flowCookie.name}=${flowCookie.value}`),
+        'fixture must send the original flow cookie with the mismatched verifier');
+    }
+
     stage = 'app authorization decision';
-    if (!linked) {
-      demand(response.status() === 401, `unlinked callback HTTP ${response.status()}`);
-      demand((await response.json()).error === 'identity_sign_in_failed', 'generic unlinked failure');
-      demand((await context.request.get(`${origin}/api/checks`)).status() === 401, 'unlinked session absent');
+    if (!accepted) {
+      demand(response.status() === 401, `denied callback HTTP ${response.status()}`);
+      demand((await response.json()).error === 'identity_sign_in_failed', 'generic denied callback failure');
+      demand((await context.request.get(`${origin}/api/checks`)).status() === 401, 'denied session absent');
       return;
     }
 
     demand(response.status() === 303, `linked callback HTTP ${response.status()}`);
+    if (!replacing && !sessionUser) {
+      stage = 'replay of a used callback';
+      demand(flowCookie, 'fixture must receive a flow cookie');
+      const replayContext = await browser.newContext();
+      try {
+        await replayContext.addCookies([flowCookie]);
+        const replay = await replayContext.request.get(response.url(), { maxRedirects: 0 });
+        demand(replay.status() === 401, 'replayed callback must be refused');
+        demand((await replay.json()).error === 'identity_sign_in_failed', 'generic replay failure');
+        demand((await replayContext.request.get(`${origin}/api/checks`)).status() === 401, 'replay session absent');
+      } finally {
+        await replayContext.close();
+      }
+      console.log(`${engine.name()}: replayed authorization callback refused`);
+    }
+    stage = 'app authorization decision';
     await page.getByRole('heading', { name: 'Overview', exact: true }).waitFor();
     const checks = await context.request.get(`${origin}/api/checks`);
     demand(checks.status() === 200, 'a linked identity receives an app session');
@@ -94,6 +139,17 @@ for (const engine of sessionUser ? [chromium] : [chromium, webkit]) {
   }
 
   try {
+    if (!sessionUser) {
+      const wrongContext = await browser.newContext({ viewport: { width: 768, height: 900 } });
+      try {
+        const page = await wrongContext.newPage();
+        page.setDefaultTimeout(10000);
+        await signIn(page, users[`${engine.name()}-wrong-verifier-member`], false, { wrongVerifier: true });
+        console.log(`${engine.name()}: linked identity with mismatched PKCE verifier denied`);
+      } finally {
+        await wrongContext.close();
+      }
+    }
     for (const linked of sessionUser ? [true] : [false, true]) {
       const key = sessionUser ?? `${engine.name()}-${linked ? 'member' : 'unlinked'}`;
       const context = await browser.newContext({ viewport: { width: 768, height: 900 } });
@@ -107,7 +163,7 @@ for (const engine of sessionUser ? [chromium] : [chromium, webkit]) {
           if (!sessionUser) {
             await context.clearCookies();
             await context.addCookies([original]);
-            cookie = await signIn(page, users['replacement-member'], true, true);
+            cookie = await signIn(page, users['replacement-member'], true, { replacing: true });
             stage = 'session retirement after re-sign-in';
             demand(cookie.value !== original.value, 're-sign-in must issue a different app session');
             const probe = await browser.newContext();
@@ -124,7 +180,7 @@ for (const engine of sessionUser ? [chromium] : [chromium, webkit]) {
       } finally { await context.close(); }
     }
   } catch (error) {
-    const safe = error?.constructor === Error && /^(OIDC must omit|S256 must|valid PKCE|app requests|required provider|exact redirect|OTP must|password alone|linked callback|a linked|linked sees|unlinked callback|generic unlinked|unlinked session|re-sign-in must)/.test(error.message) ? `, ${error.message}` : '';
+    const safe = error?.constructor === Error && /^(OIDC must omit|S256 must|valid PKCE|app requests|required provider|exact redirect|OTP must|password alone|linked callback|a linked|linked sees|denied callback|generic denied|denied session|fixture must|replayed callback|generic replay|replay session|re-sign-in must)/.test(error.message) ? `, ${error.message}` : '';
     console.error(`${engine.name()} validation failed during ${stage}${safe}`);
     process.exitCode = 1;
   } finally { await browser.close(); }
