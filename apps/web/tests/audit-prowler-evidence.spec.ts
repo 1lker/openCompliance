@@ -4,6 +4,7 @@ import type { Check, WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { mockPeriodPreview } from "./periodPreviewMock";
+import { routeChecks } from "./support/checkRoutes";
 
 type AuditEngagement = components["schemas"]["AuditEngagement"];
 type CreateAuditEngagement = components["schemas"]["CreateAuditEngagement"];
@@ -209,7 +210,7 @@ async function mockBaseWorkspace(
 ) {
   await mockPeriodPreview(page, observedOn, periodRequests);
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
-  await page.route("**/api/checks", (route) => route.fulfill({ json: { access, checks } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access, checks } }));
   await page.route("**/api/external-findings", (route) =>
     route.fulfill({ json: { findings: [], nextAfter: null } }),
   );
@@ -486,7 +487,9 @@ test("enforces the shared 50-item limit across checks, statement, Prowler result
   const form = await openFilledCreateForm(page);
   // Pin 48 checks
   for (let i = 1; i <= 48; i += 1) {
-    await form.getByRole("button", { name: `Select Check ${i}`, exact: true }).click();
+    const check = form.getByRole("button", { name: `Select Check ${i}`, exact: true });
+    if (!(await check.isVisible())) await form.getByRole("button", { name: "Load more checks" }).click();
+    await check.click();
   }
   await expect(form.getByRole("heading", { name: "Pin evidence selections (48 / 50)" })).toBeVisible();
 

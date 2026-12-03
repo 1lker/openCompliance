@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { Check, Overview, WorkspaceAccess } from "../src/api";
+import { routeChecks } from "./support/checkRoutes";
 
 const project = process.env.OPEN_COMPLIANCE_AUDIT_TEST_PROJECT;
 const repoRoot = new URL("../../../", import.meta.url);
@@ -127,7 +128,7 @@ test.describe("Mocked shell & role-scoped navigation", () => {
 
   test("public TopNav shows only Overview, Evidence, and Roadmap while protected sign-in supports engagements and findings", async ({ page }) => {
     await page.route("**/api/overview", (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
-    await page.route("**/api/checks", (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
+    await routeChecks(page, (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
     await page.route("**/api/session", (route) => route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
     await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
     await page.route("**/roadmap.json", (route) => route.fulfill({ json: roadmapPayload }));
@@ -160,7 +161,7 @@ test.describe("Mocked shell & role-scoped navigation", () => {
 
     await page.route("**/api/overview", (route) =>
       route.fulfill({ json: buildOverview(activeAccess, [sampleCheck]) }));
-    await page.route("**/api/checks", (route) =>
+    await routeChecks(page, (route) =>
       route.fulfill({ json: { access: activeAccess, checks: [sampleCheck] } }));
     await page.route("**/api/session", (route) => route.fulfill({ json: activeAccess }));
     await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
@@ -203,7 +204,7 @@ test.describe("Mocked shell & role-scoped navigation", () => {
 
     await page.route("**/api/overview", (route) =>
       route.fulfill({ json: buildOverview(activeAccess, [sampleCheck]) }));
-    await page.route("**/api/checks", (route) =>
+    await routeChecks(page, (route) =>
       route.fulfill({ json: { access: activeAccess, checks: [sampleCheck] } }));
     await page.route("**/api/session", (route) => route.fulfill({ json: activeAccess }));
     await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
@@ -234,7 +235,7 @@ test.describe("Mocked shell & role-scoped navigation", () => {
 
     await page.route("**/api/overview", (route) =>
       route.fulfill({ json: buildOverview(activeAccess, []) }));
-    await page.route("**/api/checks", (route) =>
+    await routeChecks(page, (route) =>
       route.fulfill({ json: { access: activeAccess, checks: [] } }));
     await page.route("**/api/session", (route) => route.fulfill({ json: activeAccess }));
     await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
@@ -273,7 +274,7 @@ test.describe("Mocked shell & role-scoped navigation", () => {
       if (active === "expired") return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
       return route.fulfill({ json: buildOverview(operatorAccess, [sampleCheck]) });
     });
-    await page.route("**/api/checks", (route) => {
+    await routeChecks(page, (route) => {
       if (active === "expired") return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
       return route.fulfill({ json: { access: operatorAccess, checks: [sampleCheck] } });
     });

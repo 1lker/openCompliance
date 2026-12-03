@@ -2,8 +2,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import type { Check, Overview } from "../src/api";
+import { routeChecks } from "./support/checkRoutes";
 
-const checksPath = "**/api/checks";
 const overviewPath = "**/api/overview";
 const evidencePath = "/?view=evidence";
 
@@ -122,7 +122,7 @@ test("shows real check totals and links directly to recent evidence", async ({ p
   await page.route(overviewPath, (route) => route.fulfill({
     json: summarizeOverview(overviewChecks),
   }));
-  await page.route(checksPath, (route) => {
+  await routeChecks(page, (route) => {
     checksRequests += 1;
     return route.fulfill({ json: { checks: overviewChecks } });
   });
@@ -161,7 +161,7 @@ test("shows real check totals and links directly to recent evidence", async ({ p
 });
 
 test("shows the selected check and exposes its evidence at this width", async ({ page }) => {
-  await page.route(checksPath, (route) => route.fulfill({ json: { checks: sampleChecks } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { checks: sampleChecks } }));
   await page.goto(evidencePath);
 
   await expect(page.getByRole("heading", { name: "Evidence", exact: true })).toBeVisible();
@@ -191,7 +191,7 @@ test("shows the selected check and exposes its evidence at this width", async ({
 });
 
 test("opens a different check using the keyboard with visible focus", async ({ page, browserName }) => {
-  await page.route(checksPath, (route) => route.fulfill({ json: { checks: sampleChecks } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { checks: sampleChecks } }));
   await page.goto(evidencePath);
 
   const nextCheck = page.getByRole("button", { name: incompleteLabel, exact: true });
@@ -252,7 +252,7 @@ test("opens a connector check and copies its full check ID", async ({ page }) =>
       value: { writeText: async (text: string) => { (window as unknown as { copied: string }).copied = text; } },
     });
   });
-  await page.route(checksPath, (route) => route.fulfill({ json: { checks: [approvedCheck, connectorCheck] } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { checks: [approvedCheck, connectorCheck] } }));
   await page.goto(evidencePath);
 
   const trigger = page.getByRole("button", { name: `${connectorCheck.title} ${connectorCheck.repository}`, exact: true });
@@ -275,7 +275,7 @@ test("opens a connector check and copies its full check ID", async ({ page }) =>
 
 test("changes appearance by keyboard and remembers the result", async ({ page, browserName }) => {
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.route(checksPath, (route) => route.fulfill({ json: { checks: sampleChecks } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { checks: sampleChecks } }));
   await page.goto(evidencePath);
 
   const main = page.getByRole("main");
@@ -371,7 +371,7 @@ test("shows loading until the request completes, then shows the empty workspace"
   const responseReady = new Promise<void>((resolve) => {
     releaseResponse = resolve;
   });
-  await page.route(checksPath, async (route) => {
+  await routeChecks(page, async (route) => {
     await responseReady;
     await route.fulfill({ json: { checks: [] } });
   });
@@ -388,7 +388,7 @@ test("shows loading until the request completes, then shows the empty workspace"
 
 test("retries the request after a temporary server error", async ({ page }) => {
   let recovered = false;
-  await page.route(checksPath, (route) =>
+  await routeChecks(page, (route) =>
     recovered
       ? route.fulfill({ json: { checks: sampleChecks } })
       : route.fulfill({ status: 500, json: { message: "Temporary service error" } }),
@@ -402,7 +402,7 @@ test("retries the request after a temporary server error", async ({ page }) => {
 });
 
 test("renders a permission error without exposing evidence", async ({ page }) => {
-  await page.route(checksPath, (route) => route.fulfill({ status: 403, json: { message: "Forbidden" } }));
+  await routeChecks(page, (route) => route.fulfill({ status: 403, json: { message: "Forbidden" } }));
   await page.goto(evidencePath);
   await expect(page.getByRole("heading", { name: "Evidence access unavailable" })).toBeVisible();
   await expect(page.getByText("You do not have permission to view these checks.")).toBeVisible();

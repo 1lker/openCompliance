@@ -2,11 +2,12 @@ import { expect, test, type Page } from "@playwright/test";
 
 import type { Check, Overview, WorkspaceAccess } from "../src/api";
 import type { paths } from "../src/generated/schema";
+import { routeChecks } from "./support/checkRoutes";
 
 type ReviewResponse =
   paths["/api/checks/{id}/review"]["get"]["responses"][200]["content"]["application/json"];
 
-const checksPath = "**/api/checks";
+const checksPath = "**/api/check-summaries*";
 const overviewPath = "**/api/overview";
 const reviewDigest = "sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
 const access = { workspaceId: "transition-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
@@ -130,7 +131,7 @@ test("keeps navigation and protected data hidden during initial session loading"
     overviewRequests += 1;
     return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
   });
-  await page.route(checksPath, (route) => {
+  await routeChecks(page, (route) => {
     checksRequests += 1;
     return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
   });
@@ -160,7 +161,7 @@ test("keeps navigation and protected data hidden during initial session loading"
 test("retains the authenticated workspace shell across native navigation links", async ({ page }) => {
   await mockOptionalOperatorPanels(page);
   await page.route(overviewPath, (route) => route.fulfill({ json: toOverviewPayload([check], access) }));
-  await page.route(checksPath, (route) => route.fulfill({ json: { access, checks: [check] } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access, checks: [check] } }));
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
   await mockReviewEndpoint(page, () => ({ access, checks: [check] }));
   await page.route("**/roadmap.json", (route) => route.fulfill({
@@ -264,7 +265,7 @@ test("verifies session scope on protected links and history transitions without 
     if (activeSession === "reviewer") return route.fulfill({ json: toOverviewPayload([sharedCheck], reviewerAccess) });
     return route.fulfill({ json: toOverviewPayload([privateCheck, sharedCheck], operatorAccess) });
   });
-  await page.route(checksPath, async (route) => {
+  await routeChecks(page, async (route) => {
     if (holdChecks) await holdChecks;
     if (activeSession === "expired") return route.fulfill({ status: 401, json: { error: "sign_in_required" } });
     if (activeSession === "reviewer") return route.fulfill({ json: { access: reviewerAccess, checks: [sharedCheck] } });
@@ -417,7 +418,7 @@ test("refreshes authorized checks when a new session for the same reviewer ident
       sameReviewer,
     ),
   }));
-  await page.route(checksPath, async (route) => {
+  await routeChecks(page, async (route) => {
     if (holdChecks) await holdChecks;
     return route.fulfill({
       json: {
@@ -560,7 +561,7 @@ test("ignores stale in-flight session monitor 401 after newer checks confirm the
     overviewCallCount += 1;
     return route.fulfill({ json: toOverviewPayload([check], access) });
   });
-  await page.route(checksPath, (route) => {
+  await routeChecks(page, (route) => {
     checksCallCount += 1;
     return route.fulfill({ json: { access, checks: [check] } });
   });
@@ -686,7 +687,7 @@ test("honors held session 401 when a newer checks Retry fails with 503 after or 
     }
     await route.fulfill({ status: 401, json: { error: "sign_in_required" } });
   });
-  await page.route(checksPath, async (route) => {
+  await routeChecks(page, async (route) => {
     if (checksMode === "ok") {
       return route.fulfill({ json: { access, checks: [bundledCheck] } });
     }
@@ -871,7 +872,7 @@ test("keeps cached evidence hidden across 401 then same-identity 200 session pro
     }
     return route.fulfill({ json: reviewerIdentity });
   });
-  await page.route(checksPath, async (route) => {
+  await routeChecks(page, async (route) => {
     const mode = checksPlan;
     if (mode === "broad_200") {
       return route.fulfill({ json: { access: reviewerIdentity, checks: [revokedBundledCheck, retainedCheck] } });
@@ -1120,7 +1121,7 @@ test("renders Overview from GET /api/overview without fetching GET /api/checks a
     if (holdOverview) await holdOverview;
     return route.fulfill({ json: aggregateOverview });
   });
-  await page.route(checksPath, async (route) => {
+  await routeChecks(page, async (route) => {
     checksCalls += 1;
     if (holdChecks) await holdChecks;
     return route.fulfill({ json: { access, checks: fullEvidenceChecks } });
@@ -1280,7 +1281,7 @@ test("supersedes held broader GET /api/overview 200 after 401 then same-identity
     }
     return route.fulfill({ json: reviewerIdentity });
   });
-  await page.route(checksPath, (route) => {
+  await routeChecks(page, (route) => {
     checksCalls += 1;
     return route.fulfill({ json: { access: reviewerIdentity, checks: [revokedCheck, sharedCheck] } });
   });

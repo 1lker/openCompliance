@@ -3,6 +3,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Route } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { DocumentVersion, EvidenceDocument } from "../src/evidence-documents/transport";
+import { routeChecks } from "./support/checkRoutes";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { workspaceId: "northwind", memberId: "external-auditor", role: "reviewer" } satisfies WorkspaceAccess;
@@ -159,7 +160,7 @@ test("keeps reviewers out of the documents section", async ({ page }) => {
 
 test("operators reach documents and upload from Evidence when the workspace has no checks", async ({ page }) => {
   await sessions(page, operator);
-  await page.route("**/api/checks", (route) => route.fulfill({ json: { access: operator, checks: [] } }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [] } }));
   const api = documentApi(page);
   await api.install();
   await page.goto("/?view=evidence");

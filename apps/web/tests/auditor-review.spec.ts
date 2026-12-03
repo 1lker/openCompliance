@@ -3,8 +3,8 @@ import { expect, test, type Page } from "@playwright/test";
 
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewedEvidenceReceipt, ReviewResponse } from "../src/auditor-review/types";
+import { routeChecks, unrouteChecks } from "./support/checkRoutes";
 
-const checksPath = "**/api/checks";
 const sessionPath = "**/api/session";
 const authPath = "**/api/authentication";
 const reviewPath = "**/api/checks/check-42/review";
@@ -115,7 +115,7 @@ async function expectNoHorizontalOverflow(page: Page) {
 
 async function mockSession(page: Page, access: WorkspaceAccess, checks: Check[] = [evidenceV1]) {
   await page.route(sessionPath, (route) => route.fulfill({ json: access }));
-  await page.route(checksPath, (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks, access },
   }));
 }
@@ -446,7 +446,7 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
   // 2. Switch to Operator: read-only disposition, posts response (reusing stable requestId across retry), rejects unsafe scheme.
   activeAccess = operatorAccess;
   await page.unroute(sessionPath);
-  await page.unroute(checksPath);
+  await unrouteChecks(page);
   await mockSession(page, operatorAccess, [evidenceV1]);
   await page.goto("/?view=evidence&check=check-42");
 
@@ -475,7 +475,7 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
   // 3. Reviewer resolves follow-up #1 (retrying once after 500 with stable requestId), then evidence advances to digestV2.
   activeAccess = reviewerAccess;
   await page.unroute(sessionPath);
-  await page.unroute(checksPath);
+  await unrouteChecks(page);
   await mockSession(page, reviewerAccess, [evidenceV1]);
   await page.goto("/?view=evidence&check=check-42");
 
@@ -836,13 +836,13 @@ test("handles 404, 500 retry, 409 conflicts, corrupted snapshot error, card vali
   // 5. Session drift (403 session_changed on POST or mismatched card identity) revalidates /api/session and transitions cleanly.
   let switchedToOperator = false;
   await page.unroute(sessionPath);
-  await page.unroute(checksPath);
+  await unrouteChecks(page);
   await page.unroute(reviewPath);
   await page.unroute(dispositionPath);
   await page.route(sessionPath, (route) => route.fulfill({
     json: switchedToOperator ? operatorAccess : reviewerAccess,
   }));
-  await page.route(checksPath, (route) => route.fulfill({
+  await routeChecks(page, (route) => route.fulfill({
     json: { checks: [evidenceV1], access: switchedToOperator ? operatorAccess : reviewerAccess },
   }));
   await page.route(reviewPath, (route) => route.fulfill({
@@ -1132,7 +1132,7 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
   });
 
   await page.route(sessionPath, (route) => route.fulfill({ json: reviewerAccess }));
-  await page.route(checksPath, async (route) => {
+  await routeChecks(page, async (route) => {
     checksGetCalls += 1;
     if (sameScopePhase === "get_404" && reviewGetCalls > 0) reviewsBeforeScopeRecheck ??= reviewGetCalls;
     if (holdSameScopeChecks) {
@@ -1246,9 +1246,9 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     releaseHeldChecks = resolve;
   });
 
-  await page.unroute(checksPath);
+  await unrouteChecks(page);
   await page.unroute(reviewPath);
-  await page.route(checksPath, async (route) => {
+  await routeChecks(page, async (route) => {
     checksGetCalls += 1;
     if (grantRevoked) {
       notifyChecksHeld?.();
@@ -1317,10 +1317,10 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
 
   // 3. Revoked-grant 404 on review POST with identical /api/session reviewer identity when GET /api/checks excludes check-42.
   let postRevoked = false;
-  await page.unroute(checksPath);
+  await unrouteChecks(page);
   await page.unroute(reviewPath);
   await page.unroute(dispositionPath);
-  await page.route(checksPath, (route) => {
+  await routeChecks(page, (route) => {
     checksGetCalls += 1;
     return route.fulfill({
       json: {
@@ -1373,11 +1373,11 @@ test("gates protected evidence behind WorkspacePending on review GET/POST 404 an
     releaseSecondRecheckHeld = resolve;
   });
 
-  await page.unroute(checksPath);
+  await unrouteChecks(page);
   await page.unroute(reviewPath);
   await page.unroute("**/api/checks/check-42/review/revisions/*");
 
-  await page.route(checksPath, async (route) => {
+  await routeChecks(page, async (route) => {
     snapshotRaceChecksCall += 1;
     if (snapshotRacePhase === "review_missing") {
       reviewsBeforeSecondRecheck ??= snapshotRaceReviewCall;

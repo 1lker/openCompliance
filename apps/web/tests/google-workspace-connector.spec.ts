@@ -12,6 +12,7 @@ import {
   GOOGLE_DIRECTORY_RULE_VERSION,
 } from "../src/google-workspace/transport";
 import type { NarrowedGoogleRecordedRun } from "../src/google-workspace/types";
+import { routeChecks } from "./support/checkRoutes";
 
 const operatorAccess: WorkspaceAccess = {
   workspaceId: "northwind",
@@ -383,7 +384,7 @@ test.describe("Google Workspace Directory operator screen", () => {
     await page.route("**/api/overview", (route) =>
       route.fulfill({ json: buildOverview(activeAccess) }),
     );
-    await page.route("**/api/checks", (route) =>
+    await routeChecks(page, (route) =>
       route.fulfill({ json: { access: activeAccess, checks: [sampleCheck] } }),
     );
     await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ status: 404 }));
