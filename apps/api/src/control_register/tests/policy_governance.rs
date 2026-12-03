@@ -1,0 +1,586 @@
+use std::borrow::Cow;
+
+use super::*;
+
+const POLICIES: &str = "/api/program/policies";
+const MINE: &str = "/api/policy-acknowledgements";
+const DUE: &str = "/api/program/policies/review-due";
+
+async fn database() -> PgPool {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    pool
+}
+
+fn router(pool: &PgPool) -> Router {
+    crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    )
+}
+
+async fn utc_day(pool: &PgPool, offset: i32) -> String {
+    sqlx::query_scalar("SELECT ((statement_timestamp() AT TIME ZONE 'UTC')::date + $1)::text")
+        .bind(offset)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+async fn download(app: &Router, path: &str, cookie: &str) -> (StatusCode, String, String) {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::get(path)
+                .header(header::COOKIE, cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let kind = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .map(|value| value.to_str().unwrap().to_owned())
+        .unwrap_or_default();
+    let disposition = response
+        .headers()
+        .get(header::CONTENT_DISPOSITION)
+        .map(|value| value.to_str().unwrap().to_owned())
+        .unwrap_or_default();
+    to_bytes(response.into_body(), 64 * 1024).await.unwrap();
+    (status, kind, disposition)
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn policy_versions_need_independent_approval_and_take_effect_on_their_date() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let beta = access::random_token().unwrap();
+    let author = sign_in(&pool, &app, &workspace, "author", Role::Operator).await;
+    let approver = sign_in(&pool, &app, &workspace, "approver", Role::Operator).await;
+    let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+    let tester = sign_in(&pool, &app, &workspace, "tester", Role::Tester).await;
+    let participant = sign_in(&pool, &app, &workspace, "staff", Role::Participant).await;
+    let foreign = sign_in(&pool, &app, &beta, "approver", Role::Operator).await;
+    let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    let actor = |member: &str, request: &str| json!({"workspaceId":workspace,"memberId":member,"requestId":request});
+
+    let mut creation = actor("author", "policy");
+    creation["title"] = json!("Access policy");
+    creation["content"] = json!("Purpose.\n\nAccess is reviewed yearly.\n\nOwners approve access.");
+    let (status, created) = call(&app, POLICIES, Some(&author), Some(creation)).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let id = created["revision"]["policyId"].as_str().unwrap().to_owned();
+    let policy = format!("{POLICIES}/{id}");
+    let revisions = format!("{policy}/revisions");
+    let at = |revision: i32, action: &str| format!("{revisions}/{revision}/{action}");
+
+    // Submission moves a draft into review; replay and stale requests behave like other writers.
+    let submit = actor("author", "submit-one");
+    let (status, submitted) =
+        call(&app, &at(1, "submit"), Some(&author), Some(submit.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{submitted}");
+    assert_eq!(submitted["revision"]["state"], "in_review");
+    let (status, replay) = call(&app, &at(1, "submit"), Some(&author), Some(submit.clone())).await;
+    assert_eq!((status, &replay), (StatusCode::OK, &submitted));
+    assert_eq!(
+        call(&app, &at(2, "submit"), Some(&author), Some(submit)).await,
+        (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
+    );
+    assert_eq!(
+        call(
+            &app,
+            &at(1, "submit"),
+            Some(&author),
+            Some(actor("author", "again"))
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error":"revision_not_draft"}))
+    );
+
+    // Acceptance 1: the author cannot approve without the single-operator choice.
+    let mut own = actor("author", "own-approval");
+    own["decision"] = json!("approved");
+    own["reason"] = json!("Ready.");
+    assert_eq!(
+        call(&app, &at(1, "review"), Some(&author), Some(own.clone())).await,
+        (
+            StatusCode::FORBIDDEN,
+            json!({"error":"independent_approver_required"})
+        )
+    );
+    let mut misused = actor("approver", "misused");
+    misused["decision"] = json!("approved");
+    misused["reason"] = json!("Ready.");
+    misused["singleOperator"] = json!(true);
+    assert_eq!(
+        call(&app, &at(1, "review"), Some(&approver), Some(misused))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+    let today = utc_day(&pool, 0).await;
+    own["singleOperator"] = json!(true);
+    own["effectiveFrom"] = json!(today);
+    let (status, approved) = call(&app, &at(1, "review"), Some(&author), Some(own.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{approved}");
+    assert_eq!(approved["revision"]["review"]["singleOperator"], true);
+    assert_eq!(approved["revision"]["state"], "in_force");
+    assert_eq!(
+        approved["revision"]["publication"]["approvalRecorded"],
+        true
+    );
+    let (status, replay) = call(&app, &at(1, "review"), Some(&author), Some(own.clone())).await;
+    assert_eq!((status, &replay), (StatusCode::OK, &approved));
+    let mut changed = own.clone();
+    changed["effectiveFrom"] = json!(utc_day(&pool, 1).await);
+    assert_eq!(
+        call(&app, &at(1, "review"), Some(&author), Some(changed)).await,
+        (StatusCode::CONFLICT, json!({"error":"request_id_reused"}))
+    );
+    let (status, kind, disposition) = download(&app, &at(1, "export"), &author).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(kind.starts_with("text/markdown"));
+    assert!(disposition.starts_with("attachment;"));
+
+    // Acceptance 4 setup: a participant acknowledges revision 1.
+    let mut grant = actor("author", "grant-one");
+    grant["recipientMemberId"] = json!("staff");
+    let (status, assigned) =
+        call(&app, &at(1, "acknowledgements"), Some(&author), Some(grant)).await;
+    assert_eq!(status, StatusCode::CREATED, "{assigned}");
+    let assignment = assigned["assignment"]["id"].as_str().unwrap().to_owned();
+    let (status, pinned) = call(
+        &app,
+        &format!("{MINE}/{assignment}"),
+        Some(&participant),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{pinned}");
+    let mut ack = json!({"workspaceId":workspace,"memberId":"staff","requestId":"ack-one"});
+    ack["revisionDigest"] = pinned["policy"]["revisionDigest"].clone();
+    assert_eq!(
+        call(
+            &app,
+            &format!("{MINE}/{assignment}/acknowledge"),
+            Some(&participant),
+            Some(ack)
+        )
+        .await
+        .0,
+        StatusCode::CREATED
+    );
+
+    // Acceptance 5: a minor version needs a reason.
+    let mut minor = actor("author", "draft-two");
+    minor["expectedRevision"] = json!(1);
+    minor["title"] = json!("Access policy");
+    minor["content"] =
+        json!("Purpose.\n\nAccess is reviewed every quarter.\n\nOwners approve access.");
+    minor["changeClass"] = json!("minor");
+    assert_eq!(
+        call(&app, &revisions, Some(&author), Some(minor.clone()))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+    let mut unclassified = minor.clone();
+    unclassified.as_object_mut().unwrap().remove("changeClass");
+    assert_eq!(
+        call(&app, &revisions, Some(&author), Some(unclassified))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+    minor["changeReason"] = json!("Review frequency wording.");
+    let (status, second) = call(&app, &revisions, Some(&author), Some(minor)).await;
+    assert_eq!(status, StatusCode::CREATED, "{second}");
+    assert_eq!(second["revision"]["change"]["class"], "minor");
+
+    // Acceptance 3: the comparison shows the changed paragraph.
+    let comparison = format!("{policy}/comparison?from=1&to=2");
+    let (status, compared) = call(&app, &comparison, Some(&approver), None).await;
+    assert_eq!(status, StatusCode::OK, "{compared}");
+    let changes = compared["changes"].as_array().unwrap();
+    assert!(changes.contains(&json!({"kind":"removed","text":"Access is reviewed yearly."})));
+    assert!(changes.contains(&json!({"kind":"added","text":"Access is reviewed every quarter."})));
+    assert_eq!(
+        call(
+            &app,
+            &format!("{policy}/comparison?from=1&to=9"),
+            Some(&approver),
+            None
+        )
+        .await,
+        hidden
+    );
+
+    // Acceptance 2: approved today, effective next month; revision 1 stays in force.
+    let next_month = utc_day(&pool, 30).await;
+    let mut approval = actor("approver", "approve-two");
+    approval["decision"] = json!("approved");
+    approval["reason"] = json!("Independent approval.");
+    approval["effectiveFrom"] = json!(utc_day(&pool, -1).await);
+    assert_eq!(
+        call(
+            &app,
+            &at(2, "review"),
+            Some(&approver),
+            Some(approval.clone())
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    approval["effectiveFrom"] = json!(next_month);
+    approval["nextReviewOn"] = json!(utc_day(&pool, 395).await);
+    let (status, scheduled) = call(&app, &at(2, "review"), Some(&approver), Some(approval)).await;
+    assert_eq!(status, StatusCode::CREATED, "{scheduled}");
+    assert_eq!(scheduled["revision"]["state"], "approved");
+    assert_eq!(scheduled["revision"]["review"]["singleOperator"], false);
+    assert_eq!(
+        scheduled["revision"]["publication"]["supersedesRevision"],
+        1
+    );
+    let (_, detail) = call(&app, &policy, Some(&author), None).await;
+    assert_eq!(detail["policy"]["inForceRevision"], 1);
+    assert_eq!(detail["inForceRevision"]["revision"], 1);
+    let mut early = actor("author", "grant-two");
+    early["recipientMemberId"] = json!("staff");
+    let (status, scheduled_grant) =
+        call(&app, &at(2, "acknowledgements"), Some(&author), Some(early)).await;
+    assert_eq!(status, StatusCode::CREATED, "{scheduled_grant}");
+    let scheduled_id = scheduled_grant["assignment"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        call(
+            &app,
+            &format!("{MINE}/{scheduled_id}"),
+            Some(&participant),
+            None
+        )
+        .await,
+        hidden
+    );
+    let (_, mine) = call(&app, MINE, Some(&participant), None).await;
+    assert_eq!(mine["assignments"].as_array().unwrap().len(), 1);
+    assert_eq!(mine["assignments"][0]["id"], assignment.as_str());
+
+    sqlx::query("UPDATE program_policy_publications SET effective_from=(statement_timestamp() AT TIME ZONE 'UTC')::date WHERE workspace_id=$1 AND policy_id=$2 AND revision=2")
+        .bind(&workspace).bind(id.parse::<i64>().unwrap()).execute(&pool).await.unwrap();
+    let (_, detail) = call(&app, &policy, Some(&author), None).await;
+    assert_eq!(detail["policy"]["inForceRevision"], 2);
+    let (_, history) = call(&app, &revisions, Some(&author), None).await;
+    assert_eq!(history["revisions"][1]["state"], "superseded");
+
+    // Acceptances 4 and 7: revision 1 keeps its acknowledgement; participants read only the revision in force.
+    let (_, kept) = call(&app, &at(1, "acknowledgements"), Some(&author), None).await;
+    assert_eq!(kept["assignments"][0]["id"], assignment.as_str());
+    assert!(kept["assignments"][0]["acknowledgedAt"].is_string());
+    assert_eq!(
+        call(
+            &app,
+            &format!("{MINE}/{assignment}"),
+            Some(&participant),
+            None
+        )
+        .await,
+        hidden
+    );
+    let (status, current) = call(
+        &app,
+        &format!("{MINE}/{scheduled_id}"),
+        Some(&participant),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{current}");
+
+    // Acceptance 8 and 7: other roles and other workspaces see nothing.
+    let mut draft_three = actor("author", "draft-three");
+    draft_three["expectedRevision"] = json!(2);
+    draft_three["title"] = json!("Access policy");
+    draft_three["content"] = json!("Unpublished draft.");
+    draft_three["changeClass"] = json!("material");
+    assert_eq!(
+        call(&app, &revisions, Some(&author), Some(draft_three))
+            .await
+            .0,
+        StatusCode::CREATED
+    );
+    assert_eq!(
+        call(
+            &app,
+            &at(2, "submit"),
+            Some(&author),
+            Some(actor("author", "stale-submit"))
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error":"revision_changed"}))
+    );
+    let governance = format!("{policy}/governance");
+    let periodic = format!("{policy}/periodic-reviews");
+    let retire = format!("{policy}/retire");
+    for cookie in [&reviewer, &tester, &participant, &foreign] {
+        for path in [&policy, &revisions, &comparison, &DUE.to_owned()] {
+            assert_eq!(call(&app, path, Some(cookie), None).await, hidden, "{path}");
+        }
+        assert_eq!(
+            download(&app, &at(1, "export"), cookie).await.0,
+            StatusCode::NOT_FOUND
+        );
+        for path in [
+            &at(3, "submit"),
+            &at(3, "review"),
+            &governance,
+            &periodic,
+            &retire,
+        ] {
+            assert_eq!(
+                call(&app, path, Some(cookie), Some(actor("approver", "denied")))
+                    .await
+                    .0,
+                StatusCode::NOT_FOUND,
+                "{path}"
+            );
+        }
+    }
+    let mut foreign_body = actor("approver", "foreign");
+    foreign_body["workspaceId"] = json!(beta);
+    let foreign_policy = format!("{POLICIES}/{id}/retire");
+    assert_eq!(
+        call(&app, &foreign_policy, Some(&foreign), Some(foreign_body)).await,
+        hidden
+    );
+    assert_eq!(
+        download(&app, &at(3, "export"), &author).await.0,
+        StatusCode::CONFLICT
+    );
+
+    // Owner and review interval are governed on the policy.
+    let update = json!({"workspaceId":workspace,"memberId":"author","ownerMemberId":"approver","reviewIntervalMonths":12});
+    let (status, governed) = call(&app, &governance, Some(&author), Some(update)).await;
+    assert_eq!(status, StatusCode::OK, "{governed}");
+    assert_eq!(governed["policy"]["ownerMemberId"], "approver");
+    let invalid_owner =
+        json!({"workspaceId":workspace,"memberId":"author","ownerMemberId":"staff"});
+    assert_eq!(
+        call(&app, &governance, Some(&author), Some(invalid_owner))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+
+    // Retirement takes every revision out of force and replays.
+    let retirement = actor("approver", "retire");
+    let (status, retired) = call(&app, &retire, Some(&approver), Some(retirement.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{retired}");
+    assert!(retired["policy"]["inForceRevision"].is_null());
+    assert_eq!(
+        call(&app, &retire, Some(&approver), Some(retirement))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        call(
+            &app,
+            &retire,
+            Some(&approver),
+            Some(actor("approver", "retire-again"))
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error":"policy_retired"}))
+    );
+    assert_eq!(
+        call(
+            &app,
+            &format!("{MINE}/{scheduled_id}"),
+            Some(&participant),
+            None
+        )
+        .await,
+        hidden
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn policies_become_due_the_day_after_their_review_date_and_reviews_add_no_revision() {
+    let pool = database().await;
+    let app = router(&pool);
+    let workspace = access::random_token().unwrap();
+    let author = sign_in(&pool, &app, &workspace, "author", Role::Operator).await;
+    let approver = sign_in(&pool, &app, &workspace, "approver", Role::Operator).await;
+    let (status, created) = call(
+        &app,
+        POLICIES,
+        Some(&author),
+        Some(json!({"workspaceId":workspace,"memberId":"author",
+        "requestId":"policy","title":"Backup policy","content":"Back up daily."})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let id = created["revision"]["policyId"].as_str().unwrap().to_owned();
+    let policy = format!("{POLICIES}/{id}");
+    let (status, approved) = call(&app, &format!("{policy}/revisions/1/review"), Some(&approver), Some(json!({
+        "workspaceId":workspace,"memberId":"approver","requestId":"approve","decision":"approved","reason":"Ready.",
+        "effectiveFrom":utc_day(&pool, 0).await,"nextReviewOn":utc_day(&pool, 1).await}))).await;
+    assert_eq!(status, StatusCode::CREATED, "{approved}");
+    let due = |pool: PgPool, offset: i32| {
+        let workspace = workspace.clone();
+        let id = id.clone();
+        async move {
+            sqlx::query("UPDATE program_policy_publications SET effective_from=(statement_timestamp() AT TIME ZONE 'UTC')::date - 400,
+                         next_review_on=(statement_timestamp() AT TIME ZONE 'UTC')::date + $3 WHERE workspace_id=$1 AND policy_id=$2")
+                .bind(&workspace).bind(id.parse::<i64>().unwrap()).bind(offset).execute(&pool).await.unwrap();
+        }
+    };
+    due(pool.clone(), 0).await;
+    let (status, listed) = call(&app, DUE, Some(&author), None).await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    assert_eq!(listed["policies"], json!([]));
+    due(pool.clone(), -1).await;
+    let (_, listed) = call(&app, DUE, Some(&author), None).await;
+    assert_eq!(listed["policies"][0]["id"], id.as_str());
+    assert_eq!(listed["policies"][0]["reviewDue"], true);
+
+    let review = json!({"workspaceId":workspace,"memberId":"approver","requestId":"yearly","expectedRevision":1,
+        "nextReviewOn":utc_day(&pool, 365).await,"note":"No change needed."});
+    let mut stale = review.clone();
+    stale["expectedRevision"] = json!(2);
+    assert_eq!(
+        call(
+            &app,
+            &format!("{policy}/periodic-reviews"),
+            Some(&approver),
+            Some(stale)
+        )
+        .await,
+        (StatusCode::CONFLICT, json!({"error":"revision_changed"}))
+    );
+    let (status, reviewed) = call(
+        &app,
+        &format!("{policy}/periodic-reviews"),
+        Some(&approver),
+        Some(review.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{reviewed}");
+    assert_eq!(reviewed["policy"]["currentRevision"], 1);
+    assert_eq!(reviewed["policy"]["reviewDue"], false);
+    assert_eq!(
+        call(
+            &app,
+            &format!("{policy}/periodic-reviews"),
+            Some(&approver),
+            Some(review)
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let (_, listed) = call(&app, DUE, Some(&author), None).await;
+    assert_eq!(listed["policies"], json!([]));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn published_policies_from_before_governance_become_in_force_without_approval_data() {
+    let base = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    let name = format!(
+        "oc_policy_migration_{}",
+        access::random_token().unwrap().to_lowercase()
+    );
+    let name: String = name
+        .chars()
+        .filter(|ch| ch.is_ascii_alphanumeric() || *ch == '_')
+        .take(48)
+        .collect();
+    sqlx::query(&format!("CREATE DATABASE {name}"))
+        .execute(&base)
+        .await
+        .unwrap();
+    let options = base.connect_options().as_ref().clone().database(&name);
+    let pool = PgPool::connect_with(options).await.unwrap();
+    let full = sqlx::migrate!();
+    let mut earlier = sqlx::migrate!();
+    earlier.migrations = Cow::Owned(
+        full.migrations
+            .iter()
+            .filter(|migration| migration.version < 55)
+            .cloned()
+            .collect(),
+    );
+    earlier.run(&pool).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO workspaces (id) VALUES ('legacy');
+         INSERT INTO workspace_members (workspace_id,member_id,role) VALUES ('legacy','staff','participant');
+         INSERT INTO program_policies (workspace_id,created_by_member_id,request_id) VALUES ('legacy','writer','legacy-policy');
+         INSERT INTO program_policy_revisions (workspace_id,policy_id,revision,title,content,created_by_member_id)
+             SELECT 'legacy',id,1,'Legacy policy','Legacy text','writer' FROM program_policies WHERE workspace_id='legacy';
+         INSERT INTO program_policy_reviews (workspace_id,policy_id,revision,decision,reason,reviewed_by_member_id,request_id,reviewed_at)
+             SELECT 'legacy',id,1,'approved','Approved','writer','review',statement_timestamp() - interval '40 days'
+             FROM program_policies WHERE workspace_id='legacy';
+         INSERT INTO program_policy_publications (workspace_id,policy_id,revision,published_by_member_id,request_id,published_at)
+             SELECT 'legacy',id,1,'writer','publish',statement_timestamp() - interval '40 days'
+             FROM program_policies WHERE workspace_id='legacy';
+         INSERT INTO policy_acknowledgement_assignments
+             (workspace_id,policy_id,revision,recipient_member_id,revision_digest,assigned_by_member_id,request_id)
+             SELECT 'legacy',id,1,'staff','sha256:' || repeat('0',64),'writer','grant' FROM program_policies WHERE workspace_id='legacy';",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    full.run(&pool).await.unwrap();
+    let row: (String, String, bool, bool, String, i64) = sqlx::query_as(
+        "SELECT lifecycle.state::text,policy.owner_member_id,publication.approval_recorded,
+                publication.effective_from=((statement_timestamp() - interval '40 days') AT TIME ZONE 'UTC')::date,
+                (SELECT in_force_revision::text FROM program_policy_review_schedule WHERE workspace_id='legacy'),
+                (SELECT count(*) FROM policy_acknowledgement_assignments WHERE workspace_id='legacy' AND revision=1)
+         FROM program_policy_revision_lifecycle lifecycle
+         JOIN program_policies policy ON (policy.workspace_id,policy.id)=(lifecycle.workspace_id,lifecycle.policy_id)
+         JOIN program_policy_publications publication USING (workspace_id,policy_id,revision)
+         WHERE lifecycle.workspace_id='legacy'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        row,
+        (
+            "in_force".to_owned(),
+            "writer".to_owned(),
+            false,
+            true,
+            "1".to_owned(),
+            1
+        )
+    );
+    pool.close().await;
+    sqlx::query(&format!("DROP DATABASE {name}"))
+        .execute(&base)
+        .await
+        .unwrap();
+}

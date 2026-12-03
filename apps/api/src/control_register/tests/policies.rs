@@ -158,18 +158,18 @@ async fn policies_publish_only_reviewed_current_versions_and_retain_the_last_pub
         "{left:?} {right:?}"
     );
     assert_eq!(left.1, right.1);
-    let published = &left.1["revision"];
+    let mut published = left.1["revision"].clone();
     assert_eq!(published["publication"]["publishedByMemberId"], "operator");
 
     let second_input = json!({"workspaceId":workspace,"memberId":"writer","requestId":"draft-two","expectedRevision":1,
-        "title":"Release policy revision two","content":"Add a second release environment."});
+        "title":"Release policy revision two","content":"Add a second release environment.","changeClass":"material"});
     let (status, second) = call(&app, &history, Some(&writer), Some(second_input.clone())).await;
     assert_eq!(status, StatusCode::CREATED, "{second}");
     let (_, detail) = call(&app, &path, Some(&writer), None).await;
     assert_eq!(detail["policy"]["currentRevision"], 2);
     assert_eq!(detail["policy"]["currentState"], "draft");
     assert_eq!(detail["policy"]["latestPublishedRevision"], 1);
-    assert_eq!(&detail["lastPublishedRevision"], published);
+    assert_eq!(detail["lastPublishedRevision"], published);
     assert_eq!(detail["currentRevision"], second["revision"]);
     assert!(detail["currentRevision"]["review"].is_null());
     let mut returned = approval.clone();
@@ -298,8 +298,11 @@ async fn policies_publish_only_reviewed_current_versions_and_retain_the_last_pub
     .await;
     assert_eq!(status, StatusCode::CREATED, "{latest}");
     let (_, detail) = call(&app, &path, Some(&writer), None).await;
-    assert_eq!(detail["policy"]["currentState"], "published");
+    assert_eq!(detail["policy"]["currentState"], "in_force");
     assert_eq!(detail["lastPublishedRevision"], latest["revision"]);
+    assert_eq!(detail["inForceRevision"], latest["revision"]);
+    assert_eq!(latest["revision"]["publication"]["supersedesRevision"], 1);
+    published["state"] = json!("superseded");
     let (_, history_rows) = call(&app, &history, Some(&writer), None).await;
     assert_eq!(
         history_rows["revisions"],
@@ -307,15 +310,15 @@ async fn policies_publish_only_reviewed_current_versions_and_retain_the_last_pub
             latest["revision"],
             third_approved["revision"],
             returned["revision"],
-            published
+            published.clone()
         ])
     );
     let (status, replay) = call(&app, &publish_path, Some(&operator), Some(publication)).await;
     assert_eq!(status, StatusCode::OK, "{replay}");
-    assert_eq!(&replay["revision"], published);
+    assert_eq!(replay["revision"], published);
     let (status, root_retry) = call(&app, POLICIES, Some(&writer), Some(creation.clone())).await;
     assert_eq!(status, StatusCode::OK, "{root_retry}");
-    assert_eq!(&root_retry["revision"], published);
+    assert_eq!(root_retry["revision"], published);
     let (status, prior_retry) = call(&app, &history, Some(&writer), Some(second_input)).await;
     assert_eq!(status, StatusCode::OK, "{prior_retry}");
     assert_eq!(prior_retry["revision"], returned["revision"]);
