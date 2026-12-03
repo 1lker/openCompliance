@@ -10,7 +10,7 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Check } from "../api";
 import { CheckResult } from "../WorkspaceOverview";
 import { PeriodCoverageBadge, REPORT_OUTCOMES, ReportOutcomeBadge } from "./EngagementBadges";
@@ -20,13 +20,15 @@ import {
   selectionKey,
   selectionMatches,
 } from "./helpers";
-import type { AuditSelection, CheckCandidateState, FindingCandidateState } from "./types";
+import type { AuditSelection, CheckCandidateState, FindingCandidateState, SelectedManualEvidence } from "./types";
 
 export function CreateEngagementSelectionPicker({
   periodFrom,
   periodUntil,
   selections,
   canonicalSelections,
+  manualEvidence,
+  manualEvidencePicker,
   checkState,
   findingState,
   submitting,
@@ -35,11 +37,14 @@ export function CreateEngagementSelectionPicker({
   onLoadMoreFindings,
   onAddSelection,
   onRemoveSelection,
+  onRemoveManualEvidence,
 }: {
   periodFrom: string;
   periodUntil: string;
   selections: AuditSelection[];
   canonicalSelections: AuditSelection[];
+  manualEvidence: SelectedManualEvidence[];
+  manualEvidencePicker: ReactNode;
   checkState: CheckCandidateState;
   findingState: FindingCandidateState;
   submitting: boolean;
@@ -48,18 +53,21 @@ export function CreateEngagementSelectionPicker({
   onLoadMoreFindings: () => void;
   onAddSelection: (selection: AuditSelection) => void;
   onRemoveSelection: (selection: AuditSelection) => void;
+  onRemoveManualEvidence: (item: SelectedManualEvidence) => void;
 }) {
-  const [pickerSource, setPickerSource] = useState<"checks" | "findings" | "manual">("checks");
+  const [pickerSource, setPickerSource] = useState<"checks" | "findings" | "manual" | "manual-evidence">("checks");
   const [manualKind, setManualKind] = useState<"check" | "report">("check");
   const [manualCheckId, setManualCheckId] = useState("");
   const [manualDigest, setManualDigest] = useState("");
   const [manualFindingId, setManualFindingId] = useState("");
   const [manualReportId, setManualReportId] = useState("");
   const [manualError, setManualError] = useState("");
+  const count = canonicalSelections.length + manualEvidence.length;
+  const atLimit = count >= 50;
 
   function addManualSelection() {
     setManualError("");
-    if (selections.length >= 50) {
+    if (atLimit) {
       setManualError("At most 50 selections can be included in one engagement.");
       return;
     }
@@ -90,19 +98,20 @@ export function CreateEngagementSelectionPicker({
     <VStack gap={3} aria-labelledby="selection-picker-heading">
       <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
         <Heading level={3} id="selection-picker-heading">
-          Pin evidence selections ({canonicalSelections.length} / 50)
+          Pin evidence selections ({count} / 50)
         </Heading>
         <SegmentedControl
           label="Evidence source"
           value={pickerSource}
           onChange={(value) => {
-            if (value === "checks" || value === "findings" || value === "manual") {
+            if (value === "checks" || value === "findings" || value === "manual" || value === "manual-evidence") {
               setPickerSource(value);
             }
           }}
         >
           <SegmentedControlItem value="checks" label="Checks" />
           <SegmentedControlItem value="findings" label="External reports" />
+          <SegmentedControlItem value="manual-evidence" label="Manual evidence" />
           <SegmentedControlItem value="manual" label="Manual input" />
         </SegmentedControl>
       </HStack>
@@ -154,7 +163,7 @@ export function CreateEngagementSelectionPicker({
                     size="sm"
                     className="engagements-touch-action"
                     isLoading={checkState.resolvingId === check.id}
-                    isDisabled={submitting || (!isSelected && selections.length >= 50)}
+                    isDisabled={submitting || (!isSelected && atLimit)}
                     onClick={() => onToggleCheck(check)}
                   />
                 </HStack>
@@ -214,7 +223,7 @@ export function CreateEngagementSelectionPicker({
                               label={`Revision ${report.revisionNumber} · ${report.assessedOn}`}
                               description={`${report.documentReference} · ${REPORT_OUTCOMES[report.outcome].label}`}
                               value={checked}
-                              isDisabled={submitting || (!checked && selections.length >= 50)}
+                              isDisabled={submitting || (!checked && atLimit)}
                               onChange={(nextChecked) => {
                                 if (nextChecked) onAddSelection(selection);
                                 else onRemoveSelection(selection);
@@ -313,13 +322,15 @@ export function CreateEngagementSelectionPicker({
             label="Add exact selection"
             variant="secondary"
             className="engagements-touch-action"
-            isDisabled={submitting || selections.length >= 50}
+            isDisabled={submitting || atLimit}
             onClick={addManualSelection}
           />
         </VStack>
       )}
 
-      {canonicalSelections.length > 0 && (
+      {pickerSource === "manual-evidence" && manualEvidencePicker}
+
+      {count > 0 && (
         <VStack gap={2} className="engagements-card-surface" aria-label="Selected evidence items">
           <Text type="label" weight="semibold">Selected items</Text>
           <List density="compact" hasDividers edge="flush">
@@ -350,6 +361,15 @@ export function CreateEngagementSelectionPicker({
                 />
               );
             })}
+            {manualEvidence.map((item) => (
+              <ListItem
+                key={`manual:${item.selection.controlId}:${item.selection.manualEvidenceId}`}
+                label={item.evidence.title}
+                description={<Text as="span" type="supporting" color="secondary">Manual evidence · Control {item.selection.controlId}</Text>}
+                endContent={<Button label={`Remove ${item.evidence.title}`} variant="ghost" size="sm"
+                  isDisabled={submitting} onClick={() => onRemoveManualEvidence(item)} />}
+              />
+            ))}
           </List>
         </VStack>
       )}

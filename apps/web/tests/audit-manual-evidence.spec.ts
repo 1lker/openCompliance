@@ -1,0 +1,158 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import type { components } from "../src/generated/schema";
+
+const operator = { workspaceId: "alpha", memberId: "operator", role: "operator" } as const;
+const reviewer = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" } as const;
+const engagement = {
+  id: "audit-1", workspaceId: "alpha", title: "Access review assessment", reviewerMemberId: "auditor",
+  createdByMemberId: "operator", periodFrom: "2026-11-01", periodUntil: "2026-12-01", createdAt: "2026-12-02T12:00:00Z",
+} satisfies components["schemas"]["AuditEngagement"];
+const control = {
+  id: "12", title: "Quarterly access review", objective: "Confirm timely review", scope: "Production",
+  ownerMemberId: "operator", ownerActive: true, applicability: "applicable", applicabilityRationale: null,
+  nextReviewOn: "2027-01-12", createdByMemberId: "operator", createdAt: "2026-12-01T01:00:00Z",
+  revision: 1, revisedByMemberId: "operator", revisedAt: "2026-12-01T01:00:00Z",
+} satisfies components["schemas"]["Control"];
+const evidence = {
+  id: "23", title: "November access register", controlRevision: 1,
+  evidenceOn: "2026-11-01", documentReference: "NOVEMBER-REGISTER.pdf",
+  documentDigest: `sha256:${"a".repeat(64)}`, submittedByMemberId: "operator", recordedAt: "2026-12-02T12:00:00Z",
+} satisfies components["schemas"]["ManualEvidence"];
+
+async function mockWorkspace(page: Page, access: typeof operator | typeof reviewer) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+  await page.route("**/api/checks", (route) => route.fulfill({ json: { access, checks: [] } }));
+  await page.route("**/api/external-findings", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
+}
+
+test("operator pins scoped manual evidence explicitly and preserves the exact creation retry", async ({ page }) => {
+  await mockWorkspace(page, operator);
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({
+    json: { access: operator, memberIds: [reviewer.memberId], nextAfter: null },
+  }));
+  let controlsReads = 0;
+  await page.route("**/api/controls", (route) => {
+    controlsReads += 1;
+    return route.fulfill({ json: { access: operator, controls: [control], nextBefore: null } });
+  });
+  await page.route("**/api/controls/12/manual-evidence*", (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    return route.fulfill({
+      json: before === "24" ? {
+        access: operator, evidence: [evidence], nextBefore: null,
+      } : {
+        access: operator, evidence: [{ ...evidence, id: "24", title: "Outside period register", evidenceOn: "2026-12-01" }], nextBefore: "24",
+      },
+    });
+  });
+  const writes: components["schemas"]["CreateAuditEngagement"][] = [];
+  let created = false;
+  await page.route("**/api/audit-engagements", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({
+      json: { access: operator, engagements: created ? [engagement] : [], nextAfter: null },
+    });
+    writes.push(route.request().postDataJSON());
+    if (writes.length === 1) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    created = true;
+    return route.fulfill({ status: 201, json: engagement });
+  });
+  await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
+    json: { access: operator, engagement, selections: [], manualEvidenceSelections: [{ controlId: "12", manualEvidenceId: "23" }] },
+  }));
+
+  await page.goto("/?view=engagements");
+  await page.getByRole("button", { name: "New engagement", exact: true }).click();
+  const form = page.getByRole("region", { name: "Create audit engagement", exact: true });
+  await form.getByLabel("Engagement title").fill(engagement.title);
+  await form.getByRole("combobox", { name: "Reviewer member ID" }).click();
+  await page.getByRole("option", { name: reviewer.memberId, exact: true }).click();
+  await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
+  await form.getByLabel("Period end (UTC, exclusive)").fill(engagement.periodUntil);
+  expect(controlsReads).toBe(0);
+  await form.getByRole("radio", { name: "Manual evidence", exact: true }).click();
+  const choices = form.getByRole("region", { name: "Manual evidence choices", exact: true });
+  await choices.getByRole("button", { name: `Browse manual evidence for ${control.title}` }).click();
+  await expect(choices.getByRole("button", { name: "Review Outside period register" })).toBeDisabled();
+  await choices.getByRole("button", { name: "Load older manual evidence" }).click();
+  await choices.getByRole("button", { name: `Review ${evidence.title}` }).click();
+  const confirmation = choices.getByRole("region", { name: "Confirm manual evidence" });
+  await expect(confirmation.getByText(evidence.documentReference, { exact: true })).toBeVisible();
+  await expect(confirmation.getByRole("link")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await expect(form.getByRole("button", { name: "Create engagement", exact: true })).toBeDisabled();
+  expect(writes).toHaveLength(0);
+  await confirmation.getByRole("button", { name: "Pin manual evidence" }).click();
+  await expect(form.getByRole("heading", { name: "Pin evidence selections (1 / 50)" })).toBeVisible();
+  const submit = form.getByRole("button", { name: "Create engagement", exact: true });
+  await form.getByLabel("Period start (UTC, inclusive)").fill("2026-11-02");
+  await expect(submit).toBeDisabled();
+  await form.getByLabel("Period start (UTC, inclusive)").fill(engagement.periodFrom);
+  await submit.click();
+  await expect(form.getByRole("alert").filter({ hasText: "Could not create the audit engagement" })).toBeVisible();
+  await submit.click();
+  await expect(page.getByRole("heading", { name: engagement.title, exact: true })).toBeVisible();
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toEqual(writes[0]);
+  expect(writes[1]).toEqual({
+    workspaceId: operator.workspaceId, memberId: operator.memberId,
+    requestId: expect.stringMatching(/^eng-/), reviewerMemberId: reviewer.memberId,
+    title: engagement.title, periodFrom: engagement.periodFrom, periodUntil: engagement.periodUntil,
+    selections: [], manualEvidenceSelections: [{ controlId: "12", manualEvidenceId: "23" }],
+  });
+});
+
+test("assigned reviewer inspects only approved manual metadata and cannot start manual feedback", async ({ page }) => {
+  await mockWorkspace(page, reviewer);
+  let privateReads = 0;
+  await page.route(/\/api\/controls(?:\/|\?|$)/, (route) => {
+    privateReads += 1;
+    return route.fulfill({ status: 404 });
+  });
+  await page.route("**/api/audit-engagements", (route) =>
+    route.fulfill({ json: { access: reviewer, engagements: [engagement], nextAfter: null } }));
+  await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
+    json: {
+      access: reviewer, engagement, selections: [],
+      manualEvidenceSelections: [{ controlId: "12", manualEvidenceId: "23" }, { controlId: "12", manualEvidenceId: "24" }],
+    },
+  }));
+  const reads: string[] = [];
+  await page.route("**/api/audit-engagements/audit-1/controls/12/manual-evidence/*", (route) => {
+    const id = new URL(route.request().url()).pathname.split("/").at(-1);
+    reads.push(id ?? "");
+    return route.fulfill({
+      json: {
+        access: reviewer,
+        evidence: id === "23" ? evidence : { ...evidence, id: "999", title: "Unselected private reference" },
+      },
+    });
+  });
+  let feedbackRequests = 0;
+  await page.route("**/api/audit-engagements/audit-1/feedback*", (route) => {
+    feedbackRequests += 1;
+    return route.fulfill({ json: { access: reviewer, entries: [], nextBefore: null } });
+  });
+
+  await page.goto("/?view=engagements&engagement=audit-1&manualEvidenceId=999");
+  const pinned = page.getByRole("region", { name: "Pinned manual evidence" });
+  await expect(pinned).toBeVisible();
+  expect(reads).toEqual([]);
+  await pinned.getByRole("button", { name: "Inspect manual evidence 23 for control 12" }).click();
+  await expect(pinned.getByText(evidence.documentReference, { exact: true })).toBeVisible();
+  await expect(pinned.getByText(evidence.documentDigest, { exact: true })).toBeVisible();
+  await expect(pinned.getByRole("link")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Record disposition" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Open follow-up" })).toHaveCount(0);
+  expect(feedbackRequests).toBe(0);
+  expect(privateReads).toBe(0);
+  const accessibility = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+
+  await pinned.getByRole("button", { name: "Inspect manual evidence 24 for control 12" }).click();
+  await expect(pinned.getByRole("alert").filter({ hasText: "Could not load pinned manual evidence" })).toBeVisible();
+  await expect(pinned.getByText(evidence.documentReference, { exact: true })).toHaveCount(0);
+  await expect(pinned.getByText("Unselected private reference")).toHaveCount(0);
+  expect(reads).toEqual(["23", "24"]);
+});
