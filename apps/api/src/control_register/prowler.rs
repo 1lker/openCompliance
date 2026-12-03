@@ -1,3 +1,4 @@
+pub(crate) mod offline;
 mod report;
 
 use std::io;

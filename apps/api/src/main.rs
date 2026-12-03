@@ -230,6 +230,17 @@ async fn main() -> Result<(), Box<dyn Error>> {
         println!("{}", serde_json::to_string(&result)?);
         return Ok(());
     }
+    if let [command, receipt, source] = arguments.as_slice()
+        && command == "verify-prowler-evidence"
+    {
+        let verdict =
+            control_register::prowler::offline::verify(File::open(receipt)?, File::open(source)?)?;
+        println!(
+            "{}",
+            serde_json::json!({ "sourceVerified": true, "reportedVerdict": verdict })
+        );
+        return Ok(());
+    }
     match arguments.as_slice() {
         [command] if command == "archive-evidence" => {
             let mut output = io::stdout().lock();
@@ -489,7 +500,7 @@ fn access_command(arguments: &[String]) -> io::Result<Option<AccessCommand<'_>>>
     let invalid = || {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            "usage: open-compliance-api [--print-openapi | check-deployment | verify-recovery | verify-bundle <path> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
+            "usage: open-compliance-api [--print-openapi | check-deployment | verify-recovery | verify-bundle <path> | verify-prowler-evidence <attachment-response> <report> | archive-evidence | restore-evidence <sha256> | issue-access <workspace> <member> <operator|tester|participant> | issue-access <workspace> <member> reviewer [<check-id>] | revoke-access <workspace> <member> | link-oidc-identity <workspace> <member> <subject> <operator|tester|participant> | link-oidc-identity <workspace> <member> <subject> reviewer [<check-id>]]",
         )
     };
     let valid_subject = |subject: &str| {
