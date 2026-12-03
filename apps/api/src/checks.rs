@@ -50,7 +50,7 @@ impl Check {
 #[derive(Deserialize, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "check_status", rename_all = "snake_case")]
-enum CheckStatus {
+pub(crate) enum CheckStatus {
     Passed,
     Failed,
     InsufficientEvidence,
