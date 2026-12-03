@@ -115,6 +115,7 @@ pub(crate) struct AppState {
         audit_engagement::revoke,
         audit_engagement::read_check,
         audit_engagement::read_report,
+        audit_engagement::manual_evidence::read,
         audit_engagement::feedback::list,
         audit_engagement::feedback::thread,
         audit_engagement::feedback::record,
@@ -527,6 +528,10 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}",
             get(audit_engagement::read_report),
+        )
+        .route(
+            "/audit-engagements/{id}/controls/{control_id}/manual-evidence/{manual_evidence_id}",
+            get(audit_engagement::manual_evidence::read),
         )
         .route(
             "/audit-engagements/{id}/feedback",

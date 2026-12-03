@@ -10,8 +10,8 @@ use utoipa::ToSchema;
 
 use super::{
     AccessMode, AuditEngagement, AuditSelection, AuditTarget, EngagementActor, MAX_SELECTIONS,
-    actor, engagement_in_scope, event, feedback, invalid, selected_check, selected_report,
-    selections,
+    actor, engagement_in_scope, event, feedback, invalid, manual_evidence, selected_check,
+    selected_report, selections,
 };
 use crate::{
     ApiError, ApiFailure, AppState, access, api_error, check_review_store::Receipt,
@@ -29,6 +29,8 @@ struct Handoff {
     engagement: AuditEngagement,
     checks: Vec<SelectedCheck>,
     reports: Vec<Report>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    manual_evidence: Vec<manual_evidence::SelectedManualEvidence>,
     feedback: Vec<feedback::AuditFeedbackEvent>,
 }
 
@@ -73,7 +75,8 @@ pub(crate) async fn export(
         Some(MAX_SELECTIONS as i64 + 1),
     )
     .await?;
-    if selected.len() > MAX_SELECTIONS {
+    let manual_selections = manual_evidence::selections(&mut tx, &engagement).await?;
+    if selected.len() + manual_selections.len() > MAX_SELECTIONS {
         return Err(too_large());
     }
     selected.sort_unstable();
@@ -128,11 +131,20 @@ pub(crate) async fn export(
             ),
         }
     }
+    let mut manual_evidence = Vec::with_capacity(manual_selections.len());
+    for selection in manual_selections {
+        let evidence = manual_evidence::selected(&mut tx, &engagement, &selection).await?;
+        manual_evidence.push(manual_evidence::SelectedManualEvidence {
+            control_id: selection.control_id,
+            evidence,
+        });
+    }
     let handoff = Handoff {
         format_version: 1,
         engagement,
         checks,
         reports,
+        manual_evidence,
         feedback,
     };
     let mut bytes = BoundedBytes(Vec::new());

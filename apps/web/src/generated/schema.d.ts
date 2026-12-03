@@ -52,6 +52,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/{id}/controls/{control_id}/manual-evidence/{manual_evidence_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readAuditManualEvidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}/export": {
         parameters: {
             query?: never;
@@ -691,6 +707,7 @@ export interface components {
         AuditEngagementDetail: {
             access: components["schemas"]["Member"];
             engagement: components["schemas"]["AuditEngagement"];
+            manualEvidenceSelections?: components["schemas"]["ManualEvidenceSelection"][];
             selections: components["schemas"]["AuditSelection"][];
         };
         AuditEngagementPage: {
@@ -742,6 +759,10 @@ export interface components {
         AuditFeedbackThread: components["schemas"]["AuditFeedbackPage"] & {
             followUp: components["schemas"]["AuditFeedbackEvent"];
             resolved: boolean;
+        };
+        AuditManualEvidence: {
+            access: components["schemas"]["Member"];
+            evidence: components["schemas"]["ManualEvidence"];
         };
         AuditReportEvidence: {
             access: components["schemas"]["Member"];
@@ -890,6 +911,8 @@ export interface components {
             until: string;
         };
         CreateAuditEngagement: components["schemas"]["EngagementActor"] & {
+            /** @description Manual metadata selections share the 50-item limit with selections. */
+            manualEvidenceSelections?: components["schemas"]["ManualEvidenceSelection"][];
             /**
              * Format: date
              * @description First included UTC date.
@@ -902,7 +925,7 @@ export interface components {
             periodUntil: string;
             requestId: string;
             reviewerMemberId: string;
-            /** @description At most 50 exact check revisions and external reports. */
+            /** @description Selected check revisions and external reports. */
             selections: components["schemas"]["AuditSelection"][];
             title: string;
         };
@@ -1008,6 +1031,7 @@ export interface components {
             feedback: components["schemas"]["AuditFeedbackEvent"][];
             /** Format: int32 */
             formatVersion: number;
+            manualEvidence?: components["schemas"]["SelectedManualEvidence"][];
             reports: components["schemas"]["Report"][];
         };
         /** @enum {string} */
@@ -1048,6 +1072,10 @@ export interface components {
         ManualEvidenceResponse: {
             access: components["schemas"]["Member"];
             evidence: components["schemas"]["ManualEvidence"];
+        };
+        ManualEvidenceSelection: {
+            controlId: string;
+            manualEvidenceId: string;
         };
         Member: {
             memberId: string;
@@ -1245,6 +1273,10 @@ export interface components {
         };
         SelectedCheck: components["schemas"]["Receipt"] & {
             checkId: string;
+        };
+        SelectedManualEvidence: {
+            controlId: string;
+            evidence: components["schemas"]["ManualEvidence"];
         };
         SignIn: {
             code: string;
@@ -1517,6 +1549,51 @@ export interface operations {
                 };
             };
             /** @description Check revision unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readAuditManualEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+                /** @description Selected control ID */
+                control_id: string;
+                /** @description Selected manual evidence ID */
+                manual_evidence_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Exact selected custodian metadata */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditManualEvidence"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Manual evidence unavailable in this scope */
             404: {
                 headers: {
                     [name: string]: unknown;
