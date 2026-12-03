@@ -22,6 +22,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "frameworks"
     || requestedView === "google-workspace"
     || requestedView === "setup-check"
+    || requestedView === "connectors"
     || requestedView === "notifications"
     || requestedView === "tests"
     ? requestedView
@@ -36,7 +37,7 @@ export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedVie
   return view === "engagements" || view === "findings" || view === "controls" || view === "activity" || view === "members"
     || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies"
     || view === "assigned-policies" || view === "frameworks" || view === "my-work" || view === "google-workspace"
-    || view === "setup-check" || view === "notifications" || view === "tests";
+    || view === "setup-check" || view === "connectors" || view === "notifications" || view === "tests";
 }
 
 export function isProtectedView(view: WorkspaceView): view is ProtectedView {
@@ -82,7 +83,7 @@ export function isRoleRestricted(
   if (view === "google-workspace") return access.role !== "operator";
   if (view === "tests") return (access.role !== "operator" && access.role !== "reviewer") || access.workspaceId === "demo";
   return (
-    ((view === "controls" || view === "activity" || view === "members" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check" || view === "notifications")
+    ((view === "controls" || view === "activity" || view === "members" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check" || view === "connectors" || view === "notifications")
       && (access.role !== "operator" || access.workspaceId === "demo"))
     || (access.role === "tester"
       && (view === "overview" || view === "evidence" || view === "engagements" || view === "github"))
@@ -150,6 +151,7 @@ export function resolveInternalNavigationTarget(
     && requested !== "frameworks"
     && requested !== "google-workspace"
     && requested !== "setup-check"
+    && requested !== "connectors"
     && requested !== "notifications"
     && requested !== "tests"
   ) {

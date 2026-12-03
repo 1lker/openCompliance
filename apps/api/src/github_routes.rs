@@ -1,4 +1,10 @@
-use std::{fs, io, num::NonZeroU64, time::Duration};
+use std::{
+    fs, io,
+    num::NonZeroU64,
+    path::PathBuf,
+    sync::{Arc, RwLock},
+    time::Duration,
+};
 
 use axum::{
     Json,
@@ -14,6 +20,10 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, AccessPolicy, Member, Role},
     api_error,
+    connector_inventory::{
+        SecretProblem,
+        github::{Gate, reload_unreadable_key},
+    },
     github_approval::Outcome,
     github_store,
     github_transport::{
@@ -28,11 +38,32 @@ pub(crate) mod coverage;
 #[cfg(test)]
 mod tests;
 
+/// Where the bootstrap private key was read from: the setting's name, never its value.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum KeySource {
+    Setting(&'static str),
+    File(String),
+}
+
+/// The private key source calls sign with, and the inventory reference it was read from.
+#[derive(Clone)]
+pub(crate) struct ActiveKey {
+    pub(crate) credentials: Result<Arc<AppCredentials>, SecretProblem>,
+    /// The inventory's secret reference; None for the environment bootstrap.
+    pub(crate) reference: Option<String>,
+}
+
 pub(crate) struct Connection {
     workspace: String,
     owner: String,
     name: String,
-    credentials: AppCredentials,
+    app_id: NonZeroU64,
+    installation_id: NonZeroU64,
+    /// The environment bootstrap key. A key that cannot be read does not stop the server.
+    bootstrap: Result<Arc<AppCredentials>, SecretProblem>,
+    active: RwLock<ActiveKey>,
+    key_source: KeySource,
+    secret_directory: Option<PathBuf>,
     transport: GitHubTransport,
 }
 
@@ -43,11 +74,45 @@ impl Connection {
         credentials: AppCredentials,
         transport: GitHubTransport,
     ) -> Self {
+        Self::assemble(
+            workspace,
+            ("northwind", "payments-api"),
+            Ok(credentials),
+            (
+                KeySource::Setting("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY"),
+                None,
+            ),
+            transport,
+        )
+    }
+
+    fn assemble(
+        workspace: String,
+        repository: (&str, &str),
+        bootstrap: Result<AppCredentials, (NonZeroU64, NonZeroU64, SecretProblem)>,
+        (key_source, secret_directory): (KeySource, Option<PathBuf>),
+        transport: GitHubTransport,
+    ) -> Self {
+        let ((app_id, installation_id), bootstrap) = match bootstrap {
+            Ok(credentials) => (
+                (credentials.app_id(), credentials.installation_id()),
+                Ok(Arc::new(credentials)),
+            ),
+            Err((app_id, installation_id, problem)) => ((app_id, installation_id), Err(problem)),
+        };
         Self {
             workspace,
-            owner: "northwind".into(),
-            name: "payments-api".into(),
-            credentials,
+            owner: repository.0.to_owned(),
+            name: repository.1.to_owned(),
+            app_id,
+            installation_id,
+            active: RwLock::new(ActiveKey {
+                credentials: bootstrap.clone(),
+                reference: None,
+            }),
+            bootstrap,
+            key_source,
+            secret_directory,
             transport,
         }
     }
@@ -57,12 +122,79 @@ impl Connection {
     }
 
     pub(crate) fn installation_id(&self) -> NonZeroU64 {
-        self.credentials.installation_id()
+        self.installation_id
+    }
+
+    /// The key every later source call uses, until the next [`Self::use_key`].
+    pub(crate) fn active(&self) -> ActiveKey {
+        match self.active.read() {
+            Ok(active) => active.clone(),
+            Err(poisoned) => poisoned.into_inner().clone(),
+        }
+    }
+
+    /// The credentials the next source call uses. A key that cannot be read fails the call
+    /// as an authentication failure.
+    pub(crate) fn credentials(&self) -> Result<Arc<AppCredentials>, SourceError> {
+        self.active()
+            .credentials
+            .map_err(|_| SourceError::Authentication)
+    }
+
+    /// Replaces the key for every later source call without a restart.
+    pub(crate) fn use_key(&self, key: ActiveKey) {
+        match self.active.write() {
+            Ok(mut current) => *current = key,
+            Err(poisoned) => *poisoned.into_inner() = key,
+        }
+    }
+
+    /// Whether the key in force could not be read, so a source call would fail.
+    pub(crate) fn key_unreadable(&self) -> bool {
+        self.active().credentials.is_err()
+    }
+
+    /// Replaces a key that could not be read, and only such a key: a rotation or a scheduled
+    /// run that stored a readable key while this one was being read is not overwritten.
+    pub(crate) fn restore_key(&self, key: ActiveKey) {
+        let mut current = match self.active.write() {
+            Ok(current) => current,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        if current.credentials.is_err() {
+            *current = key;
+        }
+    }
+
+    /// The environment bootstrap, in force while the inventory names no reference.
+    pub(crate) fn bootstrap_key(&self) -> ActiveKey {
+        ActiveKey {
+            credentials: self.bootstrap.clone(),
+            reference: None,
+        }
+    }
+
+    /// The same App and installation signed with another private key.
+    pub(crate) fn credentials_with_key(&self, pem: &[u8]) -> Result<AppCredentials, SourceError> {
+        AppCredentials::new(self.app_id, self.installation_id, pem)
+    }
+
+    pub(crate) fn key_source(&self) -> &KeySource {
+        &self.key_source
+    }
+
+    /// The directory a rotated private key reference must resolve inside, when configured.
+    pub(crate) fn secret_directory(&self) -> Option<&std::path::Path> {
+        self.secret_directory.as_deref()
+    }
+
+    pub(crate) fn transport(&self) -> &GitHubTransport {
+        &self.transport
     }
 
     pub(crate) async fn prepare_window(&self) -> Result<WindowSource, SourceError> {
         self.transport
-            .prepare_window(&self.credentials, &self.repository())
+            .prepare_window(&*self.credentials()?, &self.repository())
             .await
     }
 
@@ -89,8 +221,8 @@ impl Connection {
     }
 
     /// The pieces that prove the installation can read the configured repository.
-    pub(crate) fn verification_parts(&self) -> (&GitHubTransport, &AppCredentials, Repository<'_>) {
-        (&self.transport, &self.credentials, self.repository())
+    pub(crate) fn verification_parts(&self) -> (&GitHubTransport, Repository<'_>) {
+        (&self.transport, self.repository())
     }
 }
 
@@ -101,13 +233,57 @@ impl Connection {
         credentials: AppCredentials,
         transport: GitHubTransport,
     ) -> Self {
-        Self {
+        Self::assemble(
             workspace,
-            owner: "example".into(),
-            name: "app".into(),
-            credentials,
+            ("example", "app"),
+            Ok(credentials),
+            (
+                KeySource::Setting("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY"),
+                None,
+            ),
             transport,
-        }
+        )
+    }
+
+    pub(crate) fn fixture_for(
+        workspace: String,
+        repository: (&str, &str),
+        credentials: AppCredentials,
+        transport: GitHubTransport,
+        secret_directory: Option<PathBuf>,
+    ) -> Self {
+        Self::assemble(
+            workspace,
+            repository,
+            Ok(credentials),
+            (
+                KeySource::File("/run/secrets/github_app_key".into()),
+                secret_directory,
+            ),
+            transport,
+        )
+    }
+
+    /// A connection whose bootstrap key file could not be read at start.
+    pub(crate) fn fixture_without_bootstrap_key(
+        workspace: String,
+        transport: GitHubTransport,
+        secret_directory: Option<PathBuf>,
+    ) -> Self {
+        Self::assemble(
+            workspace,
+            ("example", "app"),
+            Err((
+                NonZeroU64::new(1).expect("nonzero"),
+                NonZeroU64::new(2).expect("nonzero"),
+                SecretProblem::Unreadable,
+            )),
+            (
+                KeySource::File("/run/secrets/github_app_key".into()),
+                secret_directory,
+            ),
+            transport,
+        )
     }
 }
 
@@ -159,22 +335,36 @@ pub(crate) fn configure(
     let installation_id = installation_id
         .and_then(|id| id.parse().ok())
         .ok_or_else(invalid)?;
-    let key = match (pem, file) {
-        (Some(pem), None) => pem.into_bytes(),
-        (None, Some(file)) => fs::read(file).map_err(|_| {
-            io::Error::other("could not read the configured GitHub App private key file")
-        })?,
+    // A connector secret never stops the server: a key that cannot be read leaves GitHub
+    // failing until the inventory's active reference, or a fixed bootstrap, can be read.
+    let (key, key_source) = match (pem, file) {
+        (Some(pem), None) => (
+            Ok(pem.into_bytes()),
+            KeySource::Setting("OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY"),
+        ),
+        (None, Some(file)) => (
+            fs::read(&file).map_err(|_| SecretProblem::Unreadable),
+            KeySource::File(file),
+        ),
         _ => return Err(invalid()),
     };
+    let bootstrap = key
+        .and_then(|key| {
+            AppCredentials::new(app_id, installation_id, &key)
+                .map_err(|_| SecretProblem::InvalidKey)
+        })
+        .map_err(|problem| (app_id, installation_id, problem));
 
-    Ok(Some(Connection {
+    Ok(Some(Connection::assemble(
         workspace,
-        owner: owner.to_owned(),
-        name: name.to_owned(),
-        credentials: AppCredentials::new(app_id, installation_id, &key)
-            .map_err(io::Error::other)?,
-        transport: GitHubTransport::new().map_err(io::Error::other)?,
-    }))
+        (owner, name),
+        bootstrap,
+        (
+            key_source,
+            crate::connector_inventory::secret_reference::configured_directory()?,
+        ),
+        GitHubTransport::new().map_err(io::Error::other)?,
+    )))
 }
 
 #[derive(Serialize, ToSchema)]
@@ -315,7 +505,9 @@ pub(crate) async fn operator(state: &AppState, headers: &HeaderMap) -> Result<Me
     Ok(member)
 }
 
-pub(crate) fn connection_for<'a>(
+/// The workspace's connection, ready to sign: a key that could not be read is read again
+/// first, so a restored key file reaches manual collection without a restart.
+pub(crate) async fn connection_for<'a>(
     state: &'a AppState,
     member: &Member,
     workspace_id: &str,
@@ -323,11 +515,44 @@ pub(crate) fn connection_for<'a>(
     if member.workspace_id != workspace_id {
         return Err(denied());
     }
-    state
+    let connection = state
         .github
         .as_deref()
         .filter(|item| item.workspace == member.workspace_id)
-        .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))
+        .ok_or_else(|| api_error(StatusCode::NOT_FOUND, "not_found"))?;
+    if connection.key_unreadable() {
+        let mut database = state.pool.acquire().await.map_err(access::unavailable)?;
+        reload_unreadable_key(&mut database, connection)
+            .await
+            .map_err(access::unavailable)?;
+    }
+    Ok(connection)
+}
+
+/// A disconnected connector, or a selection without the configured repository, starts no
+/// collection. Checked before the upstream call so GitHub is not asked in vain.
+async fn may_collect(pool: &PgPool, connection: &Connection) -> Result<(), ApiFailure> {
+    let mut database = pool.acquire().await.map_err(access::unavailable)?;
+    require_collecting(&mut database, connection).await
+}
+
+/// The same check inside the transaction that stores the work: the inventory row is held
+/// `FOR SHARE`, so a disconnect or scope change committed meanwhile refuses the write.
+async fn require_collecting(
+    database: &mut sqlx::PgConnection,
+    connection: &Connection,
+) -> Result<(), ApiFailure> {
+    match crate::connector_inventory::github::gate(database, connection)
+        .await
+        .map_err(access::unavailable)?
+    {
+        Gate::Collect => Ok(()),
+        Gate::Disconnected => Err(api_error(StatusCode::CONFLICT, "connector_disconnected")),
+        Gate::NotSelected => Err(api_error(
+            StatusCode::CONFLICT,
+            "connector_repository_not_selected",
+        )),
+    }
 }
 
 pub(crate) async fn require_same_operator(
@@ -434,14 +659,15 @@ pub(crate) async fn verify(
     if member.member_id != payload.member_id {
         return Err(denied());
     }
-    let connection = connection_for(&state, &member, &payload.workspace_id)?;
+    let connection = connection_for(&state, &member, &payload.workspace_id).await?;
     let repository = connection.repository();
+    let credentials = connection.credentials().map_err(source_error)?;
     let observation_order = coverage::reserve_observation_order(&state.pool).await?;
     let outcome = tokio::time::timeout(
         Duration::from_secs(30),
         connection
             .transport
-            .verify_repository(&connection.credentials, &repository),
+            .verify_repository(&credentials, &repository),
     )
     .await;
 
@@ -479,6 +705,7 @@ pub(crate) async fn verify(
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Scope, role, or request origin was refused", body = ApiError),
         (status = 404, description = "No connection in the workspace", body = ApiError),
+        (status = 409, description = "The connector is disconnected or its selection leaves out the configured repository", body = ApiError),
         (status = 429, description = "GitHub rate limited the call", body = ApiError),
         (status = 502, description = "GitHub could not supply the pull request", body = ApiError)
     )
@@ -495,13 +722,15 @@ pub(crate) async fn capture(
     let number = NonZeroU64::new(u64::from(payload.pull_request))
         .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "invalid_pull_request"))?;
     let member = operator(&state, &headers).await?;
-    let connection = connection_for(&state, &member, &payload.workspace_id)?;
+    let connection = connection_for(&state, &member, &payload.workspace_id).await?;
+    may_collect(&state.pool, connection).await?;
     let repository = connection.repository();
+    let credentials = connection.credentials().map_err(source_error)?;
     let captured = tokio::time::timeout(
         Duration::from_secs(30),
         connection
             .transport
-            .capture(&connection.credentials, connection.repository(), number),
+            .capture(&credentials, connection.repository(), number),
     )
     .await
     .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "source_timeout"))?
@@ -510,6 +739,7 @@ pub(crate) async fn capture(
     // The upstream request runs without a DB lock. Recheck the same session when storing.
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     require_same_operator_for_write(&mut tx, &state.access, &headers, &member).await?;
+    require_collecting(&mut tx, connection).await?;
     let stored = github_store::store_capture(
         &mut tx,
         state.evidence_store.as_ref(),
@@ -546,7 +776,7 @@ pub(crate) async fn capture(
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Scope, role, or request origin was refused", body = ApiError),
         (status = 404, description = "No connection or matching backfill run in the workspace", body = ApiError),
-        (status = 409, description = "Checkpoint conflict or changed backfill scope", body = WindowReplyBody),
+        (status = 409, description = "Checkpoint conflict, changed backfill scope, a disconnected connector or a selection without the configured repository", body = WindowReplyBody),
         (status = 429, description = "GitHub rate limited the request", body = ApiError),
         (status = 502, description = "GitHub could not start collection", body = ApiError)
     )
@@ -589,7 +819,8 @@ pub(crate) async fn capture_window(
             "invalid_collection_window",
         ));
     }
-    let connection = connection_for(&state, &member, &payload.workspace_id)?;
+    let connection = connection_for(&state, &member, &payload.workspace_id).await?;
+    may_collect(&state.pool, connection).await?;
     let repository = connection.repository();
     let installation_id = connection.installation_id();
     let backfill = if let Some(run_id) = payload.backfill_run_id.as_deref() {
@@ -614,6 +845,7 @@ pub(crate) async fn capture_window(
 
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     require_same_operator_for_write(&mut tx, &state.access, &headers, &member).await?;
+    require_collecting(&mut tx, connection).await?;
     if backfill
         .as_ref()
         .is_some_and(|run| prepared.repository_id != run.repository_id)
@@ -647,6 +879,7 @@ pub(crate) async fn capture_window(
     .map_err(source_error)?;
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     require_same_operator_for_write(&mut tx, &state.access, &headers, &member).await?;
+    require_collecting(&mut tx, connection).await?;
     let outcome = github_window_store::record(
         &mut tx,
         state.evidence_store.as_ref(),

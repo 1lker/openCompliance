@@ -1,5 +1,6 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { HStack } from "@astryxdesign/core/HStack";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -7,6 +8,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useId, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { collectionBlock, CollectionNotice } from "../connectors/CollectionNotice";
 import { DateText } from "../ui/DateText";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -14,6 +16,7 @@ import GoogleDirectoryRunSection from "./GoogleDirectoryRunSection";
 import GoogleWorkspaceSetupGuidance from "./GoogleWorkspaceSetupGuidance";
 import { useGoogleWorkspaceConnector } from "./useGoogleWorkspaceConnector";
 import "./google-workspace.css";
+import { views } from "../workspace-nav";
 
 export default function GoogleWorkspaceConnector({
   access,
@@ -31,6 +34,7 @@ export default function GoogleWorkspaceConnector({
   const canStartConsent =
     viewState.kind === "ready" && viewState.oidc && consentState.kind !== "unconfigured";
   const startingConsent = consentState.kind === "starting";
+  const blocked = viewState.kind === "ready" && collectionBlock(viewState.connector) !== undefined;
 
   useEffect(() => {
     onHeaderAction(
@@ -39,12 +43,12 @@ export default function GoogleWorkspaceConnector({
           label="Start collection"
           variant="primary"
           isLoading={startingConsent}
-          isDisabled={startingConsent}
+          isDisabled={startingConsent || blocked}
           onClick={() => void startConsent()}
         />
       ) : null,
     );
-  }, [canStartConsent, startingConsent, startConsent, onHeaderAction]);
+  }, [canStartConsent, startingConsent, blocked, startConsent, onHeaderAction]);
 
   useEffect(() => () => onHeaderAction(null), [onHeaderAction]);
 
@@ -103,12 +107,16 @@ export default function GoogleWorkspaceConnector({
       <Text as="p" color="secondary">
         Checks that every selected Google Workspace super-admin has 2-Step Verification enforced.
       </Text>
+      <HStack><Button label="Manage connectors" variant="secondary" href={views.connectors.href} /></HStack>
+      {viewState.connector && <CollectionNotice connector={viewState.connector} />}
 
-      <MetadataList label={{ position: "top" }}>
-        <MetadataListItem label="Connection">
-          <ConnectorHealthText state={viewState.health} />
-        </MetadataListItem>
-      </MetadataList>
+      {collectionBlock(viewState.connector) !== "disconnected" && (
+        <MetadataList label={{ position: "top" }}>
+          <MetadataListItem label="Connection">
+            <ConnectorHealthText state={viewState.health} />
+          </MetadataListItem>
+        </MetadataList>
+      )}
 
       {viewState.refreshFailed && (
         <Banner
