@@ -1,47 +1,23 @@
-import { ApiError, type Check, type CheckStatus, type Observation, type WorkspaceAccess } from "./api";
-import type { components, paths } from "./generated/schema";
-
-export type ReviewResponse =
-  paths["/api/checks/{id}/review"]["get"]["responses"][200]["content"]["application/json"];
-export type CheckReview = components["schemas"]["CheckReview"];
-export type ReviewRole = CheckReview["role"];
-export type ReviewDisposition = components["schemas"]["ReviewDisposition"];
-export type RecordedDisposition = components["schemas"]["RecordedDisposition"];
-export type DispositionRevision = components["schemas"]["DispositionRevision"];
-export type FollowUpStatus = components["schemas"]["FollowUpStatus"];
-export type ReviewFollowUp = components["schemas"]["ReviewFollowUp"];
-export type FollowUpResponse = components["schemas"]["FollowUpResponse"];
-export type ReplayAcknowledgement = components["schemas"]["ReplayAcknowledgement"];
-export type RawReceipt =
-  paths["/api/checks/{id}/review/revisions/{digest}"]["get"]["responses"][200]["content"]["application/json"];
-
-export type ReviewedEvidenceReceipt = Omit<RawReceipt, "evidence"> & {
-  evidence: Check;
-};
-
-export type ParsedMutationResult =
-  | { kind: "updated"; response: ReviewResponse }
-  | { kind: "acknowledged"; acknowledgement: ReplayAcknowledgement };
-
-export type RecordDispositionRequest =
-  paths["/api/checks/{id}/review/disposition"]["post"]["requestBody"]["content"]["application/json"];
-export type CreateFollowUpRequest =
-  paths["/api/checks/{id}/review/follow-ups"]["post"]["requestBody"]["content"]["application/json"];
-export type FollowUpResponseRequest =
-  paths["/api/checks/{id}/review/follow-ups/{followUpId}/responses"]["post"]["requestBody"]["content"]["application/json"];
-export type ResolveFollowUpRequest =
-  paths["/api/checks/{id}/review/follow-ups/{followUpId}/resolve"]["post"]["requestBody"]["content"]["application/json"];
-
-export class ReviewApiError extends ApiError {
-  constructor(
-    status: number,
-    readonly code?: string,
-    readonly currentRevisionDigest?: string,
-  ) {
-    super(status);
-    this.name = "ReviewApiError";
-  }
-}
+import type { Check, CheckStatus, Observation, WorkspaceAccess } from "../api";
+import {
+  ReviewApiError,
+  type CheckReview,
+  type CreateFollowUpRequest,
+  type DispositionRevision,
+  type FollowUpResponse,
+  type FollowUpResponseRequest,
+  type FollowUpStatus,
+  type ParsedMutationResult,
+  type RecordedDisposition,
+  type RecordDispositionRequest,
+  type ReplayAcknowledgement,
+  type ResolveFollowUpRequest,
+  type ReviewDisposition,
+  type ReviewedEvidenceReceipt,
+  type ReviewFollowUp,
+  type ReviewResponse,
+  type ReviewRole,
+} from "./types";
 
 const checkStatuses = new Set<string>(["passed", "failed", "insufficient_evidence"]);
 
@@ -507,21 +483,4 @@ export function createReviewRequestId(): string {
     if (validIdPattern.test(candidate)) return candidate;
   }
   return `req-${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 14)}`.toLowerCase().slice(0, 64);
-}
-
-export function safeExternalReferenceHref(reference: string): string | undefined {
-  try {
-    const parsed = new URL(reference);
-    if (
-      parsed.protocol === "https:"
-      && parsed.hostname.length > 0
-      && parsed.username === ""
-      && parsed.password === ""
-    ) {
-      return parsed.toString();
-    }
-    return undefined;
-  } catch {
-    return undefined;
-  }
 }
