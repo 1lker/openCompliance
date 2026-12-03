@@ -2,6 +2,15 @@
 
 The first release proves one end-to-end control. A self-hosted install collects a scoped GitHub change snapshot, evaluates it, and exports enough information for a second install to reproduce the result offline. Independent reviewers record their conclusions separately.
 
+## Initial assurance programs
+
+| Program | First workflow | Acceptance |
+| --- | --- | --- |
+| SOC 2 readiness, starting with Security | Sample changes during an audit period, inspect independent approval, and pin the evidence and control revision to the engagement. | A reviewer can trace an explicitly selected receipt to its control and versioned criterion. Record incomplete collection windows and preserve separate reviewer conclusions. |
+| ISO/IEC 27001:2022 readiness | Define the ISMS scope, record risks and treatment controls, and export a dated Statement of Applicability. | A later control edit leaves the selected statement, citations and evidence associations intact. The engagement exposes only its authorized selections. |
+
+Store the edition and criterion identifier with each mapping. Operators supply their own control descriptions and supporting records. Management review, risk acceptance, and independent assessment require human evidence. Live connector acceptance requires a consenting test installation and a record of the exact scope observed. [AICPA Trust Services Criteria](https://www.aicpa-cima.com/resources/download/2017-trust-services-criteria-with-revised-points-of-focus-2022) · [ISO/IEC 27001:2022](https://www.iso.org/standard/27001)
+
 ## Sprint 1 · Secure evidence access
 
 - Require authenticated workspace access before handling real evidence. Check object membership before any detail, edit, export, or reviewer download. Define operator and independent reviewer capabilities explicitly. Configure secure sessions, CSRF protection for writes, effective revocation, and audit events for sensitive operations.

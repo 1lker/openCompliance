@@ -144,10 +144,10 @@
         {
           "id": "framework-mappings",
           "title": "Versioned framework mappings",
-          "description": "Link controls and evidence to SOC 2, ISO 27001, NIST, and CIS references while retaining their scope and versions.",
+          "description": "Start with SOC 2 Security and ISO/IEC 27001:2022 readiness. Freeze versioned framework citations in selected statements and audit handoffs.",
           "status": "in_progress",
           "pullRequest": 62,
-          "relatedPullRequests": [63]
+          "relatedPullRequests": [63, 106]
         },
         {
           "id": "program-scope",
