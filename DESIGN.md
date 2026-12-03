@@ -155,7 +155,7 @@ Every status is a word plus an icon, readable in greyscale. Neutral by default; 
 | Source coverage | `Icon` + `Text` with a count (`12 of 14 sources`) | Covered · neutral; Partly covered · warning; Not covered · warning; Not assessed · warning |
 | Check result | `Badge` with icon (the only status `Badge`; category tags such as the role badge stay neutral) | Passed · neutral; Failed · error; Insufficient evidence · warning; Not run · neutral |
 | Reviewer disposition | `Token` with icon, labelled with the reviewer's name | Pending review; Accepted; Exception noted; Follow-up requested; Follow-up resolved · all neutral |
-| Record lifecycle | `Icon` + `Text` beside the title and in the Status column | Draft; In review; Approved; In force; Superseded; Active; Ended; Revoked; Retired; Withdrawn · all neutral |
+| Record lifecycle | `Icon` + `Text` beside the title and in the Status column | Draft; In review; Approved; In force; Superseded; Active; Ended; Revoked; Retired; Withdrawn; Dismissed · all neutral |
 
 - Dispositions stay neutral: the product does not tone an auditor's conclusion. Lifecycle stays neutral: revoked and retired are states, not failures.
 - Use one icon per state across the product; do not reuse a result icon for a lifecycle state. No orange, teal, green, blue or purple statuses.
