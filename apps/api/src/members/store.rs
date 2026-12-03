@@ -1,0 +1,456 @@
+use chrono::{DateTime, Utc};
+use sqlx::PgConnection;
+
+use super::types::{MemberError, MemberRow, NewMember, SignInSetup};
+use crate::{
+    access::{self, Role},
+    oidc_store,
+};
+
+/// Membership changes lock the workspace row first, then membership rows. Every path that
+/// adds, demotes or removes a member takes this lock, so the last-operator rule is checked
+/// against a count no concurrent transaction can change.
+pub(crate) async fn lock_workspace(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT 1 FROM workspaces WHERE id = $1 FOR NO KEY UPDATE")
+        .bind(workspace)
+        .execute(connection)
+        .await?;
+    Ok(())
+}
+
+pub(crate) struct IssuedCode {
+    pub(crate) code: String,
+    pub(crate) expires_at: DateTime<Utc>,
+}
+
+struct Event<'a> {
+    workspace: &'a str,
+    member: &'a str,
+    kind: &'a str,
+    actor: Option<&'a str>,
+    check: Option<&'a str>,
+    previous_role: Option<Role>,
+    role: Option<Role>,
+}
+
+async fn record(connection: &mut PgConnection, event: Event<'_>) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO access_events
+             (workspace_id, member_id, kind, check_id, actor_member_id, previous_role, role)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+    )
+    .bind(event.workspace)
+    .bind(event.member)
+    .bind(event.kind)
+    .bind(event.check)
+    .bind(event.actor)
+    .bind(event.previous_role)
+    .bind(event.role)
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+async fn locked_role(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<Role, MemberError> {
+    sqlx::query_scalar(
+        "SELECT role FROM workspace_members WHERE workspace_id = $1 AND member_id = $2 FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_optional(connection)
+    .await?
+    .ok_or(MemberError::NotFound)
+}
+
+/// Refuses a change that would leave the workspace without an operator. Call after
+/// `lock_workspace` in the same transaction.
+async fn keep_an_operator(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<(), MemberError> {
+    let others: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM workspace_members
+             WHERE workspace_id = $1 AND role = 'operator' AND member_id <> $2
+         )",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_one(connection)
+    .await?;
+    if others {
+        Ok(())
+    } else {
+        Err(MemberError::LastOperator)
+    }
+}
+
+/// Replaces any pending sign-in code of an existing member with a new one-time code.
+/// Only the digest is stored; the code is returned once to the caller.
+pub(crate) async fn issue_code(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    actor: Option<&str>,
+    check: Option<&str>,
+) -> Result<IssuedCode, MemberError> {
+    if !oidc_store::require_preview_policy(connection).await? {
+        return Err(MemberError::SignInMethodUnavailable);
+    }
+    locked_role(connection, workspace, member).await?;
+    let code = access::random_token().map_err(|_| MemberError::Entropy)?;
+    let digest = access::digest_token(&code).ok_or(MemberError::Entropy)?;
+    sqlx::query("DELETE FROM access_codes WHERE workspace_id = $1 AND member_id = $2")
+        .bind(workspace)
+        .bind(member)
+        .execute(&mut *connection)
+        .await?;
+    let expires_at = sqlx::query_scalar(
+        "INSERT INTO access_codes (digest, workspace_id, member_id) VALUES ($1, $2, $3)
+         RETURNING expires_at",
+    )
+    .bind(digest.as_slice())
+    .bind(workspace)
+    .bind(member)
+    .fetch_one(&mut *connection)
+    .await?;
+    record(
+        connection,
+        Event {
+            workspace,
+            member,
+            kind: "access_issued",
+            actor,
+            check,
+            previous_role: None,
+            role: None,
+        },
+    )
+    .await?;
+    Ok(IssuedCode { code, expires_at })
+}
+
+/// Answers a repeated add or reissue. The first response's code is stored only as a digest,
+/// so it cannot be returned again: while the member's code is still unused it is replaced by
+/// a new one, and once it was used there is nothing to return.
+pub(crate) async fn replace_unused_code(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    actor: &str,
+) -> Result<Option<IssuedCode>, MemberError> {
+    let unused: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM access_codes WHERE workspace_id = $1 AND member_id = $2)",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_one(&mut *connection)
+    .await?;
+    if !unused {
+        return Ok(None);
+    }
+    issue_code(connection, workspace, member, Some(actor), None)
+        .await
+        .map(Some)
+}
+
+/// Links an external identity to an existing member.
+pub(crate) async fn link_identity(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    issuer: &str,
+    subject: &str,
+    actor: Option<&str>,
+    check: Option<&str>,
+) -> Result<(), MemberError> {
+    locked_role(connection, workspace, member).await?;
+    let taken: bool = sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM oidc_identities
+             WHERE workspace_id = $1 AND issuer = $2 AND (subject = $3 OR member_id = $4)
+         )",
+    )
+    .bind(workspace)
+    .bind(issuer)
+    .bind(subject)
+    .bind(member)
+    .fetch_one(&mut *connection)
+    .await?;
+    if taken {
+        return Err(MemberError::IdentityTaken);
+    }
+    oidc_store::link(connection, workspace, member, issuer, subject).await?;
+    record(
+        connection,
+        Event {
+            workspace,
+            member,
+            kind: "oidc_identity_linked",
+            actor,
+            check,
+            previous_role: None,
+            role: None,
+        },
+    )
+    .await
+    .map_err(Into::into)
+}
+
+/// Adds a member with a profile, then sets up their sign-in method. A member ID that was
+/// deactivated earlier can be added again; its earlier records keep their attribution.
+pub(crate) async fn add(
+    connection: &mut PgConnection,
+    input: &NewMember,
+    actor: &str,
+    sign_in: SignInSetup<'_>,
+) -> Result<Option<IssuedCode>, MemberError> {
+    let workspace = input.workspace_id.as_str();
+    let member = input.member_id.as_str();
+    let inserted = sqlx::query(
+        "INSERT INTO workspace_members (workspace_id, member_id, role) VALUES ($1, $2, $3)
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(input.role)
+    .execute(&mut *connection)
+    .await?;
+    if inserted.rows_affected() == 0 {
+        return Err(MemberError::MemberExists);
+    }
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles
+             (workspace_id, member_id, display_name, contact_email, created_by_member_id, created_at)
+         VALUES ($1, $2, $3, $4, $5, statement_timestamp())
+         ON CONFLICT (workspace_id, member_id) DO UPDATE SET
+             display_name = EXCLUDED.display_name, contact_email = EXCLUDED.contact_email,
+             created_by_member_id = EXCLUDED.created_by_member_id,
+             created_at = statement_timestamp(),
+             deactivated_by_member_id = NULL, deactivated_at = NULL",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(&input.display_name)
+    .bind(&input.contact_email)
+    .bind(actor)
+    .execute(&mut *connection)
+    .await?;
+    record(
+        connection,
+        Event {
+            workspace,
+            member,
+            kind: "member_added",
+            actor: Some(actor),
+            check: None,
+            previous_role: None,
+            role: Some(input.role),
+        },
+    )
+    .await?;
+    match sign_in {
+        SignInSetup::AccessCode => issue_code(connection, workspace, member, Some(actor), None)
+            .await
+            .map(Some),
+        SignInSetup::Identity { issuer, subject } => {
+            link_identity(
+                connection,
+                workspace,
+                member,
+                issuer,
+                subject,
+                Some(actor),
+                None,
+            )
+            .await?;
+            Ok(None)
+        }
+    }
+}
+
+/// Changes a role in place. Sessions end so the member signs in again under the new role,
+/// and grants that only the previous role could hold end with it.
+pub(crate) async fn change_role(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    role: Role,
+    actor: &str,
+) -> Result<(), MemberError> {
+    let previous = locked_role(connection, workspace, member).await?;
+    if previous == role {
+        return Err(MemberError::RoleUnchanged);
+    }
+    if previous == Role::Operator {
+        keep_an_operator(connection, workspace, member).await?;
+    }
+    sqlx::query(
+        "UPDATE workspace_members SET role = $3 WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(role)
+    .execute(&mut *connection)
+    .await?;
+    sqlx::query("DELETE FROM sessions WHERE workspace_id = $1 AND member_id = $2")
+        .bind(workspace)
+        .bind(member)
+        .execute(&mut *connection)
+        .await?;
+    let lost_grants: &[&str] = match previous {
+        Role::Reviewer => &[
+            "DELETE FROM review_grants WHERE workspace_id = $1 AND member_id = $2",
+            "DELETE FROM audit_engagement_reviewers WHERE workspace_id = $1 AND member_id = $2",
+        ],
+        Role::Tester => {
+            &["DELETE FROM external_finding_assignments WHERE workspace_id = $1 AND member_id = $2"]
+        }
+        Role::Participant => &["DELETE FROM policy_acknowledgement_grants
+             WHERE workspace_id = $1 AND recipient_member_id = $2"],
+        Role::Operator => &[],
+    };
+    for statement in lost_grants {
+        sqlx::query(statement)
+            .bind(workspace)
+            .bind(member)
+            .execute(&mut *connection)
+            .await?;
+    }
+    record(
+        connection,
+        Event {
+            workspace,
+            member,
+            kind: "member_role_changed",
+            actor: Some(actor),
+            check: None,
+            previous_role: Some(previous),
+            role: Some(role),
+        },
+    )
+    .await
+    .map_err(Into::into)
+}
+
+/// Ends a member's access: sessions, pending codes, linked identities and every grant end
+/// with the membership row. Records they authored keep their member ID, and the profile
+/// stays so the name remains readable.
+pub(crate) async fn deactivate(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    actor: &str,
+) -> Result<(), MemberError> {
+    if locked_role(connection, workspace, member).await? == Role::Operator {
+        keep_an_operator(connection, workspace, member).await?;
+    }
+    end_access(connection, workspace, member, Some(actor)).await?;
+    Ok(())
+}
+
+/// Shared revoke step for the CLI recovery path and deactivation. The CLI path is the
+/// recovery tool, so it is not limited by the last-operator rule.
+pub(crate) async fn end_access(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    actor: Option<&str>,
+) -> Result<bool, sqlx::Error> {
+    let deleted =
+        sqlx::query("DELETE FROM workspace_members WHERE workspace_id = $1 AND member_id = $2")
+            .bind(workspace)
+            .bind(member)
+            .execute(&mut *connection)
+            .await?;
+    if deleted.rows_affected() == 0 {
+        return Ok(false);
+    }
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles
+             (workspace_id, member_id, deactivated_by_member_id, deactivated_at)
+         VALUES ($1, $2, $3, statement_timestamp())
+         ON CONFLICT (workspace_id, member_id) DO UPDATE SET
+             deactivated_by_member_id = EXCLUDED.deactivated_by_member_id,
+             deactivated_at = EXCLUDED.deactivated_at",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(actor)
+    .execute(&mut *connection)
+    .await?;
+    record(
+        connection,
+        Event {
+            workspace,
+            member,
+            kind: "access_revoked",
+            actor,
+            check: None,
+            previous_role: None,
+            role: None,
+        },
+    )
+    .await?;
+    Ok(true)
+}
+
+/// One page of active and deactivated members in member ID order.
+pub(crate) async fn page(
+    connection: &mut PgConnection,
+    workspace: &str,
+    after: Option<&str>,
+    only: Option<&str>,
+    limit: i64,
+) -> Result<Vec<MemberRow>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT member_id, display_name, contact_email, role,
+                deactivated_at, identity_linked, code_expires_at, last_signed_in_at
+         FROM (
+             SELECT COALESCE(m.member_id, p.member_id) AS member_id,
+                    p.display_name, p.contact_email, m.role,
+                    CASE WHEN m.member_id IS NULL THEN p.deactivated_at END AS deactivated_at,
+                    EXISTS (
+                        SELECT 1 FROM oidc_identities i
+                        WHERE i.workspace_id = $1 AND i.member_id = m.member_id
+                    ) AS identity_linked,
+                    (SELECT max(c.expires_at) FROM access_codes c
+                     WHERE c.workspace_id = $1 AND c.member_id = m.member_id
+                       AND c.expires_at > statement_timestamp()) AS code_expires_at,
+                    (SELECT e.occurred_at FROM access_events e
+                     WHERE e.workspace_id = $1 AND e.kind = 'signed_in'
+                       AND e.member_id = COALESCE(m.member_id, p.member_id)
+                     ORDER BY e.occurred_at DESC LIMIT 1) AS last_signed_in_at
+             FROM (SELECT * FROM workspace_members WHERE workspace_id = $1) m
+             FULL JOIN (SELECT * FROM workspace_member_profiles WHERE workspace_id = $1) p
+                 USING (member_id)
+         ) members
+         WHERE ($2::text IS NULL OR member_id > $2) AND ($3::text IS NULL OR member_id = $3)
+         ORDER BY member_id LIMIT $4",
+    )
+    .bind(workspace)
+    .bind(after)
+    .bind(only)
+    .bind(limit)
+    .fetch_all(connection)
+    .await
+}
+
+pub(crate) async fn row(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<MemberRow, MemberError> {
+    page(connection, workspace, None, Some(member), 1)
+        .await?
+        .pop()
+        .ok_or(MemberError::NotFound)
+}

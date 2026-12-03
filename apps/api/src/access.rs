@@ -11,7 +11,7 @@ use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use url::{Host, Url};
 use utoipa::ToSchema;
 
-use crate::{ApiError, ApiFailure, AppState, api_error, oidc_store};
+use crate::{ApiError, ApiFailure, AppState, api_error, members, oidc_store};
 
 pub(crate) const DEMO_WORKSPACE: &str = "demo";
 
@@ -186,6 +186,10 @@ pub(crate) fn unavailable(_: sqlx::Error) -> ApiFailure {
     api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable")
 }
 
+pub(crate) fn invalid() -> ApiFailure {
+    api_error(StatusCode::BAD_REQUEST, "invalid_request")
+}
+
 fn unauthorized() -> ApiFailure {
     api_error(StatusCode::UNAUTHORIZED, "sign_in_required")
 }
@@ -277,6 +281,57 @@ pub(crate) async fn workspace_operator(
         return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
     }
     Ok((tx, operator))
+}
+
+/// Operator guard for membership administration. Every other role receives 403 with no
+/// workspace data. The workspace row is locked before any membership row, so concurrent
+/// membership changes in one workspace run one after another.
+pub(crate) async fn member_manager(
+    state: &AppState,
+    headers: &HeaderMap,
+    write: bool,
+) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
+    state.access.require_private_mode()?;
+    if write {
+        state.access.require_origin(headers)?;
+    }
+    let digest = state
+        .access
+        .session_digest(headers)
+        .ok_or_else(unauthorized)?;
+    let mut tx = state.pool.begin().await.map_err(unavailable)?;
+    if write {
+        let workspace =
+            sqlx::query_scalar::<_, String>("SELECT workspace_id FROM sessions WHERE digest = $1")
+                .bind(digest.as_slice())
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(unavailable)?
+                .ok_or_else(unauthorized)?;
+        crate::members::store::lock_workspace(&mut tx, &workspace)
+            .await
+            .map_err(unavailable)?;
+    }
+    let member = session_member(&mut tx, &state.access, headers)
+        .await?
+        .ok_or_else(unauthorized)?;
+    if member.workspace_id == DEMO_WORKSPACE {
+        return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
+    }
+    if member.role != Role::Operator {
+        return Err(api_error(StatusCode::FORBIDDEN, "operator_required"));
+    }
+    if write {
+        let current = match &state.access.oidc {
+            Some(config) => oidc_store::require_current_policy(&mut tx, config.generation).await,
+            None => oidc_store::require_preview_policy(&mut tx).await,
+        }
+        .map_err(unavailable)?;
+        if !current {
+            return Err(unauthorized());
+        }
+    }
+    Ok((tx, member))
 }
 
 pub(crate) async fn require_workspace_role(
@@ -470,28 +525,11 @@ pub(crate) async fn issue_code(
     role: Role,
     check: Option<&str>,
 ) -> Result<String, Box<dyn std::error::Error>> {
-    let token =
-        random_token().map_err(|_| io::Error::other("could not generate an access code"))?;
-    let digest = digest_token(&token).expect("Generated token is valid");
     let mut tx = pool.begin().await?;
-    if !oidc_store::require_preview_policy(&mut tx).await? {
-        return Err(io::Error::other("access codes are available only in preview mode").into());
-    }
     grant(&mut tx, workspace, member, role, check).await?;
-    sqlx::query("DELETE FROM access_codes WHERE workspace_id = $1 AND member_id = $2")
-        .bind(workspace)
-        .bind(member)
-        .execute(&mut *tx)
-        .await?;
-    sqlx::query("INSERT INTO access_codes (digest, workspace_id, member_id) VALUES ($1, $2, $3)")
-        .bind(digest.as_slice())
-        .bind(workspace)
-        .bind(member)
-        .execute(&mut *tx)
-        .await?;
-    event(&mut tx, workspace, member, "access_issued", check).await?;
+    let issued = members::store::issue_code(&mut tx, workspace, member, None, check).await?;
     tx.commit().await?;
-    Ok(token)
+    Ok(issued.code)
 }
 
 pub(crate) async fn grant(
@@ -549,15 +587,8 @@ pub(crate) async fn revoke(
     member: &str,
 ) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
-    let deleted =
-        sqlx::query("DELETE FROM workspace_members WHERE workspace_id = $1 AND member_id = $2")
-            .bind(workspace)
-            .bind(member)
-            .execute(&mut *tx)
-            .await?;
-    if deleted.rows_affected() > 0 {
-        event(&mut tx, workspace, member, "access_revoked", None).await?;
-    }
+    members::store::lock_workspace(&mut tx, workspace).await?;
+    members::store::end_access(&mut tx, workspace, member, None).await?;
     tx.commit().await
 }
 

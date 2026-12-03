@@ -1,0 +1,287 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { components } from "../src/generated/schema";
+
+type Row = components["schemas"]["MemberRow"];
+type Add = components["schemas"]["AddMember"];
+const membersPath = /\/api\/members(?:\?|$)/;
+const operator = { workspaceId: "members-fixture", memberId: "owner", role: "operator" } satisfies WorkspaceAccess;
+const owner: Row = {
+  memberId: "owner", displayName: "Olivia Operator", contactEmail: "olivia@example.test", role: "operator",
+  deactivatedAt: null, identityLinked: false, codeExpiresAt: null, lastSignedInAt: "2026-12-02T09:15:00Z",
+};
+const tester: Row = {
+  ...owner, memberId: "tess", displayName: "Tess Tester", contactEmail: null, role: "tester", lastSignedInAt: null,
+};
+const former: Row = {
+  ...owner, memberId: "rex", displayName: "Rex Reviewer", contactEmail: null, role: null,
+  deactivatedAt: "2026-12-01T08:00:00Z", lastSignedInAt: "2026-11-30T10:00:00Z",
+};
+const code = "a".repeat(64);
+const requestId = expect.stringMatching(/^[a-z0-9_-]{1,64}$/);
+
+async function mockSession(page: Page, access: WorkspaceAccess = operator) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: access }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+}
+
+async function mockDirectory(
+  page: Page,
+  rows: Row[],
+  writes: Array<{ path: string; body: unknown }> = [],
+  failures: { deactivate?: number; vanished?: string } = {},
+) {
+  let members = [...rows];
+  let deactivateFailures = failures.deactivate ?? 0;
+  let vanished = failures.vanished;
+  await page.route(membersPath, (route) => {
+    if (route.request().method() === "POST") {
+      const body: Add = route.request().postDataJSON();
+      writes.push({ path: "/api/members", body });
+      const member: Row = { ...tester, memberId: body.newMemberId, displayName: body.displayName,
+        contactEmail: body.contactEmail ?? null, role: body.role, codeExpiresAt: "2026-12-03T10:15:00Z" };
+      members = [...members, member];
+      return route.fulfill({ json: { access: operator, member, accessCode: { code, expiresAt: "2026-12-03T10:15:00Z" } } });
+    }
+    return route.fulfill({ json: { access: operator, signInMethod: "accessCode", members, nextAfter: null } });
+  });
+  await page.route(/\/api\/members\/[a-z0-9_-]+\/(role|deactivate|access-code)$/, (route) => {
+    const url = new URL(route.request().url());
+    const [, , , memberId, action] = url.pathname.split("/");
+    const body = route.request().postDataJSON();
+    writes.push({ path: url.pathname, body });
+    const current = members.find((row) => row.memberId === memberId)!;
+    if (memberId === "owner") return route.fulfill({ status: 409, json: { error: "last_operator" } });
+    if (memberId === vanished) {
+      vanished = undefined;
+      members = members.map((row) => row.memberId === memberId
+        ? { ...row, role: null, deactivatedAt: "2026-12-03T09:30:00Z" } : row);
+      return route.fulfill({ status: 404, json: { error: "not_found" } });
+    }
+    if (action === "deactivate" && deactivateFailures > 0) {
+      deactivateFailures -= 1;
+      return route.fulfill({ status: 500, json: { error: "internal_error" } });
+    }
+    const member: Row = action === "role" ? { ...current, role: body.role }
+      : action === "deactivate" ? { ...current, role: null, deactivatedAt: "2026-12-03T10:00:00Z" } : current;
+    members = members.map((row) => row.memberId === memberId ? member : row);
+    return route.fulfill({ json: { access: operator, member, accessCode: action === "access-code" ? { code, expiresAt: "2026-12-03T10:15:00Z" } : null } });
+  });
+}
+
+async function openMenu(page: Page, name: string) {
+  await page.getByRole("button", { name: `Actions for ${name}` }).click();
+}
+
+test("operators add a member and see the one-time code once", async ({ page }) => {
+  await mockSession(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  await mockDirectory(page, [owner, tester, former], writes);
+  await page.goto("/?view=members");
+  await expect(page.getByRole("heading", { name: "Members", exact: true, level: 1 })).toBeVisible();
+  const table = page.getByRole("table", { name: "Workspace members" });
+  await expect(table.getByText("Olivia Operator · You")).toBeVisible();
+  await expect(table.getByText("Ended", { exact: true })).toBeVisible();
+  await expect((await new AxeBuilder({ page }).include("#astryx-app-shell-main")
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze()).violations).toEqual([]);
+
+  const addButton = page.getByRole("button", { name: "Add member", exact: true });
+  await addButton.click();
+  const dialog = page.getByRole("dialog", { name: "Add member" });
+  const memberIdField = dialog.getByRole("textbox", { name: /Member ID/ });
+  await memberIdField.fill("Not Valid");
+  await memberIdField.press("Tab");
+  await expect(memberIdField).toHaveAttribute("aria-invalid", "true");
+  await memberIdField.fill("");
+  await dialog.getByRole("button", { name: "Add member" }).click();
+  await expect(dialog.getByRole("textbox", { name: /Display name/ })).toHaveAttribute("aria-invalid", "true");
+  await expect(dialog.getByRole("textbox", { name: /Member ID/ })).toHaveAttribute("aria-invalid", "true");
+  expect(writes).toHaveLength(0);
+
+  await dialog.getByRole("textbox", { name: /Display name/ }).fill("Paula Participant");
+  await dialog.getByRole("textbox", { name: /Member ID/ }).fill("paula");
+  await dialog.getByRole("combobox", { name: /Role/ }).click();
+  await page.getByRole("option", { name: "Participant" }).click();
+  await dialog.getByRole("button", { name: "Add member" }).click();
+
+  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Paula Participant" });
+  await expect(codeDialog.getByText(code)).toBeVisible();
+  await expect(codeDialog.getByRole("button", { name: "Copy sign-in code" })).toBeFocused();
+  await expect(codeDialog.getByRole("button", { name: "Done" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(codeDialog).toBeVisible();
+  expect(writes[0]).toEqual({ path: "/api/members", body: {
+    workspaceId: operator.workspaceId, memberId: operator.memberId, newMemberId: "paula",
+    displayName: "Paula Participant", contactEmail: null, role: "participant", oidcSubject: null, requestId,
+  } });
+  await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
+  await codeDialog.getByRole("button", { name: "Done" }).click();
+  await expect(codeDialog).toBeHidden();
+  await expect(page.getByText(code)).toHaveCount(0);
+  await expect(table.getByText("Paula Participant")).toBeVisible();
+  await expect(addButton).toBeFocused();
+});
+
+test("operators change a role in place and focus returns to the row menu", async ({ page }) => {
+  await mockSession(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  await mockDirectory(page, [owner, tester], writes);
+  await page.goto("/?view=members");
+
+  await openMenu(page, "Tess Tester");
+  await page.getByRole("menuitem", { name: "Change role" }).click();
+  const roleDialog = page.getByRole("dialog", { name: "Change role for Tess Tester" });
+  await roleDialog.getByRole("button", { name: "Change role" }).click();
+  await expect(roleDialog.getByRole("combobox", { name: /New role/ })).toHaveAttribute("aria-invalid", "true");
+  expect(writes).toHaveLength(0);
+  await roleDialog.getByRole("combobox", { name: /New role/ }).click();
+  await expect(page.getByRole("option", { name: /Tester/ })).toHaveAttribute("aria-disabled", "true");
+  await page.getByRole("option", { name: "Operator" }).click();
+  await roleDialog.getByRole("button", { name: "Change role" }).click();
+  await expect(roleDialog).toBeHidden();
+  expect(writes.at(-1)).toEqual({ path: "/api/members/tess/role", body: {
+    workspaceId: operator.workspaceId, memberId: operator.memberId, role: "operator", requestId,
+  } });
+  const table = page.getByRole("table", { name: "Workspace members" });
+  await expect(table.getByRole("row").filter({ hasText: "Tess Tester" }).getByText("Operator", { exact: true })).toHaveCount(
+    page.viewportSize()!.width < 768 ? 0 : 1,
+  );
+  await expect(page.getByRole("button", { name: "Actions for Tess Tester" })).toBeFocused();
+
+  await openMenu(page, "Olivia Operator");
+  await expect(page.getByRole("menuitem", { name: "Deactivate" })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Change role" }).click();
+  const selfDialog = page.getByRole("dialog", { name: "Change role for Olivia Operator" });
+  await selfDialog.getByRole("combobox", { name: /New role/ }).click();
+  await page.getByRole("option", { name: "Tester" }).click();
+  await selfDialog.getByRole("button", { name: "Change role" }).click();
+  await expect(selfDialog.getByRole("alert")).toBeVisible();
+  await expect(selfDialog).toBeVisible();
+  expect(writes.at(-1)?.path).toBe("/api/members/owner/role");
+});
+
+test("operators reissue a sign-in code that is shown once", async ({ page }) => {
+  await mockSession(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  await mockDirectory(page, [owner, tester], writes);
+  await page.goto("/?view=members");
+
+  await openMenu(page, "Tess Tester");
+  await page.getByRole("menuitem", { name: "Issue new sign-in code" }).click();
+  const codeDialog = page.getByRole("alertdialog", { name: "Sign-in code for Tess Tester" });
+  await expect(codeDialog.getByText(code)).toBeVisible();
+  await expect(codeDialog.getByRole("button", { name: "Copy sign-in code" })).toBeFocused();
+  expect(writes.at(-1)).toEqual({ path: "/api/members/tess/access-code", body: {
+    workspaceId: operator.workspaceId, memberId: operator.memberId, requestId,
+  } });
+  await page.keyboard.press("Escape");
+  await expect(codeDialog).toBeVisible();
+  await codeDialog.getByRole("checkbox", { name: "I stored this sign-in code" }).check();
+  await codeDialog.getByRole("button", { name: "Done" }).click();
+  await expect(codeDialog).toBeHidden();
+  await expect(page.getByText(code)).toHaveCount(0);
+  expect(page.url()).not.toContain(code);
+  await expect(page.getByRole("button", { name: "Actions for Tess Tester" })).toBeFocused();
+});
+
+test("deactivation confirms with focus on Cancel and stays open after a failure", async ({ page }) => {
+  await mockSession(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  const quinn: Row = { ...tester, memberId: "quinn", displayName: "Quinn Participant", role: "participant" };
+  await mockDirectory(page, [owner, quinn, tester], writes, { deactivate: 1 });
+  await page.goto("/?view=members");
+  const deactivations = () => writes.filter((write) => write.path.endsWith("/deactivate"));
+
+  await openMenu(page, "Quinn Participant");
+  await page.getByRole("menuitem", { name: "Deactivate" }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Deactivate Quinn Participant?" });
+  await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(confirm).toBeHidden();
+  expect(deactivations()).toHaveLength(0);
+  await expect(page.getByRole("button", { name: "Actions for Quinn Participant" })).toBeFocused();
+
+  await openMenu(page, "Quinn Participant");
+  await page.getByRole("menuitem", { name: "Deactivate" }).click();
+  await confirm.getByRole("button", { name: "Deactivate member" }).click();
+  await expect(confirm.getByRole("button", { name: "Retry deactivation" })).toBeVisible();
+  await expect(confirm).toBeVisible();
+  expect(deactivations()).toHaveLength(1);
+
+  await confirm.getByRole("button", { name: "Retry deactivation" }).click();
+  await expect(confirm).toBeHidden();
+  expect(deactivations()).toHaveLength(2);
+  const [first, retry] = deactivations().map((write) => (write.body as { requestId: string }).requestId);
+  expect(retry).toBe(first);
+  const row = page.getByRole("table", { name: "Workspace members" }).getByRole("row").filter({ hasText: "Quinn Participant" });
+  await expect(row.getByText("Ended")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Actions for Quinn Participant" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Actions for Tess Tester" })).toBeFocused();
+});
+
+test("a member another operator already changed reloads the list and says so", async ({ page }) => {
+  await mockSession(page);
+  const writes: Array<{ path: string; body: unknown }> = [];
+  const quinn: Row = { ...tester, memberId: "quinn", displayName: "Quinn Participant", role: "participant" };
+  await mockDirectory(page, [owner, quinn, tester], writes, { vanished: "quinn" });
+  let reads = 0;
+  page.on("request", (request) => {
+    if (request.method() === "GET" && membersPath.test(request.url())) reads += 1;
+  });
+  await page.goto("/?view=members");
+  const table = page.getByRole("table", { name: "Workspace members" });
+  await expect(table).toBeVisible();
+  const readsBefore = reads;
+
+  await openMenu(page, "Quinn Participant");
+  await page.getByRole("menuitem", { name: "Deactivate" }).click();
+  const confirm = page.getByRole("alertdialog", { name: "Deactivate Quinn Participant?" });
+  await confirm.getByRole("button", { name: "Deactivate member" }).click();
+
+  await expect(page.getByLabel("Notifications").getByText("This member was changed by another operator")).toBeVisible();
+  await expect(confirm).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Members unavailable" })).toHaveCount(0);
+  await expect(table).toBeVisible();
+  await expect(table.getByRole("row").filter({ hasText: "Quinn Participant" }).getByText("Ended")).toBeVisible();
+  await expect(table.getByText("Tess Tester")).toBeVisible();
+  expect(reads).toBe(readsBefore + 1);
+});
+
+test("a member list that cannot be found keeps the Members view unavailable", async ({ page }) => {
+  await mockSession(page);
+  await page.route(membersPath, (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.goto("/?view=members");
+  await expect(page.getByRole("heading", { name: "Members unavailable" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Workspace members" })).toHaveCount(0);
+});
+
+test("the member list fits narrow screens with a 44 px action target", async ({ page }) => {
+  await mockSession(page);
+  await mockDirectory(page, [owner, tester, former]);
+  await page.goto("/?view=members");
+  const menu = page.getByRole("button", { name: "Actions for Tess Tester" });
+  await expect(menu).toBeVisible();
+  const box = (await menu.boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+  if (page.viewportSize()!.width < 768) {
+    await expect(page.getByRole("columnheader")).toHaveCount(2);
+  }
+});
+
+for (const role of ["reviewer", "tester", "participant"] as const) {
+  test(`${role} sessions have no Members view`, async ({ page }) => {
+    const access = { ...operator, memberId: "someone", role } satisfies WorkspaceAccess;
+    await mockSession(page, access);
+    let requested = false;
+    await page.route(membersPath, (route) => {
+      requested = true;
+      return route.fulfill({ status: 403, json: { error: "operator_required" } });
+    });
+    await page.goto("/?view=members");
+    await expect(page.getByRole("table", { name: "Workspace members" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Members", exact: true })).toHaveCount(0);
+    expect(requested).toBe(false);
+  });
+}

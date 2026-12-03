@@ -12,7 +12,7 @@ use crate::{
     api_error, valid_id,
 };
 
-const PAGE_SIZE: usize = 30;
+pub(crate) const PAGE_SIZE: usize = 30;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
