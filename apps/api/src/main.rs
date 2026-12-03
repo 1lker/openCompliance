@@ -1301,12 +1301,12 @@ struct CheckSummaryQuery {
     get, path = "/api/check-summaries", operation_id = "listCheckSummaries",
     params(
         ("limit" = Option<u16>, Query, description = "Page size from 1 to 100. Defaults to 25."),
-        ("search" = Option<String>, Query, description = "Text the check title or repository contains, ignoring case"),
+        ("search" = Option<String>, Query, description = "Text the check title or repository contains, ignoring case and surrounding whitespace"),
         ("afterCheckedAt" = Option<DateTime<Utc>>, Query, description = "Copy checkedAt verbatim from nextCursor. Requires afterId."),
         ("afterId" = Option<String>, Query, description = "Copy id from nextCursor. Requires afterCheckedAt.")
     ),
     responses(
-        (status = 200, description = "Authorized check summaries ordered by checkedAt descending and ID ascending", body = CheckSummaries),
+        (status = 200, description = "Authorized check summaries ordered by checkedAt descending and ID ascending. Only the first page of an unfiltered list is recorded as an Evidence viewed activity event", body = CheckSummaries),
         (status = 400, description = "Invalid page size or exclusive cursor", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 500, description = "Check summaries could not be read", body = ApiError)
@@ -1327,7 +1327,8 @@ async fn list_check_summaries(
     let search = query
         .search
         .as_deref()
-        .filter(|search| !search.trim().is_empty());
+        .map(str::trim)
+        .filter(|search| !search.is_empty());
     if search.is_some_and(|search| search.contains('\0')) {
         return Err(invalid());
     }
@@ -1340,10 +1341,16 @@ async fn list_check_summaries(
         }
         _ => return Err(invalid()),
     };
+    // Later pages and searches are reads inside one visit; only opening the list leaves an event.
+    let opens_list = cursor.is_none() && search.is_none();
     let mut summaries = checks::summaries(&mut tx, member.as_ref(), limit, cursor, search)
         .await
         .map_err(access::unavailable)?;
-    finish_checks_read(tx, member.as_ref(), None).await?;
+    if opens_list {
+        finish_checks_read(tx, member.as_ref(), None).await?;
+    } else {
+        tx.commit().await.map_err(access::unavailable)?;
+    }
     summaries.access = member;
     Ok(Json(summaries))
 }

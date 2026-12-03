@@ -6064,7 +6064,7 @@ export interface operations {
             query?: {
                 /** @description Page size from 1 to 100. Defaults to 25. */
                 limit?: number;
-                /** @description Text the check title or repository contains, ignoring case */
+                /** @description Text the check title or repository contains, ignoring case and surrounding whitespace */
                 search?: string;
                 /** @description Copy checkedAt verbatim from nextCursor. Requires afterId. */
                 afterCheckedAt?: string;
@@ -6077,7 +6077,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Authorized check summaries ordered by checkedAt descending and ID ascending */
+            /** @description Authorized check summaries ordered by checkedAt descending and ID ascending. Only the first page of an unfiltered list is recorded as an Evidence viewed activity event */
             200: {
                 headers: {
                     [name: string]: unknown;

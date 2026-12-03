@@ -1358,7 +1358,7 @@
           {
             "name": "search",
             "in": "query",
-            "description": "Text the check title or repository contains, ignoring case",
+            "description": "Text the check title or repository contains, ignoring case and surrounding whitespace",
             "required": false,
             "schema": {
               "type": "string"
@@ -1386,7 +1386,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Authorized check summaries ordered by checkedAt descending and ID ascending",
+            "description": "Authorized check summaries ordered by checkedAt descending and ID ascending. Only the first page of an unfiltered list is recorded as an Evidence viewed activity event",
             "content": {
               "application/json": {
                 "schema": {

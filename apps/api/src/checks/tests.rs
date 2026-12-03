@@ -729,6 +729,8 @@ async fn check_search_pages_within_the_scope_and_ignores_case() {
     assert_eq!(summary_ids(&by_title), ["bulk-0017"]);
     let (_, none) = get(&app, &search("%", ""), Some(&operator)).await;
     assert!(summary_ids(&none).is_empty());
+    let (_, padded) = get(&app, &search("  MOBILE\t", "&limit=100"), Some(&operator)).await;
+    assert_eq!(summary_ids(&padded), summary_ids(&mobile));
     let (_, blank) = get(&app, &search("  ", ""), Some(&operator)).await;
     assert_eq!(
         summary_ids(&blank).len(),
@@ -743,4 +745,70 @@ async fn check_search_pages_within_the_scope_and_ignores_case() {
     assert_eq!(summary_ids(&scoped), ["bulk-0004"]);
     let (_, hidden) = get(&app, &search("mobile", ""), Some(&reviewer)).await;
     assert!(summary_ids(&hidden).is_empty());
+}
+
+async fn evidence_read_events(pool: &PgPool, workspace: &str, member: &str) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE workspace_id = $1 AND member_id = $2 AND kind = 'evidence_read'",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn only_the_first_unfiltered_page_and_an_opened_check_record_evidence_viewed() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state, Path::new("unused"));
+    let operator = sign_in(&app, &pool, &workspace, "operator", Role::Operator, None).await;
+    seed_many(&pool, &workspace, 60).await;
+    assert_eq!(evidence_read_events(&pool, &workspace, "operator").await, 0);
+
+    let (status, first) = get(&app, "/api/check-summaries", Some(&operator)).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    assert_eq!(evidence_read_events(&pool, &workspace, "operator").await, 1);
+
+    let cursor = &first["nextCursor"];
+    let paged = format!(
+        "/api/check-summaries?afterCheckedAt={}&afterId={}",
+        url::form_urlencoded::byte_serialize(cursor["checkedAt"].as_str().unwrap().as_bytes())
+            .collect::<String>(),
+        cursor["id"].as_str().unwrap()
+    );
+    for path in [
+        paged.as_str(),
+        "/api/check-summaries?search=mobile",
+        "/api/check-summaries?limit=7&search=%20payments%20",
+    ] {
+        let (status, body) = get(&app, path, Some(&operator)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let (status, blank) = get(&app, "/api/check-summaries?search=%20%20", Some(&operator)).await;
+    assert_eq!(status, StatusCode::OK, "{blank}");
+    assert_eq!(
+        evidence_read_events(&pool, &workspace, "operator").await,
+        2,
+        "a blank search is the unfiltered list; a cursor page and a search leave no event"
+    );
+
+    let (status, _) = get(&app, "/api/checks/bulk-0001", Some(&operator)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(evidence_read_events(&pool, &workspace, "operator").await, 3);
 }
