@@ -3,17 +3,72 @@ import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
+import { Icon } from "@astryxdesign/core/Icon";
+import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
-import { CheckTimestamp } from "../WorkspaceOverview";
+import { packHref } from "../framework-packs/pack-display";
+import { DateText } from "../ui/DateText";
+import { citationsWithoutRequirement } from "./controlFrameworkRows";
+import { requirementKey, type ControlRequirement } from "./controlRequirementTransport";
 import FrameworkReferenceForm from "./FrameworkReferenceForm";
-import { frameworkLabels } from "./frameworkReferenceTransport";
+import { frameworkLabels, type FrameworkReference } from "./frameworkReferenceTransport";
 import type { Control } from "./transport";
 import { useControlFrameworkReferences } from "./useControlFrameworkReferences";
+import { useControlRequirements } from "./useControlRequirements";
+
+function MappedFacts({ controlRevision, mappedAt }: { controlRevision: number; mappedAt: string }) {
+  return (
+    <Text type="supporting">
+      Control revision {controlRevision} · Mapped <DateText value={mappedAt} />
+    </Text>
+  );
+}
+
+function RequirementRow({ requirement }: { requirement: ControlRequirement }) {
+  const { origin, framework, edition, packName, packActive, requirementIdentifier, requirementTitle } = requirement;
+  const name = (
+    <HStack gap={2} wrap="wrap" vAlign="center">
+      <Code style={{ overflowWrap: "anywhere" }}>{requirementIdentifier}</Code>
+      <Text>{requirementTitle}</Text>
+    </HStack>
+  );
+  return (
+    <ListItem label={packName} description={(
+      <VStack gap={1}>
+        {packActive
+          ? <Link href={packHref({ origin, framework, edition }, requirementIdentifier)} hasUnderline>{name}</Link>
+          : name}
+        <Text type="supporting">{origin === "custom" ? "Custom pack · " : ""}Edition {edition}</Text>
+        {!packActive && (
+          <HStack gap={1} vAlign="center">
+            <Icon icon="stop" size="sm" />
+            <Text type="supporting">Pack not active</Text>
+          </HStack>
+        )}
+        <MappedFacts controlRevision={requirement.controlRevision} mappedAt={requirement.mappedAt} />
+      </VStack>
+    )} />
+  );
+}
+
+function CitationRow({ reference }: { reference: FrameworkReference }) {
+  return (
+    <ListItem label={frameworkLabels[reference.framework]} description={(
+      <VStack gap={1}>
+        <HStack gap={2} wrap="wrap" vAlign="center">
+          <Code style={{ overflowWrap: "anywhere" }}>{reference.referenceCode}</Code>
+        </HStack>
+        <Text type="supporting">Edition {reference.edition}</Text>
+        <MappedFacts controlRevision={reference.controlRevision} mappedAt={reference.mappedAt} />
+      </VStack>
+    )} />
+  );
+}
 
 export default function ControlFrameworkReferences({
   access, control, needsReload, onAccessError, onStaleControl, onReloadControl,
@@ -26,6 +81,10 @@ export default function ControlFrameworkReferences({
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
 }) {
   const vm = useControlFrameworkReferences(access, control, needsReload, onAccessError, onStaleControl, onReloadControl);
+  const mapped = useControlRequirements(access, control.id, onAccessError);
+  const requirements = mapped.state.status === "ready" ? mapped.state.requirements : [];
+  const citations = citationsWithoutRequirement(vm.page?.references ?? [], requirements);
+  const listed = requirements.length + citations.length;
   const addButton = useRef<HTMLButtonElement>(null);
   const reloadButton = useRef<HTMLButtonElement>(null);
   const hadForm = useRef(false);
@@ -56,30 +115,24 @@ export default function ControlFrameworkReferences({
           onSave={vm.save} onCancel={vm.closeForm} />
       )}
       {vm.confirmation && <Text as="p" role="status">{vm.confirmation}</Text>}
-      {listBusy && <Spinner label="Loading framework references" />}
+      {(listBusy || mapped.state.status === "loading") && <Spinner label="Loading framework references" />}
+      {mapped.state.status === "error" && (
+        <Banner status="error" role="alert" title="Could not load framework requirements."
+          endContent={<Button label="Retry loading framework requirements" variant="secondary" onClick={mapped.retry} />} />
+      )}
       {vm.listStatus === "error" && (
         <Banner status="error" role="alert" title={nextBefore ? "Could not load older framework references." : "Could not load framework references."}
           endContent={<Button label="Retry loading framework references" variant="secondary"
             isDisabled={vm.busy || vm.formOpen} onClick={() => void vm.load(nextBefore)} />} />
       )}
-      {vm.page?.references.length ? (
+      {listed > 0 ? (
         <List hasDividers aria-label="Control framework references">
-          {vm.page.references.map((reference) => (
-            <ListItem key={reference.id} label={frameworkLabels[reference.framework]} description={(
-              <VStack gap={1}>
-                <HStack wrap="wrap" gap={3}>
-                  <Text type="supporting">Edition <Code>{reference.edition}</Code></Text>
-                  <Text type="supporting">Reference code <Code style={{ overflowWrap: "anywhere" }}>{reference.referenceCode}</Code></Text>
-                </HStack>
-                <Text type="supporting">Control revision {reference.controlRevision}</Text>
-                <Text type="supporting">
-                  Mapped by <Code>{reference.mappedByMemberId}</Code> on <CheckTimestamp value={reference.mappedAt} />
-                </Text>
-              </VStack>
-            )} />
+          {requirements.map((requirement) => (
+            <RequirementRow key={requirementKey(requirement)} requirement={requirement} />
           ))}
+          {citations.map((reference) => <CitationRow key={reference.id} reference={reference} />)}
         </List>
-      ) : vm.page && <Text as="p" color="secondary">No framework references recorded.</Text>}
+      ) : vm.page && mapped.state.status === "ready" && <Text as="p" color="secondary">No framework references recorded.</Text>}
       {nextBefore && vm.listStatus !== "error" && (
         <VStack hAlign="start">
           <Button label="Load older framework references" variant="secondary" isLoading={listBusy}

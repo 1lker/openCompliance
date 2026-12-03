@@ -99,6 +99,7 @@ export function useGoogleWorkspaceConnector(
           kind: "ready",
           oidc,
           latest: latestResult.latest,
+          health: latestResult.health,
           loadedAt,
           refreshFailed: false,
         });
