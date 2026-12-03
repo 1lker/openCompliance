@@ -110,11 +110,13 @@ export default function GoogleWorkspaceConnector({
       <HStack><Button label="Manage connectors" variant="secondary" href={views.connectors.href} /></HStack>
       {viewState.connector && <CollectionNotice connector={viewState.connector} />}
 
-      <MetadataList label={{ position: "top" }}>
-        <MetadataListItem label="Connection">
-          <ConnectorHealthText state={viewState.health} />
-        </MetadataListItem>
-      </MetadataList>
+      {collectionBlock(viewState.connector) !== "disconnected" && (
+        <MetadataList label={{ position: "top" }}>
+          <MetadataListItem label="Connection">
+            <ConnectorHealthText state={viewState.health} />
+          </MetadataListItem>
+        </MetadataList>
+      )}
 
       {viewState.refreshFailed && (
         <Banner

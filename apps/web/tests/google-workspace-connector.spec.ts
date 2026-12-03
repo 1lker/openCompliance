@@ -515,10 +515,12 @@ test.describe("Google Workspace Directory operator screen", () => {
     const reads = await routeInventory(page, operatorAccess, () => [item]);
     const start = page.getByRole("button", { name: "Start collection", exact: true });
     const link = page.getByRole("link", { name: "Open Connectors" });
+    const health = page.getByRole("main").getByText("Connected", { exact: true });
 
     await page.goto("/?view=google-workspace");
     await expect(start).toBeEnabled();
     await expect(link).toHaveCount(0);
+    await expect(health).toBeVisible();
     expect(reads()).toBe(1);
 
     item = disconnected("google_workspace");
@@ -528,6 +530,8 @@ test.describe("Google Workspace Directory operator screen", () => {
     await expect(notice).toContainText("Priya Shah");
     await expect(notice.locator('time[datetime="2026-12-03T09:10:00Z"]')).toHaveCount(1);
     await expect(start).toBeDisabled();
+    // The inventory's disconnection replaces the last recorded health, as on Connectors.
+    await expect(health).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Export collection", exact: true })).toBeEnabled();
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);
