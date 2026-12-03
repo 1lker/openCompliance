@@ -160,6 +160,11 @@ pub(crate) async fn append(
         Role::Operator,
     )
     .await?;
+    input
+        .definition
+        .evidence
+        .require_assignee(&mut tx, &member.workspace_id)
+        .await?;
     sqlx::query(
         "INSERT INTO program_control_revisions
              (workspace_id,control_id,revision,definition,revised_by_member_id,request_id)

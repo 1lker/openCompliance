@@ -146,6 +146,8 @@ pub(crate) struct AppState {
         control_register::evidence_requests::submit,
         control_register::evidence_requests::detail,
         control_register::evidence_requests::review::record,
+        control_register::evidence_schedule::periods::list,
+        control_register::evidence_schedule::periods::request,
         access::sign_in,
         access::sign_out,
         google_routes::start,
@@ -422,6 +424,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         .github
         .is_some()
         .then(|| tokio::spawn(github_schedule::run(state.clone())));
+    let evidence_schedule =
+        tokio::spawn(control_register::evidence_schedule::job::run(state.clone()));
     let google = google_routes::Config::load(&state.access, state.oidc.is_some())?;
     let mut router = app(state, Path::new(&web_dist));
     if let Some(config) = google {
@@ -437,6 +441,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         scheduler.abort();
         let _ = scheduler.await;
     }
+    evidence_schedule.abort();
+    let _ = evidence_schedule.await;
     result?;
     Ok(())
 }
@@ -795,6 +801,12 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             "/controls/{id}/manual-evidence",
             get(control_register::manual_evidence::list)
                 .post(control_register::manual_evidence::record)
+                .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/controls/{id}/evidence-periods",
+            get(control_register::evidence_schedule::periods::list)
+                .post(control_register::evidence_schedule::periods::request)
                 .layer(DefaultBodyLimit::max(2 * 1024)),
         )
         .route(

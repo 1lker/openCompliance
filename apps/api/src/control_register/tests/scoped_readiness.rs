@@ -269,7 +269,8 @@ async fn classifies_exact_scope_revisions_and_pages_without_disclosing_evidence(
         page["counts"],
         json!({
             "currentEvidence":2,"earlierEvidenceOnly":1,"noEvidence":32,"earlierScopeOnly":1,
-            "currentCheckOutcomes":{"passed":1,"failed":1,"insufficientEvidence":1}
+            "currentCheckOutcomes":{"passed":1,"failed":1,"insufficientEvidence":1},
+            "freshness":{"current":2,"dueSoon":0,"stale":0,"neverProvided":33,"evidenced":1,"checkNotPassing":1}
         })
     );
     let controls = page["controls"].as_array().unwrap();
@@ -304,7 +305,14 @@ async fn classifies_exact_scope_revisions_and_pages_without_disclosing_evidence(
         ("exception-only", "none", 1, false, false, false),
     ] {
         let row = controls.iter().find(|row| row["title"] == title).unwrap();
-        assert_eq!(row.as_object().unwrap().len(), 9);
+        assert_eq!(row.as_object().unwrap().len(), 11);
+        let (freshness, evidenced) = match title {
+            "manual" => ("current", true),
+            "failed" => ("current", false),
+            _ => ("never_provided", false),
+        };
+        assert_eq!(row["freshness"]["state"], freshness);
+        assert_eq!(row["evidenced"], evidenced);
         assert_eq!(row["revision"], revision);
         assert_eq!(row["ownerActive"], active);
         assert_eq!(
@@ -336,7 +344,8 @@ async fn classifies_exact_scope_revisions_and_pages_without_disclosing_evidence(
         duplicate_name["counts"],
         json!({
             "currentEvidence":0,"earlierEvidenceOnly":0,"noEvidence":0,"earlierScopeOnly":1,
-            "currentCheckOutcomes":{"passed":0,"failed":0,"insufficientEvidence":0}
+            "currentCheckOutcomes":{"passed":0,"failed":0,"insufficientEvidence":0},
+            "freshness":{"current":0,"dueSoon":0,"stale":0,"neverProvided":0,"evidenced":0,"checkNotPassing":0}
         })
     );
 

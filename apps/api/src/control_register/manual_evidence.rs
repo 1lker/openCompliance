@@ -27,7 +27,7 @@ use crate::{
 
 pub(crate) const EVIDENCE_FIELDS: &str =
     "id::text AS id, control_revision, title, document_reference,
-    document_digest, evidence_on, recorded_at, submitted_by_member_id";
+    document_digest, evidence_on, covers_from, covers_to, valid_until, recorded_at, submitted_by_member_id";
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -41,7 +41,42 @@ pub(crate) struct RecordManualEvidence {
     document_reference: String,
     /// Submitter-provided SHA-256 of the exact document bytes, prefixed with sha256:.
     document_digest: String,
+    /// Day the evidenced activity happened, or the as-of date when no period is given.
     evidence_on: NaiveDate,
+    #[serde(flatten)]
+    dates: EvidenceDates,
+}
+
+/// The period an evidence record covers and how long it stays valid. Without a period the
+/// record covers its evidence date only.
+#[derive(Clone, Copy, Debug, Default, Deserialize, FromRow, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct EvidenceDates {
+    pub(crate) covers_from: Option<NaiveDate>,
+    pub(crate) covers_to: Option<NaiveDate>,
+    /// Last day the record counts as current evidence.
+    pub(crate) valid_until: Option<NaiveDate>,
+}
+
+impl EvidenceDates {
+    pub(crate) fn validate(&self, evidence_on: NaiveDate) -> Result<(), ApiFailure> {
+        let in_range =
+            |day: Option<NaiveDate>| day.is_none_or(|day| (1..=9999).contains(&day.year()));
+        let period = match (self.covers_from, self.covers_to) {
+            (Some(from), Some(to)) => from <= to,
+            (None, None) => true,
+            _ => false,
+        };
+        if !period
+            || ![self.covers_from, self.covers_to, self.valid_until]
+                .into_iter()
+                .all(in_range)
+            || self.valid_until.is_some_and(|until| until < evidence_on)
+        {
+            return Err(invalid());
+        }
+        Ok(())
+    }
 }
 
 impl RecordManualEvidence {
@@ -60,7 +95,8 @@ impl RecordManualEvidence {
             &self.document_reference,
             &self.document_digest,
             self.evidence_on,
-        )
+        )?;
+        self.dates.validate(self.evidence_on)
     }
 }
 
@@ -95,6 +131,10 @@ pub(crate) struct ManualEvidence {
     document_reference: String,
     pub(crate) document_digest: String,
     evidence_on: NaiveDate,
+    #[serde(flatten)]
+    #[sqlx(flatten)]
+    dates: EvidenceDates,
+    /// When the server recorded the evidence.
     recorded_at: DateTime<Utc>,
     submitted_by_member_id: String,
 }
@@ -106,6 +146,7 @@ impl ManualEvidence {
             && self.document_reference == input.document_reference
             && self.document_digest == input.document_digest
             && self.evidence_on == input.evidence_on
+            && self.dates == input.dates
     }
 }
 
@@ -237,6 +278,7 @@ pub(crate) async fn record(
             document_reference: &input.document_reference,
             document_digest: &input.document_digest,
             evidence_on: input.evidence_on,
+            dates: input.dates,
             request_id: &input.request_id,
         },
     )
@@ -257,6 +299,7 @@ pub(super) struct NewManualEvidence<'a> {
     pub(super) document_reference: &'a str,
     pub(super) document_digest: &'a str,
     pub(super) evidence_on: NaiveDate,
+    pub(super) dates: EvidenceDates,
     pub(super) request_id: &'a str,
 }
 
@@ -269,8 +312,8 @@ pub(super) async fn insert_metadata(
     let evidence = sqlx::query_as(&format!(
         "INSERT INTO control_manual_evidence
              (workspace_id,control_id,control_revision,title,document_reference,document_digest,
-              evidence_on,submitted_by_member_id,request_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+              evidence_on,submitted_by_member_id,request_id,covers_from,covers_to,valid_until)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
          RETURNING {EVIDENCE_FIELDS}"
     ))
     .bind(&member.workspace_id)
@@ -282,6 +325,9 @@ pub(super) async fn insert_metadata(
     .bind(input.evidence_on)
     .bind(&member.member_id)
     .bind(input.request_id)
+    .bind(input.dates.covers_from)
+    .bind(input.dates.covers_to)
+    .bind(input.dates.valid_until)
     .fetch_one(&mut *connection)
     .await
     .map_err(access::unavailable)?;

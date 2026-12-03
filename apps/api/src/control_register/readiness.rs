@@ -9,8 +9,10 @@ use sqlx::{FromRow, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    LATEST_CONTROL_REVISION, PAGE_SIZE, evidence_on, invalid, manual_evidence_on, not_found,
-    operator, positive_id, program_scope::ScopeKind,
+    LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, evidence_on,
+    evidence_schedule::{Freshness, freshness_join},
+    invalid, manual_evidence_on, not_found, operator, positive_id,
+    program_scope::ScopeKind,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
@@ -52,6 +54,10 @@ struct ScopeEvidenceControl {
     has_current_check_evidence: bool,
     /// Recorded outcomes of check receipts pinned to this exact control revision.
     current_check_outcomes: ScopeCheckOutcomes,
+    /// How recent the evidence on the current revision is under the control's schedule.
+    freshness: Freshness,
+    /// Fresh (current or due soon) and no pinned check on the current revision failed or lacked evidence.
+    evidenced: bool,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -75,6 +81,21 @@ struct ScopeEvidenceCounts {
     earlier_scope_only: i64,
     /// Outcomes of all check receipts pinned to current applicable control revisions in this scope, including controls outside the page.
     current_check_outcomes: ScopeCheckOutcomes,
+    /// Freshness of the controls counted in currentEvidence, earlierEvidenceOnly and noEvidence.
+    freshness: FreshnessCounts,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct FreshnessCounts {
+    current: i64,
+    due_soon: i64,
+    stale: i64,
+    never_provided: i64,
+    /// Controls counted as evidenced: fresh, with no failed or incomplete pinned check.
+    evidenced: i64,
+    /// Fresh controls held back from evidenced by a failed or incomplete pinned check.
+    check_not_passing: i64,
 }
 
 #[derive(FromRow)]
@@ -140,7 +161,8 @@ pub(crate) async fn list(
             SELECT c.workspace_id,c.id,COALESCE(latest.revision,1) AS revision,
                    COALESCE(latest.revision,1)=history.last_linked_revision AS linked_current,
                    CASE WHEN latest.revision IS NULL THEN c.title ELSE latest.definition->>'title' END AS title,
-                   CASE WHEN latest.revision IS NULL THEN c.owner_member_id ELSE latest.definition->>'ownerMemberId' END AS owner_member_id
+                   CASE WHEN latest.revision IS NULL THEN c.owner_member_id ELSE latest.definition->>'ownerMemberId' END AS owner_member_id,
+                   COALESCE(latest.definition,{ORIGINAL_DEFINITION}) AS definition
             FROM scope_history history
             JOIN program_controls c ON (c.workspace_id,c.id)=(history.workspace_id,history.control_id)
             {LATEST_CONTROL_REVISION}
@@ -150,8 +172,12 @@ pub(crate) async fn list(
             SELECT control.*,
                    linked_current AND {current_manual} AS has_manual,
                    pinned.total > 0 AS has_check,
-                   pinned.passed,pinned.failed,pinned.insufficient_evidence
+                   pinned.passed,pinned.failed,pinned.insufficient_evidence,
+                   freshness.freshness,freshness.freshness_on,
+                   freshness.freshness IN ('current','due_soon')
+                       AND pinned.failed=0 AND pinned.insufficient_evidence=0 AS evidenced
             FROM applicable control
+            {freshness}
             CROSS JOIN LATERAL (
                 SELECT count(*) AS total,
                        count(*) FILTER (WHERE link.result='passed') AS passed,
@@ -190,6 +216,16 @@ pub(crate) async fn list(
                         'passed',COALESCE(sum(passed),0),
                         'failed',COALESCE(sum(failed),0),
                         'insufficientEvidence',COALESCE(sum(insufficient_evidence),0)
+                    ),
+                    'freshness',jsonb_build_object(
+                        'current',count(*) FILTER (WHERE linked_current AND freshness='current'),
+                        'dueSoon',count(*) FILTER (WHERE linked_current AND freshness='due_soon'),
+                        'stale',count(*) FILTER (WHERE linked_current AND freshness='stale'),
+                        'neverProvided',count(*) FILTER (WHERE linked_current AND freshness='never_provided'),
+                        'evidenced',count(*) FILTER (WHERE linked_current AND evidenced),
+                        'checkNotPassing',count(*) FILTER (
+                            WHERE linked_current AND freshness IN ('current','due_soon') AND NOT evidenced
+                        )
                     )
                  ) FROM classified) AS counts,
                 COALESCE((SELECT jsonb_agg(jsonb_build_object(
@@ -202,10 +238,18 @@ pub(crate) async fn list(
                     'hasCurrentCheckEvidence',page.has_check,
                     'currentCheckOutcomes',jsonb_build_object(
                         'passed',page.passed,'failed',page.failed,'insufficientEvidence',page.insufficient_evidence
-                    )
+                    ),
+                    'freshness',jsonb_build_object('state',page.freshness,'date',page.freshness_on),
+                    'evidenced',page.evidenced
                 ) ORDER BY page.id DESC) FROM page), '[]'::jsonb) AS controls
          FROM scope",
         current_manual = manual_evidence_on("control.workspace_id", "control.id", "control.revision"),
+        freshness = freshness_join(
+            "control.workspace_id",
+            "control.id",
+            "control.revision",
+            "control.definition"
+        ),
         earlier_evidence = evidence_on(
             "earlier.workspace_id",
             "earlier.control_id",

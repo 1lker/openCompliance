@@ -48,7 +48,8 @@ fn request_select() -> String {
         'submittedAt',submission.submitted_at,'submittedByMemberId',submission.submitted_by_member_id,
         'evidence',jsonb_build_object('id',evidence.id::text,'controlRevision',evidence.control_revision,
           'title',evidence.title,'documentReference',evidence.document_reference,'documentDigest',evidence.document_digest,
-          'evidenceOn',evidence.evidence_on,'recordedAt',evidence.recorded_at,'submittedByMemberId',evidence.submitted_by_member_id)
+          'evidenceOn',evidence.evidence_on,'recordedAt',evidence.recorded_at,'submittedByMemberId',evidence.submitted_by_member_id,
+          'coversFrom',evidence.covers_from,'coversTo',evidence.covers_to,'validUntil',evidence.valid_until)
     ) END AS submission,
     CASE WHEN review.evidence_request_id IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
         'decision',review.decision,'reason',review.reason,'manualEvidenceId',review.manual_evidence_id::text,
@@ -57,7 +58,12 @@ fn request_select() -> String {
     ) END AS review,
     CASE WHEN parent.evidence_request_id IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
         'requestId',parent.evidence_request_id::text,'manualEvidenceId',parent.manual_evidence_id::text
-    ) END AS follows_up_on
+    ) END AS follows_up_on,
+    COALESCE((SELECT jsonb_build_object('start',period.period_start,'end',period.period_end,
+                               'reassignedFromMemberId',period.reassigned_from_member_id)
+     FROM control_evidence_request_periods period
+     WHERE (period.workspace_id,period.control_id,period.evidence_request_id)=(request.workspace_id,request.control_id,request.id)
+    ),'null'::jsonb) AS period
     FROM control_evidence_requests request
     {PINNED_REQUEST_JOINS}
     LEFT JOIN control_evidence_request_submissions submission
@@ -167,6 +173,10 @@ struct EvidenceRequest {
     #[sqlx(json)]
     #[serde(skip_serializing_if = "Option::is_none")]
     follows_up_on: Option<review::EvidenceRequestParent>,
+    /// The calendar period this request asks evidence for, when it was made for a schedule period.
+    #[sqlx(json)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    period: Option<super::evidence_schedule::periods::RequestPeriod>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -460,6 +470,10 @@ pub(crate) async fn submit(
         } => {
             let evidence_nonce = access::random_token()
                 .map_err(|_| api_error(StatusCode::INTERNAL_SERVER_ERROR, "access_unavailable"))?;
+            let dates = super::evidence_schedule::periods::requested_period_dates(
+                &mut tx, &member, control_id, request_id,
+            )
+            .await?;
             insert_metadata(
                 &mut tx,
                 &member,
@@ -470,6 +484,7 @@ pub(crate) async fn submit(
                     document_reference: &document_reference,
                     document_digest: &document_digest,
                     evidence_on,
+                    dates,
                     request_id: &evidence_nonce,
                 },
             )
