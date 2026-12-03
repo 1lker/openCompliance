@@ -22,6 +22,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "frameworks"
     || requestedView === "google-workspace"
     || requestedView === "setup-check"
+    || requestedView === "notifications"
     ? requestedView
     : "overview";
 }
@@ -34,7 +35,7 @@ export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedVie
   return view === "engagements" || view === "findings" || view === "controls" || view === "activity" || view === "members"
     || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies"
     || view === "assigned-policies" || view === "frameworks" || view === "my-work" || view === "google-workspace"
-    || view === "setup-check";
+    || view === "setup-check" || view === "notifications";
 }
 
 export function isProtectedView(view: WorkspaceView): view is ProtectedView {
@@ -79,7 +80,7 @@ export function isRoleRestricted(
   if (view === "assigned-policies") return true;
   if (view === "google-workspace") return access.role !== "operator";
   return (
-    ((view === "controls" || view === "activity" || view === "members" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check")
+    ((view === "controls" || view === "activity" || view === "members" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "setup-check" || view === "notifications")
       && (access.role !== "operator" || access.workspaceId === "demo"))
     || (access.role === "tester"
       && (view === "overview" || view === "evidence" || view === "engagements" || view === "github"))
@@ -147,6 +148,7 @@ export function resolveInternalNavigationTarget(
     && requested !== "frameworks"
     && requested !== "google-workspace"
     && requested !== "setup-check"
+    && requested !== "notifications"
   ) {
     return null;
   }

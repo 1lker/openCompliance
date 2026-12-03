@@ -17,8 +17,11 @@ import {
   FileCheck,
   FileText,
   Gavel,
+  Hourglass,
   House,
   ListChecks,
+  MailCheck,
+  MailMinus,
   PencilLine,
   Plug,
   Replace,
@@ -68,6 +71,9 @@ const ocIcons = {
   "oc:connected": <Plug {...iconProps} />,
   "oc:notConnected": <Unplug {...iconProps} />,
   "oc:needsAttention": <CircleAlert {...iconProps} />,
+  "oc:sent": <MailCheck {...iconProps} />,
+  "oc:queued": <Hourglass {...iconProps} />,
+  "oc:notSent": <MailMinus {...iconProps} />,
 } as const;
 
 export type OcIconName = keyof typeof ocIcons;
