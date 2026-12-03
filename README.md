@@ -60,6 +60,8 @@ The overlay mounts the URL as a read-only Compose secret and leaves the bundled 
 
 Use the HTTPS Compose reference to publish a TLS proxy and keep the app on the Docker network. Supply the certificate chain and its matching unencrypted private key as PEM files. Keep the key outside the checkout, restrict host access to it, and give the proxy permission to read it. Compose mounts both files read-only.
 
+Use a dedicated HTTPS hostname. The proxy sends a one-year HSTS policy for that hostname, disables framing, and suppresses referrers.
+
 Configure [shared sign-in](#shared-sign-in-with-oidc) and register the exact callback for the public origin. For the settings below, that callback is `https://compliance.example.com/api/oidc/callback`.
 
 ```sh
