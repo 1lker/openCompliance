@@ -99,6 +99,7 @@ async function setupCommonRoutes(page: Page, access: WorkspaceAccess) {
 }
 
 async function expectAccessible(page: Page) {
+  await page.mouse.move(1, 1);
   const results = await scanAccessibility(page, (axe) =>
     axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
   const violations = results.violations.map(({ id, nodes }) => ({
