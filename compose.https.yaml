@@ -1,0 +1,44 @@
+services:
+  app:
+    ports: !reset []
+    environment:
+      APP_ORIGIN: "https://${OPEN_COMPLIANCE_HTTPS_AUTHORITY:?Set the HTTPS host and any non-default port}"
+
+  proxy:
+    image: nginx:1.30.7@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3
+    depends_on:
+      app:
+        condition: service_started
+    environment:
+      OPEN_COMPLIANCE_HTTPS_AUTHORITY: "${OPEN_COMPLIANCE_HTTPS_AUTHORITY:?Set the HTTPS host and any non-default port}"
+      NGINX_ENVSUBST_FILTER: "^OPEN_COMPLIANCE_HTTPS_AUTHORITY$"
+      NGINX_ENVSUBST_OUTPUT_DIR: /tmp
+    entrypoint: ["/bin/sh", "/etc/nginx/open-compliance-entrypoint.sh"]
+    command: ["nginx", "-c", "/tmp/open-compliance.conf", "-g", "daemon off;"]
+    ports:
+      - target: 443
+        published: "${OPEN_COMPLIANCE_HTTPS_PORT:-443}"
+        host_ip: "${OPEN_COMPLIANCE_HTTPS_BIND:-0.0.0.0}"
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: ./deploy/nginx/entrypoint.sh
+        target: /etc/nginx/open-compliance-entrypoint.sh
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./deploy/nginx/open-compliance.conf.template
+        target: /etc/nginx/templates/open-compliance.conf.template
+        read_only: true
+        bind:
+          create_host_path: false
+    secrets:
+      - open_compliance_tls_certificate
+      - open_compliance_tls_key
+
+secrets:
+  open_compliance_tls_certificate:
+    file: "${OPEN_COMPLIANCE_TLS_CERT_FILE:?Set the path to the TLS certificate chain PEM file}"
+  open_compliance_tls_key:
+    file: "${OPEN_COMPLIANCE_TLS_KEY_FILE:?Set the path to the TLS private key PEM file}"

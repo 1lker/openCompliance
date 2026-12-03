@@ -409,10 +409,10 @@
         {
           "id": "production-deployment",
           "title": "Production deployment and diagnostics",
-          "description": "Check deployment and migration status and connect to external PostgreSQL with a mounted URL file. Add shared HTTPS ingress, external evidence storage, and recovery checks.",
+          "description": "Check deployment and migration status, connect to external PostgreSQL with a mounted URL file, and publish shared deployments through HTTPS. Add external evidence storage and production recovery checks.",
           "status": "in_progress",
           "pullRequest": 87,
-          "relatedPullRequests": [89]
+          "relatedPullRequests": [89, 90]
         },
         {
           "id": "public-release",
