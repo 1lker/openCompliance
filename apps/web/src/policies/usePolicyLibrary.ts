@@ -174,5 +174,14 @@ export function usePolicyLibrary(access: WorkspaceAccess, onAccessChange: (error
       setAction(undefined);
       if (panel.kind === "new") setPanel({ kind: "closed" });
     },
+    close: () => {
+      if (writePending.current) return;
+      active.current?.abort();
+      active.current = null;
+      setError("");
+      setAction(undefined);
+      setAnnouncement("");
+      setPanel({ kind: "closed" });
+    },
   };
 }

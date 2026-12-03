@@ -1,6 +1,7 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
+import { HStack } from "@astryxdesign/core/HStack";
 import { Skeleton } from "@astryxdesign/core/Skeleton";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -9,7 +10,13 @@ import type { WorkspaceAccess } from "../api";
 import { comparePolicyRevisions, type PolicyComparison as Comparison } from "./transport";
 
 type Changes = Comparison["changes"];
-const changeLabels: Record<Changes[number]["kind"], string> = { added: "Added", removed: "Removed", unchanged: "Unchanged" };
+const changeLabels: Record<Changes[number]["kind"], { label: string; mark: string }> = {
+  added: { label: "Added", mark: "+" },
+  removed: { label: "Removed", mark: "−" },
+  unchanged: { label: "Unchanged", mark: "=" },
+};
+
+const edgeNewlines = /^\n+|\n+$/g;
 
 export default function PolicyComparison({ access, policyId, from, to, onScopeError }: {
   access: WorkspaceAccess; policyId: string; from: number; to: number; onScopeError: (failure: unknown) => boolean;
@@ -39,10 +46,11 @@ export default function PolicyComparison({ access, policyId, from, to, onScopeEr
         <VStack as="ol" gap={2} className="policy-comparison" aria-label={`Changes from revision ${from} to revision ${to}`}>
           {changes.map((change, index) => (
             <li key={index} className={`policy-comparison-${change.kind}`}>
-              <Text type="supporting" weight="semibold">{changeLabels[change.kind]}</Text>
-              <Text as="p" dir="auto" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-                {change.kind === "removed" ? <del>{change.text}</del> : change.kind === "added" ? <ins>{change.text}</ins> : change.text}
-              </Text>
+              <HStack as="span" gap={1} vAlign="center" className="policy-comparison-label">
+                <span aria-hidden="true" className="policy-comparison-mark">{changeLabels[change.kind].mark}</span>
+                <Text as="span" type="supporting" weight="semibold">{changeLabels[change.kind].label}</Text>
+              </HStack>
+              <Text as="p" dir="auto" className="policy-text policy-comparison-text">{change.text.replace(edgeNewlines, "")}</Text>
             </li>
           ))}
         </VStack>
