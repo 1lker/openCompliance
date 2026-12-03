@@ -13,7 +13,8 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { formatBytes } from "../evidence-documents/transport";
 import { useMemberPeople } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
-import { CalendarDate, CheckResult, CheckTimestamp } from "../WorkspaceOverview";
+import { Identifier } from "../ui/Identifier";
+import { CheckResult, CheckTimestamp } from "../WorkspaceOverview";
 import { ReportOutcomeBadge } from "./EngagementBadges";
 import { parsePinnedCheckEvidence } from "./helpers";
 import type { AuditCheckEvidence, AuditReportEvidence, AuditSelection } from "./types";
@@ -176,10 +177,10 @@ export function PinnedEvidencePanel({
         <div className="evidence-metadata-panel">
           <MetadataList label={{ position: "top" }} orientation="horizontal">
             <MetadataListItem label="Assessed on (UTC)">
-              <CalendarDate value={report.assessedOn} />
+              <DateText value={report.assessedOn} />
             </MetadataListItem>
             <MetadataListItem label="Recorded">
-              <CheckTimestamp value={report.recordedAt} />
+              <DateText value={report.recordedAt} withTime />
             </MetadataListItem>
             <MetadataListItem label="Recorded by">
               {people(report.recordedByMemberId)}
@@ -204,7 +205,7 @@ export function PinnedEvidencePanel({
               </MetadataListItem>
             )}
             <MetadataListItem label={report.file ? "Fingerprint" : "Document digest"}>
-              <DigestCell
+              <Identifier
                 value={report.documentDigest}
                 label={report.file ? "report fingerprint" : "document digest"}
               />

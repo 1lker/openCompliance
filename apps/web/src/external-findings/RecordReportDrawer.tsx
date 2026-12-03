@@ -12,6 +12,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { allowedTypesText } from "../evidence-documents/DocumentUploadDrawer";
 import { acceptedFiles, formatBytes, type DocumentLimits } from "../evidence-documents/transport";
 import { DateField } from "../ui/DateField";
+import { formatDate } from "../ui/format";
 import { RETEST_OUTCOMES, type RecordReportValidation, type ReportDocumentMode } from "./helpers";
 import type { Report, RetestOutcome } from "./transport";
 
@@ -121,7 +122,7 @@ export function RecordReportDrawer({
                   onChange={(value) => onAssessedOnChange(value ?? "")}
                   isDisabled={busy}
                   description={isRetest && latestReport
-                    ? `Must be on or after ${latestReport.assessedOn}.`
+                    ? `Must be on or after ${formatDate(latestReport.assessedOn)}.`
                     : "Calendar date when the assessment was completed."}
                   status={submitted && validation.assessedOnError ? { type: "error", message: validation.assessedOnError } : undefined}
                 />

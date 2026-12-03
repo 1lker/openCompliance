@@ -2,6 +2,7 @@ import type { IconName } from "@astryxdesign/core/Icon";
 import type { WorkspaceAccess } from "../api";
 import { allowedTypesText } from "../evidence-documents/DocumentUploadDrawer";
 import { declaredContentType, formatBytes, type DocumentLimits } from "../evidence-documents/transport";
+import { formatDate } from "../ui/format";
 import {
   ExternalFindingApiError,
   isValidIsoDate,
@@ -342,7 +343,7 @@ export function validateRecordReport(
   const assessedOnError = !isValidIsoDate(normalizedAssessedOn)
     ? "Enter a valid UTC assessment date (YYYY-MM-DD)."
     : isRetest && latestAssessedOn && normalizedAssessedOn < latestAssessedOn
-      ? `Retest date must be on or after ${latestAssessedOn}.`
+      ? `Retest date must be on or after ${formatDate(latestAssessedOn)}.`
       : undefined;
   const fileError = mode === "file" ? reportFileError(document.file, document.limits) : undefined;
   const docRefError = mode === "custodian" && !isValidDocumentReference(normalizedDocRef)

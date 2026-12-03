@@ -78,10 +78,6 @@
   line-height: var(--text-supporting-leading);
 }
 
-.finding-tabular-date {
-  font-variant-numeric: tabular-nums;
-}
-
 .finding-prewrap {
   white-space: pre-wrap;
   unicode-bidi: plaintext;

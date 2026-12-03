@@ -196,3 +196,121 @@ test("an operator reads the recorded report file from the finding", async ({ pag
   await expect(page.getByRole("button", { name: "Record original report" })).toHaveCount(0);
   await expectNoViolations(page);
 });
+
+test("a reviewer downloads the selected report's file through the engagement", async ({ page }) => {
+  const reviewer: WorkspaceAccess = { workspaceId: "northwind", memberId: "marta-ruiz", role: "reviewer" };
+  const engagement = {
+    id: "eng-q4",
+    workspaceId: "northwind",
+    title: "Q4 penetration test sample",
+    reviewerMemberId: "marta-ruiz",
+    periodFrom: "2026-10-01",
+    periodUntil: "2027-01-01",
+    createdByMemberId: "priya-shah",
+    createdAt: "2026-10-20T08:00:00Z",
+    periodState: "in_progress",
+    revokedAt: null,
+    revokedByMemberId: null,
+  };
+  const fileUrl = `/api/audit-engagements/${engagement.id}/findings/${finding.id}/reports/${recorded.id}/file`;
+  let findingRouteCalls = 0;
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => route.fulfill({ json: reviewer }));
+  await page.route("**/api/external-findings*", (route) => {
+    findingRouteCalls += 1;
+    return route.abort();
+  });
+  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+    json: { access: reviewer, engagements: [engagement], nextAfter: null },
+  }));
+  await page.route(`**/api/audit-engagements/${engagement.id}`, (route) => route.fulfill({
+    json: {
+      access: reviewer,
+      engagement,
+      selections: [{ kind: "report", findingId: finding.id, reportId: recorded.id }],
+    },
+  }));
+  await page.route(`**/api/audit-engagements/${engagement.id}/findings/${finding.id}/reports/${recorded.id}`, (route) => route.fulfill({
+    json: { access: reviewer, report: recorded },
+  }));
+  await page.route(`**${fileUrl}`, (route) => route.fulfill({
+    body: reportBytes,
+    headers: {
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `attachment; filename="report.pdf"`,
+    },
+  }));
+  await page.route(`**/api/audit-engagements/${engagement.id}/feedback*`, (route) => route.fulfill({
+    json: { access: reviewer, entries: [], nextBefore: null },
+  }));
+
+  await page.goto(`/?view=engagements&engagement=${engagement.id}&item=report&finding=${finding.id}&report=${recorded.id}`);
+  const link = page.getByRole("link", { name: storedFile.fileName });
+  await expect(link).toHaveAttribute("href", fileUrl);
+  await expect(page.getByRole("button", { name: "Copy report fingerprint" })).toBeVisible();
+  await expect(page.getByText(storedFile.digest, { exact: true })).toHaveCount(0);
+  const download = page.waitForEvent("download");
+  await link.click();
+  expect((await download).url()).toContain(fileUrl);
+  expect(findingRouteCalls).toBe(0);
+});
+
+test("after a refused upload or an unavailable file, the next attempt uploads the file again", async ({ page }) => {
+  await mockWorkspace(page, tester);
+  const uploadRequests: string[] = [];
+  const recordedFiles: string[] = [];
+  const uploadReplies = [
+    { status: 409, json: { error: "request_id_reused" } },
+    { status: 201, json: storedFile },
+    { status: 201, json: { ...storedFile, id: "42" } },
+  ];
+  const recordReplies = [
+    { status: 400, json: { error: "report_file_unavailable" } },
+    { status: 201, json: { ...recorded, file: { ...storedFile, id: "42" } } },
+  ];
+  await page.route(/\/api\/external-findings(\/|\?|$)/, async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.pathname === "/api/external-findings") {
+      return route.fulfill({ json: { findings: [finding], nextAfter: null } });
+    }
+    if (url.pathname.endsWith("/report-files") && request.method() === "POST") {
+      uploadRequests.push(url.searchParams.get("requestId") ?? "");
+      return route.fulfill(uploadReplies.shift() ?? { status: 500 });
+    }
+    if (url.pathname.endsWith("/reports") && request.method() === "POST") {
+      recordedFiles.push((request.postDataJSON() as RecordReport).reportFileId ?? "");
+      return route.fulfill(recordReplies.shift() ?? { status: 500 });
+    }
+    const details: FindingDetails = { ...finding, reports: [], nextBeforeRevision: null, reportFileLimits: limits };
+    return route.fulfill({ json: details });
+  });
+
+  await page.goto(`/?view=findings&finding=${finding.id}`);
+  await page.getByRole("button", { name: "Record original report", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "Record original report" });
+  await drawer.getByLabel(/Assessed on/i).fill("2026-10-15");
+  await drawer.getByLabel(/Report summary/i).fill(recorded.summary);
+  await drawer.locator("input[type=file]").setInputFiles({
+    name: storedFile.fileName,
+    mimeType: "application/pdf",
+    buffer: Buffer.from(reportBytes),
+  });
+  const record = drawer.getByRole("button", { name: "Record", exact: true });
+
+  // The upload's request ID was taken: the retry sends the file under a new one.
+  await record.click();
+  await expect(drawer.getByRole("alert")).toBeVisible();
+  await record.click();
+  await expect.poll(() => recordedFiles).toEqual([storedFile.id]);
+  expect(uploadRequests).toHaveLength(2);
+  expect(uploadRequests[1]).not.toBe(uploadRequests[0]);
+
+  // The stored file can no longer back the report: the retry uploads it again.
+  await expect(drawer.getByRole("alert")).toBeVisible();
+  await record.click();
+  await expect.poll(() => recordedFiles).toEqual([storedFile.id, "42"]);
+  expect(uploadRequests).toHaveLength(3);
+  expect(new Set(uploadRequests).size).toBe(3);
+  await expect(drawer).toBeHidden();
+});

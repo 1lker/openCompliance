@@ -227,12 +227,14 @@ export function useFindingMutations({
     setSubmittingReport(true);
     const epoch = scopeEpochRef.current;
     const controller = new AbortController();
+    let uploading = false;
     try {
       let document: Pick<RecordReport, "documentReference" | "documentDigest" | "reportFileId">;
       if (effectiveDocumentMode === "file" && reportFile) {
         const key = JSON.stringify([findingId, reportFile.name, reportFile.size, reportFile.type, reportFile.lastModified]);
         let stored = uploadedFileRef.current?.key === key ? uploadedFileRef.current.file : null;
         if (!stored) {
+          uploading = true;
           stored = await uploadReportFile(
             { workspaceId, memberId },
             findingId,
@@ -241,6 +243,7 @@ export function useFindingMutations({
             controller.signal,
           );
           if (epoch !== scopeEpochRef.current) return;
+          uploading = false;
           uploadedFileRef.current = { key, file: stored };
         }
         document = { reportFileId: stored.id };
@@ -295,7 +298,10 @@ export function useFindingMutations({
         return;
       }
       if (failure instanceof ExternalFindingApiError && failure.status === 409) {
-        if (failure.reason === "request_id_reused") reportRequestRef.current = null;
+        if (failure.reason === "request_id_reused") {
+          if (uploading) uploadRequestRef.current = null;
+          else reportRequestRef.current = null;
+        }
         setReportError(reportErrorMessage(failure));
         if (
           failure.reason === "original_report_required"
@@ -313,6 +319,11 @@ export function useFindingMutations({
         if (failure instanceof ExternalFindingApiError && failure.reason === "document_storage_unavailable") refreshDetail();
         setReportError(uploadFailure);
         return;
+      }
+      if (failure instanceof ExternalFindingApiError && failure.reason === "report_file_unavailable") {
+        // The stored file can no longer back this report: the next attempt uploads it again.
+        uploadedFileRef.current = null;
+        uploadRequestRef.current = null;
       }
       setReportError(reportErrorMessage(failure));
     } finally {

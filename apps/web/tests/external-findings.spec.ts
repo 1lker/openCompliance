@@ -458,7 +458,7 @@ test("tester records original report then retest with validation, requestId stab
   await page.getByLabel(/Document SHA-256 digest/i).fill(validDigest2);
   await page.getByLabel(/Report summary/i).fill("Retest passed.");
   await page.getByRole("button", { name: "Record", exact: true }).click();
-  await expect(page.getByText(/Retest date must be on or after 2026-10-15/).first()).toBeVisible();
+  await expect(page.getByText(/Retest date must be on or after 15 Oct 2026/).first()).toBeVisible();
 
   // Server 409 retest_precedes_prior_assessment handled cleanly.
   await page.getByLabel(/Assessed on/i).fill("2026-10-18");

@@ -13,13 +13,11 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { Ref } from "react";
-import { DigestValue } from "../evidence-documents/DigestValue";
 import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
 import { formatBytes } from "../evidence-documents/transport";
 import { useMemberPeople } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { CheckTimestamp } from "../WorkspaceOverview";
 import { ReportOutcomeBadge } from "./FindingsFeedback";
 import { RecordReportDrawer, type RecordReportDrawerProps } from "./RecordReportDrawer";
 import type { DetailState } from "./helpers";
@@ -40,7 +38,7 @@ function ReportDocument({ report }: { report: Report }) {
         </Text>
         <HStack as="span" gap={2} vAlign="center" wrap="wrap">
           <Text as="span" type="supporting" color="secondary">SHA-256 digest</Text>
-          <DigestValue digest={report.documentDigest} />
+          <Identifier value={report.documentDigest} label="document digest" />
         </HStack>
       </VStack>
     );
@@ -183,7 +181,7 @@ export function FindingDetailSheet({
             {people(details.createdByMemberId)}
           </MetadataListItem>
           <MetadataListItem label="Created">
-            <CheckTimestamp value={details.createdAt} />
+            <DateText value={details.createdAt} withTime />
           </MetadataListItem>
         </MetadataList>
       </div>
@@ -234,23 +232,18 @@ export function FindingDetailSheet({
                       <span className="finding-prewrap">{report.summary}</span>
                     </Text>
                     <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-                      Assessed{" "}
-                      <time dateTime={report.assessedOn} className="finding-tabular-date">
-                        {report.assessedOn}
-                      </time>
-                      {" · "}Recorded <CheckTimestamp value={report.recordedAt} />
+                      Assessed <DateText value={report.assessedOn} />
+                      {" · "}Recorded <DateText value={report.recordedAt} withTime />
                     </Text>
                     <HStack as="span" gap={2} vAlign="center" wrap="wrap">
                       <Text as="span" type="supporting" color="secondary">Recorded by</Text>
                       {people(report.recordedByMemberId)}
                     </HStack>
                     <ReportDocument report={report} />
-                    <Text as="span" type="supporting" color="secondary">
-                      Report ID{" "}
-                      <Code size="inherit" color="secondary" className="finding-code-value">
-                        <bdi>{report.id}</bdi>
-                      </Code>
-                    </Text>
+                    <HStack as="span" gap={2} vAlign="center" wrap="wrap">
+                      <Text as="span" type="supporting" color="secondary">Report ID</Text>
+                      <Identifier value={report.id} label="report ID" />
+                    </HStack>
                   </VStack>
                 }
               />

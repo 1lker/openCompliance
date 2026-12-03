@@ -16,6 +16,7 @@ import {
   documentEventLabels,
   exampleRoleSwitched,
   policyEventLabels,
+  reportFileDownloaded,
   statementExported,
   type ActivityEvent,
 } from "./transport";
@@ -47,6 +48,7 @@ const labels = new Map([
   ["external_finding_created", "External finding created"],
   ["external_finding_read", "External finding viewed"],
   ["external_report_recorded", "External report recorded"],
+  [reportFileDownloaded, "External report file downloaded"],
   ["github_evidence_captured", "GitHub evidence captured"],
   ["github_remediation_assigned", "GitHub remediation assigned"],
   ["github_remediation_verified", "GitHub remediation verified"],
@@ -75,6 +77,7 @@ const targets = [
   ["Revision", "policyRevision"],
   ["Document", "documentId"],
   ["Version", "documentVersion"],
+  ["Report file", "reportFileId"],
 ] as const;
 
 function ActivityId({ label, value }: { label: string; value: string }) {
