@@ -1,7 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { components } from "../src/generated/schema";
 import { mockPeriodPreview } from "./periodPreviewMock";
+import { scanAccessibility } from "./support/accessibility";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } as const;
 const reviewer = { workspaceId: "northwind", memberId: "marco-ruiz", role: "reviewer" } as const;
@@ -37,7 +37,10 @@ const withdrawn = {
 
 async function mockSession(page: Page, access: typeof operator | typeof reviewer) {
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
-  await page.route("**/api/checks", (route) => route.fulfill({ json: { access, checks: [] } }));
+  // The workspace shell and the create form read the check list from /api/checks or its paged form,
+  // /api/check-summaries; both answer with no checks.
+  await page.route((url) => url.pathname === "/api/checks" || url.pathname === "/api/check-summaries",
+    (route) => route.fulfill({ json: { access, checks: [], nextCursor: null } }));
   await page.route("**/api/external-findings", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
 }
 
@@ -93,7 +96,7 @@ test("a control keeps its pinned version, notes the newer one and pins an exact 
     workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.stringMatching(/^pin-/),
     expectedRevision: 2, documentId: "7", version: 2, evidenceOn: "2026-12-31",
   }]);
-  const accessibility = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
