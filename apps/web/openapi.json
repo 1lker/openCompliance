@@ -481,6 +481,107 @@
         }
       }
     },
+    "/api/audit-engagements/{id}/access": {
+      "post": {
+        "tags": [
+          "audit_engagement::team"
+        ],
+        "operationId": "extendAuditAccess",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtendAccess"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Access extended; the change and its reason are recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEngagement"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, a missing reason, or an end date that is not after the current one or already past",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Only operators extend access; the engagement is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The engagement is completed or revoked, or has no access window",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The window would exceed the deployment's maximum",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/audit-engagements/{id}/applicability-statement": {
       "get": {
         "tags": [
@@ -629,6 +730,97 @@
           },
           "404": {
             "description": "Check revision unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audit-engagements/{id}/complete": {
+      "post": {
+        "tags": [
+          "audit_engagement::team"
+        ],
+        "operationId": "completeAuditEngagement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EngagementActor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Engagement completed, or already completed. Selections and dispositions are read-only and the audit team's access has ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEngagement"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused, or the reviewer is not the lead",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The engagement is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The engagement is revoked",
             "content": {
               "application/json": {
                 "schema": {
@@ -918,6 +1110,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "The engagement is completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -1180,7 +1382,7 @@
             }
           },
           "409": {
-            "description": "Request ID conflict or follow-up already resolved",
+            "description": "Request ID conflict, follow-up already resolved, or the engagement is completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -1429,7 +1631,7 @@
             }
           },
           "409": {
-            "description": "Window or sample unavailable, or a different sample is pinned",
+            "description": "Window or sample unavailable, a different sample is pinned, or the engagement is completed",
             "content": {
               "application/json": {
                 "schema": {
@@ -1440,6 +1642,379 @@
           },
           "500": {
             "description": "Window sample could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audit-engagements/{id}/release": {
+      "post": {
+        "tags": [
+          "audit_engagement::team"
+        ],
+        "operationId": "releaseAuditEngagement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EngagementActor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Selections released to the audit team, or already released",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEngagement"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Only operators release; the engagement is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The engagement is completed or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audit-engagements/{id}/reopen": {
+      "post": {
+        "tags": [
+          "audit_engagement::team"
+        ],
+        "operationId": "reopenAuditEngagement",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReopenEngagement"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Engagement reopened; the reopening and its reason are recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditEngagement"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or a missing reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Only operators reopen; the engagement is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The engagement is not completed, or is revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audit-engagements/{id}/reviewers": {
+      "post": {
+        "tags": [
+          "audit_engagement::team"
+        ],
+        "operationId": "inviteAuditReviewer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteReviewer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Reviewer on the audit team. A new reviewer in access-code mode receives a one-time code, included once. Repeating a request returns the reviewer; an unused code is replaced by a new one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitedReviewer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Only operators invite; the engagement or the reviewer member is unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The engagement is completed or revoked, the member ID or identity is already in use, or the request ID was used for a different request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The reviewer could not be invited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audit-engagements/{id}/reviewers/{memberId}/remove": {
+      "post": {
+        "tags": [
+          "audit_engagement::team"
+        ],
+        "operationId": "removeAuditReviewer",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "path",
+            "description": "Reviewer to remove",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EngagementActor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Reviewer removed, or already removed. Their recorded feedback stays attributed; a reviewer left with no current engagement is signed out.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementReviewer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or actor binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Only operators remove reviewers; the engagement or reviewer is unavailable in this scope",
             "content": {
               "application/json": {
                 "schema": {
@@ -8739,7 +9314,7 @@
         "operationId": "callback",
         "responses": {
           "303": {
-            "description": "App session created"
+            "description": "App session created, or no session because the reviewer's audit access has ended (redirects to the sign-in screen with `signIn=access_ended`)"
           },
           "401": {
             "description": "Identity sign-in was invalid or unavailable",
@@ -12706,11 +13281,11 @@
             }
           },
           "401": {
-            "description": "A session is required",
+            "description": "A session is required, or the reviewer's audit access has ended: then the explanation is included and every session of the reviewer has ended",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/AccessEndedRefusal"
                 }
               }
             }
@@ -12767,11 +13342,11 @@
             }
           },
           "401": {
-            "description": "Code is invalid, expired, or already used",
+            "description": "Code is invalid, expired, or already used, or the reviewer's audit access has ended: then the explanation is included and no session starts",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/AccessEndedRefusal"
                 }
               }
             }
@@ -14017,6 +14592,62 @@
   },
   "components": {
     "schemas": {
+      "AccessEndReason": {
+        "type": "string",
+        "enum": [
+          "ended",
+          "completed",
+          "revoked",
+          "removed"
+        ]
+      },
+      "AccessEnded": {
+        "type": "object",
+        "description": "The most recently ended engagement of a reviewer whose access has ended.",
+        "required": [
+          "engagementTitle",
+          "endedOn",
+          "reason",
+          "invitedByDisplayName"
+        ],
+        "properties": {
+          "endedOn": {
+            "type": "string",
+            "format": "date",
+            "description": "UTC date the access ended."
+          },
+          "engagementTitle": {
+            "type": "string"
+          },
+          "invitedByDisplayName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who invited the reviewer, when their profile has a name."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/AccessEndReason"
+          }
+        }
+      },
+      "AccessEndedRefusal": {
+        "type": "object",
+        "description": "Body of a sign-in refused because the reviewer's audit access has ended.",
+        "required": [
+          "error",
+          "accessEnded"
+        ],
+        "properties": {
+          "accessEnded": {
+            "$ref": "#/components/schemas/AccessEnded"
+          },
+          "error": {
+            "type": "string",
+            "description": "Always `access_ended`."
+          }
+        }
+      },
       "AcknowledgePolicy": {
         "type": "object",
         "required": [
@@ -15000,14 +15631,58 @@
           "id",
           "workspaceId",
           "title",
-          "reviewerMemberId",
           "periodFrom",
           "periodUntil",
           "periodState",
+          "state",
+          "accessStartsOn",
+          "accessEndsOn",
+          "releasedAt",
+          "completedAt",
+          "completedByMemberId",
+          "activeReviewers",
+          "removedReviewers",
+          "reviewItems",
+          "itemsToReview",
+          "invitedByDisplayName",
           "createdByMemberId",
           "createdAt"
         ],
         "properties": {
+          "accessEndsOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Last UTC date of audit team access."
+          },
+          "accessStartsOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "First UTC date of audit team access. Engagements recorded before access windows have none."
+          },
+          "activeReviewers": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Reviewers who currently have the engagement."
+          },
+          "completedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "completedByMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -15017,6 +15692,18 @@
           },
           "id": {
             "type": "string"
+          },
+          "invitedByDisplayName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who invited the current member, when the current member is on the audit team."
+          },
+          "itemsToReview": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Selected checks and reports with no disposition yet."
           },
           "periodFrom": {
             "type": "string",
@@ -15030,8 +15717,22 @@
             "type": "string",
             "format": "date"
           },
-          "reviewerMemberId": {
-            "type": "string"
+          "releasedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "removedReviewers": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Reviewers the operator removed."
+          },
+          "reviewItems": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Selected checks and reports that take a reviewer disposition."
           },
           "revokedAt": {
             "type": [
@@ -15046,6 +15747,10 @@
               "null"
             ]
           },
+          "state": {
+            "$ref": "#/components/schemas/EngagementState",
+            "description": "Where the engagement stands for the audit team, judged on the server's UTC date."
+          },
           "title": {
             "type": "string"
           },
@@ -15059,6 +15764,7 @@
         "required": [
           "access",
           "engagement",
+          "reviewers",
           "selections"
         ],
         "properties": {
@@ -15105,6 +15811,13 @@
             "items": {
               "$ref": "#/components/schemas/SelectedProwlerEvidence"
             }
+          },
+          "reviewers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngagementReviewer"
+            },
+            "description": "The audit team. Reviewers see the current team; operators also see removed reviewers."
           },
           "selections": {
             "type": "array",
@@ -15243,10 +15956,18 @@
           "kind",
           "selection",
           "authorMemberId",
+          "authorDisplayName",
           "authorRole",
           "recordedAt"
         ],
         "properties": {
+          "authorDisplayName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Display name of the member who recorded the entry, when their profile has one."
+          },
           "authorMemberId": {
             "type": "string"
           },
@@ -16627,12 +17348,23 @@
             "required": [
               "requestId",
               "title",
-              "reviewerMemberId",
               "periodFrom",
               "periodUntil",
+              "accessStartsOn",
+              "accessEndsOn",
               "selections"
             ],
             "properties": {
+              "accessEndsOn": {
+                "type": "string",
+                "format": "date",
+                "description": "Last UTC date the audit team may sign in to the engagement."
+              },
+              "accessStartsOn": {
+                "type": "string",
+                "format": "date",
+                "description": "First UTC date the audit team may sign in to the engagement."
+              },
               "applicabilityStatementId": {
                 "type": [
                   "string",
@@ -16685,7 +17417,11 @@
                 "type": "string"
               },
               "reviewerMemberId": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Optional lead reviewer, an existing reviewer member. More reviewers are invited from the engagement."
               },
               "selections": {
                 "type": "array",
@@ -17567,6 +18303,80 @@
           }
         }
       },
+      "EngagementReviewer": {
+        "type": "object",
+        "required": [
+          "memberId",
+          "displayName",
+          "lead",
+          "invitedAt",
+          "invitedByMemberId",
+          "invitedByDisplayName",
+          "removedAt",
+          "removedByDisplayName",
+          "signedIn"
+        ],
+        "properties": {
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "invitedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "invitedByDisplayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "invitedByMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lead": {
+            "type": "boolean",
+            "description": "The lead reviewer may complete the engagement."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "removedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "removedByDisplayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "signedIn": {
+            "type": "boolean",
+            "description": "Whether the reviewer has signed in at least once. In OIDC mode the invitation completes then."
+          }
+        }
+      },
+      "EngagementState": {
+        "type": "string",
+        "description": "Where an engagement stands for its audit team. Checked in this order: completed, access\nended (revoked or past its last access date), reviewer removed (no reviewer left after a\nremoval), draft (not released), in review (feedback recorded) and released.",
+        "enum": [
+          "draft",
+          "released",
+          "in_review",
+          "completed",
+          "access_ended",
+          "reviewer_removed"
+        ]
+      },
       "EntryMapping": {
         "type": "object",
         "description": "Requirement codes of one framework pack edition.",
@@ -18169,6 +18979,32 @@
         ],
         "properties": {
           "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ExtendAccess": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "accessEndsOn",
+          "reason"
+        ],
+        "properties": {
+          "accessEndsOn": {
+            "type": "string",
+            "format": "date",
+            "description": "New last UTC date of access, after the current one."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
             "type": "string"
           },
           "workspaceId": {
@@ -19395,6 +20231,118 @@
             "items": {
               "$ref": "#/components/schemas/PackProblem"
             }
+          }
+        }
+      },
+      "InviteReviewer": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "person"
+        ],
+        "properties": {
+          "lead": {
+            "type": "boolean",
+            "description": "Make this reviewer the lead. The first reviewer of an engagement is always the lead."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "person": {
+            "$ref": "#/components/schemas/InvitedPerson"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "InvitedPerson": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "An existing reviewer member of the workspace.",
+            "required": [
+              "memberId",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "member"
+                ]
+              },
+              "memberId": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A new reviewer, added through member management. In access-code mode a one-time code is\nreturned once; in OIDC mode the identity subject is required and the invitation completes\nat the reviewer's first sign-in.",
+            "required": [
+              "newMemberId",
+              "displayName",
+              "kind"
+            ],
+            "properties": {
+              "contactEmail": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "new"
+                ]
+              },
+              "newMemberId": {
+                "type": "string"
+              },
+              "oidcSubject": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "InvitedReviewer": {
+        "type": "object",
+        "required": [
+          "access",
+          "reviewer"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "accessCode": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OneTimeCode",
+                "description": "Shown once for a new reviewer in access-code mode. Never stored or logged."
+              }
+            ]
+          },
+          "reviewer": {
+            "$ref": "#/components/schemas/EngagementReviewer"
           }
         }
       },
@@ -22415,6 +23363,26 @@
             "type": "string"
           }
         }
+      },
+      "ReopenEngagement": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "reason"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "ReplayAcknowledgement": {
         "type": "object",

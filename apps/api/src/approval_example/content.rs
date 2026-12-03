@@ -18,6 +18,9 @@ use crate::{AppState, access};
 /// The bundled approval snapshots were merged in January 2026.
 const PERIOD_FROM: &str = "2026-01-01";
 const PERIOD_UNTIL: &str = "2026-02-01";
+/// The synthetic audit team keeps access for as long as the example runs: the last date the
+/// schema allows.
+const ACCESS_ENDS_ON: &str = "9999-12-31";
 /// Upper bound for one seeding response body.
 const RESPONSE_LIMIT: usize = 256 * 1024;
 
@@ -73,11 +76,19 @@ async fn seed_with(
             "title": "Example change approval review (synthetic)",
             "reviewerMemberId": roster::REVIEWER,
             "periodFrom": PERIOD_FROM, "periodUntil": PERIOD_UNTIL,
+            "accessStartsOn": PERIOD_FROM, "accessEndsOn": ACCESS_ENDS_ON,
             "selections": selections,
         }),
     )
     .await?;
     let engagement_id = string(&engagement, "id")?;
+    send(
+        app,
+        operator,
+        &format!("/api/audit-engagements/{engagement_id}/release"),
+        json!({"workspaceId": WORKSPACE, "memberId": operator.member_id}),
+    )
+    .await?;
     let follow_up_selection = selections
         .first()
         .cloned()

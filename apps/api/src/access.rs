@@ -11,7 +11,11 @@ use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use url::{Host, Url};
 use utoipa::ToSchema;
 
-use crate::{ApiError, ApiFailure, AppState, api_error, members, oidc_store};
+use crate::{
+    ApiError, ApiFailure, AppState, api_error,
+    audit_engagement::team::access_ended::{self, AccessEndedRefusal, SessionRefusal},
+    members, oidc_store,
+};
 
 pub(crate) const DEMO_WORKSPACE: &str = "demo";
 /// Matches the default expiry of the sessions table.
@@ -209,7 +213,27 @@ pub(crate) async fn member(
     }
 }
 
+/// The member of a current session. A reviewer whose audit access has ended is refused with
+/// `access_ended`; `GET /api/session` explains why and ends their sessions.
 pub(crate) async fn session_member(
+    connection: &mut PgConnection,
+    policy: &AccessPolicy,
+    headers: &HeaderMap,
+) -> Result<Option<Member>, ApiFailure> {
+    let member = session_holder(connection, policy, headers).await?;
+    if let Some(member) = &member {
+        if member.role == Role::Reviewer
+            && access_ended::has_ended(connection, &member.workspace_id, &member.member_id)
+                .await
+                .map_err(unavailable)?
+        {
+            return Err(api_error(StatusCode::UNAUTHORIZED, "access_ended"));
+        }
+    }
+    Ok(member)
+}
+
+async fn session_holder(
     connection: &mut PgConnection,
     policy: &AccessPolicy,
     headers: &HeaderMap,
@@ -410,7 +434,7 @@ pub(crate) async fn event(
     path = "/api/session",
     responses(
         (status = 200, description = "Current workspace membership", body = Member),
-        (status = 401, description = "A session is required", body = ApiError),
+        (status = 401, description = "A session is required, or the reviewer's audit access has ended: then the explanation is included and every session of the reviewer has ended", body = AccessEndedRefusal),
         (status = 404, description = "Sessions are unavailable in demo mode", body = ApiError),
         (status = 500, description = "Session could not be checked", body = ApiError)
     )
@@ -418,13 +442,34 @@ pub(crate) async fn event(
 pub(crate) async fn current_session(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<Member>, ApiFailure> {
+) -> Result<Json<Member>, SessionRefusal> {
     state.access.require_private_mode()?;
     let mut connection = state.pool.acquire().await.map_err(unavailable)?;
-    session_member(&mut connection, &state.access, &headers)
+    let member = session_holder(&mut connection, &state.access, &headers)
         .await?
-        .map(Json)
-        .ok_or_else(unauthorized)
+        .ok_or_else(unauthorized)?;
+    refuse_ended_access(&mut connection, &member.workspace_id, &member.member_id).await?;
+    Ok(Json(member))
+}
+
+/// Refuses a reviewer whose audit access has ended, with the explanation, after ending their sessions.
+async fn refuse_ended_access(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<(), SessionRefusal> {
+    match access_ended::explanation(connection, workspace, member)
+        .await
+        .map_err(unavailable)?
+    {
+        Some(explanation) => {
+            access_ended::end_sessions(connection, workspace, member)
+                .await
+                .map_err(unavailable)?;
+            Err(SessionRefusal::AccessEnded(explanation))
+        }
+        None => Ok(()),
+    }
 }
 
 #[utoipa::path(
@@ -434,7 +479,7 @@ pub(crate) async fn current_session(
     responses(
         (status = 204, description = "Session cookie issued"),
         (status = 400, description = "Invalid request", body = ApiError),
-        (status = 401, description = "Code is invalid, expired, or already used", body = ApiError),
+        (status = 401, description = "Code is invalid, expired, or already used, or the reviewer's audit access has ended: then the explanation is included and no session starts", body = AccessEndedRefusal),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
         (status = 404, description = "Access-code sign-in is unavailable in this mode", body = ApiError),
         (status = 500, description = "Session could not be created", body = ApiError)
@@ -444,10 +489,10 @@ pub(crate) async fn sign_in(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<SignIn>, JsonRejection>,
-) -> Result<(StatusCode, [(header::HeaderName, HeaderValue); 1]), ApiFailure> {
+) -> Result<(StatusCode, [(header::HeaderName, HeaderValue); 1]), SessionRefusal> {
     state.access.require_private_mode()?;
     if state.access.oidc.is_some() {
-        return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
+        return Err(api_error(StatusCode::NOT_FOUND, "not_found").into());
     }
     state.access.require_origin(&headers)?;
     let Json(payload) =
@@ -462,7 +507,7 @@ pub(crate) async fn sign_in(
         .await
         .map_err(unavailable)?
     {
-        return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
+        return Err(api_error(StatusCode::NOT_FOUND, "not_found").into());
     }
     // Issuance and revocation lock the membership before the dependent rows.
     sqlx::query_scalar::<_, bool>(
@@ -492,6 +537,12 @@ pub(crate) async fn sign_in(
     .await
     .map_err(unavailable)?
     .ok_or_else(unauthorized)?;
+    if let Some(explanation) = access_ended::explanation(&mut transaction, &member.0, &member.1)
+        .await
+        .map_err(unavailable)?
+    {
+        return Err(SessionRefusal::AccessEnded(explanation));
+    }
     if let Some(previous) = state.access.session_digest(&headers) {
         end_session(&mut transaction, &previous)
             .await

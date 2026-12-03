@@ -10,6 +10,7 @@ use utoipa::ToSchema;
 use super::{CatalogRule, RuleVersion, find, requirement_names};
 use crate::{
     access::Member,
+    audit_engagement::team_open,
     checks::CheckStatus,
     connector_contract::{CoverageReason, CoverageState, Provider, github},
     control_register::{LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE},
@@ -31,15 +32,19 @@ pub(crate) struct Sources {
 }
 
 /// Records the viewer may read. Operators read every record of the workspace.
-const VISIBLE: &str = "record.workspace_id = $1 AND ($2::text IS NULL OR EXISTS (
+const VISIBLE: &str = concat!(
+    "record.workspace_id = $1 AND ($2::text IS NULL OR EXISTS (
     SELECT 1 FROM audit_engagement_checks selection
     JOIN audit_engagements engagement
       ON (engagement.workspace_id, engagement.id) = (selection.workspace_id, selection.engagement_id)
     JOIN audit_engagement_reviewers assigned
       ON (assigned.workspace_id, assigned.engagement_id) = (engagement.workspace_id, engagement.id)
     WHERE selection.workspace_id = record.workspace_id AND selection.check_id = record.check_id
-      AND engagement.revoked_at IS NULL AND assigned.member_id = $2
-))";
+      AND assigned.member_id = $2 AND assigned.removed_at IS NULL AND ",
+    team_open!(engagement),
+    "
+))"
+);
 
 /// Where a rule stands in the workspace. A rule that is disabled or has never run
 /// has no outcome and never counts as passed.
