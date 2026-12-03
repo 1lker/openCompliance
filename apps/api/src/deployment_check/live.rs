@@ -57,7 +57,7 @@ pub(crate) enum ProbeId {
     ActiveOperator,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Clone, Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Probe {
     pub(crate) id: ProbeId,
@@ -187,7 +187,7 @@ impl<T> From<io::Result<Option<T>>> for Setup<T> {
 pub(crate) enum Scope<'a> {
     /// The whole installation, for the operator at the command line.
     Installation,
-    /// One workspace. Connectors bound to another workspace are not described.
+    /// One workspace. A connector bound to another workspace reads as not enabled.
     Workspace(&'a str),
 }
 

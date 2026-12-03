@@ -9,25 +9,21 @@ use super::{FIX_CONFIGURATION, Probe, ProbeId, Scope, Setup};
 
 pub(super) async fn probes(setup: &Setup<Arc<Config>>, scope: Scope<'_>) -> Vec<Probe> {
     match setup {
-        Setup::Disabled => vec![Probe::skipped(
-            ProbeId::GoogleClient,
-            "not_enabled",
-            "The Google Workspace connector is not enabled.",
-        )],
+        Setup::Ready(config) if scope.includes(config.workspace()) => {
+            let (oauth, secret) = config.client();
+            vec![client(oauth, secret).await]
+        }
         Setup::Invalid => vec![Probe::skipped(
             ProbeId::GoogleClient,
             "invalid_configuration",
             FIX_CONFIGURATION,
         )],
-        Setup::Ready(config) if !scope.includes(config.workspace()) => vec![Probe::skipped(
+        // A connector bound to another workspace reads exactly like no connector.
+        Setup::Disabled | Setup::Ready(_) => vec![Probe::skipped(
             ProbeId::GoogleClient,
-            "other_workspace",
-            "The Google Workspace connector belongs to another workspace.",
+            "not_enabled",
+            "The Google Workspace connector is not enabled.",
         )],
-        Setup::Ready(config) => {
-            let (oauth, secret) = config.client();
-            vec![client(oauth, secret).await]
-        }
     }
 }
 

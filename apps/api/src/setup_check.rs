@@ -1,3 +1,9 @@
+use std::{
+    collections::HashMap,
+    future::Future,
+    sync::{Arc, LazyLock, Mutex, PoisonError},
+};
+
 use axum::{
     Json,
     extract::State,
@@ -5,6 +11,7 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use serde::Serialize;
+use tokio::sync::OnceCell;
 use utoipa::ToSchema;
 
 use crate::{
@@ -16,6 +23,44 @@ use crate::{
 
 #[cfg(test)]
 mod tests;
+
+/// Runs in progress, one per key. A request that arrives while a run for its key is in progress
+/// waits for that run and shares its result instead of starting another.
+struct InFlight<T> {
+    runs: Mutex<HashMap<String, Arc<OnceCell<Arc<T>>>>>,
+}
+
+impl<T> InFlight<T> {
+    fn new() -> Self {
+        Self {
+            runs: Mutex::new(HashMap::new()),
+        }
+    }
+
+    async fn run<F: Future<Output = T>>(&self, key: &str, start: impl FnOnce() -> F) -> Arc<T> {
+        let run = self
+            .runs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(key.to_owned())
+            .or_default()
+            .clone();
+        let result = run
+            .get_or_init(|| async { Arc::new(start().await) })
+            .await
+            .clone();
+        let mut runs = self.runs.lock().unwrap_or_else(PoisonError::into_inner);
+        if runs
+            .get(key)
+            .is_some_and(|current| Arc::ptr_eq(current, &run))
+        {
+            runs.remove(key);
+        }
+        result
+    }
+}
+
+static WORKSPACE_RUNS: LazyLock<InFlight<Report>> = LazyLock::new(InFlight::new);
 
 /// What the operator should do next to reach a first check result.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
@@ -69,17 +114,28 @@ pub(crate) async fn read(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<SetupCheck>, ApiFailure> {
-    let member = operator(&state, &headers).await?;
     let target = live::Target::from_environment(&state.access);
-    let report = live::run(
-        &target,
-        Some(&state.pool),
-        live::Scope::Workspace(&member.workspace_id),
-    )
-    .await;
+    check(&state, &headers, &target).await.map(Json)
+}
+
+async fn check(
+    state: &AppState,
+    headers: &HeaderMap,
+    target: &live::Target,
+) -> Result<SetupCheck, ApiFailure> {
+    let member = operator(state, headers).await?;
+    let report = WORKSPACE_RUNS
+        .run(&member.workspace_id, || {
+            live::run(
+                target,
+                Some(&state.pool),
+                live::Scope::Workspace(&member.workspace_id),
+            )
+        })
+        .await;
 
     // The probes run without a database lock. Recheck the same operator before disclosing them.
-    let current = operator(&state, &headers).await?;
+    let current = operator(state, headers).await?;
     if current.workspace_id != member.workspace_id || current.member_id != member.member_id {
         return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
     }
@@ -90,13 +146,13 @@ pub(crate) async fn read(
     .fetch_one(&state.pool)
     .await
     .map_err(access::unavailable)?;
-    Ok(Json(SetupCheck {
+    Ok(SetupCheck {
         access: member,
         checked_at: Utc::now(),
         ready: report.ready,
         next_step: next_step(&report, has_checks),
-        probes: report.probes,
-    }))
+        probes: report.probes.clone(),
+    })
 }
 
 async fn operator(state: &AppState, headers: &HeaderMap) -> Result<Member, ApiFailure> {

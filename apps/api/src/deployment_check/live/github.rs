@@ -6,31 +6,24 @@ use crate::{
 use super::{FIX_CONFIGURATION, Probe, ProbeId, Scope, Setup};
 
 const NOT_ENABLED: &str = "The GitHub connector is not enabled.";
-const OTHER_WORKSPACE: &str = "The GitHub connector belongs to another workspace.";
 
 pub(super) async fn probes(setup: &Setup<Connection>, scope: Scope<'_>) -> Vec<Probe> {
     match setup {
-        Setup::Disabled => vec![Probe::skipped(
-            ProbeId::GithubApp,
-            "not_enabled",
-            NOT_ENABLED,
-        )],
+        Setup::Ready(connection) if scope.includes(connection.workspace()) => {
+            let (transport, credentials, repository) = connection.verification_parts();
+            vec![app(transport, credentials, &repository).await]
+        }
         Setup::Invalid => vec![Probe::skipped(
             ProbeId::GithubApp,
             "invalid_configuration",
             FIX_CONFIGURATION,
         )],
-        Setup::Ready(connection) if !scope.includes(connection.workspace()) => {
-            vec![Probe::skipped(
-                ProbeId::GithubApp,
-                "other_workspace",
-                OTHER_WORKSPACE,
-            )]
-        }
-        Setup::Ready(connection) => {
-            let (transport, credentials, repository) = connection.verification_parts();
-            vec![app(transport, credentials, &repository).await]
-        }
+        // A connector bound to another workspace reads exactly like no connector.
+        Setup::Disabled | Setup::Ready(_) => vec![Probe::skipped(
+            ProbeId::GithubApp,
+            "not_enabled",
+            NOT_ENABLED,
+        )],
     }
 }
 

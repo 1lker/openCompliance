@@ -75,6 +75,23 @@ impl Connection {
     }
 }
 
+#[cfg(test)]
+impl Connection {
+    pub(crate) fn fixture(
+        workspace: String,
+        credentials: AppCredentials,
+        transport: GitHubTransport,
+    ) -> Self {
+        Self {
+            workspace,
+            owner: "example".into(),
+            name: "app".into(),
+            credentials,
+            transport,
+        }
+    }
+}
+
 pub(crate) fn configure(
     policy: &AccessPolicy,
     oidc_configured: bool,

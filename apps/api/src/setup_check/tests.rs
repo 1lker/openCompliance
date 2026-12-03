@@ -1,21 +1,36 @@
-use std::path::Path;
+use std::{
+    future::{Future, poll_fn},
+    num::NonZeroU64,
+    path::Path,
+    pin::pin,
+    process::Command,
+    sync::{
+        Arc,
+        atomic::{AtomicU32, Ordering},
+    },
+    task::Poll,
+};
 
 use axum::{
     Router,
     body::{Body, to_bytes},
-    http::{Request, StatusCode, header},
+    http::{HeaderMap, Request, StatusCode, header},
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use tokio::{net::TcpListener, sync::Notify};
 use tower::ServiceExt;
+use url::Url;
 
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
-    deployment_check::live::{Probe, ProbeId, Report},
+    deployment_check::live::{Probe, ProbeId, Report, Setup, Target, Thresholds},
+    github_routes::Connection,
+    github_transport::{AppCredentials, GitHubTransport},
 };
 
-use super::{NextStep, next_step};
+use super::{InFlight, NextStep, SetupCheck, check, next_step};
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
 const SETUP_CHECK: &str = "/api/workspace/setup-check";
@@ -172,4 +187,107 @@ async fn the_setup_check_does_not_exist_in_public_demo_mode() {
     };
     let app = crate::app(state, Path::new("unused"));
     assert_eq!(get(&app, None).await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn requests_that_arrive_during_a_run_share_it_instead_of_starting_another() {
+    let runs = InFlight::<u32>::new();
+    let started = AtomicU32::new(0);
+    let release = Notify::new();
+    let start = || async {
+        started.fetch_add(1, Ordering::SeqCst);
+        release.notified().await;
+        7
+    };
+    let mut first = pin!(runs.run("workspace", start));
+    let mut second = pin!(runs.run("workspace", start));
+    poll_fn(|context| {
+        assert!(first.as_mut().poll(context).is_pending());
+        assert!(second.as_mut().poll(context).is_pending());
+        Poll::Ready(())
+    })
+    .await;
+    assert_eq!(started.load(Ordering::SeqCst), 1);
+    release.notify_one();
+    let (first, second) = tokio::join!(first, second);
+    assert!(Arc::ptr_eq(&first, &second));
+    assert_eq!(*first, 7);
+    assert_eq!(*runs.run("workspace", || async { 8 }).await, 8);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn another_workspaces_connector_reads_exactly_like_no_connector() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state.clone(), Path::new("unused"));
+    let cookie = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
+    let mut headers = HeaderMap::new();
+    headers.insert(header::COOKIE, cookie.parse().unwrap());
+
+    let key = Command::new("openssl")
+        .args([
+            "genpkey",
+            "-algorithm",
+            "RSA",
+            "-pkeyopt",
+            "rsa_keygen_bits:2048",
+        ])
+        .output()
+        .unwrap();
+    assert!(key.status.success());
+    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let api = Url::parse(&format!("http://{}/", closed.local_addr().unwrap())).unwrap();
+    drop(closed);
+    let connector = Connection::fixture(
+        other_workspace,
+        AppCredentials::new(
+            NonZeroU64::new(1).unwrap(),
+            NonZeroU64::new(2).unwrap(),
+            &key.stdout,
+        )
+        .unwrap(),
+        GitHubTransport::with_api(api).unwrap(),
+    );
+    let target = |github: Setup<Connection>| Target {
+        origin: ORIGIN.to_owned(),
+        public_demo: false,
+        oidc: Setup::Disabled,
+        github,
+        google: Setup::Disabled,
+        prowler_workspace: Setup::Disabled,
+        evidence_directory: None,
+        thresholds: Thresholds::from_environment(),
+    };
+    let github_app = |report: &SetupCheck| {
+        let probe = report
+            .probes
+            .iter()
+            .find(|probe| probe.id == ProbeId::GithubApp)
+            .unwrap();
+        serde_json::to_value(probe).unwrap()
+    };
+
+    let Ok(without) = check(&state, &headers, &target(Setup::Disabled)).await else {
+        panic!("the operator reads the setup check");
+    };
+    let Ok(with_other) = check(&state, &headers, &target(Setup::Ready(connector))).await else {
+        panic!("the operator reads the setup check");
+    };
+    assert_eq!(github_app(&with_other), github_app(&without));
+    assert_eq!(with_other.next_step, without.next_step);
+    assert_eq!(with_other.ready, without.ready);
 }
