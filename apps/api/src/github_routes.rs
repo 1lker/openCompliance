@@ -511,7 +511,6 @@ pub(crate) async fn capture_window(
         return Err(api_error(StatusCode::BAD_REQUEST, "invalid_request"));
     }
     if payload.from >= payload.until
-        || payload.until > Utc::now()
         || !payload.from.timestamp_subsec_nanos().is_multiple_of(1_000)
         || !payload.until.timestamp_subsec_nanos().is_multiple_of(1_000)
     {
@@ -527,6 +526,15 @@ pub(crate) async fn capture_window(
         .is_some_and(|expected| expected != member.member_id)
     {
         return Err(denied());
+    }
+    if !github_window_store::has_ended(&state.pool, payload.until)
+        .await
+        .map_err(access::unavailable)?
+    {
+        return Err(api_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_collection_window",
+        ));
     }
     let connection = connection_for(&state, &member, &payload.workspace_id)?;
     let repository = connection.repository();
