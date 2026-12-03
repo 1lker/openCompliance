@@ -77,7 +77,7 @@ export type CheckCandidateState = {
   loading: boolean;
   loadingMore: boolean;
   error?: string;
-  /** Text the listed checks were searched with; empty lists every check. */
+  /** Trimmed text the listed checks were searched with; empty lists every check. */
   search: string;
   checks: CheckSummary[];
   nextCursor: CheckCursor | null;

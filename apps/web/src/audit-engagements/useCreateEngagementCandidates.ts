@@ -46,7 +46,8 @@ export function useCreateEngagementCandidates({
   useEffect(() => {
     const controller = new AbortController();
     checkReadRef.current = controller;
-    setCheckState((prev) => ({ ...prev, loading: true, loadingMore: false, error: undefined }));
+    // The cursor belongs to the search that returned it; no cursor means no "Load more" until this read ends.
+    setCheckState((prev) => ({ ...prev, loading: true, loadingMore: false, nextCursor: null, error: undefined }));
 
     void loadCheckPage({ search: checkSearch }, withRequestTimeout(controller.signal)).then(
       (page) => {
@@ -177,8 +178,9 @@ export function useCreateEngagementCandidates({
     [access, checkState.digests, onAddSelection, onAuthFailure, onRemoveSelection, selections],
   );
 
-  const searchChecks = useCallback((search: string) => {
-    setCheckState((prev) => (prev.search === search ? prev : { ...prev, search }));
+  const searchChecks = useCallback((text: string) => {
+    const search = text.trim();
+    setCheckState((prev) => (prev.search === search ? prev : { ...prev, search, nextCursor: null }));
   }, []);
 
   const loadMoreChecks = useCallback(async () => {

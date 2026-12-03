@@ -146,6 +146,7 @@ export function CreateEngagementSelectionPicker({
   onAuthFailure: (error?: ApiError) => void;
 }) {
   const [pickerSource, setPickerSource] = useState<"checks" | "findings" | "manual" | "manual-evidence">("checks");
+  const [searchDraft, setSearchDraft] = useState(checkState.search);
   const [manualKind, setManualKind] = useState<"check" | "report">("check");
   const [manualCheckId, setManualCheckId] = useState("");
   const [manualDigest, setManualDigest] = useState("");
@@ -228,10 +229,16 @@ export function CreateEngagementSelectionPicker({
           </Text>
           <TextInput
             label="Search checks"
-            description="Matches the check title or repository."
+            description="Matches the check title or repository. Press Enter to search."
             type="search"
-            value={checkState.search}
-            onChange={onSearchChecks}
+            enterKeyHint="search"
+            hasClear
+            value={searchDraft}
+            onChange={(text) => {
+              setSearchDraft(text);
+              if (text === "") onSearchChecks("");
+            }}
+            onEnter={() => onSearchChecks(searchDraft)}
           />
           {checkState.loading && <Spinner label="Loading workspace checks" />}
           {checkState.error && <Banner status="error" role="alert" title={checkState.error} />}
