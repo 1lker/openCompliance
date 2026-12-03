@@ -12,16 +12,19 @@ import { ControlFields } from "./ControlFields";
 import ControlFrameworkReferences from "./ControlFrameworkReferences";
 import ControlHistory from "./ControlHistory";
 import ControlManualEvidence from "./ControlManualEvidence";
+import ControlProwlerEvidence from "./ControlProwlerEvidence";
 import type { Control } from "./transport";
 
-export type ControlDetailPanel = "history" | "linked" | "requests" | "manual" | "framework" | "scope";
+export type ControlDetailPanel = "history" | "linked" | "requests" | "manual" | "prowler" | "framework" | "scope";
 
 export type StaleControlPins = {
   manual: Set<string>;
+  prowler: Set<string>;
   requests: Set<string>;
   framework: Set<string>;
   scope: Set<string>;
   markManual: (pin: string) => void;
+  markProwler: (pin: string) => void;
   markRequests: (pin: string) => void;
   markFramework: (pin: string) => void;
   markScope: (pin: string) => void;
@@ -34,16 +37,18 @@ function addPin(pins: Set<string>, pin: string) {
 
 export function useStaleControlPins(): StaleControlPins {
   const [manual, setManual] = useState<Set<string>>(() => new Set());
+  const [prowler, setProwler] = useState<Set<string>>(() => new Set());
   const [requests, setRequests] = useState<Set<string>>(() => new Set());
   const [framework, setFramework] = useState<Set<string>>(() => new Set());
   const [scope, setScope] = useState<Set<string>>(() => new Set());
 
   const markManual = useCallback((pin: string) => setManual((pins) => addPin(pins, pin)), []);
+  const markProwler = useCallback((pin: string) => setProwler((pins) => addPin(pins, pin)), []);
   const markRequests = useCallback((pin: string) => setRequests((pins) => addPin(pins, pin)), []);
   const markFramework = useCallback((pin: string) => setFramework((pins) => addPin(pins, pin)), []);
   const markScope = useCallback((pin: string) => setScope((pins) => addPin(pins, pin)), []);
 
-  return { manual, requests, framework, scope, markManual, markRequests, markFramework, markScope };
+  return { manual, prowler, requests, framework, scope, markManual, markProwler, markRequests, markFramework, markScope };
 }
 
 export default function ControlDetailSection({
@@ -75,6 +80,7 @@ export default function ControlDetailSection({
   const showEvidence = panels.has("linked");
   const showEvidenceRequests = panels.has("requests");
   const showManualEvidence = panels.has("manual");
+  const showProwlerEvidence = panels.has("prowler");
   const showFrameworkReferences = panels.has("framework");
   const showScopeAssignments = panels.has("scope");
 
@@ -88,6 +94,8 @@ export default function ControlDetailSection({
   }
 
   const pin = `${control.id}:${control.revision}`;
+  const { markProwler } = stalePins;
+  const markProwlerStale = useCallback(() => markProwler(pin), [markProwler, pin]);
 
   return (
     <VStack as="section" aria-labelledby="control-detail-heading" gap={3}>
@@ -117,6 +125,13 @@ export default function ControlDetailSection({
           aria-expanded={showManualEvidence}
           aria-controls={showManualEvidence ? "control-manual-evidence" : undefined}
           onClick={() => togglePanel("manual")}
+        />
+        <Button
+          label={showProwlerEvidence ? "Hide Prowler scanner results" : "View Prowler scanner results"}
+          variant="ghost"
+          aria-expanded={showProwlerEvidence}
+          aria-controls={showProwlerEvidence ? "control-prowler-evidence" : undefined}
+          onClick={() => togglePanel("prowler")}
         />
         <Button
           label={showEvidenceRequests ? "Hide evidence requests" : "View evidence requests"}
@@ -167,6 +182,17 @@ export default function ControlDetailSection({
           onAccessError={onAccessError}
           onReloadControl={onReloadControl}
           onStaleControl={() => stalePins.markManual(pin)}
+        />
+      )}
+      {showProwlerEvidence && (
+        <ControlProwlerEvidence
+          key={`prowler:${pin}`}
+          access={access}
+          control={control}
+          needsReload={stalePins.prowler.has(pin)}
+          onAccessError={onAccessError}
+          onReloadControl={onReloadControl}
+          onStaleControl={markProwlerStale}
         />
       )}
       {showEvidenceRequests && (
