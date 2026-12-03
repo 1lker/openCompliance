@@ -15,22 +15,28 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
 import { createRequestId } from "../audit-engagements/helpers";
-import { listDocuments, type EvidenceDocument } from "../evidence-documents/transport";
+import { DocumentPinDrawer, type DocumentVersionChoice } from "../controls/DocumentPinDrawer";
 import { listRisks, type Risk } from "../risk-register/transport";
 import { DateField } from "../ui/DateField";
+import { DocumentField } from "./DocumentField";
 import {
   changeVendor,
   createVendor,
   dataSharedLabels,
   decisionLabels,
   dispositionLabels,
+  examinedKindNouns,
   processingRoleLabels,
   reasonMessages,
+  reviewFieldReasons,
+  tierLabels,
   VendorApiError,
   type DataDisposition,
   type DataShared,
+  type ExaminedKind,
   type ProcessingRole,
   type ReviewDecision,
+  type TierRule,
   type Tiering,
   type Vendor,
   type VendorAction,
@@ -76,7 +82,7 @@ function Shell({ task, subtitle, busy, error, missing, onClose, onSubmit, childr
 }) {
   const close = (open: boolean) => { if (!open && !busy) onClose(); };
   return (
-    <Drawer isOpen onOpenChange={close} label={titles[task]} purpose="form" width={520}
+    <Drawer isOpen onOpenChange={close} label={titles[task]} className="vendors-overlay" purpose="form" width={520}
       experimental={{ isFullWidthOnMobile: true }}>
       <Layout
         header={<DrawerHeader title={titles[task]} subtitle={subtitle} onOpenChange={close} />}
@@ -110,16 +116,22 @@ function failureText(failure: unknown): string {
   return (reason && reasonMessages[reason]) ?? "The change could not be saved. Try again.";
 }
 
-/** Runs one write: a stable request ID across retries, the 401 hand-off, and a field-free error banner. */
-function useWrite(onAccessChange: (error?: ApiError) => void) {
+/**
+ * Runs one write: a stable request ID across retries, the 401 hand-off, and an error banner for
+ * failures that belong to no field. A refusal reason listed in `fieldReasons` is returned as
+ * `fieldReason` instead, for the form to show on its field.
+ */
+function useWrite(onAccessChange: (error?: ApiError) => void, fieldReasons: readonly string[] = []) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldReason, setFieldReason] = useState<string | null>(null);
   const requestId = useRef(createRequestId("vendor"));
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
   async function run(write: (requestId: string, signal: AbortSignal) => Promise<unknown>, done: () => void) {
     setBusy(true);
     setError(null);
+    setFieldReason(null);
     controller.current = new AbortController();
     try {
       await write(requestId.current, controller.current.signal);
@@ -130,12 +142,23 @@ function useWrite(onAccessChange: (error?: ApiError) => void) {
         onAccessChange(failure);
         return;
       }
-      setError(failureText(failure));
+      const reason = failure instanceof VendorApiError ? failure.reason : undefined;
+      if (reason && fieldReasons.includes(reason)) setFieldReason(reason);
+      else setError(failureText(failure));
     } finally {
       setBusy(false);
     }
   }
-  return { busy, error, run };
+  return { busy, error, fieldReason, clearFieldReason: () => setFieldReason(null), run };
+}
+
+/** The recorded reason a vendor that receives personal data has no data processing agreement. */
+function DpaReasonField({ value, onChange, isDisabled }: { value: string; onChange: (value: string) => void; isDisabled: boolean }) {
+  return (
+    <TextArea label="Reason there is no data processing agreement"
+      description="This vendor receives personal data and has no agreement reference."
+      value={value} onChange={onChange} rows={3} maxLength={2000} isDisabled={isDisabled} />
+  );
 }
 
 export function VendorFormDrawer({ access, vendor, onClose, onSaved, onAccessChange }: {
@@ -154,21 +177,25 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onAccessCha
     dpaReference: vendor?.dpaReference ?? null,
     dpaSignedOn: vendor?.dpaSignedOn ?? null,
   }));
+  const [reason, setReason] = useState(vendor?.dpaExemptionReason ?? "");
   const write = useWrite(onAccessChange);
   const set = <K extends keyof VendorFields>(key: K) => (value: VendorFields[K]) => setFields((previous) => ({ ...previous, [key]: value }));
   const personal = fields.dataShared === "personal" || fields.dataShared === "special_category";
+  const needsReason = (vendor?.status === "approved" || vendor?.status === "in_use") && personal && !fields.dpaReference?.trim();
   const missing = !fields.name.trim() ? "Enter the vendor name."
     : !fields.service.trim() ? "Describe the service."
       : !fields.country.trim() ? "Enter the country."
         : Boolean(fields.contractReference?.trim()) !== Boolean(fields.contractSignedOn) ? "Give the contract reference with its date."
           : Boolean(fields.dpaReference?.trim()) !== Boolean(fields.dpaSignedOn) ? "Give the agreement reference with its date."
-            : null;
+            : needsReason && !reason.trim() ? "Record why there is no data processing agreement."
+              : null;
   function submit() {
     if (missing) return;
     const body = {
       ...fields,
       contractReference: fields.contractReference?.trim() || null,
       dpaReference: fields.dpaReference?.trim() || null,
+      ...(vendor ? { dpaExemptionReason: needsReason ? reason.trim() : null } : {}),
     };
     void write.run((requestId, signal) => vendor
       ? changeVendor(access, vendor, "revisions", requestId, body, signal)
@@ -203,6 +230,7 @@ export function VendorFormDrawer({ access, vendor, onClose, onSaved, onAccessCha
         <DateField label="Agreement signed" value={dateValue(fields.dpaSignedOn)}
           onChange={(value) => set("dpaSignedOn")(value ?? null)} isDisabled={write.busy} />
       )}
+      {needsReason && <DpaReasonField value={reason} onChange={setReason} isDisabled={write.busy} />}
     </Shell>
   );
 }
@@ -254,11 +282,7 @@ export function ApproveDrawer({ access, vendor, today, onClose, onSaved, onAcces
       <Text type="supporting" color="secondary">You are recorded as the approver.</Text>
       <DateField label="Approved on" value={dateValue(approvedOn)} onChange={(value) => setApprovedOn(value ?? null)} isDisabled={write.busy} />
       <TextArea label="Conditions" isOptional value={conditions} onChange={setConditions} rows={3} maxLength={2000} isDisabled={write.busy} />
-      {needsReason && (
-        <TextArea label="Reason there is no data processing agreement"
-          description="This vendor receives personal data and has no agreement reference."
-          value={reason} onChange={setReason} rows={3} maxLength={2000} isDisabled={write.busy} />
-      )}
+      {needsReason && <DpaReasonField value={reason} onChange={setReason} isDisabled={write.busy} />}
     </Shell>
   );
 }
@@ -276,87 +300,108 @@ export function StartUseDrawer({ access, vendor, onClose, onSaved, onAccessChang
   );
 }
 
-type Choice = { value: string; label: string };
-
-function useChoices(access: WorkspaceAccess) {
-  const [documents, setDocuments] = useState<Choice[]>([]);
-  const [risks, setRisks] = useState<Choice[]>([]);
+function useRiskChoices(access: WorkspaceAccess) {
+  const [risks, setRisks] = useState<Array<{ value: string; label: string }>>([]);
   useEffect(() => {
     const controller = new AbortController();
-    listDocuments({ search: "", classification: null }, null, controller.signal).then((page) => {
-      setDocuments(page.documents.map((document: EvidenceDocument) => ({
-        value: `${document.id}:${document.currentVersion.version}`,
-        label: `${document.title}, version ${document.currentVersion.version}`,
-      })));
-    }, () => setDocuments([]));
     listRisks(access, null, controller.signal).then((page) => {
       setRisks(page.items.map((risk: Risk) => ({ value: risk.id, label: risk.title })));
     }, () => setRisks([]));
     return () => controller.abort();
   }, [access]);
-  return { documents, risks };
+  return risks;
 }
 
-function versionRef(value: string) {
-  if (!value) return null;
-  const [documentId, version] = value.split(":");
-  return { documentId, version: Number(version) };
-}
+const orList = new Intl.ListFormat("en", { type: "disjunction" });
 
-export function ReviewDrawer({ access, vendor, today, onClose, onSaved, onAccessChange }: {
-  access: WorkspaceAccess; vendor: Vendor; today: string; onClose: () => void;
+export function ReviewDrawer({ access, vendor, rule, today, onClose, onSaved, onAccessChange }: {
+  access: WorkspaceAccess; vendor: Vendor; rule: TierRule | undefined; today: string; onClose: () => void;
   onSaved: (message: string) => void; onAccessChange: (error?: ApiError) => void;
 }) {
-  const choices = useChoices(access);
+  const risks = useRiskChoices(access);
   const [reviewedOn, setReviewedOn] = useState<string | null>(today);
-  const [report, setReport] = useState("");
-  const [questionnaire, setQuestionnaire] = useState("");
+  const [report, setReport] = useState<DocumentVersionChoice | null>(null);
+  const [questionnaire, setQuestionnaire] = useState<DocumentVersionChoice | null>(null);
+  const [picker, setPicker] = useState<"report" | "questionnaire" | null>(null);
   const [certificateName, setCertificateName] = useState("");
   const [certificateExpiresOn, setCertificateExpiresOn] = useState<string | null>(null);
   const [decision, setDecision] = useState<ReviewDecision>("continue");
   const [notes, setNotes] = useState("");
   const [finding, setFinding] = useState("");
   const [riskId, setRiskId] = useState("");
-  const write = useWrite(onAccessChange);
+  const write = useWrite(onAccessChange, reviewFieldReasons);
+  const required: ExaminedKind[] = rule?.reviewMustExamineOneOf ?? [];
+  const provided: Record<ExaminedKind, boolean> = {
+    report: report !== null,
+    questionnaire: questionnaire !== null,
+    certificate: Boolean(certificateName.trim() && certificateExpiresOn),
+  };
+  const nouns = required.map((kind) => examinedKindNouns[kind]);
   const missing = !reviewedOn ? "Choose the review date."
-    : certificateName.trim() && !certificateExpiresOn ? "Give the certificate's expiry date." : null;
+    : certificateName.trim() && !certificateExpiresOn ? "Give the certificate's expiry date."
+      : required.length > 0 && !required.some((kind) => provided[kind]) ? `Add ${orList.format(nouns)}.` : null;
+  const evidenceRefused = write.fieldReason === "review_evidence_required";
+  const evidenceStatus = (kind: ExaminedKind) => evidenceRefused && required.includes(kind)
+    ? { type: "error" as const, message: reasonMessages.review_evidence_required } : undefined;
+  const banner = write.error ?? (evidenceRefused && required.length === 0 ? reasonMessages.review_evidence_required ?? null : null);
   function submit() {
     if (missing) return;
     void write.run((requestId, signal) => changeVendor(access, vendor, "reviews", requestId, {
       reviewedOn,
-      report: versionRef(report),
-      questionnaire: versionRef(questionnaire),
+      report: report && { documentId: report.documentId, version: report.version },
+      questionnaire: questionnaire && { documentId: questionnaire.documentId, version: questionnaire.version },
       certificate: certificateName.trim() ? { name: certificateName.trim(), expiresOn: certificateExpiresOn } : null,
       decision,
       notes: notes.trim() || null,
       findings: finding.trim() ? [{ title: finding.trim(), riskId: riskId || null }] : [],
     }, signal), () => onSaved(`Review of ${vendor.name} recorded.`));
   }
-  const documentOptions = [{ value: "", label: "None" }, ...choices.documents];
+  function choose(choice: DocumentVersionChoice) {
+    if (picker === "questionnaire") setQuestionnaire(choice);
+    else setReport(choice);
+    write.clearFieldReason();
+    setPicker(null);
+  }
   return (
-    <Shell task="review" subtitle={vendor.name} busy={write.busy} error={write.error} missing={missing} onClose={onClose} onSubmit={submit}>
-      <DateField label="Reviewed on" value={dateValue(reviewedOn)} onChange={(value) => setReviewedOn(value ?? null)} isDisabled={write.busy} />
-      <Selector label="Report received" isOptional value={report} options={documentOptions}
-        description="A version from Documents; the review points at it and never copies it."
-        onChange={(value) => setReport(value ?? "")} isDisabled={write.busy} />
-      <Selector label="Questionnaire" isOptional value={questionnaire} options={documentOptions}
-        onChange={(value) => setQuestionnaire(value ?? "")} isDisabled={write.busy} />
-      <TextInput label="Certificate" isOptional description="Such as the standard and the certifying body."
-        value={certificateName} onChange={setCertificateName} isDisabled={write.busy} />
-      {certificateName.trim() && (
-        <DateField label="Certificate expires" value={dateValue(certificateExpiresOn)}
-          onChange={(value) => setCertificateExpiresOn(value ?? null)} isDisabled={write.busy} />
-      )}
-      <RadioList label="Decision" value={decision} onChange={(value) => setDecision(value as ReviewDecision)} isDisabled={write.busy}>
-        {options(decisionLabels).map((option) => <RadioListItem key={option.value} value={option.value} label={option.label} />)}
-      </RadioList>
-      <TextArea label="Notes" isOptional value={notes} onChange={setNotes} rows={3} maxLength={2000} isDisabled={write.busy} />
-      <TextInput label="Finding" isOptional value={finding} onChange={setFinding} isDisabled={write.busy} />
-      {finding.trim() && (
-        <Selector label="Linked risk" isOptional value={riskId} options={[{ value: "", label: "No linked risk" }, ...choices.risks]}
-          onChange={(value) => setRiskId(value ?? "")} isDisabled={write.busy} />
-      )}
-    </Shell>
+    <>
+      <Shell task="review" subtitle={vendor.name} busy={write.busy} error={banner} missing={missing} onClose={onClose} onSubmit={submit}>
+        {rule && required.length > 0 && (
+          <Text type="supporting" color="secondary">
+            {tierLabels[rule.id]} tier reviews must examine {orList.format(nouns)}.
+          </Text>
+        )}
+        <DateField label="Reviewed on" value={dateValue(reviewedOn)} isDisabled={write.busy}
+          status={write.fieldReason === "review_date_in_future" ? { type: "error", message: reasonMessages.review_date_in_future } : undefined}
+          onChange={(value) => { setReviewedOn(value ?? null); write.clearFieldReason(); }} />
+        <DocumentField id="vendor-review-report" label="Report received" value={report} isDisabled={write.busy}
+          description="A version from Documents; the review points at it and never copies it."
+          status={evidenceStatus("report")} onChoose={() => setPicker("report")}
+          onClear={() => { setReport(null); write.clearFieldReason(); }} />
+        <DocumentField id="vendor-review-questionnaire" label="Questionnaire" value={questionnaire} isDisabled={write.busy}
+          status={evidenceStatus("questionnaire")} onChoose={() => setPicker("questionnaire")}
+          onClear={() => { setQuestionnaire(null); write.clearFieldReason(); }} />
+        <TextInput label="Certificate" isOptional description="Such as the standard and the certifying body."
+          value={certificateName} isDisabled={write.busy} status={evidenceStatus("certificate")}
+          onChange={(value) => { setCertificateName(value); write.clearFieldReason(); }} />
+        {certificateName.trim() && (
+          <DateField label="Certificate expires" value={dateValue(certificateExpiresOn)}
+            onChange={(value) => { setCertificateExpiresOn(value ?? null); write.clearFieldReason(); }} isDisabled={write.busy} />
+        )}
+        <RadioList label="Decision" value={decision} onChange={(value) => setDecision(value as ReviewDecision)} isDisabled={write.busy}>
+          {options(decisionLabels).map((option) => <RadioListItem key={option.value} value={option.value} label={option.label} />)}
+        </RadioList>
+        <TextArea label="Notes" isOptional value={notes} onChange={setNotes} rows={3} maxLength={2000} isDisabled={write.busy} />
+        <TextInput label="Finding" isOptional value={finding} onChange={setFinding} isDisabled={write.busy} />
+        {finding.trim() && (
+          <Selector label="Linked risk" isOptional value={riskId} options={[{ value: "", label: "No linked risk" }, ...risks]}
+            onChange={(value) => setRiskId(value ?? "")} isDisabled={write.busy} />
+        )}
+      </Shell>
+      <DocumentPinDrawer isOpen={picker !== null} busy={false} error="" evidenceDate={false} className="vendors-overlay"
+        label={picker === "questionnaire" ? "Choose questionnaire" : "Choose report"}
+        subtitle="The review points at this exact version and never copies it." submitLabel="Use this version"
+        onClose={() => setPicker(null)} onPin={choose} />
+    </>
   );
 }
 
@@ -382,7 +427,7 @@ export function OffboardDrawer({ access, vendor, today, onClose, onSaved, onAcce
           value={confirmation} onChange={setConfirmation} rows={3} maxLength={2000} isDisabled={write.busy} />
       </Shell>
       {confirming && (
-        <AlertDialog isOpen onOpenChange={(open) => { if (!open && !write.busy) setConfirming(false); }}
+        <AlertDialog isOpen className="vendors-overlay" onOpenChange={(open) => { if (!open && !write.busy) setConfirming(false); }}
           title={`Offboard ${vendor.name}?`}
           description="The vendor ends and can no longer change. Its reviews and history stay."
           actionLabel="Offboard vendor" isActionLoading={write.busy}

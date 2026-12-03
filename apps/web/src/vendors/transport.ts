@@ -6,7 +6,10 @@ export type Vendor = components["schemas"]["Vendor"];
 export type VendorPage = components["schemas"]["VendorPage"];
 export type VendorDetail = components["schemas"]["VendorDetail"];
 export type VendorReview = components["schemas"]["VendorReview"];
+export type VendorRevisionPage = components["schemas"]["VendorRevisionPage"];
 export type Tiering = components["schemas"]["Tiering"];
+export type TierRule = components["schemas"]["TierRule"];
+export type ExaminedKind = components["schemas"]["ExaminedKind"];
 export type DataShared = components["schemas"]["DataShared"];
 export type ProcessingRole = components["schemas"]["ProcessingRole"];
 export type VendorStatus = components["schemas"]["VendorStatus"];
@@ -28,6 +31,12 @@ export const processingRoleLabels: Record<ProcessingRole, string> = {
   none: "Not a processor",
   processor: "Processor",
   subprocessor: "Subprocessor",
+};
+
+export const examinedKindNouns: Record<ExaminedKind, string> = {
+  report: "a report",
+  questionnaire: "a questionnaire",
+  certificate: "a certificate",
 };
 
 export const tierLabels: Record<VendorTier, string> = { low: "Low", medium: "Medium", high: "High" };
@@ -95,6 +104,12 @@ export async function loadVendor(id: string, signal: AbortSignal): Promise<Vendo
   return readJson(await fetch(`/api/vendors/${encodeURIComponent(id)}`, { cache: "no-store", signal: timed(signal) }));
 }
 
+/** One page of older revisions; `before` is the vendor's `revisionsNextBefore` or the previous page's `nextBefore`. */
+export async function listRevisions(id: string, before: string, signal: AbortSignal): Promise<VendorRevisionPage> {
+  const params = new URLSearchParams({ before });
+  return readJson(await fetch(`/api/vendors/${encodeURIComponent(id)}/revisions?${params}`, { cache: "no-store", signal: timed(signal) }));
+}
+
 /** The write actions on one vendor, each a new revision. */
 export type VendorAction = "revisions" | "tier" | "approval" | "use" | "offboarding" | "reviews";
 
@@ -127,6 +142,9 @@ export function changeVendor(
   }, signal);
 }
 
+/** Refusal reasons the review drawer shows on the field they belong to instead of in the banner. */
+export const reviewFieldReasons: readonly string[] = ["review_date_in_future", "review_evidence_required"];
+
 /** Words for the server's refusal reasons that a person can act on. */
 export const reasonMessages: Record<string, string> = {
   dpa_reference_required: "This vendor receives personal data. Add the data processing agreement reference, or record why there is none.",
@@ -136,4 +154,6 @@ export const reasonMessages: Record<string, string> = {
   approval_required: "Approve the vendor before marking it in use.",
   tier_required: "Answer the tier questions before recording a review.",
   vendor_access_denied: "Your role cannot change vendors.",
+  review_date_in_future: "The review date cannot be after today.",
+  review_evidence_required: "The review must examine what this vendor's tier requires.",
 };

@@ -14201,7 +14201,7 @@
             }
           },
           "400": {
-            "description": "Invalid fields, a review date after today, or the review does not examine what the vendor's tier requires",
+            "description": "Invalid fields, a review date after today (review_date_in_future), or a review that does not examine what the vendor's tier requires (review_evidence_required)",
             "content": {
               "application/json": {
                 "schema": {
@@ -14264,6 +14264,94 @@
       }
     },
     "/api/vendors/{id}/revisions": {
+      "get": {
+        "tags": [
+          "vendors"
+        ],
+        "operationId": "listVendorRevisions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use revisionsNextBefore from the vendor, or nextBefore from the preceding history page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 vendor revisions, newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VendorRevisionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid vendor ID or revision cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot read the vendor, or the vendor is not selected in the reviewer's engagement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Vendor not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Vendor revisions could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "tags": [
           "vendors"
@@ -14312,7 +14400,7 @@
             }
           },
           "400": {
-            "description": "Invalid fields, or personal data shared by an approved vendor without a data processing agreement reference or recorded reason",
+            "description": "Invalid fields, or personal data shared by an approved or in-use vendor without a data processing agreement reference or recorded reason (dpa_reference_required)",
             "content": {
               "application/json": {
                 "schema": {
@@ -19015,6 +19103,18 @@
           },
           {
             "$ref": "#/components/schemas/VendorFields"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "dpaExemptionReason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Why the vendor receives personal data without a data processing agreement, up to 2,000\ncharacters. Replaces the recorded reason. An approved or in-use vendor that shares personal\ndata needs either this or a data processing agreement reference."
+              }
+            }
           }
         ]
       },
@@ -23873,8 +23973,7 @@
                 "items": {
                   "$ref": "#/components/schemas/FindingInput"
                 },
-                "description": "Up to 30 findings.",
-                "maxItems": 30
+                "description": "Findings of the review; the request body limit bounds how many fit."
               },
               "notes": {
                 "type": [
@@ -27389,7 +27488,8 @@
           "tiering",
           "vendor",
           "reviews",
-          "revisions"
+          "revisions",
+          "revisionsNextBefore"
         ],
         "properties": {
           "access": {
@@ -27408,6 +27508,13 @@
               "$ref": "#/components/schemas/Vendor"
             },
             "description": "Up to 30 revisions, newest first."
+          },
+          "revisionsNextBefore": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pass to `GET /api/vendors/{id}/revisions` for older revisions; null when there are none."
           },
           "tiering": {
             "$ref": "#/components/schemas/Tiering"
@@ -27714,6 +27821,31 @@
         ],
         "description": "Every vendor change names the revision it was made against."
       },
+      "VendorRevisionPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "revisions",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Vendor"
+            }
+          }
+        }
+      },
       "VendorStatus": {
         "type": "string",
         "enum": [
@@ -28012,7 +28144,8 @@
           "decide_exception",
           "acknowledge_policy",
           "record_report",
-          "review_audit"
+          "review_audit",
+          "record_vendor_review"
         ]
       },
       "WorkGroup": {
@@ -28170,7 +28303,9 @@
           "expired_exception",
           "policy_acknowledgement",
           "finding",
-          "engagement"
+          "engagement",
+          "vendor_review",
+          "vendor_certificate"
         ]
       },
       "WorkState": {

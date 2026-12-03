@@ -2091,7 +2091,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["listVendorRevisions"];
         put?: never;
         post: operations["editVendor"];
         delete?: never;
@@ -3269,7 +3269,14 @@ export interface components {
         DraftStatus: "pending" | "approved" | "dismissed";
         /** @enum {string} */
         Drafting: "available" | "not_configured";
-        EditVendor: components["schemas"]["VendorRevisionBinding"] & components["schemas"]["VendorFields"];
+        EditVendor: components["schemas"]["VendorRevisionBinding"] & components["schemas"]["VendorFields"] & {
+            /**
+             * @description Why the vendor receives personal data without a data processing agreement, up to 2,000
+             *     characters. Replaces the recorded reason. An approved or in-use vendor that shares personal
+             *     data needs either this or a data processing agreement reference.
+             */
+            dpaExemptionReason?: string | null;
+        };
         EngagementActor: {
             memberId: string;
             workspaceId: string;
@@ -4558,7 +4565,7 @@ export interface components {
         RecordVendorReview: components["schemas"]["VendorRevisionBinding"] & {
             certificate?: null | components["schemas"]["CertificateInput"];
             decision: components["schemas"]["VendorReviewDecision"];
-            /** @description Up to 30 findings. */
+            /** @description Findings of the review; the request body limit bounds how many fit. */
             findings?: components["schemas"]["FindingInput"][];
             /** @description Up to 2,000 characters. */
             notes?: string | null;
@@ -5522,6 +5529,8 @@ export interface components {
             reviews: components["schemas"]["VendorReview"][];
             /** @description Up to 30 revisions, newest first. */
             revisions: components["schemas"]["Vendor"][];
+            /** @description Pass to `GET /api/vendors/{id}/revisions` for older revisions; null when there are none. */
+            revisionsNextBefore: string | null;
             tiering: components["schemas"]["Tiering"];
             vendor: components["schemas"]["Vendor"];
         };
@@ -5601,6 +5610,11 @@ export interface components {
         VendorRevisionBinding: components["schemas"]["VendorWriteBinding"] & {
             /** Format: int32 */
             expectedRevision: number;
+        };
+        VendorRevisionPage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            revisions: components["schemas"]["Vendor"][];
         };
         /** @enum {string} */
         VendorStatus: "proposed" | "approved" | "in_use" | "ended";
@@ -5685,7 +5699,7 @@ export interface components {
          * @description What the member does to complete one kind of work. The web renders it as the row's button.
          * @enum {string}
          */
-        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "review_audit";
+        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "review_audit" | "record_vendor_review";
         WorkGroup: {
             /** @description One page of items in the group's order, at most 30. */
             items: components["schemas"]["WorkItem"][];
@@ -5743,7 +5757,7 @@ export interface components {
          * @description The kinds of work a member can be asked to do. Each kind has one module under `sources`.
          * @enum {string}
          */
-        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement";
+        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate";
         /**
          * @description The groups of the queue, in the order the web lists them.
          * @enum {string}
@@ -17230,7 +17244,7 @@ export interface operations {
                     "application/json": components["schemas"]["VendorReviewResponse"];
                 };
             };
-            /** @description Invalid fields, a review date after today, or the review does not examine what the vendor's tier requires */
+            /** @description Invalid fields, a review date after today (review_date_in_future), or a review that does not examine what the vendor's tier requires (review_evidence_required) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -17286,6 +17300,77 @@ export interface operations {
             };
         };
     };
+    listVendorRevisions: {
+        parameters: {
+            query?: {
+                /** @description Use revisionsNextBefore from the vendor, or nextBefore from the preceding history page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Vendor ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 vendor revisions, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VendorRevisionPage"];
+                };
+            };
+            /** @description Invalid vendor ID or revision cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This role cannot read the vendor, or the vendor is not selected in the reviewer's engagement */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vendor not found in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Vendor revisions could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     editVendor: {
         parameters: {
             query?: never;
@@ -17320,7 +17405,7 @@ export interface operations {
                     "application/json": components["schemas"]["VendorResponse"];
                 };
             };
-            /** @description Invalid fields, or personal data shared by an approved vendor without a data processing agreement reference or recorded reason */
+            /** @description Invalid fields, or personal data shared by an approved or in-use vendor without a data processing agreement reference or recorded reason (dpa_reference_required) */
             400: {
                 headers: {
                     [name: string]: unknown;

@@ -46,6 +46,8 @@ const kindLabels: Record<WorkKind, string> = {
   policy_acknowledgement: "Policy acknowledgement",
   finding: "External finding",
   engagement: "Audit engagement",
+  vendor_review: "Vendor review",
+  vendor_certificate: "Vendor certificate",
 };
 
 const actionLabels: Record<WorkAction, string> = {
@@ -56,10 +58,11 @@ const actionLabels: Record<WorkAction, string> = {
   acknowledge_policy: "Acknowledge",
   record_report: "Record report",
   review_audit: "Review",
+  record_vendor_review: "Record review",
 };
 
 const emptyDescriptions: Record<WorkspaceAccess["role"], string> = {
-  operator: "Control reviews, evidence requests, remediation tasks and expired exceptions assigned to you appear here.",
+  operator: "Control reviews, evidence requests, remediation tasks, expired exceptions and reviews of vendors you own appear here.",
   reviewer: "Audit engagements and exception decisions waiting for you appear here.",
   tester: "Findings assigned to you appear here.",
   participant: "Policies assigned to you for acknowledgement appear here.",

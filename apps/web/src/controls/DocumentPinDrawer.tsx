@@ -15,14 +15,41 @@ import { formatDate } from "../ui/format";
 import type { PinChoice } from "./documentPinsTransport";
 import { isControlDate } from "./transport";
 
-/** Pins one exact document version to a control, with the date the evidence is about. */
-export function DocumentPinDrawer({ isOpen, busy, error, onPin, onClose }: {
+/** One exact document version, as chosen without an evidence date. */
+export interface DocumentVersionChoice {
+  documentId: string;
+  version: number;
+  title: string;
+}
+
+type DocumentPinDrawerProps = {
   isOpen: boolean;
   busy: boolean;
   error: string;
-  onPin: (choice: PinChoice) => void;
   onClose: () => void;
-}) {
+  label?: string;
+  subtitle?: string;
+  submitLabel?: string;
+  className?: string;
+} & (
+  | { evidenceDate?: true; onPin: (choice: PinChoice) => void }
+  | { evidenceDate: false; onPin: (choice: DocumentVersionChoice) => void }
+);
+
+/**
+ * Chooses one exact document version, with paged documents and paged versions. By default it pins
+ * the version to a control with the date the evidence is about; with `evidenceDate={false}` it
+ * only returns the chosen version, for records that point at a version without a date of their own.
+ */
+export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
+  const {
+    isOpen, busy, error, onClose,
+    label = "Pin document",
+    subtitle = "The control keeps this exact version, even after newer ones are uploaded.",
+    submitLabel = "Pin version",
+    className,
+  } = props;
+  const withDate = props.evidenceDate !== false;
   const [search, setSearch] = useState("");
   const [documents, setDocuments] = useState<EvidenceDocument[]>();
   const [olderDocuments, setOlderDocuments] = useState<string | null>(null);
@@ -112,25 +139,28 @@ export function DocumentPinDrawer({ isOpen, busy, error, onPin, onClose }: {
     ...(documents ?? []),
   ].map((document) => ({ value: document.id, label: document.title }));
 
+  const dateMissing = withDate && (!evidenceOn || !isControlDate(evidenceOn));
   const missing = !documentId
     ? "Choose a document."
     : !version
       ? "Choose a version."
-      : !evidenceOn || !isControlDate(evidenceOn)
+      : dateMissing
         ? "Enter the evidence date."
         : null;
 
   function submit() {
     setSubmitted(true);
-    if (busy || missing || !documentId || !version || !evidenceOn) return;
-    onPin({ documentId, version, evidenceOn });
+    if (busy || missing || !documentId || !version || !chosen) return;
+    if (props.evidenceDate === false) props.onPin({ documentId, version, title: chosen.title });
+    else if (evidenceOn) props.onPin({ documentId, version, evidenceOn });
   }
 
   return (
     <Drawer
       isOpen={isOpen}
       onOpenChange={(open) => { if (!open && !busy) onClose(); }}
-      label="Pin document"
+      label={label}
+      className={className}
       purpose="form"
       width={480}
       experimental={{ isFullWidthOnMobile: true }}
@@ -138,8 +168,8 @@ export function DocumentPinDrawer({ isOpen, busy, error, onPin, onClose }: {
       <Layout
         header={(
           <DrawerHeader
-            title="Pin document"
-            subtitle="The control keeps this exact version, even after newer ones are uploaded."
+            title={label}
+            subtitle={subtitle}
             onOpenChange={(open) => { if (!open && !busy) onClose(); }}
           />
         )}
@@ -187,15 +217,17 @@ export function DocumentPinDrawer({ isOpen, busy, error, onPin, onClose }: {
                       isLoading={loadingVersions} onClick={() => readVersions(documentId, olderVersions)} />
                   </HStack>
                 )}
-                <DateField
-                  label="Evidence date"
-                  description="The date or period end this document is evidence for."
-                  value={evidenceOn}
-                  onChange={setEvidenceOn}
-                  status={submitted && (!evidenceOn || !isControlDate(evidenceOn))
-                    ? { type: "error", message: "Enter the evidence date." } : undefined}
-                  isDisabled={busy}
-                />
+                {withDate && (
+                  <DateField
+                    label="Evidence date"
+                    description="The date or period end this document is evidence for."
+                    value={evidenceOn}
+                    onChange={setEvidenceOn}
+                    status={submitted && dateMissing
+                      ? { type: "error", message: "Enter the evidence date." } : undefined}
+                    isDisabled={busy}
+                  />
+                )}
               </FormLayout>
             </form>
           </LayoutContent>
@@ -205,7 +237,7 @@ export function DocumentPinDrawer({ isOpen, busy, error, onPin, onClose }: {
             <HStack gap={2} justify="end" vAlign="center" wrap="wrap">
               {submitted && missing && <Text type="supporting" color="secondary">{missing}</Text>}
               <Button label="Cancel" variant="secondary" onClick={onClose} isDisabled={busy} />
-              <Button label="Pin version" variant="primary" onClick={submit} isLoading={busy} />
+              <Button label={submitLabel} variant="primary" onClick={submit} isLoading={busy} />
             </HStack>
           </LayoutFooter>
         )}

@@ -22,7 +22,6 @@ import { PageHeader } from "../ui/PageHeader";
 import { Person } from "../ui/Person";
 import { buildVendorSearch, parseVendorRoute, type VendorRoute, type VendorTab } from "./route";
 import {
-  changeLabels,
   dataSharedLabels,
   decisionLabels,
   dispositionLabels,
@@ -43,15 +42,12 @@ import {
   VendorFormDrawer,
   type VendorTask,
 } from "./VendorDrawers";
-import { CertificateText, ReviewDue, VendorOwner, VendorStatusText } from "./VendorFacts";
+import { CertificateText, person, ReviewDue, VendorOwner, VendorStatusText } from "./VendorFacts";
+import { History } from "./VendorHistory";
 import "./vendors.css";
 
 function todayUtc() {
   return new Date().toISOString().slice(0, 10);
-}
-
-function person(id: string, name: string | null) {
-  return { id, displayName: name ?? "", active: true };
 }
 
 export default function VendorRegister({ access, search, onNavigateSearch, onAccessChange }: {
@@ -87,7 +83,10 @@ export default function VendorRegister({ access, search, onNavigateSearch, onAcc
       case "tier": return <TierDrawer {...props} vendor={vendor} tiering={detail.tiering} onSaved={done} />;
       case "approve": return <ApproveDrawer {...props} vendor={vendor} today={todayUtc()} onSaved={done} />;
       case "use": return <StartUseDrawer {...props} vendor={vendor} onSaved={done} />;
-      case "review": return <ReviewDrawer {...props} vendor={vendor} today={todayUtc()} onSaved={done} />;
+      case "review": return (
+        <ReviewDrawer {...props} vendor={vendor} rule={detail.tiering.tiers.find((rule) => rule.id === vendor.tier)}
+          today={todayUtc()} onSaved={done} />
+      );
       case "offboard": return <OffboardDrawer {...props} vendor={vendor} today={todayUtc()} onSaved={done} />;
       default: return null;
     }
@@ -97,7 +96,8 @@ export default function VendorRegister({ access, search, onNavigateSearch, onAcc
     return (
       <>
         <VendorRecord route={route} state={vm.detail} operator={operator} onTask={setTask} onRetry={vm.reload}
-          onBack={() => navigate({ vendorId: null })} onTab={(tab) => navigate({ tab }, true)} />
+          onBack={() => navigate({ vendorId: null })} onTab={(tab) => navigate({ tab }, true)}
+          onAccessChange={onAccessChange} />
         {drawer}
       </>
     );
@@ -225,7 +225,7 @@ const primaryLabels: Partial<Record<VendorTask, string>> = {
   review: "Record review",
 };
 
-function VendorRecord({ route, state, operator, onTask, onRetry, onBack, onTab }: {
+function VendorRecord({ route, state, operator, onTask, onRetry, onBack, onTab, onAccessChange }: {
   route: VendorRoute;
   state: ReturnType<typeof useVendors>["detail"];
   operator: boolean;
@@ -233,6 +233,7 @@ function VendorRecord({ route, state, operator, onTask, onRetry, onBack, onTab }
   onRetry: () => void;
   onBack: () => void;
   onTab: (tab: VendorTab) => void;
+  onAccessChange: (error?: ApiError) => void;
 }) {
   const heading = useRef<HTMLDivElement>(null);
   const detail = state.data;
@@ -240,7 +241,8 @@ function VendorRecord({ route, state, operator, onTask, onRetry, onBack, onTab }
   useEffect(() => { if (vendorId) heading.current?.focus(); }, [vendorId]);
   const crumbs = (
     <Breadcrumbs label="Vendor navigation">
-      <BreadcrumbItem onClick={onBack}>Vendors</BreadcrumbItem>
+      <BreadcrumbItem href={buildVendorSearch({ ...route, vendorId: null })}
+        onClick={(event) => { event.preventDefault(); onBack(); }}>Vendors</BreadcrumbItem>
       <BreadcrumbItem isCurrent>{detail?.vendor.name ?? "Vendor"}</BreadcrumbItem>
     </Breadcrumbs>
   );
@@ -308,7 +310,10 @@ function VendorRecord({ route, state, operator, onTask, onRetry, onBack, onTab }
       </TabList>
       {route.tab === "reviews" && <Reviews detail={detail} operator={operator} onRecord={() => onTask(vendor.tier ? "review" : "tier")} />}
       {route.tab === "details" && <Details vendor={vendor} tiering={detail.tiering} />}
-      {route.tab === "history" && <History revisions={detail.revisions} />}
+      {route.tab === "history" && (
+        <History key={`${vendor.id}:${vendor.revision}`} vendorId={vendor.id} revisions={detail.revisions}
+          nextBefore={detail.revisionsNextBefore} tiering={detail.tiering} onAccessChange={onAccessChange} />
+      )}
     </VStack>
   );
 }
@@ -396,21 +401,5 @@ function Details({ vendor, tiering }: { vendor: Vendor; tiering: Tiering }) {
         </MetadataListItem>
       )}
     </MetadataList>
-  );
-}
-
-function History({ revisions }: { revisions: Vendor[] }) {
-  return (
-    <VStack as="ol" gap={3} className="vendors-history">
-      {revisions.map((revision) => (
-        <VStack as="li" key={revision.revision} gap={1}>
-          <Text weight="semibold">Revision {revision.revision} · {changeLabels[revision.change]}</Text>
-          <HStack gap={2} wrap="wrap" vAlign="center">
-            <Person person={person(revision.revisedByMemberId, revision.revisedByName)} />
-            <Text type="supporting" color="secondary"><DateText value={revision.revisedAt} withTime /></Text>
-          </HStack>
-        </VStack>
-      ))}
-    </VStack>
   );
 }

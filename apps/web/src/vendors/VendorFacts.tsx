@@ -8,11 +8,16 @@ import { LifecycleText, type Lifecycle } from "../ui/status/LifecycleText";
 import type { Vendor, VendorStatus } from "./transport";
 
 const lifecycle: Record<VendorStatus, Lifecycle> = {
-  proposed: "in_review",
+  proposed: "proposed",
   approved: "approved",
-  in_use: "active",
+  in_use: "in_use",
   ended: "ended",
 };
+
+/** The `Person` input for a record that carries a member ID and, when known, a name. */
+export function person(id: string, name: string | null) {
+  return { id, displayName: name ?? "", active: true };
+}
 
 export function VendorStatusText({ status }: { status: VendorStatus }) {
   return <LifecycleText state={lifecycle[status]} />;

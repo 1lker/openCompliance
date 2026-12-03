@@ -163,9 +163,11 @@ test.describe("statuses", () => {
   ];
   const lifecycles = [
     "draft",
+    "proposed",
     "in_review",
     "approved",
     "in_force",
+    "in_use",
     "superseded",
     "active",
     "ended",
