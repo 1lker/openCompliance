@@ -579,11 +579,13 @@ test("enforces follow-up role boundaries, renders superseded threads read-only, 
   await expect(supersededObsCard).toContainText("Observation: Independent review recorded (observation-1)");
   await expect(reviewRegion.getByText("Check-wide", { exact: true })).toHaveCount(1);
 
-  // Verify Dark mode + Blue accent accessibility & neutrality on Superseded badge + open snapshot panel.
+  // Verify Dark mode + Blue accent accessibility; a superseded follow-up is a plain word that takes no accent.
   await switchAppearance(page, "Dark", "Blue");
-  const supersededBadge = reviewRegion.locator(".followup-badge-superseded").first();
-  const supBg = await supersededBadge.evaluate((node) => getComputedStyle(node).backgroundColor);
-  const [supR = 0, supG = 0, supB = 0] = (supBg.match(/\d+/g) ?? []).map(Number);
+  const supersededMark = supersededObsCard.locator('[data-status-form="plain"]').filter({ hasText: "Superseded" });
+  await expect(supersededMark).toHaveCount(1);
+  await expect(supersededObsCard.locator(".astryx-badge")).toHaveCount(0);
+  const supColor = await supersededMark.evaluate((node) => getComputedStyle(node.lastElementChild ?? node).color);
+  const [supR = 0, supG = 0, supB = 0] = (supColor.match(/\d+/g) ?? []).map(Number);
   expect(Math.abs(supR - supG)).toBeLessThanOrEqual(4);
   expect(Math.abs(supR - supB)).toBeLessThanOrEqual(4);
   await expectNoHorizontalOverflow(page);
