@@ -130,7 +130,6 @@ impl GitHubTransport {
                 .repository_name
                 .eq_ignore_ascii_case(&format!("{}/{}", repository.owner, repository.name))
             || from >= until
-            || until > Utc::now()
         {
             return Err(SourceError::Configuration);
         }
@@ -687,6 +686,27 @@ mod tests {
         assert!(matches!(result, Err(SourceError::Configuration)));
         assert_eq!(fixture.listing_pages.load(Ordering::Relaxed), 0);
         assert_eq!(fixture.detail_reads.load(Ordering::Relaxed), 0);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn reading_a_window_leaves_the_time_rule_to_the_database_clock_of_the_caller() {
+        let (transport, _, server) = start_fixture(Mode::Stable).await;
+        let repository = Repository {
+            owner: "example",
+            name: "app",
+        };
+        let source = transport
+            .prepare_source("synthetic-token".to_owned(), &repository)
+            .await
+            .unwrap();
+        // Callers decide whether a window has ended with the database clock. A source
+        // that compared it with the application clock would refuse this window.
+        let until = Utc::now() + chrono::Duration::days(1);
+        let result = transport
+            .capture_window(source, repository, FROM.parse().unwrap(), until)
+            .await;
+        assert!(result.is_ok());
         server.abort();
     }
 
