@@ -114,9 +114,9 @@ pub(crate) async fn require_current_policy(
     .map(|current| current.is_some())
 }
 
-/// Remove the sessions and access codes that have already expired, wherever a sign-in
-/// begins. Rows another writer holds are left for the next sign-in, and a session that a
-/// pending login is about to replace stays until that login ends it.
+/// Remove the sessions and access codes that have already expired, where a login begins.
+/// Rows another writer holds are left for the next login, and a session that a pending
+/// login is about to replace stays until that login ends it.
 pub(crate) async fn purge_expired_credentials(
     connection: &mut PgConnection,
 ) -> Result<(), sqlx::Error> {
@@ -135,6 +135,36 @@ pub(crate) async fn purge_expired_credentials(
              SELECT digest FROM access_codes
              WHERE expires_at <= statement_timestamp() FOR UPDATE SKIP LOCKED)",
     )
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+/// Remove one member's expired sessions and access codes when that member signs in with an
+/// access code. Call it while holding the membership row, as last step before commit.
+pub(crate) async fn purge_expired_member_credentials(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "DELETE FROM sessions WHERE digest IN (
+             SELECT digest FROM sessions
+             WHERE workspace_id = $1 AND member_id = $2 AND expires_at <= statement_timestamp()
+             FOR UPDATE SKIP LOCKED)",
+    )
+    .bind(workspace)
+    .bind(member)
+    .execute(&mut *connection)
+    .await?;
+    sqlx::query(
+        "DELETE FROM access_codes WHERE digest IN (
+             SELECT digest FROM access_codes
+             WHERE workspace_id = $1 AND member_id = $2 AND expires_at <= statement_timestamp()
+             FOR UPDATE SKIP LOCKED)",
+    )
+    .bind(workspace)
+    .bind(member)
     .execute(connection)
     .await?;
     Ok(())
@@ -284,6 +314,7 @@ mod tests {
     async fn seed_credentials(
         pool: &PgPool,
         workspace: &str,
+        member: &str,
         lifetime: &str,
     ) -> ([u8; 32], [u8; 32]) {
         let session = crate::access::digest_token(&crate::access::random_token().unwrap()).unwrap();
@@ -295,28 +326,31 @@ mod tests {
             .unwrap();
         sqlx::query(
             "INSERT INTO workspace_members (workspace_id, member_id, role)
-             VALUES ($1, 'holder', 'operator') ON CONFLICT DO NOTHING",
+             VALUES ($1, $2, 'operator') ON CONFLICT DO NOTHING",
         )
         .bind(workspace)
+        .bind(member)
         .execute(pool)
         .await
         .unwrap();
         sqlx::query(
             "INSERT INTO sessions (digest, workspace_id, member_id, expires_at)
-             VALUES ($1, $2, 'holder', statement_timestamp() + $3::text::interval)",
+             VALUES ($1, $2, $3, statement_timestamp() + $4::text::interval)",
         )
         .bind(session.as_slice())
         .bind(workspace)
+        .bind(member)
         .bind(lifetime)
         .execute(pool)
         .await
         .unwrap();
         sqlx::query(
             "INSERT INTO access_codes (digest, workspace_id, member_id, expires_at)
-             VALUES ($1, $2, 'holder', statement_timestamp() + $3::text::interval)",
+             VALUES ($1, $2, $3, statement_timestamp() + $4::text::interval)",
         )
         .bind(code.as_slice())
         .bind(workspace)
+        .bind(member)
         .bind(lifetime)
         .execute(pool)
         .await
@@ -349,11 +383,13 @@ mod tests {
             .unwrap();
         let workspace = format!("purge-{}", crate::access::random_token().unwrap());
         let state = format!("state-{workspace}");
-        let (live_session, live_code) = seed_credentials(&pool, &workspace, "1 hour").await;
+        let (live_session, live_code) =
+            seed_credentials(&pool, &workspace, "holder", "1 hour").await;
         let (expired_session, expired_code) =
-            seed_credentials(&pool, &workspace, "-1 minute").await;
+            seed_credentials(&pool, &workspace, "holder", "-1 minute").await;
         // A login that is replacing an expired session still names it.
-        let (replaced_session, _) = seed_credentials(&pool, &workspace, "-1 minute").await;
+        let (replaced_session, _) =
+            seed_credentials(&pool, &workspace, "holder", "-1 minute").await;
         let Json(pending): Json<PendingLogin> = sqlx::query_scalar("SELECT $1::text::jsonb")
             .bind(format!(
                 r#"{{"issuer":"https://issuer.example.invalid","state":"{state}","nonce":"purge-nonce","pkce_verifier":"purge-verifier"}}"#
@@ -383,7 +419,7 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-    async fn signing_in_with_an_access_code_purges_expired_credentials() {
+    async fn signing_in_with_an_access_code_purges_the_members_expired_credentials() {
         use axum::{
             body::Body,
             http::{Request, StatusCode, header},
@@ -397,13 +433,16 @@ mod tests {
         .unwrap();
         sqlx::migrate!().run(&pool).await.unwrap();
         let workspace = format!("purge-{}", crate::access::random_token().unwrap());
-        let (live_session, live_code) = seed_credentials(&pool, &workspace, "1 hour").await;
+        let (live_session, live_code) =
+            seed_credentials(&pool, &workspace, "holder", "1 hour").await;
         let (expired_session, expired_code) =
-            seed_credentials(&pool, &workspace, "-1 minute").await;
+            seed_credentials(&pool, &workspace, "holder", "-1 minute").await;
+        let (other_session, other_code) =
+            seed_credentials(&pool, &workspace, "other", "-1 minute").await;
         let code = crate::access::issue_code(
             &pool,
             &workspace,
-            "signer",
+            "holder",
             crate::access::Role::Operator,
             None,
         )
@@ -437,6 +476,9 @@ mod tests {
         assert!(stored(&pool, "access_codes", &live_code).await);
         assert!(!stored(&pool, "sessions", &expired_session).await);
         assert!(!stored(&pool, "access_codes", &expired_code).await);
+        // Another member's expired credentials wait for that member's own sign-in.
+        assert!(stored(&pool, "sessions", &other_session).await);
+        assert!(stored(&pool, "access_codes", &other_code).await);
     }
 
     #[tokio::test]

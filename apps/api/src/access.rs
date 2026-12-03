@@ -446,9 +446,6 @@ pub(crate) async fn sign_in(
     {
         return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
     }
-    oidc_store::purge_expired_credentials(&mut transaction)
-        .await
-        .map_err(unavailable)?;
     // Issuance and revocation lock the membership before the dependent rows.
     sqlx::query_scalar::<_, bool>(
         "SELECT true FROM access_codes c
@@ -483,6 +480,11 @@ pub(crate) async fn sign_in(
             .map_err(unavailable)?;
     }
     event(&mut transaction, &member.0, &member.1, "signed_in", None)
+        .await
+        .map_err(unavailable)?;
+    // After the previous session has ended with its own record, and under the membership
+    // lock, the same order as a role change or a deactivation of this member.
+    oidc_store::purge_expired_member_credentials(&mut transaction, &member.0, &member.1)
         .await
         .map_err(unavailable)?;
     transaction.commit().await.map_err(unavailable)?;
