@@ -214,22 +214,24 @@ function DeliveryLog({ loaded, isNarrow, onLoadOlder, loadingOlder, status, onSt
   return (
     <VStack as="section" gap={2} aria-labelledby="notifications-log">
       <Heading level={2} id="notifications-log">Delivery log</Heading>
-      <HStack gap={3} vAlign="end" wrap="wrap" className="notifications-log-tools">
-        <Selector
-          label="Status"
-          options={[
-            { value: ALL_STATUSES, label: "All messages" },
-            ...deliveryStatuses.map((value) => ({ value, label: statusFilterLabels[value] })),
-          ]}
-          value={status ?? ALL_STATUSES}
-          onChange={(value) => onStatusChange(value === ALL_STATUSES ? null : value as DeliveryStatus)}
-        />
-        {count > 0 && (
-          <Text type="supporting" role="status">
-            {count} {count === 1 ? "message" : "messages"}{loaded.nextAfter ? " shown" : ""} · newest first
-          </Text>
-        )}
-      </HStack>
+      {(count > 0 || status) && (
+        <HStack gap={3} vAlign="end" wrap="wrap">
+          <Selector
+            label="Status"
+            options={[
+              { value: ALL_STATUSES, label: "All messages" },
+              ...deliveryStatuses.map((value) => ({ value, label: statusFilterLabels[value] })),
+            ]}
+            value={status ?? ALL_STATUSES}
+            onChange={(value) => onStatusChange(value === ALL_STATUSES ? null : value as DeliveryStatus)}
+          />
+          {count > 0 && (
+            <Text type="supporting" role="status">
+              {count} {count === 1 ? "message" : "messages"}{loaded.nextAfter ? " shown" : ""} · newest first
+            </Text>
+          )}
+        </HStack>
+      )}
       {count === 0 && status ? (
         <EmptyState
           title={emptyFilterTitles[status]}

@@ -148,12 +148,17 @@ test("filters the delivery log by status on the server and offers the way back t
 
   await page.getByRole("combobox", { name: "Status" }).click();
   await page.getByRole("option", { name: "Sent", exact: true }).click();
-  await page.route(notificationsPath, (route) => route.fulfill({ json: log({ deliveries: [] }) }));
+  // A filter that matches nothing offers the way back to the whole log.
+  await page.route(notificationsPath, (route) => {
+    const filtered = new URL(route.request().url()).searchParams.has("status");
+    return route.fulfill({ json: log({ deliveries: filtered ? [] : deliveries }) });
+  });
   await page.getByRole("combobox", { name: "Status" }).click();
   await page.getByRole("option", { name: "Queued or retrying" }).click();
   await page.getByRole("button", { name: "Show all" }).click();
+  await expect(table.getByRole("row")).toHaveCount(deliveries.length + 1);
   await expect(page.getByRole("combobox", { name: "Status" })).toContainText("All messages");
-  expect(statuses.slice(0, 3)).toEqual([null, "failed", "sent"]);
+  expect(statuses).toEqual([null, "failed", "sent"]);
   await expectAccessible(page);
 });
 
