@@ -56,7 +56,7 @@ The control evidence endpoint accepts the original UTF-8 report text containing 
 
 ## Google Workspace setup
 
-The Google Workspace connector is planned. Its installation guide will identify the exact API, consent screen, scopes, and callback URL before it accepts a credential.
+The on-demand Google Workspace connector collects Directory 2-Step Verification evidence for the configured roster. Configure the client and server-side secret using the on-demand consent settings below.
 
 1. Create or select a Google Cloud project owned by your organization. Enable the APIs listed by the connector. Directory checks will use the Admin SDK Directory API.
 2. For a web OAuth flow, configure the Google Auth Platform branding, audience, and data access. Add authorized test users when applicable. Have a Workspace administrator approve the required read-only access.
@@ -82,3 +82,9 @@ doppler run --project open-compliance --config dev -- docker compose up -d
 ```
 
 Use a config-scoped read-only service token for noninteractive deployments and keep it in the host or pipeline's secret store. Verify environment resolution without printing values, and recreate the app service after rotating a secret it reads at startup. [Doppler CLI](https://docs.doppler.com/docs/cli) · [Doppler service tokens](https://docs.doppler.com/docs/service-tokens)
+
+### On-demand Directory consent
+
+Register the installation's exact public origin followed by `/api/connectors/google-workspace/callback` as the Google client redirect. Set `OPEN_COMPLIANCE_GOOGLE_WORKSPACE`, `OPEN_COMPLIANCE_GOOGLE_CUSTOMER`, `OPEN_COMPLIANCE_GOOGLE_USER_IDS` (comma-separated immutable Directory IDs), and `OPEN_COMPLIANCE_GOOGLE_CLIENT_ID`. Mount the client secret read-only and point `OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE` to its container path.
+
+A signed-in workspace operator posts to `/api/connectors/google-workspace/start` from the application origin, then opens the returned authorization URL. After consent the operator confirms collection in the same browser. Each attempt expires after ten minutes. Starting again replaces the previous attempt for that session. The API consumes the verifier before contacting Google and rechecks operator access before saving observations. Read the most recent run using `GET /api/connectors/google-workspace/latest`. A successful read of the selected roster records complete coverage. A Directory failure records incomplete coverage and insufficient evidence. The result applies only to the selected accounts.

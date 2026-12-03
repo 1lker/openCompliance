@@ -1,0 +1,144 @@
+use super::*;
+use crate::access::{AccessPolicy, Role};
+use sqlx::PgPool;
+use url::Url;
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn session_bound_consent_is_single_use_and_receipts_are_scoped() {
+    let pool = PgPool::connect(&std::env::var("OPEN_COMPLIANCE_GOOGLE_TEST_DATABASE_URL").unwrap())
+        .await
+        .unwrap();
+    crate::MIGRATIONS.run(&pool).await.unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        access: AccessPolicy::new("http://localhost:3000", false, false).unwrap(),
+        github: None,
+        oidc: None,
+        evidence_store: None,
+    };
+    let workspace = access::random_token().unwrap();
+    let make_session = |workspace: String, role: Role| {
+        let pool = pool.clone();
+        async move {
+            let mut tx = pool.begin().await.unwrap();
+            access::grant(&mut tx, &workspace, "owner", role, None)
+                .await
+                .unwrap();
+            let token = access::random_token().unwrap();
+            let digest = access::digest_token(&token).unwrap();
+            sqlx::query(
+                "INSERT INTO sessions(digest,workspace_id,member_id) VALUES ($1,$2,'owner')",
+            )
+            .bind(digest.as_slice())
+            .bind(&workspace)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+            tx.commit().await.unwrap();
+            let mut headers = HeaderMap::new();
+            headers.insert(
+                header::COOKIE,
+                format!("oc_loopback_session={token}").parse().unwrap(),
+            );
+            headers.insert(header::ORIGIN, "http://localhost:3000".parse().unwrap());
+            headers
+        }
+    };
+    let owner = make_session(workspace.clone(), Role::Operator).await;
+    let other_session = make_session(workspace.clone(), Role::Operator).await;
+    let foreign = make_session(access::random_token().unwrap(), Role::Operator).await;
+    let config = Arc::new(Config {
+        workspace,
+        scope: Scope::new("C1".into(), vec!["123".into()]).unwrap(),
+        fingerprint: vec![1; 32],
+        oauth: OAuth::new(
+            "fixture",
+            "http://localhost:3000/api/connectors/google-workspace/callback",
+        )
+        .unwrap(),
+        secret: ClientSecret::new(access::random_token().unwrap()),
+        directory: Directory::new().unwrap(),
+    });
+    let run = || {
+        start(
+            State(state.clone()),
+            Some(Extension(config.clone())),
+            owner.clone(),
+        )
+    };
+    let nonce = |url: Json<Value>| {
+        Url::parse(url["authorizationUrl"].as_str().unwrap())
+            .unwrap()
+            .query_pairs()
+            .find(|(k, _)| k == "state")
+            .unwrap()
+            .1
+            .into_owned()
+    };
+    let old = nonce(run().await.map_err(|e| e.0).unwrap());
+    let fresh = nonce(run().await.map_err(|e| e.0).unwrap());
+    let input = Callback {
+        state: fresh,
+        code: "fixture".into(),
+    };
+    assert!(
+        consume(
+            &state,
+            Some(Extension(config.clone())),
+            &owner,
+            &Callback {
+                state: old,
+                code: "fixture".into()
+            }
+        )
+        .await
+        .is_err()
+    );
+    assert!(
+        consume(
+            &state,
+            Some(Extension(config.clone())),
+            &other_session,
+            &input
+        )
+        .await
+        .is_err()
+    );
+    assert!(
+        consume(&state, Some(Extension(config.clone())), &foreign, &input)
+            .await
+            .is_err()
+    );
+    let take = || consume(&state, Some(Extension(config.clone())), &owner, &input);
+    let (first, second) = tokio::join!(take(), take());
+    assert_ne!(first.is_ok(), second.is_ok());
+    let (_, member, _) = first.or(second).ok().unwrap();
+    let run = record(&state, &owner, &member, &config.scope, &[], "incomplete")
+        .await
+        .map_err(|e| e.0)
+        .unwrap();
+    assert_eq!(run["receipt"]["check"]["outcome"], "insufficient_evidence");
+    assert_eq!(
+        latest(State(state.clone()), owner.clone())
+            .await
+            .map_err(|e| e.0)
+            .unwrap()["latest"]["receipt"],
+        run["receipt"]
+    );
+    assert!(
+        latest(State(state.clone()), foreign)
+            .await
+            .map_err(|e| e.0)
+            .unwrap()["latest"]
+            .is_null()
+    );
+    access::revoke(&pool, &member.workspace_id, &member.member_id)
+        .await
+        .unwrap();
+    assert!(
+        record(&state, &owner, &member, &config.scope, &[], "incomplete")
+            .await
+            .is_err()
+    );
+}
