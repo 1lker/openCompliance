@@ -132,7 +132,8 @@ def run(scratch):
         except HTTPError as error:
             response = error
         with response:
-            return response.status, response.read(), dict(response.headers)
+            # Header names are case-insensitive; the server sends them in lower case.
+            return response.status, response.read(), response.headers
 
     def document_fixture(project, operator):
         versions = [b"Synthetic access review, version one\n", b"Synthetic access review, version two\n"]
