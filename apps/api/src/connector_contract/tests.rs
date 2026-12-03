@@ -6,7 +6,7 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use chrono::{DateTime, Utc};
-use open_compliance_api::google_workspace::{AccountObservation, Scope, SourceError};
+use open_compliance_api::google_workspace::{AccountObservation, RULE_VERSION, Scope, SourceError};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -443,6 +443,15 @@ async fn google_checks_are_reviewable_evidence_that_health_and_manual_evidence_n
         .is_err()
     );
     assert!(portable::verify(bytes.as_slice(), &partial_digest).is_err());
+    // A GitHub check exports and replays through the same route.
+    let mut tx = pool.begin().await.unwrap();
+    let github = super::kit::github_check(&mut tx, &workspace).await;
+    tx.commit().await.unwrap();
+    let (code, github_digest, github_bytes) = export(&app, &github, &operator, &workspace).await;
+    assert_eq!(code, StatusCode::OK);
+    let github_verified = portable::verify(github_bytes.as_slice(), &github_digest).unwrap();
+    assert_eq!(github_verified.outcome, Outcome::Passed);
+    assert_eq!(github_verified.check_id, github);
     // Reviewers without a grant, testers and other workspaces cannot export it.
     sqlx::query(
         "INSERT INTO review_grants (workspace_id, member_id, check_id) VALUES ($1, 'granted', $2)",
@@ -470,4 +479,150 @@ async fn google_checks_are_reviewable_evidence_that_health_and_manual_evidence_n
             StatusCode::NOT_FOUND
         );
     }
+}
+
+async fn google_export(app: &Router, run: i64, cookie: &str) -> (StatusCode, String) {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post(format!(
+                "/api/connectors/google-workspace/runs/{run}/export"
+            ))
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::COOKIE, cookie)
+            .body(Body::empty())
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    let digest = response
+        .headers()
+        .get("x-content-sha256")
+        .map(|value| value.to_str().unwrap().to_owned())
+        .unwrap_or_default();
+    (response.status(), digest)
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn stored_google_receipts_gain_one_check_each_and_stay_unchanged() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    crate::MIGRATIONS.run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let account = |id: &str| {
+        json!({"id": id, "customerId": "C03northwind", "isAdmin": true, "suspended": false,
+               "archived": false, "isEnrolledIn2Sv": true, "isEnforcedIn2Sv": true})
+    };
+    let receipts = [
+        json!({"customerId": "C03northwind", "selectedUserIds": ["201", "202"],
+               "coverage": "complete", "sourceError": null,
+               "check": {"ruleVersion": RULE_VERSION, "outcome": "passed"},
+               "observations": [account("201"), account("202")]}),
+        json!({"customerId": "C03northwind", "selectedUserIds": ["201", "202"],
+               "coverage": "incomplete", "sourceError": "authentication",
+               "check": {"ruleVersion": RULE_VERSION, "outcome": "insufficient_evidence"},
+               "observations": []}),
+        json!({"unexpected": true}),
+    ];
+    let mut runs = Vec::new();
+    for (day, receipt) in receipts.iter().enumerate() {
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO google_directory_runs (workspace_id, member_id, recorded_at, receipt)
+             VALUES ($1, 'operator', $2, $3) RETURNING id",
+        )
+        .bind(&workspace)
+        .bind(time("2026-11-10T09:00:00Z") + chrono::Duration::days(day as i64))
+        .bind(receipt)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        runs.push(id);
+    }
+    let stored = || async {
+        sqlx::query_as::<_, (String, Option<String>, Option<String>)>(
+            "SELECT run.receipt::text, run.check_id, checks.status::text
+             FROM google_directory_runs run
+             LEFT JOIN checks ON checks.workspace_id = run.workspace_id AND checks.id = run.check_id
+             WHERE run.workspace_id = $1 ORDER BY run.id",
+        )
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    };
+    let count = |table: &'static str| {
+        let pool = pool.clone();
+        let workspace = workspace.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(&format!(
+                "SELECT count(*) FROM {table} WHERE workspace_id = $1"
+            ))
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let before = stored().await;
+    let mut exports = Vec::new();
+    for run in &runs[..2] {
+        exports.push(google_export(&app, *run, &operator).await);
+    }
+    assert!(
+        exports.iter().all(|(code, _)| *code == StatusCode::OK),
+        "{exports:?}"
+    );
+
+    super::google::record_stored_runs(&pool).await.unwrap();
+    let first = stored().await;
+    let totals = (
+        count("checks").await,
+        count("observations").await,
+        count("connector_check_records").await,
+    );
+    super::google::record_stored_runs(&pool).await.unwrap();
+
+    assert_eq!(stored().await, first);
+    assert_eq!(
+        (
+            count("checks").await,
+            count("observations").await,
+            count("connector_check_records").await
+        ),
+        totals
+    );
+    assert_eq!(totals, (2, 2, 2));
+    for (index, (receipt, check, status)) in first.iter().enumerate() {
+        assert_eq!(receipt, &before[index].0);
+        match index {
+            0 => assert_eq!(status.as_deref(), Some("passed")),
+            1 => assert_eq!(status.as_deref(), Some("insufficient_evidence")),
+            _ => assert_eq!(check, &None),
+        }
+    }
+    for (run, exported) in runs[..2].iter().zip(&exports) {
+        assert_eq!(&google_export(&app, *run, &operator).await, exported);
+    }
+    let (code, digest, bytes) =
+        export(&app, first[0].1.as_deref().unwrap(), &operator, &workspace).await;
+    assert_eq!(code, StatusCode::OK);
+    assert_eq!(
+        portable::verify(bytes.as_slice(), &digest).unwrap().outcome,
+        Outcome::Passed
+    );
 }

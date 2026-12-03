@@ -21,16 +21,18 @@ enum Scenario {
     Empty,
     MultiPage,
     DuplicateDelivery,
+    RevokedBeforeRead,
     RevokedMidRun,
     MissingScope,
     RateLimited,
     PartialFailure,
 }
 
-const SCENARIOS: [Scenario; 7] = [
+const SCENARIOS: [Scenario; 8] = [
     Scenario::Empty,
     Scenario::MultiPage,
     Scenario::DuplicateDelivery,
+    Scenario::RevokedBeforeRead,
     Scenario::RevokedMidRun,
     Scenario::MissingScope,
     Scenario::RateLimited,
@@ -86,6 +88,7 @@ async fn deliver_google(
         Scenario::MultiPage | Scenario::DuplicateDelivery => {
             (vec![account("101"), account("102")], None)
         }
+        Scenario::RevokedBeforeRead => (vec![], Some(GoogleError::Authentication)),
         Scenario::RevokedMidRun => (vec![account("101")], Some(GoogleError::Authentication)),
         Scenario::MissingScope => (vec![], Some(GoogleError::ScopeDenied)),
         Scenario::RateLimited => (vec![account("101")], Some(GoogleError::RateLimited)),
@@ -130,6 +133,7 @@ async fn deliver_github(
             None,
             None,
         ),
+        Scenario::RevokedBeforeRead => (vec![], Some(GitHubError::Authentication), None),
         Scenario::RevokedMidRun => (
             vec![review(4, ReviewState::Approved)],
             Some(GitHubError::Authentication),
@@ -190,6 +194,13 @@ async fn deliver_github(
     }
 }
 
+/// A passing GitHub check stored through the provider's own capture store.
+pub(super) async fn github_check(tx: &mut Transaction<'_, Postgres>, workspace: &str) -> String {
+    deliver_github(tx, workspace, Scenario::MultiPage)
+        .await
+        .check_id
+}
+
 async fn run(pool: &PgPool, rule: Rule, scenario: Scenario) {
     let workspace = access::random_token().unwrap();
     let mut tx = pool.begin().await.unwrap();
@@ -237,6 +248,13 @@ async fn run(pool: &PgPool, rule: Rule, scenario: Scenario) {
         Scenario::MultiPage | Scenario::DuplicateDelivery => {
             assert_eq!(stored.coverage, "complete", "{context}");
             assert_eq!(stored.status, "passed", "{context}");
+        }
+        Scenario::RevokedBeforeRead => {
+            gap("missing_permission");
+            if let Some(health) = delivered.health {
+                assert_eq!(stored.coverage, "unknown", "{context}");
+                assert_eq!(health.state, HealthState::Revoked, "{context}");
+            }
         }
         Scenario::RevokedMidRun => {
             assert_eq!(stored.coverage, "partial", "{context}");
