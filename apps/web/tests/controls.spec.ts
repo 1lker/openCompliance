@@ -1,8 +1,8 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
 
 const controlsPath = /\/api\/controls(?:\?|$)/;
 const operator: WorkspaceAccess = { workspaceId: "alpha", memberId: "alpha-operator", role: "operator" };
@@ -88,7 +88,7 @@ test("browses controls by keyboard, shows inactive owners and retries older page
   await page.getByRole("button", { name: "Retry loading older controls" }).click();
   await expect(page.getByRole("button", { name: older.title })).toBeVisible();
   await expect(page.getByRole("button", { name: "Load older controls" })).toHaveCount(0);
-  const accessibility = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
