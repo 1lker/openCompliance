@@ -82,7 +82,7 @@ test.describe("Workflow navigation and path derivations", () => {
     );
     expect(opGroups.map((g) => ({ title: g.title, keys: g.items.map((i) => i.key) }))).toEqual([
       { title: "Your work", keys: ["my-work"] },
-      { title: "Monitoring & evidence", keys: ["overview", "evidence", "github", "google-workspace"] },
+      { title: "Monitoring & evidence", keys: ["overview", "evidence", "github", "google-workspace", "connectors"] },
       {
         title: "Controls & governance",
         keys: ["controls", "program-scope", "risk-register", "applicability-statements", "policies", "frameworks"],

@@ -640,7 +640,9 @@ async fn no_response_log_line_or_activity_event_contains_a_secret_value() {
         .with_max_level(tracing::Level::TRACE)
         .with_writer(move || writer.clone())
         .finish();
-    let _guard = tracing::subscriber::set_default(subscriber);
+    // Global, so events from every runtime thread and every callsite reach the capture.
+    tracing::subscriber::set_global_default(subscriber)
+        .expect("only this test installs a log subscriber");
 
     let test = fixture().await;
     let key = private_key();
