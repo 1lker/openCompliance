@@ -2637,7 +2637,6 @@ export interface components {
         RemediationResponse: {
             memberId: string;
             nextBefore?: string | null;
-            owners: string[];
             tasks: components["schemas"]["Task"][];
             workspaceId: string;
         };
@@ -9609,7 +9608,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Workspace remediation tasks and eligible owners */
+            /** @description Workspace remediation tasks */
             200: {
                 headers: {
                     [name: string]: unknown;

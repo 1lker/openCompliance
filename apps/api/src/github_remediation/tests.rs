@@ -253,7 +253,7 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
 
     let (status, page) = call(&app, HISTORY, cookie, None).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(page["owners"], json!(["alice", "bob"]));
+    assert!(page.get("owners").is_none());
     assert_eq!(page["tasks"], json!([]));
     let assign = |actor: &str, owner: &str| {
         json!({
@@ -494,3 +494,151 @@ async fn remediation_keeps_original_failure_and_accepts_later_passing_evidence()
 }
 
 mod exception_retest;
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+async fn history_names_only_the_people_it_references_and_stays_operator_only() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let mut codes = Vec::new();
+    for (member, role) in [
+        ("alice", Role::Operator),
+        ("bob", Role::Operator),
+        ("carol", Role::Operator),
+        ("dave", Role::Operator),
+        ("reviewer-ruth", Role::Reviewer),
+        ("tester-theo", Role::Tester),
+        ("participant-pia", Role::Participant),
+    ] {
+        codes.push(
+            access::issue_code(&pool, &workspace, member, role, None)
+                .await
+                .unwrap(),
+        );
+    }
+    let foreign_code = access::issue_code(&pool, &other_workspace, "erin", Role::Operator, None)
+        .await
+        .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    schedules::configure(
+        &mut tx,
+        &workspace,
+        Some(Scope {
+            installation_id: NonZeroU64::new(2).unwrap(),
+            repository_id: NonZeroU64::new(51).unwrap(),
+        }),
+        24,
+        true,
+    )
+    .await
+    .unwrap();
+    let evidence_directory = tempfile::tempdir().unwrap();
+    fs::set_permissions(evidence_directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    let evidence_store = EvidenceStore::open(evidence_directory.path().to_owned()).unwrap();
+    let failure = fixture_check(
+        &mut tx,
+        &evidence_store,
+        &workspace,
+        "people",
+        81,
+        None,
+        "2026-01-01T12:00:00Z",
+    )
+    .await;
+    fixture_run(
+        &mut tx,
+        &workspace,
+        1,
+        "2026-01-01T00:00:00Z",
+        "2026-01-02T00:00:00Z",
+        "failed",
+        &failure,
+    )
+    .await;
+    tx.commit().await.unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: Some(evidence_store),
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let mut cookies = Vec::new();
+    for code in &codes {
+        cookies.push(sign_in(&app, code).await);
+    }
+    let [alice, bob, _, _, reviewer, tester, participant] = &cookies[..] else {
+        unreachable!()
+    };
+    let foreign = &sign_in(&app, &foreign_code).await;
+
+    let assign = |actor: &str, request: &str, owner: &str| {
+        json!({
+            "workspaceId": workspace, "memberId": actor, "requestId": request,
+            "failureRunId": "1", "failureCheckId": failure, "ownerMemberId": owner,
+        })
+    };
+    let (status, task) = call(&app, HISTORY, alice, Some(assign("alice", "first", "bob"))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        call(&app, HISTORY, bob, Some(assign("bob", "second", "carol")))
+            .await
+            .0,
+        StatusCode::OK
+    );
+
+    let (status, page) = call(&app, HISTORY, alice, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.get("owners").is_none());
+    assert_eq!(page["tasks"].as_array().unwrap().len(), 1);
+    assert_eq!(page["tasks"][0]["ownerMemberId"], "carol");
+    let referenced: Vec<&str> = page["tasks"][0]["history"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|entry| [&entry["actorMemberId"], &entry["ownerMemberId"]])
+        .map(|member| member.as_str().unwrap())
+        .collect();
+    assert_eq!(referenced, ["bob", "carol", "alice", "bob"]);
+    let body = page.to_string();
+    for unreferenced in [
+        "dave",
+        "reviewer-ruth",
+        "tester-theo",
+        "participant-pia",
+        "erin",
+    ] {
+        assert!(!body.contains(unreferenced), "{unreferenced} leaked");
+    }
+
+    let denied = (StatusCode::FORBIDDEN, json!({"error": "permission_denied"}));
+    for cookie in [reviewer, tester, participant] {
+        assert_eq!(call(&app, HISTORY, cookie, None).await, denied);
+    }
+
+    let (status, foreign_page) = call(&app, HISTORY, foreign, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(foreign_page["tasks"], json!([]));
+    assert!(!foreign_page.to_string().contains("alice"));
+    let verify_path = format!("{HISTORY}/{}/verify", task["id"].as_str().unwrap());
+    let (status, _) = call(
+        &app,
+        &verify_path,
+        foreign,
+        Some(json!({
+            "workspaceId": other_workspace, "memberId": "erin",
+            "proofRunId": "1", "proofCheckId": failure,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

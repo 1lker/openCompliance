@@ -230,13 +230,14 @@ export function EvidenceRemediationWorkflow({
             <VStack gap={4}>
               <RemediationOwnerPanel
                 task={task}
-                owners={ready.owners}
+                access={access}
                 canAssign={Boolean(failureRunId) && !reloading}
                 editing={editing}
                 busy={busyMutation === "assign"}
                 onStartEdit={startEditing}
                 onCancelEdit={cancelEditing}
                 onAssign={(ownerMemberId) => void submitOwner(ownerMemberId)}
+                onAuthFailure={onAccessChange}
               />
 
               <RemediationProofPanel
