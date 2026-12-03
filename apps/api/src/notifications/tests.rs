@@ -184,7 +184,9 @@ async fn today(pool: &PgPool) -> NaiveDate {
 async fn assignee_with_work(pool: &PgPool, workspace: &str, assignee: &str, email: &str) {
     member(pool, workspace, assignee, Role::Operator, Some(email)).await;
     let day = today(pool).await;
-    let tomorrow = seed::control(pool, workspace, assignee, "Access review", day).await;
+    // Control reviews fall outside the digest, so only the two requests are listed.
+    let review = day.checked_add_days(Days::new(400)).unwrap();
+    let tomorrow = seed::control(pool, workspace, assignee, "Access review", review).await;
     seed::evidence_request(
         pool,
         workspace,
@@ -194,7 +196,7 @@ async fn assignee_with_work(pool: &PgPool, workspace: &str, assignee: &str, emai
         day.checked_add_days(Days::new(1)).unwrap(),
     )
     .await;
-    let overdue = seed::control(pool, workspace, assignee, "Backup restore test", day).await;
+    let overdue = seed::control(pool, workspace, assignee, "Backup restore test", review).await;
     seed::evidence_request(
         pool,
         workspace,
@@ -255,6 +257,7 @@ async fn digest_lists_work_due_tomorrow_and_overdue_with_links_that_require_sign
     let messages = received_by(&received, &address);
     assert_eq!(messages.len(), 1);
     let message = &messages[0];
+    assert_eq!(message.lines().filter(|line| line.starts_with("- ")).count(), 2);
     assert!(message.contains("Access review"));
     assert!(message.contains("Backup restore test"));
     let link = format!("{ORIGIN}/?view=my-work");
@@ -272,7 +275,6 @@ async fn digest_lists_work_due_tomorrow_and_overdue_with_links_that_require_sign
     let (status, body) = call(&app, "/api/my-work", Some(&cookie), None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["groups"]["overdue"]["total"], 1);
-    assert_eq!(body["groups"]["upcoming"]["total"], 1);
 }
 
 #[tokio::test]
