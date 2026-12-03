@@ -1058,3 +1058,5 @@ mod overdue_readiness;
 mod scoped_readiness;
 
 mod prowler;
+
+mod program_scope_periods;
