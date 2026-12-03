@@ -933,3 +933,5 @@ mod program_scope;
 mod program_risks;
 
 mod program_risk_revisions;
+
+mod risk_treatment_controls;

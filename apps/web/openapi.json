@@ -4243,6 +4243,195 @@
         }
       }
     },
+    "/api/program/risks/{id}/treatment-controls": {
+      "get": {
+        "tags": [
+          "control_register::program_risks::treatment_controls"
+        ],
+        "operationId": "listRiskTreatmentControls",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 treatment controls across risk revisions, newest links first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TreatmentControlPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid risk ID or page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Risk unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Treatment controls could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "control_register::program_risks::treatment_controls"
+        ],
+        "operationId": "attachRiskTreatmentControl",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkTreatmentControl"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The exact treatment-control link already exists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TreatmentControlResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Control revision linked to the current risk revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TreatmentControlResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid risk, control or revision identifiers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Risk or control revision unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The current risk revision changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The treatment control could not be linked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/program/scope": {
       "get": {
         "tags": [
@@ -6980,6 +7169,37 @@
           "verified"
         ]
       },
+      "LinkTreatmentControl": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "expectedRiskRevision",
+          "controlId",
+          "controlRevision"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Exact current or historical control revision to link."
+          },
+          "expectedRiskRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ManualEvidence": {
         "type": "object",
         "required": [
@@ -8408,6 +8628,84 @@
                 "$ref": "#/components/schemas/VerifiedProof"
               }
             ]
+          }
+        }
+      },
+      "TreatmentControlLink": {
+        "type": "object",
+        "required": [
+          "id",
+          "riskRevision",
+          "controlId",
+          "controlRevision",
+          "controlTitle",
+          "linkedAt",
+          "linkedByMemberId"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "controlTitle": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "linkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "linkedByMemberId": {
+            "type": "string"
+          },
+          "riskRevision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "TreatmentControlPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "links",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TreatmentControlLink"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "TreatmentControlResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "link"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "link": {
+            "$ref": "#/components/schemas/TreatmentControlLink"
           }
         }
       },

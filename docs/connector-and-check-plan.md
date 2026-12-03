@@ -66,6 +66,8 @@ The risk retains the original recorder, owner ID, time, and associated scope. Ow
 
 A reassessment records a complete new risk revision and retains its recorded owner, scope entries, assessment, treatment plan, operator, and time. The register shows the newest revision. Submit the expected revision and a request ID when recording a reassessment. Retries return their original revisions, and new writes require the current revision. History remains available even when a prior owner leaves the workspace.
 
+Operators can link a specific control revision as a treatment control for the current risk revision. The link retains the selected title, operator, and recording time, including when either definition is revised. Attachments are explicit for each risk revision and describe the planned response. Check results and independent review dispositions remain separate records.
+
 ## Framework packs
 
 Operators can record a citation on the current definition revision of a control. Choose SOC 2, ISO 27001, NIST CSF, or CIS Controls and enter the edition and reference code as identifiers. Use ASCII letters or digits with single `.`, `_`, or `-` separators between groups. Edition identifiers accept 1–32 characters and are stored in lowercase. Reference codes accept 1–64 characters and are stored in uppercase. Each mapping keeps the submitting operator and recorded time. Earlier revisions retain their mappings, and reattaching the same canonical citation to the same revision returns the original record. A citation records the operator’s mapping only. Framework text and assessment outcomes are outside this record.
