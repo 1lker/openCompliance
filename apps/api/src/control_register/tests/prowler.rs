@@ -255,4 +255,21 @@ async fn attaches_scoped_report_to_exact_control_revision_and_preserves_reported
         .await
         .unwrap();
     assert_eq!(check_count, 0);
+    let revisions: Vec<i32> = sqlx::query_scalar(
+        "SELECT control_revision FROM access_events
+         WHERE workspace_id=$1 AND control_id=$2 AND member_id='operator'
+         AND kind='control_evidence_attached' ORDER BY control_revision",
+    )
+    .bind(&workspace)
+    .bind(
+        control["control"]["id"]
+            .as_str()
+            .unwrap()
+            .parse::<i64>()
+            .unwrap(),
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(revisions, [1, 2]);
 }

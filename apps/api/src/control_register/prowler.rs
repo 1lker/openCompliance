@@ -17,7 +17,8 @@ use sqlx::FromRow;
 use utoipa::ToSchema;
 
 use super::{
-    ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id,
+    ControlActivity, ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id,
+    record_activity,
     revisions::{current_revision, require_control},
 };
 use crate::{
@@ -317,6 +318,14 @@ pub(crate) async fn attach(
     .await
     .map_err(access::unavailable)?
     .ok_or_else(|| api_error(StatusCode::CONFLICT, "prowler_report_already_attached"))?;
+    record_activity(
+        &mut tx,
+        &member,
+        id,
+        input.expected_revision,
+        ControlActivity::EvidenceAttached,
+    )
+    .await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok((
         StatusCode::CREATED,
