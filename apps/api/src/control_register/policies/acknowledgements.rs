@@ -30,6 +30,10 @@ pub(crate) const ASSIGNMENT_SELECT:&str="SELECT assignment.id::text AS id,assign
     LEFT JOIN policy_acknowledgement_grants grant_row ON (grant_row.workspace_id,grant_row.assignment_id)=(assignment.workspace_id,assignment.id)
     LEFT JOIN policy_acknowledgements ack ON (ack.workspace_id,ack.assignment_id)=(assignment.workspace_id,assignment.id)
     WHERE assignment.workspace_id=$1";
+/// Participants read and acknowledge only the revision currently in force.
+const IN_FORCE: &str = "EXISTS (SELECT 1 FROM program_policy_revision_lifecycle lifecycle
+    WHERE (lifecycle.workspace_id,lifecycle.policy_id,lifecycle.revision)=(assignment.workspace_id,assignment.policy_id,assignment.revision)
+      AND lifecycle.state='in_force')";
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -290,6 +294,7 @@ pub(crate) async fn list_mine(
     let before = query.before.as_deref().map(positive_id).transpose()?;
     let assignments=sqlx::query_as::<_,PolicyAcknowledgementAssignment>(&format!(
         "{ASSIGNMENT_SELECT} AND grant_row.recipient_member_id=$2 AND ($3::bigint IS NULL OR grant_row.assignment_id<$3)
+         AND {IN_FORCE}
          ORDER BY grant_row.assignment_id DESC LIMIT $4",
     )).bind(&member.workspace_id).bind(&member.member_id).bind(before).bind((PAGE_SIZE+1) as i64)
       .fetch_all(&mut *tx).await.map_err(access::unavailable)?;
@@ -410,7 +415,8 @@ async fn live_assignment(
     sqlx::query_as(&format!(
         "SELECT assignment.policy_id,assignment.revision,assignment.revision_digest FROM policy_acknowledgement_grants grant_row
          JOIN policy_acknowledgement_assignments assignment ON (assignment.workspace_id,assignment.id)=(grant_row.workspace_id,grant_row.assignment_id)
-         WHERE grant_row.workspace_id=$1 AND grant_row.assignment_id=$2 AND grant_row.recipient_member_id=$3 FOR {lock} OF grant_row",
+         WHERE grant_row.workspace_id=$1 AND grant_row.assignment_id=$2 AND grant_row.recipient_member_id=$3 AND {IN_FORCE}
+         FOR {lock} OF grant_row",
     )).bind(&member.workspace_id).bind(id).bind(&member.member_id).fetch_optional(connection).await.map_err(access::unavailable)?.ok_or_else(not_found)
 }
 

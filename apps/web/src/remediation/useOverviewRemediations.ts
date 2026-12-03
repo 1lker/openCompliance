@@ -227,7 +227,6 @@ export function useOverviewRemediations({
         }
         recordConfirmedSuccess(startedGen);
         setState({ kind: "ready", page, older: false });
-        setSelectedOwner((current) => (current && page.owners.includes(current) ? current : page.owners[0] ?? ""));
       },
       (failure: unknown) => {
         if (lifetime.current?.signal.aborted || reqSignal.aborted || reqId !== pageSeqRef.current) return;

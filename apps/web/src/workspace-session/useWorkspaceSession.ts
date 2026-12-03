@@ -82,7 +82,10 @@ export function useWorkspaceSession() {
     handleUnauthenticatedViewChange,
   );
   const participant = access?.role === "participant";
-  const view = participant ? (requestedView === "my-work" ? "my-work" : "assigned-policies") : requestedView;
+  const participantConnectorRestricted = participant && requestedView === "google-workspace";
+  const view = participant && !participantConnectorRestricted
+    ? (requestedView === "my-work" ? "my-work" : "assigned-policies")
+    : requestedView;
   const focusedException = view === "evidence" && isFocusedExceptionRoute(search);
   const checkView = isCheckView(view) && !focusedException;
   const sessionView = isSessionView(view) || focusedException;
@@ -217,10 +220,15 @@ export function useWorkspaceSession() {
   }, [needsTesterHomeRedirect, onNavigateSearch]);
 
   useEffect(() => {
-    if (participant && search !== "?view=assigned-policies" && search !== "?view=my-work") {
+    if (
+      participant
+      && !participantConnectorRestricted
+      && search !== "?view=assigned-policies"
+      && search !== "?view=my-work"
+    ) {
       onNavigateSearch("?view=assigned-policies", { replace: true });
     }
-  }, [participant, search, onNavigateSearch]);
+  }, [participant, participantConnectorRestricted, search, onNavigateSearch]);
 
   const overview = state.kind === "overview_ready" ? state.overview : undefined;
   const { checks, requestedId, requested, selected } = selectWorkspaceChecks(

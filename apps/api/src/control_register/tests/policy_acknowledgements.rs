@@ -140,6 +140,7 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
     review["requestId"] = json!("review");
     review["decision"] = json!("approved");
     review["reason"] = json!("Ready for the workspace.");
+    review["singleOperator"] = json!(true);
     assert_eq!(
         call(
             &app,
@@ -202,7 +203,7 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
     assert!(detail["policy"].get("review").is_none());
     let revision_digest = detail["policy"]["revisionDigest"].as_str().unwrap();
     let next = json!({"workspaceId":workspace,"memberId":"operator","requestId":"draft-two","expectedRevision":1,
-                   "title":"Later policy","content":"Later content"});
+                   "title":"Later policy","content":"Later content","changeClass":"material"});
     assert_eq!(
         call(&app, &revisions, Some(&operator), Some(next)).await.0,
         StatusCode::CREATED
@@ -223,6 +224,12 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
     );
     review["requestId"] = json!("review-two");
     publication["requestId"] = json!("publish-two");
+    let next_month: String =
+        sqlx::query_scalar("SELECT ((statement_timestamp() AT TIME ZONE 'UTC')::date + 30)::text")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    publication["effectiveFrom"] = json!(next_month);
     assert_eq!(
         call(
             &app,
@@ -420,13 +427,12 @@ fn participant_provisioning_never_accepts_a_check_grant_argument() {
 }
 
 #[tokio::test]
-#[ignore = "requires a dedicated disposable PostgreSQL DB for the signed OIDC policy"]
+#[ignore = "requires OPEN_COMPLIANCE_SIGNED_POLICY_TEST_DATABASE_URL for a dedicated disposable PostgreSQL DB"]
 async fn signed_policy_participant_uses_provisioned_identity_and_current_oidc_policy() {
-    let pool = PgPool::connect(
-        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
-    )
-    .await
-    .unwrap();
+    let pool =
+        PgPool::connect(&std::env::var("OPEN_COMPLIANCE_SIGNED_POLICY_TEST_DATABASE_URL").unwrap())
+            .await
+            .unwrap();
     sqlx::migrate!().run(&pool).await.unwrap();
     let workspace = access::random_token().unwrap();
     let issuer = "https://fixture.invalid/realms/workspace";
@@ -488,7 +494,7 @@ async fn signed_policy_participant_uses_provisioned_identity_and_current_oidc_po
             &format!("{revision}/review"),
             Some(&operator),
             Some(json!({"workspaceId":workspace,"memberId":"operator",
-        "requestId":"review","decision":"approved","reason":"Prepared for staff."}))
+        "requestId":"review","decision":"approved","reason":"Prepared for staff.","singleOperator":true}))
         )
         .await
         .0,

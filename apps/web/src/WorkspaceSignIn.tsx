@@ -21,6 +21,7 @@ const signInHeadings: Record<ProtectedView, string> = {
   "my-work": "Sign in to view your work",
   activity: "Sign in to view activity",
   frameworks: "Sign in to view frameworks",
+  "google-workspace": "Sign in to view Google Workspace",
 };
 
 export default function WorkspaceSignIn({

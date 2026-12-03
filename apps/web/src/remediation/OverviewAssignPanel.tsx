@@ -8,10 +8,12 @@ import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { FormEvent } from "react";
+import type { ApiError, WorkspaceAccess } from "../api";
+import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
 import type { EligibleFailureCandidate, RunsFetchErrorKind } from "./types";
 
 export interface OverviewAssignPanelProps {
-  owners: readonly string[];
+  access: WorkspaceAccess;
   assignableFailures: readonly EligibleFailureCandidate[];
   selectedFailureKey: string;
   selectedFailure: EligibleFailureCandidate | null;
@@ -28,10 +30,11 @@ export interface OverviewAssignPanelProps {
   onRefreshRuns: () => void;
   onLoadOlderRuns: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onAuthFailure: (error?: ApiError) => void;
 }
 
 export function OverviewAssignPanel({
-  owners,
+  access,
   assignableFailures,
   selectedFailureKey,
   selectedFailure,
@@ -48,6 +51,7 @@ export function OverviewAssignPanel({
   onRefreshRuns,
   onLoadOlderRuns,
   onSubmit,
+  onAuthFailure,
 }: OverviewAssignPanelProps) {
   return (
     <Card className="remediation-card" padding={4}>
@@ -123,16 +127,15 @@ export function OverviewAssignPanel({
                       isDisabled={busyAction !== undefined}
                       width="100%"
                     />
-                    <Selector
+                    <AssignmentMemberSelector
+                      access={access}
+                      role="operator"
                       label="Remediation owner"
                       placeholder="Select an operator"
-                      options={owners.map((memberId) => ({
-                        value: memberId,
-                        label: memberId,
-                        description: "Workspace operator",
-                      }))}
-                      value={selectedOwner || undefined}
+                      value={selectedOwner}
                       onChange={onSelectOwner}
+                      onAuthFailure={onAuthFailure}
+                      isRequired
                       isDisabled={busyAction !== undefined}
                       width="100%"
                     />

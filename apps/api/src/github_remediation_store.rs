@@ -95,7 +95,6 @@ pub(crate) struct Task {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Page {
     pub(crate) tasks: Vec<Task>,
-    pub(crate) owners: Vec<String>,
     pub(crate) next_before: Option<String>,
 }
 
@@ -151,18 +150,7 @@ pub(crate) async fn read(
     } else {
         None
     };
-    let owners = sqlx::query_scalar(
-        "SELECT member_id FROM workspace_members
-         WHERE workspace_id = $1 AND role = 'operator' ORDER BY member_id",
-    )
-    .bind(workspace)
-    .fetch_all(&mut **tx)
-    .await?;
-    Ok(Page {
-        tasks,
-        owners,
-        next_before,
-    })
+    Ok(Page { tasks, next_before })
 }
 
 pub(crate) async fn assign(

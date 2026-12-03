@@ -155,7 +155,6 @@ export async function findRemediationForCheck(
 ): Promise<RemediationLookupResult> {
   const maxPages = options?.maxPages ?? remediationScanBatchPages;
   let cursor = options?.startBefore;
-  let owners: string[] = [];
 
   for (let step = 0; step < maxPages; step += 1) {
     const page = await loadRemediationPage(signal, cursor, { timeoutMs: options?.timeoutMs });
@@ -165,20 +164,19 @@ export async function findRemediationForCheck(
     if (page.workspaceId !== workspaceId || page.memberId !== memberId) {
       return { status: "scope_mismatch" };
     }
-    owners = page.owners;
     const match = page.tasks.find((task) => task.failureCheckId === checkId);
     if (match) {
-      return { status: "found", owners, task: match };
+      return { status: "found", task: match };
     }
     if (!page.nextBefore) {
-      return { status: "absent", owners };
+      return { status: "absent" };
     }
     cursor = page.nextBefore;
   }
 
   return cursor
-    ? { status: "incomplete", owners, nextBefore: cursor }
-    : { status: "absent", owners };
+    ? { status: "incomplete", nextBefore: cursor }
+    : { status: "absent" };
 }
 
 export async function loadScheduleRuns(
