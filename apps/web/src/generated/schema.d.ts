@@ -7736,7 +7736,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The original file bytes. Content-Type must be on the allow-list. */
+        /** @description The original file bytes. Content-Type must be on the allow-list, and the file name extension and leading bytes must match it. */
         requestBody: {
             content: {
                 "application/octet-stream": number[];
@@ -7761,7 +7761,7 @@ export interface operations {
                     "application/json": components["schemas"]["DocumentUpload"];
                 };
             };
-            /** @description Invalid metadata, empty file, or the declared hash does not match the bytes */
+            /** @description Invalid metadata, a file name with control or bidirectional characters, an empty file, or the declared hash does not match the bytes */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7815,7 +7815,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description File type is not on the allow-list */
+            /** @description File type is not on the allow-list, or the file name or leading bytes do not match it */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -7936,7 +7936,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description The original file bytes. Content-Type must be on the allow-list. */
+        /** @description The original file bytes. Content-Type must be on the allow-list, and the file name extension and leading bytes must match it. */
         requestBody: {
             content: {
                 "application/octet-stream": number[];
@@ -7961,7 +7961,7 @@ export interface operations {
                     "application/json": components["schemas"]["DocumentUpload"];
                 };
             };
-            /** @description Invalid metadata, empty file, or the declared hash does not match the bytes */
+            /** @description Invalid metadata, a file name with control or bidirectional characters, an empty file, or the declared hash does not match the bytes */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8015,7 +8015,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description File type is not on the allow-list */
+            /** @description File type is not on the allow-list, or the file name or leading bytes do not match it */
             415: {
                 headers: {
                     [name: string]: unknown;

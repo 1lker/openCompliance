@@ -5454,7 +5454,7 @@
           }
         ],
         "requestBody": {
-          "description": "The original file bytes. Content-Type must be on the allow-list.",
+          "description": "The original file bytes. Content-Type must be on the allow-list, and the file name extension and leading bytes must match it.",
           "content": {
             "application/octet-stream": {
               "schema": {
@@ -5491,7 +5491,7 @@
             }
           },
           "400": {
-            "description": "Invalid metadata, empty file, or the declared hash does not match the bytes",
+            "description": "Invalid metadata, a file name with control or bidirectional characters, an empty file, or the declared hash does not match the bytes",
             "content": {
               "application/json": {
                 "schema": {
@@ -5551,7 +5551,7 @@
             }
           },
           "415": {
-            "description": "File type is not on the allow-list",
+            "description": "File type is not on the allow-list, or the file name or leading bytes do not match it",
             "content": {
               "application/json": {
                 "schema": {
@@ -5736,7 +5736,7 @@
           }
         ],
         "requestBody": {
-          "description": "The original file bytes. Content-Type must be on the allow-list.",
+          "description": "The original file bytes. Content-Type must be on the allow-list, and the file name extension and leading bytes must match it.",
           "content": {
             "application/octet-stream": {
               "schema": {
@@ -5773,7 +5773,7 @@
             }
           },
           "400": {
-            "description": "Invalid metadata, empty file, or the declared hash does not match the bytes",
+            "description": "Invalid metadata, a file name with control or bidirectional characters, an empty file, or the declared hash does not match the bytes",
             "content": {
               "application/json": {
                 "schema": {
@@ -5833,7 +5833,7 @@
             }
           },
           "415": {
-            "description": "File type is not on the allow-list",
+            "description": "File type is not on the allow-list, or the file name or leading bytes do not match it",
             "content": {
               "application/json": {
                 "schema": {
