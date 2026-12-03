@@ -305,7 +305,7 @@ async fn classifies_exact_scope_revisions_and_pages_without_disclosing_evidence(
         ("exception-only", "none", 1, false, false, false),
     ] {
         let row = controls.iter().find(|row| row["title"] == title).unwrap();
-        assert_eq!(row.as_object().unwrap().len(), 11);
+        assert_eq!(row.as_object().unwrap().len(), 12);
         let (freshness, evidenced) = match title {
             "manual" => ("current", true),
             "failed" => ("current", false),
@@ -315,6 +315,7 @@ async fn classifies_exact_scope_revisions_and_pages_without_disclosing_evidence(
         assert_eq!(row["evidenced"], evidenced);
         assert_eq!(row["revision"], revision);
         assert_eq!(row["ownerActive"], active);
+        assert_eq!(row["owner"]["active"], active);
         assert_eq!(
             row["ownerMemberId"],
             if active { "operator" } else { "accountable" }
@@ -343,7 +344,7 @@ async fn classifies_exact_scope_revisions_and_pages_without_disclosing_evidence(
     assert_eq!(
         duplicate_name["counts"],
         json!({
-            "currentEvidence":0,"earlierEvidenceOnly":0,"noEvidence":0,"earlierScopeOnly":1,
+            "currentEvidence":0,"staleEvidence":0,"earlierEvidenceOnly":0,"noEvidence":0,"earlierScopeOnly":1,
             "currentCheckOutcomes":{"passed":0,"failed":0,"insufficientEvidence":0},
             "freshness":{"current":0,"dueSoon":0,"stale":0,"neverProvided":0,"evidenced":0,"checkNotPassing":0}
         })

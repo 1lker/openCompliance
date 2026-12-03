@@ -874,11 +874,12 @@ async fn a_stale_control_is_not_counted_as_evidenced_in_readiness_or_needs_atten
 
     let readiness = fixture.readiness().await;
     let row = |id: i64| {
+        let id = id.to_string();
         readiness["controls"]
             .as_array()
             .unwrap()
             .iter()
-            .find(|row| row["id"] == id.to_string())
+            .find(|row| row["id"] == id.as_str())
             .cloned()
             .unwrap()
     };
