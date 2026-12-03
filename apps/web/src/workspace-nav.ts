@@ -78,8 +78,8 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "activity",
     "roadmap",
     "frameworks",
-    "setup-check",
     "notifications",
+    "setup-check",
   ],
   reviewer: ["my-work", "overview", "evidence", "engagements", "roadmap"],
   tester: ["my-work", "findings", "roadmap"],
@@ -117,7 +117,7 @@ export const workflowNavGroups: readonly {
   {
     id: "audits",
     title: "Audits & review",
-    items: ["engagements", "findings", "members", "activity", "roadmap", "setup-check", "notifications"],
+    items: ["engagements", "findings", "members", "activity", "roadmap", "notifications", "setup-check"],
   },
 ];
 

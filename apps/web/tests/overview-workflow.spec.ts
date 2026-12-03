@@ -87,7 +87,10 @@ test.describe("Workflow navigation and path derivations", () => {
         title: "Controls & governance",
         keys: ["controls", "program-scope", "risk-register", "applicability-statements", "policies", "frameworks"],
       },
-      { title: "Audits & review", keys: ["engagements", "findings", "members", "activity", "roadmap", "setup-check"] },
+      {
+        title: "Audits & review",
+        keys: ["engagements", "findings", "members", "activity", "roadmap", "notifications", "setup-check"],
+      },
     ]);
 
     const demoOpGroups = resolveWorkflowNavGroups(
