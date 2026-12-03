@@ -13,6 +13,7 @@ import { controlEventLabels } from "./controlEventLabels";
 import {
   auditStatementRead,
   checkExceptionEventLabels,
+  documentEventLabels,
   exampleRoleSwitched,
   policyEventLabels,
   statementExported,
@@ -24,6 +25,7 @@ const labels = new Map([
   ...controlEventLabels,
   ...checkExceptionEventLabels,
   ...policyEventLabels,
+  ...documentEventLabels,
   ["access_issued", "Access granted"],
   ["access_revoked", "Access revoked"],
   ["member_added", "Member added"],
@@ -71,6 +73,8 @@ const targets = [
   ["Statement", "applicabilityStatementId"],
   ["Policy", "policyId"],
   ["Revision", "policyRevision"],
+  ["Document", "documentId"],
+  ["Version", "documentVersion"],
 ] as const;
 
 function ActivityId({ label, value }: { label: string; value: string }) {

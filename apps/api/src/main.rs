@@ -8,6 +8,7 @@ mod checks;
 mod connector_contract;
 mod control_register;
 mod deployment_check;
+mod evidence_documents;
 mod evidence_store;
 mod external_findings;
 mod framework_packs;
@@ -212,6 +213,11 @@ pub(crate) struct AppState {
         audit_engagement::feedback::thread,
         audit_engagement::feedback::record,
         audit_engagement::handoff::export,
+        evidence_documents::list,
+        evidence_documents::upload,
+        evidence_documents::detail,
+        evidence_documents::upload_version,
+        evidence_documents::download,
         framework_packs::packs::list,
         framework_packs::packs::preview,
         framework_packs::packs::import,
@@ -348,6 +354,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     } else {
         None
     };
+    let document_limits = if command.is_none() {
+        Some(evidence_documents::settings::configure()?)
+    } else {
+        None
+    };
     let runtime_access = if command.is_none() {
         Some(runtime_access_configuration()?)
     } else {
@@ -406,8 +417,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     if let Some(store) = &evidence_store {
         let digests = sqlx::query_scalar::<_, String>(
-            "SELECT DISTINCT artifact_digest FROM github_change_captures
-             WHERE artifact_digest IS NOT NULL",
+            "SELECT artifact_digest FROM github_change_captures WHERE artifact_digest IS NOT NULL
+             UNION SELECT content_digest FROM evidence_document_versions",
         )
         .fetch_all(&pool)
         .await?;
@@ -415,7 +426,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
             io::Error::other("The private evidence directory is missing required artifacts")
         })?;
     } else if sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS (SELECT 1 FROM github_change_captures WHERE artifact_digest IS NOT NULL)",
+        "SELECT EXISTS (SELECT 1 FROM github_change_captures WHERE artifact_digest IS NOT NULL)
+             OR EXISTS (SELECT 1 FROM evidence_document_versions)",
     )
     .fetch_one(&pool)
     .await?
@@ -478,6 +490,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     if let Some(scope) = prowler {
         router = router.layer(Extension(scope));
+    }
+    if let Some(limits) = document_limits {
+        router = router.layer(Extension(limits));
     }
     if let Some(window) = due_soon {
         router = router.layer(Extension(window));
@@ -1078,6 +1093,19 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         )
         .route("/workspace/activity", get(workspace_activity::list))
         .route("/workspace/setup-check", get(setup_check::read))
+        .route(
+            "/documents",
+            get(evidence_documents::list).post(evidence_documents::upload),
+        )
+        .route("/documents/{id}", get(evidence_documents::detail))
+        .route(
+            "/documents/{id}/versions",
+            post(evidence_documents::upload_version),
+        )
+        .route(
+            "/documents/{id}/versions/{version}/download",
+            get(evidence_documents::download),
+        )
         .route(
             "/controls",
             get(control_register::list)

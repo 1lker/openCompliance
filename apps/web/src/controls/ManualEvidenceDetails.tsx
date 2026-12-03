@@ -1,7 +1,10 @@
 import { Code } from "@astryxdesign/core/Code";
+import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { CheckTimestamp } from "../WorkspaceOverview";
+import { DigestValue } from "../evidence-documents/DigestValue";
+import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
+import { CalendarDate, CheckTimestamp } from "../WorkspaceOverview";
 import type { ManualEvidence } from "./manualEvidenceTransport";
 
 export default function ManualEvidenceDetails({ evidence }: { evidence: ManualEvidence }) {
@@ -9,10 +12,14 @@ export default function ManualEvidenceDetails({ evidence }: { evidence: ManualEv
   return (
     <VStack gap={1}>
       <Text type="supporting">Control revision {controlRevision}</Text>
-      <Text type="supporting">Evidence date <time dateTime={evidenceOn}>{evidenceOn}</time></Text>
+      <ReferenceOnly />
+      <Text type="supporting">Evidence date <CalendarDate value={evidenceOn} /></Text>
       <Text type="supporting">Document reference <Code style={{ overflowWrap: "anywhere" }}>{documentReference}</Code></Text>
-      <Code style={{ overflowWrap: "anywhere" }}>{documentDigest}</Code>
-      <Text type="supporting">Recorded by <Code>{submittedByMemberId}</Code> on <CheckTimestamp value={recordedAt} /></Text>
+      <HStack gap={2} vAlign="center" wrap="wrap">
+        <Text type="supporting">SHA-256</Text>
+        <DigestValue digest={documentDigest} />
+      </HStack>
+      <Text type="supporting">Recorded by <bdi>{submittedByMemberId}</bdi> on <CheckTimestamp value={recordedAt} compact /></Text>
     </VStack>
   );
 }

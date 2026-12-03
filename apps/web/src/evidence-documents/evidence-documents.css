@@ -1,0 +1,54 @@
+.documents-layout {
+  display: grid;
+  gap: var(--spacing-6);
+  align-items: start;
+}
+
+.documents-layout > * {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.documents-layout.has-selection > .documents-list {
+  display: none;
+}
+
+.documents-detail {
+  box-sizing: border-box;
+  padding: var(--spacing-4);
+  border-radius: var(--radius-container);
+  background-color: var(--oc-card-bg, var(--color-background-card));
+  border: 1px solid var(--color-border);
+  box-shadow: var(--oc-card-shadow, none);
+}
+
+.digest-value {
+  white-space: nowrap;
+}
+
+.documents-back {
+  align-self: flex-start;
+}
+
+.documents-filters > * {
+  flex: 1 1 12rem;
+  max-inline-size: 24rem;
+}
+
+@media (min-width: 64rem) {
+  .documents-layout.has-selection {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+
+  .documents-layout.has-selection > .documents-list {
+    display: flex;
+  }
+
+  .digest-value {
+  white-space: nowrap;
+}
+
+.documents-back {
+    display: none;
+  }
+}

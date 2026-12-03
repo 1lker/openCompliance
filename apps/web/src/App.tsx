@@ -11,6 +11,9 @@ import ApplicabilityStatements from "./applicability-statements/ApplicabilitySta
 import { AppearanceMenu, useAppearance } from "./appearance";
 import AuditEngagements from "./AuditEngagements";
 import ControlRegister from "./controls/ControlRegister";
+import EvidenceDocuments from "./evidence-documents/EvidenceDocuments";
+import { EvidenceSections, UploadDocumentAction } from "./evidence-documents/EvidenceSections";
+import { documentsSearch } from "./evidence-documents/route";
 import FocusedControl, { parseControlsRoute } from "./controls/FocusedControl";
 import FocusedEvidenceRequest from "./controls/FocusedEvidenceRequest";
 import EvidenceWorkspace from "./evidence/EvidenceWorkspace";
@@ -60,6 +63,7 @@ function WorkspaceApp({
     search,
     view,
     focusedException,
+    evidenceDocuments,
     shellView,
     checkView,
     protectedView,
@@ -137,6 +141,7 @@ function WorkspaceApp({
     );
   }
 
+  const documentsAvailable = access?.role === "operator" && access.workspaceId !== "demo";
   let content: ReactNode;
   if (view === "roadmap") {
     content = <Roadmap />;
@@ -163,6 +168,7 @@ function WorkspaceApp({
   } else if (protectedView && state.kind === "error") {
     content = (
       <VStack as="section" gap={0} aria-labelledby="workspace-error-heading">
+        {view === "evidence" && documentsAvailable && <EvidenceSections current="checks" />}
         <Banner
           status="error"
           role="alert"
@@ -295,6 +301,11 @@ function WorkspaceApp({
     ) : (
       <PolicyLibrary key={sessionKey} access={access} onAccessChange={onAccessChange} />
     );
+  } else if (evidenceDocuments && access?.role === "operator") {
+    content = (
+      <EvidenceDocuments key={sessionKey} access={access} search={search}
+        onNavigateSearch={onNavigateSearch} onAccessChange={onAccessChange} />
+    );
   } else if (view === "frameworks" && access?.role === "operator") {
     content = verifyingNavigation ? (
       <WorkspacePending view="frameworks" />
@@ -318,19 +329,29 @@ function WorkspaceApp({
     );
   } else if (view === "evidence" && selected) {
     content = (
-      <EvidenceWorkspace
-        checks={checks}
-        check={selected}
-        access={access}
-        confirmedReview404={confirmedReview404}
-        openDetail={requested !== undefined}
-        restoreSelectionFocus={restoreSelectionFocus}
-        onFocusRestored={clearSelectionFocus}
-        onEvidenceSynced={syncReviewedEvidence}
-        onReviewNotFound={handleReviewNotFound}
-        onAccessChange={onAccessChange}
-        onSelect={selectCheck}
-      />
+      <>
+        {documentsAvailable && <EvidenceSections current="checks" />}
+        <EvidenceWorkspace
+          checks={checks}
+          check={selected}
+          access={access}
+          confirmedReview404={confirmedReview404}
+          openDetail={requested !== undefined}
+          restoreSelectionFocus={restoreSelectionFocus}
+          onFocusRestored={clearSelectionFocus}
+          onEvidenceSynced={syncReviewedEvidence}
+          onReviewNotFound={handleReviewNotFound}
+          onAccessChange={onAccessChange}
+          onSelect={selectCheck}
+        />
+      </>
+    );
+  } else if (view === "evidence" && documentsAvailable) {
+    content = (
+      <>
+        <EvidenceSections current="checks" />
+        <EmptyState title="No checks yet" description="Recorded check results will appear here." headingLevel={2} />
+      </>
     );
   } else if (view === "overview" && access?.role === "operator") {
     content = (
@@ -376,7 +397,11 @@ function WorkspaceApp({
           <Button id={ADD_MEMBER_BUTTON_ID} label="Add member" variant="primary" onClick={() => setMemberAddRequest((count) => count + 1)} />
         ) : access?.role === "operator" && view === "setup-check" && !verifyingNavigation && !roleRestricted ? (
           <SetupCheckAction state={setupCheck.state} onRerun={setupCheck.rerun} />
-        ) : access && view === "evidence" && !focusedException && selected && !hideProtectedContent && access.role !== "tester" ? (
+        ) : evidenceDocuments && access?.role === "operator" && !hideProtectedContent ? (
+          <UploadDocumentAction />
+        ) : view === "evidence" && documentsAvailable && !focusedException && !selected && state.kind !== "loading" && !hideProtectedContent ? (
+          <UploadDocumentAction onOpenDocuments={() => onNavigateSearch(documentsSearch)} />
+        ) : access && view === "evidence" && !focusedException && !evidenceDocuments && selected && !hideProtectedContent && access.role !== "tester" ? (
           <EvidenceExportAction
             key={`${sessionKey}:${selected.id}`}
             access={access}

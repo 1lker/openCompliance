@@ -209,7 +209,7 @@ pub(crate) async fn member(
     }
 }
 
-async fn session_member(
+pub(crate) async fn session_member(
     connection: &mut PgConnection,
     policy: &AccessPolicy,
     headers: &HeaderMap,

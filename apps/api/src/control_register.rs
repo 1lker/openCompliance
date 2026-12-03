@@ -442,7 +442,7 @@ pub(crate) async fn operator(
     Ok((tx, member))
 }
 
-fn text(value: &str, maximum: usize) -> Result<String, ApiFailure> {
+pub(crate) fn text(value: &str, maximum: usize) -> Result<String, ApiFailure> {
     let value = value.trim();
     if value.is_empty() || value.contains('\0') || value.chars().count() > maximum {
         return Err(invalid());

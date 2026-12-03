@@ -17,7 +17,7 @@ The helper creates a new directory containing `database.dump` and a versioned SH
 
 ### Keep normalized evidence on a separate volume
 
-Add `-f compose.evidence-store.yaml` after your other Compose files when building and starting the app. New GitHub captures use the private `evidence-data` volume. Existing captures remain readable from PostgreSQL. Before serving traffic, the app checks that the volume contains every artifact referenced by the database. Exports check access and verify the artifact bytes against the stored digest.
+Add `-f compose.evidence-store.yaml` after your other Compose files when building and starting the app. New GitHub captures and every uploaded [evidence document](evidence-documents.md) version use the private `evidence-data` volume. Existing captures remain readable from PostgreSQL. Before serving traffic, the app checks that the volume contains every artifact and document version referenced by the database. Exports and document downloads check access and verify the bytes against the stored digest.
 
 Pass the same overlay to the backup helper. The snapshot contains `database.dump`, `evidence.tar`, and one manifest that binds their digests. Keep the three files together. The helper takes the database snapshot first, then archives the immutable artifacts and checks that every database reference is present.
 
@@ -51,7 +51,7 @@ With the restored database and any private evidence volume ready, use the same p
 docker compose -p open-compliance-recovered -f compose.yaml run --rm --no-deps --pull never -T app verify-recovery
 ```
 
-Exit 0 requires `database: current`, `transientSignIn: absent`, and `privateEvidence: verified` or `not_referenced`. The command checks the ledger, saved sessions, access codes, and pending OIDC exchanges in one read-only PostgreSQL snapshot. It reads and hashes every private capture artifact referenced by that snapshot. The report gives one JSON object with status labels. Continue the cutover only after an exit of 0. The command performs no migrations, seeding, connector requests, or database and evidence writes.
+Exit 0 requires `database: current`, `transientSignIn: absent`, and `privateEvidence: verified` or `not_referenced`. The command checks the ledger, saved sessions, access codes, and pending OIDC exchanges in one read-only PostgreSQL snapshot. It reads and hashes every private capture artifact and every stored document version referenced by that snapshot. The report gives one JSON object with status labels. Continue the cutover only after an exit of 0. The command performs no migrations, seeding, connector requests, or database and evidence writes.
 
 Check the target and release if the database state is `unavailable`, `empty`, `pending`, or `incompatible`. If transient sign-in is `present`, recover without those records or clear them on the isolated target. `store_required` means the snapshot references private files and needs its paired volume. `invalid_store` indicates an invalid or inaccessible private directory. `unverified` means a referenced file could not be read and verified. Restore its original bytes from the paired archive and rerun the check. This command covers app-managed private capture files. The signed-in recovery exercise still checks reviewer access, handoffs, and offline replay.
 
