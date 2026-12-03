@@ -7,7 +7,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use sqlx::{PgConnection, PgPool};
+use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use url::{Host, Url};
 use utoipa::ToSchema;
 
@@ -217,6 +217,21 @@ pub(crate) async fn member(
     .fetch_optional(connection)
     .await
     .map_err(unavailable)
+}
+
+pub(crate) async fn workspace_operator(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
+    state.access.require_private_mode()?;
+    let mut tx = state.pool.begin().await.map_err(unavailable)?;
+    let operator = member(&mut tx, &state.access, headers)
+        .await?
+        .ok_or_else(unauthorized)?;
+    if operator.role != Role::Operator || operator.workspace_id == DEMO_WORKSPACE {
+        return Err(api_error(StatusCode::NOT_FOUND, "not_found"));
+    }
+    Ok((tx, operator))
 }
 
 pub(crate) async fn require_workspace_role(

@@ -3939,6 +3939,77 @@
         }
       }
     },
+    "/api/workspace/activity": {
+      "get": {
+        "tags": [
+          "workspace_activity"
+        ],
+        "operationId": "listWorkspaceActivity",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 recorded workspace events, newest IDs first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Activity unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Activity could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspace/members": {
       "get": {
         "tags": [
@@ -4059,6 +4130,84 @@
   },
   "components": {
     "schemas": {
+      "ActivityEvent": {
+        "type": "object",
+        "required": [
+          "id",
+          "recordedAt",
+          "kind",
+          "memberId",
+          "checkId",
+          "externalFindingId",
+          "auditEngagementId",
+          "auditItemId"
+        ],
+        "properties": {
+          "auditEngagementId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "auditItemId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "checkId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "externalFindingId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string",
+            "description": "Recorded member. For access issuance and revocation this is the affected member."
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ActivityPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "events",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityEvent"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "ApiError": {
         "type": "object",
         "required": [

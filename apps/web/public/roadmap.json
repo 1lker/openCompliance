@@ -300,7 +300,8 @@
           "id": "activity-log",
           "title": "Workspace and evidence audit log",
           "description": "Record who accessed, changed, approved, or exported evidence and configuration with timestamped events.",
-          "status": "planned"
+          "status": "in_progress",
+          "pullRequest": 59
         }
       ]
     },

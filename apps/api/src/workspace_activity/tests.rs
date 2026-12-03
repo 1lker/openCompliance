@@ -1,0 +1,323 @@
+use std::path::Path;
+
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{Request, header},
+};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+use super::*;
+use crate::access::{AccessPolicy, Role};
+
+const ORIGIN: &str = "http://127.0.0.1:3000";
+const ACTIVITY: &str = "/api/workspace/activity";
+
+async fn sign_in(
+    pool: &PgPool,
+    app: &Router,
+    workspace: &str,
+    member: &str,
+    role: Role,
+    check: Option<&str>,
+) -> String {
+    let code = access::issue_code(pool, workspace, member, role, check)
+        .await
+        .unwrap();
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post("/api/session")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({"code":code}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    response.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+async fn get(app: &Router, path: &str, cookie: Option<&str>) -> (StatusCode, Value) {
+    let mut request = Request::get(path);
+    if let Some(cookie) = cookie {
+        request = request.header(header::COOKIE, cookie);
+    }
+    let response = app
+        .clone()
+        .oneshot(request.body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 32 * 1024).await.unwrap();
+    (status, serde_json::from_slice(&bytes).unwrap())
+}
+
+async fn snapshot(pool: &PgPool, first: &str, second: &str) -> Value {
+    sqlx::query_scalar(
+        "SELECT jsonb_agg(to_jsonb(e) ORDER BY id) FROM access_events e WHERE workspace_id IN ($1,$2)",
+    )
+    .bind(first)
+    .bind(second)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn reads_only_recorded_workspace_activity_through_an_operator_session() {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let other_workspace = access::random_token().unwrap();
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let app = crate::app(state.clone(), Path::new("unused"));
+    let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator, None).await;
+    let other = sign_in(&pool, &app, &other_workspace, "owner", Role::Operator, None).await;
+    let tester = sign_in(&pool, &app, &workspace, "tester", Role::Tester, None).await;
+    sqlx::query(
+        "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+         VALUES ($1,'check-one','Fixture','Do not disclose this evidence','fixture/evidence',
+                 '2026-01-01','passed','Fixture')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let reviewer = sign_in(
+        &pool,
+        &app,
+        &workspace,
+        "reviewer",
+        Role::Reviewer,
+        Some("check-one"),
+    )
+    .await;
+    assert_eq!(
+        get(&app, "/api/checks/check-one", Some(&reviewer)).await.0,
+        StatusCode::OK
+    );
+    let _ = access::issue_code(&pool, &workspace, "revoked-member", Role::Tester, None)
+        .await
+        .unwrap();
+    access::revoke(&pool, &workspace, "revoked-member")
+        .await
+        .unwrap();
+
+    sqlx::query(
+        "INSERT INTO external_findings
+            (workspace_id,id,title,scope,created_by_member_id,tester_member_id,remediation_owner_member_id,request_id)
+         VALUES ($1,'finding-fixture','Fixture','Synthetic','owner','tester','owner','fixture-finding')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO audit_engagements
+            (workspace_id,id,title,period_from,period_until,reviewer_member_id,created_by_member_id,request_id,request_digest)
+         VALUES ($1,'engagement-fixture','Fixture','2026-01-01','2026-01-02','reviewer','owner','fixture-audit',
+                 decode(repeat('a',64),'hex'))",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let digest = format!("sha256:{}", "b".repeat(64));
+    sqlx::query(
+        "INSERT INTO access_events
+            (workspace_id,member_id,kind,check_id,external_finding_id,audit_engagement_id,audit_item_id,occurred_at)
+         VALUES ($1,'reviewer','audit_check_read','historic-check',NULL,'engagement-fixture',$2,'2026-01-01T01:23:45Z'),
+                ($1,'tester','audit_report_read',NULL,'finding-fixture','engagement-fixture','report-7','2026-01-01T01:23:45Z'),
+                ($1,'owner','review_read','https://fixture.invalid/reference',NULL,NULL,NULL,'2026-01-01T01:23:45Z')",
+    )
+    .bind(&workspace)
+    .bind(&digest)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let old_id: i64 = sqlx::query_scalar(
+        "INSERT INTO access_events (workspace_id,member_id,kind,occurred_at)
+         VALUES ($1,'old-member','signed_out','2026-01-01T01:23:45Z') RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let foreign_cursor: i64 = sqlx::query_scalar(
+        "INSERT INTO access_events (workspace_id,member_id,kind)
+         VALUES ($1,'other-marker','signed_out') RETURNING id",
+    )
+    .bind(&other_workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id,member_id,kind,occurred_at)
+         SELECT $1,'owner','evidence_read','2026-01-01T01:23:45Z'
+         FROM generate_series(1,35)",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let initial = snapshot(&pool, &workspace, &other_workspace).await;
+    let expected: Vec<String> = sqlx::query_scalar(
+        "SELECT id::text FROM access_events WHERE workspace_id=$1 ORDER BY access_events.id DESC",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+
+    let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
+    let unauthenticated = (
+        StatusCode::UNAUTHORIZED,
+        json!({"error":"sign_in_required"}),
+    );
+    assert_eq!(
+        get(&app, &format!("{ACTIVITY}?before=invalid"), None).await,
+        unauthenticated
+    );
+    for cookie in [&reviewer, &tester] {
+        assert_eq!(get(&app, ACTIVITY, Some(cookie)).await, hidden);
+    }
+    let public = crate::app(
+        AppState {
+            access: AccessPolicy::new(ORIGIN, true, true).unwrap(),
+            ..state
+        },
+        Path::new("unused"),
+    );
+    assert_eq!(get(&public, ACTIVITY, Some(&owner)).await, hidden);
+    for invalid in [
+        "",
+        "0",
+        "-1",
+        "%2B1",
+        "01",
+        "9223372036854775808",
+        "invalid",
+    ] {
+        assert_eq!(
+            get(&app, &format!("{ACTIVITY}?before={invalid}"), Some(&owner)).await,
+            (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"}))
+        );
+    }
+
+    let (status, first) = get(&app, ACTIVITY, Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    assert_eq!(
+        first["access"],
+        json!({"workspaceId":workspace,"memberId":"owner","role":"operator"})
+    );
+    let first_events = first["events"].as_array().unwrap();
+    assert_eq!(first_events.len(), 30);
+    let cursor = first["nextBefore"].as_str().unwrap();
+    assert_eq!(cursor, first_events.last().unwrap()["id"]);
+    let (status, second) = get(&app, &format!("{ACTIVITY}?before={cursor}"), Some(&owner)).await;
+    assert_eq!(status, StatusCode::OK, "{second}");
+    assert!(second["nextBefore"].is_null());
+    let second_events = second["events"].as_array().unwrap();
+    let returned: Vec<_> = first_events
+        .iter()
+        .chain(second_events)
+        .map(|event| event["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(returned, expected);
+
+    let (status, cross_cursor) = get(
+        &app,
+        &format!("{ACTIVITY}?before={foreign_cursor}"),
+        Some(&owner),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{cross_cursor}");
+    let scoped_before: Vec<_> = expected
+        .iter()
+        .filter(|id| id.parse::<i64>().unwrap() < foreign_cursor)
+        .map(String::as_str)
+        .collect();
+    let cross_ids: Vec<_> = cross_cursor["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|event| event["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(cross_ids, scoped_before);
+    let (_, foreign_page) = get(&app, ACTIVITY, Some(&other)).await;
+    let foreign_ids: Vec<_> = foreign_page["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|event| event["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        foreign_ids.first().copied(),
+        Some(foreign_cursor.to_string().as_str())
+    );
+    assert!(foreign_ids.iter().all(|id| !returned.contains(id)));
+
+    let legacy_id = old_id.to_string();
+    let legacy = second_events
+        .iter()
+        .find(|event| event["id"] == legacy_id.as_str())
+        .unwrap();
+    assert_eq!(
+        legacy,
+        &json!({
+            "id":old_id.to_string(),"memberId":"old-member","kind":"signed_out",
+            "recordedAt":"2026-01-01T01:23:45Z","checkId":null,"externalFindingId":null,
+            "auditEngagementId":null,"auditItemId":null
+        })
+    );
+    for kind in ["access_issued", "access_revoked"] {
+        let event = second_events
+            .iter()
+            .find(|event| event["kind"] == kind && event["memberId"] == "revoked-member");
+        assert!(event.is_some(), "{kind} must retain the affected member ID");
+    }
+    let check = second_events
+        .iter()
+        .find(|event| event["kind"] == "audit_check_read")
+        .unwrap();
+    assert_eq!(check["checkId"], "historic-check");
+    assert_eq!(check["auditEngagementId"], "engagement-fixture");
+    assert_eq!(check["auditItemId"], digest);
+    let report = second_events
+        .iter()
+        .find(|event| event["kind"] == "audit_report_read")
+        .unwrap();
+    assert_eq!(report["externalFindingId"], "finding-fixture");
+    assert_eq!(report["auditItemId"], "report-7");
+    let unsafe_target = second_events
+        .iter()
+        .find(|event| event["kind"] == "review_read")
+        .unwrap();
+    assert!(unsafe_target["checkId"].is_null());
+    assert_eq!(snapshot(&pool, &workspace, &other_workspace).await, initial);
+
+    access::revoke(&pool, &workspace, "owner").await.unwrap();
+    assert_eq!(get(&app, ACTIVITY, Some(&owner)).await, unauthenticated);
+}
