@@ -563,8 +563,13 @@ async fn a_newer_library_never_overwrites_operator_edits() {
     let id: i64 = control.parse().unwrap();
     let update_path = format!("/api/starter-controls/controls/{control}/library-update");
 
-    // The operator edits the objective.
+    // A starter control starts without an evidence schedule.
     let (_, controls) = call(&app, "/api/controls", Some(&operator), None).await;
+    assert!(
+        controls["controls"][0]["evidenceCadence"].is_null(),
+        "{controls}"
+    );
+    // The operator edits the objective and schedules quarterly evidence.
     let mut revision = controls["controls"][0].clone();
     let edited = "Every production change gets a second reviewer from the platform team.";
     revision["objective"] = json!(edited);
@@ -579,6 +584,9 @@ async fn a_newer_library_never_overwrites_operator_edits() {
     ] {
         body[field] = revision[field].clone();
     }
+    body["evidenceCadence"] = json!("periodic_manual");
+    body["evidenceInterval"] = json!("quarterly");
+    body["evidenceGraceDays"] = json!(10);
     let (status, revised) = call(
         &app,
         &format!("/api/controls/{control}/revisions"),
@@ -671,6 +679,13 @@ async fn a_newer_library_never_overwrites_operator_edits() {
         "Reviewed production changes"
     );
     assert_eq!(controls["controls"][0]["objective"], edited);
+    // The library update keeps the operator's evidence schedule.
+    assert_eq!(
+        controls["controls"][0]["evidenceCadence"],
+        "periodic_manual"
+    );
+    assert_eq!(controls["controls"][0]["evidenceInterval"], "quarterly");
+    assert_eq!(controls["controls"][0]["evidenceGraceDays"], 10);
     let (_, mapped) = call(
         &app,
         &format!("/api/framework-packs/controls/{control}/requirements"),
