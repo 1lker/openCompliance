@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import type { RemediationTask } from "../src/connector-remediation/transport";
+import { routeChecks } from "./support/checkRoutes";
 
 const operator = { workspaceId: "connector-remediation-fixture", memberId: "operator-primary", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "external-auditor", role: "reviewer" } satisfies WorkspaceAccess;
@@ -29,7 +30,7 @@ const tasksPath = /\/api\/remediations(?:\?|$)/;
 
 async function workspace(page: Page, access: WorkspaceAccess, read: () => RemediationTask | null) {
   await page.route("**/api/session", (request) => request.fulfill({ json: access }));
-  await page.route("**/api/checks", (request) => request.fulfill({ json: { access, checks: [check] } }));
+  await routeChecks(page, (request) => request.fulfill({ json: { access, checks: [check] } }));
   await page.route(`**/api/checks/${check.id}/review`, (request) => {
     const response: ReviewResponse = {
       ...access, checkId: check.id, evidenceRevisionDigest: digest, evidence: check, disposition: "pending_review",
@@ -96,7 +97,7 @@ test("an operator assigns an owner, picked by name, and a due date to the check'
   await expect(remediation.getByRole("button", { name: "Change owner", exact: true })).toBeFocused();
   expect(writes).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.any(String),
     sourceKind: "connector_check", sourceId: check.id, ownerMemberId: owner.id, dueOn: "2037-01-15" }]);
-  await expect(remediation.locator("time[datetime='2037-01-15']")).toBeVisible();
+  await expect(remediation.locator("time[datetime='2037-01-15']").first()).toBeVisible();
   await expect(remediation.getByRole("link")).toHaveCount(0);
   await expect(remediation.getByRole("button", { name: /passing run/i })).toHaveCount(0);
 });
@@ -153,7 +154,7 @@ test("a task whose owner left has no owner and an overdue task says so", async (
   await workspace(page, operator, () => ({ ...task, owner: null, unowned: true, dueOn: "2026-11-20", overdue: true }));
   await page.goto(route);
   const remediation = section(page);
-  await expect(remediation.locator("time[datetime='2026-11-20']")).toBeVisible();
+  await expect(remediation.locator("time[datetime='2026-11-20']").first()).toBeVisible();
   await expect(remediation.getByRole("button", { name: "Change owner", exact: true })).toBeVisible();
   await expectAccessibleAndContained(page);
 });
