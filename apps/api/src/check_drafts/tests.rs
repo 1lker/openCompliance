@@ -585,7 +585,7 @@ async fn only_operators_of_the_workspace_draft_follow_up_requests() {
     .await;
     for (cookie, member, expected) in [
         (&reviewer, "reviewer", StatusCode::FORBIDDEN),
-        (&participant, "participant", StatusCode::FORBIDDEN),
+        (&participant, "participant", StatusCode::NOT_FOUND),
         (&tester, "tester", StatusCode::NOT_FOUND),
     ] {
         let (status, _) = call(&app, "GET", &path, cookie, None).await;

@@ -28,7 +28,7 @@ export function DraftSources({ draft }: { draft: CheckDraft }) {
       <Text type="label" weight="semibold">
         {`Cited sources · ${cited.length} of ${draft.sources.length}`}
       </Text>
-      {cited.length ? (
+      {cited.length > 0 && (
         <List density="compact" hasDividers edge="flush">
           {cited.map((source) => (
             <ListItem
@@ -45,8 +45,6 @@ export function DraftSources({ draft }: { draft: CheckDraft }) {
             />
           ))}
         </List>
-      ) : (
-        <Text type="supporting" color="secondary">No source of this check is cited.</Text>
       )}
     </VStack>
   );
