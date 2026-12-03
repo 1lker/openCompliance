@@ -98,6 +98,8 @@ pub(super) const FOLLOW_UP_ANSWER: &str = "Synthetic answer: the approval histor
 
 pub(super) const ACCEPTED_RATIONALE: &str =
     "Synthetic disposition: the recorded evidence supports the check result.";
+pub(super) const FOLLOW_UP_RATIONALE: &str =
+    "Synthetic disposition: the source coverage is incomplete, so the result needs a follow-up.";
 pub(super) const EXCEPTION_RATIONALE: &str =
     "Synthetic disposition: the failed result is noted as an exception for this period.";
 

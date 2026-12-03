@@ -354,7 +354,13 @@ async fn every_example_role_starts_with_assigned_content() {
     )
     .await;
     let entries = feedback["entries"].as_array().unwrap();
-    assert!(entries.iter().any(|entry| entry["kind"] == "disposition"));
+    assert!(
+        entries
+            .iter()
+            .filter(|entry| entry["kind"] == "disposition")
+            .count()
+            >= 2
+    );
     assert!(entries.iter().any(|entry| entry["kind"] == "response"));
 
     let reports: i64 = sqlx::query_scalar(

@@ -80,7 +80,7 @@ pub(super) async fn seed(
         (access_control, access_revision),
     )
     .await?;
-    for entry in [&service, &production] {
+    for entry in [&service, &production, &entity] {
         send(
             app,
             operator,
@@ -343,6 +343,7 @@ async fn engagement_feedback(
         let (disposition, rationale) = match string(&recorded["check"], "status")? {
             "passed" => ("accepted", text::ACCEPTED_RATIONALE),
             "failed" => ("exception_noted", text::EXCEPTION_RATIONALE),
+            "insufficient_evidence" => ("follow_up_requested", text::FOLLOW_UP_RATIONALE),
             _ => continue,
         };
         send(
