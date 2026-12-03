@@ -1,6 +1,6 @@
 import type { IconName } from "@astryxdesign/core/Icon";
 import type { Overview } from "../api";
-import type { ScopeCheckOutcomes } from "../scoped-control-evidence/transport";
+import type { FreshnessCounts, ScopeCheckOutcomes } from "../scoped-control-evidence/transport";
 
 export function evidenceHref(checkId: string) {
   return `/?${new URLSearchParams({ view: "evidence", check: checkId })}`;
@@ -46,6 +46,7 @@ export type ScopedControlsSnapshot =
       noEvidence: number;
       earlierScopeOnly: number;
       currentCheckOutcomes?: ScopeCheckOutcomes;
+      freshness?: FreshnessCounts;
       firstCheckGapHref?: string;
       firstGapHref?: string;
       firstLinkedHref?: string;
@@ -693,6 +694,21 @@ function deriveControlsStage({
     };
   }
 
+  const freshness = scopedControls.freshness;
+  if (freshness && freshness.stale > 0) {
+    return {
+      id: "controls",
+      title: "Linked controls & scope",
+      statusLabel: "Stale evidence",
+      statusTone: "warning",
+      statusIcon: "warning",
+      readiness: "gap",
+      summary: `${freshness.stale} of ${totalScoped} ${totalScoped === 1 ? "control" : "controls"} in ${scopedControls.scopeName} ${freshness.stale === 1 ? "has" : "have"} no evidence for the current period.${freshness.dueSoon > 0 ? ` ${freshness.dueSoon} due soon.` : ""}`,
+      actionLabel: "Inspect scoped evidence",
+      actionHref: "#scoped-control-evidence-heading",
+    };
+  }
+
   if (scopedControls.earlierScopeOnly > 0) {
     return {
       id: "controls",
@@ -730,7 +746,7 @@ function deriveControlsStage({
     statusTone: "neutral",
     statusIcon: "check",
     readiness: "ready",
-    summary: `${scopedControls.currentEvidence} scoped ${scopedControls.currentEvidence === 1 ? "control has" : "controls have"} current-revision evidence in ${scopedControls.scopeName}. ${outcomes.passed} pinned ${outcomes.passed === 1 ? "check passed" : "checks passed"}.`,
+    summary: `${scopedControls.currentEvidence} scoped ${scopedControls.currentEvidence === 1 ? "control has" : "controls have"} current-revision evidence in ${scopedControls.scopeName}. ${outcomes.passed} pinned ${outcomes.passed === 1 ? "check passed" : "checks passed"}.${freshness && freshness.dueSoon > 0 ? ` ${freshness.dueSoon} due soon.` : ""}`,
     actionLabel: "Inspect linked control",
     actionHref: scopedControls.firstLinkedHref ?? "/?view=controls",
   };

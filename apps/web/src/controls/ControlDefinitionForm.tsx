@@ -3,7 +3,9 @@ import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { DateInput } from "@astryxdesign/core/DateInput";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
+import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
+import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -12,7 +14,47 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
 import { isValidMemberId } from "../assignment-members/transport";
+import { INTERVAL_LABELS } from "./ControlFields";
+import type { EvidenceCadence, EvidenceInterval } from "./evidencePeriodsTransport";
 import { ControlApiError, isControlDate, type Control, type ControlDefinition, type ControlWriteResult } from "./transport";
+
+const NO_SCHEDULE = "none";
+
+const CADENCE_OPTIONS: { value: EvidenceCadence | typeof NO_SCHEDULE; label: string; description: string }[] = [
+  { value: NO_SCHEDULE, label: "No schedule", description: "Any evidence on the current revision counts" },
+  { value: "continuous_automated", label: "Continuous automated check", description: "Pinned check results are the evidence" },
+  { value: "periodic_manual", label: "Periodic manual evidence", description: "Someone provides evidence every period" },
+  { value: "event_driven", label: "Event-driven record", description: "Evidence is recorded when the event happens" },
+  { value: "one_time_design", label: "One-time design evidence", description: "Current until the control changes" },
+];
+
+const INTERVAL_OPTIONS = (Object.entries(INTERVAL_LABELS) as [EvidenceInterval, string][])
+  .map(([value, label]) => ({ value, label }));
+
+function isCadence(value: string): value is EvidenceCadence {
+  return CADENCE_OPTIONS.some((option) => option.value === value && value !== NO_SCHEDULE);
+}
+
+function isInterval(value: string): value is EvidenceInterval {
+  return value in INTERVAL_LABELS;
+}
+
+/** Schedule fields of a definition; a control without a schedule sends none of them. */
+function evidenceSchedule(
+  cadence: EvidenceCadence | null,
+  interval: EvidenceInterval | null,
+  graceDays: number | null,
+  assigneeMemberId: string,
+): Partial<Pick<ControlDefinition, "evidenceCadence" | "evidenceInterval" | "evidenceGraceDays" | "evidenceAssigneeMemberId">> {
+  if (!cadence) return {};
+  if (cadence !== "periodic_manual") return { evidenceCadence: cadence };
+  return {
+    evidenceCadence: cadence,
+    evidenceInterval: interval,
+    ...(graceDays === null ? {} : { evidenceGraceDays: graceDays }),
+    ...(assigneeMemberId ? { evidenceAssigneeMemberId: assigneeMemberId } : {}),
+  };
+}
 
 function validText(value: string, limit: number) {
   return !value.includes("\0") && [...value].length <= limit;
@@ -52,6 +94,10 @@ export default function ControlDefinitionForm({
   const [applicability, setApplicability] = useState<ControlDefinition["applicability"]>(initial?.applicability ?? "applicable");
   const [rationale, setRationale] = useState(initial?.applicabilityRationale ?? "");
   const [reviewDate, setReviewDate] = useState(initial?.nextReviewOn as ISODateString | undefined);
+  const [cadence, setCadence] = useState<EvidenceCadence | null>(initial?.evidenceCadence ?? null);
+  const [interval, setEvidenceInterval] = useState<EvidenceInterval | null>(initial?.evidenceInterval ?? null);
+  const [graceDays, setGraceDays] = useState<number | null>(initial?.evidenceGraceDays ?? null);
+  const [assigneeMemberId, setAssigneeMemberId] = useState(initial?.evidenceAssigneeMemberId ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
@@ -78,6 +124,7 @@ export default function ControlDefinitionForm({
       applicability,
       applicabilityRationale: rationale.trim() || null,
       nextReviewOn: reviewDate ?? "",
+      ...evidenceSchedule(cadence, interval, graceDays, assigneeMemberId),
     } satisfies ControlDefinition;
     if (!definition.title || !validText(definition.title, 160)) {
       setError("Enter a title of up to 160 characters.");
@@ -105,6 +152,14 @@ export default function ControlDefinitionForm({
     }
     if (!isControlDate(definition.nextReviewOn)) {
       setError("Enter a valid next review date.");
+      return;
+    }
+    if (cadence === "periodic_manual" && !interval) {
+      setError("Choose how often evidence is collected.");
+      return;
+    }
+    if (definition.evidenceGraceDays != null && (!Number.isInteger(definition.evidenceGraceDays) || definition.evidenceGraceDays < 0)) {
+      setError("Enter the grace window as a whole number of days.");
       return;
     }
 
@@ -185,6 +240,51 @@ export default function ControlDefinitionForm({
             isDisabled={locked}
           />
           <DateInput label="Next review date" presentation="native" value={reviewDate} onChange={setReviewDate} isRequired isDisabled={locked} />
+          <Selector
+            label="Evidence collection"
+            description="How this control is evidenced. Changing it records a new revision."
+            value={cadence ?? NO_SCHEDULE}
+            onChange={(value) => setCadence(value && isCadence(value) ? value : null)}
+            options={CADENCE_OPTIONS}
+            width="100%"
+            isDisabled={locked}
+          />
+          {cadence === "periodic_manual" && (
+            <>
+              <Selector
+                label="Collection interval"
+                description="Calendar months, quarters, half years or years."
+                value={interval ?? undefined}
+                onChange={(value) => setEvidenceInterval(value && isInterval(value) ? value : null)}
+                options={INTERVAL_OPTIONS}
+                width="100%"
+                isRequired
+                isDisabled={locked}
+              />
+              <NumberInput
+                label="Grace window"
+                description="Days after a period starts while the previous period's evidence still counts. Leave empty for none."
+                units="days"
+                value={graceDays ?? undefined}
+                onChange={setGraceDays}
+                hasClear
+                min={0}
+                isIntegerOnly
+                isOptional
+                isDisabled={locked}
+              />
+              <AssignmentMemberSelector
+                access={access}
+                role="operator"
+                label="Evidence assignee"
+                description="Asked for each period's evidence. The control owner is asked when empty."
+                value={assigneeMemberId}
+                onChange={setAssigneeMemberId}
+                onAuthFailure={(failure) => onAccessChange(failure?.status === 404 ? undefined : failure)}
+                isDisabled={locked}
+              />
+            </>
+          )}
           {conflict && (
             <Text as="p" role="alert">
               This control has a newer revision. Load the latest revision to replace this draft before editing again.

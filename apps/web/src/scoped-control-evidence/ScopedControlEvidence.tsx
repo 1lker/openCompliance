@@ -14,9 +14,11 @@ import { useEffect } from "react";
 import { type ApiError, type WorkspaceAccess } from "../api";
 import type { ScopedControlsSnapshot } from "../overview-workflow/workflowState";
 import { scopeKinds } from "../program-scope/transport";
+import { FreshnessText } from "../ui/status/FreshnessText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import {
   scopedControlHref,
+  type FreshnessCounts,
   type RecordedEvidenceStatus,
   type ScopeCheckOutcomes,
   type ScopeEvidenceControl,
@@ -28,6 +30,14 @@ const statusLabels: Record<RecordedEvidenceStatus, string> = {
   earlier_only: "Earlier-revision evidence only",
   none: "Missing evidence",
 };
+
+/** "Evidenced 3 of 6 · Due soon 1 · Stale 2 · Never provided 1", counts with their denominator. */
+export function freshnessCountsLabel({ current, dueSoon, stale, neverProvided, evidenced, checkNotPassing }: FreshnessCounts) {
+  const total = current + dueSoon + stale + neverProvided;
+  const parts = [`Evidenced ${evidenced} of ${total}`, `Due soon ${dueSoon}`, `Stale ${stale}`, `Never provided ${neverProvided}`];
+  if (checkNotPassing > 0) parts.push(`Held back by checks ${checkNotPassing}`);
+  return parts.join(" · ");
+}
 
 function checkOutcomesLabel({ passed, failed, insufficientEvidence }: ScopeCheckOutcomes) {
   return `${passed} passed · ${failed} failed · ${insufficientEvidence} insufficient evidence`;
@@ -109,6 +119,7 @@ export default function ScopedControlEvidence({
         noEvidence: shown.counts.noEvidence,
         earlierScopeOnly: shown.counts.earlierScopeOnly,
         currentCheckOutcomes: shown.counts.currentCheckOutcomes,
+        freshness: shown.counts.freshness,
         firstCheckGapHref: firstCheckGap ? scopedControlHref(firstCheckGap.id, firstCheckGap.revision) : undefined,
         firstGapHref: firstGap ? scopedControlHref(firstGap.id, firstGap.revision) : undefined,
         firstLinkedHref: firstLinked ? scopedControlHref(firstLinked.id, firstLinked.revision) : undefined,
@@ -259,6 +270,13 @@ export default function ScopedControlEvidence({
                         <Code>{shown.scopeEntry.id}</Code>
                       </Text>
                     </MetadataListItem>
+                    {shown.counts.freshness && (
+                      <MetadataListItem label="Evidence freshness">
+                        <Text as="span" hasTabularNumbers>
+                          {freshnessCountsLabel(shown.counts.freshness)}
+                        </Text>
+                      </MetadataListItem>
+                    )}
                     <MetadataListItem label="Current revision evidence">
                       <Text as="span" hasTabularNumbers>
                         {shown.counts.currentEvidence}
@@ -312,6 +330,15 @@ export default function ScopedControlEvidence({
                           }
                           description={
                             <VStack gap={0.5}>
+                              {control.freshness && (
+                                <FreshnessText state={control.freshness.state} date={control.freshness.date} />
+                              )}
+                              {control.evidenced === false
+                                && (control.freshness?.state === "current" || control.freshness?.state === "due_soon") && (
+                                <Text type="supporting" color="secondary">
+                                  Not counted as evidenced while a pinned check failed or lacks evidence
+                                </Text>
+                              )}
                               <Text type="supporting" weight="semibold">
                                 {statusLabels[control.evidenceStatus]}
                               </Text>

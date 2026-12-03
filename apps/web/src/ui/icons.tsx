@@ -5,7 +5,12 @@ import {
   BookOpen,
   Briefcase,
   Bug,
+  CalendarCheck,
+  CalendarCheck2,
+  CalendarClock,
+  CalendarMinus,
   CalendarOff,
+  CalendarX,
   CircleDashed,
   CircleDot,
   CircleSlash,
@@ -60,6 +65,11 @@ const ocIcons = {
   "oc:retired": <Archive {...iconProps} />,
   "oc:withdrawn": <Undo2 {...iconProps} />,
   "oc:periodEnded": <CalendarOff {...iconProps} />,
+  "oc:evidenceCurrent": <CalendarCheck2 {...iconProps} />,
+  "oc:evidenceNeverProvided": <CalendarMinus {...iconProps} />,
+  "oc:periodCovered": <CalendarCheck {...iconProps} />,
+  "oc:periodNotCovered": <CalendarX {...iconProps} />,
+  "oc:periodOpen": <CalendarClock {...iconProps} />,
 } as const;
 
 export type OcIconName = keyof typeof ocIcons;

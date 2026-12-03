@@ -7,6 +7,7 @@ import { type Dispatch, type ReactNode, type RefObject, type SetStateAction, use
 import type { WorkspaceAccess } from "../api";
 import ControlScopeAssignments from "../program-scope/ControlScopeAssignments";
 import ControlEvidence from "./ControlEvidence";
+import ControlEvidencePeriods from "./ControlEvidencePeriods";
 import ControlEvidenceRequests from "./ControlEvidenceRequests";
 import { ControlFields } from "./ControlFields";
 import ControlFrameworkReferences from "./ControlFrameworkReferences";
@@ -103,6 +104,9 @@ export default function ControlDetailSection({
       <Text as="p" color="secondary">Revision {control.revision}</Text>
       {banner}
       <ControlFields control={control} />
+      {control.evidenceCadence === "periodic_manual" && (
+        <ControlEvidencePeriods key={`periods:${pin}`} access={access} control={control} onAccessError={onAccessError} />
+      )}
       <HStack gap={2} wrap="wrap">
         {editAction}
         <Button

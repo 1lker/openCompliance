@@ -9,6 +9,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
+import { DateText } from "../ui/DateText";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import ManualEvidenceForm from "./ManualEvidenceForm";
 import type { Control } from "./transport";
@@ -78,7 +79,13 @@ export default function ControlManualEvidence({
             <ListItem key={item.id} label={item.title} description={(
               <VStack gap={1}>
                 <Text type="supporting">Control revision {item.controlRevision}</Text>
-                <Text type="supporting">Evidence date <time dateTime={item.evidenceOn}>{item.evidenceOn}</time></Text>
+                <Text type="supporting">
+                  Evidence date <DateText value={item.evidenceOn} />
+                  {item.coversFrom && item.coversTo && (
+                    <> · covers <DateText value={item.coversFrom} /> – <DateText value={item.coversTo} /></>
+                  )}
+                  {item.validUntil && <> · valid until <DateText value={item.validUntil} /></>}
+                </Text>
                 <Text type="supporting">
                   Document reference <Code style={{ overflowWrap: "anywhere" }}>{item.documentReference}</Code>
                 </Text>

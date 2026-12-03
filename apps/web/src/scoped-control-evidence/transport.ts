@@ -7,9 +7,15 @@ import { decodeScopeEntrySummary, isProgramRecordId, trimProgramText } from "../
 type WithOptionalCheckOutcomes<T> = Omit<T, "currentCheckOutcomes"> & {
   currentCheckOutcomes?: ScopeCheckOutcomes;
 };
+// Older self-hosted releases return no freshness; the view then shows evidence presence only.
+type WithOptionalFreshness<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
 export type ScopeCheckOutcomes = components["schemas"]["ScopeCheckOutcomes"];
-export type ScopeEvidenceControl = WithOptionalCheckOutcomes<components["schemas"]["ScopeEvidenceControl"]>;
-export type ScopeEvidenceCounts = WithOptionalCheckOutcomes<components["schemas"]["ScopeEvidenceCounts"]>;
+export type Freshness = components["schemas"]["Freshness"];
+export type FreshnessCounts = components["schemas"]["FreshnessCounts"];
+export type ScopeEvidenceControl = WithOptionalFreshness<
+  WithOptionalCheckOutcomes<components["schemas"]["ScopeEvidenceControl"]>, "freshness" | "evidenced">;
+export type ScopeEvidenceCounts = WithOptionalFreshness<
+  WithOptionalCheckOutcomes<components["schemas"]["ScopeEvidenceCounts"]>, "freshness">;
 export type ControlEvidenceReadiness = Omit<components["schemas"]["ControlEvidenceReadiness"], "controls" | "counts"> & {
   controls: ScopeEvidenceControl[];
   counts: ScopeEvidenceCounts;
@@ -67,8 +73,32 @@ function decodeCheckOutcomes(value: unknown): ScopeCheckOutcomes | undefined {
   return { passed, failed, insufficientEvidence };
 }
 
+const freshnessStates = new Set<Freshness["state"]>(["current", "due_soon", "stale", "never_provided"]);
+
+function decodeFreshness(value: unknown): Freshness | undefined {
+  if (value === undefined) return undefined;
+  const { state, date } = record(value);
+  if (!freshnessStates.has(state as Freshness["state"])
+    || !(date === null || (typeof date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(date)))
+    || (state === "never_provided") !== (date === null)) {
+    throw new ControlScopeError();
+  }
+  return { state: state as Freshness["state"], date };
+}
+
+function decodeFreshnessCounts(value: unknown): FreshnessCounts | undefined {
+  if (value === undefined) return undefined;
+  const counts = record(value);
+  const keys = ["current", "dueSoon", "stale", "neverProvided", "evidenced", "checkNotPassing"] as const;
+  if (!keys.every((key) => isNonNegativeSafeInteger(counts[key]))) throw new ControlScopeError();
+  return Object.fromEntries(keys.map((key) => [key, counts[key]])) as FreshnessCounts;
+}
+
 function decodeCounts(value: unknown): ScopeEvidenceCounts {
-  const { currentEvidence, earlierEvidenceOnly, noEvidence, earlierScopeOnly, currentCheckOutcomes: rawOutcomes } = record(value);
+  const {
+    currentEvidence, earlierEvidenceOnly, noEvidence, earlierScopeOnly, currentCheckOutcomes: rawOutcomes,
+    freshness: rawFreshness,
+  } = record(value);
   if (
     !isNonNegativeSafeInteger(currentEvidence)
     || !isNonNegativeSafeInteger(earlierEvidenceOnly)
@@ -85,7 +115,8 @@ function decodeCounts(value: unknown): ScopeEvidenceCounts {
   if (currentCheckOutcomes && currentEvidence === 0 && Object.values(currentCheckOutcomes).some((count) => count > 0)) {
     throw new ControlScopeError();
   }
-  return { currentEvidence, earlierEvidenceOnly, noEvidence, earlierScopeOnly, currentCheckOutcomes };
+  const freshness = decodeFreshnessCounts(rawFreshness);
+  return { currentEvidence, earlierEvidenceOnly, noEvidence, earlierScopeOnly, currentCheckOutcomes, freshness };
 }
 
 function decodeControl(value: unknown): ScopeEvidenceControl {
@@ -99,6 +130,8 @@ function decodeControl(value: unknown): ScopeEvidenceControl {
     hasCurrentManualEvidence,
     hasCurrentCheckEvidence,
     currentCheckOutcomes: rawOutcomes,
+    freshness: rawFreshness,
+    evidenced,
   } = record(value);
 
   if (
@@ -139,6 +172,8 @@ function decodeControl(value: unknown): ScopeEvidenceControl {
     hasCurrentManualEvidence,
     hasCurrentCheckEvidence,
     currentCheckOutcomes,
+    freshness: decodeFreshness(rawFreshness),
+    evidenced: typeof evidenced === "boolean" ? evidenced : undefined,
   };
 }
 

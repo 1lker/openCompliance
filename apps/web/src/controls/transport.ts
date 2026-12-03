@@ -12,6 +12,8 @@ type CreateControl = ControlsEndpoint["post"]["requestBody"]["content"]["applica
 type ReviseControl = RevisionsEndpoint["post"]["requestBody"]["content"]["application/json"];
 type ControlHistoryPage = RevisionsEndpoint["get"]["responses"][200]["content"]["application/json"];
 const controlsPath = "/api/controls";
+/** Upper bound for one control request, matching the control views' existing bound. */
+export const CONTROL_REQUEST_TIMEOUT_MS = 10_000;
 
 export class ControlScopeError extends Error {}
 

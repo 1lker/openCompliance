@@ -104,6 +104,8 @@ const sampleScopedControl: ScopeEvidenceControl = {
   hasCurrentManualEvidence: true,
   hasCurrentCheckEvidence: true,
   currentCheckOutcomes: { passed: 1, failed: 0, insufficientEvidence: 0 },
+  freshness: { state: "current", date: "2026-10-12" },
+  evidenced: true,
 };
 
 const sampleCompensatingControl: Control = {

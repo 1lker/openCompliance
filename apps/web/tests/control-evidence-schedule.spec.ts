@@ -1,0 +1,188 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { WorkspaceAccess } from "../src/api";
+import type { EvidencePeriodPage } from "../src/controls/evidencePeriodsTransport";
+import type { Control } from "../src/controls/transport";
+import type { components } from "../src/generated/schema";
+import type { ControlEvidenceReadiness, ScopeEvidenceControl } from "../src/scoped-control-evidence/transport";
+
+type ScopeEntry = components["schemas"]["ScopeEntry"];
+
+const SCREENSHOTS = process.env.OC_SCREENSHOT_DIR;
+const actor = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
+const priya = { id: "priya-shah", displayName: "Priya Shah", active: true };
+
+const scope: ScopeEntry = {
+  id: "41",
+  kind: "system",
+  name: "Northwind payments",
+  description: "Card payments platform.",
+  createdAt: "2026-01-05T09:00:00Z",
+  createdByMemberId: actor.memberId,
+};
+
+const accessReview: Control = {
+  id: "73",
+  title: "Quarterly access review",
+  objective: "Review who can reach production every quarter.",
+  scope: "Production accounts for Northwind payments.",
+  ownerMemberId: actor.memberId,
+  ownerActive: true,
+  applicability: "applicable",
+  applicabilityRationale: null,
+  nextReviewOn: "2027-03-01",
+  createdAt: "2026-01-05T09:00:00Z",
+  createdByMemberId: actor.memberId,
+  revision: 1,
+  revisedAt: "2026-01-05T09:00:00Z",
+  revisedByMemberId: actor.memberId,
+  evidenceCadence: "periodic_manual",
+  evidenceInterval: "quarterly",
+  evidenceGraceDays: 14,
+  evidenceAssigneeMemberId: null,
+};
+
+function row(id: string, title: string, freshness: ScopeEvidenceControl["freshness"], evidenced: boolean): ScopeEvidenceControl {
+  return {
+    id,
+    title,
+    revision: 1,
+    ownerMemberId: actor.memberId,
+    ownerActive: true,
+    evidenceStatus: freshness?.state === "never_provided" ? "none" : "current",
+    hasCurrentManualEvidence: freshness?.state !== "never_provided",
+    hasCurrentCheckEvidence: false,
+    currentCheckOutcomes: { passed: 0, failed: 0, insufficientEvidence: 0 },
+    freshness,
+    evidenced,
+  };
+}
+
+const readiness: ControlEvidenceReadiness = {
+  access: actor,
+  scopeEntry: { id: scope.id, kind: scope.kind, name: scope.name },
+  asOf: "2026-12-03T09:15:00Z",
+  counts: {
+    currentEvidence: 3,
+    earlierEvidenceOnly: 0,
+    noEvidence: 1,
+    earlierScopeOnly: 0,
+    currentCheckOutcomes: { passed: 0, failed: 0, insufficientEvidence: 0 },
+    freshness: { current: 1, dueSoon: 1, stale: 1, neverProvided: 1, evidenced: 2, checkNotPassing: 0 },
+  },
+  controls: [
+    row(accessReview.id, accessReview.title, { state: "stale", date: "2026-09-30" }, false),
+    row("72", "Monthly backup restore test", { state: "due_soon", date: "2026-12-15" }, true),
+    row("71", "Production change approval", { state: "current", date: "2026-12-02" }, true),
+    row("70", "Annual penetration test", { state: "never_provided", date: null }, false),
+  ],
+  nextBefore: null,
+};
+
+const everyControlEvidenced: ControlEvidenceReadiness = {
+  ...readiness,
+  counts: {
+    ...readiness.counts,
+    noEvidence: 0,
+    freshness: { current: 1, dueSoon: 1, stale: 1, neverProvided: 0, evidenced: 2, checkNotPassing: 0 },
+  },
+  controls: readiness.controls.slice(0, 3),
+};
+
+const periods: EvidencePeriodPage = {
+  access: actor,
+  asOf: "2026-12-03T09:15:00Z",
+  evidenceCadence: "periodic_manual",
+  evidenceInterval: "quarterly",
+  periods: [
+    { start: "2026-10-01", end: "2026-12-31", state: "open", evidenceCount: 0,
+      request: { id: "904", submitted: false, assignee: priya, reassignedFrom: null, dueOn: "2026-10-15" } },
+    { start: "2026-07-01", end: "2026-09-30", state: "covered", evidenceCount: 1,
+      request: { id: "903", submitted: true, assignee: priya, reassignedFrom: null, dueOn: "2026-07-15" } },
+    { start: "2026-04-01", end: "2026-06-30", state: "gap", evidenceCount: 0, request: null },
+    { start: "2026-01-01", end: "2026-03-31", state: "covered", evidenceCount: 2, request: null },
+  ],
+  nextBefore: null,
+};
+
+async function mockWorkspace(page: Page, scoped: ControlEvidenceReadiness = readiness) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: actor }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/overview", (route) =>
+    route.fulfill({ json: { access: actor, total: 0, passed: 0, failed: 0, insufficientEvidence: 0,
+      repositoryCount: 0, latestCheckedAt: null, recentChecks: [] } }));
+  await page.route("**/api/connectors/github/schedule*", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/connectors/github/coverage", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/remediations/github*", (route) => route.fulfill({ status: 404 }));
+  await page.route("**/api/workspace/readiness/evidence-requests*", (route) =>
+    route.fulfill({ json: { access: actor, scope: "mine", asOf: "2026-12-03", totalOverdue: 0, requests: [], nextAfter: null } }));
+  await page.route(/\/api\/program\/scope(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: actor, entries: [scope], nextBefore: null } }));
+  await page.route(/\/api\/workspace\/readiness\/control-evidence(?:\?|$)/, (route) => route.fulfill({ json: scoped }));
+  await page.route("**/api/workspace/members?*", (route) =>
+    route.fulfill({ json: { access: actor, memberIds: [actor.memberId], nextAfter: null } }));
+  await page.route(/\/api\/controls(?:\?|$)/, (route) =>
+    route.fulfill({ json: { access: actor, controls: [accessReview], nextBefore: null } }));
+  await page.route(`**/api/controls/${accessReview.id}/revisions*`, (route) =>
+    route.fulfill({ json: { access: actor, revisions: [accessReview], nextBefore: null } }));
+  await page.route(`**/api/controls/${accessReview.id}/evidence-periods*`, (route) => route.fulfill({ json: periods }));
+}
+
+async function capture(page: Page, name: string) {
+  if (!SCREENSHOTS) return;
+  const width = page.viewportSize()?.width ?? 1440;
+  await page.screenshot({ path: `${SCREENSHOTS}/${name}-${width}.png`, fullPage: true });
+}
+
+test("shows stale and due-soon evidence in readiness and on the Overview", async ({ page }) => {
+  await mockWorkspace(page);
+  await page.goto("/");
+  const section = page.getByRole("region", { name: "Control evidence by program scope", exact: true });
+  await expect(section.getByText("Evidenced 2 of 4 · Due soon 1 · Stale 1 · Never provided 1")).toBeVisible();
+  await expect(section.getByText("Stale · collected 30 Sep 2026")).toBeVisible();
+  await expect(section.getByText("Due 15 Dec 2026")).toBeVisible();
+  await expect(section.getByText("Current · collected 2 Dec 2026")).toBeVisible();
+  await expect(section.getByText("Never provided", { exact: true })).toBeVisible();
+  await capture(page, "readiness-stale-due-soon-after");
+});
+
+test("names stale evidence on the Overview workflow once every scoped control has evidence", async ({ page }) => {
+  await mockWorkspace(page, everyControlEvidenced);
+  await page.goto("/");
+  const workflow = page.getByRole("list", { name: "Operator workflow path" });
+  await expect(workflow.getByText("Stale evidence", { exact: true })).toBeVisible();
+});
+
+test("lists each evidence period of a quarterly control with the skipped quarter as a gap", async ({ page }) => {
+  await mockWorkspace(page);
+  await page.goto(`/?view=controls&control=${accessReview.id}&revision=1`);
+  await expect(page.getByRole("heading", { level: 2, name: accessReview.title, exact: true })).toBeVisible();
+  await expect(page.getByText("Periodic manual evidence · Every quarter · 14 days of grace")).toBeVisible();
+  const table = page.getByRole("table", { name: "Evidence periods" });
+  await expect(table).toBeVisible();
+  const rows = table.getByRole("row");
+  await expect(rows).toHaveCount(5);
+  await expect(rows.nth(3)).toContainText("1 Apr 2026 – 30 Jun 2026");
+  await expect(rows.nth(3)).toContainText("Not covered");
+  await expect(rows.nth(3)).toContainText("Not requested");
+  await expect(rows.nth(1)).toContainText("Not covered yet");
+  await expect(rows.nth(1)).toContainText("Priya Shah");
+  await expect(rows.nth(2)).toContainText("Covered · 1 record");
+  await capture(page, "control-detail-gap-after");
+});
+
+test("asks for the interval, grace window and assignee only for periodic manual evidence", async ({ page }) => {
+  await mockWorkspace(page);
+  await page.goto("/?view=controls");
+  await page.getByRole("button", { name: "New control" }).click();
+  const form = page.getByRole("region", { name: "New control definition" });
+  await expect(form.getByRole("combobox", { name: "Collection interval" })).toHaveCount(0);
+  await form.getByRole("combobox", { name: "Evidence collection" }).click();
+  await page.getByRole("option", { name: /Periodic manual evidence/ }).click();
+  await expect(form.getByRole("combobox", { name: "Collection interval" })).toBeVisible();
+  await expect(form.getByLabel("Grace window")).toBeVisible();
+  await expect(form.getByRole("combobox", { name: "Evidence assignee" })).toBeVisible();
+  await capture(page, "control-form-periodic-after");
+  await form.getByRole("combobox", { name: "Evidence collection" }).click();
+  await page.getByRole("option", { name: /One-time design evidence/ }).click();
+  await expect(form.getByRole("combobox", { name: "Collection interval" })).toHaveCount(0);
+});
