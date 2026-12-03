@@ -4,14 +4,20 @@ import type { components, paths } from "../generated/schema";
 
 type ControlsEndpoint = paths["/api/controls"];
 type RevisionsEndpoint = paths["/api/controls/{id}/revisions"];
-export type Control = components["schemas"]["Control"];
-export type ControlPage = ControlsEndpoint["get"]["responses"][200]["content"]["application/json"];
+/** `owner` is absent from older releases, which send only the member ID. */
+export type Control = Omit<components["schemas"]["Control"], "owner">
+  & Partial<Pick<components["schemas"]["Control"], "owner">>;
+export type ControlPage = Omit<ControlsEndpoint["get"]["responses"][200]["content"]["application/json"], "controls">
+  & { controls: Control[] };
 export type ControlDefinition = components["schemas"]["ControlDefinition"];
 export type ControlWriteResult = { status: 200 | 201; control: Control };
 type CreateControl = ControlsEndpoint["post"]["requestBody"]["content"]["application/json"];
 type ReviseControl = RevisionsEndpoint["post"]["requestBody"]["content"]["application/json"];
-type ControlHistoryPage = RevisionsEndpoint["get"]["responses"][200]["content"]["application/json"];
+type ControlHistoryPage = Omit<RevisionsEndpoint["get"]["responses"][200]["content"]["application/json"], "revisions">
+  & { revisions: Control[] };
 const controlsPath = "/api/controls";
+/** Upper bound for one control request, matching the control views' existing bound. */
+export const CONTROL_REQUEST_TIMEOUT_MS = 10_000;
 
 export class ControlScopeError extends Error {}
 

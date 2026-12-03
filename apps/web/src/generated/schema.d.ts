@@ -788,6 +788,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/controls/{id}/evidence-periods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listControlEvidencePeriods"];
+        put?: never;
+        post: operations["requestControlPeriodEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/controls/{id}/evidence-requests": {
         parameters: {
             query?: never;
@@ -2383,7 +2399,7 @@ export interface components {
             overdueReviews: components["schemas"]["AttentionGroup"];
             /** @description Latest policy revisions not yet reviewed. */
             policyReviews: components["schemas"]["AttentionGroup"];
-            /** @description Applicable controls whose current revision is linked to a scope entry and has no evidence; one row per control. */
+            /** @description Applicable controls whose current revision is linked to a scope entry and has no fresh evidence (stale or never provided); one row per control. */
             scopeEvidenceGaps: components["schemas"]["AttentionGroup"];
         };
         /** @enum {string} */
@@ -2717,6 +2733,8 @@ export interface components {
             createdAt: string;
             createdByMemberId: string;
             id: string;
+            /** @description The owner by display name. */
+            owner: components["schemas"]["PersonRef"];
             ownerActive: boolean;
             /** Format: date-time */
             revisedAt: string;
@@ -2724,7 +2742,7 @@ export interface components {
             /** Format: int32 */
             revision: number;
         };
-        ControlDefinition: {
+        ControlDefinition: components["schemas"]["EvidenceSchedule"] & {
             applicability: components["schemas"]["Applicability"];
             applicabilityRationale?: string | null;
             /** Format: date */
@@ -3131,6 +3149,28 @@ export interface components {
         };
         /** @enum {string} */
         EntryStatus: "available" | "adopted" | "not_adopted";
+        /** @enum {string} */
+        EvidenceCadence: "continuous_automated" | "periodic_manual" | "event_driven" | "one_time_design";
+        /**
+         * @description The period an evidence record covers and how long it stays valid. Without a period the
+         *     record covers its evidence date only; with one, the evidence date falls within it.
+         */
+        EvidenceDates: {
+            /** Format: date */
+            coversFrom?: string | null;
+            /** Format: date */
+            coversTo?: string | null;
+            /**
+             * Format: date
+             * @description Last day the record counts as current evidence.
+             */
+            validUntil?: string | null;
+        };
+        /**
+         * @description Calendar-aligned collection intervals: months, quarters, half years and years.
+         * @enum {string}
+         */
+        EvidenceInterval: "monthly" | "quarterly" | "half_yearly" | "yearly";
         EvidenceLink: {
             checkId: string;
             checkTitle: string;
@@ -3155,7 +3195,45 @@ export interface components {
             access: components["schemas"]["Member"];
             link: components["schemas"]["EvidenceLink"];
         };
+        EvidencePeriod: {
+            /**
+             * Format: date
+             * @description Last day of the period.
+             */
+            end: string;
+            /**
+             * Format: int64
+             * @description Evidence records (manual records and linked check results) of any control revision that
+             *     cover the period and were valid on its last day, or today while it is under way.
+             */
+            evidenceCount: number;
+            request: null | components["schemas"]["PeriodRequest"];
+            /** Format: date */
+            start: string;
+            state: components["schemas"]["EvidencePeriodState"];
+        };
+        EvidencePeriodPage: {
+            access: components["schemas"]["Member"];
+            /** Format: date-time */
+            asOf: string;
+            evidenceCadence: null | components["schemas"]["EvidenceCadence"];
+            evidenceInterval: null | components["schemas"]["EvidenceInterval"];
+            /**
+             * Format: date
+             * @description Pass as `before` to read older periods.
+             */
+            nextBefore: string | null;
+            /**
+             * @description Up to 30 periods of the schedule within the range, newest first. Each period keeps the
+             *     interval that was in force when it began.
+             */
+            periods: components["schemas"]["EvidencePeriod"][];
+        };
+        /** @enum {string} */
+        EvidencePeriodState: "covered" | "gap" | "open";
         EvidenceRequest: {
+            /** @description The assignee by display name. */
+            assignee: components["schemas"]["PersonRef"];
             assigneeActive: boolean;
             assigneeMemberId: string;
             controlId: string;
@@ -3167,9 +3245,12 @@ export interface components {
             followsUpOn?: null | components["schemas"]["EvidenceRequestParent"];
             id: string;
             overdue: boolean;
+            period?: null | components["schemas"]["RequestPeriod"];
             prompt: string;
             /** Format: date-time */
             requestedAt: string;
+            /** @description The requester by display name. */
+            requestedBy: components["schemas"]["PersonRef"];
             requestedByMemberId: string;
             review?: null | components["schemas"]["EvidenceRequestReview"];
             status: components["schemas"]["EvidenceRequestStatus"];
@@ -3195,6 +3276,8 @@ export interface components {
             reason: string;
             /** Format: date-time */
             reviewedAt: string;
+            /** @description The reviewer by display name. */
+            reviewedBy: components["schemas"]["PersonRef"];
             reviewedByMemberId: string;
         };
         /** @enum {string} */
@@ -3203,7 +3286,25 @@ export interface components {
             evidence: components["schemas"]["ManualEvidence"];
             /** Format: date-time */
             submittedAt: string;
+            /** @description The submitter by display name. */
+            submittedBy: components["schemas"]["PersonRef"];
             submittedByMemberId: string;
+        };
+        /**
+         * @description The evidence schedule fields of a control definition. All are absent on controls that
+         *     declare no schedule; such controls keep counting any evidence on their current revision.
+         */
+        EvidenceSchedule: {
+            /** @description Operator asked for each period's evidence; the control owner when absent. */
+            evidenceAssigneeMemberId?: string | null;
+            evidenceCadence?: null | components["schemas"]["EvidenceCadence"];
+            /**
+             * Format: int32
+             * @description Days after a period starts during which the previous period's evidence still keeps the
+             *     control due soon rather than stale. Absent means no grace window.
+             */
+            evidenceGraceDays?: number | null;
+            evidenceInterval?: null | components["schemas"]["EvidenceInterval"];
         };
         /** @enum {string} */
         EvidenceType: "automated_rule" | "recurring_manual_evidence" | "policy" | "record";
@@ -3359,8 +3460,41 @@ export interface components {
             access: components["schemas"]["Member"];
             reference: components["schemas"]["FrameworkReference"];
         };
+        Freshness: {
+            /**
+             * Format: date
+             * @description Due date while due soon; otherwise the date of the latest evidence. Null when never provided.
+             */
+            date: string | null;
+            state: components["schemas"]["FreshnessState"];
+        };
         /** @enum {string} */
         FreshnessAtImport: "recent" | "stale";
+        FreshnessCounts: {
+            /**
+             * Format: int64
+             * @description Fresh controls held back from evidenced by a failed or incomplete pinned check.
+             */
+            checkNotPassing: number;
+            /** Format: int64 */
+            current: number;
+            /** Format: int64 */
+            dueSoon: number;
+            /**
+             * Format: int64
+             * @description Controls counted as evidenced: fresh, with no failed or incomplete pinned check.
+             */
+            evidenced: number;
+            /** Format: int64 */
+            neverProvided: number;
+            /** Format: int64 */
+            stale: number;
+        };
+        /**
+         * @description How recent a control's evidence is, computed on the server against its clock.
+         * @enum {string}
+         */
+        FreshnessState: "current" | "due_soon" | "stale" | "never_provided";
         GapView: {
             access: components["schemas"]["Member"];
             /** @description Counts over the whole pack, independent of the filters. */
@@ -3643,7 +3777,7 @@ export interface components {
             controlTitle: string;
             id: string;
         };
-        ManualEvidence: {
+        ManualEvidence: components["schemas"]["EvidenceDates"] & {
             /** Format: int32 */
             controlRevision: number;
             documentDigest: string;
@@ -3651,7 +3785,10 @@ export interface components {
             /** Format: date */
             evidenceOn: string;
             id: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the server recorded the evidence.
+             */
             recordedAt: string;
             submittedByMemberId: string;
             title: string;
@@ -4011,6 +4148,20 @@ export interface components {
             kind: "document_version";
             pinId: string;
         };
+        PeriodRequest: {
+            assignee: components["schemas"]["PersonRef"];
+            /** Format: date */
+            dueOn: string;
+            id: string;
+            /** @description Not submitted and past its due date, by the same rule as every other overdue list. */
+            overdue: boolean;
+            reassignedFrom: null | components["schemas"]["PersonRef"];
+            submitted: boolean;
+        };
+        PeriodRequestResponse: {
+            access: components["schemas"]["Member"];
+            request: components["schemas"]["RequestedPeriod"];
+        };
         /**
          * @description Where an engagement's UTC period stands today. A period is half-open: its first date is included and its end date is not.
          * @enum {string}
@@ -4018,6 +4169,11 @@ export interface components {
         PeriodState: "not_started" | "in_progress" | "ended";
         /** @enum {string} */
         PeriodStatus: "in_period" | "outside_period" | "unavailable";
+        PersonRef: {
+            active: boolean;
+            displayName: string;
+            id: string;
+        };
         PinDocumentVersion: {
             documentId: string;
             /**
@@ -4329,12 +4485,15 @@ export interface components {
             disposition: components["schemas"]["RecordedDisposition"];
             rationale: string;
         };
-        RecordManualEvidence: {
+        RecordManualEvidence: components["schemas"]["EvidenceDates"] & {
             /** @description Submitter-provided SHA-256 of the exact document bytes, prefixed with sha256:. */
             documentDigest: string;
             /** @description Opaque reference assigned by the document custodian. */
             documentReference: string;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description Day the evidenced activity happened, or the as-of date when no period is given.
+             */
             evidenceOn: string;
             /** Format: int32 */
             expectedRevision: number;
@@ -4422,7 +4581,7 @@ export interface components {
         /** @enum {string} */
         RecordedDisposition: "accepted" | "follow_up_requested" | "exception_noted";
         /** @enum {string} */
-        RecordedEvidenceStatus: "current" | "earlier_only" | "none";
+        RecordedEvidenceStatus: "current" | "stale" | "earlier_only" | "none";
         /** @enum {string} */
         RecordedScopeStatus: "not_configured" | "unverified" | "recorded";
         ReenterScopeEntry: {
@@ -4492,6 +4651,43 @@ export interface components {
         ReportedCoverage: "complete" | "partial" | "unknown";
         /** @enum {string} */
         ReportedVerdict: "pass" | "fail";
+        /** @description The period an evidence request asks for, as shown on the request. */
+        RequestPeriod: {
+            /**
+             * Format: date
+             * @description Last day of the period.
+             */
+            end: string;
+            /** @description The named assignee who was no longer an active operator, so the control owner was asked. */
+            reassignedFromMemberId: string | null;
+            /** Format: date */
+            start: string;
+        };
+        RequestPeriodEvidence: {
+            /** Format: int32 */
+            expectedRevision: number;
+            memberId: string;
+            /**
+             * Format: date
+             * @description First day of a period of the control's evidence schedule, not after today.
+             */
+            periodStart: string;
+            requestId: string;
+            workspaceId: string;
+        };
+        RequestedPeriod: {
+            assignee: components["schemas"]["PersonRef"];
+            /** Format: int32 */
+            controlRevision: number;
+            /** Format: date */
+            dueOn: string;
+            id: string;
+            /** Format: date */
+            periodEnd: string;
+            /** Format: date */
+            periodStart: string;
+            reassignedFrom: null | components["schemas"]["PersonRef"];
+        };
         Requirement: {
             controls: components["schemas"]["MappedControl"][];
             description: string | null;
@@ -4796,9 +4992,15 @@ export interface components {
             /** @description Recorded outcomes of check receipts pinned to this exact control revision. */
             currentCheckOutcomes: components["schemas"]["ScopeCheckOutcomes"];
             evidenceStatus: components["schemas"]["RecordedEvidenceStatus"];
+            /** @description Fresh (current or due soon) and no pinned check on the current revision failed or lacked evidence. */
+            evidenced: boolean;
+            /** @description How recent the evidence on the current revision is under the control's schedule. */
+            freshness: components["schemas"]["Freshness"];
             hasCurrentCheckEvidence: boolean;
             hasCurrentManualEvidence: boolean;
             id: string;
+            /** @description The owner by display name. */
+            owner: components["schemas"]["PersonRef"];
             ownerActive: boolean;
             ownerMemberId: string;
             /** Format: int32 */
@@ -4810,7 +5012,7 @@ export interface components {
             currentCheckOutcomes: components["schemas"]["ScopeCheckOutcomes"];
             /**
              * Format: int64
-             * @description Current applicable controls with evidence pinned to their current revision.
+             * @description Current applicable controls with fresh (current or due soon) evidence on their current revision.
              */
             currentEvidence: number;
             /**
@@ -4823,11 +5025,18 @@ export interface components {
              * @description Applicable current definitions linked to this scope only on earlier revisions, outside the current page and its counts.
              */
             earlierScopeOnly: number;
+            /** @description Freshness of the controls counted in currentEvidence, earlierEvidenceOnly and noEvidence. */
+            freshness: components["schemas"]["FreshnessCounts"];
             /**
              * Format: int64
              * @description Current applicable controls linked to this scope with no qualifying evidence on any revision.
              */
             noEvidence: number;
+            /**
+             * Format: int64
+             * @description Current applicable controls whose evidence on the current revision is stale.
+             */
+            staleEvidence: number;
         };
         /** @enum {string} */
         ScopeKind: "system" | "entity" | "environment";
@@ -9255,6 +9464,162 @@ export interface operations {
             };
         };
     };
+    listControlEvidencePeriods: {
+        parameters: {
+            query?: {
+                /** @description First day of the range (UTC date); periods start no earlier than the period in which the schedule took effect */
+                from?: string;
+                /** @description Last day of the range (UTC date); defaults to today and never reaches past today */
+                to?: string;
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Calendar periods of the evidence schedule within the range, newest first, each cut by the interval in force when it began and with whether evidence exists for it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidencePeriodPage"];
+                };
+            };
+            /** @description Invalid control ID, date range or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Evidence periods could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    requestControlPeriodEvidence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestPeriodEvidence"];
+            };
+        };
+        responses: {
+            /** @description Original period request for the exact request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeriodRequestResponse"];
+                };
+            };
+            /** @description Evidence requested for the period from the schedule's assignee or the control owner */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeriodRequestResponse"];
+                };
+            };
+            /** @description Invalid input, a day that does not start a period of the interval, or a future period */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Revision changed, no periodic schedule, the period overlaps a requested period, or the request ID conflicts */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Period request could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     listControlEvidenceRequests: {
         parameters: {
             query?: {
@@ -9596,7 +9961,7 @@ export interface operations {
                     "application/json": components["schemas"]["EvidenceRequestResponse"];
                 };
             };
-            /** @description Invalid request or custody metadata */
+            /** @description Invalid request or custody metadata, or an evidence date outside the period the request asks for (evidence_date_outside_period) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9900,7 +10265,7 @@ export interface operations {
                     "application/json": components["schemas"]["ManualEvidenceResponse"];
                 };
             };
-            /** @description Invalid control ID, date or document metadata */
+            /** @description Invalid control ID, date or document metadata, or an evidence date outside the covered period (evidence_date_outside_period) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -16750,7 +17115,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Recorded evidence presence and pinned check outcomes for up to 30 current applicable controls in the selected scope, newest ID first, with unpaged counts */
+            /** @description Evidence freshness, recorded evidence and pinned check outcomes for up to 30 current applicable controls in the selected scope, newest ID first, with unpaged counts; stale evidence never counts as current */
             200: {
                 headers: {
                     [name: string]: unknown;
