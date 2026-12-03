@@ -2206,6 +2206,8 @@ export interface components {
             previousRole?: null | components["schemas"]["Role"];
             /** Format: date-time */
             recordedAt: string;
+            /** @description Stored report file a report file download read. */
+            reportFileId?: string | null;
             role?: null | components["schemas"]["Role"];
         };
         ActivityPage: {
