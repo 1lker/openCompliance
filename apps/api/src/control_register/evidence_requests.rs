@@ -27,14 +27,21 @@ use crate::{
     api_error, valid_id,
 };
 
+pub(crate) mod readiness;
 pub(crate) mod review;
 
-const REQUEST_SELECT: &str = "SELECT request.id::text AS id,request.control_id::text AS control_id,
+const PINNED_REQUEST_FIELDS: &str = "request.id::text AS id,request.control_id::text AS control_id,
     request.control_revision,request.prompt,request.assignee_member_id,request.due_on,
     request.requested_at,request.requested_by_member_id,
     CASE WHEN request.control_revision=1 THEN control.title ELSE revision.definition->>'title' END AS control_title,
     EXISTS (SELECT 1 FROM workspace_members member WHERE member.workspace_id=request.workspace_id
-            AND member.member_id=request.assignee_member_id AND member.role='operator') AS assignee_active,
+            AND member.member_id=request.assignee_member_id AND member.role='operator') AS assignee_active";
+const PINNED_REQUEST_JOINS: &str = "JOIN program_controls control ON (control.workspace_id,control.id)=(request.workspace_id,request.control_id)
+    LEFT JOIN program_control_revisions revision
+      ON (revision.workspace_id,revision.control_id,revision.revision)=(request.workspace_id,request.control_id,request.later_control_revision)";
+
+fn request_select() -> String {
+    format!("SELECT {PINNED_REQUEST_FIELDS},
     CASE WHEN submission.evidence_request_id IS NULL THEN 'open' ELSE 'submitted' END::control_evidence_request_status AS status,
     submission.evidence_request_id IS NULL AND request.due_on < (statement_timestamp() AT TIME ZONE 'UTC')::date AS overdue,
     CASE WHEN submission.evidence_request_id IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
@@ -52,9 +59,7 @@ const REQUEST_SELECT: &str = "SELECT request.id::text AS id,request.control_id::
         'requestId',parent.evidence_request_id::text,'manualEvidenceId',parent.manual_evidence_id::text
     ) END AS follows_up_on
     FROM control_evidence_requests request
-    JOIN program_controls control ON (control.workspace_id,control.id)=(request.workspace_id,request.control_id)
-    LEFT JOIN program_control_revisions revision
-      ON (revision.workspace_id,revision.control_id,revision.revision)=(request.workspace_id,request.control_id,request.later_control_revision)
+    {PINNED_REQUEST_JOINS}
     LEFT JOIN control_evidence_request_submissions submission
       ON (submission.workspace_id,submission.control_id,submission.evidence_request_id)=(request.workspace_id,request.control_id,request.id)
     LEFT JOIN control_manual_evidence evidence
@@ -63,7 +68,8 @@ const REQUEST_SELECT: &str = "SELECT request.id::text AS id,request.control_id::
       ON (review.workspace_id,review.control_id,review.evidence_request_id)=(request.workspace_id,request.control_id,request.id)
     LEFT JOIN control_evidence_request_reviews parent
       ON (parent.workspace_id,parent.control_id,parent.follow_up_request_id)=(request.workspace_id,request.control_id,request.id)
-    WHERE request.workspace_id=$1 AND request.control_id=$2";
+    WHERE request.workspace_id=$1 AND request.control_id=$2")
+}
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -200,10 +206,17 @@ pub(crate) async fn list(
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
     require_control(&mut tx, &member, id, false).await?;
-    let mut requests=sqlx::query_as::<_,EvidenceRequest>(&format!(
-        "{REQUEST_SELECT} AND ($3::bigint IS NULL OR request.id<$3) ORDER BY request.id DESC LIMIT $4",
-    )).bind(&member.workspace_id).bind(id).bind(before).bind((PAGE_SIZE+1) as i64)
-      .fetch_all(&mut *tx).await.map_err(access::unavailable)?;
+    let mut requests = sqlx::query_as::<_, EvidenceRequest>(&format!(
+        "{} AND ($3::bigint IS NULL OR request.id<$3) ORDER BY request.id DESC LIMIT $4",
+        request_select(),
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(before)
+    .bind((PAGE_SIZE + 1) as i64)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
     let next_before = if requests.len() > PAGE_SIZE {
         requests.truncate(PAGE_SIZE);
         requests.last().map(|request| request.id.clone())
@@ -547,7 +560,8 @@ async fn issued_request(
     request_id: &str,
 ) -> Result<Option<EvidenceRequest>, ApiFailure> {
     sqlx::query_as(&format!(
-        "{REQUEST_SELECT} AND request.requested_by_member_id=$3 AND request.request_id=$4"
+        "{} AND request.requested_by_member_id=$3 AND request.request_id=$4",
+        request_select()
     ))
     .bind(&member.workspace_id)
     .bind(id)
@@ -564,7 +578,7 @@ async fn by_id(
     id: i64,
     request_id: i64,
 ) -> Result<EvidenceRequest, ApiFailure> {
-    sqlx::query_as(&format!("{REQUEST_SELECT} AND request.id=$3"))
+    sqlx::query_as(&format!("{} AND request.id=$3", request_select()))
         .bind(&member.workspace_id)
         .bind(id)
         .bind(request_id)

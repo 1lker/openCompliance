@@ -1140,6 +1140,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace/readiness/evidence-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listOverdueEvidenceRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1914,6 +1930,42 @@ export interface components {
         };
         /** @enum {string} */
         Outcome: "passed" | "failed" | "insufficient_evidence";
+        OverdueCursor: {
+            controlId: string;
+            /** Format: date */
+            dueOn: string;
+            id: string;
+        };
+        OverdueEvidenceRequest: {
+            assigneeActive: boolean;
+            assigneeMemberId: string;
+            controlId: string;
+            /** Format: int32 */
+            controlRevision: number;
+            controlTitle: string;
+            /** Format: date */
+            dueOn: string;
+            id: string;
+            prompt: string;
+            /** Format: date-time */
+            requestedAt: string;
+            requestedByMemberId: string;
+        };
+        OverdueEvidenceRequests: {
+            access: components["schemas"]["Member"];
+            /** Format: date */
+            asOf: string;
+            nextAfter: null | components["schemas"]["OverdueCursor"];
+            requests: components["schemas"]["OverdueEvidenceRequest"][];
+            scope: components["schemas"]["OverdueScope"];
+            /**
+             * Format: int64
+             * @description Total open and overdue requests in the selected scope, independent of paging.
+             */
+            totalOverdue: number;
+        };
+        /** @enum {string} */
+        OverdueScope: "mine" | "all";
         Overview: {
             access?: null | components["schemas"]["Member"];
             /** Format: int64 */
@@ -9011,6 +9063,71 @@ export interface operations {
                 };
             };
             /** @description Members could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listOverdueEvidenceRequests: {
+        parameters: {
+            query?: {
+                /** @description Mine (default) or all assigned operators in this workspace */
+                scope?: components["schemas"]["OverdueScope"];
+                /** @description Due date from nextAfter */
+                afterDueOn?: string;
+                /** @description Request ID from nextAfter */
+                afterId?: string;
+                /** @description Control ID from nextAfter */
+                afterControlId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description UTC snapshot of open, overdue evidence work and up to 30 pinned requests */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverdueEvidenceRequests"];
+                };
+            };
+            /** @description Invalid scope or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Overdue evidence work unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Overdue evidence work could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
