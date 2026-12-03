@@ -10,7 +10,9 @@ use utoipa::ToSchema;
 
 use super::{
     AccessMode, AuditEngagement, AuditTarget, MAX_SELECTIONS, actor, engagement_in_scope, event,
-    not_found, selection_unavailable,
+    not_found,
+    period::{Governing, GoverningDateKind},
+    selection_unavailable,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
@@ -136,6 +138,31 @@ pub(super) async fn selected(
     .ok_or_else(not_found)
 }
 
+/// Governing date of a manual evidence record: the date the custodian recorded it for.
+pub(super) async fn governing(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    control_id: &str,
+    manual_evidence_id: &str,
+) -> Result<Option<Governing>, ApiFailure> {
+    let (Ok(control), Ok(id)) = (positive_id(control_id), positive_id(manual_evidence_id)) else {
+        return Ok(None);
+    };
+    Ok(sqlx::query_scalar::<_, NaiveDate>(
+        "SELECT evidence_on FROM control_manual_evidence WHERE workspace_id=$1 AND control_id=$2 AND id=$3",
+    )
+    .bind(workspace_id)
+    .bind(control)
+    .bind(id)
+    .fetch_optional(connection)
+    .await
+    .map_err(access::unavailable)?
+    .map(|date| Governing {
+        date,
+        kind: GoverningDateKind::EvidenceDated,
+    }))
+}
+
 pub(super) async fn attach(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
@@ -153,7 +180,11 @@ pub(super) async fn attach(
     .await
     .map_err(access::unavailable)?
     .ok_or_else(not_found)?;
-    if evidence_on < engagement.period_from || evidence_on >= engagement.period_until {
+    let governing = Governing {
+        date: evidence_on,
+        kind: GoverningDateKind::EvidenceDated,
+    };
+    if !governing.inside(engagement.period_from, engagement.period_until) {
         return Err(selection_unavailable());
     }
     sqlx::query(

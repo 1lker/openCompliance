@@ -1059,6 +1059,8 @@ mod policy_acknowledgements;
 
 mod needs_attention;
 
+mod policy_governance;
+
 mod overdue_readiness;
 
 mod scoped_readiness;

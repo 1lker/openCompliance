@@ -56,7 +56,7 @@ export function CheckTable({
                   type="supporting"
                   color={check.id === selectedId ? "primary" : "secondary"}
                   display="block"
-                  className="check-trigger-repo"
+                  className={!check.source || check.source.provider === "github" ? "check-trigger-repo" : undefined}
                 >
                   {check.repository}
                 </Text>

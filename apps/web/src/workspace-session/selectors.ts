@@ -19,6 +19,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "roadmap"
     || requestedView === "github"
     || requestedView === "frameworks"
+    || requestedView === "google-workspace"
     ? requestedView
     : "overview";
 }
@@ -30,7 +31,7 @@ export function isCheckView(view: WorkspaceView): view is "overview" | "evidence
 export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedView, "overview" | "evidence"> {
   return view === "engagements" || view === "findings" || view === "controls" || view === "activity" || view === "members"
     || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies"
-    || view === "assigned-policies" || view === "frameworks";
+    || view === "assigned-policies" || view === "frameworks" || view === "google-workspace";
 }
 
 export function isProtectedView(view: WorkspaceView): view is ProtectedView {
@@ -72,6 +73,7 @@ export function isRoleRestricted(
   if (!access) return false;
   if (access.role === "participant") return view !== "assigned-policies" || access.workspaceId === "demo";
   if (view === "assigned-policies") return true;
+  if (view === "google-workspace") return access.role !== "operator";
   return (
     ((view === "controls" || view === "activity" || view === "members" || view === "program-scope" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks")
       && (access.role !== "operator" || access.workspaceId === "demo"))
@@ -138,6 +140,7 @@ export function resolveInternalNavigationTarget(
     && requested !== "roadmap"
     && requested !== "github"
     && requested !== "frameworks"
+    && requested !== "google-workspace"
   ) {
     return null;
   }

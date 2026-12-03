@@ -850,3 +850,128 @@ async fn identity_mode_adds_a_member_with_a_linked_identity() {
         .is_err()
     );
 }
+
+/// A member signs in with a new code while an operator changes their role, and the member
+/// still has an expired session that the sign-in removes. The role change has locked the
+/// membership when the sign-in arrives, so the sign-in must not hold any of the member's
+/// sessions while it waits for that lock.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_sign_in_during_a_role_change_of_the_same_member_completes_after_it() {
+    let pool = database().await;
+    let app = app(&pool);
+    for round in 0..RACE_ROUNDS {
+        let workspace = access::random_token().unwrap();
+        access::issue_code(&pool, &workspace, "operator", Role::Operator, None)
+            .await
+            .unwrap();
+        let code = access::issue_code(&pool, &workspace, "diego", Role::Reviewer, None)
+            .await
+            .unwrap();
+        sqlx::query(
+            "INSERT INTO sessions (digest, workspace_id, member_id, expires_at)
+             VALUES ($1, $2, 'diego', statement_timestamp() - interval '1 minute')",
+        )
+        .bind(
+            access::digest_token(&access::random_token().unwrap())
+                .unwrap()
+                .as_slice(),
+        )
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let mut role_change = pool.begin().await.unwrap();
+        let holder: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+            .fetch_one(&mut *role_change)
+            .await
+            .unwrap();
+        sqlx::query(
+            "SELECT 1 FROM workspace_members
+             WHERE workspace_id = $1 AND member_id = 'diego' FOR UPDATE",
+        )
+        .bind(&workspace)
+        .execute(&mut *role_change)
+        .await
+        .unwrap();
+        let signing_in = tokio::spawn({
+            let app = app.clone();
+            async move { redeem(&app, &code).await }
+        });
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            loop {
+                let blocked: bool = sqlx::query_scalar(
+                    "SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                     WHERE wait_event_type = 'Lock' AND $1 = ANY(pg_blocking_pids(pid)))",
+                )
+                .bind(holder)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+                if blocked {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("the sign-in should wait for the role change");
+        store::change_role(
+            &mut role_change,
+            &workspace,
+            "diego",
+            Role::Tester,
+            "operator",
+        )
+        .await
+        .unwrap();
+        role_change.commit().await.unwrap();
+
+        let session = signing_in.await.unwrap();
+        let (status, member) = call(&app, "GET", "/api/session", &session, None).await;
+        assert_eq!(status, StatusCode::OK, "round {round}");
+        assert_eq!(member["role"], "tester", "round {round}");
+    }
+}
+
+/// Signing in again from a browser whose session has expired ends that session with its own
+/// record, as it does for a session that is still valid.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn signing_in_over_an_expired_session_records_that_it_ended() {
+    let pool = database().await;
+    let app = app(&pool);
+    let workspace = access::random_token().unwrap();
+    let expired = sign_in(&pool, &app, &workspace, "diego", Role::Reviewer).await;
+    sqlx::query(
+        "UPDATE sessions SET expires_at = statement_timestamp() - interval '1 minute'
+         WHERE workspace_id = $1 AND member_id = 'diego'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let code = access::issue_code(&pool, &workspace, "diego", Role::Reviewer, None)
+        .await
+        .unwrap();
+
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post("/api/session")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::COOKIE, &expired)
+                .body(Body::from(json!({ "code": code }).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    assert_eq!(
+        event_count(&pool, &workspace, "diego", "signed_out").await,
+        1
+    );
+}

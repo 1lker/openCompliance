@@ -152,11 +152,13 @@ Every status is a word plus an icon, readable in greyscale. Neutral by default; 
 | Family | Form | States (text · tone) |
 | --- | --- | --- |
 | Connector health | `StatusDot` with `icon` and a visible label | Connected · neutral; Needs attention · warning; Not connected · neutral; Paused · neutral |
-| Source coverage | `Icon` + `Text` with a count (`12 of 14 sources`) | Covered · neutral; Partly covered · warning; Not covered · warning; Not assessed · warning |
-| Check result | `Badge` with icon (the only status `Badge`; category tags such as the role badge stay neutral) | Passed · neutral; Failed · error; Insufficient evidence · warning; Not run · neutral |
+| Source coverage | `Icon` + `Text`; a check with more than one source adds a count (`12 of 14 sources`) | Covered · neutral; Partly covered · warning; Not covered · warning; Not assessed · warning |
+| Check result | `Badge` with icon (the only status `Badge`; category tags such as the role badge stay neutral) | Passed · neutral; Failed · error; Insufficient evidence · warning; Not applicable · neutral; Not run · neutral |
 | Reviewer disposition | `Token` with icon, labelled with the reviewer's name | Pending review; Accepted; Exception noted; Follow-up requested; Follow-up resolved · all neutral |
 | Record lifecycle | `Icon` + `Text` beside the title and in the Status column | Draft; In review; Approved; In force; Superseded; Active; Ended; Revoked; Retired; Withdrawn · all neutral |
 
+- Not applicable is a neutral result: it counts as neither passed nor failed, and totals that list passed and failed list it on its own.
+- A check with a single source shows that source by its own noun (repository, Google Workspace tenant) and the connector's health, without a coverage count; the count applies only to checks with more than one source.
 - Dispositions stay neutral: the product does not tone an auditor's conclusion. Lifecycle stays neutral: revoked and retired are states, not failures.
 - Use one icon per state across the product; do not reuse a result icon for a lifecycle state. No orange, teal, green, blue or purple statuses.
 - 1440 and 360 px: the same form at both sizes; a status never truncates and wraps under the title on narrow rows.
