@@ -91,6 +91,17 @@ for (const engine of sessionUser ? [chromium] : [chromium, webkit]) {
     await page.locator('#kc-login').click();
     const response = await callback;
 
+    if (wrongVerifier) {
+      const callbackUrl = new URL(response.url());
+      const cookies = (await response.request().headerValue('cookie'))?.split(/;\s*/);
+      const state = auth.searchParams.get('state');
+      demand(state && callbackUrl.searchParams.get('state') === state
+        && callbackUrl.searchParams.get('code') && !callbackUrl.searchParams.has('error'),
+        'fixture must receive a provider code for the original state');
+      demand(flowCookie && cookies?.includes(`${flowCookie.name}=${flowCookie.value}`),
+        'fixture must send the original flow cookie with the mismatched verifier');
+    }
+
     stage = 'app authorization decision';
     if (!accepted) {
       demand(response.status() === 401, `denied callback HTTP ${response.status()}`);
