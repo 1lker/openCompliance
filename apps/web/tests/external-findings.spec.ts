@@ -267,7 +267,7 @@ test("operator lists findings with cursor pagination, creates with stable reques
   await page.getByRole("combobox", { name: /^Tester/ }).click();
   await page.getByRole("option", { name: "tester-missing · Tester", exact: true }).click();
   await page.getByRole("combobox", { name: /^Remediation owner/ }).click();
-  await page.getByRole("option", { name: "operator-2", exact: true }).click();
+  await page.getByRole("option", { name: "operator-2 · Operator", exact: true }).click();
 
   // First attempt fails 503 -> retry with identical inputs reuses requestId.
   await page.getByRole("button", { name: "Create finding", exact: true }).click();
