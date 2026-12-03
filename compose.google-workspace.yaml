@@ -1,0 +1,10 @@
+services:
+  app:
+    environment:
+      OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE: /run/secrets/google_workspace_client_secret
+    secrets:
+      - google_workspace_client_secret
+
+secrets:
+  google_workspace_client_secret:
+    file: "${OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE:?Set the host path to the Google OAuth client secret}"
