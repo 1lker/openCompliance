@@ -22,6 +22,7 @@ import { TopNav, TopNavHeading, TopNavItem } from "@astryxdesign/core/TopNav";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import type { WorkspaceAccess } from "./api";
+import { isRoleRestricted } from "./workspace-session/selectors";
 import "./workspace-shell.css";
 
 export const views = {
@@ -30,6 +31,7 @@ export const views = {
   engagements: { label: "Audit engagements", href: "/?view=engagements" },
   findings: { label: "External findings", href: "/?view=findings" },
   controls: { label: "Controls", href: "/?view=controls" },
+  activity: { label: "Activity", href: "/?view=activity" },
   roadmap: { label: "Roadmap", href: "/?view=roadmap" },
 } as const;
 type ViewKey = keyof typeof views;
@@ -40,11 +42,12 @@ const viewIcons: Record<(typeof views)[ViewKey]["label"], IconName> = {
   "Audit engagements": "checkDouble",
   "External findings": "search",
   Controls: "wrench",
+  Activity: "clock",
   Roadmap: "calendar",
 };
 const publicViewKeys: readonly ViewKey[] = ["overview", "evidence", "roadmap"];
 const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> = {
-  operator: ["overview", "evidence", "engagements", "findings", "controls", "roadmap"],
+  operator: ["overview", "evidence", "engagements", "findings", "controls", "activity", "roadmap"],
   reviewer: ["overview", "evidence", "engagements", "roadmap"],
   tester: ["findings", "roadmap"],
 };
@@ -283,7 +286,7 @@ export default function WorkspaceShell({
       isSelected: view === key,
     }));
   const sideNavLinks = access
-    ? mapLinks(roleViewKeys[access.role].filter((key) => key !== "controls" || access.workspaceId !== "demo"))
+    ? mapLinks(roleViewKeys[access.role].filter((key) => !isRoleRestricted(access, key)))
     : [];
   const publicLinks = mapLinks(publicViewKeys);
   const roleLabel = access ? roleLabels[access.role] : undefined;

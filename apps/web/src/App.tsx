@@ -6,6 +6,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Theme } from "@astryxdesign/core/theme";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
+import WorkspaceActivity from "./activity/WorkspaceActivity";
 import { AppearanceMenu, useAppearance } from "./appearance";
 import AuditEngagements from "./AuditEngagements";
 import ControlRegister from "./controls/ControlRegister";
@@ -155,6 +156,12 @@ function WorkspaceApp({
       <WorkspacePending view="controls" />
     ) : (
       <ControlRegister key={sessionKey} access={access} onAccessChange={onAccessChange} />
+    );
+  } else if (view === "activity" && access?.role === "operator") {
+    content = verifyingNavigation ? (
+      <WorkspacePending view="activity" />
+    ) : (
+      <WorkspaceActivity key={sessionKey} access={access} onAccessChange={onAccessChange} />
     );
   } else if (view === "evidence" && requestedId !== null && !requested) {
     content = (

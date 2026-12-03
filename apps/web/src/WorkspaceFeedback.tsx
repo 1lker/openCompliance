@@ -4,10 +4,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
+import type { WorkspaceView } from "./workspace-session/types";
 import "./login.css";
 import "./workspace-feedback.css";
-
-type WorkspaceView = "overview" | "evidence" | "engagements" | "findings" | "controls" | "roadmap" | "github";
 
 const labels: Record<WorkspaceView, string> = {
   overview: "Loading workspace overview",
@@ -15,6 +14,7 @@ const labels: Record<WorkspaceView, string> = {
   engagements: "Loading audit engagements",
   findings: "Loading external findings",
   controls: "Loading controls",
+  activity: "Loading workspace activity",
   roadmap: "Loading roadmap",
   github: "Loading GitHub connection",
 };
@@ -276,6 +276,7 @@ const layout = {
   engagements: EngagementsPending,
   findings: FindingsPending,
   controls: FindingsPending,
+  activity: () => <PendingRows count={5} framed />,
   roadmap: RoadmapPending,
   github: ConnectionPending,
 };
