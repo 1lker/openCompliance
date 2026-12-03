@@ -433,12 +433,7 @@ mod tests {
         .unwrap();
         sqlx::migrate!().run(&pool).await.unwrap();
         let workspace = format!("purge-{}", crate::access::random_token().unwrap());
-        let (live_session, live_code) =
-            seed_credentials(&pool, &workspace, "holder", "1 hour").await;
-        let (expired_session, expired_code) =
-            seed_credentials(&pool, &workspace, "holder", "-1 minute").await;
-        let (other_session, other_code) =
-            seed_credentials(&pool, &workspace, "other", "-1 minute").await;
+        // Issuing a code replaces the member's unused codes, so the fixtures come after it.
         let code = crate::access::issue_code(
             &pool,
             &workspace,
@@ -448,6 +443,12 @@ mod tests {
         )
         .await
         .unwrap();
+        let (live_session, live_code) =
+            seed_credentials(&pool, &workspace, "holder", "1 hour").await;
+        let (expired_session, expired_code) =
+            seed_credentials(&pool, &workspace, "holder", "-1 minute").await;
+        let (other_session, other_code) =
+            seed_credentials(&pool, &workspace, "other", "-1 minute").await;
         let origin = "http://127.0.0.1:3000";
         let router = crate::app(
             crate::AppState {
