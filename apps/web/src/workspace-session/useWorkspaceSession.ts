@@ -4,6 +4,7 @@ import { useWorkspaceSignOut } from "../EvidenceAccess";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { withoutPageCursor } from "../evidence/route";
+import { views } from "../workspace-nav";
 import {
   accessFailure,
   hasProtectedStateScope,
@@ -13,6 +14,7 @@ import {
   isReadyWorkspaceState,
   isRoleRestricted,
   isSessionView,
+  parseView,
   resolveConfirmedReview404,
   selectWorkspaceChecks,
 } from "./selectors";
@@ -172,6 +174,19 @@ export function useWorkspaceSession() {
 
   const searchRef = useRef(search);
   searchRef.current = search;
+
+  // A reviewer who signs in with a code on the start page lands on their engagements, as the identity sign-in
+  // redirect does. A link to a specific view keeps that view.
+  const signedIn = useCallback(() => {
+    void loadSession()
+      .then((signedInAccess) => {
+        if (signedInAccess.role === "reviewer" && parseView(searchRef.current) === "overview") {
+          onNavigateSearch(new URL(views.engagements.href, window.location.origin).search, { replace: true });
+        }
+      })
+      .catch(() => undefined)
+      .finally(refresh);
+  }, [onNavigateSearch, refresh]);
   const dropInvalidEvidenceCursor = useCallback(
     () => onNavigateSearch(withoutPageCursor(searchRef.current), { replace: true }),
     [onNavigateSearch],
@@ -303,6 +318,7 @@ export function useWorkspaceSession() {
     restoreSelectionFocus,
     clearSelectionFocus,
     refresh,
+    signedIn,
     endSession,
     navigate,
     onNavigateSearch,

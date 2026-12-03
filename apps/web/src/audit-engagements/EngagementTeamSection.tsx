@@ -5,7 +5,6 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useState } from "react";
-import { formatDate } from "../ui/format";
 import { DateText } from "../ui/DateText";
 import { Person } from "../ui/Person";
 import type { AuditEngagement, EngagementReviewer } from "./types";
@@ -16,7 +15,12 @@ export function reviewerName(reviewer: EngagementReviewer) {
 
 function reviewerSupport(reviewer: EngagementReviewer, currentMemberId: string) {
   if (reviewer.removedAt) {
-    return `Removed on ${formatDate(reviewer.removedAt)}${reviewer.removedByDisplayName ? ` by ${reviewer.removedByDisplayName}` : ""}`;
+    return (
+      <>
+        Removed on <DateText value={reviewer.removedAt} />
+        {reviewer.removedByDisplayName ? ` by ${reviewer.removedByDisplayName}` : ""}
+      </>
+    );
   }
   return [
     reviewer.memberId === currentMemberId ? "You" : null,

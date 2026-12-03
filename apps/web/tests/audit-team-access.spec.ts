@@ -1,8 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import { scanAccessibility } from "./support/accessibility";
 import {
-  mockOperatorWorld, mockReviewerWorld, northwindWorld, operator, reviewerEngagements,
+  mockOperatorWorld, mockReviewerWorld, northwindWorld, operator, priya, reviewerEngagements,
 } from "./support/auditTeamMocks";
+import { routeChecks } from "./support/checkRoutes";
 
 async function expectAccessible(page: Page) {
   const results = await scanAccessibility(page, (axe) =>
@@ -54,8 +55,18 @@ test("operator releases, invites with a one-time code shown once, removes a revi
   await expect(detail.getByRole("button", { name: "Revoke engagement" })).toHaveCount(0);
 
   await detail.getByRole("button", { name: "Release to audit team" }).click();
+  const release = page.getByRole("alertdialog", { name: "Release FY2026 SOC 2 Type II to the audit team?" });
+  await expect(release).toContainText("from 4 Jan 2027 to 31 Mar 2027");
+  await expect(release).toContainText("cannot be undone");
+  await expect(release.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await release.getByRole("button", { name: "Cancel" }).click();
+  expect(world.writes.map(({ path }) => path)).not.toContain("/api/audit-engagements/eng-1/release");
+  await detail.getByRole("button", { name: "Release to audit team" }).click();
+  await release.getByRole("button", { name: "Release" }).click();
   await expect(detail.getByRole("button", { name: "Release to audit team" })).toHaveCount(0);
   expect(world.writes.map(({ path }) => path)).toContain("/api/audit-engagements/eng-1/release");
+  // Access starts on 4 Jan 2027, so the released engagement says when the team can open it.
+  await expect(detail.getByText("Released · access from 4 Jan 2027")).toBeVisible();
 
   await detail.getByRole("button", { name: "Invite reviewer" }).click();
   const invite = page.getByRole("dialog", { name: "Invite reviewer" });
@@ -128,6 +139,65 @@ test("a reviewer with one engagement lands on it, with several on a list that co
   await expect(several.getByRole("heading", { name: "PCI DSS readiness review" })).toBeVisible();
 });
 
+test("a reviewer who signs in with a code at the start page lands on their engagement", async ({ page }) => {
+  await mockReviewerWorld(page, reviewerEngagements(1));
+  let signedIn = false;
+  const refused = { status: 401, json: { error: "sign_in_required" } };
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/session", (route) => {
+    if (route.request().method() === "POST") {
+      signedIn = true;
+      return route.fulfill({ status: 204 });
+    }
+    return signedIn ? route.fulfill({ json: priya }) : route.fulfill(refused);
+  });
+  await page.route("**/api/overview", (route) => signedIn ? route.fallback() : route.fulfill(refused));
+  await routeChecks(page, (route) => signedIn ? route.fallback() : route.fulfill(refused));
+
+  await page.goto("/");
+  await page.getByLabel("Access code").fill("one-time-code-for-priya");
+  await page.getByRole("button", { name: "Sign in" }).click();
+
+  await expect(page).toHaveURL(/\/\?view=engagements$/);
+  await expect(page.getByRole("heading", { name: "FY2026 SOC 2 Type II" })).toBeVisible();
+  await expect(page.getByText("No checks yet")).toHaveCount(0);
+});
+
+test("activity names the engagement, the reviewer and the recorded reason", async ({ page }) => {
+  await mockOperatorWorld(page, northwindWorld());
+  const event = {
+    memberId: operator.memberId, checkId: null, externalFindingId: null, auditEngagementId: "eng-1",
+    controlId: null, controlRevision: null, auditEngagementTitle: "FY2026 SOC 2 Type II",
+  };
+  await page.route("**/api/workspace/activity", (route) => route.fulfill({
+    json: {
+      access: operator, nextBefore: null,
+      events: [
+        {
+          ...event, id: "43", kind: "audit_access_extended", recordedAt: "2026-12-04T10:00:00Z", auditItemId: "7",
+          accessChangeReason: "Fieldwork moved by two weeks at the auditor's request.", accessEndsOn: "2027-04-30",
+        },
+        {
+          ...event, id: "42", kind: "audit_reviewer_invited", recordedAt: "2026-12-04T09:00:00Z", auditItemId: "mina-kaya",
+          reviewerDisplayName: "Mina Kaya",
+        },
+      ],
+    },
+  }));
+  await page.goto("/?view=activity");
+
+  const events = page.getByRole("list", { name: "Activity events" });
+  const extended = events.getByRole("listitem").filter({ hasText: "Audit team access extended" });
+  await expect(extended).toContainText("Audit engagement: FY2026 SOC 2 Type II");
+  await expect(extended).toContainText("Access until 30 Apr 2027");
+  await expect(extended).toContainText("Reason: Fieldwork moved by two weeks at the auditor's request.");
+  const invited = events.getByRole("listitem").filter({ hasText: "Reviewer invited to an audit engagement" });
+  await expect(invited).toContainText("Reviewer: Mina Kaya");
+  await expect(events).not.toContainText("Audit item");
+  await expect(events).not.toContainText("eng-1");
+  await expectAccessible(page);
+});
+
 test("a reviewer whose access ended is told why at sign-in", async ({ page }) => {
   await page.route("**/api/session", (route) => route.fulfill({
     status: 401,
@@ -141,6 +211,18 @@ test("a reviewer whose access ended is told why at sign-in", async ({ page }) =>
   await expect(banner).toContainText("31 Mar 2027");
   await expect(banner).toContainText("Ilker Yoru");
   await expectAccessible(page);
+
+  const removed = await page.context().newPage();
+  await removed.route("**/api/session", (route) => route.fulfill({
+    status: 401,
+    json: {
+      error: "access_ended",
+      accessEnded: { engagementTitle: null, endedOn: "2026-12-04", reason: "removed", invitedByDisplayName: "Ilker Yoru" },
+    },
+  }));
+  await removed.goto("/");
+  const neutral = removed.getByRole("alert").filter({ hasText: "Your audit access has ended" });
+  await expect(neutral).toContainText("You were removed from this audit's team and your access ended on 4 Dec 2026");
 
   const redirected = await page.context().newPage();
   await redirected.route("**/api/session", (route) => route.fulfill({ status: 401, json: { error: "unauthenticated" } }));

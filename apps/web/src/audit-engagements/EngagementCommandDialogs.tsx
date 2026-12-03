@@ -14,7 +14,7 @@ import { formatDate } from "../ui/format";
 import { isValidIsoDate } from "./helpers";
 import type { AuditEngagement } from "./types";
 
-export type EngagementDialog = "extend" | "reopen" | "complete" | "revoke";
+export type EngagementDialog = "release" | "extend" | "reopen" | "complete" | "revoke";
 
 function ReasonDialog({ isOpen, title, description, submitLabel, busy, error, withEndDate, currentEnd, onSubmit, onClose }: {
   isOpen: boolean;
@@ -81,13 +81,26 @@ function ReasonDialog({ isOpen, title, description, submitLabel, busy, error, wi
   );
 }
 
-/** The dialogs behind the engagement's More menu. Destructive and locking actions confirm with their consequence. */
-export function EngagementCommandDialogs({ open, engagement, busy, error, onClose, onExtend, onReopen, onComplete, onRevoke }: {
+/** What releasing shows the audit team, and when. */
+function releaseConsequence({ accessStartsOn, accessEndsOn }: AuditEngagement) {
+  const when = accessStartsOn && accessEndsOn
+    ? ` from ${formatDate(accessStartsOn)} to ${formatDate(accessEndsOn)}`
+    : "";
+  return `Every reviewer on the audit team can open the selected evidence and record dispositions${when}. `
+    + "A release cannot be undone; revoke the engagement to end access.";
+}
+
+/**
+ * The dialogs behind the engagement's header and More menu. Releasing, destructive and locking actions confirm with
+ * their consequence.
+ */
+export function EngagementCommandDialogs({ open, engagement, busy, error, onClose, onRelease, onExtend, onReopen, onComplete, onRevoke }: {
   open?: EngagementDialog;
   engagement: AuditEngagement;
   busy: boolean;
   error: string;
   onClose: () => void;
+  onRelease: () => void;
   onExtend: (input: { reason: string; accessEndsOn?: string }) => void;
   onReopen: (input: { reason: string }) => void;
   onComplete: () => void;
@@ -95,6 +108,15 @@ export function EngagementCommandDialogs({ open, engagement, busy, error, onClos
 }) {
   return (
     <>
+      <AlertDialog
+        isOpen={open === "release"}
+        onOpenChange={(isOpen) => { if (!isOpen && !busy) onClose(); }}
+        title={`Release ${engagement.title} to the audit team?`}
+        description={releaseConsequence(engagement)}
+        actionLabel="Release"
+        isActionLoading={busy}
+        onAction={onRelease}
+      />
       <ReasonDialog isOpen={open === "extend"} title="Extend access" submitLabel="Extend access" withEndDate
         currentEnd={engagement.accessEndsOn}
         description={`The audit team keeps access to ${engagement.title} until the new date.`}

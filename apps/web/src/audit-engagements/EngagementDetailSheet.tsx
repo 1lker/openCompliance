@@ -237,7 +237,7 @@ export function EngagementDetailSheet({
                 size="sm"
                 className="engagements-touch-action"
                 isLoading={team.busy && !dialog}
-                onClick={() => void runCommand("release", {}, "Released to the audit team.")}
+                onClick={() => { team.clearError(); setDialog("release"); }}
               />
             )}
             {operator && !locked && (
@@ -265,7 +265,7 @@ export function EngagementDetailSheet({
         </HStack>
 
         <HStack gap={3} wrap="wrap" vAlign="center">
-          <EngagementLifecycleState state={engagement.state} />
+          <EngagementLifecycleState engagement={engagement} />
           <EngagementPeriodState state={engagement.periodState} />
         </HStack>
 
@@ -490,6 +490,11 @@ export function EngagementDetailSheet({
         busy={team.busy || revokeBusy}
         error={team.error}
         onClose={() => { setDialog(undefined); setRevokeOpen(false); team.clearError(); }}
+        onRelease={() => {
+          // The page shows a failure: the confirmation has no room for it.
+          setDialog(undefined);
+          void runCommand("release", {}, "Released to the audit team.");
+        }}
         onExtend={(input) => void runCommand("access", input, "Access extended.")}
         onReopen={(input) => void runCommand("reopen", input, "Engagement reopened.")}
         onComplete={() => void runCommand("complete", {}, "Engagement completed.")}

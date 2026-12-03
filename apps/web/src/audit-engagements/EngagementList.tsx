@@ -7,7 +7,7 @@ import type { RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { CalendarDate, formatCalendarDate } from "../WorkspaceOverview";
 import { DateText } from "../ui/DateText";
-import { ENGAGEMENT_STATE_FORMS, EngagementLifecycleState } from "./EngagementStates";
+import { EngagementLifecycleState, engagementStateText } from "./EngagementStates";
 import type { AuditEngagement } from "./types";
 
 /** The audit team as people counts, with removals kept visible: `2 reviewers · 1 removed`. */
@@ -74,7 +74,7 @@ export function EngagementList({
                         engagement.title,
                         `${formatCalendarDate(engagement.periodFrom)} to ${formatCalendarDate(engagement.periodUntil)}`,
                         access.role === "operator" && teamSummary(engagement),
-                        ENGAGEMENT_STATE_FORMS[engagement.state].label,
+                        engagementStateText(engagement),
                       ].filter(Boolean).join(", ")}
                       variant={selected ? "secondary" : "ghost"}
                       width="100%"
@@ -109,7 +109,7 @@ export function EngagementList({
                 width: pixel(168),
                 renderCell: (engagement) => (
                   <VStack gap={1}>
-                    <EngagementLifecycleState state={engagement.state} />
+                    <EngagementLifecycleState engagement={engagement} />
                     <Text type="supporting" color="secondary"><AccessEndText engagement={engagement} /></Text>
                   </VStack>
                 ),

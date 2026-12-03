@@ -9,7 +9,10 @@ const REASON_TEXT: Record<AccessEnded["reason"], string> = {
   removed: "You were removed from this audit's team and your access ended",
 };
 
-/** Why a reviewer cannot sign in any more, and who can give them access again. */
+/**
+ * Why a reviewer cannot sign in any more, and who can give them access again. The engagement is named only
+ * when the reviewer could open it; otherwise the sentence stays neutral.
+ */
 export function AccessEndedBanner({ accessEnded }: { accessEnded: AccessEnded | null }) {
   if (!accessEnded) {
     return (
@@ -28,7 +31,9 @@ export function AccessEndedBanner({ accessEnded }: { accessEnded: AccessEnded | 
     <Banner
       status="warning"
       role="alert"
-      title={`Your access to ${accessEnded.engagementTitle} has ended`}
+      title={accessEnded.engagementTitle
+        ? `Your access to ${accessEnded.engagementTitle} has ended`
+        : "Your audit access has ended"}
       description={<>{REASON_TEXT[accessEnded.reason]} on <DateText value={accessEnded.endedOn} />. {ask}</>}
     />
   );

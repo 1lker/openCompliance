@@ -131,7 +131,7 @@ export function prowlerRecord({ selection }: PinnedProwlerCandidate): PeriodReco
 
 const PERIOD_STATES: ReadonlySet<unknown> = new Set<PeriodState>(["not_started", "in_progress", "ended"]);
 const ENGAGEMENT_STATES: ReadonlySet<unknown> = new Set<EngagementState>([
-  "draft", "released", "in_review", "completed", "access_ended", "reviewer_removed",
+  "draft", "access_scheduled", "released", "in_review", "completed", "access_ended", "reviewer_removed",
 ]);
 
 function isCount(value: unknown): value is number {

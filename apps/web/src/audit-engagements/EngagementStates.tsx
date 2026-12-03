@@ -7,7 +7,8 @@ import type { ReactNode } from "react";
 import { DateText } from "../ui/DateText";
 import type { OcIconName } from "../ui/icons";
 import "../ui/icons";
-import type { EngagementState, GoverningDateKind, PeriodState, RecordPeriod } from "./types";
+import { formatDate } from "../ui/format";
+import type { AuditEngagement, EngagementState, GoverningDateKind, PeriodState, RecordPeriod } from "./types";
 
 type StateTone = "neutral" | "warning";
 
@@ -33,6 +34,7 @@ export function StateText({
 
 export const ENGAGEMENT_STATE_FORMS: Record<EngagementState, { icon: OcIconName; label: string }> = {
   draft: { icon: "oc:draft", label: "Draft" },
+  access_scheduled: { icon: "oc:released", label: "Released" },
   released: { icon: "oc:released", label: "Released" },
   in_review: { icon: "oc:inReview", label: "In review" },
   completed: { icon: "oc:completed", label: "Completed" },
@@ -40,10 +42,28 @@ export const ENGAGEMENT_STATE_FORMS: Record<EngagementState, { icon: OcIconName;
   reviewer_removed: { icon: "oc:reviewerRemoved", label: "Reviewer removed" },
 };
 
-/** Where the engagement stands for its audit team, as the server judged it. Neutral icon and text. */
-export function EngagementLifecycleState({ state }: { state: EngagementState }) {
-  const { icon, label } = ENGAGEMENT_STATE_FORMS[state];
-  return <StateText icon={icon}>{label}</StateText>;
+type StatedEngagement = Pick<AuditEngagement, "state" | "accessStartsOn">;
+
+/** The engagement's state as words, for labels that cannot hold a `<time>`. */
+export function engagementStateText({ state, accessStartsOn }: StatedEngagement) {
+  const { label } = ENGAGEMENT_STATE_FORMS[state];
+  return state === "access_scheduled" && accessStartsOn ? `${label} · access from ${formatDate(accessStartsOn)}` : label;
+}
+
+/**
+ * Where the engagement stands for its audit team, as the server judged it. Neutral icon and text; a released
+ * engagement whose access has not started yet says when it starts.
+ */
+export function EngagementLifecycleState({ engagement }: { engagement: StatedEngagement }) {
+  const { icon, label } = ENGAGEMENT_STATE_FORMS[engagement.state];
+  return (
+    <StateText icon={icon}>
+      {label}
+      {engagement.state === "access_scheduled" && engagement.accessStartsOn && (
+        <> · access from <DateText value={engagement.accessStartsOn} /></>
+      )}
+    </StateText>
+  );
 }
 
 const PERIOD_STATES: Record<PeriodState, { icon: IconName; label: string }> = {

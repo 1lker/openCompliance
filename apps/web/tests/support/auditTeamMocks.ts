@@ -119,7 +119,11 @@ export async function mockOperatorWorld(page: Page, world: TeamWorld) {
     world.writes.push({ path: url.pathname, body });
     const engagement = world.engagements.find((candidate) => candidate.id === id)!;
     const action = parts.slice(4).join("/");
-    if (action === "release") Object.assign(engagement, { state: "released", releasedAt: "2026-12-04T09:00:00Z" });
+    if (action === "release") {
+      // The server judges the state on its own date, 4 Dec 2026 here: a window that starts later is scheduled.
+      const scheduled = typeof engagement.accessStartsOn === "string" && engagement.accessStartsOn > "2026-12-04";
+      Object.assign(engagement, { state: scheduled ? "access_scheduled" : "released", releasedAt: "2026-12-04T09:00:00Z" });
+    }
     if (action === "complete") Object.assign(engagement, { state: "completed", completedAt: "2026-12-04T10:00:00Z" });
     if (action === "reopen") Object.assign(engagement, { state: "released", completedAt: null });
     if (action === "access") Object.assign(engagement, { accessEndsOn: body.accessEndsOn });

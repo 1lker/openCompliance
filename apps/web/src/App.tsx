@@ -91,6 +91,7 @@ function WorkspaceApp({
     restoreSelectionFocus,
     clearSelectionFocus,
     refresh,
+    signedIn,
     endSession,
     navigate,
     onNavigateSearch,
@@ -119,7 +120,7 @@ function WorkspaceApp({
     return <WorkspaceEntryPending appearanceMenu={appearanceMenu} />;
   }
   if (isProtectedView(view) && state.kind === "sign_in") {
-    return <WorkspaceSignIn view={view} onSuccess={refresh} appearanceMenu={appearanceMenu} />;
+    return <WorkspaceSignIn view={view} onSuccess={signedIn} appearanceMenu={appearanceMenu} />;
   }
   if (access?.role === "participant") {
     return (

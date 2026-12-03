@@ -7,6 +7,7 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { DateText } from "../ui/DateText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { controlEventLabels } from "./controlEventLabels";
@@ -91,6 +92,30 @@ function ActivityId({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** Audit team events whose item is the reviewer, and access changes whose item is the recorded change. */
+const reviewerEvents: ReadonlySet<string> = new Set(["audit_reviewer_invited", "audit_reviewer_removed"]);
+const accessChangeEvents: ReadonlySet<string> = new Set(["audit_access_extended", "audit_engagement_reopened"]);
+
+function ActivityText({ label, value }: { label: string; value: string }) {
+  return <Text type="supporting" style={{ overflowWrap: "anywhere" }}>{label}: <bdi>{value}</bdi></Text>;
+}
+
+/** A target by its name where the server sent one: the engagement by its title, the reviewer by name. */
+function ActivityTarget({ event, label, field }: { event: ActivityEvent; label: string; field: (typeof targets)[number][1] }) {
+  const value = event[field];
+  if (value === null) return null;
+  if (field === "auditEngagementId" && event.auditEngagementTitle !== null) {
+    return <ActivityText label={label} value={event.auditEngagementTitle} />;
+  }
+  if (field === "auditItemId" && accessChangeEvents.has(event.kind)) return null;
+  if (field === "auditItemId" && reviewerEvents.has(event.kind)) {
+    return event.reviewerDisplayName !== null
+      ? <ActivityText label="Reviewer" value={event.reviewerDisplayName} />
+      : <ActivityId label="Reviewer" value={String(value)} />;
+  }
+  return <ActivityId label={label} value={String(value)} />;
+}
+
 function ActivityRow({ event }: { event: ActivityEvent }) {
   return (
     <ListItem
@@ -104,9 +129,13 @@ function ActivityRow({ event }: { event: ActivityEvent }) {
           </HStack>
           {targets.some(([, field]) => event[field] !== null) && (
             <HStack gap={3} wrap="wrap">
-              {targets.map(([label, field]) => event[field] !== null && <ActivityId key={field} label={label} value={String(event[field])} />)}
+              {targets.map(([label, field]) => <ActivityTarget key={field} event={event} label={label} field={field} />)}
             </HStack>
           )}
+          {event.accessEndsOn !== null && (
+            <Text type="supporting">Access until <DateText value={event.accessEndsOn} /></Text>
+          )}
+          {event.accessChangeReason !== null && <ActivityText label="Reason" value={event.accessChangeReason} />}
         </VStack>
       )}
     />

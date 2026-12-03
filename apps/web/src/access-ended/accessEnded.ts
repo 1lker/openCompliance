@@ -24,7 +24,8 @@ function publish(next: AccessEndedNotice | undefined) {
 function isAccessEnded(value: unknown): value is AccessEnded {
   if (typeof value !== "object" || value === null) return false;
   const record = value as Record<string, unknown>;
-  return typeof record.engagementTitle === "string" && record.engagementTitle.trim() !== ""
+  return (record.engagementTitle === null
+    || (typeof record.engagementTitle === "string" && record.engagementTitle.trim() !== ""))
     && typeof record.endedOn === "string" && /^\d{4}-\d{2}-\d{2}$/.test(record.endedOn)
     && REASONS.has(record.reason)
     && (record.invitedByDisplayName === null || typeof record.invitedByDisplayName === "string");
