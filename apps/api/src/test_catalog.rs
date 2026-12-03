@@ -135,7 +135,7 @@ pub(crate) fn validate(rules: &[CatalogRule]) -> Result<(), Vec<CatalogProblem>>
             }
         }
         for requirement in entry.requirements {
-            if requirement_title(requirement).is_none() {
+            if requirement_names(requirement).is_none() {
                 problems.push(CatalogProblem::UnknownRequirement {
                     rule: id,
                     framework: requirement.framework,
@@ -159,13 +159,13 @@ pub(crate) fn ensure_valid(rules: &[CatalogRule]) -> io::Result<()> {
     })
 }
 
-fn requirement_title(requirement: &RequirementRef) -> Option<&'static str> {
-    catalogue::find(requirement.framework, requirement.edition)?
-        .file
-        .requirements
+/// The shipped framework's name and the requirement's title.
+fn requirement_names(requirement: &RequirementRef) -> Option<(&'static str, &'static str)> {
+    let pack = &catalogue::find(requirement.framework, requirement.edition)?.file;
+    pack.requirements
         .iter()
         .find(|entry| entry.identifier == requirement.identifier)
-        .map(|entry| entry.title.as_str())
+        .map(|entry| (pack.name.as_str(), entry.title.as_str()))
 }
 
 fn find<'a>(rules: &'a [CatalogRule], rule_id: &str) -> Option<&'a CatalogRule> {
@@ -179,5 +179,11 @@ impl CatalogRule {
 
     fn knows_version(&self, version: &str) -> bool {
         self.versions.iter().any(|known| known.version == version)
+    }
+
+    /// Whether the rule's state comes from the per-run record of its schedule rather
+    /// than from single captures: each GitHub capture is one pull request.
+    fn scheduled(&self) -> bool {
+        self.rule.id == github::RULE.id
     }
 }

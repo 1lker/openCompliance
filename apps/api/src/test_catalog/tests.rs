@@ -173,6 +173,59 @@ async fn record_github(
     .await
 }
 
+/// The workspace's GitHub schedule for repository 77, which every scheduled run needs.
+async fn schedule_github(pool: &PgPool, workspace: &str) {
+    sqlx::query(
+        "INSERT INTO github_check_schedules
+             (workspace_id, installation_id, repository_id, start_at, interval_hours, enabled, next_due_at)
+         VALUES ($1, 2, 77, '2026-11-01T00:00:00Z', 24, true, '2026-11-02T00:00:00Z')",
+    )
+    .bind(workspace)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// One scheduled run as the scheduler records it, linked to the pull requests it captured.
+async fn scheduled_run(
+    pool: &PgPool,
+    workspace: &str,
+    id: i64,
+    at: &str,
+    outcome: &str,
+    reason: Option<&str>,
+    checks: &[&String],
+) {
+    sqlx::query(
+        "INSERT INTO github_scheduled_check_runs
+             (workspace_id, id, installation_id, repository_id, due_at, window_from, recorded_at,
+              rule_version, outcome, complete, reason)
+         VALUES ($1, $2, 2, 77, $3, $3 - interval '1 day', $3, $4, $5::text::check_status,
+                 $6::text IS NULL OR $6 = 'no_changes', $6)",
+    )
+    .bind(workspace)
+    .bind(id)
+    .bind(time(at))
+    .bind(github::RULE.version)
+    .bind(outcome)
+    .bind(reason)
+    .execute(pool)
+    .await
+    .unwrap();
+    for check in checks {
+        sqlx::query(
+            "INSERT INTO github_scheduled_check_run_checks (workspace_id, run_id, check_id)
+             VALUES ($1, $2, $3)",
+        )
+        .bind(workspace)
+        .bind(id)
+        .bind(check)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+}
+
 fn account(id: &str) -> AccountObservation {
     AccountObservation {
         user_id: id.into(),
@@ -453,6 +506,105 @@ async fn run_that_could_not_read_its_full_scope_shows_insufficient_evidence_with
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn github_result_comes_from_the_scheduled_run_and_agrees_with_the_schedule_history() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let failed = record_github(
+        &pool,
+        &workspace,
+        41,
+        "2026-11-20T09:00:00Z",
+        github_approval::Outcome::Failed,
+    )
+    .await;
+    let passed = record_github(
+        &pool,
+        &workspace,
+        42,
+        "2026-11-20T09:00:01Z",
+        github_approval::Outcome::Passed,
+    )
+    .await;
+
+    // A single pull request's capture never decides the test.
+    let (_, catalog) = get(&app, "/api/test-catalog", &operator).await;
+    assert_eq!(entry(&catalog, GITHUB)["state"], "never_run");
+    assert_eq!(entry(&catalog, GITHUB)["scopes"], json!([]));
+
+    // An earlier complete run, then a run that failed one pull request and could not
+    // read its whole window: the later passed pull request does not hide either fact.
+    schedule_github(&pool, &workspace).await;
+    scheduled_run(
+        &pool,
+        &workspace,
+        1,
+        "2026-11-19T09:00:00Z",
+        "insufficient_evidence",
+        Some("no_changes"),
+        &[],
+    )
+    .await;
+    scheduled_run(
+        &pool,
+        &workspace,
+        2,
+        "2026-11-20T09:05:00Z",
+        "failed",
+        Some("source_page_limit"),
+        &[&failed, &passed],
+    )
+    .await;
+    let (status, catalog) = get(&app, "/api/test-catalog", &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    let github = entry(&catalog, GITHUB);
+    assert_eq!(github["state"], "run");
+    assert_eq!(github["scopes"].as_array().unwrap().len(), 1);
+    let scope = &github["scopes"][0];
+    assert_eq!(scope["result"], "failed");
+    assert_eq!(scope["checkId"], failed);
+    assert_eq!(scope["coverage"], "partial");
+    assert_eq!(scope["runReason"], "source_page_limit");
+    assert_eq!(scope["targetName"], "northwind/payments-api");
+    assert_eq!(
+        time(scope["lastCompleteRunAt"].as_str().unwrap()),
+        time("2026-11-19T09:00:00Z")
+    );
+
+    // The schedule history shows the same latest run.
+    let (status, schedule) = get(&app, "/api/connectors/github/schedule", &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    let latest = &schedule["runs"][0];
+    assert_eq!(latest["result"], scope["result"]);
+    assert_eq!(latest["complete"], false);
+    assert_eq!(latest["reason"], scope["runReason"]);
+
+    // A later run that read only part of its window and failed nothing is
+    // insufficient evidence with its reason, and is not a complete run.
+    scheduled_run(
+        &pool,
+        &workspace,
+        3,
+        "2026-11-21T09:05:00Z",
+        "insufficient_evidence",
+        Some("run_budget_reached"),
+        &[&passed],
+    )
+    .await;
+    let (_, detail) = get(&app, &format!("/api/test-catalog/{GITHUB}"), &operator).await;
+    let scope = &detail["entry"]["scopes"][0];
+    assert_eq!(scope["result"], "insufficient_evidence");
+    assert_eq!(scope["coverage"], "partial");
+    assert_eq!(scope["runReason"], "run_budget_reached");
+    assert_eq!(
+        time(scope["lastCompleteRunAt"].as_str().unwrap()),
+        time("2026-11-19T09:00:00Z")
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn operator_reaches_run_history_receipt_and_pinned_controls_from_a_rule() {
     let pool = database().await;
     let workspace = access::random_token().unwrap();
@@ -476,6 +628,17 @@ async fn operator_reaches_run_history_receipt_and_pinned_controls_from_a_rule() 
     )
     .await;
     let control = pin_to_control(&pool, &workspace, &older).await;
+    schedule_github(&pool, &workspace).await;
+    scheduled_run(
+        &pool,
+        &workspace,
+        1,
+        "2026-11-20T10:00:00Z",
+        "failed",
+        None,
+        &[&older, &latest],
+    )
+    .await;
 
     let (_, catalog) = get(&app, "/api/test-catalog", &operator).await;
     assert_eq!(entry(&catalog, GITHUB)["state"], "run");
@@ -491,6 +654,13 @@ async fn operator_reaches_run_history_receipt_and_pinned_controls_from_a_rule() 
         .map(|run| run["checkId"].as_str().unwrap())
         .collect();
     assert_eq!(runs, [latest.as_str(), older.as_str()]);
+    let pull_requests: Vec<&Value> = detail["runs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|run| &run["pullRequest"])
+        .collect();
+    assert_eq!(pull_requests, [&json!(42), &json!(41)]);
     assert_eq!(detail["controls"][0]["controlId"], control);
     assert_eq!(detail["controls"][0]["checkId"], older);
 
@@ -533,6 +703,17 @@ async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_chan
         7,
         "2026-11-20T09:00:00Z",
         github_approval::Outcome::Passed,
+    )
+    .await;
+    schedule_github(&pool, &workspace).await;
+    scheduled_run(
+        &pool,
+        &workspace,
+        1,
+        "2026-11-20T10:00:00Z",
+        "passed",
+        None,
+        &[&older],
     )
     .await;
     let mut changed = SHIPPED[0];
@@ -609,6 +790,27 @@ async fn reviewers_see_only_selected_records_and_testers_and_participants_are_re
     .await;
     record_google(&pool, &workspace, "2026-11-20T10:00:00Z", None).await;
     pin_to_control(&pool, &workspace, &selected).await;
+    schedule_github(&pool, &workspace).await;
+    scheduled_run(
+        &pool,
+        &workspace,
+        1,
+        "2026-11-18T10:00:00Z",
+        "passed",
+        None,
+        &[&selected],
+    )
+    .await;
+    scheduled_run(
+        &pool,
+        &workspace,
+        2,
+        "2026-11-20T10:00:00Z",
+        "failed",
+        None,
+        &[&unselected],
+    )
+    .await;
 
     let (status, catalog) = get(&app, "/api/test-catalog", &reviewer).await;
     assert_eq!(status, StatusCode::OK);
@@ -621,6 +823,7 @@ async fn reviewers_see_only_selected_records_and_testers_and_participants_are_re
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0]["ruleId"], GITHUB);
     assert_eq!(entries[0]["scopes"][0]["checkId"], selected);
+    assert_eq!(entries[0]["scopes"][0]["result"], "passed");
     let (status, detail) = get(&app, &format!("/api/test-catalog/{GITHUB}"), &reviewer).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(detail["runs"].as_array().unwrap().len(), 1);
