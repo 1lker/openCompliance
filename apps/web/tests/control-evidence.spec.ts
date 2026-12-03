@@ -5,6 +5,7 @@ import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { recordedDigest } from "./support/recorded-digest";
 
 type Link = components["schemas"]["EvidenceLink"];
 type Attach = components["schemas"]["AttachEvidence"];
@@ -12,7 +13,7 @@ const operator: WorkspaceAccess = { workspaceId: "alpha", memberId: "alpha-opera
 const control: Control = {
   id: "12", title: "Approve production deployments",
   objective: "Capture an independent review of each production change.",
-  scope: "Production repositories", ownerMemberId: operator.memberId, ownerActive: true,
+  scope: "Production repositories", ownerMemberId: operator.memberId, ownerActive: true, reviewOverdue: false, hasEvidence: false,
   applicability: "applicable", applicabilityRationale: null, nextReviewOn: "2027-02-12",
   createdByMemberId: operator.memberId, createdAt: "2026-12-01T01:00:00Z",
   revision: 1, revisedByMemberId: operator.memberId, revisedAt: "2026-12-01T01:00:00Z",
@@ -171,7 +172,7 @@ test("pins an exact check, requires reselection after stale evidence and pages o
   await expect(confirmation.getByRole("heading")).toBeFocused();
   await expect(confirmation.getByText(check.title)).toBeVisible();
   await expect(confirmation.getByText("Failed", { exact: true })).toBeVisible();
-  await expect(confirmation.getByText(firstDigest)).toBeVisible();
+  await expect(recordedDigest(confirmation, firstDigest)).toBeVisible();
   await expect(confirmation.locator(`time[datetime="${check.checkedAt}"]`)).toBeVisible();
   await assertAccessibleAndContained(page);
   try {
@@ -186,14 +187,14 @@ test("pins an exact check, requires reselection after stale evidence and pages o
 
   await links.getByRole("button", { name: "Choose evidence again" }).click();
   await selectCheck(page);
-  await expect(confirmation.getByText(secondDigest)).toBeVisible();
+  await expect(recordedDigest(confirmation, secondDigest)).toBeVisible();
   expect(submitted).toHaveLength(1);
   await confirmation.getByRole("button", { name: "Confirm link" }).click();
   await expect(links.getByRole("status").filter({ hasText: "Evidence linked." })).toBeVisible();
   await expect(links.getByRole("button", { name: "Link evidence", exact: true })).toBeFocused();
   const pinned = links.getByRole("listitem").filter({ hasText: check.title });
   await expect(pinned.getByText("Control revision 1")).toBeVisible();
-  await expect(pinned.getByText(secondDigest)).toBeVisible();
+  await expect(recordedDigest(pinned, secondDigest)).toBeVisible();
   await expect(pinned.getByText("Failed", { exact: true })).toBeVisible();
   expect(submitted).toEqual([payload(1, firstDigest), payload(1, secondDigest)]);
 });
@@ -381,8 +382,8 @@ test("opens a verified pinned receipt, shows observations or empty state, and re
   await expect(receiptRegion.getByText(pinnedCheck.description)).toBeVisible();
   await expect(receiptRegion.getByText(pinnedCheck.repository, { exact: true })).toBeVisible();
   await expect(receiptRegion.getByText(pinnedCheck.rule)).toBeVisible();
-  await expect(receiptRegion.getByText(pinnedDigest)).toBeVisible();
-  await expect(receiptRegion.getByText(pinnedCaptureDigest)).toBeVisible();
+  await expect(recordedDigest(receiptRegion, pinnedDigest)).toBeVisible();
+  await expect(recordedDigest(receiptRegion, pinnedCaptureDigest)).toBeVisible();
   await expect(receiptRegion.locator(`time[datetime="${pinnedCheck.checkedAt}"]`)).toBeVisible();
   await expect(receiptRegion.locator(`time[datetime="${pinnedLink.linkedAt}"]`)).toBeVisible();
   await expect(receiptRegion.getByText("Control revision 1", { exact: true })).toBeVisible();
@@ -522,7 +523,7 @@ test("keeps pinned snapshot after live check changes and shows historic control 
   await expect(historicReceipt.getByText("Failed", { exact: true })).toBeVisible();
   await expect(historicReceipt.getByText("Passed", { exact: true })).toHaveCount(0);
   await expect(historicReceipt.getByText("Later live approval")).toHaveCount(0);
-  await expect(historicReceipt.getByText(pinnedDigest)).toBeVisible();
+  await expect(recordedDigest(historicReceipt, pinnedDigest)).toBeVisible();
   expect(liveCheckRequests).toEqual([]);
   expect(requestedReceiptDigests).toEqual([pinnedDigest]);
   await assertAccessibleAndContained(page);

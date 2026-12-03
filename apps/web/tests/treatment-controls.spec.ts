@@ -21,7 +21,7 @@ const risk: Risk = {
 };
 const current: Control = {
   id: "12", title: "Approve deployments", objective: "Required for customer deployments.",
-  scope: "Customer environments", ownerMemberId: operator.memberId, ownerActive: true,
+  scope: "Customer environments", ownerMemberId: operator.memberId, ownerActive: true, reviewOverdue: false, hasEvidence: false,
   applicability: "applicable", applicabilityRationale: null, nextReviewOn: "2027-03-01",
   createdAt: timestamp, createdByMemberId: operator.memberId, revision: 3, revisedAt: timestamp, revisedByMemberId: operator.memberId,
 };

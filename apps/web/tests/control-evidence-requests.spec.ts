@@ -5,12 +5,13 @@ import type { EvidenceRequest } from "../src/controls/evidenceRequestTransport";
 import type { ManualEvidence } from "../src/controls/manualEvidenceTransport";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { recordedDigest } from "./support/recorded-digest";
 
 const requester = { workspaceId: "custody-fixture", memberId: "requesting-operator", role: "operator" } satisfies WorkspaceAccess;
 const assignee = { ...requester, memberId: "assigned-operator" } satisfies WorkspaceAccess;
 const control: Control = {
   id: "17", title: "Rotate deployment approval keys", objective: "Record deployment key ownership.",
-  scope: "Production deployment repositories", ownerMemberId: requester.memberId, ownerActive: true, applicability: "applicable",
+  scope: "Production deployment repositories", ownerMemberId: requester.memberId, ownerActive: true, reviewOverdue: false, hasEvidence: false, applicability: "applicable",
   applicabilityRationale: null, nextReviewOn: "2027-03-01", createdByMemberId: requester.memberId,
   createdAt: "2026-12-02T01:23:45Z", revision: 1, revisedByMemberId: requester.memberId, revisedAt: "2026-12-02T01:23:45Z",
 };
@@ -165,7 +166,7 @@ test("submits a past request with an exact historical custody record and recogni
   await section.getByRole("button", { name: "Load older existing evidence", exact: true }).click();
   await section.getByRole("button", { name: `Choose evidence ${originalEvidence.id}`, exact: true }).press("Enter");
   await expect(section.getByRole("heading", { name: "Confirm existing evidence" })).toBeFocused();
-  await expect(section).toContainText(originalEvidence.documentDigest);
+  await expect(recordedDigest(section, originalEvidence.documentDigest)).toBeVisible();
   await expect(section).toContainText(originalEvidence.documentReference);
   const confirm = section.getByRole("button", { name: "Confirm evidence submission", exact: true });
   await confirm.press("Enter");
@@ -176,7 +177,7 @@ test("submits a past request with an exact historical custody record and recogni
   const row = panel.getByRole("listitem").filter({ hasText: open.prompt });
   await expect(row).toContainText(`Submitted by ${assignee.memberId}`);
   await expect(row).toContainText(`Recorded by ${requester.memberId}`);
-  await expect(row).toContainText(originalEvidence.documentDigest);
+  await expect(recordedDigest(row, originalEvidence.documentDigest)).toBeVisible();
   await expect(row.getByRole("link")).toHaveCount(0);
   // Only the submission flow pages past the first page, and it reads the first page before the older one.
   expect(pages.slice(openingReads).filter((before) => before !== null)).toEqual([currentEvidence.id]);
@@ -212,7 +213,7 @@ test("records new custody against the request's historical revision through only
   const form = await chooseNewSubmission(panel);
   await form.getByRole("button", { name: "Submit new evidence", exact: true }).press("Enter");
   await expect(panel.getByText("Evidence submitted.", { exact: true })).toBeVisible();
-  await expect(panel).toContainText(exact.documentDigest);
+  await expect(recordedDigest(panel, exact.documentDigest)).toBeVisible();
   await expect(panel).toContainText("Control revision 1");
   expect(writes).toHaveLength(1);
   expect(writes[0]).toEqual({ workspaceId: assignee.workspaceId, memberId: assignee.memberId, requestId: writes[0]?.requestId, submission: exact });
@@ -373,7 +374,7 @@ test("loads the exact custody record before accepting and retries the same revie
       : route.fulfill({ status: 200, json: { access: requester, request: accepted } });
   });
   const panel = await openRequests(page, changed);
-  await expect(panel).toContainText(originalEvidence.documentDigest);
+  await expect(recordedDigest(panel, originalEvidence.documentDigest)).toBeVisible();
   expect(details).toBe(0);
   await panel.getByRole("button", { name: "Review submission", exact: true }).press("Enter");
   await expect(panel.getByRole("alert")).toContainText("Could not load the submitted custody record.");
@@ -382,7 +383,7 @@ test("loads the exact custody record before accepting and retries the same revie
   const form = panel.getByRole("region", { name: "Review submitted evidence", exact: true });
   await expect(form.getByRole("heading", { name: "Review submitted evidence" })).toBeFocused();
   await expect(form).toContainText(originalEvidence.documentReference);
-  await expect(form).toContainText(originalEvidence.documentDigest);
+  await expect(recordedDigest(form, originalEvidence.documentDigest)).toBeVisible();
   await form.getByRole("button", { name: "Accept evidence", exact: true }).press("Enter");
   await form.getByLabel("Review reason").fill(`  ${acceptedReason}  `);
   const accept = form.getByRole("button", { name: "Record acceptance", exact: true });
@@ -392,7 +393,7 @@ test("loads the exact custody record before accepting and retries the same revie
   const saved = panel.getByRole("region", { name: "Internal review", exact: true });
   await expect(saved).toContainText("Accepted");
   await expect(saved).toContainText(`Reviewed by ${requester.memberId}`);
-  await expect(panel).toContainText(originalEvidence.documentDigest);
+  await expect(recordedDigest(panel, originalEvidence.documentDigest)).toBeVisible();
   await expect(panel.getByText("Evidence acceptance recorded.", { exact: true })).toBeVisible();
   await expect(panel.getByRole("heading", { name: "Evidence requests", exact: true })).toBeFocused();
   expect(writes).toHaveLength(2);
@@ -464,7 +465,7 @@ test("requests a historical follow-up and visits and submits its exact linked de
   expect(childWrite?.submission.kind).toBe("record");
   await linked.getByRole("button", { name: "Open parent request", exact: true }).press("Enter");
   await expect(linked).toContainText(open.prompt);
-  await expect(linked).toContainText(originalEvidence.documentDigest);
+  await expect(recordedDigest(linked, originalEvidence.documentDigest)).toBeVisible();
   await expect(linked.getByRole("region", { name: "Internal review", exact: true })).toContainText(followUpReason);
   await linked.getByRole("button", { name: "Back to evidence requests", exact: true }).press("Enter");
   await expect(openChild).toBeFocused();

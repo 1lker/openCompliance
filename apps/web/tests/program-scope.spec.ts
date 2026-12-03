@@ -13,7 +13,7 @@ const assignmentPath = /\/api\/controls\/12\/scope-links(?:\?|$)/;
 const operator = { workspaceId: "scope-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
 const control: Control = {
   id: "12", title: "Review production changes", objective: "Review changes before release.", scope: "Existing human scope",
-  ownerMemberId: operator.memberId, ownerActive: true, applicability: "applicable", applicabilityRationale: null,
+  ownerMemberId: operator.memberId, ownerActive: true, reviewOverdue: false, hasEvidence: false, applicability: "applicable", applicabilityRationale: null,
   nextReviewOn: "2027-02-01", createdAt: "2026-12-01T09:00:00Z", createdByMemberId: operator.memberId,
   revision: 2, revisedAt: "2026-12-01T12:00:00Z", revisedByMemberId: operator.memberId,
 };

@@ -3,12 +3,13 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { recordedDigest } from "./support/recorded-digest";
 
 type RecordEvidence = components["schemas"]["RecordManualEvidence"];
 const operator: WorkspaceAccess = { role: "operator", workspaceId: "alpha", memberId: "alpha-operator" };
 const control: Control = {
   id: "12", title: "Review emergency access", objective: "Verify temporary escalations.", scope: "Production",
-  ownerMemberId: operator.memberId, ownerActive: true, applicability: "applicable", applicabilityRationale: null,
+  ownerMemberId: operator.memberId, ownerActive: true, reviewOverdue: false, hasEvidence: false, applicability: "applicable", applicabilityRationale: null,
   nextReviewOn: "2027-02-01", createdAt: "2026-12-01T09:00:00Z", createdByMemberId: operator.memberId,
   revision: 2, revisedAt: "2026-12-01T12:00:00Z", revisedByMemberId: operator.memberId,
 };
@@ -107,7 +108,7 @@ test("records only document metadata with a stable retry and retains older manua
   const record = section.getByRole("listitem").filter({ hasText: metadata.title });
   await expect(record.getByText("Control revision 2", { exact: true })).toBeVisible();
   await expect(record.getByText(metadata.documentReference, { exact: true })).toBeVisible();
-  await expect(record.getByText(metadata.documentDigest, { exact: true })).toBeVisible();
+  await expect(recordedDigest(record, metadata.documentDigest)).toBeVisible();
   await expect(record.getByText(operator.memberId, { exact: true })).toBeVisible();
   await expect(record.locator(`time[datetime="${metadata.evidenceOn}"]`)).toBeVisible();
   await expect(record.locator('time[datetime="2026-12-02T12:30:00Z"]')).toBeVisible();

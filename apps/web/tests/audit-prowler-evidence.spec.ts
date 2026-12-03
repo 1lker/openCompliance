@@ -46,7 +46,7 @@ const control12: Control = {
   objective: "Prevent unintended public S3 exposure at the account level.",
   scope: "Production AWS Account 111122223333",
   ownerMemberId: "operator",
-  ownerActive: true,
+  ownerActive: true, reviewOverdue: false, hasEvidence: false,
   applicability: "applicable",
   applicabilityRationale: null,
   nextReviewOn: "2027-01-01",

@@ -13,7 +13,7 @@ const operator = { workspaceId: "statement-fixture", memberId: "fixture-operator
 const timestamp = "2026-12-02T10:11:12.123456Z";
 const current: Control = {
   id: "93", title: "Current control definition", objective: "Review the current production release.",
-  scope: "Production releases", ownerMemberId: operator.memberId, ownerActive: true, applicability: "applicable",
+  scope: "Production releases", ownerMemberId: operator.memberId, ownerActive: true, reviewOverdue: false, hasEvidence: false, applicability: "applicable",
   applicabilityRationale: null, nextReviewOn: "2027-02-01", createdAt: timestamp, createdByMemberId: operator.memberId,
   revision: 2, revisedAt: timestamp, revisedByMemberId: operator.memberId,
 };

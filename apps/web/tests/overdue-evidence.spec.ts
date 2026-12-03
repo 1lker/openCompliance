@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { recordedDigest } from "./support/recorded-digest";
 
 type Row = components["schemas"]["OverdueEvidenceRequest"];
 type EvidenceRequest = components["schemas"]["EvidenceRequest"];
@@ -19,7 +20,7 @@ const former: Row = { ...third, assigneeMemberId: "former-operator", assigneeAct
   prompt: `Record the former owner’s receipt ${"r".repeat(260)}` };
 const current: Control = {
   id: old.controlId, title: "Current deployment control", objective: "Maintain deployment evidence.", scope: "Fixture deployments",
-  ownerMemberId: actor.memberId, ownerActive: true, applicability: "applicable", applicabilityRationale: null, nextReviewOn: "2027-01-15",
+  ownerMemberId: actor.memberId, ownerActive: true, reviewOverdue: false, hasEvidence: false, applicability: "applicable", applicabilityRationale: null, nextReviewOn: "2027-01-15",
   createdAt: "2026-11-03T08:11:00Z", createdByMemberId: actor.memberId,
   revision: 3, revisedAt: "2026-12-03T08:11:00Z", revisedByMemberId: actor.memberId,
 };
@@ -116,7 +117,7 @@ test("opens an exact overdue request by keyboard and submits evidence to its pin
   await form.getByRole("button", { name: "Submit new evidence" }).press("Enter");
   await expect(entry.getByText("Evidence submitted.", { exact: true })).toBeVisible();
   await expect(entry).toContainText("Control revision 1");
-  await expect(entry).toContainText(digest);
+  await expect(recordedDigest(entry, digest)).toBeVisible();
   expect(body).toEqual({ workspaceId: actor.workspaceId, memberId: actor.memberId, requestId: body?.requestId,
     submission: { kind: "record", title: "Custody receipt", documentReference: "rotation-2026", documentDigest: digest, evidenceOn: "2026-12-10" } });
   expect(found).toEqual(["latest control", "exact request"]);

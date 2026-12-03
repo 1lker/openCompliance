@@ -10,7 +10,7 @@ const engagement = {
 } satisfies components["schemas"]["AuditEngagement"];
 const control = {
   id: "12", title: "Quarterly access review", objective: "Confirm timely review", scope: "Production",
-  ownerMemberId: "operator", ownerActive: true, applicability: "applicable", applicabilityRationale: null,
+  ownerMemberId: "operator", ownerActive: true, reviewOverdue: false, hasEvidence: false, applicability: "applicable", applicabilityRationale: null,
   nextReviewOn: "2027-01-12", createdByMemberId: "operator", createdAt: "2026-12-01T01:00:00Z",
   revision: 1, revisedByMemberId: "operator", revisedAt: "2026-12-01T01:00:00Z",
 } satisfies components["schemas"]["Control"];

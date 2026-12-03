@@ -28,7 +28,7 @@ const controlsPath = /\/api\/controls(?:\?|$)/;
 const olderControlPath = "**/api/controls/12/revisions?before=3";
 const compensating: Control = {
   id: "12", revision: 3, title: "Review production releases", objective: "Check all primary releases.",
-  scope: "Production deploys", ownerMemberId: operator.memberId, ownerActive: true, applicability: "applicable",
+  scope: "Production deploys", ownerMemberId: operator.memberId, ownerActive: true, reviewOverdue: false, hasEvidence: false, applicability: "applicable",
   applicabilityRationale: null, nextReviewOn: "2038-01-01", createdByMemberId: operator.memberId, createdAt: check.checkedAt,
   revisedByMemberId: operator.memberId, revisedAt: proposal.proposedAt,
 };

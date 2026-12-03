@@ -9,7 +9,7 @@ type Reference = components["schemas"]["FrameworkReference"];
 const operator = { workspaceId: "framework-fixture", memberId: "fixture-operator", role: "operator" } satisfies WorkspaceAccess;
 const control: Control = {
   id: "12", title: "Review production changes", objective: "Review changes before release.", scope: "Production",
-  ownerMemberId: operator.memberId, ownerActive: true, applicability: "applicable", applicabilityRationale: null,
+  ownerMemberId: operator.memberId, ownerActive: true, reviewOverdue: false, hasEvidence: false, applicability: "applicable", applicabilityRationale: null,
   nextReviewOn: "2027-02-01", createdAt: "2026-12-01T09:00:00Z", createdByMemberId: operator.memberId,
   revision: 2, revisedAt: "2026-12-01T12:00:00Z", revisedByMemberId: operator.memberId,
 };
@@ -37,7 +37,7 @@ async function openReferences(page: Page) {
 }
 
 async function addCitation(page: Page, section: Locator, framework: string, edition: string, code: string) {
-  await section.getByRole("button", { name: "Add framework reference", exact: true }).click();
+  await section.getByRole("button", { name: "Add reference", exact: true }).click();
   const form = section.getByRole("region", { name: "Add framework reference", exact: true });
   await form.getByRole("combobox", { name: "Framework" }).click();
   await page.getByRole("option", { name: framework, exact: true }).click();
@@ -140,9 +140,9 @@ test("requires explicit reload and re-entry on a changed revision and preserves 
   expect(revisionReads).toBe(0);
   await page.getByRole("tab", { name: "Evidence", exact: true }).click();
   await page.getByRole("tab", { name: "Mappings", exact: true }).click();
-  await expect(section.getByRole("button", { name: "Add framework reference", exact: true })).toHaveCount(0);
+  await expect(section.getByRole("button", { name: "Add reference", exact: true })).toHaveCount(0);
   await section.getByRole("button", { name: "Reload control revision" }).click();
-  await section.getByRole("button", { name: "Add framework reference", exact: true }).click();
+  await section.getByRole("button", { name: "Add reference", exact: true }).click();
   form = section.getByRole("region", { name: "Add framework reference", exact: true });
   await expect(form).toContainText("Control revision 3");
   await expect(form.getByRole("textbox", { name: /^Edition/ })).toBeEmpty();

@@ -12,7 +12,7 @@ const first: Control = {
   objective: "Record a review before production changes are released.",
   scope: "Production repositories",
   ownerMemberId: "former-owner",
-  ownerActive: false,
+  ownerActive: false, reviewOverdue: false, hasEvidence: false,
   applicability: "excluded",
   applicabilityRationale: "Production releases are managed by the hosting partner.",
   nextReviewOn: "2027-02-12",
@@ -80,13 +80,13 @@ test("browses controls by keyboard, shows inactive owners and retries older page
   const details = page.getByRole("region", { name: first.title });
   await expect(details.getByText(first.objective)).toBeVisible();
   await expect(details.getByText(first.applicabilityRationale!)).toBeVisible();
-  await expect(details.getByText(/inactive/)).toBeVisible();
+  await expect(details.getByText("Inactive", { exact: true })).toBeVisible();
   await expect(details.locator(`time[datetime="${first.nextReviewOn}"]`)).toBeVisible();
   for (const back of await page.getByRole("button", { name: "Back to controls" }).all()) await back.click();
   await page.getByRole("button", { name: "Load older controls" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Could not load older controls." })).toBeVisible();
   await expect(firstButton).toBeVisible();
-  await page.getByRole("button", { name: "Retry loading older controls" }).click();
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
   await expect(page.getByRole("link", { name: older.title, exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Load older controls" })).toHaveCount(0);
   const accessibility = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
@@ -367,7 +367,7 @@ test("confirms a replayed revision and only reopens editing after loading the cu
     await expect(save).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Cancel" })).toHaveCount(0);
     await expect(page.getByRole("table", { name: "Control definitions" })).toHaveCount(0);
-    await page.getByRole("button", { name: "Retry loading current revision" }).click();
+    await page.getByRole("button", { name: "Retry", exact: true }).click();
     const detail = page.getByRole("region", { name: original.title, exact: true });
     await expect(detail.getByText("Revision 3", { exact: true })).toBeVisible();
     await expect(detail.getByText(concurrent.objective, { exact: true })).toBeVisible();

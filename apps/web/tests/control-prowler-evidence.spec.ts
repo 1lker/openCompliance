@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { recordedDigest } from "./support/recorded-digest";
 
 type AttachProwler = components["schemas"]["AttachProwlerEvidence"];
 type ProwlerEvidence = components["schemas"]["ProwlerEvidence"];
@@ -21,7 +22,7 @@ const control: Control = {
   objective: "Keep S3 account-level public access block enabled for the scoped AWS account.",
   scope: `AWS commercial account ${ACCOUNT}`,
   ownerMemberId: operator.memberId,
-  ownerActive: true,
+  ownerActive: true, reviewOverdue: false, hasEvidence: false,
   applicability: "applicable",
   applicabilityRationale: null,
   nextReviewOn: "2027-02-01",
@@ -256,7 +257,7 @@ test("validates UTF-8 and 256 KiB boundaries, preserves exact bytes, retries wit
     await expect(row).toContainText("Coverage: Complete");
     await expect(row).toContainText("Freshness at import: Recent");
     await expect(row).toContainText("Control revision 2 (current revision)");
-    await expect(row).toContainText(`sha256:${"a".repeat(64)}`);
+    await expect(recordedDigest(row, `sha256:${"a".repeat(64)}`)).toBeVisible();
     await expect(row.locator('time[datetime="2026-12-03T08:15:00Z"]')).toBeVisible();
     await expect(row.locator('time[datetime="2026-12-03T08:30:00Z"]')).toBeVisible();
     await expect(section).not.toContainText("synthetic-secret-marker-must-not-render");
@@ -541,13 +542,13 @@ test("aborts held requests on control switch and blocks non-operator access", as
     for (const back of await page.getByRole("button", { name: "Back to controls" }).all()) await back.click();
     await page.getByRole("link", { name: otherControl.title, exact: true }).click();
     await expect(page.getByRole("region", { name: control.title, exact: true })).toHaveCount(0);
-    await expect(section.getByText(historicalRecord.sourceDigest, { exact: true })).toHaveCount(0);
+    await expect(recordedDigest(section, historicalRecord.sourceDigest)).toHaveCount(0);
     await expect(page.getByRole("heading", { name: otherControl.title, exact: true })).toBeVisible();
   } finally {
     releaseRead();
   }
 
-  await expect(page.getByText(historicalRecord.sourceDigest, { exact: true })).toHaveCount(0);
+  await expect(recordedDigest(page.locator("body"), historicalRecord.sourceDigest)).toHaveCount(0);
   const operatorReads = reads;
 
   // Reviewer cannot access Controls or trigger Prowler requests

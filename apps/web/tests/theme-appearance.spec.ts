@@ -112,7 +112,7 @@ const sampleCompensatingControl: Control = {
   objective: "Ensure every production change has an independent approval record.",
   scope: "Production repositories and deployment pipelines.",
   ownerMemberId: operatorAccess.memberId,
-  ownerActive: true,
+  ownerActive: true, reviewOverdue: false, hasEvidence: false,
   applicability: "applicable",
   applicabilityRationale: null,
   nextReviewOn: "2027-02-01",
