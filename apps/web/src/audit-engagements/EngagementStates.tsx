@@ -4,7 +4,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Icon, type IconName } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
-import { formatUtcDate } from "./helpers";
+import { DateText } from "../ui/DateText";
 import type { GoverningDateKind, PeriodState, RecordPeriod } from "./types";
 
 type StateTone = "neutral" | "warning";
@@ -73,7 +73,7 @@ export function PeriodAnswerText({ answer, failed = false }: { answer?: RecordPe
   return (
     <StateText icon={inside ? "check" : "warning"} tone={inside ? "neutral" : "warning"}>
       {GOVERNING_DATE_LABELS[answer.governingDateKind]}{" "}
-      <time dateTime={answer.governingDate}>{formatUtcDate(answer.governingDate)}</time>
+      <DateText value={answer.governingDate} />
       {inside ? " · in period" : " · outside period"}
     </StateText>
   );

@@ -254,18 +254,6 @@ export function isValidIsoDate(value: unknown): value is string {
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
-const utcDateFormatter = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric",
-  month: "short",
-  year: "numeric",
-  timeZone: "UTC",
-});
-
-/** A validated calendar date the way every screen shows dates: "2 Nov 2025". */
-export function formatUtcDate(isoDate: string): string {
-  return utcDateFormatter.format(new Date(`${isoDate}T00:00:00Z`));
-}
-
 export function isValidTitle(value: string): boolean {
   const trimmed = value.trim();
   if (!trimmed) return false;
