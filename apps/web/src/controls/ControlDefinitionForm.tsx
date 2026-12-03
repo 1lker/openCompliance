@@ -8,11 +8,11 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
 import { isValidMemberId } from "../assignment-members/transport";
-import { ControlApiError, isControlDate, type Control, type ControlDefinition } from "./transport";
+import { ControlApiError, isControlDate, type Control, type ControlDefinition, type ControlWriteResult } from "./transport";
 
 function validText(value: string, limit: number) {
   return !value.includes("\0") && [...value].length <= limit;
@@ -28,34 +28,48 @@ function createFailure(failure: unknown) {
   return "Could not save this control. Try again.";
 }
 
-export default function CreateControlForm({
+export default function ControlDefinitionForm({
   access,
+  initial,
   onAccessChange,
   save,
+  onLoadLatest,
   onSaved,
   onCancel,
 }: {
   access: WorkspaceAccess;
+  initial?: Control;
   onAccessChange: (error?: ApiError) => void;
-  save: (definition: ControlDefinition, requestId: string) => Promise<Control | undefined>;
-  onSaved: (control: Control) => void;
+  save: (definition: ControlDefinition, requestId: string, signal: AbortSignal) => Promise<ControlWriteResult | undefined>;
+  onLoadLatest?: (signal: AbortSignal) => Promise<void>;
+  onSaved: (result: ControlWriteResult) => void;
   onCancel: () => void;
 }) {
-  const [title, setTitle] = useState("");
-  const [objective, setObjective] = useState("");
-  const [scope, setScope] = useState("");
-  const [ownerMemberId, setOwnerMemberId] = useState("");
-  const [applicability, setApplicability] = useState<ControlDefinition["applicability"]>("applicable");
-  const [rationale, setRationale] = useState("");
-  const [reviewDate, setReviewDate] = useState<ISODateString>();
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [objective, setObjective] = useState(initial?.objective ?? "");
+  const [scope, setScope] = useState(initial?.scope ?? "");
+  const [ownerMemberId, setOwnerMemberId] = useState(initial?.ownerActive ? initial.ownerMemberId : "");
+  const [applicability, setApplicability] = useState<ControlDefinition["applicability"]>(initial?.applicability ?? "applicable");
+  const [rationale, setRationale] = useState(initial?.applicabilityRationale ?? "");
+  const [reviewDate, setReviewDate] = useState(initial?.nextReviewOn as ISODateString | undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [conflict, setConflict] = useState(false);
   const pending = useRef(false);
+  const lifetime = useRef<AbortController | null>(null);
   const prior = useRef<{ key: string; id: string } | undefined>(undefined);
+  const locked = busy || conflict;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    lifetime.current = controller;
+    return () => controller.abort();
+  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending.current) return;
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted || pending.current || conflict) return;
     const definition = {
       title: title.trim(),
       objective: objective.trim(),
@@ -103,24 +117,45 @@ export default function CreateControlForm({
     setBusy(true);
     setError("");
     try {
-      const created = await save(definition, prior.current.id);
-      if (created) onSaved(created);
+      const result = await save(definition, prior.current.id, signal);
+      if (!signal.aborted && result) onSaved(result);
     } catch (failure) {
-      setError(createFailure(failure));
+      if (signal.aborted) return;
+      if (initial && failure instanceof ControlApiError && failure.status === 409 && failure.code === "revision_changed") {
+        setConflict(true);
+      } else {
+        setError(createFailure(failure));
+      }
     } finally {
       pending.current = false;
-      setBusy(false);
+      if (!signal.aborted) setBusy(false);
+    }
+  }
+
+  async function loadLatest() {
+    const signal = lifetime.current?.signal;
+    if (!signal || signal.aborted || !onLoadLatest || pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await onLoadLatest(signal);
+    } catch {
+      if (!signal.aborted) setError("Could not load the latest revision. Try again.");
+    } finally {
+      pending.current = false;
+      if (!signal.aborted) setBusy(false);
     }
   }
 
   return (
-    <VStack as="section" aria-labelledby="create-control-heading" gap={3}>
-      <Heading level={2} id="create-control-heading">New control definition</Heading>
+    <VStack as="section" aria-labelledby="control-form-heading" gap={3}>
+      <Heading level={2} id="control-form-heading">{initial ? "Edit control definition" : "New control definition"}</Heading>
       <form noValidate onSubmit={(event) => void submit(event)}>
         <VStack gap={4} maxWidth="42rem">
-          <TextInput label="Title" value={title} onChange={setTitle} hasAutoFocus isRequired isDisabled={busy} />
-          <TextArea label="Objective" value={objective} onChange={setObjective} rows={3} isRequired isDisabled={busy} />
-          <TextArea label="Scope" value={scope} onChange={setScope} rows={3} isRequired isDisabled={busy} />
+          <TextInput label="Title" value={title} onChange={setTitle} hasAutoFocus isRequired isDisabled={locked} />
+          <TextArea label="Objective" value={objective} onChange={setObjective} rows={3} isRequired isDisabled={locked} />
+          <TextArea label="Scope" value={scope} onChange={setScope} rows={3} isRequired isDisabled={locked} />
           <AssignmentMemberSelector
             access={access}
             role="operator"
@@ -129,13 +164,13 @@ export default function CreateControlForm({
             onChange={setOwnerMemberId}
             onAuthFailure={(failure) => onAccessChange(failure?.status === 404 ? undefined : failure)}
             isRequired
-            isDisabled={busy}
+            isDisabled={locked}
           />
           <RadioList
             label="Applicability"
             value={applicability}
             onChange={(value) => { if (value === "applicable" || value === "excluded") setApplicability(value); }}
-            isDisabled={busy}
+            isDisabled={locked}
           >
             <RadioListItem value="applicable" label="Applicable" />
             <RadioListItem value="excluded" label="Excluded" />
@@ -147,12 +182,21 @@ export default function CreateControlForm({
             onChange={setRationale}
             rows={3}
             isRequired={applicability === "excluded"}
-            isDisabled={busy}
+            isDisabled={locked}
           />
-          <DateInput label="Next review date" presentation="native" value={reviewDate} onChange={setReviewDate} isRequired isDisabled={busy} />
+          <DateInput label="Next review date" presentation="native" value={reviewDate} onChange={setReviewDate} isRequired isDisabled={locked} />
+          {conflict && (
+            <Text as="p" role="alert">
+              This control has a newer revision. Load the latest revision to replace this draft before editing again.
+            </Text>
+          )}
           {error && <Text as="p" role="alert">{error}</Text>}
           <HStack gap={2} wrap="wrap">
-            <Button type="submit" label="Save control" variant="primary" isLoading={busy} isDisabled={busy} />
+            {conflict ? (
+              <Button type="button" label="Load latest revision" variant="primary" isLoading={busy} onClick={() => void loadLatest()} />
+            ) : (
+              <Button type="submit" label={initial ? "Save revision" : "Save control"} variant="primary" isLoading={busy} isDisabled={busy} />
+            )}
             <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={onCancel} />
           </HStack>
         </VStack>
