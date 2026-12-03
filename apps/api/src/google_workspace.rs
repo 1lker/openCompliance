@@ -1,5 +1,7 @@
 //! Read-only Google Directory observations for an explicitly selected super-admin roster.
 
+pub mod oauth;
+
 use std::{collections::BTreeSet, fmt, time::Duration};
 
 use reqwest::{Client, StatusCode, header, redirect::Policy};

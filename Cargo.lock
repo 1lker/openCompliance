@@ -1508,6 +1508,7 @@ dependencies = [
  "chrono",
  "getrandom 0.4.3",
  "jsonwebtoken",
+ "oauth2",
  "openidconnect",
  "reqwest",
  "serde",
