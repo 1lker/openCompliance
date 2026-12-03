@@ -288,7 +288,8 @@
           "id": "audit-periods",
           "title": "Audit windows, population, and sampling",
           "description": "Record the audit period, population coverage, sample selection, and the exact evidence version used.",
-          "status": "planned"
+          "status": "in_progress",
+          "pullRequest": 79
         },
         {
           "id": "evidence-requests",
