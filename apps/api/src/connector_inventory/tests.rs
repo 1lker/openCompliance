@@ -540,6 +540,120 @@ async fn rotated_reference_serves_the_next_run_and_the_old_one_is_retired_after_
     assert_eq!(stored, None);
 }
 
+/// The issue's success flow in one pass: two repositories, validate, rotate, a complete
+/// run, then disconnect with the history still readable and exportable.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn validate_rotate_run_and_disconnect_keep_one_connector_history() {
+    let test = fixture().await;
+    seed_schedule(&test.pool, &test.workspace).await;
+    std::fs::write(test.secrets.join("github_app_key_2026"), private_key()).unwrap();
+    let check = format!("github-approval-{}", access::random_token().unwrap());
+    sqlx::query(
+        "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+         VALUES ($1,$2,'Independent approval','Approved before merge','example/app',
+                 '2026-11-01','passed','Independent approval')",
+    )
+    .bind(&test.workspace)
+    .bind(&check)
+    .execute(&test.pool)
+    .await
+    .unwrap();
+    let request = |method: Method, path: &'static str, body: Option<Value>| {
+        let router = test.router.clone();
+        let cookie = test.operator.clone();
+        async move { json_call(&router, &cookie, method, path, body).await }
+    };
+
+    let scope = "/api/connectors/inventory/github/scope";
+    let validate = "/api/connectors/inventory/github/validate";
+    let (status, _) = request(
+        Method::PUT,
+        scope,
+        Some(json!({"resources": ["example/app", "example/docs"]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, validation) = request(Method::POST, validate, None).await;
+    let reachable: Vec<_> = validation["resources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| (item["resource"].clone(), item["reachable"].clone()))
+        .collect();
+    assert_eq!(
+        reachable,
+        [
+            (json!("example/app"), json!(true)),
+            (json!("example/docs"), json!(false))
+        ]
+    );
+
+    let (status, _) = request(
+        Method::PUT,
+        scope,
+        Some(json!({"resources": ["example/app"]})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, validation) = request(Method::POST, validate, None).await;
+    assert_eq!(validation["connector"]["health"], "healthy");
+
+    let (status, rotated) = request(
+        Method::PUT,
+        "/api/connectors/inventory/github/secret-reference",
+        Some(json!({"reference": "github_app_key_2026"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{rotated}");
+    assert!(
+        github::prepare_run(&test.pool, &test.connection)
+            .await
+            .unwrap()
+    );
+    seed_run(&test.pool, &test.workspace, 1, "2026-11-02T00:00:00Z", true).await;
+    let mut tx = test.pool.begin().await.unwrap();
+    github::finish_run(&mut tx, &test.workspace, true, Some("no_changes"))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let (_, inventory) = request(Method::GET, "/api/connectors/inventory", None).await;
+    let completed = github(&inventory);
+    assert_eq!(completed["health"], "healthy");
+    assert_eq!(completed["lastRunCoverage"], "complete");
+    assert_eq!(completed["previousSecretReference"], Value::Null);
+
+    let (status, _) = request(
+        Method::POST,
+        "/api/connectors/inventory/github/disconnect",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        !github::prepare_run(&test.pool, &test.connection)
+            .await
+            .unwrap()
+    );
+    let (_, inventory) = request(Method::GET, "/api/connectors/inventory", None).await;
+    let disconnected = github(&inventory);
+    assert_eq!(disconnected["collection"], "disconnected");
+    assert_eq!(disconnected["resources"], json!(["example/app"]));
+    assert_eq!(
+        disconnected["lastCompleteRunAt"],
+        completed["lastCompleteRunAt"]
+    );
+    let (status, _) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        &format!("/api/checks/{check}/export"),
+        Some(json!({"workspaceId": test.workspace})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn only_operators_of_the_workspace_reach_inventory_routes() {
