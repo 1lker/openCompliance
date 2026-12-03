@@ -2734,6 +2734,7 @@ export interface components {
             controlRevision: number;
             edition: string;
             framework: string;
+            legacyFramework: null | components["schemas"]["Framework"];
             /** Format: date-time */
             mappedAt: string;
             mappedByMemberId: string;

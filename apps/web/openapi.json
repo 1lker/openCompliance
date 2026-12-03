@@ -16604,6 +16604,7 @@
           "edition",
           "packName",
           "packActive",
+          "legacyFramework",
           "requirementIdentifier",
           "requirementTitle",
           "controlRevision",
@@ -16620,6 +16621,17 @@
           },
           "framework": {
             "type": "string"
+          },
+          "legacyFramework": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Framework",
+                "description": "The framework the pack's requirements are also recorded under as free-text citations, if any."
+              }
+            ]
           },
           "mappedAt": {
             "type": "string",
