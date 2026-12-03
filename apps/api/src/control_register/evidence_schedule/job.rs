@@ -4,13 +4,10 @@
 use chrono::NaiveDate;
 use sqlx::PgPool;
 
-use super::{
-    TODAY,
-    periods::{PeriodRequestInput, PeriodRequestOutcome, request_period},
-};
+use super::periods::{PeriodRequestInput, PeriodRequestOutcome, request_period};
 use crate::{
     AppState,
-    control_register::{LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION},
+    control_register::{LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, TODAY_UTC},
     github_schedule::POLL_INTERVAL,
 };
 
@@ -31,7 +28,8 @@ pub(crate) async fn run_once(pool: &PgPool, day: Option<NaiveDate>) -> Result<u6
     run_for(pool, day, None).await
 }
 
-/// [`run_once`] limited to one workspace when `workspace` is given.
+/// [`run_once`] limited to one workspace when `workspace` is given. A control whose request
+/// cannot be created is logged and skipped; the run continues with the next control.
 pub(crate) async fn run_for(
     pool: &PgPool,
     day: Option<NaiveDate>,
@@ -42,14 +40,17 @@ pub(crate) async fn run_for(
          FROM program_controls c
          {LATEST_CONTROL_REVISION}
          CROSS JOIN LATERAL (SELECT COALESCE(latest.definition,{ORIGINAL_DEFINITION}) AS definition) snapshot
+         CROSS JOIN LATERAL (
+             SELECT period FROM control_evidence_schedule_periods(c.workspace_id,c.id,COALESCE($1::date,{TODAY_UTC})) period
+             WHERE period @> COALESCE($1::date,{TODAY_UTC})
+         ) current
          WHERE snapshot.definition->>'evidenceCadence'='periodic_manual'
            AND snapshot.definition->>'applicability'='applicable'
            AND ($2::text IS NULL OR c.workspace_id=$2)
            AND NOT EXISTS (
-               SELECT 1 FROM control_evidence_request_periods period
-               WHERE (period.workspace_id,period.control_id)=(c.workspace_id,c.id)
-                 AND period.period_start=lower(control_evidence_period(
-                     snapshot.definition->>'evidenceInterval',COALESCE($1::date,{TODAY})))
+               SELECT 1 FROM control_evidence_request_periods existing
+               WHERE (existing.workspace_id,existing.control_id)=(c.workspace_id,c.id)
+                 AND daterange(existing.period_start,existing.period_end,'[]') && current.period
            )
          ORDER BY c.workspace_id,c.id"
     ))
@@ -59,35 +60,57 @@ pub(crate) async fn run_for(
     .await?;
     let mut created = 0;
     for (workspace, control) in due {
-        let mut tx = pool.begin().await?;
-        let locked: Option<bool> = sqlx::query_scalar(
-            "SELECT true FROM program_controls WHERE workspace_id=$1 AND id=$2 FOR UPDATE",
-        )
-        .bind(&workspace)
-        .bind(control)
-        .fetch_optional(&mut *tx)
-        .await?;
-        if locked.is_none() {
-            continue;
+        match request_for(pool, &workspace, control, day).await {
+            Ok(true) => created += 1,
+            Ok(false) => {}
+            Err(error) => {
+                tracing::warn!(
+                    workspace = %workspace,
+                    control,
+                    %error,
+                    "Recurring evidence request could not be created for a control"
+                );
+            }
         }
-        let outcome = request_period(
-            &mut tx,
-            PeriodRequestInput {
-                workspace: &workspace,
-                control,
-                day,
-                exact_start: false,
-                expected_revision: None,
-                requested_by: None,
-                request_id: None,
-            },
-        )
-        .await
-        .map_err(|_| sqlx::Error::RowNotFound)?;
-        if let PeriodRequestOutcome::Created { .. } = outcome {
-            created += 1;
-        }
-        tx.commit().await?;
     }
     Ok(created)
+}
+
+/// Requests the period containing `day` for one control under its row lock. Returns whether a
+/// request was created.
+async fn request_for(
+    pool: &PgPool,
+    workspace: &str,
+    control: i64,
+    day: Option<NaiveDate>,
+) -> Result<bool, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    let locked: Option<bool> = sqlx::query_scalar(
+        "SELECT true FROM program_controls WHERE workspace_id=$1 AND id=$2 FOR UPDATE",
+    )
+    .bind(workspace)
+    .bind(control)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if locked.is_none() {
+        return Ok(false);
+    }
+    let outcome = request_period(
+        &mut tx,
+        PeriodRequestInput {
+            workspace,
+            control,
+            day,
+            exact_start: false,
+            expected_revision: None,
+            requested_by: None,
+            request_id: None,
+        },
+    )
+    .await?;
+    let PeriodRequestOutcome::Created { .. } = outcome else {
+        return Ok(false);
+    };
+    tx.commit().await?;
+    Ok(true)
 }

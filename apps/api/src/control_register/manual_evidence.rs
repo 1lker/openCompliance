@@ -48,7 +48,7 @@ pub(crate) struct RecordManualEvidence {
 }
 
 /// The period an evidence record covers and how long it stays valid. Without a period the
-/// record covers its evidence date only.
+/// record covers its evidence date only; with one, the evidence date falls within it.
 #[derive(Clone, Copy, Debug, Default, Deserialize, FromRow, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct EvidenceDates {
@@ -75,8 +75,19 @@ impl EvidenceDates {
         {
             return Err(invalid());
         }
+        if self.covers_from.is_some_and(|from| evidence_on < from)
+            || self.covers_to.is_some_and(|to| evidence_on > to)
+        {
+            return Err(evidence_outside_period());
+        }
         Ok(())
     }
+}
+
+/// The evidenced activity must have happened within the period the record covers: an older or
+/// later activity never evidences that period.
+pub(crate) fn evidence_outside_period() -> ApiFailure {
+    api_error(StatusCode::BAD_REQUEST, "evidence_date_outside_period")
 }
 
 impl RecordManualEvidence {
@@ -222,7 +233,7 @@ pub(crate) async fn list(
     responses(
         (status = 200, description = "Original manual evidence record for the exact request", body = ManualEvidenceResponse),
         (status = 201, description = "Custodian document metadata recorded for the current control revision", body = ManualEvidenceResponse),
-        (status = 400, description = "Invalid control ID, date or document metadata", body = ApiError),
+        (status = 400, description = "Invalid control ID, date or document metadata, or an evidence date outside the covered period (evidence_date_outside_period)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or session binding refused", body = ApiError),
         (status = 404, description = "Control unavailable in this scope", body = ApiError),

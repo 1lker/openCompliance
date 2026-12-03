@@ -25,7 +25,20 @@ const CONTROL_FIELDS: &str = "SELECT c.id::text AS id, c.created_by_member_id, c
                WHERE owner.workspace_id = c.workspace_id
                  AND owner.member_id = snapshot.definition->>'ownerMemberId'
                  AND owner.role = 'operator'
-           ) AS owner_active";
+           ) AS owner_active,
+           jsonb_build_object(
+               'id', snapshot.definition->>'ownerMemberId',
+               'displayName', COALESCE((
+                   SELECT profile.display_name FROM workspace_member_profiles profile
+                   WHERE (profile.workspace_id, profile.member_id) = (c.workspace_id, snapshot.definition->>'ownerMemberId')
+               ), ''),
+               'active', EXISTS (
+                   SELECT 1 FROM workspace_members owner
+                   WHERE owner.workspace_id = c.workspace_id
+                     AND owner.member_id = snapshot.definition->>'ownerMemberId'
+                     AND owner.role = 'operator'
+               )
+           ) AS owner";
 
 const ORIGINAL_DEFINITION: &str = "jsonb_build_object(
     'title', c.title, 'objective', c.objective, 'scope', c.scope, 'ownerMemberId', c.owner_member_id,
@@ -191,6 +204,9 @@ struct Control {
     revised_by_member_id: String,
     revised_at: DateTime<Utc>,
     owner_active: bool,
+    /// The owner by display name.
+    #[sqlx(json)]
+    owner: evidence_schedule::periods::PersonRef,
 }
 
 #[derive(Serialize, ToSchema)]

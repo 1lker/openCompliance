@@ -10,7 +10,10 @@ use utoipa::ToSchema;
 
 use super::{
     LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, evidence_on,
-    evidence_schedule::{Freshness, freshness_join},
+    evidence_schedule::{
+        Freshness, freshness_join,
+        periods::{PersonRef, person},
+    },
     invalid, manual_evidence_on, not_found, operator, positive_id,
     program_scope::ScopeKind,
 };
@@ -36,7 +39,10 @@ struct ReadinessScopeEntry {
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 enum RecordedEvidenceStatus {
+    /// Fresh (current or due soon) evidence on the current revision.
     Current,
+    /// Evidence on the current revision, none of it fresh: not counted as evidenced.
+    Stale,
     EarlierOnly,
     None,
 }
@@ -49,6 +55,8 @@ struct ScopeEvidenceControl {
     revision: i32,
     owner_member_id: String,
     owner_active: bool,
+    /// The owner by display name.
+    owner: PersonRef,
     evidence_status: RecordedEvidenceStatus,
     has_current_manual_evidence: bool,
     has_current_check_evidence: bool,
@@ -71,8 +79,10 @@ struct ScopeCheckOutcomes {
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct ScopeEvidenceCounts {
-    /// Current applicable controls with evidence pinned to their current revision.
+    /// Current applicable controls with fresh (current or due soon) evidence on their current revision.
     current_evidence: i64,
+    /// Current applicable controls whose evidence on the current revision is stale.
+    stale_evidence: i64,
     /// Current applicable controls linked to this scope, with evidence only on earlier revisions linked to this same scope.
     earlier_evidence_only: i64,
     /// Current applicable controls linked to this scope with no qualifying evidence on any revision.
@@ -125,7 +135,7 @@ pub(crate) struct ControlEvidenceReadiness {
         ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page")
     ),
     responses(
-        (status = 200, description = "Recorded evidence presence and pinned check outcomes for up to 30 current applicable controls in the selected scope, newest ID first, with unpaged counts", body = ControlEvidenceReadiness),
+        (status = 200, description = "Evidence freshness, recorded evidence and pinned check outcomes for up to 30 current applicable controls in the selected scope, newest ID first, with unpaged counts; stale evidence never counts as current", body = ControlEvidenceReadiness),
         (status = 400, description = "Invalid scope entry ID or page cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Scope entry unavailable in this workspace or role", body = ApiError),
@@ -191,7 +201,8 @@ pub(crate) async fn list(
             SELECT control.*,
                    CASE
                        WHEN NOT linked_current THEN 'earlier_scope_only'
-                       WHEN has_manual OR has_check THEN 'current'
+                       WHEN freshness IN ('current','due_soon') THEN 'current'
+                       WHEN has_manual OR has_check THEN 'stale'
                        WHEN EXISTS (
                            SELECT 1 FROM scoped_links earlier
                            WHERE (earlier.workspace_id,earlier.control_id)=(control.workspace_id,control.id)
@@ -209,6 +220,7 @@ pub(crate) async fn list(
                 jsonb_build_object('id',scope.id::text,'kind',scope.kind,'name',scope.name) AS scope_entry,
                 (SELECT jsonb_build_object(
                     'currentEvidence',count(*) FILTER (WHERE evidence_status='current'),
+                    'staleEvidence',count(*) FILTER (WHERE evidence_status='stale'),
                     'earlierEvidenceOnly',count(*) FILTER (WHERE evidence_status='earlier_only'),
                     'noEvidence',count(*) FILTER (WHERE evidence_status='none'),
                     'earlierScopeOnly',count(*) FILTER (WHERE evidence_status='earlier_scope_only'),
@@ -234,6 +246,7 @@ pub(crate) async fn list(
                         SELECT 1 FROM workspace_members owner WHERE owner.workspace_id=page.workspace_id
                         AND owner.member_id=page.owner_member_id AND owner.role='operator'
                     ),
+                    'owner',{owner},
                     'evidenceStatus',page.evidence_status,'hasCurrentManualEvidence',page.has_manual,
                     'hasCurrentCheckEvidence',page.has_check,
                     'currentCheckOutcomes',jsonb_build_object(
@@ -243,6 +256,7 @@ pub(crate) async fn list(
                     'evidenced',page.evidenced
                 ) ORDER BY page.id DESC) FROM page), '[]'::jsonb) AS controls
          FROM scope",
+        owner = person("page.owner_member_id"),
         current_manual = manual_evidence_on("control.workspace_id", "control.id", "control.revision"),
         freshness = freshness_join(
             "control.workspace_id",

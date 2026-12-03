@@ -47,6 +47,7 @@ fn request_select() -> String {
     format!("SELECT {PINNED_REQUEST_FIELDS},
     CASE WHEN submission.evidence_request_id IS NULL THEN 'open' ELSE 'submitted' END::control_evidence_request_status AS status,
     submission.evidence_request_id IS NULL AND {} AS overdue,
+    {} AS assignee,
     CASE WHEN submission.evidence_request_id IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
         'submittedAt',submission.submitted_at,'submittedByMemberId',submission.submitted_by_member_id,
         'evidence',jsonb_build_object('id',evidence.id::text,'controlRevision',evidence.control_revision,
@@ -77,7 +78,8 @@ fn request_select() -> String {
       ON (review.workspace_id,review.control_id,review.evidence_request_id)=(request.workspace_id,request.control_id,request.id)
     LEFT JOIN control_evidence_request_reviews parent
       ON (parent.workspace_id,parent.control_id,parent.follow_up_request_id)=(request.workspace_id,request.control_id,request.id)
-    WHERE request.workspace_id=$1 AND request.control_id=$2", date_overdue("request.due_on"))
+    WHERE request.workspace_id=$1 AND request.control_id=$2", date_overdue("request.due_on"),
+    super::evidence_schedule::periods::person("request.assignee_member_id"))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -162,6 +164,9 @@ struct EvidenceRequest {
     prompt: String,
     assignee_member_id: String,
     assignee_active: bool,
+    /// The assignee by display name.
+    #[sqlx(json)]
+    assignee: super::evidence_schedule::periods::PersonRef,
     due_on: NaiveDate,
     requested_at: DateTime<Utc>,
     requested_by_member_id: String,
@@ -383,7 +388,7 @@ pub(crate) async fn create(
     responses(
         (status=200, description="Original saved submission for an exact retry", body=EvidenceRequestResponse),
         (status=201, description="Immutable custody record submitted for the pinned request revision", body=EvidenceRequestResponse),
-        (status=400, description="Invalid request or custody metadata", body=ApiError),
+        (status=400, description="Invalid request or custody metadata, or an evidence date outside the period the request asks for (evidence_date_outside_period)", body=ApiError),
         (status=401, description="Sign-in required", body=ApiError),
         (status=403, description="Origin, session or assignee refused", body=ApiError),
         (status=404, description="Control, request or selected custody record unavailable in this scope", body=ApiError),
@@ -477,6 +482,7 @@ pub(crate) async fn submit(
                 &mut tx, &member, control_id, request_id,
             )
             .await?;
+            dates.validate(evidence_on)?;
             insert_metadata(
                 &mut tx,
                 &member,

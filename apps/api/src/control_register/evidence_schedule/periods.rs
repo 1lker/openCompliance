@@ -14,13 +14,14 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
-use super::{EvidenceCadence, EvidenceInterval, TODAY};
+use super::{EvidenceCadence, EvidenceInterval};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
     control_register::{
-        ControlActivity, LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, invalid,
+        ControlActivity, LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, TODAY_UTC,
+        date_overdue, evidence_requests::REQUEST_UNSUBMITTED, invalid,
         manual_evidence::EvidenceDates, not_found, operator, positive_id, record_activity,
         revisions::require_control,
     },
@@ -29,7 +30,7 @@ use crate::{
 
 /// SQL: a member of the workspace (`$1`) as a person: ID, display name (empty when none is
 /// recorded) and whether they are still an active operator.
-fn person(member: &str) -> String {
+pub(crate) fn person(member: &str) -> String {
     format!(
         "CASE WHEN {member} IS NULL THEN NULL ELSE jsonb_build_object(
             'id',{member},
@@ -79,6 +80,8 @@ enum EvidencePeriodState {
 struct PeriodRequest {
     id: String,
     submitted: bool,
+    /// Not submitted and past its due date, by the same rule as every other overdue list.
+    overdue: bool,
     assignee: PersonRef,
     /// The named assignee who was no longer an active operator when the request was made.
     #[schema(required = true)]
@@ -124,7 +127,8 @@ pub(crate) struct EvidencePeriodPage {
     evidence_cadence: Option<EvidenceCadence>,
     #[schema(required = true)]
     evidence_interval: Option<EvidenceInterval>,
-    /// Up to 30 periods of the current interval within the range, newest first.
+    /// Up to 30 periods of the schedule within the range, newest first. Each period keeps the
+    /// interval that was in force when it began.
     periods: Vec<EvidencePeriod>,
     /// Pass as `before` to read older periods.
     #[schema(required = true)]
@@ -150,12 +154,12 @@ fn valid_day(day: Option<NaiveDate>) -> Result<(), ApiFailure> {
     get, path = "/api/controls/{id}/evidence-periods", operation_id = "listControlEvidencePeriods",
     params(
         ("id" = String, Path, description = "Control ID"),
-        ("from" = Option<String>, Query, description = "First day of the range (UTC date); defaults to the day the control was created"),
+        ("from" = Option<String>, Query, description = "First day of the range (UTC date); periods start no earlier than the period in which the schedule took effect"),
         ("to" = Option<String>, Query, description = "Last day of the range (UTC date); defaults to today and never reaches past today"),
         ("before" = Option<String>, Query, description = "Use nextBefore from the preceding page")
     ),
     responses(
-        (status = 200, description = "Calendar periods of the current evidence interval within the range, newest first, each with whether evidence exists for it", body = EvidencePeriodPage),
+        (status = 200, description = "Calendar periods of the evidence schedule within the range, newest first, each cut by the interval in force when it began and with whether evidence exists for it", body = EvidencePeriodPage),
         (status = 400, description = "Invalid control ID, date range or cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Control unavailable in this scope", body = ApiError),
@@ -181,37 +185,26 @@ pub(crate) async fn list(
     let current = current_definition();
     let assignee = person("request.assignee_member_id");
     let reassigned = person("period.reassigned_from_member_id");
+    let overdue = date_overdue("request.due_on");
     let snapshot = sqlx::query_as::<_, PeriodSnapshot>(&format!(
         "WITH control AS MATERIALIZED ({current}),
-         bounds AS (
-            SELECT control.definition->>'evidenceInterval' AS evidence_interval,
-                   COALESCE($3::date,(control.created_at AT TIME ZONE 'UTC')::date) AS first_day,
-                   LEAST(COALESCE($4::date,{TODAY}),{TODAY},COALESCE($5::date-1,{TODAY})) AS last_day
-            FROM control WHERE control.definition->>'evidenceCadence'='periodic_manual'
-         ), periods AS (
-            SELECT period.range FROM bounds
-            CROSS JOIN LATERAL generate_series(
-                lower(control_evidence_period(bounds.evidence_interval,bounds.last_day))::timestamp,
-                lower(control_evidence_period(bounds.evidence_interval,bounds.first_day))::timestamp,
-                CASE bounds.evidence_interval WHEN 'monthly' THEN interval '-1 month'
-                     WHEN 'quarterly' THEN interval '-3 months' WHEN 'half_yearly' THEN interval '-6 months'
-                     ELSE interval '-1 year' END
-            ) AS start
-            CROSS JOIN LATERAL (SELECT control_evidence_period(bounds.evidence_interval,start::date) AS range) period
-            WHERE bounds.first_day<=bounds.last_day
-            ORDER BY lower(period.range) DESC LIMIT $6
+         periods AS (
+            SELECT period AS range
+            FROM control_evidence_schedule_periods($1,$2,
+                     LEAST(COALESCE($4::date,{TODAY_UTC}),{TODAY_UTC},COALESCE($5::date-1,{TODAY_UTC}))) period
+            WHERE $3::date IS NULL OR upper(period)>$3::date
+            ORDER BY lower(period) DESC LIMIT $6
          ), described AS (
             SELECT lower(periods.range) AS start,upper(periods.range)-1 AS last_day,
-                   upper(periods.range)<={TODAY} AS ended,
+                   upper(periods.range)<={TODAY_UTC} AS ended,
                    (SELECT count(*) FROM control_manual_evidence manual
                     WHERE (manual.workspace_id,manual.control_id)=($1,$2)
                       AND daterange(COALESCE(manual.covers_from,manual.evidence_on),
                                     COALESCE(manual.covers_to,manual.evidence_on),'[]') && periods.range) AS evidence_count,
                    (SELECT jsonb_build_object(
                         'id',request.id::text,
-                        'submitted',EXISTS (SELECT 1 FROM control_evidence_request_submissions submission
-                            WHERE (submission.workspace_id,submission.control_id,submission.evidence_request_id)
-                                  =(request.workspace_id,request.control_id,request.id)),
+                        'submitted',NOT {REQUEST_UNSUBMITTED},
+                        'overdue',{REQUEST_UNSUBMITTED} AND {overdue},
                         'assignee',{assignee},'reassignedFrom',{reassigned},'dueOn',request.due_on)
                     FROM control_evidence_request_periods period
                     JOIN control_evidence_requests request
@@ -263,7 +256,7 @@ pub(crate) struct RequestPeriodEvidence {
     member_id: String,
     request_id: String,
     expected_revision: i32,
-    /// First day of a calendar period of the control's current interval, not after today.
+    /// First day of a period of the control's evidence schedule, not after today.
     period_start: NaiveDate,
 }
 
@@ -360,7 +353,8 @@ pub(crate) async fn request(
             request_id: Some(&input.request_id),
         },
     )
-    .await?;
+    .await
+    .map_err(access::unavailable)?;
     let saved = match requested {
         PeriodRequestOutcome::Created { revision } => {
             record_activity(
@@ -475,36 +469,39 @@ struct PeriodPlan {
     revised_by_member_id: String,
 }
 
-/// Requests evidence for one calendar period of the control's current schedule. The caller
-/// holds the control row lock, so the overlap check and the insert see one committed state;
-/// the unique period key backs this up. The request goes to the named assignee while they are
-/// an active operator, otherwise to the control owner with the assignee recorded as
-/// `reassigned_from`.
+/// Requests evidence for one period of the control's schedule. The caller holds the control row
+/// lock, so the overlap check and the insert see one committed state; the period keys in the
+/// database back this up, and a violation reads as an overlap. The request goes to the named
+/// assignee while they are an active operator, otherwise to the control owner with the
+/// assignee recorded as `reassigned_from`. It is due a grace window after the period starts
+/// or, when asked later, after the day it is made.
 pub(super) async fn request_period(
     connection: &mut PgConnection,
     input: PeriodRequestInput<'_>,
-) -> Result<PeriodRequestOutcome, ApiFailure> {
+) -> Result<PeriodRequestOutcome, sqlx::Error> {
     let current = current_definition();
     let plan = sqlx::query_as::<_, PeriodPlan>(&format!(
         "WITH control AS ({current}),
          schedule AS (
             SELECT control.*,
                    COALESCE(control.definition->>'evidenceCadence'='periodic_manual',FALSE) AS periodic,
-                   control_evidence_period(control.definition->>'evidenceInterval',COALESCE($3::date,{TODAY})) AS range,
+                   (SELECT period FROM control_evidence_schedule_periods($1,$2,COALESCE($3::date,{TODAY_UTC})) period
+                    WHERE period @> COALESCE($3::date,{TODAY_UTC})) AS range,
                    control.definition->>'evidenceAssigneeMemberId' AS named,
                    control.definition->>'ownerMemberId' AS owner
             FROM control
          )
          SELECT schedule.revision,schedule.periodic,
                 lower(schedule.range) AS period_start,upper(schedule.range)-1 AS period_end,
-                COALESCE(lower(schedule.range)>{TODAY},FALSE) AS future,
+                COALESCE(lower(schedule.range)>{TODAY_UTC},FALSE) AS future,
                 EXISTS (SELECT 1 FROM control_evidence_request_periods existing
                         WHERE (existing.workspace_id,existing.control_id)=($1,$2)
                           AND daterange(existing.period_start,existing.period_end,'[]') && schedule.range) AS overlaps,
                 CASE WHEN named_active THEN schedule.named ELSE schedule.owner END AS assignee,
                 CASE WHEN schedule.named IS NOT NULL AND NOT named_active THEN schedule.named END AS reassigned_from,
-                COALESCE(schedule.definition->>'title','') AS prompt,
-                lower(schedule.range)+COALESCE((schedule.definition->>'evidenceGraceDays')::integer,0) AS due_on,
+                COALESCE(schedule.definition->>'objective','') AS prompt,
+                GREATEST(lower(schedule.range),{TODAY_UTC})
+                    +COALESCE((schedule.definition->>'evidenceGraceDays')::integer,0) AS due_on,
                 schedule.revised_by_member_id
          FROM schedule
          CROSS JOIN LATERAL (
@@ -517,9 +514,10 @@ pub(super) async fn request_period(
     .bind(input.control)
     .bind(input.day)
     .fetch_optional(&mut *connection)
-    .await
-    .map_err(access::unavailable)?
-    .ok_or_else(not_found)?;
+    .await?;
+    let Some(plan) = plan else {
+        return Ok(PeriodRequestOutcome::NoSchedule);
+    };
     if !plan.periodic {
         return Ok(PeriodRequestOutcome::NoSchedule);
     }
@@ -532,7 +530,7 @@ pub(super) async fn request_period(
     let (Some(period_start), Some(period_end), Some(due_on)) =
         (plan.period_start, plan.period_end, plan.due_on)
     else {
-        return Ok(PeriodRequestOutcome::NoSchedule);
+        return Ok(PeriodRequestOutcome::NotPeriodStart);
     };
     if plan.future || (input.exact_start && input.day != Some(period_start)) {
         return Ok(PeriodRequestOutcome::NotPeriodStart);
@@ -568,15 +566,26 @@ pub(super) async fn request_period(
     .bind(period_end)
     .bind(&plan.reassigned_from)
     .fetch_optional(&mut *connection)
-    .await
-    .map_err(access::unavailable)?;
+    .await;
     Ok(match created {
-        Some(_) => PeriodRequestOutcome::Created {
+        Ok(Some(_)) => PeriodRequestOutcome::Created {
             revision: plan.revision,
         },
-        None => PeriodRequestOutcome::Overlaps,
+        Ok(None) => PeriodRequestOutcome::Overlaps,
+        Err(error) if overlap_violation(&error) => PeriodRequestOutcome::Overlaps,
+        Err(error) => return Err(error),
     })
 }
+
+/// The database refused a second request for the same or an overlapping period of a control.
+fn overlap_violation(error: &sqlx::Error) -> bool {
+    error.as_database_error().is_some_and(|error| {
+        error.is_unique_violation() || error.code().as_deref() == Some(EXCLUSION_VIOLATION)
+    })
+}
+
+/// PostgreSQL SQLSTATE for a row that conflicts with an exclusion constraint.
+const EXCLUSION_VIOLATION: &str = "23P01";
 
 /// The dates evidence submitted for a request covers: the request's period, when it asks for one.
 pub(crate) async fn requested_period_dates(

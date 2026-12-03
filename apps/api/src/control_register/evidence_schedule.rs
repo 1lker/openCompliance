@@ -2,22 +2,20 @@
 //! person asked for each period's evidence. The rules for freshness and periods live here so
 //! readiness, the period list and the recurring-request job share one definition.
 
+use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
-use super::invalid;
+use super::{TODAY_UTC, invalid};
 use crate::{
     ApiFailure,
     access::{self, Role},
-    valid_id,
+    api_error, valid_id,
 };
 
 pub(crate) mod job;
 pub(crate) mod periods;
-
-/// SQL: today's calendar day in UTC on the database clock.
-const TODAY: &str = "(statement_timestamp() AT TIME ZONE 'UTC')::date";
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -97,11 +95,17 @@ impl EvidenceSchedule {
             return Err(invalid());
         }
         if let Some(days) = self.evidence_grace_days {
-            let shortest = self
-                .evidence_interval
-                .map_or(0, EvidenceInterval::shortest_period_days);
-            if !(0..shortest).contains(&days) {
+            let Some(interval) = self.evidence_interval else {
                 return Err(invalid());
+            };
+            if days < 0 {
+                return Err(invalid());
+            }
+            if days >= interval.shortest_period_days() {
+                return Err(api_error(
+                    StatusCode::BAD_REQUEST,
+                    "evidence_grace_too_long",
+                ));
             }
         }
         match &self.evidence_assignee_member_id {
@@ -184,7 +188,10 @@ fn dated_evidence(workspace: &str, control: &str, revision: &str, day: &str) -> 
 
 /// SQL: a `LEFT JOIN LATERAL` yielding `freshness` (a [`FreshnessState`] value) and
 /// `freshness_on` for the control revision named by the given column expressions, whose
-/// definition document is `definition`.
+/// definition document is `definition`. The current and previous periods are the latest two of
+/// the control's schedule periods, so freshness and the period list share one cut. This is the
+/// one rule for whether a control counts as evidenced: readiness, its counts and Needs
+/// attention all read it.
 pub(crate) fn freshness_join(
     workspace: &str,
     control: &str,
@@ -212,20 +219,20 @@ pub(crate) fn freshness_join(
                    END AS freshness_on
             FROM (
                 SELECT COALESCE({definition}->>'evidenceCadence'='periodic_manual',FALSE) AS periodic,
-                       {definition}->>'evidenceInterval' AS evidence_interval,
                        COALESCE(({definition}->>'evidenceGraceDays')::integer,0) AS grace_days,
-                       {TODAY} AS day
+                       {TODAY_UTC} AS day
             ) schedule
             CROSS JOIN LATERAL (
-                SELECT CASE WHEN schedule.periodic
-                       THEN control_evidence_period(schedule.evidence_interval,schedule.day) END AS current_period
+                SELECT (array_agg(listed ORDER BY lower(listed) DESC))[1] AS current_period,
+                       (array_agg(listed ORDER BY lower(listed) DESC))[2] AS previous_period
+                FROM control_evidence_schedule_periods({workspace},{control},schedule.day) listed
+                WHERE schedule.periodic
             ) period
             CROSS JOIN LATERAL (
                 SELECT max(dated.dated_on) AS latest,
                        bool_or(dated.valid) AS any_valid,
                        bool_or(dated.valid AND dated.covers && period.current_period) AS covers_current,
-                       bool_or(dated.valid AND dated.covers && control_evidence_period(
-                           schedule.evidence_interval,lower(period.current_period)-1)) AS covers_previous
+                       bool_or(dated.valid AND dated.covers && period.previous_period) AS covers_previous
                 FROM ({dated}) dated
             ) evidence
         ) freshness ON TRUE"
