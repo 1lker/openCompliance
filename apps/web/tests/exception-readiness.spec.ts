@@ -1,7 +1,7 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
 
 type Row = components["schemas"]["ExceptionReadinessRow"];
 type Bucket = components["schemas"]["ExceptionReadinessScope"];
@@ -91,7 +91,7 @@ test("shows Open and Closed exception facts without fetching underlying evidence
   await expect(row).toContainText("former-operator (inactive)");
   await expect(row.locator(`time[datetime="${expired.expiresAt}"]`)).toHaveCount(1);
   expect(extra).toEqual([]);
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });

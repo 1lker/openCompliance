@@ -1,0 +1,951 @@
+use std::{num::NonZeroU64, path::Path, process::Command, sync::Arc};
+
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{Request, StatusCode, header},
+};
+use chrono::{DateTime, Utc};
+use open_compliance_api::google_workspace::{AccountObservation, Scope, SourceError};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+use url::Url;
+
+use super::{
+    CatalogProblem, CatalogRule, RequirementRef, RuleVersion, SHIPPED, ensure_valid, validate,
+    view::{self, Sources, Viewer},
+};
+use crate::{
+    AppState,
+    access::{self, AccessPolicy, Role},
+    connector_contract::{
+        CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Outcome, Provider,
+        RuleIdentity, Target, github, google,
+        health::{self, HealthChange, HealthState},
+        store,
+    },
+    github_approval,
+    github_routes::Connection,
+    github_transport::{AppCredentials, GitHubTransport},
+};
+
+const ORIGIN: &str = "http://127.0.0.1:3000";
+const GITHUB: &str = "github.change-approval";
+const GOOGLE: &str = "google-workspace.selected-super-admin-2sv";
+const DIGEST: &str = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+const RETIRED: RuleIdentity = RuleIdentity {
+    id: "github.retired-branch-protection",
+    version: "github.retired-branch-protection@3",
+    provider: Provider::Github,
+    permissions: &["administration:read"],
+    check_prefix: "github-retired",
+    record_addressed: false,
+    title: "Retired branch protection",
+    statement: "A rule this release no longer ships.",
+};
+
+fn time(value: &str) -> DateTime<Utc> {
+    DateTime::parse_from_rfc3339(value)
+        .unwrap()
+        .with_timezone(&Utc)
+}
+
+async fn database() -> PgPool {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    crate::MIGRATIONS.run(&pool).await.unwrap();
+    pool
+}
+
+/// A GitHub connection serving `workspace`; nothing in these tests calls GitHub.
+fn github_connection(workspace: &str) -> Arc<Connection> {
+    let key = Command::new("openssl")
+        .args([
+            "genpkey",
+            "-algorithm",
+            "RSA",
+            "-pkeyopt",
+            "rsa_keygen_bits:2048",
+        ])
+        .output()
+        .unwrap();
+    assert!(key.status.success());
+    Arc::new(Connection::for_test(
+        workspace.to_owned(),
+        AppCredentials::new(
+            NonZeroU64::new(1).unwrap(),
+            NonZeroU64::new(2).unwrap(),
+            &key.stdout,
+        )
+        .unwrap(),
+        GitHubTransport::with_api(Url::parse("http://127.0.0.1:9/").unwrap()).unwrap(),
+    ))
+}
+
+fn app(pool: &PgPool, github_workspace: Option<&str>) -> Router {
+    crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: github_workspace.map(github_connection),
+        },
+        Path::new("/nonexistent"),
+    )
+}
+
+async fn sign_in(pool: &PgPool, app: &Router, workspace: &str, member: &str, role: Role) -> String {
+    let code = access::issue_code(pool, workspace, member, role, None)
+        .await
+        .unwrap();
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post("/api/session")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({"code": code}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    response.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+async fn get(app: &Router, path: &str, cookie: &str) -> (StatusCode, Value) {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::get(path)
+                .header(header::COOKIE, cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+async fn keep(pool: &PgPool, workspace: &str, result: &CheckResult) -> String {
+    let mut tx = pool.begin().await.unwrap();
+    let check_id = store::record(&mut tx, workspace, result).await.unwrap();
+    tx.commit().await.unwrap();
+    check_id
+}
+
+async fn record_github(
+    pool: &PgPool,
+    workspace: &str,
+    number: u64,
+    at: &str,
+    outcome: github_approval::Outcome,
+) -> String {
+    let collection = github::collection(
+        NonZeroU64::new(77),
+        "northwind/payments-api",
+        NonZeroU64::new(number).unwrap(),
+        Coverage::complete(),
+        time(at),
+    );
+    keep(
+        pool,
+        workspace,
+        &github::result(collection, outcome, Vec::new()),
+    )
+    .await
+}
+
+/// The workspace's GitHub schedule for repository 77, which every scheduled run needs.
+async fn schedule_github(pool: &PgPool, workspace: &str) {
+    sqlx::query(
+        "INSERT INTO github_check_schedules
+             (workspace_id, installation_id, repository_id, start_at, interval_hours, enabled, next_due_at)
+         VALUES ($1, 2, 77, '2026-11-01T00:00:00Z', 24, true, '2026-11-02T00:00:00Z')",
+    )
+    .bind(workspace)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// One scheduled run as the scheduler records it, linked to the pull requests it captured.
+async fn scheduled_run(
+    pool: &PgPool,
+    workspace: &str,
+    id: i64,
+    at: &str,
+    outcome: &str,
+    reason: Option<&str>,
+    checks: &[&String],
+) {
+    sqlx::query(
+        "INSERT INTO github_scheduled_check_runs
+             (workspace_id, id, installation_id, repository_id, due_at, window_from, recorded_at,
+              rule_version, outcome, complete, reason)
+         VALUES ($1, $2, 2, 77, $3, $3 - interval '1 day', $3, $4, $5::text::check_status,
+                 $6::text IS NULL OR $6 = 'no_changes', $6)",
+    )
+    .bind(workspace)
+    .bind(id)
+    .bind(time(at))
+    .bind(github::RULE.version)
+    .bind(outcome)
+    .bind(reason)
+    .execute(pool)
+    .await
+    .unwrap();
+    for check in checks {
+        sqlx::query(
+            "INSERT INTO github_scheduled_check_run_checks (workspace_id, run_id, check_id)
+             VALUES ($1, $2, $3)",
+        )
+        .bind(workspace)
+        .bind(id)
+        .bind(check)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+}
+
+fn account(id: &str) -> AccountObservation {
+    AccountObservation {
+        user_id: id.into(),
+        customer_id: "C03northwind".into(),
+        super_admin: true,
+        suspended: false,
+        archived: false,
+        enrolled: true,
+        enforced: true,
+    }
+}
+
+async fn record_google(
+    pool: &PgPool,
+    workspace: &str,
+    at: &str,
+    error: Option<SourceError>,
+) -> String {
+    let scope = Scope::new("C03northwind".into(), vec!["201".into(), "202".into()]).unwrap();
+    let observations = [account("201"), account("202")];
+    let read = if error.is_some() { 1 } else { 2 };
+    let result = google::result(&scope, time(at), time(at), &observations[..read], error);
+    keep(pool, workspace, &result).await
+}
+
+async fn configure_google(pool: &PgPool, workspace: &str) {
+    let mut tx = pool.begin().await.unwrap();
+    health::record(
+        &mut tx,
+        workspace,
+        Provider::GoogleWorkspace,
+        HealthChange {
+            state: HealthState::Verified,
+            reason: None,
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+}
+
+fn entry<'a>(catalog: &'a Value, rule_id: &str) -> &'a Value {
+    catalog["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["ruleId"] == rule_id)
+        .unwrap_or_else(|| panic!("{rule_id} is missing"))
+}
+
+async fn select_for_reviewer(pool: &PgPool, workspace: &str, reviewer: &str, check_id: &str) {
+    let engagement = access::random_token().unwrap();
+    for statement in [
+        "INSERT INTO audit_engagements
+             (workspace_id, id, title, period_from, period_until, reviewer_member_id,
+              created_by_member_id, request_id, request_digest)
+         VALUES ($1, $2, 'Northwind 2026 SOC 2 audit', '2026-01-01', '2027-01-01', $3,
+                 'operator', $2, decode(repeat('a', 64), 'hex'))",
+        "INSERT INTO audit_engagement_reviewers (workspace_id, engagement_id, member_id)
+         VALUES ($1, $2, $3)",
+    ] {
+        sqlx::query(statement)
+            .bind(workspace)
+            .bind(&engagement)
+            .bind(reviewer)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO review_evidence_receipts (workspace_id, check_id, evidence_revision_digest, evidence)
+         VALUES ($1, $2, $3, '{}') ON CONFLICT DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(check_id)
+    .bind(DIGEST)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO audit_engagement_checks
+             (workspace_id, engagement_id, check_id, evidence_revision_digest, effective_on)
+         VALUES ($1, $2, $3, $4, '2026-06-01')",
+    )
+    .bind(workspace)
+    .bind(&engagement)
+    .bind(check_id)
+    .bind(DIGEST)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+async fn pin_to_control(pool: &PgPool, workspace: &str, check_id: &str) -> String {
+    sqlx::query(
+        "INSERT INTO review_evidence_receipts (workspace_id, check_id, evidence_revision_digest, evidence)
+         VALUES ($1, $2, $3, '{}') ON CONFLICT DO NOTHING",
+    )
+    .bind(workspace)
+    .bind(check_id)
+    .bind(DIGEST)
+    .execute(pool)
+    .await
+    .unwrap();
+    let control: i64 = sqlx::query_scalar(
+        "INSERT INTO program_controls
+             (workspace_id, title, objective, scope, owner_member_id, applicability,
+              next_review_on, created_by_member_id, request_id)
+         VALUES ($1, 'Independent change approval', 'Every production change is approved by a second person.',
+                 'Payments API', 'operator', 'applicable', '2027-03-01', 'operator', $2)
+         RETURNING id",
+    )
+    .bind(workspace)
+    .bind(access::random_token().unwrap())
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO control_evidence_links
+             (workspace_id, control_id, control_revision, check_id, evidence_revision_digest,
+              check_title, result, checked_at, linked_by_member_id)
+         SELECT $1, $2, 1, id, $4, title, status, checked_at, 'operator'
+         FROM checks WHERE workspace_id = $1 AND id = $3",
+    )
+    .bind(workspace)
+    .bind(control)
+    .bind(check_id)
+    .bind(DIGEST)
+    .execute(pool)
+    .await
+    .unwrap();
+    control.to_string()
+}
+
+#[test]
+fn shipped_catalog_is_valid() {
+    assert_eq!(validate(SHIPPED), Ok(()));
+    assert!(ensure_valid(SHIPPED).is_ok());
+}
+
+#[test]
+fn catalog_naming_an_unknown_requirement_refuses_to_start() {
+    let mut rules: Vec<CatalogRule> = SHIPPED.to_vec();
+    rules[0].requirements = &[RequirementRef {
+        framework: "aicpa-soc2-security",
+        edition: "2017",
+        identifier: "CC99.9",
+    }];
+    assert!(matches!(
+        validate(&rules).unwrap_err().as_slice(),
+        [CatalogProblem::UnknownRequirement {
+            identifier: "CC99.9",
+            ..
+        }]
+    ));
+    assert!(ensure_valid(&rules).is_err());
+
+    let mut stale = SHIPPED.to_vec();
+    stale[1].versions = &[];
+    assert!(ensure_valid(&stale).is_err());
+    let duplicate = [SHIPPED[0], SHIPPED[0]];
+    assert!(ensure_valid(&duplicate).is_err());
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn every_shipped_rule_appears_once_with_version_permissions_scope_cadence_and_requirements() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    sqlx::query(
+        "INSERT INTO github_check_schedules
+             (workspace_id, installation_id, repository_id, start_at, interval_hours, enabled, next_due_at)
+         VALUES ($1, 2, 77, '2026-11-01T00:00:00Z', 24, true, '2026-11-02T00:00:00Z')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (status, catalog) = get(&app, "/api/test-catalog", &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    let entries = catalog["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), SHIPPED.len());
+    for shipped in SHIPPED {
+        let listed: Vec<&Value> = entries
+            .iter()
+            .filter(|entry| entry["ruleId"] == shipped.rule.id)
+            .collect();
+        assert_eq!(listed.len(), 1, "{}", shipped.rule.id);
+        let listed = listed[0];
+        assert_eq!(listed["version"], shipped.rule.version);
+        assert_eq!(listed["versions"][0]["version"], shipped.rule.version);
+        assert_eq!(
+            listed["permissions"].as_array().unwrap().len(),
+            shipped.rule.permissions.len()
+        );
+        assert!(!listed["permissions"].as_array().unwrap().is_empty());
+        assert!(!listed["resourceScope"].as_str().unwrap().is_empty());
+        assert_eq!(
+            listed["requirements"].as_array().unwrap().len(),
+            shipped.requirements.len()
+        );
+        for requirement in listed["requirements"].as_array().unwrap() {
+            assert!(!requirement["title"].as_str().unwrap().is_empty());
+        }
+    }
+    assert_eq!(
+        entry(&catalog, GITHUB)["cadence"],
+        json!({"kind": "scheduled", "intervalHours": 24})
+    );
+    assert_eq!(
+        entry(&catalog, GOOGLE)["cadence"],
+        json!({"kind": "on_request"})
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn unconfigured_source_is_disabled_and_unrun_rule_is_never_run_and_neither_counts_as_passed()
+{
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+
+    let (status, catalog) = get(&app, "/api/test-catalog", &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(entry(&catalog, GITHUB)["state"], "never_run");
+    assert_eq!(entry(&catalog, GOOGLE)["state"], "disabled");
+    for rule in [GITHUB, GOOGLE] {
+        assert_eq!(entry(&catalog, rule)["scopes"], json!([]));
+    }
+    let (status, overview) = get(&app, "/api/overview", &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(overview["passed"], 0);
+    assert_eq!(overview["total"], 0);
+
+    // A stored result does not enable a rule whose source is not configured.
+    record_google(&pool, &workspace, "2026-11-20T10:00:00Z", None).await;
+    let (_, catalog) = get(&app, "/api/test-catalog", &operator).await;
+    assert_eq!(entry(&catalog, GOOGLE)["state"], "disabled");
+    configure_google(&pool, &workspace).await;
+    let (_, catalog) = get(&app, "/api/test-catalog", &operator).await;
+    assert_eq!(entry(&catalog, GOOGLE)["state"], "run");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn run_that_could_not_read_its_full_scope_shows_insufficient_evidence_with_the_reason() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, None);
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    configure_google(&pool, &workspace).await;
+    record_google(&pool, &workspace, "2026-11-19T10:00:00Z", None).await;
+    let partial = record_google(
+        &pool,
+        &workspace,
+        "2026-11-20T10:00:00Z",
+        Some(SourceError::ScopeDenied),
+    )
+    .await;
+
+    let (status, catalog) = get(&app, "/api/test-catalog", &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    let scope = &entry(&catalog, GOOGLE)["scopes"][0];
+    assert_eq!(scope["checkId"], partial);
+    assert_eq!(scope["result"], "insufficient_evidence");
+    assert_eq!(scope["coverage"], "partial");
+    assert_eq!(scope["coverageReasons"], json!(["missing_permission"]));
+    assert_eq!(
+        time(scope["lastCompleteRunAt"].as_str().unwrap()),
+        time("2026-11-19T10:00:00Z")
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn github_result_comes_from_the_scheduled_run_and_agrees_with_the_schedule_history() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let failed = record_github(
+        &pool,
+        &workspace,
+        41,
+        "2026-11-20T09:00:00Z",
+        github_approval::Outcome::Failed,
+    )
+    .await;
+    let passed = record_github(
+        &pool,
+        &workspace,
+        42,
+        "2026-11-20T09:00:01Z",
+        github_approval::Outcome::Passed,
+    )
+    .await;
+
+    // A single pull request's capture never decides the test.
+    let (_, catalog) = get(&app, "/api/test-catalog", &operator).await;
+    assert_eq!(entry(&catalog, GITHUB)["state"], "never_run");
+    assert_eq!(entry(&catalog, GITHUB)["scopes"], json!([]));
+
+    // An earlier complete run, then a run that failed one pull request and could not
+    // read its whole window: the later passed pull request does not hide either fact.
+    schedule_github(&pool, &workspace).await;
+    scheduled_run(
+        &pool,
+        &workspace,
+        1,
+        "2026-11-19T09:00:00Z",
+        "insufficient_evidence",
+        Some("no_changes"),
+        &[],
+    )
+    .await;
+    scheduled_run(
+        &pool,
+        &workspace,
+        2,
+        "2026-11-20T09:05:00Z",
+        "failed",
+        Some("source_page_limit"),
+        &[&failed, &passed],
+    )
+    .await;
+    let (status, catalog) = get(&app, "/api/test-catalog", &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    let github = entry(&catalog, GITHUB);
+    assert_eq!(github["state"], "run");
+    assert_eq!(github["scopes"].as_array().unwrap().len(), 1);
+    let scope = &github["scopes"][0];
+    assert_eq!(scope["result"], "failed");
+    assert_eq!(scope["checkId"], failed);
+    assert_eq!(scope["coverage"], "partial");
+    assert_eq!(scope["runReason"], "source_page_limit");
+    assert_eq!(scope["targetName"], "northwind/payments-api");
+    assert_eq!(
+        time(scope["lastCompleteRunAt"].as_str().unwrap()),
+        time("2026-11-19T09:00:00Z")
+    );
+
+    // The schedule history shows the same latest run.
+    let (status, schedule) = get(&app, "/api/connectors/github/schedule", &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    let latest = &schedule["runs"][0];
+    assert_eq!(latest["result"], scope["result"]);
+    assert_eq!(latest["complete"], false);
+    assert_eq!(latest["reason"], scope["runReason"]);
+
+    // A later run that read only part of its window and failed nothing is
+    // insufficient evidence with its reason, and is not a complete run.
+    scheduled_run(
+        &pool,
+        &workspace,
+        3,
+        "2026-11-21T09:05:00Z",
+        "insufficient_evidence",
+        Some("run_budget_reached"),
+        &[&passed],
+    )
+    .await;
+    let (_, detail) = get(&app, &format!("/api/test-catalog/{GITHUB}"), &operator).await;
+    let scope = &detail["entry"]["scopes"][0];
+    assert_eq!(scope["result"], "insufficient_evidence");
+    assert_eq!(scope["coverage"], "partial");
+    assert_eq!(scope["runReason"], "run_budget_reached");
+    assert_eq!(
+        time(scope["lastCompleteRunAt"].as_str().unwrap()),
+        time("2026-11-19T09:00:00Z")
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn operator_reaches_run_history_receipt_and_pinned_controls_from_a_rule() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    // Success flow: GitHub configured, Google not configured.
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let older = record_github(
+        &pool,
+        &workspace,
+        41,
+        "2026-11-18T09:00:00Z",
+        github_approval::Outcome::Passed,
+    )
+    .await;
+    let latest = record_github(
+        &pool,
+        &workspace,
+        42,
+        "2026-11-20T09:00:00Z",
+        github_approval::Outcome::Failed,
+    )
+    .await;
+    let control = pin_to_control(&pool, &workspace, &older).await;
+    schedule_github(&pool, &workspace).await;
+    scheduled_run(
+        &pool,
+        &workspace,
+        1,
+        "2026-11-20T10:00:00Z",
+        "failed",
+        None,
+        &[&older, &latest],
+    )
+    .await;
+
+    let (_, catalog) = get(&app, "/api/test-catalog", &operator).await;
+    assert_eq!(entry(&catalog, GITHUB)["state"], "run");
+    assert_eq!(entry(&catalog, GITHUB)["scopes"][0]["result"], "failed");
+    assert_eq!(entry(&catalog, GOOGLE)["state"], "disabled");
+
+    let (status, detail) = get(&app, &format!("/api/test-catalog/{GITHUB}"), &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    let runs: Vec<&str> = detail["runs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|run| run["checkId"].as_str().unwrap())
+        .collect();
+    assert_eq!(runs, [latest.as_str(), older.as_str()]);
+    let pull_requests: Vec<&Value> = detail["runs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|run| &run["pullRequest"])
+        .collect();
+    assert_eq!(pull_requests, [&json!(42), &json!(41)]);
+    assert_eq!(detail["controls"][0]["controlId"], control);
+    assert_eq!(detail["controls"][0]["checkId"], older);
+
+    let (status, receipt) = get(&app, &format!("/api/checks/{older}"), &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(receipt["check"]["id"], older);
+
+    let (status, google) = get(&app, &format!("/api/test-catalog/{GOOGLE}"), &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(google["runs"], json!([]));
+    let (status, _) = get(&app, "/api/test-catalog/github.not-shipped", &operator).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = get(
+        &app,
+        &format!("/api/test-catalog/{GITHUB}?after=not-a-run"),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn older_result_keeps_its_version_and_conditions_after_a_rule_version_change() {
+    const NEXT: RuleVersion = RuleVersion {
+        version: "github.change-approval@2",
+        checks: "Every merged pull request was approved by a code owner other than its author.",
+        passes_when: "A code owner other than the author approved the final head before merge.",
+        fails_when: "No code owner other than the author approved the final head before merge.",
+        insufficient_when: "Reviews or code owners could not be read in full.",
+    };
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    access::issue_code(&pool, &workspace, "operator", Role::Operator, None)
+        .await
+        .unwrap();
+    let older = record_github(
+        &pool,
+        &workspace,
+        7,
+        "2026-11-20T09:00:00Z",
+        github_approval::Outcome::Passed,
+    )
+    .await;
+    schedule_github(&pool, &workspace).await;
+    scheduled_run(
+        &pool,
+        &workspace,
+        1,
+        "2026-11-20T10:00:00Z",
+        "passed",
+        None,
+        &[&older],
+    )
+    .await;
+    let mut changed = SHIPPED[0];
+    changed.rule.version = NEXT.version;
+    let versions: &'static [RuleVersion] = Box::leak(Box::new([NEXT, SHIPPED[0].versions[0]]));
+    changed.versions = versions;
+    let rules = [changed, SHIPPED[1]];
+    assert_eq!(validate(&rules), Ok(()));
+
+    let mut connection = pool.acquire().await.unwrap();
+    let detail = view::rule(
+        &mut connection,
+        Viewer {
+            workspace: &workspace,
+            reviewer: None,
+        },
+        &Sources {
+            configured: vec![Provider::Github],
+            github_interval_hours: None,
+        },
+        &rules,
+        GITHUB,
+        None,
+    )
+    .await
+    .unwrap_or_else(|_| panic!("rule detail"));
+    let detail = serde_json::to_value(&detail).unwrap();
+    assert_eq!(detail["entry"]["version"], NEXT.version);
+    assert_eq!(detail["runs"][0]["checkId"], older);
+    assert_eq!(detail["runs"][0]["ruleVersion"], github::RULE.version);
+    assert_eq!(detail["runs"][0]["versionKnown"], true);
+    assert_eq!(
+        detail["entry"]["scopes"][0]["ruleVersion"],
+        github::RULE.version
+    );
+    let older_version = detail["entry"]["versions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|version| version["version"] == github::RULE.version)
+        .unwrap();
+    assert_eq!(
+        older_version["passesWhen"],
+        SHIPPED[0].versions[0].passes_when
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn reviewers_see_only_selected_records_and_testers_and_participants_are_refused() {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
+    let tester = sign_in(&pool, &app, &workspace, "tester", Role::Tester).await;
+    let participant = sign_in(&pool, &app, &workspace, "participant", Role::Participant).await;
+    configure_google(&pool, &workspace).await;
+    let selected = record_github(
+        &pool,
+        &workspace,
+        1,
+        "2026-11-18T09:00:00Z",
+        github_approval::Outcome::Passed,
+    )
+    .await;
+    let unselected = record_github(
+        &pool,
+        &workspace,
+        2,
+        "2026-11-20T09:00:00Z",
+        github_approval::Outcome::Failed,
+    )
+    .await;
+    record_google(&pool, &workspace, "2026-11-20T10:00:00Z", None).await;
+    pin_to_control(&pool, &workspace, &selected).await;
+    schedule_github(&pool, &workspace).await;
+    scheduled_run(
+        &pool,
+        &workspace,
+        1,
+        "2026-11-18T10:00:00Z",
+        "passed",
+        None,
+        &[&selected],
+    )
+    .await;
+    scheduled_run(
+        &pool,
+        &workspace,
+        2,
+        "2026-11-20T10:00:00Z",
+        "failed",
+        None,
+        &[&unselected],
+    )
+    .await;
+
+    let (status, catalog) = get(&app, "/api/test-catalog", &reviewer).await;
+    assert_eq!(status, StatusCode::OK);
+    let entries = catalog["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 0, "nothing is selected yet");
+
+    select_for_reviewer(&pool, &workspace, "reviewer", &selected).await;
+    let (_, catalog) = get(&app, "/api/test-catalog", &reviewer).await;
+    let entries = catalog["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0]["ruleId"], GITHUB);
+    assert_eq!(entries[0]["scopes"][0]["checkId"], selected);
+    assert_eq!(entries[0]["scopes"][0]["result"], "passed");
+    let (status, detail) = get(&app, &format!("/api/test-catalog/{GITHUB}"), &reviewer).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(detail["runs"].as_array().unwrap().len(), 1);
+    assert_eq!(detail["runs"][0]["checkId"], selected);
+    assert_eq!(detail["controls"], json!([]));
+    let (status, _) = get(
+        &app,
+        &format!("/api/test-catalog/{GITHUB}?after={unselected}"),
+        &reviewer,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = get(&app, &format!("/api/test-catalog/{GOOGLE}"), &reviewer).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (_, operator_detail) = get(&app, &format!("/api/test-catalog/{GITHUB}"), &operator).await;
+    assert_eq!(operator_detail["runs"].as_array().unwrap().len(), 2);
+
+    for cookie in [&tester, &participant] {
+        for path in [
+            "/api/test-catalog".to_owned(),
+            format!("/api/test-catalog/{GITHUB}"),
+        ] {
+            let (status, body) = get(&app, &path, cookie).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{path}");
+            assert!(body.get("entries").is_none() && body.get("runs").is_none());
+        }
+    }
+
+    sqlx::query(
+        "UPDATE audit_engagements SET revoked_at = statement_timestamp(), revoked_by_member_id = 'operator'
+         WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, catalog) = get(&app, "/api/test-catalog", &reviewer).await;
+    assert_eq!(catalog["entries"], json!([]));
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn unknown_rule_is_listed_and_other_workspaces_participants_and_anonymous_requests_are_denied()
+ {
+    let pool = database().await;
+    let workspace = access::random_token().unwrap();
+    let foreign = access::random_token().unwrap();
+    let app = app(&pool, Some(&workspace));
+    let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let foreign_operator = sign_in(&pool, &app, &foreign, "operator", Role::Operator).await;
+    let participant = sign_in(&pool, &app, &workspace, "participant", Role::Participant).await;
+    let at = time("2026-11-20T09:00:00Z");
+    let unknown = keep(
+        &pool,
+        &workspace,
+        &CheckResult::new(
+            Collection {
+                rule: RETIRED,
+                target: Target {
+                    id: "77".into(),
+                    name: "northwind/payments-api".into(),
+                },
+                run: CollectionRun {
+                    requested_scope: vec!["northwind/payments-api".into()],
+                    window_from: None,
+                    as_of: at,
+                    collector_version: "github-pull-request-collector@1",
+                    started_at: at,
+                    finished_at: at,
+                },
+                coverage: Coverage::interrupted(false, CoverageReason::SourceUnavailable),
+            },
+            Outcome::Passed,
+            Vec::new(),
+            String::new(),
+        ),
+    )
+    .await;
+    let github_check = record_github(
+        &pool,
+        &workspace,
+        9,
+        "2026-11-20T09:00:00Z",
+        github_approval::Outcome::Passed,
+    )
+    .await;
+
+    let (status, catalog) = get(&app, "/api/test-catalog", &operator).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(catalog["unknown"][0]["ruleId"], RETIRED.id);
+    assert_eq!(catalog["unknown"][0]["scopes"][0]["checkId"], unknown);
+    assert_eq!(catalog["unknown"][0]["scopes"][0]["versionKnown"], false);
+    assert_eq!(
+        catalog["unknown"][0]["scopes"][0]["result"],
+        "insufficient_evidence"
+    );
+
+    let (status, _) = get(&app, "/api/test-catalog", &participant).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = get(&app, "/api/test-catalog", "").await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // Another workspace reads its own catalog, never this workspace's results.
+    let (status, theirs) = get(&app, "/api/test-catalog", &foreign_operator).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(theirs["unknown"], json!([]));
+    assert_eq!(entry(&theirs, GITHUB)["state"], "disabled");
+    assert_eq!(entry(&theirs, GITHUB)["scopes"], json!([]));
+    let (status, detail) = get(
+        &app,
+        &format!("/api/test-catalog/{GITHUB}"),
+        &foreign_operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(detail["runs"], json!([]));
+    let (status, _) = get(
+        &app,
+        &format!("/api/test-catalog/{GITHUB}?after={github_check}"),
+        &foreign_operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}

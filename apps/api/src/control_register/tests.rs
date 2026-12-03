@@ -73,7 +73,7 @@ pub(crate) async fn call(
         .unwrap();
     assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
     let status = response.status();
-    let bytes = to_bytes(response.into_body(), 32 * 1024).await.unwrap();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     (status, serde_json::from_slice(&bytes).unwrap())
 }
 

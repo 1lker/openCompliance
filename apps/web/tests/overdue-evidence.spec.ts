@@ -1,8 +1,8 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
 
 type Row = components["schemas"]["OverdueEvidenceRequest"];
 type EvidenceRequest = import("../src/controls/evidenceRequestTransport").EvidenceRequest;
@@ -160,7 +160,7 @@ test("paginates using the exact composite cursor and shows inactive assignees on
   const inactive = overdue.getByRole("listitem").filter({ hasText: former.prompt });
   await expect(inactive).toContainText(`${former.assigneeMemberId} (inactive)`);
   await expect(overdue.getByRole("button", { name: "All overdue", exact: true })).toBeFocused();
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });

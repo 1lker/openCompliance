@@ -1,8 +1,8 @@
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
 
 type Entry = components["schemas"]["ScopeRegisterEntry"];
 type Create = components["schemas"]["CreateScopeEntry"];
@@ -110,7 +110,7 @@ test("records a scope entry with an exact canonical retry and reads older entrie
   await expect(rows.getByRole("row").filter({ hasText: environment.name })).toContainText("Environment");
   await expect(created).toBeVisible();
   expect(cursors.filter((cursor) => cursor !== null)).toEqual([environment.id]);
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
@@ -361,7 +361,7 @@ test("retires an entry from its detail with a required reason and lists open req
   await page.getByRole("option", { name: "Retired", exact: true }).click();
   await expect(page.getByRole("heading", { name: "No retired scope entries" })).toBeVisible();
   expect(filters).toContain("retired");
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });

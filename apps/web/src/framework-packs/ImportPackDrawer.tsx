@@ -17,7 +17,7 @@ import {
   importPack, newRequestId, previewImport, type ImportPreview, type ImportSource, type PackProblem, type PackSummary,
 } from "./transport";
 
-const problemText: Record<PackProblem["code"], string> = {
+export const problemText: Record<PackProblem["code"], string> = {
   malformed_file: "The file is not valid JSON in the pack format",
   unsupported_format_version: "Unsupported format version",
   invalid_framework: "Framework identifier must use lowercase letters, digits and . _ -",
@@ -34,6 +34,12 @@ const problemText: Record<PackProblem["code"], string> = {
   missing_parent: "Parent identifier does not exist",
   parent_cycle: "Parent chain loops back to this requirement",
   malformed_row: "Row is not identifier, title, parent",
+  no_controls: "The list has no controls",
+  invalid_objective: "Objective is empty or too long",
+  invalid_scope: "Scope is empty or too long",
+  invalid_review_interval: "Review interval must be monthly, quarterly, half-yearly or yearly",
+  unknown_requirement: "No active framework has this requirement",
+  ambiguous_requirement: "More than one active framework has this requirement",
 };
 
 export default function ImportPackDrawer({ access, isOpen, onClose, onImported, onScopeFailure }: {

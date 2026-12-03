@@ -22,6 +22,7 @@ import {
   FileCheck,
   FileText,
   Gavel,
+  History,
   House,
   ListChecks,
   PencilLine,
@@ -78,6 +79,9 @@ const ocIcons = {
   "oc:connected": <Plug {...iconProps} />,
   "oc:notConnected": <Unplug {...iconProps} />,
   "oc:needsAttention": <CircleAlert {...iconProps} />,
+  "oc:coverageCurrent": <CalendarCheck {...iconProps} />,
+  "oc:coverageBehind": <History {...iconProps} />,
+  "oc:coverageNotStarted": <CalendarClock {...iconProps} />,
 } as const;
 
 export type OcIconName = keyof typeof ocIcons;

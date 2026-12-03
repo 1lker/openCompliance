@@ -92,7 +92,10 @@ function MappedControls({ requirement, narrow, onMap }: { requirement: Requireme
       <Table
         data={rows}
         idKey="controlId"
-        emptyState={<EmptyState title="No control mapped" description="Map a control to cover this requirement." isCompact />}
+        emptyState={<EmptyState title="No control mapped" isCompact
+          description={requirement.notAdopted.length > 0
+            ? `Not adopted from the starter set: ${requirement.notAdopted.map((entry) => entry.title).join(", ")}. Map a control to cover this requirement.`
+            : "Map a control to cover this requirement."} />}
         columns={narrow ? [
           {
             key: "title", header: "Control",

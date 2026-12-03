@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
 
 type Assignment = components["schemas"]["PolicyAcknowledgementAssignment"];
 type Revision = components["schemas"]["PolicyRevision"];
@@ -109,7 +109,7 @@ test("identifies staff before any legacy route reads and acknowledges only verif
   expect(writes[1]).toEqual({ workspaceId: participant.workspaceId, memberId: participant.memberId,
     requestId: writes[0]?.requestId, revisionDigest: digest });
   expect(forbidden).toEqual([]);
-  const scan = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });

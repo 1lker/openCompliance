@@ -1,0 +1,1835 @@
+{
+  "formatVersion": 1,
+  "version": 1,
+  "name": "Open Compliance starter controls",
+  "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
+  "entries": [
+    {
+      "id": "program-scope-and-context",
+      "title": "Program scope and context",
+      "objective": "The team records what the program covers, which outside parties have a stake in it and which internal and external issues shape it, and updates the record when the business changes.",
+      "scope": "The whole compliance program and the systems in program scope.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC3.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "leadership-oversight",
+      "title": "Leadership oversight of security",
+      "objective": "Leadership reviews security results, open risks and resourcing on a fixed schedule, records the decisions it takes and follows them up.",
+      "scope": "The whole compliance program and the systems in program scope.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC1.2",
+            "CC1.3",
+            "CC4.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "5",
+            "9",
+            "A.5.4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "risk-assessment",
+      "title": "Security risk assessment",
+      "objective": "The team identifies, rates and treats security and privacy risks on a schedule and whenever a significant change is planned, including the risk of fraud and misuse.",
+      "scope": "The whole compliance program and the systems in program scope.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC3.1",
+            "CC3.2",
+            "CC3.3",
+            "CC3.4",
+            "CC5.1",
+            "CC9.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "6",
+            "8"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-24",
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "corrective-action",
+      "title": "Corrective action and improvement",
+      "objective": "Problems found by audits, incidents or reviews are recorded with an owner and a due date, fixed at the cause, and closed only after the fix is confirmed.",
+      "scope": "The whole compliance program and the systems in program scope.",
+      "evidenceType": "record",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC4.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "10"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "internal-audit",
+      "title": "Internal audit of the program",
+      "objective": "A person independent of the work audits the program against its own rules on a plan, reports the results to leadership, and audit tests are run so they do not disrupt production.",
+      "scope": "The whole compliance program and the systems in program scope.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC4.1",
+            "CC4.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "9",
+            "A.5.35",
+            "A.5.36",
+            "A.8.34"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "security-policy",
+      "title": "Information security policy",
+      "objective": "Leadership approves a security policy and the topic rules under it, staff can read them, and each one is reviewed on a schedule and after significant change.",
+      "scope": "Everyone who works for the organization, including contractors.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC2.2",
+            "CC5.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "5",
+            "A.5.1"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-24"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "roles-and-responsibilities",
+      "title": "Security roles and responsibilities",
+      "objective": "Each security and privacy responsibility has a named owner with the authority and time to carry it out, and the list is kept current.",
+      "scope": "Everyone who works for the organization, including contractors.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC1.3",
+            "CC1.5"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "5",
+            "A.5.2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "separation-of-duties",
+      "title": "Separation of conflicting duties",
+      "objective": "Duties that would let one person both make and approve a sensitive change, payment or access grant are split between different people, or reviewed afterwards where splitting is not possible.",
+      "scope": "Every system in program scope.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC5.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.3"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "code-of-conduct",
+      "title": "Code of conduct and its enforcement",
+      "objective": "Staff accept a code of conduct when they join and each year after, and breaches are handled through a known disciplinary process.",
+      "scope": "Everyone who works for the organization, including contractors.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC1.1",
+            "CC1.4"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.6.2",
+            "A.6.4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "background-checks",
+      "title": "Background checks before hire",
+      "objective": "New staff are checked before they get access, in proportion to the role and as local law allows, and the result is kept on record.",
+      "scope": "Everyone who works for the organization, including contractors.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC1.4"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.6.1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "confidentiality-terms",
+      "title": "Confidentiality terms for staff",
+      "objective": "Employment and contractor agreements include confidentiality and security duties that continue after the person leaves, and staff act on personal data only as instructed.",
+      "scope": "Everyone who works for the organization, including contractors.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC1.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.6.2",
+            "A.6.6"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-29"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "awareness-training",
+      "title": "Security and privacy awareness training",
+      "objective": "Staff complete security and privacy training when they join and each year after, and completion is tracked to the person.",
+      "scope": "Everyone who works for the organization, including contractors.",
+      "evidenceType": "recurring_manual_evidence",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC1.4",
+            "CC2.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "7",
+            "A.6.3"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-39"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "leavers-and-movers",
+      "title": "Access removal for leavers and movers",
+      "objective": "When someone leaves or changes role, their access is removed or adjusted promptly and company equipment and data are returned.",
+      "scope": "Every system in program scope.",
+      "evidenceType": "recurring_manual_evidence",
+      "reviewInterval": "monthly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.11",
+            "A.5.18",
+            "A.6.5"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "access-control-rules",
+      "title": "Access control rules",
+      "objective": "Written rules say who may reach which systems and data, based on need to know and least privilege, and systems enforce them.",
+      "scope": "Every system in program scope.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.15",
+            "A.8.3"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "access-requests",
+      "title": "Approved access requests",
+      "objective": "Accounts and access rights are created only after an approved request, and each person has their own account.",
+      "scope": "Every system in program scope.",
+      "evidenceType": "record",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.16",
+            "A.5.18"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "access-review",
+      "title": "Periodic access review",
+      "objective": "System owners review who has access on a schedule, remove what is no longer needed and record the review.",
+      "scope": "Every system in program scope.",
+      "evidenceType": "recurring_manual_evidence",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18",
+            "A.8.2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "privileged-access",
+      "title": "Privileged access restricted",
+      "objective": "Administrator rights and powerful utility programs are limited to the people who need them, granted separately from everyday accounts and reviewed on a schedule.",
+      "scope": "Production systems and the code and infrastructure that run them.",
+      "evidenceType": "recurring_manual_evidence",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.2",
+            "A.8.18"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "admin-two-step-verification",
+      "title": "Two-step verification for administrators",
+      "objective": "Every administrator account of the identity provider signs in with a second factor, checked automatically against the directory.",
+      "scope": "Administrator accounts of the company identity provider.",
+      "evidenceType": "automated_rule",
+      "reviewInterval": "monthly",
+      "automatedRule": "google-workspace.selected-super-admin-2sv@1",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "authentication-standard",
+      "title": "Authentication standard",
+      "objective": "Accounts use strong, unshared secrets and a second factor where offered, and secrets are issued, stored and reset safely.",
+      "scope": "Every system in program scope.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "source-code-access",
+      "title": "Source code access",
+      "objective": "Read and write access to source repositories is limited to the people who need it and reviewed on a schedule.",
+      "scope": "Source code repositories and build pipelines.",
+      "evidenceType": "recurring_manual_evidence",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "change-approval",
+      "title": "Independent approval of production changes",
+      "objective": "Every change merged to a production branch is approved by someone other than its author before release, checked automatically on the repository.",
+      "scope": "Repositories that deploy to production.",
+      "evidenceType": "automated_rule",
+      "reviewInterval": "monthly",
+      "automatedRule": "github.change-approval@1",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC5.2",
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.32"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "secure-development",
+      "title": "Secure development practices",
+      "objective": "Security and privacy needs are set before building, designs are reviewed, and code follows written secure coding practices.",
+      "scope": "Production systems and the code and infrastructure that run them.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.25",
+            "A.8.26",
+            "A.8.27",
+            "A.8.28"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-25"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "security-testing",
+      "title": "Security testing before release",
+      "objective": "Changes are tested for security before release, test data does not expose real personal data, and failures block the release until fixed.",
+      "scope": "Production systems and the code and infrastructure that run them.",
+      "evidenceType": "record",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.29",
+            "A.8.33"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "environment-separation",
+      "title": "Separate development, test and production",
+      "objective": "Development and test environments are kept apart from production, and production data is not copied into them without approval.",
+      "scope": "Production systems and the code and infrastructure that run them.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC5.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.31"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "outsourced-development",
+      "title": "Outsourced development oversight",
+      "objective": "Software built by outside parties follows the same security requirements and is reviewed before it reaches production.",
+      "scope": "Suppliers and service providers that handle data or affect production.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC9.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.30"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "asset-inventory",
+      "title": "Asset inventory",
+      "objective": "An inventory lists the systems, data stores, devices and services in scope with an owner for each, and is kept current.",
+      "scope": "Every system in program scope.",
+      "evidenceType": "recurring_manual_evidence",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC2.1",
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.9"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "acceptable-use",
+      "title": "Acceptable use of assets",
+      "objective": "Staff follow written rules for using company systems, data and devices, including keeping desks and screens clear when away.",
+      "scope": "Everyone who works for the organization, including contractors.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC2.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.10",
+            "A.7.7"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "endpoint-management",
+      "title": "Managed endpoint devices",
+      "objective": "Work devices are enrolled in management, encrypted, kept up to date and can be locked or wiped when lost.",
+      "scope": "Laptops, phones and other devices used for work.",
+      "evidenceType": "recurring_manual_evidence",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7",
+            "CC6.8"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "remote-working",
+      "title": "Remote working and off-site equipment",
+      "objective": "Rules for working away from the office protect company data and equipment in transit and at home.",
+      "scope": "Everyone who works for the organization, including contractors.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.6.7",
+            "A.7.9"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "malware-protection",
+      "title": "Malware protection",
+      "objective": "Devices and servers are protected against malicious software and staff know how to report something suspicious.",
+      "scope": "Laptops, phones and other devices used for work.",
+      "evidenceType": "recurring_manual_evidence",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.8"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.7"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "vulnerability-management",
+      "title": "Vulnerability management",
+      "objective": "Known vulnerabilities in systems and dependencies are found by scanning, rated and fixed within set times.",
+      "scope": "Production systems and the code and infrastructure that run them.",
+      "evidenceType": "recurring_manual_evidence",
+      "reviewInterval": "monthly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.8",
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.8"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "configuration-management",
+      "title": "Configuration and operating procedures",
+      "objective": "Systems are built from approved configurations, software installation on production is restricted, and operating procedures are written down.",
+      "scope": "Production systems and the code and infrastructure that run them.",
+      "evidenceType": "record",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC5.2",
+            "CC6.8",
+            "CC7.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.37",
+            "A.8.9",
+            "A.8.19"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "information-classification",
+      "title": "Information classification",
+      "objective": "Information is classified by sensitivity, labelled where it helps, and special categories of personal data are identified.",
+      "scope": "Every system in program scope.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC2.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.12",
+            "A.5.13"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-9",
+            "ART-10"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "information-transfer",
+      "title": "Information transfer rules",
+      "objective": "Rules and agreements cover how information is sent to and received from others, by any channel.",
+      "scope": "Every system in program scope.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.14"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "encryption",
+      "title": "Encryption in transit and at rest",
+      "objective": "Sensitive data is encrypted in transit and at rest with current algorithms, and keys are managed with restricted access.",
+      "scope": "Production systems and the code and infrastructure that run them.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "deletion-and-disposal",
+      "title": "Secure deletion and disposal",
+      "objective": "Data is deleted when it is no longer needed, and storage media and equipment are wiped or destroyed before reuse or disposal.",
+      "scope": "Every system in program scope.",
+      "evidenceType": "record",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.5"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.7.10",
+            "A.7.14",
+            "A.8.10"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-17"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "data-leakage-prevention",
+      "title": "Data masking and leakage prevention",
+      "objective": "Personal and confidential data is masked where full values are not needed, and outbound channels are watched for leaks.",
+      "scope": "Production systems and the code and infrastructure that run them.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.11",
+            "A.8.12"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "backups",
+      "title": "Backups and restore tests",
+      "objective": "Production data is backed up on a schedule, backups are protected, and restores are tested and recorded.",
+      "scope": "Production systems and the code and infrastructure that run them.",
+      "evidenceType": "recurring_manual_evidence",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.5"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.13"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "capacity-and-redundancy",
+      "title": "Capacity and redundancy",
+      "objective": "Capacity is monitored against demand and critical services have enough redundancy to meet their availability targets.",
+      "scope": "Production systems and the code and infrastructure that run them.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC9.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.6",
+            "A.8.14"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "logging-and-monitoring",
+      "title": "Logging and monitoring",
+      "objective": "Security-relevant events are logged with synchronized clocks, logs are protected, and alerts are reviewed and followed up.",
+      "scope": "Production systems and the code and infrastructure that run them.",
+      "evidenceType": "recurring_manual_evidence",
+      "reviewInterval": "monthly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC2.1",
+            "CC7.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.15",
+            "A.8.16",
+            "A.8.17"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "network-security",
+      "title": "Network security",
+      "objective": "Networks are segmented, traffic at the boundaries is filtered, network services are secured, and access to harmful websites is limited.",
+      "scope": "Production systems and the code and infrastructure that run them.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.6"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.20",
+            "A.8.21",
+            "A.8.22",
+            "A.8.23"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cloud-services",
+      "title": "Cloud service security",
+      "objective": "Cloud services are chosen, configured and exited under documented security requirements.",
+      "scope": "Suppliers and service providers that handle data or affect production.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC9.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.23"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "supplier-security",
+      "title": "Supplier security review",
+      "objective": "Suppliers are assessed before they are engaged, contracts carry security terms, and their service and changes are reviewed on a schedule.",
+      "scope": "Suppliers and service providers that handle data or affect production.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC9.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.19",
+            "A.5.20",
+            "A.5.21",
+            "A.5.22"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-28"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "incident-response",
+      "title": "Incident response plan",
+      "objective": "A written plan says how security events are reported, assessed, escalated and handled, and staff know how to report one.",
+      "scope": "Every system in program scope.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.3",
+            "CC7.4"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.24",
+            "A.5.25",
+            "A.5.26",
+            "A.6.8"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "incident-review",
+      "title": "Incident review and evidence",
+      "objective": "After each incident the team keeps the evidence, records what happened and what will change, and follows the changes through.",
+      "scope": "Every system in program scope.",
+      "evidenceType": "record",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC4.2",
+            "CC7.5"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.27",
+            "A.5.28"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "business-continuity",
+      "title": "Business continuity and recovery",
+      "objective": "Plans to keep critical services running and to recover them after disruption are written, kept current and tested.",
+      "scope": "Production systems and the code and infrastructure that run them.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.5",
+            "CC9.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.29",
+            "A.5.30"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "legal-requirements",
+      "title": "Legal and contractual requirements register",
+      "objective": "A register lists the laws, regulations and contract terms that apply, including intellectual property and local restrictions, with an owner for each.",
+      "scope": "The whole compliance program and the systems in program scope.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC3.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.31",
+            "A.5.32"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-23"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "records-protection",
+      "title": "Records protection and retention",
+      "objective": "Business records are kept for set periods, protected from loss and change, and deleted when the period ends.",
+      "scope": "Every system in program scope.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.5"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.33"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-5"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "external-contacts",
+      "title": "Contacts with authorities and specialists",
+      "objective": "The team keeps contacts with authorities and security groups, knows who reports to whom, and cooperates with regulators when asked.",
+      "scope": "The whole compliance program and the systems in program scope.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC2.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.5",
+            "A.5.6"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-31"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "threat-intelligence",
+      "title": "Threat intelligence",
+      "objective": "The team collects information about relevant threats and uses it in risk assessment and monitoring.",
+      "scope": "The whole compliance program and the systems in program scope.",
+      "evidenceType": "record",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC3.2",
+            "CC7.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.7"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "security-in-projects",
+      "title": "Security and privacy in projects",
+      "objective": "New projects and significant changes are checked for security and privacy needs before work starts.",
+      "scope": "The whole compliance program and the systems in program scope.",
+      "evidenceType": "record",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC3.4"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.8"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-25"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "physical-access",
+      "title": "Physical access to sites",
+      "objective": "Sites have defined perimeters, entry is controlled and logged, secure areas have extra rules, and premises are monitored.",
+      "scope": "Offices and other sites where staff work or equipment is kept.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.4"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.7.1",
+            "A.7.2",
+            "A.7.3",
+            "A.7.4",
+            "A.7.6"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "equipment-protection",
+      "title": "Equipment and utilities protection",
+      "objective": "Equipment is placed and maintained to protect it from environmental threats, power and cabling are protected, and maintenance is recorded.",
+      "scope": "Offices and other sites where staff work or equipment is kept.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.4"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.7.5",
+            "A.7.8",
+            "A.7.11",
+            "A.7.12",
+            "A.7.13"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "customer-communication",
+      "title": "Security communication with customers",
+      "objective": "Customers and other outside parties are told how to report security concerns and are informed of commitments and changes that affect them.",
+      "scope": "Customers and other outside parties.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC2.3"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "processing-records",
+      "title": "Record of processing activities",
+      "objective": "A record lists each processing activity with its purpose, data, recipients, retention and safeguards, and is kept current.",
+      "scope": "Every processing activity that involves personal data.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.34"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-30"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lawful-basis",
+      "title": "Lawful basis for each purpose",
+      "objective": "Each processing purpose has a recorded lawful basis, consent is collected and withdrawn properly, and extra conditions for children and sensitive data are met.",
+      "scope": "Every processing activity that involves personal data.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.34"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-6",
+            "ART-7",
+            "ART-8",
+            "ART-9",
+            "ART-10"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "privacy-notices",
+      "title": "Privacy notices",
+      "objective": "People are told in clear language what happens to their data, whether it was collected from them or from others.",
+      "scope": "Every processing activity that involves personal data.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC2.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.34"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-12",
+            "ART-13",
+            "ART-14"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "data-subject-requests",
+      "title": "Data subject requests",
+      "objective": "Requests to see, correct, delete, restrict, move or object to the use of personal data are logged, verified and answered on time, and recipients are told of changes.",
+      "scope": "Every processing activity that involves personal data.",
+      "evidenceType": "recurring_manual_evidence",
+      "reviewInterval": "quarterly",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.34"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-11",
+            "ART-12",
+            "ART-15",
+            "ART-16",
+            "ART-17",
+            "ART-18",
+            "ART-19",
+            "ART-20",
+            "ART-21"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "automated-decisions",
+      "title": "Automated decisions and profiling",
+      "objective": "Decisions made solely by automated means are identified, and people can ask for human review of decisions that affect them.",
+      "scope": "Every processing activity that involves personal data.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-22"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "privacy-by-design",
+      "title": "Data protection by design and by default",
+      "objective": "Systems collect only the personal data a purpose needs, keep it no longer than needed and default to the most private setting.",
+      "scope": "Every processing activity that involves personal data.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.34"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-5",
+            "ART-25"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "impact-assessments",
+      "title": "Data protection impact assessments",
+      "objective": "High-risk processing is assessed before it starts, and the authority is consulted when the remaining risk stays high.",
+      "scope": "Every processing activity that involves personal data.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.34"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-35",
+            "ART-36"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "processing-arrangements",
+      "title": "Processor and joint controller arrangements",
+      "objective": "Processors, joint controllers and representatives work under written terms that set out each party's duties.",
+      "scope": "Suppliers and service providers that handle data or affect production.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC9.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.20"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-26",
+            "ART-27",
+            "ART-28",
+            "ART-29"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "data-protection-officer",
+      "title": "Data protection officer",
+      "objective": "Where one is required, a data protection officer is named, independent, involved in privacy matters and reachable by data subjects.",
+      "scope": "Every processing activity that involves personal data.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-37",
+            "ART-38",
+            "ART-39"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "breach-notification",
+      "title": "Personal data breach notification",
+      "objective": "Personal data breaches are assessed quickly, recorded, and reported to the authority and to affected people when required.",
+      "scope": "Every processing activity that involves personal data.",
+      "evidenceType": "policy",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC7.4"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.26"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-33",
+            "ART-34"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "international-transfers",
+      "title": "International data transfers",
+      "objective": "Personal data leaves its region only with a recorded transfer basis and safeguards.",
+      "scope": "Every processing activity that involves personal data.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.14"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-44",
+            "ART-45",
+            "ART-46",
+            "ART-47",
+            "ART-48",
+            "ART-49"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "privacy-accountability",
+      "title": "Privacy accountability",
+      "objective": "The organization can show how it meets each data protection principle, including any code of conduct or certification it follows.",
+      "scope": "Every processing activity that involves personal data.",
+      "evidenceType": "record",
+      "reviewInterval": "yearly",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.34"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-5",
+            "ART-24",
+            "ART-40",
+            "ART-42"
+          ]
+        }
+      ]
+    }
+  ]
+}
