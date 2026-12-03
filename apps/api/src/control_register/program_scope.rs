@@ -23,7 +23,7 @@ const FIELDS: &str = "id::text AS id, kind, name, description, created_at, creat
 #[derive(Clone, Copy, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "program_scope_kind", rename_all = "snake_case")]
-enum ScopeKind {
+pub(super) enum ScopeKind {
     System,
     Entity,
     Environment,

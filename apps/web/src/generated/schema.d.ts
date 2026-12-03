@@ -628,6 +628,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/risks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listProgramRisks"];
+        put?: never;
+        post: operations["createProgramRisk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/scope": {
         parameters: {
             query?: never;
@@ -1046,6 +1062,21 @@ export interface components {
             observationId?: string | null;
             prompt: string;
         };
+        CreateProgramRisk: {
+            impact?: null | components["schemas"]["RiskLevel"];
+            likelihood?: null | components["schemas"]["RiskLevel"];
+            memberId: string;
+            ownerMemberId: string;
+            requestId: string;
+            /** @description Up to 2,000 characters after trimming. */
+            riskStatement: string;
+            /** @description Up to 30 program scope entry IDs. */
+            scopeEntryIds?: string[];
+            /** @description Up to 160 characters after trimming. */
+            title: string;
+            treatment?: null | components["schemas"]["RiskTreatment"];
+            workspaceId: string;
+        };
         CreateScopeEntry: {
             description: string;
             kind: components["schemas"]["ScopeKind"];
@@ -1245,6 +1276,29 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        ProgramRisk: {
+            /** Format: date-time */
+            createdAt: string;
+            createdByMemberId: string;
+            id: string;
+            impact: null | components["schemas"]["RiskLevel"];
+            likelihood: null | components["schemas"]["RiskLevel"];
+            ownerActive: boolean;
+            ownerMemberId: string;
+            riskStatement: string;
+            scopeEntries: components["schemas"]["RiskScopeEntry"][];
+            title: string;
+            treatment: null | components["schemas"]["RiskTreatment"];
+        };
+        ProgramRiskPage: {
+            access: components["schemas"]["Member"];
+            nextBefore: string | null;
+            risks: components["schemas"]["ProgramRisk"][];
+        };
+        ProgramRiskResponse: {
+            access: components["schemas"]["Member"];
+            risk: components["schemas"]["ProgramRisk"];
+        };
         /** @enum {string} */
         Reachability: "reachable";
         Receipt: {
@@ -1355,6 +1409,20 @@ export interface components {
             nextBefore: string | null;
             revisions: components["schemas"]["Control"][];
         };
+        /** @enum {string} */
+        RiskLevel: "low" | "medium" | "high";
+        RiskScopeEntry: {
+            id: string;
+            kind: components["schemas"]["ScopeKind"];
+            name: string;
+        };
+        RiskTreatment: {
+            /** @description Explanation of the planned treatment, up to 2,000 characters after trimming. */
+            rationale: string;
+            strategy: components["schemas"]["RiskTreatmentStrategy"];
+        };
+        /** @enum {string} */
+        RiskTreatmentStrategy: "mitigate" | "accept" | "avoid" | "transfer";
         /** @enum {string} */
         Role: "operator" | "reviewer" | "tester";
         ScheduleRequest: {
@@ -4663,6 +4731,152 @@ export interface operations {
                 };
             };
             /** @description Overview could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listProgramRisks: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 retained risks in the active operator workspace, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramRiskPage"];
+                };
+            };
+            /** @description Invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program risks unavailable for this role */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program risks could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createProgramRisk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProgramRisk"];
+            };
+        };
+        responses: {
+            /** @description The original risk for an identical request by this operator */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramRiskResponse"];
+                };
+            };
+            /** @description Risk recorded with the supplied assessment and treatment plan */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramRiskResponse"];
+                };
+            };
+            /** @description Invalid risk fields, assessment, treatment or identifiers */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program risks, scope entry or owner unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID already used for different risk contents */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The risk could not be stored */
             500: {
                 headers: {
                     [name: string]: unknown;

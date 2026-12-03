@@ -89,6 +89,8 @@ pub(crate) struct AppState {
         control_register::framework_references::attach,
         control_register::program_scope::list,
         control_register::program_scope::create,
+        control_register::program_risks::list,
+        control_register::program_risks::create,
         control_register::scope_links::list,
         control_register::scope_links::attach,
         control_register::manual_evidence::list,
@@ -587,6 +589,12 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             get(control_register::scope_links::list)
                 .post(control_register::scope_links::attach)
                 .layer(DefaultBodyLimit::max(2 * 1024)),
+        )
+        .route(
+            "/program/risks",
+            get(control_register::program_risks::list)
+                .post(control_register::program_risks::create)
+                .layer(DefaultBodyLimit::max(64 * 1024)),
         )
         .route("/workspace/members", get(assignment_members::list))
         .route("/workspace/activity", get(workspace_activity::list))

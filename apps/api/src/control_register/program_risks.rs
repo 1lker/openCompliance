@@ -1,0 +1,334 @@
+use axum::{
+    Json,
+    extract::{
+        Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
+    http::{HeaderMap, StatusCode},
+};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::{FromRow, PgConnection};
+use utoipa::ToSchema;
+
+use super::{
+    ControlQuery, PAGE_SIZE, invalid, not_found, operator, positive_id, program_scope::ScopeKind,
+    text,
+};
+use crate::{
+    ApiError, ApiFailure, AppState,
+    access::{self, Member, Role},
+    api_error, valid_id,
+};
+
+const FIELDS: &str = "risk.id::text AS id, risk.title, risk.risk_statement, risk.owner_member_id,
+    risk.likelihood, risk.impact, risk.created_at, risk.created_by_member_id,
+    EXISTS (SELECT 1 FROM workspace_members owner
+            WHERE owner.workspace_id=risk.workspace_id AND owner.member_id=risk.active_owner_member_id
+              AND owner.role='operator') AS owner_active,
+    CASE WHEN risk.treatment_strategy IS NULL THEN 'null'::jsonb ELSE
+        jsonb_build_object('strategy', risk.treatment_strategy, 'rationale', risk.treatment_rationale)
+    END AS treatment,
+    COALESCE(scope.entries,'[]'::jsonb) AS scope_entries";
+const SCOPE_JOIN: &str = "LEFT JOIN LATERAL (
+    SELECT jsonb_agg(jsonb_build_object('id', entry.id::text, 'kind', entry.kind, 'name', entry.name)
+                     ORDER BY entry.id) AS entries
+    FROM program_risk_scope_entries pin
+    JOIN program_scope_entries entry ON (entry.workspace_id,entry.id)=(pin.workspace_id,pin.scope_entry_id)
+    WHERE pin.workspace_id=risk.workspace_id AND pin.risk_id=risk.id
+) scope ON TRUE";
+
+#[derive(Clone, Copy, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "risk_level", rename_all = "snake_case")]
+enum RiskLevel {
+    Low,
+    Medium,
+    High,
+}
+
+#[derive(Clone, Copy, Deserialize, PartialEq, Serialize, sqlx::Type, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "risk_treatment_strategy", rename_all = "snake_case")]
+enum RiskTreatmentStrategy {
+    Mitigate,
+    Accept,
+    Avoid,
+    Transfer,
+}
+
+#[derive(Deserialize, PartialEq, Serialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+struct RiskTreatment {
+    strategy: RiskTreatmentStrategy,
+    /// Explanation of the planned treatment, up to 2,000 characters after trimming.
+    rationale: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct CreateProgramRisk {
+    workspace_id: String,
+    member_id: String,
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    request_id: String,
+    /// Up to 160 characters after trimming.
+    title: String,
+    /// Up to 2,000 characters after trimming.
+    risk_statement: String,
+    owner_member_id: String,
+    /// Up to 30 program scope entry IDs.
+    #[serde(default)]
+    #[schema(max_items = 30)]
+    scope_entry_ids: Vec<String>,
+    likelihood: Option<RiskLevel>,
+    impact: Option<RiskLevel>,
+    treatment: Option<RiskTreatment>,
+}
+
+impl CreateProgramRisk {
+    fn normalize(&mut self, member: &Member) -> Result<Vec<i64>, ApiFailure> {
+        if self.workspace_id != member.workspace_id {
+            return Err(not_found());
+        }
+        if self.member_id != member.member_id {
+            return Err(api_error(StatusCode::FORBIDDEN, "session_binding_mismatch"));
+        }
+        if !valid_id(&self.request_id)
+            || !valid_id(&self.owner_member_id)
+            || self.scope_entry_ids.len() > PAGE_SIZE
+        {
+            return Err(invalid());
+        }
+        self.title = text(&self.title, 160)?;
+        self.risk_statement = text(&self.risk_statement, 2000)?;
+        if let Some(treatment) = &mut self.treatment {
+            treatment.rationale = text(&treatment.rationale, 2000)?;
+        }
+        let mut ids = self
+            .scope_entry_ids
+            .iter()
+            .map(|id| positive_id(id))
+            .collect::<Result<Vec<_>, _>>()?;
+        ids.sort_unstable();
+        ids.dedup();
+        Ok(ids)
+    }
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+struct RiskScopeEntry {
+    id: String,
+    kind: ScopeKind,
+    name: String,
+}
+
+#[derive(FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct ProgramRisk {
+    id: String,
+    title: String,
+    risk_statement: String,
+    owner_member_id: String,
+    owner_active: bool,
+    #[sqlx(json)]
+    scope_entries: Vec<RiskScopeEntry>,
+    #[schema(required = true)]
+    likelihood: Option<RiskLevel>,
+    #[schema(required = true)]
+    impact: Option<RiskLevel>,
+    #[schema(required = true)]
+    #[sqlx(json)]
+    treatment: Option<RiskTreatment>,
+    created_at: DateTime<Utc>,
+    created_by_member_id: String,
+}
+
+impl ProgramRisk {
+    fn matches(&self, input: &CreateProgramRisk, scope_ids: &[i64]) -> bool {
+        self.title == input.title
+            && self.risk_statement == input.risk_statement
+            && self.owner_member_id == input.owner_member_id
+            && self.likelihood == input.likelihood
+            && self.impact == input.impact
+            && self.treatment == input.treatment
+            && self
+                .scope_entries
+                .iter()
+                .map(|entry| entry.id.as_str())
+                .eq(scope_ids.iter().map(i64::to_string))
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct ProgramRiskResponse {
+    access: Member,
+    risk: ProgramRisk,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ProgramRiskPage {
+    access: Member,
+    risks: Vec<ProgramRisk>,
+    #[schema(required = true)]
+    next_before: Option<String>,
+}
+
+#[utoipa::path(
+    get, path = "/api/program/risks", operation_id = "listProgramRisks",
+    params(("before" = Option<String>, Query, description = "Use nextBefore from the preceding page")),
+    responses(
+        (status = 200, description = "Up to 30 retained risks in the active operator workspace, newest first", body = ProgramRiskPage),
+        (status = 400, description = "Invalid page cursor", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 404, description = "Program risks unavailable for this role", body = ApiError),
+        (status = 500, description = "Program risks could not be read", body = ApiError)
+    )
+)]
+pub(crate) async fn list(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    query: Result<Query<ControlQuery>, QueryRejection>,
+) -> Result<Json<ProgramRiskPage>, ApiFailure> {
+    let (mut tx, member) = operator(&state, &headers, false).await?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    let before = query.before.as_deref().map(positive_id).transpose()?;
+    let mut risks = sqlx::query_as::<_, ProgramRisk>(&format!(
+        "SELECT {FIELDS} FROM (
+             SELECT * FROM program_risks
+             WHERE workspace_id=$1 AND ($2::bigint IS NULL OR id < $2)
+             ORDER BY id DESC LIMIT $3
+         ) risk {SCOPE_JOIN} ORDER BY risk.id DESC"
+    ))
+    .bind(&member.workspace_id)
+    .bind(before)
+    .bind((PAGE_SIZE + 1) as i64)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    let next_before = if risks.len() > PAGE_SIZE {
+        risks.truncate(PAGE_SIZE);
+        risks.last().map(|risk| risk.id.clone())
+    } else {
+        None
+    };
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(ProgramRiskPage {
+        access: member,
+        risks,
+        next_before,
+    }))
+}
+
+#[utoipa::path(
+    post, path = "/api/program/risks", operation_id = "createProgramRisk", request_body = CreateProgramRisk,
+    responses(
+        (status = 200, description = "The original risk for an identical request by this operator", body = ProgramRiskResponse),
+        (status = 201, description = "Risk recorded with the supplied assessment and treatment plan", body = ProgramRiskResponse),
+        (status = 400, description = "Invalid risk fields, assessment, treatment or identifiers", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin or session binding refused", body = ApiError),
+        (status = 404, description = "Program risks, scope entry or owner unavailable in this scope", body = ApiError),
+        (status = 409, description = "Request ID already used for different risk contents", body = ApiError),
+        (status = 500, description = "The risk could not be stored", body = ApiError)
+    )
+)]
+pub(crate) async fn create(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    payload: Result<Json<CreateProgramRisk>, JsonRejection>,
+) -> Result<(StatusCode, Json<ProgramRiskResponse>), ApiFailure> {
+    let (mut tx, member) = operator(&state, &headers, true).await?;
+    let Json(mut input) = payload.map_err(|_| invalid())?;
+    let scope_ids = input.normalize(&member)?;
+    let existing = by_request(&mut tx, &member, &input.request_id).await?;
+    let (status, risk) = if let Some(existing) = existing {
+        (StatusCode::OK, existing)
+    } else {
+        access::require_workspace_role(
+            &mut tx,
+            &member.workspace_id,
+            &input.owner_member_id,
+            Role::Operator,
+        )
+        .await?;
+        let entries = sqlx::query_scalar::<_, i64>(
+            "SELECT id FROM program_scope_entries WHERE workspace_id=$1 AND id=ANY($2) ORDER BY id FOR SHARE",
+        )
+        .bind(&member.workspace_id)
+        .bind(&scope_ids)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
+        if entries != scope_ids {
+            return Err(not_found());
+        }
+        let created = sqlx::query_scalar::<_, i64>(
+            "INSERT INTO program_risks (workspace_id,title,risk_statement,owner_member_id,active_owner_member_id,
+                 likelihood,impact,treatment_strategy,treatment_rationale,created_by_member_id,request_id)
+             VALUES ($1,$2,$3,$4,$4,$5,$6,$7,$8,$9,$10)
+             ON CONFLICT (workspace_id,created_by_member_id,request_id) DO NOTHING RETURNING id",
+        )
+        .bind(&member.workspace_id)
+        .bind(&input.title)
+        .bind(&input.risk_statement)
+        .bind(&input.owner_member_id)
+        .bind(input.likelihood)
+        .bind(input.impact)
+        .bind(input.treatment.as_ref().map(|plan| plan.strategy))
+        .bind(input.treatment.as_ref().map(|plan| plan.rationale.as_str()))
+        .bind(&member.member_id)
+        .bind(&input.request_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
+        let status = if let Some(id) = created {
+            sqlx::query(
+                "INSERT INTO program_risk_scope_entries (workspace_id,risk_id,scope_entry_id)
+                 SELECT $1,$2,entry_id FROM unnest($3::bigint[]) entry_id",
+            )
+            .bind(&member.workspace_id)
+            .bind(id)
+            .bind(&scope_ids)
+            .execute(&mut *tx)
+            .await
+            .map_err(access::unavailable)?;
+            StatusCode::CREATED
+        } else {
+            StatusCode::OK
+        };
+        let risk = by_request(&mut tx, &member, &input.request_id)
+            .await?
+            .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
+        (status, risk)
+    };
+    if !risk.matches(&input, &scope_ids) {
+        return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
+    }
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok((
+        status,
+        Json(ProgramRiskResponse {
+            access: member,
+            risk,
+        }),
+    ))
+}
+
+async fn by_request(
+    connection: &mut PgConnection,
+    member: &Member,
+    request_id: &str,
+) -> Result<Option<ProgramRisk>, ApiFailure> {
+    sqlx::query_as(&format!(
+        "SELECT {FIELDS} FROM program_risks risk {SCOPE_JOIN}
+         WHERE risk.workspace_id=$1 AND risk.created_by_member_id=$2 AND risk.request_id=$3"
+    ))
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(request_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(access::unavailable)
+}
