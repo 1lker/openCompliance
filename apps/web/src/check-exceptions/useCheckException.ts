@@ -41,6 +41,10 @@ export function useCheckException(
     }
     return true;
   }, []);
+  const ownerAccessError = useCallback((failure?: ApiError) => {
+    const signal = lifetime.current?.signal;
+    if (signal) void rejectScope(failure ?? new ExceptionScopeError(true), signal);
+  }, [rejectScope]);
 
   const reload = useCallback(async () => {
     const signal = lifetime.current?.signal;
@@ -130,9 +134,6 @@ export function useCheckException(
     data, status, formOpen, saving, error, confirmation, conflict, canPropose, canDecide, reload, save,
     openForm: () => { setError(""); setConfirmation(""); setFormOpen(true); },
     closeForm: () => { if (!pending.current) setFormOpen(false); },
-    ownerAccessError: (failure?: ApiError) => {
-      const signal = lifetime.current?.signal;
-      if (signal) void rejectScope(failure ?? new ExceptionScopeError(true), signal);
-    },
+    ownerAccessError,
   };
 }

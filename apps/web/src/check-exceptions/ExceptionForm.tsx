@@ -9,6 +9,8 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
+import type { Control } from "../controls/transport";
+import CompensatingControlPicker from "./CompensatingControlPicker";
 import { normalizeReason, parseUtcExpiry, type CheckException, type Decision, type ExceptionDraft } from "./transport";
 
 export default function ExceptionForm({ access, proposal, busy, error, onOwnerAccessError, save, cancel }: {
@@ -24,6 +26,7 @@ export default function ExceptionForm({ access, proposal, busy, error, onOwnerAc
   const [members, setMembers] = useState<ReadonlySet<string>>(() => new Set());
   const [expiry, setExpiry] = useState("");
   const [decision, setDecision] = useState<Decision>();
+  const [control, setControl] = useState<Control>();
   const [reason, setReason] = useState("");
   const [validation, setValidation] = useState("");
   const expiryId = useId();
@@ -38,14 +41,17 @@ export default function ExceptionForm({ access, proposal, busy, error, onOwnerAc
     if (proposal) {
       if (!decision) { setValidation("Choose Approve or Reject."); return; }
       setValidation("");
-      save({ kind: "decision", exceptionId: proposal.id, decision, reason: rationale });
+      save({ kind: "decision", exceptionId: proposal.id, decision, reason: rationale, compensatingControl: proposal.compensatingControl });
       return;
     }
     if (!members.has(ownerMemberId)) { setValidation("Choose an active operator as the exception owner."); return; }
     const expiresAt = parseUtcExpiry(expiry);
     if (!expiresAt) { setValidation("Enter a valid UTC date and time."); return; }
     setValidation("");
-    save({ kind: "proposal", proposal: { ownerMemberId, reason: rationale, expiresAt } });
+    save({ kind: "proposal", proposal: {
+      ownerMemberId, reason: rationale, expiresAt,
+      ...(control && { compensatingControl: { controlId: control.id, controlRevision: control.revision, controlTitle: control.title } }),
+    } });
   }
 
   return (
@@ -72,6 +78,10 @@ export default function ExceptionForm({ access, proposal, busy, error, onOwnerAc
               <input id={expiryId} type="datetime-local" value={expiry} onChange={(event) => setExpiry(event.target.value)}
                 required disabled={busy} className="exception-expiry-input" />
             </Field>
+          )}
+          {!proposal && (
+            <CompensatingControlPicker access={access} pinned={control} disabled={busy}
+              onPin={setControl} onRemove={() => setControl(undefined)} onAccessError={onOwnerAccessError} />
           )}
           {(validation || error) && <Text as="p" role="alert">{validation || error}</Text>}
           <HStack gap={2} wrap="wrap">

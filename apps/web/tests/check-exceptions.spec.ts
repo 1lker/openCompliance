@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { Check, WorkspaceAccess } from "../src/api";
 import type { ReviewResponse } from "../src/auditor-review/types";
 import type { CheckException } from "../src/check-exceptions/transport";
+import type { Control } from "../src/controls/transport";
 
 const operator = { workspaceId: "exceptions-fixture", memberId: "operator-primary", role: "operator" } satisfies WorkspaceAccess;
 const reviewer = { ...operator, memberId: "external-auditor", role: "reviewer" } satisfies WorkspaceAccess;
@@ -23,6 +24,18 @@ const approval = { decision: "approved", reason: "Temporary mitigation reviewed.
 const route = "/?view=evidence&check=check-42";
 const readPath = /\/api\/checks\/check-42\/exceptions(?:\?|$)/;
 const decisionPath = "**/api/checks/check-42/exceptions/12/decision";
+const controlsPath = /\/api\/controls(?:\?|$)/;
+const olderControlPath = "**/api/controls/12/revisions?before=3";
+const compensating: Control = {
+  id: "12", revision: 3, title: "Review production releases", objective: "Check all primary releases.",
+  scope: "Production deploys", ownerMemberId: operator.memberId, ownerActive: true, applicability: "applicable",
+  applicabilityRationale: null, nextReviewOn: "2038-01-01", createdByMemberId: operator.memberId, createdAt: check.checkedAt,
+  revisedByMemberId: operator.memberId, revisedAt: proposal.proposedAt,
+};
+const sameName = { ...compensating, id: "19", scope: "Staging deploys", objective: "Check staging releases." };
+const historical = { ...compensating, revision: 1, title: "Original release review",
+  scope: `Legacy production scope.\n${"a".repeat(320)}`, revisedAt: check.checkedAt };
+const pinnedControl = { controlId: historical.id, controlRevision: historical.revision, controlTitle: historical.title };
 
 function envelope(access: WorkspaceAccess, exception: CheckException | null, revision = digest, eligible = true) {
   return { access, checkId: check.id, evidenceRevisionDigest: revision, eligible, exception };
@@ -161,7 +174,10 @@ test("lets the server check proposal expiry when the operator clock is ahead", a
 
 test("a reviewer decides independently while Failed and the legacy disposition remain visible", async ({ page }) => {
   await mockWorkspace(page, () => reviewer, () => digest, true);
-  await page.route(readPath, (request) => request.fulfill({ json: envelope(reviewer, proposal) }));
+  const compensated = { ...proposal, compensatingControl: pinnedControl };
+  let controlReads = 0;
+  await page.route(controlsPath, (request) => { controlReads += 1; return request.fulfill({ status: 404 }); });
+  await page.route(readPath, (request) => request.fulfill({ json: envelope(reviewer, compensated) }));
   await page.route("**/api/checks/check-42/review/revisions/*", (request) =>
     request.fulfill({ json: { evidenceRevisionDigest: digest, evidence: check } }));
   const writes: unknown[] = [];
@@ -170,7 +186,7 @@ test("a reviewer decides independently while Failed and the legacy disposition r
   await page.route(decisionPath, async (request) => {
     writes.push(request.request().postDataJSON());
     await held;
-    return request.fulfill({ status: 200, json: envelope(reviewer, { ...proposal, state: "approved", decision: approval }) });
+    return request.fulfill({ status: 200, json: envelope(reviewer, { ...compensated, state: "approved", decision: approval }) });
   });
   await page.goto(route);
   const form = await enterDecision(page);
@@ -190,6 +206,11 @@ test("a reviewer decides independently while Failed and the legacy disposition r
   await expect(section).toContainText(approval.reason);
   await expect(section).toContainText(reviewer.memberId);
   await expect(section).toContainText(proposal.ownerMemberId);
+  await expect(section).toContainText(historical.title);
+  await expect(section).toContainText("Control revision 1");
+  await expect(section.getByRole("button", { name: "Choose compensating control" })).toHaveCount(0);
+  await expect(section.getByText(historical.scope, { exact: true })).toHaveCount(0);
+  expect(controlReads).toBe(0);
   await expect(section.getByRole("button", { name: "Record exception decision" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Independent review" })).toContainText("Exception noted");
   await expect(currentResult(page)).toBeVisible();
@@ -197,6 +218,141 @@ test("a reviewer decides independently while Failed and the legacy disposition r
     workspaceId: reviewer.workspaceId, memberId: reviewer.memberId, requestId: expect.stringMatching(/^[a-z0-9_-]+$/),
     evidenceRevisionDigest: digest, decision: "approved", reason: approval.reason,
   }]);
+});
+
+test("pins the exact older compensating control explicitly, removes it and retries the same proposal", async ({ page }) => {
+  await mockWorkspace(page, () => operator);
+  let catalogReads = 0;
+  let historyReads = 0;
+  const writes: unknown[] = [];
+  await page.route(controlsPath, (request) => {
+    catalogReads += 1;
+    return request.fulfill({ json: { access: operator, controls: [sameName, compensating], nextBefore: null } });
+  });
+  await page.route(olderControlPath, (request) => {
+    historyReads += 1;
+    return request.fulfill({ json: { access: operator, revisions: [historical], nextBefore: null } });
+  });
+  await page.route(readPath, (request) => {
+    if (request.request().method() === "GET") return request.fulfill({ json: envelope(operator, null) });
+    writes.push(request.request().postDataJSON());
+    return writes.length === 1 ? request.fulfill({ status: 503, json: { error: "unavailable" } })
+      : request.fulfill({ status: 200, json: envelope(operator, { ...proposal, compensatingControl: pinnedControl }) });
+  });
+
+  await page.goto(route);
+  const form = await enterProposal(page);
+  expect(catalogReads).toBe(0);
+  expect(historyReads).toBe(0);
+  const picker = form.getByRole("region", { name: "Compensating control" });
+  const choose = picker.getByRole("button", { name: "Choose compensating control" });
+  const pin = picker.getByRole("button", { name: "Pin compensating control" });
+  const remove = picker.getByRole("button", { name: "Remove compensating control" });
+  const preview = picker.getByRole("region", { name: "Control preview" });
+  const select = (id: string) => page.getByRole("option", { name: /^Review production releases/ }).filter({ hasText: `Control ${id}` });
+  for (const step of [1, 2]) {
+    await choose.press("Enter");
+    await expect(pin).toBeDisabled();
+    await picker.getByRole("combobox", { name: /^Control Required/ }).click();
+    await select(sameName.id).click();
+    await expect(preview).toContainText(sameName.scope);
+    await picker.getByRole("combobox", { name: /^Control Required/ }).click();
+    await select(compensating.id).click();
+    await expect(preview).toContainText(compensating.scope);
+    await picker.getByRole("button", { name: "View older control revisions" }).click();
+    await picker.getByRole("combobox", { name: "Control revision", exact: true }).click();
+    await page.getByRole("option", { name: "Revision 1", exact: true }).click();
+    await expect(preview).toContainText(historical.title);
+    await expect(preview.getByText(historical.scope, { exact: true })).toHaveJSProperty("textContent", historical.scope);
+    await pin.press("Enter");
+    await expect(remove).toBeFocused();
+    await expect(picker).toContainText("Control revision 1");
+    await expect(picker.getByText(historical.scope, { exact: true })).toHaveJSProperty("textContent", historical.scope);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+    if (step === 1) {
+      await remove.press("Enter");
+      await expect(choose).toBeFocused();
+      await expect(picker.getByText(historical.title, { exact: true })).toHaveCount(0);
+    }
+  }
+  expect(writes).toHaveLength(0);
+  const submit = form.getByRole("button", { name: "Submit exception proposal" });
+  await submit.click();
+  await expect(form.getByRole("alert").filter({ hasText: "Could not save the exception update." })).toBeVisible();
+  await submit.click();
+  await expect(governance(page).getByRole("status").filter({ hasText: "Exception proposal recorded." })).toBeVisible();
+  await expect(governance(page)).toContainText(historical.title);
+  await expect(governance(page)).toContainText("Control revision 1");
+  await expect(governance(page).getByRole("button", { name: "Remove compensating control" })).toHaveCount(0);
+  expect(writes).toHaveLength(2);
+  expect(writes[0]).toMatchObject({ compensatingControl: { controlId: historical.id, controlRevision: 1 } });
+  expect((writes[0] as { compensatingControl: object }).compensatingControl).toEqual({ controlId: historical.id, controlRevision: 1 });
+  expect(writes[1]).toEqual(writes[0]);
+  expect(catalogReads).toBe(2);
+  expect(historyReads).toBe(2);
+  await expect(currentResult(page)).toBeVisible();
+});
+
+test("refuses a proposal receipt echoing a different compensating revision", async ({ page }) => {
+  await mockWorkspace(page, () => operator);
+  await page.route(controlsPath, (request) =>
+    request.fulfill({ json: { access: operator, controls: [compensating], nextBefore: null } }));
+  await page.route(readPath, (request) => request.request().method() === "GET"
+    ? request.fulfill({ json: envelope(operator, null) })
+    : request.fulfill({ status: 201, json: envelope(operator, { ...proposal, compensatingControl: pinnedControl }) }));
+  await page.goto(route);
+  const form = await enterProposal(page);
+  const picker = form.getByRole("region", { name: "Compensating control" });
+  await picker.getByRole("button", { name: "Choose compensating control" }).click();
+  await picker.getByRole("combobox", { name: /^Control Required/ }).click();
+  await page.getByRole("option", { name: /^Review production releases/ }).click();
+  await picker.getByRole("button", { name: "Pin compensating control" }).click();
+  await form.getByRole("button", { name: "Submit exception proposal" }).click();
+  await expect(governance(page).getByRole("alert").filter({ hasText: "Exception access unavailable" })).toBeVisible();
+  await expect(governance(page).getByText(historical.title, { exact: true })).toHaveCount(0);
+  await expect(governance(page).getByText("Exception proposal recorded.", { exact: true })).toHaveCount(0);
+  await expect(currentResult(page)).toBeVisible();
+});
+
+test("drops a held compensating control catalogue when the operator becomes a reviewer", async ({ page }) => {
+  let active: WorkspaceAccess = operator;
+  await mockWorkspace(page, () => active);
+  let catalogReads = 0;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let finish!: () => void;
+  const settled = new Promise<void>((resolve) => { finish = resolve; });
+  await page.route(readPath, (request) =>
+    request.fulfill({ json: envelope(active, active.role === "reviewer" ? { ...proposal, compensatingControl: pinnedControl } : null) }));
+  await page.route(controlsPath, async (request) => {
+    catalogReads += 1;
+    try {
+      await held;
+      await request.fulfill({ status: 403, json: { error: "permission_denied" } });
+    } catch {
+      // The former actor's catalogue was cancelled.
+    } finally {
+      finish();
+    }
+  });
+  await page.goto(route);
+  const form = await enterProposal(page);
+  const started = page.waitForRequest(controlsPath);
+  await form.getByRole("button", { name: "Choose compensating control" }).click();
+  await started;
+  try {
+    active = reviewer;
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(governance(page)).toContainText(historical.title);
+    await expect(governance(page).getByRole("button", { name: "Record exception decision" })).toBeVisible();
+  } finally {
+    release();
+    await settled;
+  }
+  await expect(form).toHaveCount(0);
+  await expect(governance(page).getByRole("button", { name: "Choose compensating control" })).toHaveCount(0);
+  await expect(governance(page)).toContainText(historical.title);
+  expect(catalogReads).toBe(1);
 });
 
 test("reads the server state at UTC expiry and still allows explicit retry", async ({ page }) => {

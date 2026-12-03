@@ -1,11 +1,13 @@
 import { ApiError, decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
-import { trimProgramText } from "../program-scope/transport";
+import { isRevisionNumber } from "../controls/controlChoices";
+import { isProgramRecordId, trimProgramText } from "../program-scope/transport";
 import { sameAccess } from "../workspace-session/selectors";
 
 export type Decision = "approved" | "rejected";
 type ExceptionState = "pending" | "approved" | "rejected" | "expired";
-type Proposal = { ownerMemberId: string; reason: string; expiresAt: string };
+type CompensatingControl = { controlId: string; controlRevision: number; controlTitle: string };
+type Proposal = { ownerMemberId: string; reason: string; expiresAt: string; compensatingControl?: CompensatingControl };
 type RecordedDecision = { decision: Decision; reason: string; decidedByMemberId: string; decidedAt: string };
 export type CheckException = Proposal & {
   id: string;
@@ -18,7 +20,7 @@ type ExceptionResponse = { eligible: boolean; exception: CheckException | null; 
 export type ExceptionScope = { access: WorkspaceAccess; checkId: string; digest: string };
 export type ExceptionDraft =
   | { kind: "proposal"; proposal: Proposal }
-  | { kind: "decision"; exceptionId: string; decision: Decision; reason: string };
+  | { kind: "decision"; exceptionId: string; decision: Decision; reason: string; compensatingControl?: CompensatingControl };
 
 export class ExceptionScopeError extends Error {
   constructor(readonly recheckSession = false) { super(); }
@@ -69,9 +71,23 @@ function decodeDecision(value: unknown): RecordedDecision | null {
   return { decision, reason, decidedByMemberId, decidedAt };
 }
 
+function decodeCompensatingControl(value: unknown): CompensatingControl | undefined {
+  if (value == null) return;
+  const { controlId, controlRevision, controlTitle } = record(value);
+  if (!isProgramRecordId(controlId) || !isRevisionNumber(controlRevision)
+    || typeof controlTitle !== "string" || !controlTitle || trimProgramText(controlTitle) !== controlTitle
+    || controlTitle.includes("\0") || [...controlTitle].length > 160) throw new ExceptionScopeError();
+  return { controlId, controlRevision, controlTitle };
+}
+
+function sameCompensatingControl(actual?: CompensatingControl, expected?: CompensatingControl) {
+  return actual?.controlId === expected?.controlId && actual?.controlRevision === expected?.controlRevision
+    && actual?.controlTitle === expected?.controlTitle;
+}
+
 function decodeException(value: unknown): CheckException | null {
   if (value === null) return null;
-  const { id, ownerMemberId, proposedByMemberId, proposedAt, reason, expiresAt, state, decision } = record(value);
+  const { id, ownerMemberId, proposedByMemberId, proposedAt, reason, expiresAt, state, decision, compensatingControl } = record(value);
   if (!exceptionId(id) || !isValidMemberId(ownerMemberId) || !isValidMemberId(proposedByMemberId)
     || !timestamp(proposedAt) || !timestamp(expiresAt) || !reasonText(reason)
     || (state !== "pending" && state !== "approved" && state !== "rejected" && state !== "expired")) {
@@ -82,7 +98,10 @@ function decodeException(value: unknown): CheckException | null {
     || (state === "rejected" && recorded?.decision !== "rejected") || (state === "expired" && recorded?.decision === "rejected")) {
     throw new ExceptionScopeError();
   }
-  return { id, ownerMemberId, proposedByMemberId, proposedAt, reason, expiresAt, state, decision: recorded };
+  return {
+    id, ownerMemberId, proposedByMemberId, proposedAt, reason, expiresAt, state, decision: recorded,
+    compensatingControl: decodeCompensatingControl(compensatingControl),
+  };
 }
 
 function endpoint({ access, checkId, digest }: ExceptionScope) {
@@ -136,12 +155,16 @@ export async function saveCheckException(scope: ExceptionScope, draft: Exception
   const path = endpoint(scope);
   const binding = { workspaceId: access.workspaceId, memberId: access.memberId, requestId, evidenceRevisionDigest: digest };
   if (draft.kind === "decision" && !exceptionId(draft.exceptionId)) throw new ExceptionScopeError();
+  const expectedControl = draft.kind === "proposal" ? draft.proposal.compensatingControl : draft.compensatingControl;
   const result = draft.kind === "proposal"
-    ? await request(scope, path, signal, { ...binding, ...draft.proposal })
+    ? await request(scope, path, signal, {
+      ...binding, ownerMemberId: draft.proposal.ownerMemberId, reason: draft.proposal.reason, expiresAt: draft.proposal.expiresAt,
+      ...(expectedControl && { compensatingControl: { controlId: expectedControl.controlId, controlRevision: expectedControl.controlRevision } }),
+    })
     : await request(scope, `${path}/${encodeURIComponent(draft.exceptionId)}/decision`, signal,
       { ...binding, decision: draft.decision, reason: draft.reason });
   const saved = result.exception;
-  if (!saved) throw new ExceptionScopeError();
+  if (!saved || !sameCompensatingControl(saved.compensatingControl, expectedControl)) throw new ExceptionScopeError();
   if (draft.kind === "proposal") {
     if (saved.ownerMemberId !== draft.proposal.ownerMemberId || saved.proposedByMemberId !== access.memberId
       || saved.reason !== draft.proposal.reason || Date.parse(saved.expiresAt) !== Date.parse(draft.proposal.expiresAt)) {
