@@ -29,10 +29,22 @@ function guardView(view: WorkspaceView) {
   };
 }
 
+/**
+ * Loads a screen's code. A failed load becomes the route's error state (the shared failure
+ * banner with Retry) instead of `lazyRouteComponent`'s reload of the page on a module-load
+ * error: WebKit cancels a screen's pending module load as soon as the user starts leaving the
+ * page, and that reload would cancel the user's navigation and bring back the page they left.
+ */
+function screenModule(view: WorkspaceView, load: () => Promise<{ default: RouteComponent }>) {
+  return () => load().catch((cause: unknown) => {
+    throw new Error(`The ${view} view could not be loaded`, { cause });
+  });
+}
+
 function screenOptions(view: WorkspaceView, load: () => Promise<{ default: RouteComponent }>) {
   return {
     beforeLoad: guardView(view),
-    component: lazyRouteComponent(load),
+    component: lazyRouteComponent(screenModule(view, load)),
     pendingComponent: () => <WorkspacePending view={view} />,
     errorComponent: WorkspaceRouteError,
   };

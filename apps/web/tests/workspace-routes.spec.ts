@@ -14,6 +14,7 @@ const restoreRisk: Risk = {
   revision: 1, revisedAt: "2026-12-01T10:11:12Z", revisedByMemberId: "priya-shah",
 };
 const vendorRisk: Risk = { ...restoreRisk, id: "17", title: "Payroll vendor loses access logs" };
+const roadmapScreenModule = /\/src\/routes\/screens\/RoadmapScreen\.tsx(?:\?|$)/;
 
 async function mockSession(page: Page, getAccess: () => WorkspaceAccess | undefined) {
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
@@ -50,6 +51,26 @@ test("redirects a legacy view link to its path with every parameter and no extra
   await page.goto("/missing-page?view=roadmap");
   await expect(page).toHaveURL("/roadmap");
   await expect(pageHeading(page, "Roadmap")).toBeVisible();
+});
+
+test("keeps the page and shows the route failure state when a screen's code fails to load", async ({ page }) => {
+  await mockSession(page, () => undefined);
+  await page.route(roadmapScreenModule, (route) => route.abort());
+  await page.goto("/roadmap");
+  await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
+  await expect(page).toHaveURL("/roadmap");
+  expect(await page.evaluate(() => (performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming).type))
+    .toBe("navigate");
+});
+
+test("leaves a screen whose code is still loading for the address the user opens", async ({ page }) => {
+  await mockSession(page, () => undefined);
+  await page.route(roadmapScreenModule, () => undefined);
+  const screenRequested = page.waitForRequest(roadmapScreenModule);
+  await page.goto("/roadmap", { waitUntil: "commit" });
+  await screenRequested;
+  await page.goto("/?view=controls&control=701&revision=2");
+  await expect(page).toHaveURL("/controls?control=701&revision=2");
 });
 
 test("moves back and forward across routes without reloading the workspace", async ({ page }) => {
