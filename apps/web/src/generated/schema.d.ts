@@ -388,6 +388,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/checks/{id}/exceptions/{exception_id}/covered-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listExceptionCoveredRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/checks/{id}/exceptions/{exception_id}/decision": {
         parameters: {
             query?: never;
@@ -1860,6 +1876,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/remediations/due-dates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getRemediationDueDates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/remediations/github": {
         parameters: {
             query?: never;
@@ -2287,12 +2319,17 @@ export interface components {
         AssignRemediationTask: {
             /**
              * Format: date
-             * @description Day the fix is due (UTC). Fixed when the task is first recorded.
+             * @description Day the fix is due (UTC); the severity's default when absent. Fixed when the task is first
+             *     recorded.
              */
-            dueOn: string;
+            dueOn?: string | null;
+            /** @description Why the due date differs from the severity's default; required when it does. */
+            dueReason?: string | null;
             memberId: string;
             ownerMemberId: string;
             requestId: string;
+            /** @description How urgent the fix is. Fixed when the task is first recorded. */
+            severity: components["schemas"]["Severity"];
             /** @description The failed check, the check with the noted exception, or the finding. */
             sourceId: string;
             sourceKind: components["schemas"]["SourceKind"];
@@ -2839,6 +2876,42 @@ export interface components {
             /** Format: date-time */
             until: string;
         };
+        /** @description One failed run an exception covered. */
+        CoveredRun: {
+            checkId: string;
+            /** Format: date-time */
+            checkedAt: string;
+            /** @description Evidence revision of the run when it arrived. */
+            evidenceRevisionDigest: string;
+            /** Format: date-time */
+            recordedAt: string;
+            ruleVersion: string;
+        };
+        CoveredRunPage: {
+            exceptionId: string;
+            /** @description Pass as `before` for the next page; absent on the last page. */
+            nextBefore?: string | null;
+            /** @description Newest run first. */
+            runs: components["schemas"]["CoveredRun"][];
+        };
+        /** @description The approved exception that covered a failed run when the run arrived. */
+        CoveringException: {
+            /** @description The check the exception was decided on. */
+            checkId: string;
+            /** @description Exception ID. */
+            exceptionId: string;
+            /** Format: date-time */
+            expiresAt: string;
+            owner: components["schemas"]["RemediationPerson"];
+            reason: string;
+            /**
+             * Format: date-time
+             * @description When this run arrived and was recorded as covered.
+             */
+            recordedAt: string;
+            /** @description The exception's state now; coverage recorded earlier stays recorded. */
+            state: components["schemas"]["ExceptionState"];
+        };
         CreateApplicabilityStatement: {
             /** @description Explicit selection of one revision per control. */
             entries: components["schemas"]["ApplicabilityEntryInput"][];
@@ -3137,6 +3210,22 @@ export interface components {
         DraftStatus: "pending" | "approved" | "dismissed";
         /** @enum {string} */
         Drafting: "available" | "not_configured";
+        /** @description The default due date of each severity for one source, from the day it was discovered. */
+        DueDateDefaults: {
+            /** @description One default per severity, most severe first. */
+            defaults: components["schemas"]["SeverityDueDate"][];
+            /**
+             * Format: date
+             * @description UTC day the source was discovered: the failing run, the finding's first report, or the
+             *     day the disposition was recorded.
+             */
+            discoveredOn: string;
+            /**
+             * Format: date
+             * @description Today in UTC by the server clock; a task cannot start with a due date before it.
+             */
+            today: string;
+        };
         EngagementActor: {
             memberId: string;
             workspaceId: string;
@@ -3283,12 +3372,22 @@ export interface components {
         ExceptionResponse: {
             access: components["schemas"]["Member"];
             checkId: string;
-            /** @description Earlier exceptions of the check, newest first: the renewal chain of `exception`. */
+            coveredBy: null | components["schemas"]["CoveringException"];
+            /**
+             * @description Earlier exceptions of the check's subject, newest first: the renewal chain of `exception`,
+             *     or for a check with none of its own, the exceptions of earlier runs it may renew.
+             */
             earlier: components["schemas"]["CheckException"][];
             /** @description Whether this is the current eligible failed GitHub check revision. */
             eligible: boolean;
             evidenceRevisionDigest: string;
             exception: null | components["schemas"]["CheckException"];
+            /**
+             * Format: date-time
+             * @description Latest expiry a proposal made now may have: the maximum exception length from now. Set
+             *     on the read, not on write responses, so a replayed write returns the same body.
+             */
+            latestExpiresAt?: string | null;
         };
         /** @enum {string} */
         ExceptionState: "pending" | "approved" | "rejected" | "expired";
@@ -4474,10 +4573,16 @@ export interface components {
         };
         RemediationHistoryEntry: {
             actor?: null | components["schemas"]["RemediationPerson"];
+            /** Format: date */
+            defaultDueOn?: string | null;
+            /** Format: date */
+            dueOn?: string | null;
+            dueReason?: string | null;
             kind: components["schemas"]["HistoryKind"];
             owner?: null | components["schemas"]["RemediationPerson"];
             /** Format: date-time */
             recordedAt: string;
+            severity?: null | components["schemas"]["Severity"];
         };
         /** @description A member by name; `active` is false once they left the workspace or its operator role. */
         RemediationPerson: {
@@ -4497,9 +4602,16 @@ export interface components {
             closedBy?: null | components["schemas"]["ClosedBy"];
             /**
              * Format: date
+             * @description The due date the severity gave by default; absent on GitHub scheduled-check tasks.
+             */
+            defaultDueOn?: string | null;
+            /**
+             * Format: date
              * @description Fixed when the task is first recorded; absent on GitHub tasks recorded before due dates.
              */
             dueOn?: string | null;
+            /** @description Why the due date differs from the default, when it does. */
+            dueReason?: string | null;
             /** Format: date-time */
             failedAt: string;
             fixDocument?: null | components["schemas"]["FixDocument"];
@@ -4513,6 +4625,7 @@ export interface components {
             proofCheckedAt?: string | null;
             /** @description `github` for GitHub checks; otherwise the connector; absent for findings. */
             provider?: string | null;
+            severity?: null | components["schemas"]["Severity"];
             /** @description The record the task was opened from: a check or a finding. */
             sourceId: string;
             sourceKind: components["schemas"]["SourceKind"];
@@ -5028,6 +5141,17 @@ export interface components {
             probes: components["schemas"]["Probe"][];
             /** @description False when any probe failed. Warnings and skipped probes do not fail the check. */
             ready: boolean;
+        };
+        /**
+         * @description How urgent a fix is, on the CVSS qualitative scale. The operator chooses it when opening a
+         *     task; it sets the default due date and is fixed with the task.
+         * @enum {string}
+         */
+        Severity: "critical" | "high" | "medium" | "low";
+        SeverityDueDate: {
+            /** Format: date */
+            dueOn: string;
+            severity: components["schemas"]["Severity"];
         };
         SignIn: {
             code: string;
@@ -7283,7 +7407,7 @@ export interface operations {
                     "application/json": components["schemas"]["ExceptionResponse"];
                 };
             };
-            /** @description Invalid proposal or expiry */
+            /** @description Invalid proposal, an expiry in the past, or an expiry beyond the maximum exception length (expiry_beyond_maximum) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7329,6 +7453,70 @@ export interface operations {
                 };
             };
             /** @description Exception could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+        };
+    };
+    listExceptionCoveredRuns: {
+        parameters: {
+            query?: {
+                /** @description Return runs older than this covered check ID */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Check the exception was decided on */
+                id: string;
+                /** @description Exception ID */
+                exception_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Later failed runs the exception covered, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoveredRunPage"];
+                };
+            };
+            /** @description Invalid exception ID or cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Check or exception unavailable in scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Covered runs unavailable */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -15626,7 +15814,7 @@ export interface operations {
                     "application/json": components["schemas"]["RemediationTask"];
                 };
             };
-            /** @description Invalid request, owner or a due date before today (UTC) */
+            /** @description Invalid request or owner, a due date before today (UTC), or a due date other than the default without a reason */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -15662,7 +15850,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Source not failing or already fixed, due date fixed, or request reused */
+            /** @description Source not failing or already fixed, severity or due date fixed, or request reused */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -15672,6 +15860,85 @@ export interface operations {
                 };
             };
             /** @description RemediationTask could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getRemediationDueDates: {
+        parameters: {
+            query: {
+                /** @description Source kind of the record a task would be opened from */
+                sourceKind: components["schemas"]["SourceKind"];
+                /** @description The failed check, the check with the noted exception, or the finding */
+                sourceId: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default due date of each severity for a source that can take a task now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DueDateDefaults"];
+                };
+            };
+            /** @description Invalid source */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Operator role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Source unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Source not failing or already fixed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Due dates unavailable */
             500: {
                 headers: {
                     [name: string]: unknown;
