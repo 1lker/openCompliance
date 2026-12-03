@@ -456,7 +456,6 @@ pub(crate) async fn map(
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ControlRequirement {
     #[serde(skip)]
-    #[allow(dead_code)]
     mapping_id: i64,
     origin: Origin,
     framework: String,

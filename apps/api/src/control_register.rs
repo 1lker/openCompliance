@@ -453,4 +453,4 @@ pub(crate) fn not_found() -> ApiFailure {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
