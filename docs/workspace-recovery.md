@@ -45,13 +45,13 @@ Run `scripts/test-workspace-recovery.sh` for the database upgrade and `scripts/t
 
 ## Verify an isolated restore
 
-With the restored database and any private evidence volume ready, run the command using the release that matches the restored migration ledger. Keep the application and its background jobs stopped. Use the same project, configuration, and Compose files as the restore. The base Compose example below assumes the app image has already been built.
+With the restored database and any private evidence volume ready, use the same project, configuration, and Compose files as the restore. If the backup matches a release that includes `verify-recovery`, run that release's command before starting the app. For an older backup, start the upgrade only in the isolated project with connectors and public ingress disabled. Let startup apply migrations, stop the app and its jobs, then run the upgraded image's verifier before opening traffic. Clear any transient sign-in state on the isolated target before verification. The base Compose example assumes that the app image has already been built.
 
 ```sh
 docker compose -p open-compliance-recovered -f compose.yaml run --rm --no-deps --pull never -T app verify-recovery
 ```
 
-Exit 0 requires `database: current`, `transientSignIn: absent`, and `privateEvidence: verified` or `not_referenced`. The command checks the ledger, saved sessions, access codes, and pending OIDC exchanges in one read-only PostgreSQL snapshot. It reads and hashes every private capture artifact referenced by that snapshot. The report gives one JSON object with status labels, and a nonzero exit stops the cutover. No migrations, seeding, connector requests, or database and evidence writes occur.
+Exit 0 requires `database: current`, `transientSignIn: absent`, and `privateEvidence: verified` or `not_referenced`. The command checks the ledger, saved sessions, access codes, and pending OIDC exchanges in one read-only PostgreSQL snapshot. It reads and hashes every private capture artifact referenced by that snapshot. The report gives one JSON object with status labels. Continue the cutover only after an exit of 0. The command performs no migrations, seeding, connector requests, or database and evidence writes.
 
 Check the target and release if the database state is `unavailable`, `empty`, `pending`, or `incompatible`. If transient sign-in is `present`, recover without those records or clear them on the isolated target. `store_required` means the snapshot references private files and needs its paired volume. `invalid_store` indicates an invalid or inaccessible private directory. `unverified` means a referenced file could not be read and verified. Restore its original bytes from the paired archive and rerun the check. This command covers app-managed private capture files. The signed-in recovery exercise still checks reviewer access, handoffs, and offline replay.
 

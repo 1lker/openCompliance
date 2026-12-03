@@ -39,7 +39,7 @@ The command prints one JSON object containing only status labels. It exits 0 whe
 
 Origin, sign-in, and optional connector settings use the same local validators as startup. On a current database, implicit preview sign-in and the approval example also check the saved authentication policy. The example requires a database that has never used shared sign-in. The evidence store check validates its directory configuration. Provider discovery, live connection verification, artifact reference checks, and validation of every database object are outside this check.
 
-Run `verify-recovery` on an isolated restore before starting the app to check private artifact bytes and confirm that sign-in state was excluded. [Recovery verification](docs/workspace-recovery.md#verify-an-isolated-restore)
+Run `verify-recovery` on an isolated restore before opening it to users. It checks private artifact bytes and confirms that sign-in state was excluded. [Recovery verification](docs/workspace-recovery.md#verify-an-isolated-restore)
 
 ### Use external PostgreSQL
 
