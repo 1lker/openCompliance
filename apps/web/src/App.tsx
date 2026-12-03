@@ -22,6 +22,8 @@ import ExternalFindings from "./ExternalFindings";
 import GitHubConnection from "./GitHubConnection";
 import OperatorOverviewWorkflow from "./overview-workflow/OperatorOverviewWorkflow";
 import PolicyLibrary from "./policies/PolicyLibrary";
+import FrameworkPacks from "./framework-packs/FrameworkPacks";
+import { frameworkHeaderAction } from "./framework-packs/PackImportAction";
 import AssignedPolicies from "./policy-acknowledgements/AssignedPolicies";
 import ParticipantShell from "./policy-acknowledgements/ParticipantShell";
 import ProgramScope from "./program-scope/ProgramScope";
@@ -202,10 +204,15 @@ function WorkspaceApp({
       <MembersView key={sessionKey} access={access} addRequest={memberAddRequest} onAccessChange={onAccessChange} />
     );
   } else if (view === "program-scope" && access?.role === "operator") {
-    content = verifyingNavigation ? (
-      <WorkspacePending view="program-scope" />
-    ) : (
-      <ProgramScope key={sessionKey} access={access} onAccessChange={onAccessChange} />
+    content = (
+      <ProgramScope
+        key={sessionKey}
+        access={access}
+        search={search}
+        verifyingNavigation={verifyingNavigation}
+        onNavigateSearch={onNavigateSearch}
+        onAccessChange={onAccessChange}
+      />
     );
   } else if (view === "risk-register" && access?.role === "operator") {
     content = verifyingNavigation ? (
@@ -224,6 +231,13 @@ function WorkspaceApp({
       <WorkspacePending view="policies" />
     ) : (
       <PolicyLibrary key={sessionKey} access={access} onAccessChange={onAccessChange} />
+    );
+  } else if (view === "frameworks" && access?.role === "operator") {
+    content = verifyingNavigation ? (
+      <WorkspacePending view="frameworks" />
+    ) : (
+      <FrameworkPacks key={sessionKey} access={access} search={search} onNavigateSearch={onNavigateSearch}
+        onAccessChange={onAccessChange} />
     );
   } else if (focusedException && access?.role === "operator") {
     content = verifyingNavigation ? <WorkspacePending view="evidence" /> : (
@@ -298,7 +312,9 @@ function WorkspaceApp({
             bundleAvailable={selected.bundleAvailable === true}
             onEnd={endSession}
           />
-        ) : undefined}
+        ) : access?.role === "operator" && view === "frameworks" && !verifyingNavigation && !hideProtectedContent
+          ? frameworkHeaderAction(search, { access, onNavigateSearch, onAccessChange })
+          : undefined}
       >
         {signOutState.error && (
           <Banner status="error" role="alert" title={signOutState.error} />

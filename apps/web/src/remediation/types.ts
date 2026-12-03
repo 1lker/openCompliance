@@ -52,9 +52,9 @@ export interface EligibleProofCandidate {
 export type RemediationLookupResult =
   | { status: "unavailable" }
   | { status: "scope_mismatch" }
-  | { status: "found"; owners: string[]; task: RemediationTask }
-  | { status: "absent"; owners: string[] }
-  | { status: "incomplete"; owners: string[]; nextBefore: string };
+  | { status: "found"; task: RemediationTask }
+  | { status: "absent" }
+  | { status: "incomplete"; nextBefore: string };
 
 export type ScheduleRunsLookupResult =
   | { status: "unavailable" }
@@ -91,7 +91,6 @@ export interface TimelineEntry {
 
 export interface CheckRemediationReadyState {
   kind: "ready";
-  owners: string[];
   remediationStatus: "found" | "absent" | "incomplete";
   remediationNextBefore: string | null;
   task: RemediationTask | null;

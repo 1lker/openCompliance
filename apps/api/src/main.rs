@@ -9,6 +9,7 @@ mod control_register;
 mod deployment_check;
 mod evidence_store;
 mod external_findings;
+mod framework_packs;
 mod github_approval;
 mod github_remediation;
 mod github_remediation_store;
@@ -24,6 +25,7 @@ mod members;
 mod oidc_provider;
 mod oidc_routes;
 mod oidc_store;
+mod page_cursor;
 mod portable_bundle;
 mod workspace_activity;
 
@@ -117,6 +119,13 @@ pub(crate) struct AppState {
         control_register::framework_references::attach,
         control_register::program_scope::list,
         control_register::program_scope::create,
+        control_register::program_scope::detail,
+        control_register::program_scope::revisions::list,
+        control_register::program_scope::revisions::append,
+        control_register::program_scope::periods::retire,
+        control_register::program_scope::periods::reenter,
+        control_register::program_scope::periods::coverage,
+        control_register::program_scope::periods::open_work,
         control_register::program_risks::list,
         control_register::program_risks::create,
         control_register::program_risks::revisions::list,
@@ -174,6 +183,7 @@ pub(crate) struct AppState {
         external_findings::record_report,
         audit_engagement::list,
         audit_engagement::create,
+        audit_engagement::period::preview,
         audit_engagement::read,
         audit_engagement::github_window_sample::list,
         audit_engagement::github_window_sample::detail,
@@ -186,7 +196,14 @@ pub(crate) struct AppState {
         audit_engagement::feedback::list,
         audit_engagement::feedback::thread,
         audit_engagement::feedback::record,
-        audit_engagement::handoff::export
+        audit_engagement::handoff::export,
+        framework_packs::packs::list,
+        framework_packs::packs::preview,
+        framework_packs::packs::import,
+        framework_packs::packs::set_activation,
+        framework_packs::gaps::requirements,
+        framework_packs::gaps::map,
+        framework_packs::gaps::for_control
     ),
     components(schemas(Health, ApiError)),
     info(title = "Open Compliance API")
@@ -715,6 +732,10 @@ fn app(state: AppState, web_dist: &Path) -> Router {
                 .layer(DefaultBodyLimit::max(32 * 1024)),
         )
         .route(
+            "/audit-engagements/period-preview",
+            post(audit_engagement::period::preview).layer(DefaultBodyLimit::max(32 * 1024)),
+        )
+        .route(
             "/audit-engagements/github-windows",
             get(audit_engagement::github_window_sample::list),
         )
@@ -791,7 +812,41 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             "/program/scope",
             get(control_register::program_scope::list)
                 .post(control_register::program_scope::create)
-                .layer(DefaultBodyLimit::max(16 * 1024)),
+                .layer(DefaultBodyLimit::max(
+                    control_register::program_scope::BODY_LIMIT,
+                )),
+        )
+        .route(
+            "/program/scope/{id}",
+            get(control_register::program_scope::detail),
+        )
+        .route(
+            "/program/scope/{id}/revisions",
+            get(control_register::program_scope::revisions::list)
+                .post(control_register::program_scope::revisions::append)
+                .layer(DefaultBodyLimit::max(
+                    control_register::program_scope::BODY_LIMIT,
+                )),
+        )
+        .route(
+            "/program/scope/{id}/retirement",
+            post(control_register::program_scope::periods::retire).layer(DefaultBodyLimit::max(
+                control_register::program_scope::BODY_LIMIT,
+            )),
+        )
+        .route(
+            "/program/scope/{id}/periods",
+            post(control_register::program_scope::periods::reenter).layer(DefaultBodyLimit::max(
+                control_register::program_scope::BODY_LIMIT,
+            )),
+        )
+        .route(
+            "/program/scope/{id}/coverage",
+            get(control_register::program_scope::periods::coverage),
+        )
+        .route(
+            "/program/scope/{id}/open-work",
+            get(control_register::program_scope::periods::open_work),
         )
         .route(
             "/controls/{id}/prowler-evidence",
@@ -968,6 +1023,31 @@ fn app(state: AppState, web_dist: &Path) -> Router {
                 .post(access::sign_in)
                 .delete(access::sign_out)
                 .layer(DefaultBodyLimit::max(1024)),
+        )
+        .route("/framework-packs", get(framework_packs::packs::list))
+        .route(
+            "/framework-packs/imports/preview",
+            post(framework_packs::packs::preview),
+        )
+        .route(
+            "/framework-packs/imports",
+            post(framework_packs::packs::import),
+        )
+        .route(
+            "/framework-packs/{origin}/{framework}/{edition}/activation",
+            post(framework_packs::packs::set_activation).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/framework-packs/{origin}/{framework}/{edition}/requirements",
+            get(framework_packs::gaps::requirements),
+        )
+        .route(
+            "/framework-packs/{origin}/{framework}/{edition}/mappings",
+            post(framework_packs::gaps::map).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/framework-packs/controls/{id}/requirements",
+            get(framework_packs::gaps::for_control),
         )
         .fallback(api_not_found)
         .layer(SetResponseHeaderLayer::overriding(

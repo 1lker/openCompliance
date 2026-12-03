@@ -1,5 +1,7 @@
 import type { IconName } from "@astryxdesign/core/Icon";
+import type { ComponentType, SVGProps } from "react";
 import type { WorkspaceAccess } from "./api";
+import { ApplicabilityIcon, FrameworksIcon, MembersIcon, PoliciesIcon } from "./nav-icons";
 import { isRoleRestricted } from "./workspace-session/selectors";
 
 export const views = {
@@ -16,26 +18,30 @@ export const views = {
   members: { label: "Members", href: "/?view=members" },
   activity: { label: "Activity", href: "/?view=activity" },
   roadmap: { label: "Roadmap", href: "/?view=roadmap" },
+  frameworks: { label: "Frameworks", href: "/?view=frameworks" },
 } as const;
 
 export type ViewKey = keyof typeof views;
 export type View = ViewKey | "github";
 
-export const viewIcons: Record<View, IconName> = {
+export type NavIcon = IconName | ComponentType<SVGProps<SVGSVGElement>>;
+
+export const viewIcons: Record<View, NavIcon> = {
   overview: "viewColumns",
   evidence: "copy",
   github: "wrench",
   controls: "check",
   "program-scope": "funnel",
   "risk-register": "warning",
-  "applicability-statements": "viewColumns",
-  policies: "copy",
+  "applicability-statements": ApplicabilityIcon,
+  policies: PoliciesIcon,
   "assigned-policies": "check",
   engagements: "checkDouble",
   findings: "search",
-  members: "viewColumns",
+  members: MembersIcon,
   activity: "clock",
   roadmap: "calendar",
+  frameworks: FrameworksIcon,
 };
 
 export const publicViewKeys: readonly ViewKey[] = ["overview", "evidence", "roadmap"];
@@ -54,6 +60,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "members",
     "activity",
     "roadmap",
+    "frameworks",
   ],
   reviewer: ["overview", "evidence", "engagements", "roadmap"],
   tester: ["findings", "roadmap"],
@@ -80,6 +87,7 @@ export const workflowNavGroups: readonly {
       "applicability-statements",
       "policies",
       "assigned-policies",
+      "frameworks",
     ],
   },
   {
@@ -93,7 +101,7 @@ export type ResolvedNavItem = {
   key: View;
   label: string;
   href: string;
-  icon: IconName;
+  icon: NavIcon;
   isSelected: boolean;
 };
 
