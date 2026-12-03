@@ -37,6 +37,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Sign-in required",
             "content": {
@@ -5304,6 +5314,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Sign-in required",
             "content": {
@@ -9149,7 +9169,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Workspace remediation tasks and eligible owners",
+            "description": "Workspace remediation tasks",
             "content": {
               "application/json": {
                 "schema": {
@@ -16149,7 +16169,6 @@
         "required": [
           "workspaceId",
           "memberId",
-          "owners",
           "tasks"
         ],
         "properties": {
@@ -16161,12 +16180,6 @@
               "string",
               "null"
             ]
-          },
-          "owners": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
           },
           "tasks": {
             "type": "array",

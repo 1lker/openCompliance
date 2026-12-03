@@ -3015,7 +3015,6 @@ export interface components {
         RemediationResponse: {
             memberId: string;
             nextBefore?: string | null;
-            owners: string[];
             tasks: components["schemas"]["Task"][];
             workspaceId: string;
         };
@@ -3536,6 +3535,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuditEngagementPage"];
+                };
+            };
+            /** @description Invalid cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description Sign-in required */
@@ -7824,6 +7832,15 @@ export interface operations {
                     "application/json": components["schemas"]["FindingPage"];
                 };
             };
+            /** @description Invalid cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description Sign-in required */
             401: {
                 headers: {
@@ -10952,7 +10969,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Workspace remediation tasks and eligible owners */
+            /** @description Workspace remediation tasks */
             200: {
                 headers: {
                     [name: string]: unknown;

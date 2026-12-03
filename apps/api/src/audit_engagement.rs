@@ -1,6 +1,9 @@
 use axum::{
     Json,
-    extract::{Path, Query, State, rejection::JsonRejection},
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
@@ -17,7 +20,9 @@ use crate::{
     control_register::{applicability_statements::StatementHeader, positive_id},
     external_findings::Report,
     github_store::{self, ReviewCapture},
-    oidc_store, valid_id,
+    oidc_store,
+    page_cursor::{AfterQuery, after_cursor},
+    valid_id,
 };
 
 pub(crate) mod applicability_statement;
@@ -112,11 +117,6 @@ pub(crate) struct AuditEngagement {
     revoked_at: Option<DateTime<Utc>>,
 }
 
-#[derive(Deserialize)]
-pub(crate) struct AuditEngagementCursor {
-    after: Option<String>,
-}
-
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AuditEngagementPage {
@@ -159,16 +159,18 @@ pub(crate) struct AuditReportEvidence {
     params(("after" = Option<String>, Query, description = "Use nextAfter from the preceding page")),
     responses(
         (status = 200, description = "Engagements visible to the current member", body = AuditEngagementPage),
+        (status = 400, description = "Invalid cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Audit engagements unavailable in this scope", body = ApiError)
     )
 )]
 pub(crate) async fn list(
     State(state): State<AppState>,
-    Query(cursor): Query<AuditEngagementCursor>,
+    cursor: Result<Query<AfterQuery>, QueryRejection>,
     headers: HeaderMap,
 ) -> Result<Json<AuditEngagementPage>, ApiFailure> {
     let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
+    let after = after_cursor(cursor)?;
     let query = format!(
         "SELECT e.* FROM audit_engagements e WHERE {SCOPE}
          AND ($4::text IS NULL OR e.id > $4) ORDER BY e.id LIMIT $5 FOR SHARE OF e"
@@ -177,7 +179,7 @@ pub(crate) async fn list(
         .bind(&member.workspace_id)
         .bind(member.role == Role::Operator)
         .bind(&member.member_id)
-        .bind(cursor.after)
+        .bind(after)
         .bind(PAGE_SIZE as i64 + 1)
         .fetch_all(&mut *tx)
         .await
