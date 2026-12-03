@@ -127,7 +127,7 @@ export default function CreateControlForm({
             label="Control owner"
             value={ownerMemberId}
             onChange={setOwnerMemberId}
-            onAuthFailure={onAccessChange}
+            onAuthFailure={(failure) => onAccessChange(failure?.status === 404 ? undefined : failure)}
             isRequired
             isDisabled={busy}
           />

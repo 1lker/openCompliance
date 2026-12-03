@@ -218,3 +218,35 @@ test("cancels old workspace pages on actor changes and hides mismatched response
     releaseOldPage();
   }
 });
+
+test("hides previous controls when the owner picker refuses the current scope", async ({ page }) => {
+  const replacement: WorkspaceAccess = { workspaceId: "beta", memberId: "beta-operator", role: "operator" };
+  let scopeChanged = false;
+  let releaseSession!: () => void;
+  const heldSession = new Promise<void>((resolve) => { releaseSession = resolve; });
+
+  await page.route("**/api/session", async (route) => {
+    if (scopeChanged) await heldSession;
+    await route.fulfill({ json: scopeChanged ? replacement : operator });
+  });
+  await page.route(controlsPath, (route) => route.fulfill({
+    json: { access: scopeChanged ? replacement : operator, controls: scopeChanged ? [] : [first], nextBefore: null },
+  }));
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+
+  try {
+    await page.goto("/?view=controls");
+    await expect(page.getByRole("button", { name: first.title })).toBeVisible();
+    await page.getByRole("button", { name: "New control" }).click();
+    scopeChanged = true;
+    await page.getByRole("combobox", { name: "Control owner" }).click();
+    await expect(page.getByRole("table", { name: "Control definitions" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: first.title })).toHaveCount(0);
+
+    releaseSession();
+    await expect(page.getByRole("heading", { name: "No controls yet" })).toBeVisible();
+    await expect(page.getByRole("button", { name: first.title })).toHaveCount(0);
+  } finally {
+    releaseSession();
+  }
+});
