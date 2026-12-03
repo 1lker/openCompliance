@@ -190,6 +190,7 @@ pub(crate) struct AppState {
         external_findings::record_report,
         audit_engagement::list,
         audit_engagement::create,
+        audit_engagement::period::preview,
         audit_engagement::read,
         audit_engagement::github_window_sample::list,
         audit_engagement::github_window_sample::detail,
@@ -736,6 +737,10 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             get(audit_engagement::list)
                 .post(audit_engagement::create)
                 .layer(DefaultBodyLimit::max(32 * 1024)),
+        )
+        .route(
+            "/audit-engagements/period-preview",
+            post(audit_engagement::period::preview).layer(DefaultBodyLimit::max(32 * 1024)),
         )
         .route(
             "/audit-engagements/github-windows",

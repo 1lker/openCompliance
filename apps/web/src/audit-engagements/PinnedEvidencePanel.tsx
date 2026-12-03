@@ -13,6 +13,7 @@ import { CheckResult, CheckTimestamp } from "../WorkspaceOverview";
 import { ReportOutcomeBadge } from "./EngagementBadges";
 import { parsePinnedCheckEvidence } from "./helpers";
 import type { AuditCheckEvidence, AuditReportEvidence, AuditSelection } from "./types";
+import { DigestCell } from "./DigestCell";
 
 export function PinnedEvidencePanel({
   selection,
@@ -107,11 +108,11 @@ export function PinnedEvidencePanel({
               <CheckTimestamp value={parsedCheck.checkedAt} />
             </MetadataListItem>
             <MetadataListItem label="Evidence revision">
-              <Code className="engagements-code"><bdi>{checkEvidence.evidenceRevisionDigest}</bdi></Code>
+              <DigestCell value={checkEvidence.evidenceRevisionDigest} label="evidence revision digest" />
             </MetadataListItem>
             {checkEvidence.captureDigest && (
               <MetadataListItem label="Capture digest">
-                <Code className="engagements-code"><bdi>{checkEvidence.captureDigest}</bdi></Code>
+                <DigestCell value={checkEvidence.captureDigest} label="capture digest" />
               </MetadataListItem>
             )}
           </MetadataList>
@@ -191,7 +192,7 @@ export function PinnedEvidencePanel({
               <Code className="engagements-code"><bdi>{report.documentReference}</bdi></Code>
             </MetadataListItem>
             <MetadataListItem label="Document digest">
-              <Code className="engagements-code"><bdi>{report.documentDigest}</bdi></Code>
+              <DigestCell value={report.documentDigest} label="document digest" />
             </MetadataListItem>
           </MetadataList>
         </div>
