@@ -16,7 +16,12 @@ use super::{
     engagement_in_scope, event, invalid, not_found, team,
 };
 use crate::{
-    ApiError, ApiFailure, AppState, access, control_register::positive_id, framework_packs::Origin,
+    ApiError, ApiFailure, AppState, access,
+    control_register::positive_id,
+    framework_packs::{
+        Origin,
+        format::{EDITION_MAX, IDENTIFIER_MAX},
+    },
 };
 
 /// Longest auditor firm name, the same bound as an engagement title.
@@ -169,9 +174,9 @@ pub(super) fn attributes(
 ) -> Result<Attributes, ApiFailure> {
     if framework_pack.is_some_and(|pack| {
         pack.framework.is_empty()
-            || pack.framework.len() > 64
+            || pack.framework.len() > IDENTIFIER_MAX
             || pack.edition.is_empty()
-            || pack.edition.len() > 32
+            || pack.edition.len() > EDITION_MAX
     }) {
         return Err(invalid());
     }
