@@ -1,4 +1,4 @@
-use axum::{Json, extract::State, http::HeaderMap};
+use axum::{Extension, Json, extract::State, http::HeaderMap};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, types::Json as DbJson};
@@ -11,7 +11,9 @@ use super::{
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
+    my_work::DueSoonWindow,
     people::{PersonRef, person_json},
+    vendors,
 };
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -23,6 +25,7 @@ enum AttentionRecordKind {
     Exception,
     Policy,
     FollowUp,
+    Vendor,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -36,7 +39,7 @@ struct AttentionScopeEntry {
 #[serde(rename_all = "camelCase")]
 struct AttentionRow {
     record_kind: AttentionRecordKind,
-    /// Program record ID: control, risk, remediation, exception, policy or follow-up.
+    /// Program record ID: control, risk, remediation, exception, policy, follow-up or vendor.
     id: String,
     label: String,
     /// Owner recorded on the record; null when the record has no owner.
@@ -85,6 +88,14 @@ struct AttentionGroups {
     policy_reviews: AttentionGroup,
     /// Unresolved reviewer follow-ups.
     auditor_follow_ups: AttentionGroup,
+    /// Vendors whose next review date is before today in UTC.
+    vendor_reviews_overdue: AttentionGroup,
+    /// Vendors whose next review falls within the due-soon window; empty when none is set.
+    vendor_reviews_due_soon: AttentionGroup,
+    /// Vendors whose latest certificate expires within the due-soon window; empty when none is set.
+    vendor_certificates_expiring: AttentionGroup,
+    /// Vendors whose latest certificate expired before today in UTC.
+    vendor_certificates_expired: AttentionGroup,
 }
 
 #[derive(FromRow)]
@@ -164,9 +175,25 @@ fn row(kind: &str, fields: &str) -> String {
 )]
 pub(crate) async fn list(
     State(state): State<AppState>,
+    window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
 ) -> Result<Json<NeedsAttention>, ApiFailure> {
     let (mut tx, member) = operator(&state, &headers, false).await?;
+    let vendor_group = |kind: &str| {
+        group(
+            &format!(
+                "(SELECT {}, on_date, id FROM vendor_attention WHERE kind='{kind}') source",
+                row(
+                    "vendor",
+                    &format!(
+                        "'id',id::text,'label',name,'ownerMemberId',owner_member_id,'ownerActive',{OPERATOR_MEMBER},
+                         'since',on_date"
+                    )
+                )
+            ),
+            "on_date, id",
+        )
+    };
     let control_row = |fields: &str| {
         row(
             "control",
@@ -293,17 +320,28 @@ pub(crate) async fn list(
                     ),'[]'::jsonb) AS scope_entries
              FROM ({current_controls}) snapshot
          )
+         , vendor_attention AS MATERIALIZED ({vendor_attention})
          SELECT statement_timestamp() AS as_of, jsonb_build_object(
              'overdueReviews',{overdue_reviews},
              'expiredExceptions',{expired_exceptions},
              'missingOwners',{missing_owners},
              'scopeEvidenceGaps',{scope_evidence_gaps},
              'policyReviews',{policy_reviews},
-             'auditorFollowUps',{auditor_follow_ups}
-         ) AS groups"
+             'auditorFollowUps',{auditor_follow_ups},
+             'vendorReviewsOverdue',{vendor_reviews_overdue},
+             'vendorReviewsDueSoon',{vendor_reviews_due_soon},
+             'vendorCertificatesExpiring',{vendor_certificates_expiring},
+             'vendorCertificatesExpired',{vendor_certificates_expired}
+         ) AS groups",
+        vendor_attention = vendors::attention::items("$3"),
+        vendor_reviews_overdue = vendor_group("review_overdue"),
+        vendor_reviews_due_soon = vendor_group("review_due_soon"),
+        vendor_certificates_expiring = vendor_group("certificate_expiring"),
+        vendor_certificates_expired = vendor_group("certificate_expired"),
     ))
     .bind(&member.workspace_id)
     .bind(PAGE_SIZE as i64)
+    .bind(window.map(|Extension(window)| i32::from(window.days())))
     .fetch_one(&mut *tx)
     .await
     .map_err(access::unavailable)?;

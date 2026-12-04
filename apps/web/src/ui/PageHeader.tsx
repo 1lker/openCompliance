@@ -2,7 +2,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import "./ui.css";
 
 /**
@@ -16,16 +16,19 @@ export function PageHeader({
   description,
   primaryAction,
   secondaryActions,
+  headingRef,
 }: {
   title: string;
   description?: string;
   primaryAction?: ReactNode;
   secondaryActions?: ReactNode;
+  /** A record view passes a ref so opening the record can move focus to its heading. */
+  headingRef?: Ref<HTMLHeadingElement>;
 }) {
   return (
     <header className="oc-page-header">
       <VStack gap={1} className="oc-page-header-text">
-        <Heading level={1}>{title}</Heading>
+        <Heading level={1} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>{title}</Heading>
         {description && <Text type="body" color="secondary">{description}</Text>}
       </VStack>
       {(primaryAction || secondaryActions) && (

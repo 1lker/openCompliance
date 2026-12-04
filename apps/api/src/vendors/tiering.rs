@@ -1,0 +1,159 @@
+//! The documented vendor tiering rule: the questions, the tier each answer gives, and the review
+//! interval and required review contents of each tier. Defaults live in
+//! `apps/api/vendor-tiering/tiering.json`; see `docs/vendor-register.md`.
+
+use std::{collections::BTreeMap, io, sync::OnceLock};
+
+use axum::http::StatusCode;
+use chrono::{Months, NaiveDate};
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use super::{DataShared, ExaminedKind, Tier};
+use crate::{ApiFailure, api_error, control_register::starter_controls::library::ReviewInterval};
+
+const SHIPPED: &str = include_str!("../../vendor-tiering/tiering.json");
+const FORMAT_VERSION: u32 = 1;
+
+#[derive(Clone, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct TierOption {
+    id: String,
+    label: String,
+    tier: Tier,
+}
+
+#[derive(Clone, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct TierQuestion {
+    id: String,
+    text: String,
+    /// Framework references the question rests on.
+    source: String,
+    options: Vec<TierOption>,
+}
+
+#[derive(Clone, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct DataSharedTiers {
+    source: String,
+    tiers: BTreeMap<DataShared, Tier>,
+}
+
+#[derive(Clone, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct TierRule {
+    id: Tier,
+    review_interval: ReviewInterval,
+    /// A review of a vendor in this tier examines at least one of these. Empty means no requirement.
+    review_must_examine_one_of: Vec<ExaminedKind>,
+    source: String,
+}
+
+/// The tiering rule as shipped, served to the web so forms show the same questions.
+#[derive(Clone, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct Tiering {
+    format_version: u32,
+    note: String,
+    data_shared: DataSharedTiers,
+    questions: Vec<TierQuestion>,
+    tiers: Vec<TierRule>,
+}
+
+impl Tiering {
+    /// The tier for the data shared and a complete set of answers, or None when an answer is
+    /// missing, unknown or extra.
+    pub(crate) fn tier(
+        &self,
+        data_shared: DataShared,
+        answers: &BTreeMap<String, String>,
+    ) -> Option<Tier> {
+        if answers.len() != self.questions.len() {
+            return None;
+        }
+        let mut tier = *self.data_shared.tiers.get(&data_shared)?;
+        for question in &self.questions {
+            let answer = answers.get(&question.id)?;
+            let option = question
+                .options
+                .iter()
+                .find(|option| &option.id == answer)?;
+            tier = tier.max(option.tier);
+        }
+        Some(tier)
+    }
+
+    fn rule(&self, tier: Tier) -> Option<&TierRule> {
+        self.tiers.iter().find(|rule| rule.id == tier)
+    }
+
+    /// The next review date: the interval of the tier after the given day.
+    pub(crate) fn next_review(&self, tier: Tier, from: NaiveDate) -> Option<NaiveDate> {
+        from.checked_add_months(Months::new(self.rule(tier)?.review_interval.months()))
+    }
+
+    /// Whether a review that examined these kinds meets the tier's required contents.
+    pub(crate) fn review_complete(&self, tier: Tier, examined: &[ExaminedKind]) -> bool {
+        self.rule(tier).is_some_and(|rule| {
+            rule.review_must_examine_one_of.is_empty()
+                || rule
+                    .review_must_examine_one_of
+                    .iter()
+                    .any(|kind| examined.contains(kind))
+        })
+    }
+}
+
+fn parse(source: &str) -> Result<Tiering, String> {
+    let tiering: Tiering = serde_json::from_str(source).map_err(|error| error.to_string())?;
+    if tiering.format_version != FORMAT_VERSION {
+        return Err(format!("format version must be {FORMAT_VERSION}"));
+    }
+    for tier in [Tier::Low, Tier::Medium, Tier::High] {
+        if tiering.tiers.iter().filter(|rule| rule.id == tier).count() != 1 {
+            return Err("every tier needs exactly one rule".to_owned());
+        }
+    }
+    for shared in [
+        DataShared::None,
+        DataShared::Internal,
+        DataShared::Personal,
+        DataShared::SpecialCategory,
+    ] {
+        if !tiering.data_shared.tiers.contains_key(&shared) {
+            return Err("every kind of data shared needs a tier".to_owned());
+        }
+    }
+    if tiering
+        .questions
+        .iter()
+        .any(|question| question.options.is_empty())
+    {
+        return Err("every question needs an option".to_owned());
+    }
+    Ok(tiering)
+}
+
+pub(crate) fn shipped() -> &'static Result<Tiering, String> {
+    static TIERING: OnceLock<Result<Tiering, String>> = OnceLock::new();
+    TIERING.get_or_init(|| parse(SHIPPED))
+}
+
+/// Validates the shipped tiering rule before the server starts.
+pub(crate) fn require_valid() -> io::Result<()> {
+    shipped()
+        .as_ref()
+        .map(|_| ())
+        .map_err(|error| io::Error::other(format!("vendor tiering rule is invalid: {error}")))
+}
+
+/// The shipped rule; startup refuses an invalid one, so the error is only a safeguard.
+pub(crate) fn rule() -> Result<&'static Tiering, ApiFailure> {
+    shipped().as_ref().map_err(|_| {
+        api_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "vendor_tiering_unavailable",
+        )
+    })
+}
