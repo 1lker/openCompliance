@@ -12,12 +12,14 @@ use utoipa::ToSchema;
 
 use crate::{
     access::AccessPolicy,
+    aws_connector,
     control_register::prowler,
     github_routes::{self, Connection},
     google_routes,
     oidc_routes::{self, ProviderSettings, setting},
 };
 
+mod aws;
 mod database;
 mod evidence;
 mod github;
@@ -50,6 +52,7 @@ pub(crate) enum ProbeId {
     GithubWorkspace,
     GoogleClient,
     GoogleWorkspace,
+    AwsAccount,
     ProwlerWorkspace,
     TlsCertificate,
     EvidenceDirectory,
@@ -213,6 +216,7 @@ pub(crate) struct Target {
     pub(crate) oidc: Setup<ProviderSettings>,
     pub(crate) github: Setup<Connection>,
     pub(crate) google: Setup<Arc<google_routes::Config>>,
+    pub(crate) aws: Result<Option<Arc<aws_connector::Config>>, aws_connector::ConfigError>,
     pub(crate) prowler_workspace: Setup<String>,
     pub(crate) evidence_directory: Option<PathBuf>,
     pub(crate) thresholds: Thresholds,
@@ -229,6 +233,7 @@ impl Target {
             oidc: oidc.into(),
             github: github_routes::configure(policy, shared_oidc).into(),
             google: google_routes::Config::load(policy, shared_oidc).into(),
+            aws: aws_connector::Config::load(policy.public_demo, shared_oidc),
             prowler_workspace: prowler::configure()
                 .map(|scope| scope.map(|scope| scope.workspace().to_owned()))
                 .into(),
@@ -244,10 +249,11 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
         Setup::Ready(settings) => Some(settings.issuer()),
         _ => None,
     };
-    let (oidc, github, google, tls, evidence, clock, operator, workspaces) = tokio::join!(
+    let (oidc, github, google, aws, tls, evidence, clock, operator, workspaces) = tokio::join!(
         oidc::probes(&target.oidc),
         github::probes(&target.github, pool, scope),
         google::probes(&target.google, scope),
+        aws::probes(&target.aws, scope),
         tls::certificate(&target.origin, target.thresholds.tls_warning_days),
         evidence::directory(
             target.evidence_directory.as_deref(),
@@ -262,6 +268,7 @@ pub(crate) async fn run(target: &Target, pool: Option<&PgPool>, scope: Scope<'_>
     probes.push(tls);
     probes.extend(github);
     probes.extend(google);
+    probes.extend(aws);
     probes.extend(workspaces);
     probes.push(evidence);
     probes.push(clock);

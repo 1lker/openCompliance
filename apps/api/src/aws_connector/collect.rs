@@ -1,0 +1,813 @@
+//! Runs every AWS test against a [`Source`] and settles each into a contract result.
+//! Anything that could not be read is a coverage gap named per call and Region, never a
+//! pass.
+
+use std::{collections::BTreeMap, future::Future};
+
+use chrono::{DateTime, Utc};
+
+use super::{
+    PasswordStandard,
+    rules::{self},
+    source::{
+        AnalyzerKind, AnalyzerStatus, CallError, ConfigState, CredentialReport, Page, Source,
+        StandardStatus, Trail, TrailStatus,
+    },
+};
+use crate::connector_contract::{
+    CheckResult, Collection, CollectionRun, Coverage, Observation, Outcome, RuleIdentity, Target,
+};
+
+const COLLECTOR_VERSION: &str = "aws-collector@1";
+/// The AWS Config service-linked role every recorder must use while the role check is on.
+const CONFIG_SERVICE_LINKED_ROLE: &str =
+    ":role/aws-service-role/config.amazonaws.com/AWSServiceRoleForConfig";
+/// The research's sourced default for `includeConfigServiceLinkedRoleCheck`.
+const INCLUDE_CONFIG_SERVICE_LINKED_ROLE_CHECK: bool = true;
+
+/// One recorded fact before it gets its observation time.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Fact {
+    pub(crate) key: String,
+    pub(crate) label: String,
+    pub(crate) detail: String,
+    pub(crate) source: String,
+}
+
+fn fact(
+    key: impl Into<String>,
+    label: impl Into<String>,
+    detail: impl Into<String>,
+    source: impl Into<String>,
+) -> Fact {
+    Fact {
+        key: key.into(),
+        label: label.into(),
+        detail: detail.into(),
+        source: source.into(),
+    }
+}
+
+/// What one test concluded before the coverage rule settles it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Evaluation {
+    pub(crate) outcome: Outcome,
+    pub(crate) coverage: Coverage,
+    pub(crate) facts: Vec<Fact>,
+    /// Regions this test could not read.
+    pub(crate) unread: Vec<String>,
+}
+
+impl Evaluation {
+    fn account(outcome: Outcome, facts: Vec<Fact>) -> Self {
+        Self {
+            outcome,
+            coverage: Coverage::complete(),
+            facts,
+            unread: Vec::new(),
+        }
+    }
+
+    fn unreadable(call: &str, error: CallError) -> Self {
+        Self {
+            outcome: Outcome::InsufficientEvidence,
+            coverage: Coverage::interrupted(false, error.reason()),
+            facts: vec![fact(
+                "call-failed",
+                "Call that could not be read",
+                format!("{call} {}.", error.describe()),
+                call,
+            )],
+            unread: Vec::new(),
+        }
+    }
+}
+
+/// The verdict of a per-Region test in one Region.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum RegionVerdict {
+    Pass(String),
+    Fail(String),
+    Insufficient(String),
+    Unread(CallError, String),
+}
+
+fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -> Evaluation {
+    let read_any = verdicts
+        .iter()
+        .any(|(_, verdict)| !matches!(verdict, RegionVerdict::Unread(..)));
+    let mut coverage = Coverage::complete();
+    let mut outcome = if verdicts.is_empty() {
+        Outcome::InsufficientEvidence
+    } else {
+        Outcome::Passed
+    };
+    let mut facts = Vec::new();
+    let mut unread = Vec::new();
+    for (region, verdict) in verdicts {
+        let detail = match verdict {
+            RegionVerdict::Pass(detail) => detail,
+            RegionVerdict::Fail(detail) => {
+                outcome = Outcome::Failed;
+                detail
+            }
+            RegionVerdict::Insufficient(detail) => {
+                if outcome == Outcome::Passed {
+                    outcome = Outcome::InsufficientEvidence;
+                }
+                detail
+            }
+            RegionVerdict::Unread(error, call) => {
+                coverage = coverage.and(read_any, error.reason());
+                unread.push(region.clone());
+                format!("{call} {}.", error.describe())
+            }
+        };
+        facts.push(fact(
+            format!("region-{region}"),
+            format!("{label} in {region}"),
+            detail,
+            format!("{source}, {region}"),
+        ));
+    }
+    Evaluation {
+        outcome,
+        coverage,
+        facts,
+        unread,
+    }
+}
+
+/// Reads a listing to its last page. A page that fails after the first is a paging gap; a
+/// token that repeats ends the listing as a gap instead of looping.
+pub(crate) async fn all_pages<T, F, Fut>(mut call: F) -> Result<Vec<T>, CallError>
+where
+    F: FnMut(Option<String>) -> Fut,
+    Fut: Future<Output = Result<Page<T>, CallError>>,
+{
+    let mut items = Vec::new();
+    let mut token = None;
+    let mut seen = Vec::new();
+    loop {
+        let page = call(token.clone()).await?;
+        items.extend(page.items);
+        match page.next {
+            None => return Ok(items),
+            Some(next) if seen.contains(&next) => return Err(CallError::Unavailable),
+            Some(next) => {
+                seen.push(next.clone());
+                token = Some(next);
+            }
+        }
+    }
+}
+
+pub(crate) async fn s3_public_access<S: Source>(source: &S) -> Evaluation {
+    const CALL: &str = "S3 Control GetPublicAccessBlock";
+    match source.public_access_block().await {
+        Err(error) => Evaluation::unreadable(CALL, error),
+        Ok(None) => Evaluation::account(
+            Outcome::Failed,
+            vec![fact(
+                "public-access-block",
+                "Account Block Public Access",
+                "The account has no Block Public Access configuration.",
+                CALL,
+            )],
+        ),
+        Ok(Some(block)) => {
+            let settings = [
+                ("Block public ACLs", block.block_public_acls),
+                ("Ignore public ACLs", block.ignore_public_acls),
+                ("Block public policies", block.block_public_policy),
+                ("Restrict public buckets", block.restrict_public_buckets),
+            ];
+            let detail = settings
+                .iter()
+                .map(|(name, on)| format!("{name}: {}", if *on { "on" } else { "off" }))
+                .collect::<Vec<_>>()
+                .join(". ");
+            let outcome = if settings.iter().all(|(_, on)| *on) {
+                Outcome::Passed
+            } else {
+                Outcome::Failed
+            };
+            Evaluation::account(
+                outcome,
+                vec![fact(
+                    "public-access-block",
+                    "Account Block Public Access",
+                    format!("{detail}."),
+                    CALL,
+                )],
+            )
+        }
+    }
+}
+
+/// The status and selectors of one trail, read once however many Regions list it.
+#[derive(Clone, Debug)]
+struct TrailFacts {
+    trail: Trail,
+    read: Result<(TrailStatus, bool), (CallError, &'static str)>,
+}
+
+impl TrailFacts {
+    fn covering(&self) -> bool {
+        matches!(&self.read, Ok((status, all)) if status.logging && status.delivery_error.is_none() && *all)
+    }
+
+    fn describe(&self) -> String {
+        let name = &self.trail.arn;
+        match &self.read {
+            Err((error, call)) => format!("{name}: {call} {}", error.describe()),
+            Ok((status, all)) => {
+                let mut parts = vec![if status.logging {
+                    "logging".to_owned()
+                } else {
+                    "stopped".to_owned()
+                }];
+                if let Some(error) = &status.delivery_error {
+                    parts.push(format!("delivery failing ({error})"));
+                }
+                parts.push(if *all {
+                    "records read and write management events".to_owned()
+                } else {
+                    "does not record all read and write management events".to_owned()
+                });
+                if self.trail.multi_region {
+                    parts.push("multi-Region".to_owned());
+                }
+                format!("{name}: {}", parts.join(", "))
+            }
+        }
+    }
+}
+
+pub(crate) async fn cloudtrail<S: Source>(source: &S, regions: &[String]) -> Evaluation {
+    const LIST: &str = "CloudTrail DescribeTrails";
+    const SOURCE: &str = "AWS CloudTrail DescribeTrails, GetTrailStatus and GetEventSelectors";
+    let mut listed: Vec<(String, Result<Vec<String>, CallError>)> = Vec::new();
+    let mut trails: BTreeMap<String, TrailFacts> = BTreeMap::new();
+    for region in regions {
+        match source.trails(region).await {
+            Err(error) => listed.push((region.clone(), Err(error))),
+            Ok(found) => {
+                let mut arns = Vec::new();
+                for trail in found {
+                    arns.push(trail.arn.clone());
+                    if trails.contains_key(&trail.arn) {
+                        continue;
+                    }
+                    let read = match source.trail_status(region, &trail.arn).await {
+                        Err(error) => Err((error, "CloudTrail GetTrailStatus")),
+                        Ok(status) => match source.management_events(region, &trail.arn).await {
+                            Err(error) => Err((error, "CloudTrail GetEventSelectors")),
+                            Ok(events) => Ok((status, events.all_read_write)),
+                        },
+                    };
+                    trails.insert(trail.arn.clone(), TrailFacts { trail, read });
+                }
+                listed.push((region.clone(), Ok(arns)));
+            }
+        }
+    }
+    let verdicts = listed
+        .into_iter()
+        .map(|(region, arns)| {
+            let verdict = match arns {
+                Err(error) => RegionVerdict::Unread(error, LIST.to_owned()),
+                Ok(arns) => {
+                    let facts: Vec<&TrailFacts> =
+                        arns.iter().filter_map(|arn| trails.get(arn)).collect();
+                    let unread = facts.iter().find_map(|trail| trail.read.as_ref().err());
+                    if facts.iter().any(|trail| trail.covering()) {
+                        RegionVerdict::Pass(
+                            facts
+                                .iter()
+                                .map(|trail| trail.describe())
+                                .collect::<Vec<_>>()
+                                .join(". "),
+                        )
+                    } else if let Some((error, call)) = unread {
+                        RegionVerdict::Unread(*error, (*call).to_owned())
+                    } else if facts.is_empty() {
+                        RegionVerdict::Fail("No trail covers this Region.".to_owned())
+                    } else {
+                        RegionVerdict::Fail(format!(
+                            "No covering trail is logging without a delivery error. {}.",
+                            facts
+                                .iter()
+                                .map(|trail| trail.describe())
+                                .collect::<Vec<_>>()
+                                .join(". ")
+                        ))
+                    }
+                }
+            };
+            (region, verdict)
+        })
+        .collect();
+    let mut evaluation = regional("CloudTrail", SOURCE, verdicts);
+    let multi_region: Vec<&TrailFacts> = trails
+        .values()
+        .filter(|trail| trail.trail.multi_region)
+        .collect();
+    let account_trail = multi_region.iter().any(|trail| trail.covering());
+    let unread_multi_region = multi_region.iter().any(|trail| trail.read.is_err());
+    evaluation.facts.push(fact(
+        "multi-region-trail",
+        "Multi-Region trail",
+        if account_trail {
+            "A multi-Region trail is logging read and write management events with no delivery error.".to_owned()
+        } else if multi_region.is_empty() {
+            "No multi-Region trail exists.".to_owned()
+        } else {
+            format!(
+                "No multi-Region trail is logging read and write management events without a delivery error. {}.",
+                multi_region
+                    .iter()
+                    .map(|trail| trail.describe())
+                    .collect::<Vec<_>>()
+                    .join(". ")
+            )
+        },
+        SOURCE,
+    ));
+    if !account_trail {
+        if unread_multi_region || !evaluation.unread.is_empty() {
+            if evaluation.outcome == Outcome::Passed {
+                evaluation.outcome = Outcome::InsufficientEvidence;
+            }
+        } else {
+            evaluation.outcome = Outcome::Failed;
+        }
+    }
+    evaluation
+}
+
+/// The credential report and account summary, read once for the three tests that use them.
+pub(crate) struct IamFacts {
+    report: Result<CredentialReport, CallError>,
+    summary: Result<super::source::AccountSummary, CallError>,
+}
+
+pub(crate) async fn iam_facts<S: Source>(source: &S) -> IamFacts {
+    IamFacts {
+        report: source.credential_report().await,
+        summary: source.account_summary().await,
+    }
+}
+
+const REPORT: &str = "IAM GetCredentialReport";
+const SUMMARY: &str = "IAM GetAccountSummary";
+
+fn yes_no(value: bool) -> &'static str {
+    if value { "yes" } else { "no" }
+}
+
+pub(crate) fn root_mfa(facts: &IamFacts) -> Evaluation {
+    let report = match &facts.report {
+        Err(error) => return Evaluation::unreadable(REPORT, *error),
+        Ok(report) => report,
+    };
+    let summary = match &facts.summary {
+        Err(error) => return Evaluation::unreadable(SUMMARY, *error),
+        Ok(summary) => summary,
+    };
+    let root = report.root;
+    let keys = root.access_key_1_active || root.access_key_2_active;
+    let detail = format!(
+        "Password enabled: {}. MFA active: {}. Active access key: {}. Account summary MFA enabled: {}.",
+        yes_no(root.password_enabled),
+        yes_no(root.mfa_active),
+        yes_no(keys),
+        summary.mfa_enabled.map_or("not reported", yes_no),
+    );
+    let facts = vec![fact(
+        "root-user",
+        "Root user",
+        detail,
+        format!("{REPORT} and {SUMMARY}"),
+    )];
+    let outcome = if summary
+        .mfa_enabled
+        .is_some_and(|enabled| enabled != root.mfa_active)
+    {
+        Outcome::InsufficientEvidence
+    } else if root.mfa_active || (!root.password_enabled && !keys) {
+        Outcome::Passed
+    } else {
+        Outcome::Failed
+    };
+    Evaluation::account(outcome, facts)
+}
+
+pub(crate) fn root_access_keys(facts: &IamFacts) -> Evaluation {
+    let report = match &facts.report {
+        Err(error) => return Evaluation::unreadable(REPORT, *error),
+        Ok(report) => report,
+    };
+    let summary = match &facts.summary {
+        Err(error) => return Evaluation::unreadable(SUMMARY, *error),
+        Ok(summary) => summary,
+    };
+    let root = report.root;
+    let keys = root.access_key_1_active || root.access_key_2_active;
+    let detail = format!(
+        "Access key 1 active: {}. Access key 2 active: {}. Account summary access keys present: {}.",
+        yes_no(root.access_key_1_active),
+        yes_no(root.access_key_2_active),
+        summary.access_keys_present.map_or("not reported", yes_no),
+    );
+    let facts = vec![fact(
+        "root-access-keys",
+        "Root user access keys",
+        detail,
+        format!("{REPORT} and {SUMMARY}"),
+    )];
+    let outcome = if summary
+        .access_keys_present
+        .is_some_and(|present| present != keys)
+    {
+        Outcome::InsufficientEvidence
+    } else if keys {
+        Outcome::Failed
+    } else {
+        Outcome::Passed
+    };
+    Evaluation::account(outcome, facts)
+}
+
+pub(crate) async fn password_policy<S: Source>(
+    source: &S,
+    facts: &IamFacts,
+    standard: &PasswordStandard,
+) -> Evaluation {
+    const CALL: &str = "IAM GetAccountPasswordPolicy";
+    let report = match &facts.report {
+        Err(error) => return Evaluation::unreadable(REPORT, *error),
+        Ok(report) => report,
+    };
+    let policy = match source.password_policy().await {
+        Err(error) => return Evaluation::unreadable(CALL, error),
+        Ok(policy) => policy,
+    };
+    let compared = format!(
+        "Compared with: all four character classes, length at least {}, last {} passwords not reused, expiry within {} days.",
+        standard.minimum_length, standard.reuse_prevention, standard.max_age_days
+    );
+    if !report.users_with_passwords {
+        return Evaluation::account(
+            Outcome::NotApplicable,
+            vec![fact(
+                "password-policy",
+                "Account password policy",
+                "No IAM user has a console password.",
+                REPORT,
+            )],
+        );
+    }
+    let Some(policy) = policy else {
+        return Evaluation::account(
+            Outcome::Failed,
+            vec![fact(
+                "password-policy",
+                "Account password policy",
+                format!("The account has no password policy. {compared}"),
+                CALL,
+            )],
+        );
+    };
+    let number = |value: Option<i32>| value.map_or_else(|| "not set".to_owned(), |v| v.to_string());
+    let meets = policy.require_uppercase
+        && policy.require_lowercase
+        && policy.require_symbols
+        && policy.require_numbers
+        && policy
+            .minimum_length
+            .is_some_and(|length| length >= standard.minimum_length)
+        && policy
+            .reuse_prevention
+            .is_some_and(|count| count >= standard.reuse_prevention)
+        && policy
+            .max_age_days
+            .is_some_and(|days| days <= standard.max_age_days);
+    let detail = format!(
+        "Uppercase: {}. Lowercase: {}. Symbols: {}. Numbers: {}. Minimum length: {}. Passwords remembered: {}. Maximum age in days: {}. {compared}",
+        yes_no(policy.require_uppercase),
+        yes_no(policy.require_lowercase),
+        yes_no(policy.require_symbols),
+        yes_no(policy.require_numbers),
+        number(policy.minimum_length),
+        number(policy.reuse_prevention),
+        number(policy.max_age_days),
+    );
+    Evaluation::account(
+        if meets {
+            Outcome::Passed
+        } else {
+            Outcome::Failed
+        },
+        vec![fact(
+            "password-policy",
+            "Account password policy",
+            detail,
+            CALL,
+        )],
+    )
+}
+
+pub(crate) async fn guardduty<S: Source>(source: &S, regions: &[String]) -> Evaluation {
+    let mut verdicts = Vec::new();
+    for region in regions {
+        let verdict = match all_pages(|token| source.guardduty_detectors(region, token)).await {
+            Err(error) => RegionVerdict::Unread(error, "GuardDuty ListDetectors".to_owned()),
+            Ok(detectors) if detectors.is_empty() => {
+                RegionVerdict::Insufficient("GuardDuty has no detector in this Region.".to_owned())
+            }
+            Ok(detectors) => {
+                let mut enabled = None;
+                let mut failed = None;
+                for detector in &detectors {
+                    match source.guardduty_detector_enabled(region, detector).await {
+                        Ok(true) => {
+                            enabled = Some(detector.clone());
+                            break;
+                        }
+                        Ok(false) => {}
+                        Err(error) => failed = Some(error),
+                    }
+                }
+                match (enabled, failed) {
+                    (Some(detector), _) => {
+                        RegionVerdict::Pass(format!("Detector {detector} is enabled."))
+                    }
+                    (None, Some(error)) => {
+                        RegionVerdict::Unread(error, "GuardDuty GetDetector".to_owned())
+                    }
+                    (None, None) => RegionVerdict::Insufficient(
+                        "Every GuardDuty detector in this Region is disabled.".to_owned(),
+                    ),
+                }
+            }
+        };
+        verdicts.push((region.clone(), verdict));
+    }
+    regional(
+        "GuardDuty",
+        "Amazon GuardDuty ListDetectors and GetDetector",
+        verdicts,
+    )
+}
+
+pub(crate) async fn ebs_encryption<S: Source>(source: &S, regions: &[String]) -> Evaluation {
+    let mut verdicts = Vec::new();
+    for region in regions {
+        let verdict = match source.ebs_encryption_by_default(region).await {
+            Err(error) => RegionVerdict::Unread(error, "EC2 GetEbsEncryptionByDefault".to_owned()),
+            Ok(true) => RegionVerdict::Pass("EBS encryption by default is on.".to_owned()),
+            Ok(false) => RegionVerdict::Fail("EBS encryption by default is off.".to_owned()),
+        };
+        verdicts.push((region.clone(), verdict));
+    }
+    regional(
+        "EBS encryption by default",
+        "Amazon EC2 GetEbsEncryptionByDefault",
+        verdicts,
+    )
+}
+
+pub(crate) async fn access_analyzer<S: Source>(source: &S, regions: &[String]) -> Evaluation {
+    let mut verdicts = Vec::new();
+    for region in regions {
+        let verdict = match all_pages(|token| source.analyzers(region, token)).await {
+            Err(error) => {
+                RegionVerdict::Unread(error, "IAM Access Analyzer ListAnalyzers".to_owned())
+            }
+            Ok(analyzers) => {
+                let external: Vec<_> = analyzers
+                    .iter()
+                    .filter(|analyzer| analyzer.kind == AnalyzerKind::ExternalAccess)
+                    .collect();
+                if let Some(active) = external
+                    .iter()
+                    .find(|analyzer| analyzer.status == AnalyzerStatus::Active)
+                {
+                    RegionVerdict::Pass(format!("Analyzer {} is active.", active.name))
+                } else if external
+                    .iter()
+                    .any(|analyzer| analyzer.status == AnalyzerStatus::Creating)
+                {
+                    RegionVerdict::Insufficient(
+                        "An external access analyzer is still being created.".to_owned(),
+                    )
+                } else if external.is_empty() {
+                    RegionVerdict::Fail("No external access analyzer exists.".to_owned())
+                } else {
+                    RegionVerdict::Fail(
+                        "Every external access analyzer is disabled or failed.".to_owned(),
+                    )
+                }
+            }
+        };
+        verdicts.push((region.clone(), verdict));
+    }
+    regional(
+        "IAM Access Analyzer",
+        "AWS IAM Access Analyzer ListAnalyzers",
+        verdicts,
+    )
+}
+
+fn config_verdict(state: &ConfigState) -> RegionVerdict {
+    let Some(recorder) = &state.recorder else {
+        return RegionVerdict::Fail("No AWS Config recorder exists.".to_owned());
+    };
+    let name = &recorder.name;
+    if !recorder.recording {
+        RegionVerdict::Fail(format!("Recorder {name} is not recording."))
+    } else if !recorder.last_status_success {
+        RegionVerdict::Fail(format!(
+            "Recorder {name} did not report a successful last status."
+        ))
+    } else if !state.delivery_channel {
+        RegionVerdict::Fail(format!("Recorder {name} has no delivery channel."))
+    } else if INCLUDE_CONFIG_SERVICE_LINKED_ROLE_CHECK
+        && !recorder.role_arn.ends_with(CONFIG_SERVICE_LINKED_ROLE)
+    {
+        RegionVerdict::Fail(format!(
+            "Recorder {name} does not use the AWS Config service-linked role."
+        ))
+    } else if !recorder.all_supported {
+        RegionVerdict::Insufficient(format!("Recorder {name} records only some resource types."))
+    } else {
+        RegionVerdict::Pass(format!(
+            "Recorder {name} records all supported resource types and has a delivery channel."
+        ))
+    }
+}
+
+pub(crate) async fn config_recorder<S: Source>(source: &S, regions: &[String]) -> Evaluation {
+    let mut verdicts = Vec::new();
+    for region in regions {
+        let verdict = match source.config_state(region).await {
+            Err(error) => RegionVerdict::Unread(
+                error,
+                "AWS Config DescribeConfigurationRecorders".to_owned(),
+            ),
+            Ok(state) => config_verdict(&state),
+        };
+        verdicts.push((region.clone(), verdict));
+    }
+    regional(
+        "AWS Config",
+        "AWS Config DescribeConfigurationRecorders, DescribeConfigurationRecorderStatus and DescribeDeliveryChannels",
+        verdicts,
+    )
+}
+
+pub(crate) async fn security_hub<S: Source>(source: &S, regions: &[String]) -> Evaluation {
+    let mut verdicts = Vec::new();
+    for region in regions {
+        let verdict = match source.security_hub(region).await {
+            Err(error) => RegionVerdict::Unread(error, "Security Hub DescribeHub".to_owned()),
+            Ok(false) => RegionVerdict::Insufficient(
+                "Security Hub CSPM is not enabled in this Region.".to_owned(),
+            ),
+            Ok(true) => match all_pages(|token| source.enabled_standards(region, token)).await {
+                Err(error) => {
+                    RegionVerdict::Unread(error, "Security Hub GetEnabledStandards".to_owned())
+                }
+                Ok(standards) if standards.contains(&StandardStatus::Ready) => {
+                    RegionVerdict::Pass(format!(
+                        "Security Hub CSPM is enabled with {} ready standard{}.",
+                        standards
+                            .iter()
+                            .filter(|status| **status == StandardStatus::Ready)
+                            .count(),
+                        if standards
+                            .iter()
+                            .filter(|status| **status == StandardStatus::Ready)
+                            .count()
+                            == 1
+                        {
+                            ""
+                        } else {
+                            "s"
+                        }
+                    ))
+                }
+                Ok(_) => RegionVerdict::Insufficient(
+                    "Security Hub CSPM is enabled with no ready standard.".to_owned(),
+                ),
+            },
+        };
+        verdicts.push((region.clone(), verdict));
+    }
+    regional(
+        "Security Hub",
+        "AWS Security Hub DescribeHub and GetEnabledStandards",
+        verdicts,
+    )
+}
+
+/// Runs every test and returns each with its rule, in [`rules::ALL`] order.
+pub(crate) async fn run_all<S: Source>(
+    source: &S,
+    regions: &[String],
+    standard: &PasswordStandard,
+) -> Vec<(RuleIdentity, Evaluation)> {
+    let iam = iam_facts(source).await;
+    vec![
+        (rules::S3_PUBLIC_ACCESS, s3_public_access(source).await),
+        (rules::CLOUDTRAIL, cloudtrail(source, regions).await),
+        (rules::ROOT_MFA, root_mfa(&iam)),
+        (rules::ROOT_ACCESS_KEYS, root_access_keys(&iam)),
+        (
+            rules::PASSWORD_POLICY,
+            password_policy(source, &iam, standard).await,
+        ),
+        (rules::GUARDDUTY, guardduty(source, regions).await),
+        (rules::EBS_ENCRYPTION, ebs_encryption(source, regions).await),
+        (
+            rules::ACCESS_ANALYZER,
+            access_analyzer(source, regions).await,
+        ),
+        (
+            rules::CONFIG_RECORDER,
+            config_recorder(source, regions).await,
+        ),
+        (rules::SECURITY_HUB, security_hub(source, regions).await),
+    ]
+}
+
+/// Every test recorded as insufficient evidence for a run that could not read the account.
+pub(crate) fn not_read(error: CallError, call: &str) -> Vec<(RuleIdentity, Evaluation)> {
+    rules::ALL
+        .iter()
+        .map(|rule| (*rule, Evaluation::unreadable(call, error)))
+        .collect()
+}
+
+fn is_regional(rule: &RuleIdentity) -> bool {
+    rule.permissions.contains(&"ec2:DescribeRegions")
+}
+
+/// The contract result of one test of one run.
+pub(crate) fn result(
+    account: &str,
+    regions: &[String],
+    rule: RuleIdentity,
+    evaluation: Evaluation,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+) -> CheckResult {
+    let requested_scope = if is_regional(&rule) {
+        regions.to_vec()
+    } else {
+        vec![account.to_owned()]
+    };
+    let description = if is_regional(&rule) {
+        format!(
+            "{} for AWS account {account} in {} Region{}.",
+            rule.title,
+            regions.len(),
+            if regions.len() == 1 { "" } else { "s" }
+        )
+    } else {
+        format!("{} for AWS account {account}.", rule.title)
+    };
+    let observations = evaluation
+        .facts
+        .into_iter()
+        .map(|fact| Observation {
+            key: fact.key,
+            label: fact.label,
+            detail: fact.detail,
+            source: fact.source,
+            observed_at: finished_at,
+        })
+        .collect();
+    CheckResult::new(
+        Collection {
+            rule,
+            target: Target {
+                id: account.to_owned(),
+                name: format!("AWS account {account}"),
+            },
+            run: CollectionRun {
+                requested_scope,
+                window_from: None,
+                as_of: finished_at,
+                collector_version: COLLECTOR_VERSION,
+                started_at,
+                finished_at,
+            },
+            coverage: evaluation.coverage,
+        },
+        evaluation.outcome,
+        observations,
+        description,
+    )
+}

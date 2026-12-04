@@ -1,0 +1,300 @@
+//! The AWS rules this release runs, with the wording the test catalog shows. Rule IDs,
+//! conditions and permissions follow the audited AWS test research.
+
+use crate::{
+    connector_contract::{Provider, RuleIdentity},
+    test_catalog::{CatalogRule, RuleVersion},
+};
+
+const VERSION: &str = "1";
+
+const fn identity(
+    id: &'static str,
+    check_prefix: &'static str,
+    permissions: &'static [&'static str],
+    title: &'static str,
+    statement: &'static str,
+) -> RuleIdentity {
+    RuleIdentity {
+        id,
+        version: VERSION,
+        provider: Provider::Aws,
+        permissions,
+        check_prefix,
+        record_addressed: true,
+        title,
+        statement,
+    }
+}
+
+pub(crate) const S3_PUBLIC_ACCESS: RuleIdentity = identity(
+    "aws-s3-account-public-access-block",
+    "aws-s3-account-public-access",
+    &["s3:GetAccountPublicAccessBlock"],
+    "S3 Block Public Access for the account",
+    "All four account-level S3 Block Public Access settings are on.",
+);
+
+pub(crate) const CLOUDTRAIL: RuleIdentity = identity(
+    "aws-cloudtrail-all-regions",
+    "aws-cloudtrail-regions",
+    &[
+        "ec2:DescribeRegions",
+        "cloudtrail:DescribeTrails",
+        "cloudtrail:GetTrailStatus",
+        "cloudtrail:GetEventSelectors",
+    ],
+    "CloudTrail logging in every selected Region",
+    "A multi-Region trail records read and write management events, and every selected Region has a trail that is logging with no failing delivery.",
+);
+
+pub(crate) const ROOT_MFA: RuleIdentity = identity(
+    "aws-root-mfa",
+    "aws-root-mfa",
+    &[
+        "iam:GenerateCredentialReport",
+        "iam:GetCredentialReport",
+        "iam:GetAccountSummary",
+    ],
+    "Root user MFA",
+    "The root user has MFA turned on, or has no credentials at all.",
+);
+
+pub(crate) const ROOT_ACCESS_KEYS: RuleIdentity = identity(
+    "aws-root-no-access-keys",
+    "aws-root-access-keys",
+    &[
+        "iam:GenerateCredentialReport",
+        "iam:GetCredentialReport",
+        "iam:GetAccountSummary",
+    ],
+    "No root access keys",
+    "The root user has no active access keys.",
+);
+
+pub(crate) const PASSWORD_POLICY: RuleIdentity = identity(
+    "aws-iam-password-policy",
+    "aws-iam-password-policy",
+    &[
+        "iam:GetAccountPasswordPolicy",
+        "iam:GenerateCredentialReport",
+        "iam:GetCredentialReport",
+    ],
+    "IAM password policy",
+    "The account password policy meets the configured standard.",
+);
+
+pub(crate) const GUARDDUTY: RuleIdentity = identity(
+    "aws-guardduty-enabled",
+    "aws-guardduty",
+    &[
+        "ec2:DescribeRegions",
+        "guardduty:ListDetectors",
+        "guardduty:GetDetector",
+    ],
+    "GuardDuty in every selected Region",
+    "Every selected Region has an enabled GuardDuty detector.",
+);
+
+pub(crate) const EBS_ENCRYPTION: RuleIdentity = identity(
+    "aws-ec2-ebs-default-encryption",
+    "aws-ebs-default-encryption",
+    &["ec2:DescribeRegions", "ec2:GetEbsEncryptionByDefault"],
+    "EBS encryption by default",
+    "EBS encryption by default is on in every selected Region.",
+);
+
+pub(crate) const ACCESS_ANALYZER: RuleIdentity = identity(
+    "aws-access-analyzer-enabled",
+    "aws-access-analyzer",
+    &["ec2:DescribeRegions", "access-analyzer:ListAnalyzers"],
+    "IAM Access Analyzer in every selected Region",
+    "Every selected Region has an active external access analyzer.",
+);
+
+pub(crate) const CONFIG_RECORDER: RuleIdentity = identity(
+    "aws-config-recorder-enabled",
+    "aws-config-recorder",
+    &[
+        "ec2:DescribeRegions",
+        "config:DescribeConfigurationRecorders",
+        "config:DescribeConfigurationRecorderStatus",
+        "config:DescribeDeliveryChannels",
+    ],
+    "AWS Config recorder in every selected Region",
+    "Every selected Region has an AWS Config recorder that records all supported resources, with a delivery channel.",
+);
+
+pub(crate) const SECURITY_HUB: RuleIdentity = identity(
+    "aws-securityhub-enabled",
+    "aws-securityhub",
+    &[
+        "ec2:DescribeRegions",
+        "securityhub:DescribeHub",
+        "securityhub:GetEnabledStandards",
+    ],
+    "Security Hub in every selected Region",
+    "Security Hub CSPM is on with a ready security standard in every selected Region.",
+);
+
+/// Every AWS rule, in the order a run records them.
+pub(crate) const ALL: [RuleIdentity; 10] = [
+    S3_PUBLIC_ACCESS,
+    CLOUDTRAIL,
+    ROOT_MFA,
+    ROOT_ACCESS_KEYS,
+    PASSWORD_POLICY,
+    GUARDDUTY,
+    EBS_ENCRYPTION,
+    ACCESS_ANALYZER,
+    CONFIG_RECORDER,
+    SECURITY_HUB,
+];
+
+const REGION_SCOPE: &str = "The Regions selected for the connected AWS account, or every Region enabled for it when none are selected.";
+const ACCOUNT_SCOPE: &str = "The connected AWS account.";
+const READ_FAILURE: &str = "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer. The result names the call and every Region that could not be read.";
+
+const fn catalog(
+    rule: RuleIdentity,
+    resource_scope: &'static str,
+    how_to_fix: &'static str,
+    versions: &'static [RuleVersion],
+) -> CatalogRule {
+    CatalogRule {
+        rule,
+        resource_scope,
+        how_to_fix,
+        versions,
+    }
+}
+
+pub(crate) const CATALOG_S3_PUBLIC_ACCESS: CatalogRule = catalog(
+    S3_PUBLIC_ACCESS,
+    ACCOUNT_SCOPE,
+    "Turn on all four Block Public Access settings for the account in the S3 console.",
+    &[RuleVersion {
+        version: VERSION,
+        checks: "The four account-level S3 Block Public Access settings, as S3 Control reports them for the account.",
+        passes_when: "Block public ACLs, ignore public ACLs, block public policies and restrict public buckets are all on.",
+        fails_when: "Any of the four settings is off, or the account has no Block Public Access configuration.",
+        insufficient_when: READ_FAILURE,
+    }],
+);
+
+pub(crate) const CATALOG_CLOUDTRAIL: CatalogRule = catalog(
+    CLOUDTRAIL,
+    REGION_SCOPE,
+    "Create a multi-Region trail, or an organization trail, that logs read and write management events, and fix the delivery error of any trail that reports one.",
+    &[RuleVersion {
+        version: VERSION,
+        checks: "Which trails exist in each selected Region, counting a multi-Region or organization trail in every Region it covers, whether each is logging now, whether its delivery is failing, and which management events it records.",
+        passes_when: "A multi-Region trail is logging read and write management events, and every selected Region has a covering trail that is logging with no delivery error.",
+        fails_when: "There is no such multi-Region trail, or a selected Region has no covering trail that is logging without a delivery error. A stopped trail fails.",
+        insufficient_when: READ_FAILURE,
+    }],
+);
+
+pub(crate) const CATALOG_ROOT_MFA: CatalogRule = catalog(
+    ROOT_MFA,
+    ACCOUNT_SCOPE,
+    "Turn on MFA for the root user, or remove root credentials from member accounts with centralized root access.",
+    &[RuleVersion {
+        version: VERSION,
+        checks: "The root user row of the IAM credential report, cross-checked with the account summary.",
+        passes_when: "The root user has MFA active, or has no password and no active access key.",
+        fails_when: "The root user has a password or an active access key without MFA.",
+        insufficient_when: "The credential report or account summary could not be read, the report is still being generated, or the two disagree.",
+    }],
+);
+
+pub(crate) const CATALOG_ROOT_ACCESS_KEYS: CatalogRule = catalog(
+    ROOT_ACCESS_KEYS,
+    ACCOUNT_SCOPE,
+    "Delete the root user's access keys and use IAM roles instead.",
+    &[RuleVersion {
+        version: VERSION,
+        checks: "The root user's access keys in the IAM credential report, cross-checked with the account summary.",
+        passes_when: "Neither root access key is active.",
+        fails_when: "A root access key is active.",
+        insufficient_when: "The credential report or account summary could not be read, the report is still being generated, or the two disagree.",
+    }],
+);
+
+pub(crate) const CATALOG_PASSWORD_POLICY: CatalogRule = catalog(
+    PASSWORD_POLICY,
+    ACCOUNT_SCOPE,
+    "Set an account password policy that meets your authentication standard, or move people to federated sign-in.",
+    &[RuleVersion {
+        version: VERSION,
+        checks: "The IAM account password policy against the configured standard: all four character classes, a minimum length, reuse prevention and a maximum age.",
+        passes_when: "A policy exists, requires all four character classes, and meets the minimum length, reuse prevention and maximum age of the standard.",
+        fails_when: "No policy exists, a value is below the standard, or reuse prevention or a maximum age is not set.",
+        insufficient_when: "The policy or the credential report could not be read. The result is not applicable when no IAM user has a console password.",
+    }],
+);
+
+pub(crate) const CATALOG_GUARDDUTY: CatalogRule = catalog(
+    GUARDDUTY,
+    REGION_SCOPE,
+    "Enable GuardDuty in every selected Region, ideally through the organization's delegated administrator.",
+    &[RuleVersion {
+        version: VERSION,
+        checks: "Whether each selected Region has a GuardDuty detector and whether it is enabled.",
+        passes_when: "Every selected Region has an enabled detector.",
+        fails_when: "Never: GuardDuty is a paid service the team may not use.",
+        insufficient_when: "A selected Region has no enabled detector, or could not be read.",
+    }],
+);
+
+pub(crate) const CATALOG_EBS_ENCRYPTION: CatalogRule = catalog(
+    EBS_ENCRYPTION,
+    REGION_SCOPE,
+    "Turn on EBS encryption by default in each selected Region.",
+    &[RuleVersion {
+        version: VERSION,
+        checks: "The account's EBS encryption by default setting in each selected Region.",
+        passes_when: "EBS encryption by default is on in every selected Region.",
+        fails_when: "It is off in a selected Region.",
+        insufficient_when: READ_FAILURE,
+    }],
+);
+
+pub(crate) const CATALOG_ACCESS_ANALYZER: CatalogRule = catalog(
+    ACCESS_ANALYZER,
+    REGION_SCOPE,
+    "Create an account or organization analyzer in every selected Region.",
+    &[RuleVersion {
+        version: VERSION,
+        checks: "The external access analyzers (account or organization) of IAM Access Analyzer in each selected Region.",
+        passes_when: "Every selected Region has an active external access analyzer.",
+        fails_when: "A selected Region has no external access analyzer, or only disabled or failed ones.",
+        insufficient_when: "An analyzer is still being created, or a Region could not be read. In a member account an organization analyzer elsewhere cannot be seen, so name that account to the reviewer.",
+    }],
+);
+
+pub(crate) const CATALOG_CONFIG_RECORDER: CatalogRule = catalog(
+    CONFIG_RECORDER,
+    REGION_SCOPE,
+    "Turn on AWS Config with a recorder that records all supported resources and a delivery channel in every selected Region.",
+    &[RuleVersion {
+        version: VERSION,
+        checks: "The AWS Config recorder of each selected Region: whether it is recording, its last status, whether it records all supported resource types, its role and its delivery channel.",
+        passes_when: "Every selected Region has a recorder that is recording all supported resource types with a successful last status, a delivery channel, and the AWS Config service-linked role.",
+        fails_when: "A selected Region has no recorder, it is not recording, its last status is a failure, it has no delivery channel, or it uses another role.",
+        insufficient_when: "A recorder records only some resource types, or a Region could not be read.",
+    }],
+);
+
+pub(crate) const CATALOG_SECURITY_HUB: CatalogRule = catalog(
+    SECURITY_HUB,
+    REGION_SCOPE,
+    "Enable Security Hub CSPM and a standard such as AWS Foundational Security Best Practices in every selected Region.",
+    &[RuleVersion {
+        version: VERSION,
+        checks: "Whether Security Hub CSPM is enabled in each selected Region and whether a security standard is ready.",
+        passes_when: "Every selected Region has Security Hub CSPM enabled with at least one ready standard.",
+        fails_when: "Never: Security Hub is a paid service the team may not use.",
+        insufficient_when: "Security Hub is not enabled or has no ready standard in a selected Region, or a Region could not be read.",
+    }],
+);

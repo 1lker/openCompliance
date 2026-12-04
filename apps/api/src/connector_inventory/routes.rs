@@ -21,7 +21,7 @@ use super::{
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
-    api_error,
+    api_error, aws_connector,
     connector_contract::{Provider, health},
     github_routes::{ActiveKey, Connection},
     google_routes,
@@ -71,6 +71,7 @@ pub(crate) struct SecretReferenceRequest {
 }
 
 type GoogleConfig = Option<Extension<Arc<google_routes::Config>>>;
+type AwsConfig = Option<Extension<Arc<aws_connector::Config>>>;
 
 fn not_found() -> ApiFailure {
     api_error(StatusCode::NOT_FOUND, "not_found")
@@ -110,6 +111,7 @@ async fn github_selection(
 fn bootstraps(
     state: &AppState,
     google: &GoogleConfig,
+    aws: &AwsConfig,
     workspace: &str,
     github_selected: Vec<String>,
 ) -> Vec<Bootstrap> {
@@ -134,6 +136,22 @@ fn bootstraps(
             secret_problem: None,
         });
     }
+    if let Some(Extension(config)) = aws.as_ref()
+        && config.workspace() == workspace
+    {
+        let mut resources = vec![config.account_id().to_owned()];
+        resources.extend(config.regions().unwrap_or_default().iter().cloned());
+        items.push(Bootstrap {
+            provider: Provider::Aws,
+            resources,
+            selected_by_id: false,
+            secret: SecretReference::setting(config.credential_source()),
+            runtime_changes: false,
+            collected: None,
+            rotatable: false,
+            secret_problem: None,
+        });
+    }
     items
 }
 
@@ -148,6 +166,7 @@ fn provider(value: &str) -> Result<Provider, ApiFailure> {
     match value {
         "github" => Ok(Provider::Github),
         "google_workspace" => Ok(Provider::GoogleWorkspace),
+        "aws" => Ok(Provider::Aws),
         _ => Err(not_found()),
     }
 }
@@ -156,11 +175,12 @@ async fn bootstrap_for(
     database: &mut PgConnection,
     state: &AppState,
     google: &GoogleConfig,
+    aws: &AwsConfig,
     workspace: &str,
     provider: Provider,
 ) -> Result<Bootstrap, ApiFailure> {
     let selected = github_selection(database, state, workspace).await?;
-    bootstraps(state, google, workspace, selected)
+    bootstraps(state, google, aws, workspace, selected)
         .into_iter()
         .find(|item| item.provider == provider)
         .ok_or_else(not_found)
@@ -221,12 +241,13 @@ async fn event(
 pub(crate) async fn list(
     State(state): State<AppState>,
     google: GoogleConfig,
+    aws: AwsConfig,
     headers: HeaderMap,
 ) -> Result<Json<Inventory>, ApiFailure> {
     let (mut tx, member) = access::member_manager(&state, &headers, false).await?;
     let mut connectors = Vec::new();
     let selected = github_selection(&mut tx, &state, &member.workspace_id).await?;
-    for bootstrap in bootstraps(&state, &google, &member.workspace_id, selected) {
+    for bootstrap in bootstraps(&state, &google, &aws, &member.workspace_id, selected) {
         connectors.push(
             describe(&mut tx, &member.workspace_id, &bootstrap)
                 .await
@@ -257,6 +278,7 @@ pub(crate) async fn list(
 pub(crate) async fn validate(
     State(state): State<AppState>,
     google: GoogleConfig,
+    aws: AwsConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Validation>, ApiFailure> {
@@ -271,7 +293,15 @@ pub(crate) async fn validate(
             .await
             .map_err(access::unavailable)?;
     }
-    let bootstrap = bootstrap_for(&mut tx, &state, &google, &member.workspace_id, provider).await?;
+    let bootstrap = bootstrap_for(
+        &mut tx,
+        &state,
+        &google,
+        &aws,
+        &member.workspace_id,
+        provider,
+    )
+    .await?;
     let connection = changeable(&state, &bootstrap, &member.workspace_id)?;
     let row = store::read(&mut tx, &member.workspace_id, bootstrap.provider)
         .await
@@ -344,6 +374,7 @@ fn unreadable(error: ReferenceError) -> ApiFailure {
 pub(crate) async fn change_scope(
     State(state): State<AppState>,
     google: GoogleConfig,
+    aws: AwsConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<ScopeRequest>, JsonRejection>,
@@ -353,6 +384,7 @@ pub(crate) async fn change_scope(
         &mut tx,
         &state,
         &google,
+        &aws,
         &member.workspace_id,
         provider(&provider_name)?,
     )
@@ -430,6 +462,7 @@ pub(crate) async fn change_scope(
 pub(crate) async fn rotate_secret_reference(
     State(state): State<AppState>,
     google: GoogleConfig,
+    aws: AwsConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<SecretReferenceRequest>, JsonRejection>,
@@ -440,6 +473,7 @@ pub(crate) async fn rotate_secret_reference(
         &mut tx,
         &state,
         &google,
+        &aws,
         &member.workspace_id,
         provider(&provider_name)?,
     )
@@ -532,6 +566,7 @@ pub(crate) async fn rotate_secret_reference(
 async fn set_connected(
     state: AppState,
     google: GoogleConfig,
+    aws: AwsConfig,
     provider_name: String,
     headers: HeaderMap,
     connected: bool,
@@ -541,6 +576,7 @@ async fn set_connected(
         &mut tx,
         &state,
         &google,
+        &aws,
         &member.workspace_id,
         provider(&provider_name)?,
     )
@@ -596,10 +632,11 @@ async fn set_connected(
 pub(crate) async fn disconnect(
     State(state): State<AppState>,
     google: GoogleConfig,
+    aws: AwsConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Change>, ApiFailure> {
-    set_connected(state, google, provider_name, headers, false).await
+    set_connected(state, google, aws, provider_name, headers, false).await
 }
 
 #[utoipa::path(
@@ -617,8 +654,9 @@ pub(crate) async fn disconnect(
 pub(crate) async fn reconnect(
     State(state): State<AppState>,
     google: GoogleConfig,
+    aws: AwsConfig,
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Change>, ApiFailure> {
-    set_connected(state, google, provider_name, headers, true).await
+    set_connected(state, google, aws, provider_name, headers, true).await
 }

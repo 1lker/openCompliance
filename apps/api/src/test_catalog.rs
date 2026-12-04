@@ -12,6 +12,7 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use crate::{
+    aws_connector::rules as aws,
     connector_contract::{Provider, RuleIdentity, github, google},
     control_register::starter_controls::library::{self, Library, LibraryEntry},
     framework_packs::catalogue,
@@ -79,6 +80,16 @@ pub(crate) const SHIPPED: &[CatalogRule] = &[
             insufficient_when: "One or more selected accounts could not be read, for example because consent was withdrawn, a permission is missing or Google was unavailable.",
         }],
     },
+    aws::CATALOG_S3_PUBLIC_ACCESS,
+    aws::CATALOG_CLOUDTRAIL,
+    aws::CATALOG_ROOT_MFA,
+    aws::CATALOG_ROOT_ACCESS_KEYS,
+    aws::CATALOG_PASSWORD_POLICY,
+    aws::CATALOG_GUARDDUTY,
+    aws::CATALOG_EBS_ENCRYPTION,
+    aws::CATALOG_ACCESS_ANALYZER,
+    aws::CATALOG_CONFIG_RECORDER,
+    aws::CATALOG_SECURITY_HUB,
 ];
 
 /// A defect in catalog data, or a disagreement between the catalog and the starter control

@@ -1,0 +1,534 @@
+//! Operator routes of the AWS connection: read its state, verify the connection, run the
+//! tests now and set the schedule.
+
+use std::sync::Arc;
+
+use axum::{
+    Extension, Json,
+    extract::{State, rejection::JsonRejection},
+    http::{HeaderMap, StatusCode},
+};
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::{Postgres, Transaction, types::Json as Stored};
+use utoipa::ToSchema;
+
+use super::{
+    Config, Failure, INTERVAL_HOURS, RunCheck, Trigger, rules,
+    sdk::{Session, SessionError},
+};
+use crate::{
+    ApiError, ApiFailure, AppState,
+    access::{self, Member},
+    api_error,
+    connector_contract::{
+        CoverageReason, Provider,
+        health::{self, HealthChange, HealthState},
+    },
+    github_routes::{self, denied},
+};
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AwsOperatorRequest)]
+pub(crate) struct OperatorRequest {
+    workspace_id: String,
+    member_id: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AwsScheduleRequest)]
+pub(crate) struct ScheduleRequest {
+    workspace_id: String,
+    member_id: String,
+    interval_hours: i32,
+    enabled: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AwsSchedule)]
+pub(crate) struct Schedule {
+    interval_hours: i32,
+    enabled: bool,
+    /// Null while the schedule is off.
+    #[schema(required = true)]
+    next_run_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AwsRun)]
+pub(crate) struct Run {
+    trigger: Trigger,
+    started_at: DateTime<Utc>,
+    finished_at: DateTime<Utc>,
+    complete: bool,
+    regions: Vec<String>,
+    unread_regions: Vec<String>,
+    #[schema(required = true)]
+    failure: Option<Failure>,
+}
+
+/// One shipped AWS test and the check its latest run recorded.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AwsTest)]
+pub(crate) struct Test {
+    rule_id: &'static str,
+    title: &'static str,
+    statement: &'static str,
+    /// Null before the first run.
+    #[schema(required = true)]
+    latest: Option<RunCheck>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AwsConnection)]
+pub(crate) struct Connection {
+    access: Member,
+    /// Whether this workspace has an AWS account connected in the deployment settings.
+    configured: bool,
+    #[schema(required = true)]
+    account_id: Option<String>,
+    #[schema(required = true)]
+    role_name: Option<String>,
+    /// The selected Regions; empty means every Region enabled for the account.
+    regions: Vec<String>,
+    health: HealthState,
+    #[schema(required = true)]
+    schedule: Option<Schedule>,
+    #[schema(required = true)]
+    latest_run: Option<Run>,
+    tests: Vec<Test>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AwsPermission)]
+pub(crate) struct Permission {
+    action: &'static str,
+    granted: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AwsVerification)]
+pub(crate) struct Verification {
+    access: Member,
+    account_id: String,
+    /// The Regions a run reads.
+    regions: Vec<String>,
+    permissions: Vec<Permission>,
+    /// Actions the role is missing; empty when every test can read.
+    missing: Vec<&'static str>,
+    health: HealthState,
+}
+
+type Aws = Option<Extension<Arc<Config>>>;
+
+/// The configuration of the member's own workspace; any other workspace sees none.
+fn config_for(aws: &Aws, member: &Member) -> Option<Arc<Config>> {
+    aws.as_ref()
+        .map(|Extension(config)| config.clone())
+        .filter(|config| config.workspace() == member.workspace_id)
+}
+
+fn same_member(member: &Member, workspace: &str, member_id: &str) -> Result<(), ApiFailure> {
+    if member.workspace_id != workspace || member.member_id != member_id {
+        return Err(denied());
+    }
+    Ok(())
+}
+
+fn not_found() -> ApiFailure {
+    api_error(StatusCode::NOT_FOUND, "not_found")
+}
+
+async fn read_connection(
+    tx: &mut Transaction<'_, Postgres>,
+    config: Option<&Config>,
+    member: Member,
+) -> Result<Connection, sqlx::Error> {
+    let workspace = member.workspace_id.as_str();
+    let Some(config) = config else {
+        return Ok(Connection {
+            access: member,
+            configured: false,
+            account_id: None,
+            role_name: None,
+            regions: Vec::new(),
+            health: HealthState::NotConfigured,
+            schedule: None,
+            latest_run: None,
+            tests: rules::ALL
+                .iter()
+                .map(|rule| Test {
+                    rule_id: rule.id,
+                    title: rule.title,
+                    statement: rule.statement,
+                    latest: None,
+                })
+                .collect(),
+        });
+    };
+    let health = match health::current(tx, workspace, Provider::Aws).await? {
+        HealthState::NotConfigured => HealthState::Configured,
+        recorded => recorded,
+    };
+    let schedule = sqlx::query_as::<_, (i32, bool, DateTime<Utc>)>(
+        "SELECT interval_hours, enabled, next_due_at FROM aws_check_schedules WHERE workspace_id = $1",
+    )
+    .bind(workspace)
+    .fetch_optional(&mut **tx)
+    .await?
+    .map(|(interval_hours, enabled, next)| Schedule {
+        interval_hours,
+        enabled,
+        next_run_at: enabled.then_some(next),
+    });
+    #[allow(clippy::type_complexity)]
+    let latest = sqlx::query_as::<
+        _,
+        (
+            String,
+            DateTime<Utc>,
+            DateTime<Utc>,
+            bool,
+            Vec<String>,
+            Vec<String>,
+            Option<String>,
+            Stored<Vec<RunCheck>>,
+        ),
+    >(
+        "SELECT trigger, started_at, finished_at, complete, regions, unread_regions, failure, checks
+         FROM aws_runs WHERE workspace_id = $1 AND account_id = $2 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(workspace)
+    .bind(config.account_id())
+    .fetch_optional(&mut **tx)
+    .await?;
+    let (latest_run, checks) = match latest {
+        None => (None, Vec::new()),
+        Some((
+            trigger,
+            started_at,
+            finished_at,
+            complete,
+            regions,
+            unread_regions,
+            failure,
+            checks,
+        )) => (
+            Some(Run {
+                trigger: if trigger == "manual" {
+                    Trigger::Manual
+                } else {
+                    Trigger::Scheduled
+                },
+                started_at,
+                finished_at,
+                complete,
+                regions,
+                unread_regions,
+                failure: failure.and_then(|failure| {
+                    serde_json::from_value(serde_json::Value::String(failure)).ok()
+                }),
+            }),
+            checks.0,
+        ),
+    };
+    Ok(Connection {
+        access: member,
+        configured: true,
+        account_id: Some(config.account_id().to_owned()),
+        role_name: config.role_name().map(str::to_owned),
+        regions: config.regions().map(<[String]>::to_vec).unwrap_or_default(),
+        health,
+        schedule,
+        latest_run,
+        tests: rules::ALL
+            .iter()
+            .map(|rule| Test {
+                rule_id: rule.id,
+                title: rule.title,
+                statement: rule.statement,
+                latest: checks
+                    .iter()
+                    .find(|check| check.rule_id == rule.id)
+                    .cloned(),
+            })
+            .collect(),
+    })
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/connectors/aws",
+    operation_id = "readAwsConnection",
+    responses(
+        (status = 200, description = "The workspace's AWS connection, schedule, latest run and the latest check of each AWS test", body = Connection),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Operator access is required", body = ApiError),
+        (status = 404, description = "Unavailable in public demo mode", body = ApiError),
+        (status = 500, description = "The connection could not be read", body = ApiError)
+    )
+)]
+pub(crate) async fn read(
+    State(state): State<AppState>,
+    aws: Aws,
+    headers: HeaderMap,
+) -> Result<Json<Connection>, ApiFailure> {
+    let member = github_routes::operator(&state, &headers).await?;
+    let config = config_for(&aws, &member);
+    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    github_routes::require_same_operator(&mut tx, &state.access, &headers, &member).await?;
+    let connection = read_connection(&mut tx, config.as_deref(), member)
+        .await
+        .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(connection))
+}
+
+fn session_error(error: SessionError) -> ApiFailure {
+    match error {
+        SessionError::NoRegion => api_error(StatusCode::BAD_GATEWAY, "aws_region_missing"),
+        SessionError::AssumeRole(_) | SessionError::Identity(_) => {
+            api_error(StatusCode::BAD_GATEWAY, "aws_assume_role_failed")
+        }
+        SessionError::AccountMismatch => api_error(StatusCode::CONFLICT, "aws_account_mismatch"),
+    }
+}
+
+async fn record_health(
+    state: &AppState,
+    workspace: &str,
+    change: HealthChange,
+) -> Result<(), ApiFailure> {
+    let mut connection = state.pool.acquire().await.map_err(access::unavailable)?;
+    health::record_change(&mut connection, workspace, Provider::Aws, change)
+        .await
+        .map_err(access::unavailable)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/connectors/aws/verify",
+    operation_id = "verifyAwsConnection",
+    request_body = OperatorRequest,
+    responses(
+        (status = 200, description = "The account the role reaches, the Regions a run reads and each permission the tests use", body = Verification),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Scope, role, or request origin was refused", body = ApiError),
+        (status = 404, description = "No AWS account is connected to this workspace", body = ApiError),
+        (status = 409, description = "The role belongs to another AWS account than the configured one", body = ApiError),
+        (status = 500, description = "The result could not be recorded", body = ApiError),
+        (status = 502, description = "The role could not be assumed, no Region is set, or the Regions could not be listed", body = ApiError)
+    )
+)]
+pub(crate) async fn verify(
+    State(state): State<AppState>,
+    aws: Aws,
+    headers: HeaderMap,
+    payload: Result<Json<OperatorRequest>, JsonRejection>,
+) -> Result<Json<Verification>, ApiFailure> {
+    state.access.require_origin(&headers)?;
+    let member = github_routes::operator(&state, &headers).await?;
+    let Json(payload) =
+        payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
+    same_member(&member, &payload.workspace_id, &payload.member_id)?;
+    let config = config_for(&aws, &member).ok_or_else(not_found)?;
+    let session = match Session::open(&config).await {
+        Ok(session) => session,
+        Err(error) => {
+            let change = match error {
+                SessionError::AccountMismatch
+                | SessionError::AssumeRole(super::source::CallError::Denied) => HealthChange {
+                    state: HealthState::Revoked,
+                    reason: Some(CoverageReason::MissingPermission),
+                },
+                _ => HealthChange {
+                    state: HealthState::Degraded,
+                    reason: Some(CoverageReason::SourceUnavailable),
+                },
+            };
+            record_health(&state, &member.workspace_id, change).await?;
+            return Err(session_error(error));
+        }
+    };
+    let regions = match config.regions() {
+        Some(regions) => regions.to_vec(),
+        None => session
+            .enabled_regions()
+            .await
+            .map_err(|_| api_error(StatusCode::BAD_GATEWAY, "aws_regions_unreadable"))?,
+    };
+    let home = regions
+        .first()
+        .cloned()
+        .ok_or_else(|| api_error(StatusCode::BAD_GATEWAY, "aws_region_missing"))?;
+    let mut actions: Vec<&'static str> = rules::ALL
+        .iter()
+        .flat_map(|rule| rule.permissions.iter().copied())
+        .collect();
+    actions.sort_unstable();
+    actions.dedup();
+    let mut permissions = Vec::new();
+    for action in actions {
+        let granted = session.probe(action, &home).await.is_none();
+        permissions.push(Permission { action, granted });
+    }
+    let missing: Vec<&'static str> = permissions
+        .iter()
+        .filter(|permission| !permission.granted)
+        .map(|permission| permission.action)
+        .collect();
+    let change = if missing.is_empty() {
+        HealthChange {
+            state: HealthState::Verified,
+            reason: None,
+        }
+    } else {
+        HealthChange {
+            state: HealthState::Degraded,
+            reason: Some(CoverageReason::MissingPermission),
+        }
+    };
+    record_health(&state, &member.workspace_id, change).await?;
+    Ok(Json(Verification {
+        access: member,
+        account_id: session.account().to_owned(),
+        regions,
+        permissions,
+        missing,
+        health: change.state,
+    }))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/connectors/aws/runs",
+    operation_id = "runAwsTests",
+    request_body = OperatorRequest,
+    responses(
+        (status = 200, description = "Every AWS test ran and recorded a check; the connection with the new run", body = Connection),
+        (status = 400, description = "Invalid request", body = ApiError),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Scope, role, or request origin was refused", body = ApiError),
+        (status = 404, description = "No AWS account is connected to this workspace", body = ApiError),
+        (status = 409, description = "The connector is disconnected in the inventory", body = ApiError),
+        (status = 500, description = "The run could not be recorded", body = ApiError)
+    )
+)]
+pub(crate) async fn run_now(
+    State(state): State<AppState>,
+    aws: Aws,
+    headers: HeaderMap,
+    payload: Result<Json<OperatorRequest>, JsonRejection>,
+) -> Result<Json<Connection>, ApiFailure> {
+    state.access.require_private_mode()?;
+    state.access.require_origin(&headers)?;
+    let member = github_routes::operator(&state, &headers).await?;
+    let Json(payload) =
+        payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
+    same_member(&member, &payload.workspace_id, &payload.member_id)?;
+    let config = config_for(&aws, &member).ok_or_else(not_found)?;
+    super::run(
+        &state.pool,
+        &config,
+        Trigger::Manual,
+        Some(&member.member_id),
+    )
+    .await
+    .map_err(|error| match error {
+        super::RunError::Disconnected => api_error(StatusCode::CONFLICT, "connector_disconnected"),
+        super::RunError::Store(_) => {
+            api_error(StatusCode::INTERNAL_SERVER_ERROR, "aws_run_unrecorded")
+        }
+    })?;
+    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    github_routes::require_same_operator(&mut tx, &state.access, &headers, &member).await?;
+    let connection = read_connection(&mut tx, Some(&config), member)
+        .await
+        .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(connection))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/connectors/aws/schedule",
+    operation_id = "scheduleAwsTests",
+    request_body = ScheduleRequest,
+    responses(
+        (status = 200, description = "The updated schedule with the connection", body = Connection),
+        (status = 400, description = "Invalid schedule interval", body = ApiError),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Scope, role, or request origin was refused", body = ApiError),
+        (status = 404, description = "No AWS account is connected to this workspace", body = ApiError),
+        (status = 500, description = "The schedule could not be saved", body = ApiError)
+    )
+)]
+pub(crate) async fn configure_schedule(
+    State(state): State<AppState>,
+    aws: Aws,
+    headers: HeaderMap,
+    payload: Result<Json<ScheduleRequest>, JsonRejection>,
+) -> Result<Json<Connection>, ApiFailure> {
+    state.access.require_private_mode()?;
+    state.access.require_origin(&headers)?;
+    let member = github_routes::operator(&state, &headers).await?;
+    let Json(payload) =
+        payload.map_err(|_| api_error(StatusCode::BAD_REQUEST, "invalid_request"))?;
+    same_member(&member, &payload.workspace_id, &payload.member_id)?;
+    let config = config_for(&aws, &member).ok_or_else(not_found)?;
+    if !INTERVAL_HOURS.contains(&payload.interval_hours) {
+        return Err(api_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_schedule_interval",
+        ));
+    }
+    let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
+    github_routes::require_same_operator_for_write(&mut tx, &state.access, &headers, &member)
+        .await?;
+    sqlx::query(
+        "INSERT INTO aws_check_schedules
+             (workspace_id, interval_hours, enabled, next_due_at, updated_by_member_id)
+         VALUES ($1, $2, $3, statement_timestamp(), $4)
+         ON CONFLICT (workspace_id) DO UPDATE SET
+             interval_hours = EXCLUDED.interval_hours,
+             enabled = EXCLUDED.enabled,
+             next_due_at = CASE
+                 WHEN aws_check_schedules.enabled AND EXCLUDED.enabled
+                 THEN least(aws_check_schedules.next_due_at,
+                            statement_timestamp() + make_interval(hours => EXCLUDED.interval_hours))
+                 ELSE statement_timestamp()
+             END,
+             updated_by_member_id = EXCLUDED.updated_by_member_id,
+             updated_at = statement_timestamp()",
+    )
+    .bind(&member.workspace_id)
+    .bind(payload.interval_hours)
+    .bind(payload.enabled)
+    .bind(&member.member_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(access::unavailable)?;
+    access::event(
+        &mut tx,
+        &member.workspace_id,
+        &member.member_id,
+        "aws_schedule_configured",
+        None,
+    )
+    .await
+    .map_err(access::unavailable)?;
+    let connection = read_connection(&mut tx, Some(&config), member)
+        .await
+        .map_err(access::unavailable)?;
+    tx.commit().await.map_err(access::unavailable)?;
+    Ok(Json(connection))
+}

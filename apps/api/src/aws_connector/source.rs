@@ -1,0 +1,204 @@
+//! What the AWS tests read, one provider call at a time. The SDK implements it for live
+//! runs and the tests implement it with hand-written responses.
+
+use std::future::Future;
+
+use crate::connector_contract::CoverageReason;
+
+/// Why one provider call returned no usable answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CallError {
+    /// AccessDenied, UnauthorizedOperation or a Region that is not enabled for the account.
+    Denied,
+    Throttled,
+    Unavailable,
+    /// The credential report is still being generated.
+    NotReady,
+}
+
+impl CallError {
+    pub(crate) fn reason(self) -> CoverageReason {
+        match self {
+            Self::Denied => CoverageReason::MissingPermission,
+            Self::Throttled => CoverageReason::RateLimit,
+            Self::Unavailable | Self::NotReady => CoverageReason::SourceUnavailable,
+        }
+    }
+
+    pub(crate) fn describe(self) -> &'static str {
+        match self {
+            Self::Denied => "was denied",
+            Self::Throttled => "was rate limited",
+            Self::Unavailable => "did not answer",
+            Self::NotReady => "is still being generated",
+        }
+    }
+}
+
+/// One page of a listing and the token of the next one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Page<T> {
+    pub(crate) items: Vec<T>,
+    pub(crate) next: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PublicAccessBlock {
+    pub(crate) block_public_acls: bool,
+    pub(crate) ignore_public_acls: bool,
+    pub(crate) block_public_policy: bool,
+    pub(crate) restrict_public_buckets: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Trail {
+    pub(crate) arn: String,
+    pub(crate) home_region: String,
+    pub(crate) multi_region: bool,
+    pub(crate) organization: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct TrailStatus {
+    pub(crate) logging: bool,
+    /// CloudTrail's last delivery error, empty when delivery is working.
+    pub(crate) delivery_error: Option<String>,
+}
+
+/// Whether a trail's selectors record read and write management events with no source
+/// left out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ManagementEvents {
+    pub(crate) all_read_write: bool,
+}
+
+/// The rows of the IAM credential report a test reads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CredentialReport {
+    pub(crate) root: CredentialRow,
+    /// Whether any IAM user other than root has a console password.
+    pub(crate) users_with_passwords: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CredentialRow {
+    pub(crate) password_enabled: bool,
+    pub(crate) mfa_active: bool,
+    pub(crate) access_key_1_active: bool,
+    pub(crate) access_key_2_active: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct AccountSummary {
+    pub(crate) mfa_enabled: Option<bool>,
+    pub(crate) access_keys_present: Option<bool>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PasswordPolicy {
+    pub(crate) require_uppercase: bool,
+    pub(crate) require_lowercase: bool,
+    pub(crate) require_symbols: bool,
+    pub(crate) require_numbers: bool,
+    pub(crate) minimum_length: Option<i32>,
+    pub(crate) reuse_prevention: Option<i32>,
+    pub(crate) max_age_days: Option<i32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AnalyzerKind {
+    /// ACCOUNT or ORGANIZATION: analyzes access from outside the zone of trust.
+    ExternalAccess,
+    Other,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AnalyzerStatus {
+    Active,
+    Creating,
+    Disabled,
+    Failed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Analyzer {
+    pub(crate) name: String,
+    pub(crate) kind: AnalyzerKind,
+    pub(crate) status: AnalyzerStatus,
+}
+
+/// The customer managed AWS Config recorder of a Region and its delivery channel.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ConfigRecorder {
+    pub(crate) name: String,
+    pub(crate) recording: bool,
+    pub(crate) last_status_success: bool,
+    pub(crate) all_supported: bool,
+    pub(crate) role_arn: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ConfigState {
+    pub(crate) recorder: Option<ConfigRecorder>,
+    pub(crate) delivery_channel: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StandardStatus {
+    Ready,
+    NotReady,
+}
+
+/// Every read the shipped AWS tests make. Methods named per Region take that Region.
+pub(crate) trait Source: Sync {
+    fn public_access_block(
+        &self,
+    ) -> impl Future<Output = Result<Option<PublicAccessBlock>, CallError>> + Send;
+    fn trails(&self, region: &str) -> impl Future<Output = Result<Vec<Trail>, CallError>> + Send;
+    fn trail_status(
+        &self,
+        region: &str,
+        arn: &str,
+    ) -> impl Future<Output = Result<TrailStatus, CallError>> + Send;
+    fn management_events(
+        &self,
+        region: &str,
+        arn: &str,
+    ) -> impl Future<Output = Result<ManagementEvents, CallError>> + Send;
+    fn credential_report(&self)
+    -> impl Future<Output = Result<CredentialReport, CallError>> + Send;
+    fn account_summary(&self) -> impl Future<Output = Result<AccountSummary, CallError>> + Send;
+    fn password_policy(
+        &self,
+    ) -> impl Future<Output = Result<Option<PasswordPolicy>, CallError>> + Send;
+    fn guardduty_detectors(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    fn guardduty_detector_enabled(
+        &self,
+        region: &str,
+        detector: &str,
+    ) -> impl Future<Output = Result<bool, CallError>> + Send;
+    fn ebs_encryption_by_default(
+        &self,
+        region: &str,
+    ) -> impl Future<Output = Result<bool, CallError>> + Send;
+    fn analyzers(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<Analyzer>, CallError>> + Send;
+    fn config_state(
+        &self,
+        region: &str,
+    ) -> impl Future<Output = Result<ConfigState, CallError>> + Send;
+    /// Whether Security Hub CSPM is enabled in the Region.
+    fn security_hub(&self, region: &str) -> impl Future<Output = Result<bool, CallError>> + Send;
+    fn enabled_standards(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<StandardStatus>, CallError>> + Send;
+}

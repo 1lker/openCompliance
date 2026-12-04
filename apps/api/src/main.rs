@@ -2,6 +2,7 @@ mod access;
 mod approval_example;
 mod assignment_members;
 mod audit_engagement;
+mod aws_connector;
 mod check_drafts;
 mod check_review;
 mod check_review_store;
@@ -182,6 +183,10 @@ pub(crate) struct AppState {
         google_routes::complete,
         google_routes::latest,
         google_routes::export,
+        aws_connector::routes::read,
+        aws_connector::routes::verify,
+        aws_connector::routes::run_now,
+        aws_connector::routes::configure_schedule,
         connector_contract::routes::export,
         oidc_routes::options,
         oidc_routes::start,
@@ -592,6 +597,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let evidence_schedule =
         tokio::spawn(control_register::evidence_schedule::job::run(state.clone()));
     let google = google_routes::Config::load(&state.access, state.oidc.is_some())?;
+    let aws = aws_connector::Config::load(state.access.public_demo, state.oidc.is_some())?;
+    let aws_schedule = aws
+        .clone()
+        .map(|config| tokio::spawn(aws_connector::schedule(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
@@ -601,6 +610,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
         router = router.layer(Extension(config));
     }
     if let Some(config) = google {
+        router = router.layer(Extension(config));
+    }
+    if let Some(config) = aws {
         router = router.layer(Extension(config));
     }
     if let Some(scope) = prowler {
@@ -637,6 +649,10 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     evidence_schedule.abort();
     let _ = evidence_schedule.await;
+    if let Some(aws_schedule) = aws_schedule {
+        aws_schedule.abort();
+        let _ = aws_schedule.await;
+    }
     if let Some(notifier) = notifier {
         notifier.abort();
         let _ = notifier.await;
@@ -863,6 +879,16 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/connectors/google-workspace/latest",
             get(google_routes::latest),
+        )
+        .route("/connectors/aws", get(aws_connector::routes::read))
+        .route(
+            "/connectors/aws/verify",
+            post(aws_connector::routes::verify),
+        )
+        .route("/connectors/aws/runs", post(aws_connector::routes::run_now))
+        .route(
+            "/connectors/aws/schedule",
+            post(aws_connector::routes::configure_schedule),
         )
         .route("/connectors/github", get(github_routes::status))
         .route(

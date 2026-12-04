@@ -1830,6 +1830,360 @@
           ]
         }
       ]
+    },
+    {
+      "id": "aws-s3-account-public-access-block",
+      "title": "S3 public access blocked for the AWS account",
+      "objective": "Every account-level S3 Block Public Access setting is on, so no bucket can be made public by an ACL or a policy, checked automatically against the account.",
+      "scope": "The connected AWS account.",
+      "evidenceType": "automated_rule",
+      "reviewInterval": "monthly",
+      "automatedRule": "aws-s3-account-public-access-block@1",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.15",
+            "A.8.11",
+            "A.8.12",
+            "A.8.3"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aws-cloudtrail-all-regions",
+      "title": "CloudTrail logging in every AWS Region",
+      "objective": "A multi-Region trail records read and write management events and every selected Region has a trail that is logging with working delivery, checked automatically against the account.",
+      "scope": "Every selected Region of the connected AWS account.",
+      "evidenceType": "automated_rule",
+      "reviewInterval": "monthly",
+      "automatedRule": "aws-cloudtrail-all-regions@1",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC2.1",
+            "CC7.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.15",
+            "A.8.16",
+            "A.8.17"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aws-root-mfa",
+      "title": "AWS root user protected by MFA",
+      "objective": "The AWS root user signs in only with a second factor, or has no credentials at all, checked automatically against the credential report.",
+      "scope": "The root user of the connected AWS account.",
+      "evidenceType": "automated_rule",
+      "reviewInterval": "monthly",
+      "automatedRule": "aws-root-mfa@1",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.18",
+            "A.8.2",
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aws-root-no-access-keys",
+      "title": "No access keys for the AWS root user",
+      "objective": "The AWS root user has no active access keys, so nothing can call AWS as root from code, checked automatically against the credential report.",
+      "scope": "The root user of the connected AWS account.",
+      "evidenceType": "automated_rule",
+      "reviewInterval": "monthly",
+      "automatedRule": "aws-root-no-access-keys@1",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.18",
+            "A.8.2",
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aws-iam-password-policy",
+      "title": "AWS password policy meets the standard",
+      "objective": "The AWS account password policy meets the team's authentication standard for character classes, length, reuse and expiry, checked automatically against the account.",
+      "scope": "IAM users with console passwords in the connected AWS account.",
+      "evidenceType": "automated_rule",
+      "reviewInterval": "monthly",
+      "automatedRule": "aws-iam-password-policy@1",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17",
+            "A.8.5"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aws-guardduty-enabled",
+      "title": "GuardDuty threat detection on in every AWS Region",
+      "objective": "GuardDuty watches every selected Region for threats, checked automatically against the account.",
+      "scope": "Every selected Region of the connected AWS account.",
+      "evidenceType": "automated_rule",
+      "reviewInterval": "monthly",
+      "automatedRule": "aws-guardduty-enabled@1",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC2.1",
+            "CC3.2",
+            "CC7.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.7",
+            "A.8.15",
+            "A.8.16",
+            "A.8.17"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aws-ec2-ebs-default-encryption",
+      "title": "EBS volumes encrypted by default",
+      "objective": "New EBS volumes are encrypted by default in every selected Region, checked automatically against the account.",
+      "scope": "Every selected Region of the connected AWS account.",
+      "evidenceType": "automated_rule",
+      "reviewInterval": "monthly",
+      "automatedRule": "aws-ec2-ebs-default-encryption@1",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1",
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aws-access-analyzer-enabled",
+      "title": "IAM Access Analyzer on in every AWS Region",
+      "objective": "An external access analyzer reports resources shared outside the account in every selected Region, checked automatically against the account.",
+      "scope": "Every selected Region of the connected AWS account.",
+      "evidenceType": "automated_rule",
+      "reviewInterval": "monthly",
+      "automatedRule": "aws-access-analyzer-enabled@1",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2",
+            "CC6.3",
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18",
+            "A.8.11",
+            "A.8.12",
+            "A.8.2"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aws-config-recorder-enabled",
+      "title": "AWS Config records changes in every Region",
+      "objective": "AWS Config records every supported resource change and delivers it in every selected Region, checked automatically against the account.",
+      "scope": "Every selected Region of the connected AWS account.",
+      "evidenceType": "automated_rule",
+      "reviewInterval": "monthly",
+      "automatedRule": "aws-config-recorder-enabled@1",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC2.1",
+            "CC5.2",
+            "CC6.1",
+            "CC6.8",
+            "CC7.1",
+            "CC7.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.37",
+            "A.5.9",
+            "A.8.15",
+            "A.8.16",
+            "A.8.17",
+            "A.8.19",
+            "A.8.9"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "aws-securityhub-enabled",
+      "title": "Security Hub on in every AWS Region",
+      "objective": "Security Hub CSPM runs a security standard in every selected Region, checked automatically against the account.",
+      "scope": "Every selected Region of the connected AWS account.",
+      "evidenceType": "automated_rule",
+      "reviewInterval": "monthly",
+      "automatedRule": "aws-securityhub-enabled@1",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC2.1",
+            "CC5.2",
+            "CC6.8",
+            "CC7.1",
+            "CC7.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.37",
+            "A.8.15",
+            "A.8.16",
+            "A.8.17",
+            "A.8.19",
+            "A.8.8",
+            "A.8.9"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        }
+      ]
     }
   ]
 }

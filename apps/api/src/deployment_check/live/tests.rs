@@ -872,6 +872,7 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         oidc: Setup::Disabled,
         github: Setup::Disabled,
         google: Setup::Disabled,
+        aws: Ok(None),
         prowler_workspace: Setup::Ready(workspace.to_owned()),
         evidence_directory: None,
         thresholds: Thresholds::from_environment(),
@@ -925,4 +926,22 @@ async fn a_connector_workspace_must_exist_and_other_workspaces_stay_out_of_a_sco
         ]
     );
     assert!(report.ready);
+}
+
+#[test]
+fn the_aws_probe_names_why_the_connector_was_refused() {
+    use crate::aws_connector::ConfigError;
+
+    let sign_in = super::aws::refusal(ConfigError::SignInRequired);
+    assert_eq!(
+        (sign_in.status, sign_in.code),
+        (Status::Failed, "shared_sign_in_required")
+    );
+    let demo = super::aws::refusal(ConfigError::PublicDemo);
+    assert_eq!((demo.status, demo.code), (Status::Failed, "public_demo"));
+    let invalid = super::aws::refusal(ConfigError::Invalid("OPEN_COMPLIANCE_AWS_REGIONS"));
+    assert_eq!(
+        (invalid.status, invalid.code),
+        (Status::Failed, "invalid_configuration")
+    );
 }

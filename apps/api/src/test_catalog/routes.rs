@@ -103,10 +103,15 @@ async fn sources(
     .fetch_optional(&mut **tx)
     .await
     .map_err(access::unavailable)?;
+    // AWS reads as configured once a run or verification of this workspace recorded health.
+    let aws = health::current(tx, workspace, Provider::Aws)
+        .await
+        .map_err(access::unavailable)?;
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
             (Provider::GoogleWorkspace, google),
+            (Provider::Aws, aws),
         ],
         github_interval_hours,
     })
