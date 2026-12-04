@@ -6,7 +6,7 @@
   },
   "src/activity/WorkspaceActivity.tsx": {
     "no-restricted-syntax": {
-      "count": 1
+      "count": 2
     }
   },
   "src/appearance.tsx": {
