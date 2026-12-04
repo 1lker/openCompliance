@@ -1,7 +1,8 @@
-//! Collection continuity of an engagement's automated checks over its period. For each GitHub
-//! repository the intervals of the period are complete, incomplete, not collected, or not
-//! collected while the connector was not connected. Every interval that is not complete is a gap,
-//! and every gap is listed: the view has no filter.
+//! Collection continuity of an engagement's automated checks over its period. It covers GitHub:
+//! for each repository in scope at any time in the period, the intervals of the period are
+//! complete, incomplete, not collected, or not collected while the connector was not connected.
+//! Every interval that is not complete is a gap, and every gap is listed: the view has no filter.
+//! It also names the other connected connectors, whose collection it does not check.
 
 use std::collections::BTreeMap;
 
@@ -18,6 +19,7 @@ use super::{AccessMode, AuditTarget, actor, engagement_in_scope, event};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
+    connector_contract::{CoverageReason, Provider},
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, ToSchema)]
@@ -39,9 +41,9 @@ pub(crate) struct ContinuityInterval {
     from: DateTime<Utc>,
     until: DateTime<Utc>,
     state: ContinuityState,
-    /// The failure an incomplete window recorded.
+    /// Why an incomplete window could not collect everything.
     #[serde(skip_serializing_if = "Option::is_none")]
-    reason: Option<String>,
+    reason: Option<CoverageReason>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -67,6 +69,10 @@ pub(crate) struct EngagementContinuity {
     from: DateTime<Utc>,
     /// End of the period, or the database's current time while the period is under way.
     until: DateTime<Utc>,
+    /// Whether GitHub, the connector this view checks, is connected now.
+    github_connected: bool,
+    /// Other connectors connected now. This view does not check their collection.
+    unchecked_connectors: Vec<Provider>,
     checks: Vec<CheckContinuity>,
 }
 
@@ -86,6 +92,18 @@ pub(super) struct Health {
 
 /// A window opening (+1) or closing (-1) at a boundary: whether it is complete, and its failure.
 type Step<'a> = (bool, Option<&'a str>, i32);
+
+/// The coverage reason of a failure code a collection run or scheduled run recorded.
+fn coverage_reason(code: &str) -> CoverageReason {
+    match code.strip_prefix("source_").unwrap_or(code) {
+        "rate_limit" | "rate_limited" => CoverageReason::RateLimit,
+        "scope_denied" | "scope_unavailable" | "scope_changed" => CoverageReason::MissingPermission,
+        "page_limit" | "window_limit" | "invalid_response" | "coverage_incomplete" => {
+            CoverageReason::PaginationGap
+        }
+        _ => CoverageReason::SourceUnavailable,
+    }
+}
 
 /// The period cut at every window and health boundary, each piece judged and equal neighbours
 /// merged. `connected` is the connector's state before the first health change.
@@ -145,7 +163,7 @@ pub(super) fn timeline(
         let (state, reason) = if complete > 0 {
             (ContinuityState::Complete, None)
         } else if let Some(reason) = incomplete.keys().next() {
-            (ContinuityState::Incomplete, reason.map(str::to_owned))
+            (ContinuityState::Incomplete, reason.map(coverage_reason))
         } else if connected {
             (ContinuityState::NotCollected, None)
         } else {
@@ -171,7 +189,7 @@ const CONNECTED_STATES: &str = "('configured', 'verified', 'degraded')";
     get, path = "/api/audit-engagements/{id}/continuity", operation_id = "getAuditEngagementContinuity",
     params(("id" = String, Path, description = "Audit engagement ID")),
     responses(
-        (status = 200, description = "Collection continuity of each GitHub repository over the engagement period", body = EngagementContinuity),
+        (status = 200, description = "Collection continuity of each GitHub repository in scope during the engagement period, and the other connected connectors it does not check", body = EngagementContinuity),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Engagement unavailable in this scope", body = ApiError),
         (status = 500, description = "Continuity could not be read", body = ApiError)
@@ -194,14 +212,46 @@ pub(crate) async fn read(
         .and_time(NaiveTime::MIN)
         .and_utc()
         .min(now);
+    let workspace = &member.workspace_id;
+    let mut github_connected = false;
+    let mut unchecked_connectors = Vec::new();
+    for (provider, connected) in sqlx::query_as::<_, (String, bool)>(&format!(
+        "SELECT DISTINCT ON (provider) provider, state IN {CONNECTED_STATES} FROM connector_health_events
+         WHERE workspace_id = $1 ORDER BY provider, recorded_at DESC, id DESC"
+    ))
+    .bind(workspace)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(access::unavailable)?
+    {
+        match Provider::parse(&provider) {
+            Some(Provider::Github) => github_connected = connected,
+            Some(other) if connected => unchecked_connectors.push(other),
+            _ => {}
+        }
+    }
     let mut checks = Vec::new();
     if from < until {
-        let workspace = &member.workspace_id;
+        // In scope at some time in the period: selected now, or selected before the period ended
+        // and not taken out of scope again before it started, or collected during it.
         let repositories = sqlx::query_as::<_, (String, String, Option<String>)>(
             "SELECT DISTINCT ON (r.installation_id, r.repository_id) r.installation_id::text, r.repository_id::text, known.full_name
              FROM (
                  SELECT installation_id, repository_id FROM github_repositories
                  WHERE workspace_id = $1 AND decision = 'selected'
+                 UNION
+                 SELECT repository.installation_id, repository.repository_id FROM github_repositories repository
+                 JOIN access_events selected
+                   ON (selected.workspace_id, selected.github_repository_id) = (repository.workspace_id, repository.repository_id)
+                 WHERE repository.workspace_id = $1 AND selected.kind = 'github_repository_selected'
+                   AND selected.occurred_at < $3
+                   AND NOT EXISTS (
+                       SELECT 1 FROM access_events later
+                       WHERE (later.workspace_id, later.github_repository_id) = (selected.workspace_id, selected.github_repository_id)
+                         AND later.kind IN ('github_repository_selected', 'github_repository_out_of_scope')
+                         AND (later.occurred_at, later.id) > (selected.occurred_at, selected.id)
+                         AND later.occurred_at <= $2
+                   )
                  UNION
                  SELECT installation_id, repository_id FROM github_collection_runs
                  WHERE workspace_id = $1 AND window_from < $3 AND window_until > $2
@@ -219,6 +269,7 @@ pub(crate) async fn read(
         .fetch_all(&mut *tx)
         .await
         .map_err(access::unavailable)?;
+        // Before its first health event GitHub was never set up: not connected.
         let health = sqlx::query_as::<_, (DateTime<Utc>, bool)>(&format!(
             "SELECT recorded_at, state IN {CONNECTED_STATES} FROM connector_health_events
              WHERE workspace_id = $1 AND provider = 'github' AND recorded_at < $2
@@ -263,7 +314,7 @@ pub(crate) async fn read(
                 reason,
             })
             .collect::<Vec<_>>();
-            let intervals = timeline(from, until, &windows, &health, true);
+            let intervals = timeline(from, until, &windows, &health, false);
             let gaps = intervals
                 .iter()
                 .filter(|interval| interval.state != ContinuityState::Complete)
@@ -289,6 +340,8 @@ pub(crate) async fn read(
         access: member,
         from,
         until,
+        github_connected,
+        unchecked_connectors,
         checks,
     }))
 }
@@ -384,6 +437,6 @@ mod tests {
                 (day(22, 3), day(1, 4), ContinuityState::NotCollected),
             ]
         );
-        assert_eq!(intervals[0].reason.as_deref(), Some("rate_limit"));
+        assert_eq!(intervals[0].reason, Some(CoverageReason::RateLimit));
     }
 }
