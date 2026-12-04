@@ -43,12 +43,6 @@ pub(crate) fn selector_valid(selector: &str, domain: &str) -> bool {
     labels_valid(selector) && selector.len() + "._domainkey.".len() + domain.len() <= DOMAIN_MAX
 }
 
-/// The domain with its leftmost label removed, while at least two labels remain.
-pub(crate) fn parent(domain: &str) -> Option<&str> {
-    let (_, rest) = domain.split_once('.')?;
-    rest.contains('.').then_some(rest)
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Qualifier {
     Pass,

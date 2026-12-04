@@ -762,18 +762,35 @@ fn domains_and_selectors_are_checked_as_dns_names() {
 }
 
 #[test]
-fn the_dmarc_walk_reads_the_domain_then_its_parents_and_stops_at_eight() {
+fn the_dmarc_walk_reads_the_names_receivers_read_in_their_order() {
+    let names = |list: &[&str]| {
+        list.iter()
+            .map(|name| (*name).to_owned())
+            .collect::<Vec<_>>()
+    };
     assert_eq!(
         walk::dmarc_candidates("a.b.example.com"),
-        vec!["a.b.example.com", "b.example.com", "example.com", "com"]
-            .into_iter()
-            .filter(|name| name.contains('.'))
-            .map(str::to_owned)
-            .collect::<Vec<_>>()
+        names(&["a.b.example.com", "b.example.com", "example.com", "com"])
     );
-    let long = "h.g.f.e.d.c.b.a.example.com";
-    assert_eq!(walk::dmarc_candidates(long).len(), 8);
-    assert_eq!(walk::dmarc_candidates(long)[0], long);
+    // From eight labels or more the walk goes straight to the last seven.
+    let seven = [
+        "g.f.e.d.c.example.com",
+        "f.e.d.c.example.com",
+        "e.d.c.example.com",
+        "d.c.example.com",
+        "c.example.com",
+        "example.com",
+        "com",
+    ];
+    for long in [
+        "h.g.f.e.d.c.example.com",
+        "i.h.g.f.e.d.c.example.com",
+        "j.i.h.g.f.e.d.c.example.com",
+    ] {
+        let mut expected = names(&[long]);
+        expected.extend(names(&seven));
+        assert_eq!(walk::dmarc_candidates(long), expected, "{long}");
+    }
     let reads = walk::Reads::default();
     assert!(
         matches!(walk::dmarc_walk(&reads, "example.com"), Step::Need(name) if name == "_dmarc.example.com")
@@ -781,6 +798,29 @@ fn the_dmarc_walk_reads_the_domain_then_its_parents_and_stops_at_eight() {
     assert!(
         matches!(walk::spf_all(&reads, "example.com"), Step::Need(name) if name == "example.com")
     );
+}
+
+#[tokio::test]
+async fn a_record_at_a_name_receivers_skip_never_decides_the_policy() {
+    let domain = Domain {
+        name: "i.h.g.f.e.d.c.example.com".to_owned(),
+        sends_mail: true,
+        selectors: Vec::new(),
+    };
+    let skipped = Recorded::new(&[(
+        "_dmarc.h.g.f.e.d.c.example.com",
+        &["v=DMARC1; p=reject; rua=mailto:d@example.com"],
+    )]);
+    let found = outcomes(domain.clone(), &skipped).await;
+    assert_eq!(found[Rule::DmarcPublished.identity().id].0, Outcome::Failed);
+    assert_ne!(found[Rule::DmarcPolicy.identity().id].0, Outcome::Passed);
+    let read = Recorded::new(&[(
+        "_dmarc.g.f.e.d.c.example.com",
+        &["v=DMARC1; p=reject; rua=mailto:d@example.com"],
+    )]);
+    let found = outcomes(domain, &read).await;
+    assert_eq!(found[Rule::DmarcPublished.identity().id].0, Outcome::Passed);
+    assert_eq!(found[Rule::DmarcPolicy.identity().id].0, Outcome::Passed);
 }
 
 /// Answers the recorded names at once and never answers an outside report address's

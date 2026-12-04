@@ -167,22 +167,29 @@ pub(crate) fn spf_lookups(reads: &Reads, domain: &str) -> Step<SpfCount> {
     Step::Done(SpfCount::Within(count))
 }
 
-/// The names `_dmarc.<candidate>` a DMARC lookup reads, the domain first and then its
-/// parents one label at a time, at most [`DMARC_TREE_WALK_QUERIES`] in all: RFC 9989 starts
-/// a long name's walk again at its last seven labels.
+/// The names `_dmarc.<candidate>` a DMARC lookup reads, in the order of RFC 9989's DNS tree
+/// walk (section 4.10): the domain first; then, from a name of [`DMARC_TREE_WALK_QUERIES`] or
+/// more labels, straight to its last seven labels; then one label fewer each time, down to the
+/// top-level domain. That is at most [`DMARC_TREE_WALK_QUERIES`] names.
 pub(crate) fn dmarc_candidates(domain: &str) -> Vec<String> {
     let mut names = vec![domain.to_owned()];
     let mut current = domain;
-    while let Some(next) = records::parent(current) {
+    loop {
+        let labels = current.split('.').count();
+        let next = if labels >= DMARC_TREE_WALK_QUERIES {
+            current
+                .match_indices('.')
+                .nth(labels - DMARC_TREE_WALK_QUERIES)
+                .map(|(dot, _)| &current[dot + 1..])
+        } else {
+            current.split_once('.').map(|(_, rest)| rest)
+        };
+        let Some(next) = next else {
+            return names;
+        };
         names.push(next.to_owned());
         current = next;
     }
-    if names.len() > DMARC_TREE_WALK_QUERIES {
-        let first = names.remove(0);
-        let keep = names.split_off(names.len() - (DMARC_TREE_WALK_QUERIES - 1));
-        names = std::iter::once(first).chain(keep).collect();
-    }
-    names
 }
 
 pub(crate) fn dmarc_name(candidate: &str) -> String {
