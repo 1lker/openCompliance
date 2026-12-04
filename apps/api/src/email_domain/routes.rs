@@ -127,6 +127,16 @@ fn not_found() -> ApiFailure {
     api_error(StatusCode::NOT_FOUND, "not_found")
 }
 
+/// The resolver the server layers onto every request. It is taken only after the caller is
+/// authorised, so a caller without access is refused as on every other route.
+fn installed(
+    resolver: Option<Extension<Arc<dyn DnsResolver>>>,
+) -> Result<Arc<dyn DnsResolver>, ApiFailure> {
+    resolver
+        .map(|Extension(resolver)| resolver)
+        .ok_or_else(|| api_error(StatusCode::INTERNAL_SERVER_ERROR, "resolver_unavailable"))
+}
+
 async fn read(
     tx: &mut Transaction<'_, Postgres>,
     member: Member,
@@ -246,10 +256,11 @@ async fn record_event(
 )]
 pub(crate) async fn list(
     State(state): State<AppState>,
-    Extension(resolver): Extension<Arc<dyn DnsResolver>>,
+    resolver: Option<Extension<Arc<dyn DnsResolver>>>,
     headers: HeaderMap,
 ) -> Result<Json<EmailDomains>, ApiFailure> {
     let member = github_routes::operator(&state, &headers).await?;
+    let resolver = installed(resolver)?;
     let mut tx = state.pool.begin().await.map_err(access::unavailable)?;
     github_routes::require_same_operator(&mut tx, &state.access, &headers, &member).await?;
     let view = read(&mut tx, member, resolver.as_ref()).await?;
@@ -274,7 +285,7 @@ pub(crate) async fn list(
 )]
 pub(crate) async fn add_domain(
     State(state): State<AppState>,
-    Extension(resolver): Extension<Arc<dyn DnsResolver>>,
+    resolver: Option<Extension<Arc<dyn DnsResolver>>>,
     headers: HeaderMap,
     payload: Result<Json<AddEmailDomain>, JsonRejection>,
 ) -> Result<Json<EmailDomains>, ApiFailure> {
@@ -284,6 +295,7 @@ pub(crate) async fn add_domain(
     let domain =
         validated(payload).ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "invalid_domain"))?;
     let (mut tx, member) = writer(&state, &headers).await?;
+    let resolver = installed(resolver)?;
     if !store::add(&mut tx, &member.workspace_id, &member.member_id, &domain)
         .await
         .map_err(access::unavailable)?
@@ -344,11 +356,12 @@ fn validated(payload: AddEmailDomain) -> Option<Domain> {
 )]
 pub(crate) async fn remove_domain(
     State(state): State<AppState>,
-    Extension(resolver): Extension<Arc<dyn DnsResolver>>,
+    resolver: Option<Extension<Arc<dyn DnsResolver>>>,
     headers: HeaderMap,
     path: Result<Path<String>, PathRejection>,
 ) -> Result<Json<EmailDomains>, ApiFailure> {
     let (mut tx, member) = writer(&state, &headers).await?;
+    let resolver = installed(resolver)?;
     let Path(name) = path.map_err(|_| not_found())?;
     if !store::remove(&mut tx, &member.workspace_id, &name)
         .await
@@ -378,7 +391,7 @@ pub(crate) async fn remove_domain(
 )]
 pub(crate) async fn set_schedule(
     State(state): State<AppState>,
-    Extension(resolver): Extension<Arc<dyn DnsResolver>>,
+    resolver: Option<Extension<Arc<dyn DnsResolver>>>,
     headers: HeaderMap,
     payload: Result<Json<SetEmailDomainSchedule>, JsonRejection>,
 ) -> Result<Json<EmailDomains>, ApiFailure> {
@@ -392,6 +405,7 @@ pub(crate) async fn set_schedule(
         ));
     }
     let (mut tx, member) = writer(&state, &headers).await?;
+    let resolver = installed(resolver)?;
     store::save_schedule(&mut tx, &member.workspace_id, payload.interval_hours)
         .await
         .map_err(access::unavailable)?;
@@ -416,10 +430,11 @@ pub(crate) async fn set_schedule(
 )]
 pub(crate) async fn run_now(
     State(state): State<AppState>,
-    Extension(resolver): Extension<Arc<dyn DnsResolver>>,
+    resolver: Option<Extension<Arc<dyn DnsResolver>>>,
     headers: HeaderMap,
 ) -> Result<(StatusCode, Json<EmailDomains>), ApiFailure> {
     let (mut tx, member) = writer(&state, &headers).await?;
+    let resolver = installed(resolver)?;
     let listed = store::domains(&mut tx, &member.workspace_id)
         .await
         .map_err(access::unavailable)?;
