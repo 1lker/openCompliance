@@ -247,6 +247,19 @@ async fn the_final_all_decides_whether_unapproved_senders_fail() {
     .await;
 }
 
+/// The ten include targets `s1` to `s10` of `example.net`, each publishing a policy that needs no
+/// further lookups, so only the count decides the limit and no target is a missing record.
+fn with_include_targets(changes: &[(&str, Option<&str>)]) -> Recorded {
+    let targets: Vec<String> = (1..=10).map(|n| format!("s{n}.example.net")).collect();
+    let mut all: Vec<(&str, Option<&str>)> = changes.to_vec();
+    all.extend(
+        targets
+            .iter()
+            .map(|name| (name.as_str(), Some("v=spf1 -all"))),
+    );
+    recorded_with(&all)
+}
+
 #[tokio::test]
 async fn spf_lookups_are_counted_through_every_include() {
     let ten = (1..=10)
@@ -254,23 +267,21 @@ async fn spf_lookups_are_counted_through_every_include() {
         .collect::<Vec<_>>()
         .join(" ");
     let root = format!("v=spf1 {ten} -all");
-    let targets: Vec<String> = (1..=10).map(|n| format!("s{n}.example.net")).collect();
-    let mut published: Vec<(&str, Option<&str>)> = vec![("example.com", Some(root.as_str()))];
-    published.extend(targets.iter().map(|name| (name.as_str(), Some("v=spf1 -all"))));
-    let within = recorded_with(&published);
+    let within = with_include_targets(&[("example.com", Some(root.as_str()))]);
     assert_outcome(
         sending(),
         &within,
         &[(Rule::SpfLookupLimit, Outcome::Passed)],
     )
     .await;
-    let eleven = format!("{ten} a");
-    let over = recorded_with(&[("example.com", Some(&format!("v=spf1 {eleven} -all")))]);
+    let root = format!("v=spf1 {ten} a -all");
+    let over = with_include_targets(&[("example.com", Some(root.as_str()))]);
     assert_outcome(sending(), &over, &[(Rule::SpfLookupLimit, Outcome::Failed)]).await;
     // An include that itself includes others counts them: 1 + 10 nested.
-    let nested = recorded_with(&[
+    let nested_root = format!("v=spf1 {ten} -all");
+    let nested = with_include_targets(&[
         ("example.com", Some("v=spf1 include:deep.example.net -all")),
-        ("deep.example.net", Some(&format!("v=spf1 {ten} -all"))),
+        ("deep.example.net", Some(nested_root.as_str())),
     ]);
     assert_outcome(
         sending(),
