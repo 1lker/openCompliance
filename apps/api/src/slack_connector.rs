@@ -17,8 +17,7 @@ use ring::aead::LessSafeKey;
 use self::client::{Slack, UserToken};
 use crate::{
     access,
-    notifications::config::secret_file,
-    oidc_routes::setting,
+    config::{secret_file, setting},
     server_secret::{self, EncryptionSecret, Purpose},
 };
 
@@ -172,7 +171,7 @@ impl Config {
     fn load_with(
         policy: &access::AccessPolicy,
         shared_oidc: bool,
-        lookup: crate::notifications::config::Lookup<'_>,
+        lookup: crate::config::Lookup<'_>,
         secret: impl FnOnce() -> io::Result<Option<EncryptionSecret>>,
     ) -> io::Result<Option<Arc<Self>>> {
         if SETTINGS.iter().all(|key| lookup(key).is_none()) {

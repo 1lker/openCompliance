@@ -9,6 +9,7 @@ mod check_review;
 mod check_review_store;
 mod checks;
 mod collection_catch_up;
+mod config;
 mod connector_contract;
 mod connector_coverage;
 mod connector_inventory;
@@ -527,10 +528,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 role,
                 check,
             } => {
-                let issuer =
-                    oidc_routes::setting("OPEN_COMPLIANCE_OIDC_ISSUER").ok_or_else(|| {
-                        io::Error::other("configure the OIDC issuer before linking identities")
-                    })?;
+                let issuer = config::setting("OPEN_COMPLIANCE_OIDC_ISSUER").ok_or_else(|| {
+                    io::Error::other("configure the OIDC issuer before linking identities")
+                })?;
                 let mut tx = pool.begin().await?;
                 access::grant(&mut tx, workspace, member, role, check).await?;
                 members::store::link_identity(

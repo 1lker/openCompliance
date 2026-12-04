@@ -1,11 +1,11 @@
-use std::{fs, io, sync::Arc, time::Duration};
+use std::{io, sync::Arc, time::Duration};
 
 use url::Url;
 
-use crate::{my_work, oidc_routes::setting};
-
-/// Reads one setting; empty values count as unset.
-pub(crate) type Lookup<'a> = &'a dyn Fn(&str) -> Option<String>;
+use crate::{
+    config::{Lookup, invalid, secret_file, setting},
+    my_work,
+};
 
 const SMTP_HOST: &str = "OPEN_COMPLIANCE_SMTP_HOST";
 const SMTP_PORT: &str = "OPEN_COMPLIANCE_SMTP_PORT";
@@ -71,10 +71,6 @@ impl Config {
     }
 }
 
-fn invalid(key: &str) -> io::Error {
-    io::Error::other(format!("{key} is invalid"))
-}
-
 fn number<T: std::str::FromStr + PartialOrd + Copy>(
     lookup: Lookup<'_>,
     key: &str,
@@ -88,17 +84,6 @@ fn number<T: std::str::FromStr + PartialOrd + Copy>(
             .filter(|parsed| accept(*parsed))
             .ok_or_else(|| invalid(key))
     })
-}
-
-/// Reads a secret from the file a setting names; trailing line breaks are dropped and an empty
-/// file is invalid.
-pub(crate) fn secret_file(lookup: Lookup<'_>, key: &str) -> io::Result<String> {
-    let path = lookup(key).ok_or_else(|| invalid(key))?;
-    let value = fs::read_to_string(path).map_err(|_| invalid(key))?;
-    let value = value.trim_end_matches(['\r', '\n']).to_owned();
-    (!value.is_empty())
-        .then_some(value)
-        .ok_or_else(|| invalid(key))
 }
 
 fn smtp(lookup: Lookup<'_>) -> io::Result<Option<Smtp>> {

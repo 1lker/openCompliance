@@ -24,7 +24,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
-    oidc_routes::setting,
+    config::setting,
     people::{NamesPeople, PersonRef, person_sql},
     valid_id,
 };

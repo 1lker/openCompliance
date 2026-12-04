@@ -17,8 +17,8 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role},
     check_review::exceptions::undecidable::undecidable_ids,
+    config::setting,
     control_register::{PAGE_SIZE, TODAY_UTC, date_overdue, invalid},
-    oidc_routes::setting,
 };
 use sources::{SOURCES, exception_decisions};
 

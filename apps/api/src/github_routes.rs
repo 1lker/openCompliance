@@ -20,6 +20,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, AccessPolicy, Member},
     api_error,
+    config::setting,
     connector_inventory::{
         SecretProblem,
         github::{Gate, reload_unreadable_key},
@@ -32,7 +33,6 @@ use crate::{
         WindowCaptures, WindowSource,
     },
     github_window_store::{self, CollectionWindow, WindowOutcome, WindowStoreError},
-    oidc_routes::setting,
 };
 
 pub(crate) mod coverage;

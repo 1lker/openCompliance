@@ -15,7 +15,7 @@ mod tests;
 
 use std::{io, sync::Arc};
 
-use crate::{access, oidc_routes::setting};
+use crate::{access, config::setting};
 
 /// Google's project ID format: 6 to 30 lowercase letters, digits or hyphens, starting
 /// with a letter and not ending with a hyphen.

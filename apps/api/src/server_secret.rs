@@ -12,10 +12,7 @@ use ring::{
     rand::{SecureRandom, SystemRandom},
 };
 
-use crate::{
-    notifications::config::{Lookup, secret_file},
-    oidc_routes::setting,
-};
+use crate::config::{Lookup, secret_file, setting};
 
 /// The setting naming the file that holds the server encryption secret.
 pub(crate) const SETTING: &str = "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE";

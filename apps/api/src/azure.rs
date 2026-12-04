@@ -15,7 +15,7 @@ mod tests;
 
 use std::{io, path::PathBuf, sync::Arc};
 
-use crate::{access, oidc_routes::setting};
+use crate::{access, config::setting};
 
 /// Prefix of every Azure connector setting.
 const SETTING_PREFIX: &str = "OPEN_COMPLIANCE_AZURE_";
