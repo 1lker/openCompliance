@@ -1,5 +1,5 @@
 use axum::{
-    Json,
+    Extension, Json,
     extract::{
         Path, Query, State,
         rejection::{JsonRejection, QueryRejection},
@@ -15,16 +15,31 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member, Role},
     api_error,
+    control_register::positive_id,
+    evidence_documents::{self, settings::DocumentLimits},
     evidence_store::validate_digest,
     page_cursor::{AfterQuery, after_cursor},
     valid_id,
 };
+
+pub(crate) mod report_files;
+
+use report_files::ReportFile;
 
 const FINDING_SCOPE: &str = "f.workspace_id = $1 AND ($2 OR EXISTS (
     SELECT 1 FROM external_finding_assignments a
     WHERE a.workspace_id = f.workspace_id AND a.finding_id = f.id AND a.member_id = $3
 ))";
 const PAGE_SIZE: usize = 50;
+/// Report columns with the stored original report file, if any, for a report aliased `r`.
+pub(crate) const REPORT_COLUMNS: &str = "r.id, r.finding_id, r.revision_number,
+    r.recorded_by_member_id, r.assessed_on, r.recorded_at, r.document_reference,
+    r.document_digest, r.summary, r.outcome,
+    (SELECT json_build_object('id', f.id::text, 'fileName', f.file_name, 'sizeBytes', f.size_bytes,
+         'contentType', f.content_type, 'digest', 'sha256:' || f.content_digest,
+         'uploadedAt', f.uploaded_at)
+     FROM external_finding_report_files f
+     WHERE (f.workspace_id, f.finding_id, f.id) = (r.workspace_id, r.finding_id, r.file_id)) AS file";
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -76,12 +91,50 @@ pub(crate) struct RecordReport {
     #[serde(flatten)]
     binding: FindingRequestBinding,
     assessed_on: NaiveDate,
-    /// Opaque reference to a document retained by the testing organization.
-    document_reference: String,
-    /// SHA-256 of the exact document bytes, prefixed with sha256:.
-    document_digest: String,
+    /// Opaque reference to a document the testing organization keeps. Send it with
+    /// documentDigest only when the report stays with the custodian.
+    document_reference: Option<String>,
+    /// SHA-256 of the exact document bytes the custodian keeps, prefixed with sha256:. Never sent
+    /// with reportFileId: the server computes a stored file's digest itself.
+    document_digest: Option<String>,
+    /// The original report file uploaded to this finding by the same tester.
+    report_file_id: Option<String>,
     summary: String,
     outcome: ReportOutcome,
+}
+
+/// Where the report's bytes are: stored by the server, or kept by the custodian.
+enum ReportDocument {
+    Stored(i64),
+    Custodian { reference: String, digest: String },
+}
+
+impl RecordReport {
+    fn document(&self) -> Result<ReportDocument, ApiFailure> {
+        match (
+            &self.document_reference,
+            &self.document_digest,
+            &self.report_file_id,
+        ) {
+            (None, None, Some(file)) => Ok(ReportDocument::Stored(positive_id(file)?)),
+            (Some(reference), Some(digest), None)
+                if !reference.is_empty()
+                    && reference.len() <= 160
+                    && reference
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
+                    && digest
+                        .strip_prefix("sha256:")
+                        .is_some_and(|digest| validate_digest(digest).is_ok()) =>
+            {
+                Ok(ReportDocument::Custodian {
+                    reference: reference.clone(),
+                    digest: digest.clone(),
+                })
+            }
+            _ => Err(invalid_request()),
+        }
+    }
 }
 
 #[derive(Serialize, sqlx::FromRow, ToSchema)]
@@ -115,17 +168,26 @@ pub(crate) struct Report {
     recorded_by_member_id: String,
     assessed_on: NaiveDate,
     recorded_at: DateTime<Utc>,
-    document_reference: String,
+    /// Custodian reference of a report that stays with the custodian; absent when the file is stored.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    document_reference: Option<String>,
+    /// SHA-256 of the report bytes, prefixed with sha256:. For a stored file the server computed it.
     document_digest: String,
     summary: String,
     outcome: ReportOutcome,
+    /// The stored original report file, when the tester attached one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    file: Option<ReportFile>,
 }
 
 impl Report {
     fn matches(&self, input: &RecordReport) -> bool {
         self.assessed_on == input.assessed_on
             && self.document_reference == input.document_reference
-            && self.document_digest == input.document_digest
+            && (input.document_digest.is_none()
+                || input.document_digest.as_ref() == Some(&self.document_digest))
+            && self.file.as_ref().map(|file| file.id.as_str()) == input.report_file_id.as_deref()
             && self.summary == input.summary
             && self.outcome == input.outcome
     }
@@ -138,6 +200,10 @@ pub(crate) struct FindingDetails {
     finding: Finding,
     reports: Vec<Report>,
     next_before_revision: Option<i32>,
+    /// Limits for attaching the original report file; null when private document storage is
+    /// not configured, so only the custodian reference can be recorded.
+    #[schema(required = true)]
+    report_file_limits: Option<DocumentLimits>,
 }
 
 #[derive(Deserialize)]
@@ -319,6 +385,7 @@ async fn retry_finding(
 )]
 pub(crate) async fn read(
     State(state): State<AppState>,
+    limits: Option<Extension<DocumentLimits>>,
     Path(id): Path<String>,
     page: Result<Query<ReportPageQuery>, QueryRejection>,
     headers: HeaderMap,
@@ -329,12 +396,12 @@ pub(crate) async fn read(
     if page.before_revision.is_some_and(|revision| revision <= 0) {
         return Err(invalid_request());
     }
-    let mut reports = sqlx::query_as::<_, Report>(
-        "SELECT * FROM external_finding_reports
-         WHERE workspace_id = $1 AND finding_id = $2
-           AND ($3::integer IS NULL OR revision_number < $3)
-         ORDER BY revision_number DESC LIMIT $4",
-    )
+    let mut reports = sqlx::query_as::<_, Report>(&format!(
+        "SELECT {REPORT_COLUMNS} FROM external_finding_reports r
+         WHERE r.workspace_id = $1 AND r.finding_id = $2
+           AND ($3::integer IS NULL OR r.revision_number < $3)
+         ORDER BY r.revision_number DESC LIMIT $4"
+    ))
     .bind(&member.workspace_id)
     .bind(&id)
     .bind(page.before_revision)
@@ -350,10 +417,15 @@ pub(crate) async fn read(
     };
     event(&mut tx, &member, "external_finding_read", Some(&id)).await?;
     tx.commit().await.map_err(access::unavailable)?;
+    let report_file_limits = state
+        .evidence_store
+        .is_some()
+        .then(|| evidence_documents::configured(limits));
     Ok(Json(FindingDetails {
         finding,
         reports,
         next_before_revision,
+        report_file_limits,
     }))
 }
 
@@ -364,7 +436,7 @@ pub(crate) async fn read(
     responses(
         (status = 201, description = "Original report or retest appended", body = Report),
         (status = 200, description = "Original report returned for an identical retry", body = Report),
-        (status = 400, description = "Invalid input", body = ApiError),
+        (status = 400, description = "Invalid input, a digest sent with a stored file, or a report file this tester did not upload to this finding", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Request origin or session binding refused", body = ApiError),
         (status = 404, description = "Finding unavailable in this scope", body = ApiError),
@@ -381,26 +453,17 @@ pub(crate) async fn record_report(
     let Json(mut input) = payload.map_err(|_| invalid_request())?;
     input.binding.authorize(&member)?;
     input.summary = required_text(input.summary, 2000)?;
-    let reference = &input.document_reference;
-    if reference.is_empty()
-        || reference.len() > 160
-        || !reference
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
-        || input
-            .document_digest
-            .strip_prefix("sha256:")
-            .is_none_or(|digest| validate_digest(digest).is_err())
-        || !(1..=9999).contains(&input.assessed_on.year())
-    {
+    let document = input.document()?;
+    if !(1..=9999).contains(&input.assessed_on.year()) {
         return Err(invalid_request());
     }
     // Serialize retries and appends to the same finding before inspecting its report history.
     scoped_finding(&mut tx, &member, &id, true).await?;
-    let replay = sqlx::query_as::<_, Report>(
-        "SELECT * FROM external_finding_reports
-         WHERE workspace_id = $1 AND finding_id = $2 AND recorded_by_member_id = $3 AND request_id = $4",
-    )
+    let replay = sqlx::query_as::<_, Report>(&format!(
+        "SELECT {REPORT_COLUMNS} FROM external_finding_reports r
+         WHERE r.workspace_id = $1 AND r.finding_id = $2 AND r.recorded_by_member_id = $3
+           AND r.request_id = $4"
+    ))
     .bind(&member.workspace_id)
     .bind(&id)
     .bind(&member.member_id)
@@ -438,25 +501,40 @@ pub(crate) async fn record_report(
             .checked_add(1)
             .ok_or_else(|| conflict("report_limit_reached"))?,
     };
-    let report = sqlx::query_as::<_, Report>(
-        "INSERT INTO external_finding_reports
-            (workspace_id, finding_id, revision_number, recorded_by_member_id, request_id,
-             assessed_on, document_reference, document_digest, summary, outcome)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *",
-    )
+    let (reference, digest, file) = match document {
+        ReportDocument::Stored(file) => (None, None, Some(file)),
+        ReportDocument::Custodian { reference, digest } => (Some(reference), Some(digest), None),
+    };
+    // A stored file's digest comes from the row the upload recorded, never from the request.
+    let report = sqlx::query_as::<_, Report>(&format!(
+        "WITH r AS (
+             INSERT INTO external_finding_reports
+                 (workspace_id, finding_id, revision_number, recorded_by_member_id, request_id,
+                  assessed_on, document_reference, document_digest, summary, outcome, file_id)
+             SELECT $1, $2, $3, $4, $5, $6, $7, COALESCE('sha256:' || f.content_digest, $8), $9, $10, f.id
+             FROM (SELECT) one
+             LEFT JOIN external_finding_report_files f
+               ON (f.workspace_id, f.finding_id, f.id, f.uploaded_by_member_id) = ($1, $2, $11, $4)
+             WHERE ($11::bigint IS NULL) = (f.id IS NULL)
+             RETURNING *
+         )
+         SELECT {REPORT_COLUMNS} FROM r"
+    ))
     .bind(&member.workspace_id)
     .bind(&id)
     .bind(revision)
     .bind(&member.member_id)
     .bind(&input.binding.request_id)
     .bind(input.assessed_on)
-    .bind(&input.document_reference)
-    .bind(&input.document_digest)
+    .bind(reference)
+    .bind(digest)
     .bind(&input.summary)
     .bind(input.outcome)
-    .fetch_one(&mut *tx)
+    .bind(file)
+    .fetch_optional(&mut *tx)
     .await
-    .map_err(access::unavailable)?;
+    .map_err(access::unavailable)?
+    .ok_or_else(|| api_error(StatusCode::BAD_REQUEST, "report_file_unavailable"))?;
     event(&mut tx, &member, "external_report_recorded", Some(&id)).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok((StatusCode::CREATED, Json(report)))
