@@ -4,7 +4,7 @@ import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
-import { notifications } from "./support/toast";
+import { dismissToasts, notifications } from "./support/toast";
 
 type Create = components["schemas"]["CreateApplicabilityStatement"];
 type Header = components["schemas"]["StatementHeader"];
@@ -124,6 +124,7 @@ test("pins an earlier revision and authors its notes while bulk-adding 93 contro
   await form.getByRole("textbox", { name: /^Title/ }).fill(header.title);
   await save.click();
   await expect(notifications(page).getByText("Statement saved.")).toBeVisible();
+  await dismissToasts(page);
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[0]?.entries).toHaveLength(93);

@@ -5,6 +5,7 @@ import type { ReviewedEvidenceReceipt, ReviewResponse } from "../src/auditor-rev
 import { truncateMiddle } from "../src/ui/truncate";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks, unrouteChecks } from "./support/checkRoutes";
+import { dismissToasts } from "./support/toast";
 
 const sessionPath = "**/api/session";
 const authPath = "**/api/authentication";
@@ -306,6 +307,7 @@ test("binds CheckDetail to same-response review evidence and records/revises dis
   await expect(accepted).toBeVisible();
   await expect(reviewRegion.locator(".astryx-badge", { hasText: "Accepted" })).toHaveCount(0);
   const mark = accepted.locator('[role="img"]');
+  await dismissToasts(page);
   await switchAppearance(page, "Dark", "Monochrome");
   await expect(page.getByRole("main")).toHaveCSS("color-scheme", "dark");
   const monochromeMark = await mark.evaluate((node) => getComputedStyle(node).backgroundColor);

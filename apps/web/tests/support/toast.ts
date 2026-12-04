@@ -14,3 +14,10 @@ export async function expectOneToastOnly(page: Page) {
   expect(message).not.toBe("");
   await expect(page.getByRole("main").getByText(message, { exact: true })).toHaveCount(0);
 }
+
+// Closes every toast on screen, as a person does when one covers what they reach for next.
+export async function dismissToasts(page: Page) {
+  const dismiss = notifications(page).getByRole("button", { name: "Dismiss notification" });
+  for (const button of (await dismiss.all()).reverse()) await button.click();
+  await expect(dismiss).toHaveCount(0);
+}
