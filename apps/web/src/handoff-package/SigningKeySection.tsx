@@ -120,9 +120,9 @@ export function SigningKeySection({ access, onAccessChange }: {
           <Button label="Show older keys" variant="ghost" isLoading={loadingMore} onClick={() => void loadMore()} />
         </HStack>
       )}
-      {confirming && (
+      {keys?.configured && (
         <AlertDialog
-          isOpen
+          isOpen={confirming}
           onOpenChange={(open) => { if (!open && !busy) setConfirming(false); }}
           title={hasKey ? "Rotate the signing key?" : "Create the signing key?"}
           description={[

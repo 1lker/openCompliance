@@ -334,7 +334,8 @@ test("operator creates engagement with period checks, stable requestId retry, im
   await expect(page.getByRole("button", { name: /Prior Q4 engagement/ })).toBeVisible();
 
   // Export a signed handoff package from its panel, then revoke while retaining operator read-only inspection
-  await page.getByRole("button", { name: "Export handoff" }).click();
+  await page.getByRole("button", { name: "Export handoff" }).focus();
+  await page.keyboard.press("Enter");
   const panel = page.getByRole("dialog", { name: "Export handoff package" });
   await expect(panel.getByRole("heading", { name: "No package exported yet" })).toBeVisible();
   const [download] = await Promise.all([
