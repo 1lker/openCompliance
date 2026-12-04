@@ -171,10 +171,15 @@ const rejectedAt = (id: string, proposedAt: string): CheckException => ({
 
 test("a rejected exception lists no expiry, and the rows of Earlier exceptions draw their date lines alike", async ({ page }) => {
   const rejected = rejectedAt("9", "2026-09-22T10:00:00Z");
-  await workspace(page, later, { exception: null, earlier: [exception, rejected] });
+  const waiting: CheckException = { ...exception, id: "15", state: "pending", decision: null,
+    proposedAt: "2026-12-01T10:00:00Z", expiresAt: "2027-03-01T00:00:00Z" };
+  await workspace(page, later, { exception: null, earlier: [waiting, exception, rejected] });
   await page.goto(`/?view=evidence&check=${later.id}`);
   const chain = governance(page).getByRole("region", { name: "Earlier exceptions" });
-  await expect(chain.getByRole("listitem")).toHaveCount(2);
+  await expect(chain.getByRole("listitem")).toHaveCount(3);
+  // A proposal still waiting for a decision shows the date it asks for.
+  await expect(chain.getByRole("listitem").filter({ has: page.locator(`time[datetime="${waiting.proposedAt}"]`) })
+    .locator(`time[datetime="${waiting.expiresAt}"]`)).toHaveCount(1);
   const rejectedRow = chain.getByRole("listitem").filter({ has: page.locator(`time[datetime="${rejected.proposedAt}"]`) });
   await expect(rejectedRow.locator(`time[datetime="${rejected.proposedAt}"]`)).toHaveCount(1);
   await expect(rejectedRow.locator(`time[datetime="${rejected.expiresAt}"]`)).toHaveCount(0);

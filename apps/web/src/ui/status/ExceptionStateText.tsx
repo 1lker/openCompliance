@@ -4,12 +4,14 @@ import { LifecycleText } from "./LifecycleText";
 export type ExceptionState = "pending" | "approved" | "rejected" | "expired" | "undecidable";
 
 /**
- * Whether a listing shows an exception's expiry next to its state. A rejected exception never took
- * effect and one that can no longer be decided never will, so a date for either would read as a
- * period in force.
+ * The word that leads an exception's date in a listing, or none when it has no date to show. A
+ * rejected exception never took effect and one that can no longer be decided never will, so a date
+ * for either would read as a period in force. A pending one is not in force yet: its date is the
+ * one asked for.
  */
-export function showsExpiry(state: ExceptionState) {
-  return state !== "rejected" && state !== "undecidable";
+export function expiryLabel(state: ExceptionState): "Expires" | "Requested until" | null {
+  if (state === "rejected" || state === "undecidable") return null;
+  return state === "pending" ? "Requested until" : "Expires";
 }
 
 /**
