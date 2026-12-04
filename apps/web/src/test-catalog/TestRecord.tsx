@@ -23,6 +23,7 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import { views } from "../workspace-nav";
 import { cadenceText, EntryState, lastCompleteRun, PROVIDER_LABELS, PROVIDER_SETUP, reasonText, testHref, versionLabel } from "./display";
 import { readRule, type TestCatalogEntry, type TestDetachedControl, type TestRuleDetail, type TestRuleVersion, type TestRun, type TestStarterControl } from "./transport";
+import { workspaceHref } from "../routes/paths";
 
 type Section = "runs" | "details" | "mappings" | "versions";
 
@@ -128,7 +129,7 @@ function Runs({ entry, runs, narrow, operator, more, loadingMore, onMore }: {
 const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
 
 const controlHref = (controlId: string, revision: number) =>
-  `/?${new URLSearchParams({ view: "controls", control: controlId, revision: String(revision) })}`;
+  workspaceHref("controls", { control: controlId, revision: String(revision) });
 
 /**
  * One empty state for a test no control names. A starter control adopted and since revised
@@ -200,7 +201,7 @@ function Mappings({ detail, reviewer }: { detail: TestRuleDetail; reviewer: bool
               {
                 key: "title", header: "Control",
                 renderCell: (control) => (
-                  <Link href={`/?${new URLSearchParams({ view: "controls", control: control.controlId })}`} hasUnderline>{control.title}</Link>
+                  <Link href={workspaceHref("controls", { control: control.controlId })} hasUnderline>{control.title}</Link>
                 ),
               },
               { key: "revision", header: "Pinned on", renderCell: (control) => <Text type="body">Revision {control.controlRevision}</Text> },

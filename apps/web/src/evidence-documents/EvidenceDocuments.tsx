@@ -32,6 +32,7 @@ import { personInSentence } from "../program-scope/ScopeRecords";
 import "./evidence-documents.css";
 import { useActionToast } from "../ui/feedback";
 import { NotSetUp } from "../ui/NotSetUp";
+import { workspaceHref } from "../routes/paths";
 
 function ClassificationText({ value }: { value: Classification }) {
   return (
@@ -64,7 +65,7 @@ function DocumentList({ documents, selectedId, onSelect }: {
       renderCell: (document) => (
         <VStack gap={0}>
           <Link
-            href={`?view=evidence&section=documents&document=${document.id}`}
+            href={workspaceHref("evidence", { section: "documents", document: document.id })}
             aria-current={document.id === selectedId ? "true" : undefined}
             onClick={(event) => {
               event.preventDefault();
