@@ -14900,6 +14900,107 @@
         }
       }
     },
+    "/api/remediations/{id}/close": {
+      "post": {
+        "tags": [
+          "remediation_tasks"
+        ],
+        "operationId": "closeRemediationTask",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Remediation task ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloseRemediationTask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Task closed by decision with the note, or replayed with the same note",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemediationTask"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or a missing note",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session or operator role refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Task unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The source closes by a passing run or by fix evidence, or the task closed with another note",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Closure could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/remediations/{id}/fix": {
       "post": {
         "tags": [
@@ -18134,7 +18235,7 @@
           },
           "sourceId": {
             "type": "string",
-            "description": "The failed check, the check with the noted exception, or the finding."
+            "description": "The failed check, the check with the noted exception, the finding, or the vendor finding."
           },
           "sourceKind": {
             "$ref": "#/components/schemas/SourceKind"
@@ -18578,6 +18679,13 @@
                 "description": "Source kind of a remediation task."
               }
             ]
+          },
+          "vendorId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The vendor whose review finding a remediation task was opened from."
           }
         }
       },
@@ -19828,11 +19936,33 @@
           "restricted"
         ]
       },
+      "CloseRemediationTask": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "note"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string",
+            "description": "Why the task can close, up to 2,000 characters."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ClosedBy": {
         "type": "string",
         "enum": [
           "run",
-          "evidence"
+          "evidence",
+          "decision"
         ]
       },
       "CollectionCadence": {
@@ -23292,6 +23422,52 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "FindingRemediation": {
+        "type": "object",
+        "description": "The task a vendor finding opened, as the finding shows it.",
+        "required": [
+          "id",
+          "status",
+          "owner",
+          "dueOn",
+          "overdue",
+          "closureNote"
+        ],
+        "properties": {
+          "closureNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string"
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RemediationPerson"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/RemediationTaskStatus"
           }
         }
       },
@@ -27980,6 +28156,13 @@
           "kind": {
             "$ref": "#/components/schemas/HistoryKind"
           },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "On a closure by decision: the note recorded with it."
+          },
           "owner": {
             "oneOf": [
               {
@@ -28066,6 +28249,7 @@
           "unowned",
           "overdue",
           "status",
+          "vendor",
           "history"
         ],
         "properties": {
@@ -28085,6 +28269,13 @@
                 "$ref": "#/components/schemas/ClosedBy"
               }
             ]
+          },
+          "closureNote": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the task was closed, for a task closed by decision."
           },
           "defaultDueOn": {
             "type": [
@@ -28200,6 +28391,17 @@
           },
           "unowned": {
             "type": "boolean"
+          },
+          "vendor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VendorSource",
+                "description": "The vendor, review and finding a vendor finding's task was opened from."
+              }
+            ]
           },
           "verifiedAt": {
             "type": [
@@ -30310,7 +30512,8 @@
           "github_scheduled_check",
           "connector_check",
           "review_disposition",
-          "external_finding"
+          "external_finding",
+          "vendor_finding"
         ]
       },
       "StartLogin": {
@@ -31914,7 +32117,8 @@
           "title",
           "description",
           "riskId",
-          "riskTitle"
+          "riskTitle",
+          "remediation"
         ],
         "properties": {
           "description": {
@@ -31925,6 +32129,17 @@
           },
           "id": {
             "type": "string"
+          },
+          "remediation": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FindingRemediation",
+                "description": "The remediation task opened from the finding; null while none is."
+              }
+            ]
           },
           "riskId": {
             "type": [
@@ -32162,6 +32377,39 @@
             "items": {
               "$ref": "#/components/schemas/Vendor"
             }
+          }
+        }
+      },
+      "VendorSource": {
+        "type": "object",
+        "description": "The vendor review finding a task was opened from.",
+        "required": [
+          "vendorId",
+          "vendorName",
+          "reviewId",
+          "reviewedOn",
+          "findingId",
+          "findingTitle"
+        ],
+        "properties": {
+          "findingId": {
+            "type": "string"
+          },
+          "findingTitle": {
+            "type": "string"
+          },
+          "reviewId": {
+            "type": "string"
+          },
+          "reviewedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "vendorId": {
+            "type": "string"
+          },
+          "vendorName": {
+            "type": "string"
           }
         }
       },

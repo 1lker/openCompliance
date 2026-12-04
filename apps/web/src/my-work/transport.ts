@@ -184,7 +184,8 @@ export function workItemHref(item: WorkItem): string {
     case "evidence_request":
       return item.parentId ? evidenceRequestHref(item.parentId, item.id) : views.controls.href;
     case "remediation_task":
-      return item.checkId ? evidenceHref(item.checkId) : views.evidence.href;
+      // A vendor finding's item names its vendor as parent.
+      return item.checkId ? evidenceHref(item.checkId) : item.parentId ? vendorHref(item.parentId) : views.evidence.href;
     case "exception_decision":
     case "expired_exception":
       return item.checkId && item.evidenceRevisionDigest

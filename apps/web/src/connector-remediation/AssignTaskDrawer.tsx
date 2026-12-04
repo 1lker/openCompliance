@@ -35,6 +35,15 @@ export const SEVERITY_LABEL: Record<Severity, string> = {
   low: "Low",
 };
 
+/** The drawer's title for a new task, its subtitle and where the default due date counts from. */
+export type AssignCopy = { openTitle: string; subtitle: string; severityDescription: string };
+
+const CHECK_COPY: AssignCopy = {
+  openTitle: "Assign owner",
+  subtitle: "The owner fixes the failed check by the due date.",
+  severityDescription: "Sets the default due date, counted from the failed run.",
+};
+
 type Defaults = { phase: "loading" } | { phase: "error" } | { phase: "ready"; value: DueDateDefaults };
 
 /**
@@ -42,7 +51,9 @@ type Defaults = { phase: "loading" } | { phase: "error" } | { phase: "ready"; va
  * default, which the server computes; another date needs a reason. Severity and due date are
  * chosen once, when the task is recorded.
  */
-export default function AssignTaskDrawer({ isOpen, access, task, onClose, onAssign, loadDueDates, onAccessChange }: {
+export default function AssignTaskDrawer({
+  isOpen, access, task, onClose, onAssign, loadDueDates, onAccessChange, copy = CHECK_COPY,
+}: {
   isOpen: boolean;
   access: WorkspaceAccess;
   task: RemediationTask | null;
@@ -50,6 +61,8 @@ export default function AssignTaskDrawer({ isOpen, access, task, onClose, onAssi
   onAssign: (choice: Assignment) => Promise<WriteFailure | null>;
   loadDueDates: (signal: AbortSignal) => Promise<DueDateDefaults | null>;
   onAccessChange: (error?: ApiError) => void;
+  /** What the drawer says about the record the task is opened from. */
+  copy?: AssignCopy;
 }) {
   const [owner, setOwner] = useState("");
   const [severity, setSeverity] = useState<Severity>();
@@ -117,12 +130,12 @@ export default function AssignTaskDrawer({ isOpen, access, task, onClose, onAssi
     else onClose();
   }
 
-  const title = recorded ? "Change owner" : "Assign owner";
+  const title = recorded ? "Change owner" : copy.openTitle;
   return (
     <Drawer isOpen={isOpen} onOpenChange={(next) => { if (!next) onClose(); }} label={title} purpose="form"
       experimental={{ isFullWidthOnMobile: true }}>
       <Layout
-        header={<DrawerHeader title={title} subtitle="The owner fixes the failed check by the due date."
+        header={<DrawerHeader title={title} subtitle={copy.subtitle}
           onOpenChange={(next) => { if (!next) onClose(); }} />}
         content={(
           <LayoutContent>
@@ -150,7 +163,7 @@ export default function AssignTaskDrawer({ isOpen, access, task, onClose, onAssi
                         onClick={() => readDefaults(new AbortController().signal)} />} />
                   )}
                   <RadioList label="Severity" value={severity ?? ""} isRequired isDisabled={busy || !ready}
-                    description="Sets the default due date, counted from the failed run."
+                    description={copy.severityDescription}
                     onChange={(value) => { if ((severities as readonly string[]).includes(value)) chooseSeverity(value as Severity); }}>
                     {severities.map((item) => {
                       const itemDue = ready?.defaults.find((entry) => entry.severity === item)?.dueOn;
