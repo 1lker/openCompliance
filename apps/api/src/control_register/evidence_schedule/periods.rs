@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
-use super::{EvidenceCadence, EvidenceInterval, period_covered, period_evidence, period_revision};
+use super::{EvidenceCadence, EvidenceInterval, period_answer, period_evidence, period_revision};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
@@ -62,12 +62,14 @@ pub(crate) use crate::people::PersonRef;
 #[derive(Clone, Copy, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 enum EvidencePeriodState {
-    /// At least one evidence record on the period's revision covers the period.
+    /// Evidence on the period's revision or a later one covers the period.
     Covered,
     /// The period ended without evidence on its revision.
     Gap,
     /// The current period, with no evidence on the current revision yet.
     Open,
+    /// The revision the period is judged by asks for no recurring evidence, so none was required.
+    NotRequired,
 }
 
 /// Evidence records that cover a period but were recorded on another control revision than the
@@ -209,7 +211,7 @@ pub(crate) async fn list(
     let reassigned = person("period.reassigned_from_member_id");
     let overdue = date_overdue("request.due_on");
     let judged = period_revision("$1", "$2", "periods.range");
-    let covered = period_covered("$1", "$2", "periods.range");
+    let answer = period_answer("$1", "$2", "periods.range");
     let evidence = period_evidence("$1", "$2", "periods.range");
     let snapshot = sqlx::query_as::<_, PeriodSnapshot>(&format!(
         "WITH control AS MATERIALIZED ({current}),
@@ -222,8 +224,8 @@ pub(crate) async fn list(
          ), described AS (
             SELECT lower(periods.range) AS start,upper(periods.range)-1 AS last_day,
                    upper(periods.range)<={TODAY_UTC} AS ended,
-                   {judged} AS revision,
-                   {covered} AS covered,
+                   (SELECT judged.revision FROM ({judged}) judged) AS revision,
+                   {answer} AS answer,
                    (SELECT count(*) FILTER (WHERE evidence.counts) FROM ({evidence}) evidence) AS evidence_count,
                    (SELECT COALESCE(jsonb_agg(jsonb_build_object(
                                'revision',other.revision,'evidenceCount',other.records,'counted',other.counted
@@ -248,7 +250,7 @@ pub(crate) async fn list(
                 control.definition->>'evidenceInterval' AS evidence_interval,
                 COALESCE((SELECT jsonb_agg(jsonb_build_object(
                     'start',start,'end',last_day,
-                    'state',CASE WHEN covered THEN 'covered' WHEN ended THEN 'gap' ELSE 'open' END,
+                    'state',CASE WHEN answer<>'uncovered' THEN answer WHEN ended THEN 'gap' ELSE 'open' END,
                     'revision',revision,'evidenceCount',evidence_count,
                     'otherRevisionEvidence',other_revision_evidence,'request',request
                 ) ORDER BY start DESC) FROM described),'[]'::jsonb) AS periods

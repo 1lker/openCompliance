@@ -22697,7 +22697,8 @@
         "enum": [
           "covered",
           "gap",
-          "open"
+          "open",
+          "not_required"
         ]
       },
       "EvidenceRequest": {

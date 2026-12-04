@@ -247,7 +247,8 @@ pub(crate) enum FreshnessState {
     DueSoon,
     /// Evidence exists but none counts for the current period.
     Stale,
-    /// No evidence on the current control revision.
+    /// No evidence on the current control revision and, for recurring evidence, none that counts
+    /// for the previous period while the grace window is open.
     NeverProvided,
 }
 
@@ -288,16 +289,25 @@ fn dated_evidence(workspace: &str, control: &str, revision: Option<&str>, day: &
     )
 }
 
-/// SQL: the control revision a schedule period `range` (a daterange expression) is judged by:
-/// the definition in force on the period's last day. A definition is in force from the UTC day
-/// it was recorded, as the schedule periods count it, so the period under way follows the
-/// current revision and a period that ended before a revision was recorded keeps the revision
-/// in force then.
+/// SQL: a one-row query of the control revision a schedule period `range` (a daterange
+/// expression) is judged by, as `revision`, and whether that revision asks for recurring
+/// evidence, as `recurring`. A period is judged by the definition in force on its last day. A
+/// definition is in force from the UTC day it was recorded, as the schedule periods count it, so
+/// the period under way follows the current revision and a period that ended before a revision
+/// was recorded keeps the revision in force then.
 fn period_revision(workspace: &str, control: &str, range: &str) -> String {
     format!(
-        "COALESCE((SELECT max(judged.revision) FROM program_control_revisions judged
-                   WHERE (judged.workspace_id,judged.control_id)=({workspace},{control})
-                     AND (judged.revised_at AT TIME ZONE 'UTC')::date<upper({range})),1)"
+        "SELECT COALESCE(judged.revision,1) AS revision,
+                COALESCE(CASE WHEN judged.revision IS NULL THEN original.evidence_cadence
+                              ELSE judged.definition->>'evidenceCadence' END='periodic_manual',FALSE) AS recurring
+         FROM program_controls original
+         LEFT JOIN LATERAL (
+             SELECT later.revision,later.definition FROM program_control_revisions later
+             WHERE (later.workspace_id,later.control_id)=(original.workspace_id,original.id)
+               AND (later.revised_at AT TIME ZONE 'UTC')::date<upper({range})
+             ORDER BY later.revision DESC LIMIT 1
+         ) judged ON TRUE
+         WHERE (original.workspace_id,original.id)=({workspace},{control})"
     )
 }
 
@@ -318,26 +328,35 @@ fn period_evidence(workspace: &str, control: &str, range: &str) -> String {
     format!(
         "SELECT dated.revision,dated.revision=period_revision.revision AS own,
                 dated.revision>=period_revision.revision AS counts
-         FROM ({dated}) dated CROSS JOIN (SELECT {judged} AS revision) period_revision
+         FROM ({dated}) dated CROSS JOIN ({judged}) period_revision
          WHERE dated.valid AND dated.covers && {range}"
     )
 }
 
-/// SQL predicate: evidence counts for the schedule period `range` under [`period_evidence`].
-/// This is the one rule for whether a period is covered: the period list, freshness (and so
-/// readiness and Needs attention) and the recurring-request job all read it.
-fn period_covered(workspace: &str, control: &str, range: &str) -> String {
+/// SQL: the one answer for the schedule period `range` (a daterange expression): `not_required`
+/// when the revision it is judged by ([`period_revision`]) asks for no recurring evidence,
+/// `covered` when evidence counts for it under [`period_evidence`], and `uncovered` otherwise.
+/// The period list, freshness (and so readiness and Needs attention) and the recurring-request
+/// job all read it: a period with no requirement is never a gap, never requested, and never
+/// counts as covered.
+fn period_answer(workspace: &str, control: &str, range: &str) -> String {
     format!(
-        "EXISTS (SELECT 1 FROM ({}) counted WHERE counted.counts)",
-        period_evidence(workspace, control, range)
+        "(SELECT CASE WHEN NOT judged.recurring THEN 'not_required'
+                      WHEN EXISTS (SELECT 1 FROM ({evidence}) counted WHERE counted.counts) THEN 'covered'
+                      ELSE 'uncovered'
+                 END
+          FROM ({judged}) judged)",
+        evidence = period_evidence(workspace, control, range),
+        judged = period_revision(workspace, control, range),
     )
 }
 
 /// SQL: a `LEFT JOIN LATERAL` yielding `freshness` (a [`FreshnessState`] value) and
 /// `freshness_on` for the control revision named by the given column expressions, whose
 /// definition document is `definition`. The current and previous periods are the latest two of
-/// the control's schedule periods, and whether each is covered is [`period_covered`], so
-/// freshness and the period list give one answer per period. This is the one rule for whether a
+/// the control's schedule periods, and whether each is covered is [`period_answer`], so
+/// freshness and the period list give one answer per period. That answer decides first: a
+/// current-revision record is only read when neither period gives one. This is the one rule for whether a
 /// control counts as evidenced: readiness, its counts and Needs attention all read it.
 pub(crate) fn freshness_join(
     workspace: &str,
@@ -346,22 +365,22 @@ pub(crate) fn freshness_join(
     definition: &str,
 ) -> String {
     let dated = dated_evidence(workspace, control, Some(revision), "schedule.day");
-    let covers_current = period_covered(workspace, control, "period.current_period");
-    let covers_previous = period_covered(workspace, control, "period.previous_period");
+    let covers_current = period_answer(workspace, control, "period.current_period");
+    let covers_previous = period_answer(workspace, control, "period.previous_period");
     format!(
         "LEFT JOIN LATERAL (
             SELECT CASE
+                       WHEN schedule.periodic AND evidence.covers_current THEN 'current'
+                       WHEN schedule.periodic
+                            AND schedule.day < lower(period.current_period)+schedule.grace_days
+                            AND evidence.covers_previous THEN 'due_soon'
                        WHEN evidence.latest IS NULL THEN 'never_provided'
                        WHEN NOT schedule.periodic THEN
                            CASE WHEN evidence.any_valid THEN 'current' ELSE 'stale' END
-                       WHEN evidence.covers_current THEN 'current'
-                       WHEN schedule.day < lower(period.current_period)+schedule.grace_days
-                            AND evidence.covers_previous THEN 'due_soon'
                        ELSE 'stale'
                    END AS freshness,
                    CASE
-                       WHEN evidence.latest IS NULL THEN NULL
-                       WHEN schedule.periodic AND NOT COALESCE(evidence.covers_current,FALSE)
+                       WHEN schedule.periodic AND NOT evidence.covers_current
                             AND schedule.day < lower(period.current_period)+schedule.grace_days
                             AND evidence.covers_previous THEN lower(period.current_period)+schedule.grace_days
                        ELSE evidence.latest
@@ -380,8 +399,8 @@ pub(crate) fn freshness_join(
             CROSS JOIN LATERAL (
                 SELECT max(dated.dated_on) AS latest,
                        bool_or(dated.valid) AS any_valid,
-                       {covers_current} AS covers_current,
-                       {covers_previous} AS covers_previous
+                       {covers_current}='covered' AS covers_current,
+                       {covers_previous}='covered' AS covers_previous
                 FROM ({dated}) dated
             ) evidence
         ) freshness ON TRUE"

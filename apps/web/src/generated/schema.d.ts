@@ -4058,7 +4058,7 @@ export interface components {
             revision: number;
         };
         /** @enum {string} */
-        EvidencePeriodState: "covered" | "gap" | "open";
+        EvidencePeriodState: "covered" | "gap" | "open" | "not_required";
         EvidenceRequest: {
             /** @description The assignee by display name. */
             assignee: components["schemas"]["PersonRef"];

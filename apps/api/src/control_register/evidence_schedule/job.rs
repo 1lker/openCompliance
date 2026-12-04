@@ -1,12 +1,12 @@
 //! Asks for each period's evidence when the period begins, unless evidence already counts for
-//! it. Every run is idempotent: a control gets one request per period however often or
+//! it or none is required for it. Every run is idempotent: a control gets one request per period however often or
 //! concurrently the job runs.
 
 use chrono::NaiveDate;
 use sqlx::PgPool;
 
 use super::{
-    period_covered,
+    period_answer,
     periods::{PeriodRequestInput, PeriodRequestOutcome, request_period},
 };
 use crate::{
@@ -33,11 +33,11 @@ pub(crate) async fn run_once(pool: &PgPool, day: Option<NaiveDate>) -> Result<u6
 }
 
 /// SQL: the applicable controls with a periodic schedule, of workspace `$2` and control `$3`
-/// when given, whose schedule period containing `$1` (today when null) has neither a request
-/// nor evidence that counts for it ([`period_covered`]).
+/// when given, whose schedule period containing `$1` (today when null) has no request and is
+/// `uncovered` under [`period_answer`]: it requires evidence and none counts for it yet.
 fn due_controls() -> String {
     let day = format!("COALESCE($1::date,{TODAY_UTC})");
-    let covered = period_covered("c.workspace_id", "c.id", "current.period");
+    let answer = period_answer("c.workspace_id", "c.id", "current.period");
     format!(
         "SELECT c.workspace_id,c.id
          FROM program_controls c
@@ -56,7 +56,7 @@ fn due_controls() -> String {
                WHERE (existing.workspace_id,existing.control_id)=(c.workspace_id,c.id)
                  AND daterange(existing.period_start,existing.period_end,'[]') && current.period
            )
-           AND NOT {covered}
+           AND {answer}='uncovered'
          ORDER BY c.workspace_id,c.id"
     )
 }
