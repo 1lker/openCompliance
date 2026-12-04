@@ -84,7 +84,7 @@ export default function AssignTaskDrawer({ isOpen, access, task, onClose, onAssi
   // The title names what the drawer was opened for, so it does not change while the drawer closes.
   useEffect(() => {
     if (isOpen) setRecorded(task !== null);
-  }, [isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   const ready = defaults.phase === "ready" ? defaults.value : null;
   const defaultDue = ready?.defaults.find((item) => item.severity === severity)?.dueOn;
