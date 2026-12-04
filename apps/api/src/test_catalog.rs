@@ -206,20 +206,42 @@ pub(crate) fn validate(
     }
 }
 
-/// Refuses to start with a catalog that names an unknown requirement or version, or that
-/// disagrees with the shipped starter control library.
-pub(crate) fn ensure_valid(rules: &[CatalogRule]) -> io::Result<()> {
-    startup_check(rules, library::require_valid()?)
+/// Refuses to start, and refuses to print the API contract, when the shipped test catalog or
+/// the shipped starter control library is invalid or the two disagree.
+pub(crate) fn ensure_shipped_valid() -> io::Result<()> {
+    ensure_valid(SHIPPED, library::SHIPPED)
 }
 
-fn startup_check(rules: &[CatalogRule], library: &Library) -> io::Result<()> {
-    validate(rules, library).map_err(|problems| {
-        let problems: Vec<String> = problems.iter().map(ToString::to_string).collect();
+/// The one check of the catalog and the library file that runs before the API starts. It
+/// reads the library as written and runs the catalog's cross-check and the library's own
+/// check together, so the error lists every problem, each naming the entry, the rule and
+/// the codes involved, whichever check finds it.
+pub(crate) fn ensure_valid(rules: &[CatalogRule], library_file: &str) -> io::Result<()> {
+    let library = library::deserialize(library_file).map_err(|problems| {
         io::Error::other(format!(
-            "The shipped test catalog is invalid: {}",
+            "The shipped starter control library failed validation: {}",
             problems.join("; ")
         ))
-    })
+    })?;
+    let mut problems: Vec<String> = validate(rules, &library)
+        .err()
+        .iter()
+        .flatten()
+        .map(ToString::to_string)
+        .collect();
+    problems.extend(
+        library::validate(library, catalogue::all())
+            .err()
+            .into_iter()
+            .flatten(),
+    );
+    if problems.is_empty() {
+        return Ok(());
+    }
+    Err(io::Error::other(format!(
+        "The shipped test catalog and starter control library are invalid: {}",
+        problems.join("; ")
+    )))
 }
 
 /// Every code a library entry maps to, in the library's order.
