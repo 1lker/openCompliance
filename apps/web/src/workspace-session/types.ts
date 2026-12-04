@@ -31,6 +31,7 @@ export type WorkspaceView =
   | "github"
   | "frameworks"
   | "google-workspace"
+  | "slack"
   | "setup-check"
   | "connectors"
   | "notifications"
