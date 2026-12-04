@@ -418,6 +418,7 @@ test("operator selects retained Prowler evidence by exact control revision, enfo
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[1]).toEqual({
+    assuranceType: "soc2_type2",
     workspaceId: operator.workspaceId,
     memberId: operator.memberId,
     requestId: expect.stringMatching(/^eng-/),
@@ -645,7 +646,7 @@ test("handles source changes, aborted race responses, candidate removals, and ba
   await expect(form.getByRole("alert").filter({ hasText: "request ID was already used" })).toBeVisible();
   // 404 not_found uses newly rotated requestId
   await submit.click();
-  await expect(form.getByRole("alert").filter({ hasText: "reviewer or a selected evidence record is unavailable" })).toBeVisible();
+  await expect(form.getByRole("alert").filter({ hasText: "a selected record is unavailable" })).toBeVisible();
 
   expect(requestIds).toHaveLength(3);
   expect(requestIds[1]).toBe(requestIds[0]);

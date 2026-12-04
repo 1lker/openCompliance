@@ -109,6 +109,7 @@ test("operator pins scoped manual evidence explicitly and preserves the exact cr
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[1]).toEqual({
+    assuranceType: "soc2_type2",
     workspaceId: operator.workspaceId, memberId: operator.memberId,
     requestId: expect.stringMatching(/^eng-/), accessStartsOn: "2026-12-01", accessEndsOn: "2027-12-31",
     title: engagement.title, periodFrom: engagement.periodFrom, periodUntil: engagement.periodUntil,

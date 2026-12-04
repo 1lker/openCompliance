@@ -100,6 +100,7 @@ test("pins a single saved statement explicitly and retries the exact statement-o
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[0]).toEqual({
+    assuranceType: "soc2_type2",
     workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.stringMatching(/^eng-/),
     title: engagement.title, accessStartsOn: "2026-12-01", accessEndsOn: "2027-12-31", periodFrom: engagement.periodFrom, periodUntil: engagement.periodUntil,
     selections: [], applicabilityStatementId: statement.id,

@@ -14,7 +14,8 @@ async function expectAccessible(page: Page) {
 async function choose(page: Page, field: RegExp, option: RegExp) {
   await page.getByRole("dialog", { name: "Create audit engagement" }).getByRole("combobox", { name: field }).click();
   await page.getByRole("option", { name: option }).click();
-  await page.keyboard.press("Escape");
+  // A multiple choice keeps its list open; a single choice closes it, and Escape would close the drawer.
+  if (await page.getByRole("listbox").isVisible()) await page.keyboard.press("Escape");
 }
 
 test("operator opens a SOC 2 Type 1 at an as-of date with its framework, scope, auditor firm and policy", async ({ page }) => {
