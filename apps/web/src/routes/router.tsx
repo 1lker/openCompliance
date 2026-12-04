@@ -178,6 +178,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams(),
     ...screenOptions("google-workspace", () => import("./screens/GoogleWorkspaceScreen")),
   });
+  const slackRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.slack,
+    validateSearch: searchParams(),
+    ...screenOptions("slack", () => import("./screens/SlackScreen")),
+  });
   const setupCheckRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["setup-check"],
@@ -231,6 +237,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       vendorsRoute,
       frameworksRoute,
       googleWorkspaceRoute,
+      slackRoute,
       setupCheckRoute,
       connectorsRoute,
       notificationsRoute,
