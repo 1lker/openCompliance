@@ -68,7 +68,10 @@ async fn assigned_evidence_requests_preserve_old_scope_and_accept_one_custody_su
     invalid_assignee["assigneeMemberId"] = json!("reviewer");
     assert_eq!(
         call(&app, &path, Some(&issuer), Some(invalid_assignee)).await,
-        hidden
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            json!({"error":"evidence_request_assignee_role_not_allowed"})
+        )
     );
     let mut elapsed = create.clone();
     elapsed["dueOn"] = json!("2020-01-01");
@@ -164,10 +167,20 @@ async fn assigned_evidence_requests_preserve_old_scope_and_accept_one_custody_su
         "Original release verification"
     );
     assert_eq!(linked["request"]["status"], "submitted");
-    assert_eq!(
-        linked["request"]["submission"]["evidence"],
-        prior["evidence"]
-    );
+    let chosen = &linked["request"]["submission"];
+    assert_eq!(chosen["manualEvidenceId"], prior["evidence"]["id"]);
+    for field in [
+        "title",
+        "documentReference",
+        "documentDigest",
+        "evidenceOn",
+        "recordedAt",
+    ] {
+        assert_eq!(
+            chosen["evidence"][field], prior["evidence"][field],
+            "{field}"
+        );
+    }
     assert_eq!(
         linked["request"]["submission"]["submittedByMemberId"],
         "assignee"
@@ -196,10 +209,8 @@ async fn assigned_evidence_requests_preserve_old_scope_and_accept_one_custody_su
     let submitted = &left.1["request"];
     assert_eq!(submitted["controlRevision"], 1);
     assert_eq!(submitted["submission"]["evidence"]["controlRevision"], 1);
-    assert_eq!(
-        submitted["submission"]["evidence"]["submittedByMemberId"],
-        "assignee"
-    );
+    assert_eq!(submitted["submission"]["submittedByMemberId"], "assignee");
+    assert!(submitted["submission"]["manualEvidenceId"].is_null());
     assert_eq!(
         submitted["submission"]["evidence"]["title"],
         "Fresh custody metadata for original scope"
@@ -221,7 +232,21 @@ async fn assigned_evidence_requests_preserve_old_scope_and_accept_one_custody_su
         )
     );
 
-    let evidence_id = submitted["submission"]["evidence"]["id"].as_str().unwrap();
+    // Accepted by another member, the submission becomes the control's evidence.
+    let (status, accepted) = call(
+        &app,
+        &format!("{path}/{second_id}/review"),
+        Some(&issuer),
+        Some(
+            json!({"workspaceId":workspace,"memberId":"issuer","requestId":"accept-new","attempt":1,
+            "review":{"kind":"accepted","reason":"Custody metadata is complete."}}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{accepted}");
+    let evidence_id = accepted["request"]["review"]["manualEvidenceId"]
+        .as_str()
+        .unwrap();
     let audit = json!({"workspaceId":workspace,"memberId":"issuer","requestId":"review-custody","title":"Custody review",
         "reviewerMemberId":"reviewer","periodFrom":"2026-01-01","accessStartsOn":"2026-01-01", "accessEndsOn":"2999-12-31", "periodUntil":"2026-02-01","selections":[],
         "manualEvidenceSelections":[{"controlId":control,"manualEvidenceId":evidence_id}]});

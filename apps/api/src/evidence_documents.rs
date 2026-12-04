@@ -19,7 +19,7 @@ use crate::{
     control_register::{invalid, not_found, positive_id, text},
     evidence_store::{self, EvidenceStore},
     oidc_store,
-    people::{PersonRef, person_sql},
+    people::{NamesPeople, PersonRef, person_sql},
     valid_id,
 };
 
@@ -31,7 +31,8 @@ use settings::DocumentLimits;
 
 const PAGE_SIZE: usize = 30;
 const DIGEST_PREFIX: &str = "sha256:";
-const TITLE_LIMIT: usize = 160;
+/// Longest document title, in characters.
+pub(crate) const TITLE_LIMIT: usize = 160;
 const FILE_NAME_LIMIT: usize = 255;
 const DOCUMENT_FIELDS: &str = concat!(
     "d.id::text AS id, d.title, d.classification, d.owner_member_id,
@@ -127,6 +128,17 @@ pub(crate) struct DocumentUpload {
     access: Member,
     document: Document,
     version: DocumentVersion,
+}
+
+impl NamesPeople for DocumentUpload {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        vec![
+            &mut self.document.owner,
+            &mut self.document.created_by,
+            &mut self.document.current_version.uploaded_by,
+            &mut self.version.uploaded_by,
+        ]
+    }
 }
 
 #[derive(Deserialize)]
@@ -358,19 +370,66 @@ pub(crate) async fn upload(
         body,
     )
     .await?;
-    let (mut tx, member, title) = new_document_scope(&state, &headers, Some(&input)).await?;
+    let (tx, member, title) = new_document_scope(&state, &headers, Some(&input)).await?;
+    create_document(
+        &state,
+        tx,
+        member,
+        NewDocumentFields {
+            title: &title,
+            classification: input.classification,
+            owner_member_id: &input.owner_member_id,
+            request_id: &input.request_id,
+            evidence_request: None,
+        },
+        received,
+        OwnerCheck::ActiveOperator,
+    )
+    .await
+}
 
-    if let Some(upload) = upload_by_request(&mut tx, &member, &input.request_id).await? {
-        let same = same_document_upload(&upload, &title, &input, &received);
+/// What a new document records besides its first version.
+pub(crate) struct NewDocumentFields<'a> {
+    pub(crate) title: &'a str,
+    pub(crate) classification: Classification,
+    pub(crate) owner_member_id: &'a str,
+    pub(crate) request_id: &'a str,
+    /// The control and evidence request the document was uploaded for, which it then belongs to.
+    pub(crate) evidence_request: Option<(i64, i64)>,
+}
+
+/// Whether the owner a new document names must be an active operator now.
+pub(crate) enum OwnerCheck {
+    ActiveOperator,
+    /// The caller already took the owner from a record it checked, such as the operator who
+    /// asked for the evidence.
+    FromRecord,
+}
+
+/// Stores a new document and its first version for `member` and commits. An exact retry of
+/// the same request returns the original upload with 200; a different one under the same
+/// request ID is refused.
+pub(crate) async fn create_document(
+    state: &AppState,
+    mut tx: Transaction<'static, Postgres>,
+    member: Member,
+    fields: NewDocumentFields<'_>,
+    received: Received,
+    owner: OwnerCheck,
+) -> Result<(StatusCode, Json<DocumentUpload>), ApiFailure> {
+    if let Some(upload) = upload_by_request(&mut tx, &member, fields.request_id).await? {
+        let same = same_document_upload(&upload, &fields, &received);
         return finish(tx, member, upload, same, StatusCode::OK).await;
     }
-    access::require_workspace_role(
-        &mut tx,
-        &member.workspace_id,
-        &input.owner_member_id,
-        Role::Operator,
-    )
-    .await?;
+    if let OwnerCheck::ActiveOperator = owner {
+        access::require_workspace_role(
+            &mut tx,
+            &member.workspace_id,
+            fields.owner_member_id,
+            Role::Operator,
+        )
+        .await?;
+    }
     let created = sqlx::query_scalar::<_, i64>(
         "INSERT INTO evidence_documents
             (workspace_id, title, classification, owner_member_id, created_by_member_id, request_id)
@@ -378,22 +437,36 @@ pub(crate) async fn upload(
          ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING RETURNING id",
     )
     .bind(&member.workspace_id)
-    .bind(&title)
-    .bind(input.classification)
-    .bind(&input.owner_member_id)
+    .bind(fields.title)
+    .bind(fields.classification)
+    .bind(fields.owner_member_id)
     .bind(&member.member_id)
-    .bind(&input.request_id)
+    .bind(fields.request_id)
     .fetch_optional(&mut *tx)
     .await
     .map_err(access::unavailable)?;
     let Some(id) = created else {
-        let upload = upload_by_request(&mut tx, &member, &input.request_id)
+        let upload = upload_by_request(&mut tx, &member, fields.request_id)
             .await?
             .ok_or_else(|| api_error(StatusCode::CONFLICT, "request_id_reused"))?;
-        let same = same_document_upload(&upload, &title, &input, &received);
+        let same = same_document_upload(&upload, &fields, &received);
         return finish(tx, member, upload, same, StatusCode::OK).await;
     };
-    store_and_finish(&state, tx, member, id, 1, &input.request_id, received).await
+    if let Some((control_id, evidence_request_id)) = fields.evidence_request {
+        sqlx::query(
+            "INSERT INTO control_evidence_request_documents
+                (workspace_id, control_id, evidence_request_id, document_id)
+             VALUES ($1,$2,$3,$4)",
+        )
+        .bind(&member.workspace_id)
+        .bind(control_id)
+        .bind(evidence_request_id)
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(access::unavailable)?;
+    }
+    store_and_finish(state, tx, member, id, 1, fields.request_id, received).await
 }
 
 /// The signed-in operator bound to this upload request, and the document title it names.
@@ -907,13 +980,12 @@ impl Received {
 /// classification, owner and file as the request being replayed.
 fn same_document_upload(
     upload: &Upload,
-    title: &str,
-    input: &NewDocument,
+    fields: &NewDocumentFields<'_>,
     received: &Received,
 ) -> bool {
-    upload.document.title == title
-        && upload.document.classification == input.classification
-        && upload.document.owner_member_id == input.owner_member_id
+    upload.document.title == fields.title
+        && upload.document.classification == fields.classification
+        && upload.document.owner_member_id == fields.owner_member_id
         && upload.version.version == 1
         && received.matches(&upload.version)
 }

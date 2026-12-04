@@ -869,7 +869,14 @@ fn replay_request(classification: Classification, owner: &str) -> NewDocument {
 fn a_document_replay_must_match_title_classification_owner_version_and_file() {
     let bytes = b"%PDF-1.7 synthetic access review";
     let same = |upload: &Upload, title: &str, input: &NewDocument, file: &[u8]| {
-        same_document_upload(upload, title, input, &replayed(file))
+        let fields = NewDocumentFields {
+            title,
+            classification: input.classification,
+            owner_member_id: &input.owner_member_id,
+            request_id: &input.request_id,
+            evidence_request: None,
+        };
+        same_document_upload(upload, &fields, &replayed(file))
     };
     let request = replay_request(Classification::Confidential, "accountable");
     let earlier = earlier_upload(bytes);

@@ -304,7 +304,7 @@ async fn each_role_sees_its_own_kinds_of_work_only() {
     .await;
     let today = today(&pool).await;
 
-    // Work that belongs to the wrong role: it exists in the data but is never offered to these members.
+    // Work that belongs to the wrong role is never offered to these members; a participant does answer evidence requests.
     for member in ["ines-ortega", "tomas-novak", "sofia-rossi"] {
         let control = seed::control(
             &pool,
@@ -438,11 +438,18 @@ async fn each_role_sees_its_own_kinds_of_work_only() {
     let (_, body) = call(&app, MY_WORK, Some(&sofia), None).await;
     assert_eq!(
         flat(&body),
-        [entry(
-            "noDate",
-            "policy_acknowledgement",
-            "Acceptable use policy"
-        )]
+        [
+            entry(
+                "overdue",
+                "evidence_request",
+                "Control owned by sofia-rossi"
+            ),
+            entry("noDate", "policy_acknowledgement", "Acceptable use policy")
+        ]
+    );
+    assert_eq!(
+        body["groups"]["overdue"]["items"][0]["primaryAction"],
+        "upload_evidence"
     );
     assert_eq!(
         body["groups"]["noDate"]["items"][0]["primaryAction"],

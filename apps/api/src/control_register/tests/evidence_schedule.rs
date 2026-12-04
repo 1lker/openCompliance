@@ -213,6 +213,20 @@ impl Fixture {
         body
     }
 
+    /// The fixture operator accepts the first submission to an evidence request.
+    async fn accept(&self, control: i64, request: &str) {
+        let (status, body) = call(
+            &self.app,
+            &format!("{CONTROLS}/{control}/evidence-requests/{request}/review"),
+            Some(&self.operator),
+            Some(json!({"workspaceId":self.workspace,"memberId":"operator",
+                "requestId":format!("accept-{request}"),"attempt":1,
+                "review":{"kind":"accepted","reason":"Covers the period."}})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+    }
+
     async fn row(&self, control: i64) -> Value {
         let body = self.readiness().await;
         body["controls"]
@@ -864,14 +878,22 @@ async fn monthly_control_across_two_intervals_lists_the_submitted_period_and_the
         last_period.0.to_string()
     );
 
+    let states = |periods: &Value| -> Vec<String> {
+        periods["periods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|period| period["state"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    // Waiting for review, the submission covers nothing yet.
     let periods = fixture.periods(control, &format!("?from={two_back}")).await;
-    let states: Vec<&str> = periods["periods"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|period| period["state"].as_str().unwrap())
-        .collect();
-    assert_eq!(states, ["open", "covered", "gap"]);
+    assert_eq!(states(&periods), ["open", "gap", "gap"]);
+    assert_eq!(periods["periods"][1]["request"]["submitted"], true);
+
+    fixture.accept(control, &request).await;
+    let periods = fixture.periods(control, &format!("?from={two_back}")).await;
+    assert_eq!(states(&periods), ["open", "covered", "gap"]);
     assert_eq!(periods["periods"][1]["request"]["submitted"], true);
     let row = fixture.row(control).await;
     assert_eq!(row["freshness"]["state"], "stale", "{row}");
@@ -1059,6 +1081,11 @@ async fn an_old_activity_date_never_covers_a_later_period_through_either_route()
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(
+        fixture.row(requested).await["freshness"]["state"],
+        "never_provided"
+    );
+    fixture.accept(requested, &request).await;
     assert_eq!(
         fixture.row(requested).await["freshness"]["state"],
         "current"

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, types::Json as DbJson};
 use utoipa::ToSchema;
 
-use super::{PINNED_REQUEST_FIELDS, PINNED_REQUEST_JOINS, REQUEST_UNSUBMITTED};
+use super::{PINNED_REQUEST_JOINS, REQUEST_AWAITING_SUBMISSION, pinned_request_fields};
 use crate::control_register::evidence_schedule::periods::{PersonRef, person};
 use crate::{
     ApiError, ApiFailure, AppState,
@@ -57,7 +57,7 @@ struct OverdueEvidenceRequest {
     assignee_member_id: String,
     #[serde(alias = "assignee_active")]
     assignee_active: bool,
-    /// The assignee; `active` is whether they are still an active operator.
+    /// The assignee; `active` is whether they still belong to the workspace.
     assignee: PersonRef,
     #[serde(alias = "due_on")]
     due_on: NaiveDate,
@@ -144,16 +144,17 @@ pub(crate) async fn list(
                    request.prompt,request.assignee_member_id,request.due_on,request.requested_at,request.requested_by_member_id
             FROM control_evidence_requests request CROSS JOIN input
             WHERE request.workspace_id=$1 AND {overdue} {assignee_filter}
-              AND {REQUEST_UNSUBMITTED}
+              AND {REQUEST_AWAITING_SUBMISSION}
          ), page AS MATERIALIZED (
             SELECT request.* FROM matching request CROSS JOIN input {cursor_filter}
             ORDER BY request.due_on,request.id,request.control_id LIMIT $6
          )
          SELECT input.as_of,(SELECT count(*) FROM matching) AS total_overdue,
             COALESCE((SELECT jsonb_agg(projection ORDER BY projection.due_on,projection.id::bigint,projection.control_id::bigint)
-                FROM (SELECT {PINNED_REQUEST_FIELDS},{assignee} AS assignee FROM page request {PINNED_REQUEST_JOINS}) projection), '[]'::jsonb) AS requests
+                FROM (SELECT {fields},{assignee} AS assignee FROM page request {PINNED_REQUEST_JOINS}) projection), '[]'::jsonb) AS requests
          FROM input",
         assignee = person("request.assignee_member_id"),
+        fields = pinned_request_fields(),
     )).bind(&member.workspace_id).bind(&member.member_id)
       .bind(cursor.map(|(due,_,_)|due)).bind(cursor.map(|(_,id,_)|id)).bind(cursor.map(|(_,_,control)|control))
       .bind((PAGE_SIZE+1) as i64).fetch_one(&mut *tx).await.map_err(access::unavailable)?;

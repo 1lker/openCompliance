@@ -75,8 +75,9 @@ pub(super) async fn submit_evidence(
     sqlx::query(
         "INSERT INTO control_evidence_request_submissions
             (workspace_id,control_id,evidence_request_id,control_revision,manual_evidence_id,
-             submitted_by_member_id,request_id,request_digest)
-         VALUES ($1,$2,$3,1,$4,$5,'submission',decode(repeat('b',64),'hex'))",
+             submitted_by_member_id,request_id,request_digest,title,document_reference,document_digest,evidence_on)
+         SELECT $1,$2,$3,1,$4,$5,'submission',decode(repeat('b',64),'hex'),title,document_reference,document_digest,evidence_on
+         FROM control_manual_evidence WHERE (workspace_id,control_id,id)=($1,$2,$4)",
     )
     .bind(workspace)
     .bind(control_id)

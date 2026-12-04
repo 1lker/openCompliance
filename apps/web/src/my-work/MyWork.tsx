@@ -7,7 +7,10 @@ import { Link } from "@astryxdesign/core/Link";
 import { pixel, proportional, Table } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import type { ApiError, WorkspaceAccess } from "../api";
+import { useCallback, useState } from "react";
+import { ApiError, type WorkspaceAccess } from "../api";
+import RequestSubmissionDrawer from "../controls/RequestSubmissionDrawer";
+import { useActionToast } from "../ui/feedback";
 import { DateText } from "../ui/DateText";
 import { DueText } from "../ui/status/DueText";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -86,21 +89,31 @@ function Why({ item, group, asOf }: { item: WorkItem; group: WorkGroupKey; asOf:
   }
 }
 
-function ItemTitle({ item, rowKey }: { item: WorkItem; rowKey: string }) {
+/** An evidence request is answered in a drawer over the queue, so any assignee can submit without leaving it. */
+type OpenItem = (item: WorkItem) => void;
+
+function opensInPlace(item: WorkItem) {
+  return item.kind === "evidence_request" && Boolean(item.parentId);
+}
+
+function ItemTitle({ item, rowKey, onOpen }: { item: WorkItem; rowKey: string; onOpen: OpenItem }) {
   return (
     <VStack gap={0.5} className="my-work-item">
-      <Link href={workItemHref(item)} id={workTitleId(rowKey)} className="my-work-title">{item.title}</Link>
+      <Link href={workItemHref(item)} id={workTitleId(rowKey)} className="my-work-title"
+        onClick={opensInPlace(item) ? (event) => { event.preventDefault(); onOpen(item); } : undefined}>{item.title}</Link>
       <Text type="supporting" color="secondary">{kindLabels[item.kind]}</Text>
       {item.detail && <Text type="supporting" color="secondary" maxLines={2}>{item.detail}</Text>}
     </VStack>
   );
 }
 
-function ActionButton({ item, width }: { item: WorkItem; width?: string }) {
+function ActionButton({ item, width, onOpen }: { item: WorkItem; width?: string; onOpen: OpenItem }) {
+  const inPlace = opensInPlace(item);
   return (
     <Button
       label={actionLabels[item.primaryAction]}
-      href={workItemHref(item)}
+      href={inPlace ? undefined : workItemHref(item)}
+      onClick={inPlace ? () => onOpen(item) : undefined}
       variant="secondary"
       size="sm"
       width={width}
@@ -109,11 +122,12 @@ function ActionButton({ item, width }: { item: WorkItem; width?: string }) {
   );
 }
 
-function WorkTable({ group, groupKey, headingId, asOf }: {
+function WorkTable({ group, groupKey, headingId, asOf, onOpen }: {
   group: WorkGroup;
   groupKey: WorkGroupKey;
   headingId: string;
   asOf: string;
+  onOpen: OpenItem;
 }) {
   const narrow = useIsNarrow();
   const rows: QueueRow[] = group.items.map((item) => ({ ...item, rowKey: workItemKey(item) }));
@@ -132,9 +146,9 @@ function WorkTable({ group, groupKey, headingId, asOf }: {
           width: proportional(1),
           renderCell: (item: QueueRow) => (
             <VStack gap={1.5}>
-              <ItemTitle item={item} rowKey={item.rowKey} />
+              <ItemTitle item={item} rowKey={item.rowKey} onOpen={onOpen} />
               {dated && <Why item={item} group={groupKey} asOf={asOf} />}
-              <ActionButton item={item} width="100%" />
+              <ActionButton item={item} width="100%" onOpen={onOpen} />
             </VStack>
           ),
         },
@@ -143,7 +157,7 @@ function WorkTable({ group, groupKey, headingId, asOf }: {
           key: "item",
           header: "Item",
           width: proportional(2, { minWidth: 200 }),
-          renderCell: (item: QueueRow) => <ItemTitle item={item} rowKey={item.rowKey} />,
+          renderCell: (item: QueueRow) => <ItemTitle item={item} rowKey={item.rowKey} onOpen={onOpen} />,
         },
         ...(dated ? [{
           key: "why",
@@ -156,20 +170,21 @@ function WorkTable({ group, groupKey, headingId, asOf }: {
           header: "Action",
           width: pixel(168),
           align: "end" as const,
-          renderCell: (item: QueueRow) => <ActionButton item={item} />,
+          renderCell: (item: QueueRow) => <ActionButton item={item} onOpen={onOpen} />,
         },
       ]}
     />
   );
 }
 
-function WorkGroupSection({ groupKey, group, dueSoonDays, asOf, more, onMore }: {
+function WorkGroupSection({ groupKey, group, dueSoonDays, asOf, more, onMore, onOpen }: {
   groupKey: WorkGroupKey;
   group: WorkGroup;
   dueSoonDays: number | null;
   asOf: string;
   more: MoreStatus[WorkGroupKey];
   onMore: (key: WorkGroupKey, cursor: string) => void;
+  onOpen: OpenItem;
 }) {
   const headingId = `my-work-${groupKey}`;
   const cursor = group.nextCursor;
@@ -188,7 +203,7 @@ function WorkGroupSection({ groupKey, group, dueSoonDays, asOf, more, onMore }: 
           Due within {dueSoonDays} {dueSoonDays === 1 ? "day" : "days"}
         </Text>
       )}
-      <WorkTable group={group} groupKey={groupKey} headingId={headingId} asOf={asOf} />
+      <WorkTable group={group} groupKey={groupKey} headingId={headingId} asOf={asOf} onOpen={onOpen} />
       {more === "error" && (
         <Banner
           status="warning"
@@ -219,6 +234,13 @@ export default function MyWork({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { data, loadedAt, status, more, loadMore, retry } = useMyWork({ access, onAccessChange });
+  const [opened, setOpened] = useState<WorkItem>();
+  const toast = useActionToast();
+  const onAccessError = useCallback((failure: unknown) => {
+    setOpened(undefined);
+    onAccessChange(failure instanceof ApiError ? failure : undefined);
+  }, [onAccessChange]);
+  const open = useCallback((item: WorkItem) => { toast.clearFailures(); setOpened(item); }, [toast]);
 
   if (status === "unavailable") {
     return <Banner status="warning" role="alert" title="My work is not available in this workspace" />;
@@ -270,9 +292,15 @@ export default function MyWork({
                 asOf={data.asOf}
                 more={more[key]}
                 onMore={loadMore}
+                onOpen={open}
               />
             ))}
         </>
+      )}
+      {opened?.parentId && (
+        <RequestSubmissionDrawer access={access} controlId={opened.parentId} requestId={opened.id}
+          onClose={() => setOpened(undefined)} onAccessError={onAccessError}
+          onSubmitted={(message) => { setOpened(undefined); toast.done(message); retry(); }} />
       )}
     </VStack>
   );
