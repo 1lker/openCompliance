@@ -726,6 +726,7 @@ test("handles 404, 500 retry, 409 conflicts, corrupted snapshot error, card vali
   await page.goto("/?view=evidence&check=check-42");
   const reviewRegion = page.getByRole("region", { name: "Independent review", exact: true });
   await expect(reviewRegion.getByText("Independent review unavailable", { exact: true })).toBeVisible();
+  await expect(reviewRegion.getByRole("button", { name: /^Dismiss/ })).toHaveCount(0);
   await expect(page.getByText("GitHub review #42", { exact: true })).toBeVisible();
   await expectAccessible(page);
 

@@ -104,8 +104,7 @@ export default function AuditorReview({
 
           {state.kind === "unavailable" && (
             <Banner
-              status="info"
-              isDismissable
+              status="warning"
               title="Independent review unavailable"
               description="Independent review records are not available for this check in the current scope. Check observations and evidence export remain available."
               endContent={<Button label="Retry" variant="secondary" size="sm" onClick={() => reloadReview(false)} />}
@@ -208,7 +207,7 @@ export default function AuditorReview({
                 history={state.review.dispositionHistory}
                 snapshot={snapshot}
                 snapshotSupplement={historicalFailure && (missingHistoricalException === historicalFailure ? (
-                  <Banner status="info" isDismissable title="Historical exception unavailable"
+                  <Banner status="warning" title="Historical exception unavailable"
                     endContent={<Button label="Retry historical exception" variant="secondary" size="sm"
                       onClick={() => setMissingHistoricalException(undefined)} />} />
                 ) : (
