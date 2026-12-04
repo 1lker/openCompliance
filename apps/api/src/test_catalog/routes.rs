@@ -104,9 +104,23 @@ async fn sources(
     .await
     .map_err(access::unavailable)?;
     // AWS reads as configured once a run or verification of this workspace recorded health.
-    let aws = health::current(tx, workspace, Provider::Aws)
+    let recorded = health::current(tx, workspace, Provider::Aws)
         .await
         .map_err(access::unavailable)?;
+    let aws = match connector_inventory::collection_state(
+        tx,
+        workspace,
+        Provider::Aws,
+        recorded != HealthState::NotConfigured,
+    )
+    .await
+    .map_err(access::unavailable)?
+    {
+        CollectionState::Connected => recorded,
+        CollectionState::NotConfigured | CollectionState::Disconnected => {
+            HealthState::NotConfigured
+        }
+    };
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
