@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::{
     Parameters, RDP_PROTOCOL_PORTS, SSH_PROTOCOL_PORTS,
-    collect::Snapshot,
+    collect::{InheritedPolicy, Snapshot},
     source::{Listing, SourceError},
 };
 use crate::connector_contract::{
@@ -42,8 +42,8 @@ pub(crate) const BASIC_ROLES: RuleIdentity = rule(
     "google-cloud.iam-basic-roles-not-used@1",
     &["resourcemanager.projects.getIamPolicy"],
     "gcp-basic-roles",
-    "No one holds the basic Owner, Editor or Viewer roles",
-    "No binding in the project's allow policy grants roles/owner, roles/editor or roles/viewer.",
+    "No one holds the basic Owner, Editor or Viewer roles on the project",
+    "No binding in the project's allow policy grants roles/owner, roles/editor or roles/viewer. When the connector reads an organization, the policies of the organization and of each folder above the project count too.",
 );
 pub(crate) const KEYS_ROTATED: RuleIdentity = rule(
     "google-cloud.iam-sa-keys-rotated",
@@ -184,11 +184,35 @@ fn listed(listing: &Listing) -> impl Iterator<Item = &Value> {
 }
 
 const RESOURCE_MANAGER_SOURCE: &str = "Cloud Resource Manager projects.getIamPolicy";
+const INHERITED_SOURCE: &str =
+    "Cloud Resource Manager organizations.getIamPolicy and folders.getIamPolicy";
 const IAM_SOURCE: &str = "IAM serviceAccounts.keys.list";
 const STORAGE_SOURCE: &str = "Cloud Storage buckets.list and buckets.getIamPolicy";
 const NETWORK_SOURCE: &str = "Compute Engine networks.list";
 const FIREWALL_SOURCE: &str = "Compute Engine firewalls.list";
 const SQL_SOURCE: &str = "Cloud SQL Admin instances.list";
+
+fn basic_role_grants(policy: &Value) -> Vec<(&str, &str)> {
+    policy["bindings"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|binding| {
+            let role = binding["role"]
+                .as_str()
+                .filter(|role| BASIC_ROLE_NAMES.contains(role))?;
+            Some(
+                binding["members"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(move |member| (role, member)),
+            )
+        })
+        .flatten()
+        .collect()
+}
 
 fn basic_roles(snapshot: &Snapshot) -> Evaluation {
     let policy = match &snapshot.iam_policy {
@@ -201,29 +225,48 @@ fn basic_roles(snapshot: &Snapshot) -> Evaluation {
             };
         }
     };
-    let mut facts = Vec::new();
-    for binding in policy["bindings"].as_array().into_iter().flatten() {
-        let Some(role) = binding["role"]
-            .as_str()
-            .filter(|role| BASIC_ROLE_NAMES.contains(role))
-        else {
-            continue;
-        };
-        for member in binding["members"].as_array().into_iter().flatten() {
-            let Some(member) = member.as_str() else {
-                continue;
-            };
-            facts.push(Fact {
-                key: format!("{role}:{member}"),
-                label: "Basic role granted",
-                detail: format!("{member} holds {role} on the project."),
-                source: RESOURCE_MANAGER_SOURCE,
-            });
+    let mut facts: Vec<Fact> = basic_role_grants(policy)
+        .into_iter()
+        .map(|(role, member)| Fact {
+            key: format!("{role}:{member}"),
+            label: "Basic role granted",
+            detail: format!("{member} holds {role} on the project."),
+            source: RESOURCE_MANAGER_SOURCE,
+        })
+        .collect();
+    let mut gaps = Vec::new();
+    if let Some(inherited) = &snapshot.inherited_policies {
+        for InheritedPolicy { resource, policy } in inherited {
+            match policy {
+                Ok(policy) => {
+                    facts.extend(basic_role_grants(policy).into_iter().map(|(role, member)| {
+                        Fact {
+                            key: format!("{resource}:{role}:{member}"),
+                            label: "Basic role inherited",
+                            detail: format!(
+                                "{member} holds {role} on {resource}, which the project inherits."
+                            ),
+                            source: INHERITED_SOURCE,
+                        }
+                    }));
+                }
+                Err(error) => gaps.push(*error),
+            }
         }
     }
+    let failed = !facts.is_empty();
+    if snapshot.inherited_policies.is_none() {
+        facts.push(Fact {
+            key: "inherited-not-read".to_owned(),
+            label: "Inherited roles not read",
+            detail: "Roles granted on a folder or the organization above the project were not read: with a list of projects the connector reads only each project's own allow policy.".to_owned(),
+            source: RESOURCE_MANAGER_SOURCE,
+        });
+    }
+    facts.extend(gap_facts(INHERITED_SOURCE, &gaps));
     Evaluation {
-        outcome: verdict(!facts.is_empty()),
-        coverage: Coverage::complete(),
+        outcome: verdict(failed),
+        coverage: coverage(true, &gaps),
         facts,
     }
 }
@@ -640,6 +683,7 @@ pub(crate) fn unread(
     let snapshot = Snapshot {
         project: project.clone(),
         iam_policy: Err(error),
+        inherited_policies: None,
         service_accounts: Listing::failed(error),
         keys: Vec::new(),
         key_gaps: Vec::new(),

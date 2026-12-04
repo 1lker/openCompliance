@@ -68,6 +68,8 @@ pub(crate) enum SourceError {
     RateLimited,
     /// A listing repeated a page token, so later pages could not be read.
     PaginationGap,
+    /// Google answered with a warning that the listing may be incomplete.
+    PartialListing,
     Unavailable,
 }
 
@@ -77,7 +79,7 @@ impl SourceError {
             Self::PermissionDenied => CoverageReason::MissingPermission,
             Self::RateLimited => CoverageReason::RateLimit,
             Self::PaginationGap => CoverageReason::PaginationGap,
-            Self::ApiDisabled | Self::NotFound | Self::Unavailable => {
+            Self::ApiDisabled | Self::NotFound | Self::PartialListing | Self::Unavailable => {
                 CoverageReason::SourceUnavailable
             }
         }
@@ -91,6 +93,7 @@ impl SourceError {
             Self::NotFound => "the project or resource was not found",
             Self::RateLimited => "Google limited the requests",
             Self::PaginationGap => "a listing could not be read to its last page",
+            Self::PartialListing => "Google reported that a listing may be incomplete",
             Self::Unavailable => "Google could not be reached",
         }
     }
@@ -180,7 +183,22 @@ impl Listing {
     }
 }
 
-/// Reads a listing to its last page. A repeated page token ends it with a pagination gap.
+/// Warning codes with which Google marks a page of a listing as possibly incomplete: one or
+/// more regions could not be reached, or more results exist than it returned (Cloud SQL
+/// Admin `ApiWarning`).
+const INCOMPLETE_LISTING_WARNINGS: &[&str] = &["REGION_UNREACHABLE", "MAX_RESULTS_EXCEEDS_LIMIT"];
+
+fn marked_incomplete(page: &Value) -> bool {
+    page["warnings"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|warning| warning["code"].as_str())
+        .any(|code| INCOMPLETE_LISTING_WARNINGS.contains(&code))
+}
+
+/// Reads a listing to its last page. A repeated page token ends it with a pagination gap,
+/// and a page Google marks as possibly incomplete adds a gap.
 pub(crate) async fn list_all(
     fetch: &impl Fetch,
     url: &str,
@@ -213,6 +231,9 @@ pub(crate) async fn list_all(
         };
         if let Some(items) = page[items_key].as_array() {
             listing.items.extend(items.iter().cloned());
+        }
+        if marked_incomplete(&page) && !listing.gaps.contains(&SourceError::PartialListing) {
+            listing.gaps.push(SourceError::PartialListing);
         }
         match page["nextPageToken"]
             .as_str()

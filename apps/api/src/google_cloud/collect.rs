@@ -17,6 +17,10 @@ const POLICY_VERSION: u8 = 3;
 pub(crate) struct Project {
     pub(crate) id: String,
     pub(crate) name: String,
+    /// The folders and the organization above the project, nearest first, when the
+    /// organization walk found it. Empty for configured projects: their inherited policies
+    /// are not read.
+    pub(crate) ancestors: Option<Vec<String>>,
 }
 
 /// The projects a run reads, and whether the organization walk could list all of them.
@@ -33,7 +37,11 @@ fn project(value: &Value) -> Option<Project> {
         .filter(|name| !name.trim().is_empty())
         .unwrap_or(&id)
         .to_owned();
-    Some(Project { id, name })
+    Some(Project {
+        id,
+        name,
+        ancestors: None,
+    })
 }
 
 /// The configured projects with the name Google shows for each (the ID when the project
@@ -59,12 +67,14 @@ pub(crate) async fn projects(fetch: &impl Fetch, scope: &Scope) -> Projects {
                 result.projects.push(Project {
                     id: id.clone(),
                     name,
+                    ancestors: None,
                 });
             }
         }
         Scope::Organization(organization) => {
-            let mut parents = vec![format!("organizations/{organization}")];
-            while let Some(parent) = parents.pop() {
+            let root = format!("organizations/{organization}");
+            let mut parents = vec![(root.clone(), vec![root])];
+            while let Some((parent, chain)) = parents.pop() {
                 let projects = list_all(
                     fetch,
                     &format!("{RESOURCE_MANAGER}/projects?parent={parent}"),
@@ -78,7 +88,11 @@ pub(crate) async fn projects(fetch: &impl Fetch, scope: &Scope) -> Projects {
                         .items
                         .iter()
                         .filter(|item| item["state"].as_str().is_none_or(|state| state == "ACTIVE"))
-                        .filter_map(project),
+                        .filter_map(project)
+                        .map(|project| Project {
+                            ancestors: Some(chain.clone()),
+                            ..project
+                        }),
                 );
                 let folders = list_all(
                     fetch,
@@ -93,7 +107,12 @@ pub(crate) async fn projects(fetch: &impl Fetch, scope: &Scope) -> Projects {
                         .items
                         .iter()
                         .filter(|item| item["state"].as_str().is_none_or(|state| state == "ACTIVE"))
-                        .filter_map(|item| item["name"].as_str().map(str::to_owned)),
+                        .filter_map(|item| item["name"].as_str())
+                        .map(|folder| {
+                            let mut above = vec![folder.to_owned()];
+                            above.extend(chain.iter().cloned());
+                            (folder.to_owned(), above)
+                        }),
                 );
             }
             result.projects.sort_by(|a, b| a.id.cmp(&b.id));
@@ -118,11 +137,23 @@ pub(crate) struct BucketPolicy {
     pub(crate) policy: Result<Value, SourceError>,
 }
 
+/// The allow policy of a folder or organization a project inherits, or why it could not be
+/// read.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct InheritedPolicy {
+    /// The resource name, such as `organizations/1234` or `folders/77`.
+    pub(crate) resource: String,
+    pub(crate) policy: Result<Value, SourceError>,
+}
+
 /// Everything the shipped tests read in one project.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Snapshot {
     pub(crate) project: Project,
     pub(crate) iam_policy: Result<Value, SourceError>,
+    /// The allow policy of each folder and the organization above the project, when the
+    /// organization walk found it; None when inherited policies are not read.
+    pub(crate) inherited_policies: Option<Vec<InheritedPolicy>>,
     pub(crate) service_accounts: Listing,
     pub(crate) keys: Vec<ServiceAccountKey>,
     pub(crate) key_gaps: Vec<SourceError>,
@@ -133,15 +164,31 @@ pub(crate) struct Snapshot {
     pub(crate) sql_instances: Listing,
 }
 
-pub(crate) async fn snapshot(fetch: &impl Fetch, project: Project) -> Snapshot {
-    let id = project.id.clone();
-    let iam_policy = fetch
+/// The allow policy of a project, folder or organization, by its resource name.
+async fn allow_policy(fetch: &impl Fetch, resource: &str) -> Result<Value, SourceError> {
+    fetch
         .fetch(Request::Read {
-            url: format!("{RESOURCE_MANAGER}/projects/{id}:getIamPolicy"),
+            url: format!("{RESOURCE_MANAGER}/{resource}:getIamPolicy"),
             body: json!({ "options": { "requestedPolicyVersion": POLICY_VERSION } }),
             scope: TokenScope::ReadOnly,
         })
-        .await;
+        .await
+}
+
+pub(crate) async fn snapshot(fetch: &impl Fetch, project: Project) -> Snapshot {
+    let id = project.id.clone();
+    let iam_policy = allow_policy(fetch, &format!("projects/{id}")).await;
+    let mut inherited_policies = None;
+    if let Some(ancestors) = &project.ancestors {
+        let mut policies = Vec::new();
+        for resource in ancestors {
+            policies.push(InheritedPolicy {
+                resource: resource.clone(),
+                policy: allow_policy(fetch, resource).await,
+            });
+        }
+        inherited_policies = Some(policies);
+    }
     let service_accounts = list_all(
         fetch,
         &format!("{IAM}/projects/{id}/serviceAccounts"),
@@ -230,6 +277,7 @@ pub(crate) async fn snapshot(fetch: &impl Fetch, project: Project) -> Snapshot {
     Snapshot {
         project,
         iam_policy,
+        inherited_policies,
         service_accounts,
         keys,
         key_gaps,

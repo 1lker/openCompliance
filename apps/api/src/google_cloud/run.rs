@@ -72,12 +72,63 @@ pub(crate) async fn collect_and_record(
         gap: listed.gaps.first().map(|gap| gap.reason()),
         refused: false,
     };
+    let read: Vec<String> = listed
+        .projects
+        .iter()
+        .map(|project| project.id.clone())
+        .collect();
     for project in listed.projects {
         let snapshot = collect::snapshot(fetch, project).await;
         let results = rules::results(&snapshot, &config.parameters, started_at, Utc::now());
         record(pool, &config.workspace, &results, &mut summary).await?;
     }
+    // An organization walk that missed projects, or found none, leaves every earlier
+    // result of a project it did not read unproven rather than standing as the latest.
+    if matches!(config.scope, Scope::Organization(_))
+        && (read.is_empty() || !listed.gaps.is_empty())
+    {
+        let reason = listed
+            .gaps
+            .first()
+            .copied()
+            .unwrap_or(SourceError::NotFound);
+        summary.gap.get_or_insert(reason.reason());
+        record_unread(pool, &config.workspace, &read, reason, &mut summary).await?;
+    }
     Ok(summary)
+}
+
+/// Records every test as insufficient evidence for each project of the workspace that has a
+/// Google Cloud record and was not read in this run. Returns how many projects it recorded.
+async fn record_unread(
+    pool: &PgPool,
+    workspace: &str,
+    read: &[String],
+    reason: SourceError,
+    summary: &mut Summary,
+) -> Result<usize, sqlx::Error> {
+    let recorded = sqlx::query_as::<_, (String, String)>(
+        "SELECT DISTINCT ON (target_id) target_id, target_name
+         FROM connector_check_records
+         WHERE workspace_id = $1 AND provider = $2 AND NOT (target_id = ANY($3))
+         ORDER BY target_id",
+    )
+    .bind(workspace)
+    .bind(Provider::GoogleCloud.as_str())
+    .bind(read)
+    .fetch_all(pool)
+    .await?;
+    let now = Utc::now();
+    for (id, name) in &recorded {
+        let project = Project {
+            id: id.clone(),
+            name: name.clone(),
+            ancestors: None,
+        };
+        let results = rules::unread(&project, reason, now, now);
+        record(pool, workspace, &results, summary).await?;
+    }
+    Ok(recorded.len())
 }
 
 async fn record(
@@ -118,16 +169,23 @@ pub(crate) async fn execute(
                 gap: Some(reason.reason()),
                 refused: error != AuthError::Unavailable,
             };
-            if let Scope::Projects(ids) = &config.scope {
-                summary.projects = ids.len();
-                let now = Utc::now();
-                for id in ids {
-                    let project = Project {
-                        id: id.clone(),
-                        name: id.clone(),
-                    };
-                    let results = rules::unread(&project, reason, now, now);
-                    record(pool, &config.workspace, &results, &mut summary).await?;
+            match &config.scope {
+                Scope::Projects(ids) => {
+                    summary.projects = ids.len();
+                    let now = Utc::now();
+                    for id in ids {
+                        let project = Project {
+                            id: id.clone(),
+                            name: id.clone(),
+                            ancestors: None,
+                        };
+                        let results = rules::unread(&project, reason, now, now);
+                        record(pool, &config.workspace, &results, &mut summary).await?;
+                    }
+                }
+                Scope::Organization(_) => {
+                    summary.projects =
+                        record_unread(pool, &config.workspace, &[], reason, &mut summary).await?;
                 }
             }
             summary
