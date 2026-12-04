@@ -97,11 +97,11 @@ test("opens an exact overdue request by keyboard and submits evidence to its pin
     complete = true;
     return route.fulfill({ status: 201, json: { access: actor, request: {
       ...request, status: "submitted", overdue: false,
-      submission: { submittedAt: "2026-12-10T01:02:03Z", submittedByMemberId: actor.memberId, evidence: {
-        id: "80", controlRevision: 1, title: "Custody receipt", documentReference: "rotation-2026",
-        documentDigest: digest, evidenceOn: "2026-12-10", recordedAt: "2026-12-10T01:02:03Z", submittedByMemberId: actor.memberId,
-        acceptance: null,
-      } },
+      submission: { attempt: 1, submittedAt: "2026-12-10T01:02:03Z", submittedByMemberId: actor.memberId, manualEvidenceId: null,
+        evidence: {
+          controlRevision: 1, title: "Custody receipt", documentReference: "rotation-2026", documentDigest: digest,
+          evidenceOn: "2026-12-10", coversFrom: null, coversTo: null, validUntil: null, recordedAt: "2026-12-10T01:02:03Z",
+        } },
     } } });
   });
 

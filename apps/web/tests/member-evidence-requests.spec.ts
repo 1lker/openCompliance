@@ -33,9 +33,12 @@ function evidence(id: string, title: string, recordedAt: string, acceptance: Man
   } as ManualEvidence;
 }
 
-function submission(attempt: number, item: ManualEvidence) {
+function submission(attempt: number, item: ManualEvidence, manualEvidenceId: string | null = null) {
+  const { controlRevision, title, documentReference, documentDigest, evidenceOn, recordedAt } = item;
   return {
-    attempt, submittedAt: item.recordedAt, submittedByMemberId: participant.memberId, submittedBy: jonas, evidence: item,
+    attempt, submittedAt: recordedAt, submittedByMemberId: participant.memberId, submittedBy: jonas, manualEvidenceId,
+    evidence: { controlRevision, title, documentReference, documentDigest, evidenceOn, coversFrom: null, coversTo: null,
+      validUntil: null, recordedAt },
     document: { documentId: item.id, version: 1, digest, fileName: "access-review.pdf", contentType: "application/pdf", sizeBytes: 2048 },
   };
 }
@@ -43,7 +46,7 @@ function submission(attempt: number, item: ManualEvidence) {
 const first = evidence("81", "March access review", "2026-12-02T10:00:00Z");
 const second = evidence("82", "Signed March access review", "2026-12-03T10:00:00Z");
 const returnedReview = {
-  decision: "returned" as const, reason: "The review is not signed.", manualEvidenceId: first.id, reviewedAt: "2026-12-02T15:00:00Z",
+  decision: "returned" as const, reason: "The review is not signed.", manualEvidenceId: null, reviewedAt: "2026-12-02T15:00:00Z",
   reviewedByMemberId: daniel.id, reviewedBy: daniel, followUpRequestId: null, independent: true,
 };
 const resubmitted: EvidenceRequest = {
@@ -151,10 +154,9 @@ test("an operator reviews a resubmission beside its history and sees why a self-
   await page.route("**/api/controls/17/evidence-requests/21/review", (route) => {
     reviews.push(route.request().postDataJSON());
     if (reviews.length === 1) return route.fulfill({ status: 403, json: { error: "evidence_review_not_independent" } });
-    const acceptance = { evidenceRequestId: open.id, reviewedAt: "2026-12-04T09:30:00Z", reviewedBy: priya, independent: false };
     return route.fulfill({ status: 201, json: { access: operator, request: { ...resubmitted,
-      submission: submission(2, { ...second, acceptance }),
-      review: { decision: "accepted", reason: "Signed and dated.", manualEvidenceId: second.id, reviewedAt: acceptance.reviewedAt,
+      submission: submission(2, second, second.id),
+      review: { decision: "accepted", reason: "Signed and dated.", manualEvidenceId: second.id, reviewedAt: "2026-12-04T09:30:00Z",
         reviewedByMemberId: operator.memberId, reviewedBy: priya, followUpRequestId: null, independent: false },
     } } });
   });
@@ -165,6 +167,9 @@ test("an operator reviews a resubmission beside its history and sees why a self-
   await expect(panel.getByRole("region", { name: "History" })).toContainText(returnedReview.reason);
   await panel.getByRole("button", { name: "Review submission", exact: true }).click();
   const drawer = page.getByRole("dialog", { name: "Review evidence", exact: true });
+  await expect(drawer).toContainText("access-review.pdf");
+  await expect(drawer.getByRole("link", { name: "Download access-review.pdf, version 1" }).first())
+    .toHaveAttribute("href", `/api/documents/${second.id}/versions/1/download`);
   const history = drawer.getByRole("region", { name: "History" });
   await expect(history).toContainText(first.title);
   await expect(history).toContainText(returnedReview.reason);
@@ -175,9 +180,9 @@ test("an operator reviews a resubmission beside its history and sees why a self-
   await drawer.getByRole("button", { name: "Record review", exact: true }).click();
   await expect(drawer).toHaveCount(0);
   const row = panel.getByRole("listitem").filter({ hasText: open.prompt }).first();
-  await expect(row.locator('[data-status-form="attention"]').first()).toBeVisible();
+  await expect(row.locator('[data-status-form="attention"]')).toHaveCount(1);
   expect(reviews).toHaveLength(2);
-  expect(reviews[0]).toMatchObject({ manualEvidenceId: second.id, review: { kind: "accepted", reason: "Signed and dated." } });
+  expect(reviews[0]).toMatchObject({ attempt: 2, review: { kind: "accepted", reason: "Signed and dated." } });
 });
 
 test("an operator asks a participant for evidence", async ({ page }) => {

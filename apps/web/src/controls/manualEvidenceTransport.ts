@@ -1,6 +1,6 @@
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
-import type { paths } from "../generated/schema";
+import type { components, paths } from "../generated/schema";
 import type { FieldProblem } from "../ui/feedback";
 import { ControlScopeError, isControlDate, requestControlPayload } from "./transport";
 
@@ -9,6 +9,8 @@ type RecordEvidence = Endpoint["post"]["requestBody"]["content"]["application/js
 type EvidencePage = Endpoint["get"]["responses"][200]["content"]["application/json"];
 export type ManualEvidence = EvidencePage["evidence"][number];
 export type EvidenceMetadata = Pick<RecordEvidence, "title" | "evidenceOn" | "documentReference" | "documentDigest">;
+/** A stored document version that evidence carries. */
+export type StoredEvidenceFile = components["schemas"]["StoredEvidenceFile"];
 
 const reference = /^[A-Za-z0-9._-]{1,160}$/;
 const digest = /^sha256:[a-f0-9]{64}$/;
@@ -25,6 +27,18 @@ function isAcceptance(value: unknown) {
     && typeof (reviewedBy as Record<string, unknown>).displayName === "string" && typeof independent === "boolean";
 }
 
+/** A stored document version, or null for a custodian reference. */
+export function isStoredFile(value: unknown): value is StoredEvidenceFile | null {
+  if (value === null) return true;
+  if (typeof value !== "object") return false;
+  const { documentId, version, digest: fileDigest, fileName, contentType, sizeBytes } = value as Record<string, unknown>;
+  return typeof documentId === "string" && recordId.test(documentId)
+    && typeof version === "number" && Number.isSafeInteger(version) && version > 0
+    && typeof fileDigest === "string" && digest.test(fileDigest)
+    && typeof fileName === "string" && fileName.length > 0 && typeof contentType === "string"
+    && typeof sizeBytes === "number" && Number.isSafeInteger(sizeBytes) && sizeBytes > 0;
+}
+
 export function isManualEvidence(value: unknown): value is ManualEvidence {
   if (typeof value !== "object" || value === null) return false;
   const evidence = value as Record<string, unknown>;
@@ -35,7 +49,8 @@ export function isManualEvidence(value: unknown): value is ManualEvidence {
     && typeof evidence.documentDigest === "string" && digest.test(evidence.documentDigest)
     && isControlDate(evidence.evidenceOn)
     && typeof evidence.recordedAt === "string" && Number.isFinite(Date.parse(evidence.recordedAt))
-    && isValidMemberId(evidence.submittedByMemberId) && isAcceptance(evidence.acceptance);
+    && isValidMemberId(evidence.submittedByMemberId) && isAcceptance(evidence.acceptance)
+    && (evidence.document === undefined || isStoredFile(evidence.document));
 }
 
 export type EvidenceMetadataField = keyof EvidenceMetadata;

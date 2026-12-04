@@ -1,5 +1,4 @@
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { Code } from "@astryxdesign/core/Code";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -71,11 +70,10 @@ export default function EvidenceRequestReviewForm({ access, request, busy, error
       <VStack gap={1}>
         <WrittenText as="p" type="supporting">{request.prompt}</WrittenText>
         <Text as="p" weight="semibold">{evidence.title}</Text>
-        <Text type="supporting">Custody record <Code>{evidence.id}</Code></Text>
         <SubmittedBy submission={submission} />
-        <ManualEvidenceDetails evidence={evidence} isStoredFile={Boolean(submission.document)} />
+        <ManualEvidenceDetails evidence={evidence} file={submission.document} canDownload={access.role === "operator"} />
       </VStack>
-      <RequestHistory request={request} />
+      <RequestHistory request={request} canDownload={access.role === "operator"} />
       <RadioList label="Decision" value={decision} isDisabled={busy}
         onChange={(value) => { setDecision(value as Decision); setProblems({}); }}>
         <RadioListItem value="accepted" label="Accept evidence" />

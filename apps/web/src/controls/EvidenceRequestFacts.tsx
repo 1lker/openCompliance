@@ -53,7 +53,7 @@ function ReviewFacts({ review }: { review: Review }) {
 }
 
 /** Earlier submissions that came back, each with who reviewed it, when and why, and every reassignment with its reason. */
-export function RequestHistory({ request }: { request: EvidenceRequest }) {
+export function RequestHistory({ request, canDownload }: { request: EvidenceRequest; canDownload: boolean }) {
   const headingId = useId();
   const history = request.history ?? [];
   const reassignments = request.reassignments ?? [];
@@ -63,12 +63,12 @@ export function RequestHistory({ request }: { request: EvidenceRequest }) {
       <Heading level={4} id={headingId}>History</Heading>
       <List hasDividers density="compact" aria-label="Request history">
         {history.map(({ submission, review }) => (
-          <ListItem key={`attempt-${submission.attempt ?? submission.evidence.id}`}
+          <ListItem key={`attempt-${submission.attempt}`}
             label={submission.evidence.title}
             description={(
               <VStack gap={1}>
                 <SubmittedBy submission={submission} />
-                <ManualEvidenceDetails evidence={submission.evidence} isStoredFile={Boolean(submission.document)} />
+                <ManualEvidenceDetails evidence={submission.evidence} file={submission.document} canDownload={canDownload} />
                 <ReviewFacts review={review} />
               </VStack>
             )} />
@@ -87,7 +87,10 @@ export function RequestHistory({ request }: { request: EvidenceRequest }) {
   );
 }
 
-export default function EvidenceRequestFacts({ request, hideSubmission }: { request: EvidenceRequest; hideSubmission: boolean }) {
+/** The request and its latest submission. Only a reader who may open the document library downloads a submitted file. */
+export default function EvidenceRequestFacts({ request, hideSubmission, canDownload }: {
+  request: EvidenceRequest; hideSubmission: boolean; canDownload: boolean;
+}) {
   const headingId = useId();
   const waiting = request.status === "open" || request.status === "returned";
   return (
@@ -118,7 +121,8 @@ export default function EvidenceRequestFacts({ request, hideSubmission }: { requ
         <VStack gap={1}>
           <SubmittedBy submission={request.submission} />
           <Text type="supporting" weight="semibold">{request.submission.evidence.title}</Text>
-          <ManualEvidenceDetails evidence={request.submission.evidence} isStoredFile={Boolean(request.submission.document)} />
+          <ManualEvidenceDetails evidence={request.submission.evidence} file={request.submission.document}
+            canDownload={canDownload} />
         </VStack>
       )}
       {request.review && (
@@ -127,7 +131,7 @@ export default function EvidenceRequestFacts({ request, hideSubmission }: { requ
           <ReviewFacts review={request.review} />
         </VStack>
       )}
-      {!hideSubmission && <RequestHistory request={request} />}
+      {!hideSubmission && <RequestHistory request={request} canDownload={canDownload} />}
     </VStack>
   );
 }

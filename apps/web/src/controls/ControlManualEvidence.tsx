@@ -10,8 +10,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useLayoutEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import { DigestValue } from "../evidence-documents/DigestValue";
-import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
-import { EvidenceAcceptanceText, EvidenceDates } from "./ManualEvidenceDetails";
+import { EvidenceAcceptanceText, EvidenceDates, EvidenceFile } from "./ManualEvidenceDetails";
 import ManualEvidenceForm from "./ManualEvidenceForm";
 import type { Control } from "./transport";
 import { useControlManualEvidence } from "./useControlManualEvidence";
@@ -79,7 +78,7 @@ export default function ControlManualEvidence({
             <ListItem key={item.id} label={item.title} description={(
               <VStack gap={1}>
                 <Text type="supporting">Control revision {item.controlRevision}</Text>
-                <ReferenceOnly />
+                <EvidenceFile file={item.document} canDownload />
                 <EvidenceDates evidence={item} />
                 <Text type="supporting">
                   Document reference <Code style={{ overflowWrap: "anywhere" }}>{item.documentReference}</Code>

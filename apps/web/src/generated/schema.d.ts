@@ -4256,7 +4256,8 @@ export interface components {
              *     the review then has no independent reviewer.
              */
             independent: boolean;
-            manualEvidenceId: string;
+            /** @description The control evidence an acceptance recorded or confirmed; null for a return or rejection. */
+            manualEvidenceId: string | null;
             reason: string;
             /** Format: date-time */
             reviewedAt: string;
@@ -4272,8 +4273,14 @@ export interface components {
              * @description 1 for the first submission, one more for each after a return.
              */
             attempt: number;
-            document: null | components["schemas"]["SubmittedDocument"];
-            evidence: components["schemas"]["ManualEvidence"];
+            document: null | components["schemas"]["StoredEvidenceFile"];
+            evidence: components["schemas"]["SubmittedEvidence"];
+            /**
+             * @description The control evidence this submission is: recorded when a reviewer accepted it, or the
+             *     existing record an operator chose. Null while it waits for review, and for a returned or
+             *     rejected submission.
+             */
+            manualEvidenceId: string | null;
             /**
              * Format: date-time
              * @description When the server received the submission: its upload time.
@@ -4931,6 +4938,7 @@ export interface components {
             acceptance: null | components["schemas"]["EvidenceAcceptance"];
             /** Format: int32 */
             controlRevision: number;
+            document: null | components["schemas"]["StoredEvidenceFile"];
             documentDigest: string;
             documentReference: string;
             /** Format: date */
@@ -6064,7 +6072,11 @@ export interface components {
             error: string;
         };
         ReviewEvidenceRequest: {
-            manualEvidenceId: string;
+            /**
+             * Format: int32
+             * @description The submission reviewed: its attempt number on the request.
+             */
+            attempt: number;
             memberId: string;
             requestId: string;
             review: components["schemas"]["ReviewInput"];
@@ -6651,6 +6663,18 @@ export interface components {
         };
         /** @enum {string} */
         Status: "ok" | "warning" | "failed" | "skipped";
+        /** @description A stored document version that evidence carries. */
+        StoredEvidenceFile: {
+            contentType: string;
+            /** @description SHA-256 the server computed over the stored bytes, prefixed with sha256:. */
+            digest: string;
+            documentId: string;
+            fileName: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** Format: int32 */
+            version: number;
+        };
         SubmissionInput: {
             /** @enum {string} */
             kind: "existing";
@@ -6692,17 +6716,27 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
-        /** @description The stored document version a submission carries. */
-        SubmittedDocument: {
-            contentType: string;
-            /** @description SHA-256 the server computed over the stored bytes, prefixed with sha256:. */
-            digest: string;
-            documentId: string;
-            fileName: string;
-            /** Format: int64 */
-            sizeBytes: number;
+        /**
+         * @description What a submission proposes as evidence. It becomes control evidence only when a reviewer
+         *     accepts it.
+         */
+        SubmittedEvidence: components["schemas"]["EvidenceDates"] & {
             /** Format: int32 */
-            version: number;
+            controlRevision: number;
+            documentDigest: string;
+            documentReference: string;
+            /**
+             * Format: date
+             * @description Day the evidence is about; it governs every period check.
+             */
+            evidenceOn: string;
+            /**
+             * Format: date-time
+             * @description When the server received the evidence: the submission's upload time, or for an existing
+             *     record the time it was recorded.
+             */
+            recordedAt: string;
+            title: string;
         };
         SwitchRole: {
             memberId: string;

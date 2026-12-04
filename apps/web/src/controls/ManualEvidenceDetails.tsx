@@ -4,10 +4,11 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { DigestValue } from "../evidence-documents/DigestValue";
 import { ReferenceOnly } from "../evidence-documents/ReferenceOnly";
+import { StoredFile } from "../evidence-documents/StoredFile";
 import { DateText } from "../ui/DateText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { DispositionText } from "../ui/status/DispositionText";
-import type { ManualEvidence } from "./manualEvidenceTransport";
+import type { ManualEvidence, StoredEvidenceFile } from "./manualEvidenceTransport";
 
 /** The day or period the evidence is about, and beside it when the server received it. */
 export function EvidenceDates({ evidence }: {
@@ -36,19 +37,36 @@ export function EvidenceAcceptanceText({ acceptance }: { acceptance: ManualEvide
   );
 }
 
-export default function ManualEvidenceDetails({ evidence, isStoredFile = false }: { evidence: ManualEvidence; isStoredFile?: boolean }) {
+/** The stored file the evidence is, or the mark that it is only a reference to a document kept elsewhere. */
+export function EvidenceFile({ file, canDownload }: { file: StoredEvidenceFile | null | undefined; canDownload: boolean }) {
+  return file ? <StoredFile file={file} canDownload={canDownload} /> : <ReferenceOnly />;
+}
+
+type ShownEvidence = Pick<ManualEvidence, "controlRevision" | "documentReference" | "documentDigest" | "evidenceOn"
+  | "coversFrom" | "coversTo" | "validUntil" | "recordedAt">
+  & Partial<Pick<ManualEvidence, "submittedByMemberId" | "acceptance">>;
+
+/**
+ * Control evidence, or what a submission proposes as evidence. A submission names its submitter and
+ * reviewer elsewhere, so only a control evidence record says who recorded and accepted it here.
+ */
+export default function ManualEvidenceDetails({ evidence, file, canDownload }: {
+  evidence: ShownEvidence;
+  file: StoredEvidenceFile | null | undefined;
+  canDownload: boolean;
+}) {
   const { controlRevision, documentReference, documentDigest, submittedByMemberId, acceptance } = evidence;
   return (
     <VStack gap={1}>
       <Text type="supporting">Control revision {controlRevision}</Text>
-      {!isStoredFile && <ReferenceOnly />}
+      <EvidenceFile file={file} canDownload={canDownload} />
       <EvidenceDates evidence={evidence} />
       <Text type="supporting">Document reference <Code style={{ overflowWrap: "anywhere" }}>{documentReference}</Code></Text>
       <HStack gap={2} vAlign="center" wrap="wrap">
         <Text type="supporting">SHA-256</Text>
         <DigestValue digest={documentDigest} />
       </HStack>
-      <Text type="supporting">Recorded by <bdi>{submittedByMemberId}</bdi></Text>
+      {submittedByMemberId && <Text type="supporting">Recorded by <bdi>{submittedByMemberId}</bdi></Text>}
       <EvidenceAcceptanceText acceptance={acceptance} />
     </VStack>
   );

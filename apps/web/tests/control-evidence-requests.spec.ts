@@ -29,7 +29,7 @@ const open: EvidenceRequest = {
 const originalEvidence: ManualEvidence = {
   id: "37", controlRevision: control.revision, title: "Original custody receipt", documentReference: `custodian_${"a".repeat(150)}`,
   documentDigest: `sha256:${"b".repeat(64)}`, evidenceOn: "2026-12-02", recordedAt: "2026-12-03T13:14:15Z",
-  submittedByMemberId: requester.memberId, acceptance: null,
+  submittedByMemberId: requester.memberId, acceptance: null, document: null,
 };
 const currentEvidence = { ...originalEvidence, id: "38", controlRevision: changed.revision, title: "New revision custody record" };
 const requests = /\/api\/controls\/17\/evidence-requests(?:\?|$)/;
@@ -37,9 +37,16 @@ const controls = /\/api\/controls(?:\?|$)/;
 const submitPath = "**/api/controls/17/evidence-requests/21/submit";
 const manualPath = /\/api\/controls\/17\/manual-evidence(?:\?|$)/;
 
-function submitted(evidence: ManualEvidence, request: EvidenceRequest = open): EvidenceRequest {
-  return { ...request, status: "submitted", overdue: false,
-    submission: { submittedAt: "2026-12-07T12:45:56.123456Z", submittedByMemberId: assignee.memberId, evidence } };
+/** What a submission proposes as evidence, as the request carries it until a reviewer accepts it. */
+function proposed(evidence: ManualEvidence) {
+  const { controlRevision, title, documentReference, documentDigest, evidenceOn, recordedAt } = evidence;
+  return { controlRevision, title, documentReference, documentDigest, evidenceOn, coversFrom: null, coversTo: null,
+    validUntil: null, recordedAt };
+}
+
+function submitted(evidence: ManualEvidence, request: EvidenceRequest = open, manualEvidenceId: string | null = null): EvidenceRequest {
+  return { ...request, status: "submitted", overdue: false, submission: { attempt: 1, submittedAt: "2026-12-07T12:45:56.123456Z",
+    submittedByMemberId: assignee.memberId, manualEvidenceId, evidence: proposed(evidence) } };
 }
 
 async function mockWorkspace(page: Page, getAccess: () => WorkspaceAccess | undefined, items: Control[] = [control]) {
@@ -141,7 +148,7 @@ test("submits a past request with an exact historical custody record and recogni
   await page.route(submitPath, (route) => {
     writes.push(route.request().postDataJSON());
     return writes.length === 1 ? route.fulfill({ status: 503, json: { error: "access_unavailable" } })
-      : route.fulfill({ status: 200, json: { access: assignee, request: submitted(originalEvidence, overdue) } });
+      : route.fulfill({ status: 200, json: { access: assignee, request: submitted(originalEvidence, overdue, originalEvidence.id) } });
   });
   const panel = await openRequests(page, changed);
   await expect(panel.locator('[data-status-form="attention"]')).toContainText("Overdue");
@@ -168,7 +175,6 @@ test("submits a past request with an exact historical custody record and recogni
   await expect(panel.getByRole("heading", { name: "Evidence requests", exact: true })).toBeFocused();
   const row = panel.getByRole("listitem").filter({ hasText: open.prompt });
   await expect(row).toContainText(`Submitted by ${assignee.memberId}`);
-  await expect(row).toContainText(`Recorded by ${requester.memberId}`);
   await expect(row).toContainText(shortDigest(originalEvidence.documentDigest));
   await expect(section).toHaveCount(0);
   await expect(row.getByRole("link")).toHaveCount(0);
@@ -317,11 +323,12 @@ const child: EvidenceRequest = {
 const childPath = "**/api/controls/17/evidence-requests/42";
 const acceptedReason = "The custodian reference and checksum match the submitted receipt.";
 const followUpReason = "The original receipt covers rotation but omits the return confirmation.";
-const accepted: EvidenceRequest = { ...submittedRequest, review: {
+const accepted: EvidenceRequest = { ...submittedRequest,
+  submission: { ...submittedRequest.submission!, manualEvidenceId: originalEvidence.id }, review: {
   decision: "accepted", reason: acceptedReason, manualEvidenceId: originalEvidence.id,
   reviewedAt: "2026-12-07T12:50:00.123456Z", reviewedByMemberId: requester.memberId, followUpRequestId: null,
 } };
-const followedUp: EvidenceRequest = { ...submittedRequest, review: {
+const followedUp: EvidenceRequest = { ...accepted, review: {
   ...accepted.review!, decision: "follow_up_requested", reason: followUpReason, followUpRequestId: child.id,
 } };
 
@@ -381,7 +388,7 @@ test("loads the exact custody record before accepting and retries the same revie
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[1]).toEqual({ workspaceId: requester.workspaceId, memberId: requester.memberId, requestId: writes[0]?.requestId,
-    manualEvidenceId: originalEvidence.id, review: { kind: "accepted", reason: acceptedReason } });
+    attempt: 1, review: { kind: "accepted", reason: acceptedReason } });
 });
 
 test("names the requester, submitter and reviewer instead of showing member IDs", async ({ page }) => {
@@ -429,9 +436,10 @@ test("requests a historical follow-up and visits and submits its exact linked de
   await page.route(`${childPath}/submit`, (route) => {
     childWrite = route.request().postDataJSON();
     return route.fulfill({ status: 201, json: { access: requester, request: {
-      ...child, status: "submitted", submission: { submittedAt: "2026-12-08T02:00:00Z", submittedByMemberId: requester.memberId,
-        evidence: { ...originalEvidence, id: "39", title: "Historical review memo", documentReference: "review_memo_21",
-          documentDigest: `sha256:${"c".repeat(64)}`, evidenceOn: "2026-12-04" } },
+      ...child, status: "submitted", submission: { attempt: 1, submittedAt: "2026-12-08T02:00:00Z",
+        submittedByMemberId: requester.memberId, manualEvidenceId: null,
+        evidence: proposed({ ...originalEvidence, title: "Historical review memo", documentReference: "review_memo_21",
+          documentDigest: `sha256:${"c".repeat(64)}`, evidenceOn: "2026-12-04" }) },
     } } });
   });
   const panel = await openRequests(page, changed);
@@ -448,7 +456,7 @@ test("requests a historical follow-up and visits and submits its exact linked de
   expect(detailIds).toEqual([open.id, child.id, child.id]);
   expect(reviews[2]).toEqual(reviews[1]);
   expect(reviews.at(-1)).toEqual({ workspaceId: requester.workspaceId, memberId: requester.memberId, requestId: reviews[1]?.requestId,
-    manualEvidenceId: originalEvidence.id, review: { kind: "follow_up_requested", reason: followUpReason,
+    attempt: 1, review: { kind: "follow_up_requested", reason: followUpReason,
       followUp: { assigneeMemberId: requester.memberId, prompt: child.prompt, dueOn: child.dueOn } } });
   const openChild = panel.getByRole("button", { name: "Open follow-up request", exact: true });
   await openChild.press("Enter");

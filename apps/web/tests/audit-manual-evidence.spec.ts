@@ -23,8 +23,12 @@ const evidence = {
   id: "23", title: "November access register", controlRevision: 1,
   evidenceOn: "2026-11-01", documentReference: "NOVEMBER-REGISTER.pdf",
   documentDigest: `sha256:${"a".repeat(64)}`, submittedByMemberId: "operator", recordedAt: "2026-12-02T12:00:00Z",
-  acceptance: null,
+  acceptance: null, document: null,
 } satisfies components["schemas"]["ManualEvidence"];
+const stored = {
+  documentId: "81", version: 2, digest: evidence.documentDigest, fileName: "november-register.pdf",
+  contentType: "application/pdf", sizeBytes: 4096,
+} satisfies components["schemas"]["StoredEvidenceFile"];
 
 async function mockWorkspace(page: Page, access: typeof operator | typeof reviewer) {
   await page.route("**/api/session", (route) => route.fulfill({ json: access }));
@@ -225,3 +229,30 @@ test("a failed period check keeps Review disabled with a retry, then enables it"
   await expect(review).toBeEnabled();
   await expect(choices.getByRole("alert")).toHaveCount(0);
 });
+
+for (const access of [operator, reviewer]) {
+  test(`the pinned record names its stored file, and only an operator downloads it (${access.role})`, async ({ page }) => {
+    await page.route("**/api/**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+    await mockWorkspace(page, access);
+    await page.route("**/api/audit-engagements", (route) =>
+      route.fulfill({ json: { access, engagements: [engagement], nextAfter: null } }));
+    await page.route("**/api/audit-engagements/audit-1", (route) => route.fulfill({
+      json: { access, engagement, selections: [], manualEvidenceSelections: [{ controlId: "12", manualEvidenceId: "23" }] },
+    }));
+    await page.route("**/api/audit-engagements/audit-1/feedback*", (route) =>
+      route.fulfill({ json: { access, entries: [], nextBefore: null } }));
+    await page.route("**/api/audit-engagements/audit-1/controls/12/manual-evidence/23", (route) =>
+      route.fulfill({ json: { access, evidence: { ...evidence, document: stored } } }));
+    await page.goto("/?view=engagements&engagement=audit-1");
+    const pinned = page.getByRole("region", { name: "Pinned manual evidence" });
+    await pinned.getByRole("button", { name: "Inspect manual evidence 23 for control 12" }).click();
+    await expect(pinned.getByText(stored.fileName, { exact: true })).toBeVisible();
+    await expect(pinned.locator('[data-status-form="plain"]', { hasText: "Reference only, no stored file" })).toHaveCount(0);
+    const download = pinned.getByRole("link", { name: `Download ${stored.fileName}, version ${stored.version}` });
+    if (access.role === "operator") {
+      await expect(download).toHaveAttribute("href", `/api/documents/${stored.documentId}/versions/${stored.version}/download`);
+    } else {
+      await expect(download).toHaveCount(0);
+    }
+  });
+}

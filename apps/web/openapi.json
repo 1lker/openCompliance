@@ -23752,7 +23752,11 @@
             "description": "False when the submitter reviewed their own submission because no other member could:\nthe review then has no independent reviewer."
           },
           "manualEvidenceId": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The control evidence an acceptance recorded or confirmed; null for a return or rejection."
           },
           "reason": {
             "type": "string"
@@ -23785,6 +23789,7 @@
           "submittedAt",
           "submittedByMemberId",
           "submittedBy",
+          "manualEvidenceId",
           "evidence",
           "document"
         ],
@@ -23800,12 +23805,19 @@
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/SubmittedDocument"
+                "$ref": "#/components/schemas/StoredEvidenceFile"
               }
             ]
           },
           "evidence": {
-            "$ref": "#/components/schemas/ManualEvidence"
+            "$ref": "#/components/schemas/SubmittedEvidence"
+          },
+          "manualEvidenceId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The control evidence this submission is: recorded when a reviewer accepted it, or the\nexisting record an operator chose. Null while it waits for review, and for a returned or\nrejected submission."
           },
           "submittedAt": {
             "type": "string",
@@ -26156,7 +26168,8 @@
               "evidenceOn",
               "recordedAt",
               "submittedByMemberId",
-              "acceptance"
+              "acceptance",
+              "document"
             ],
             "properties": {
               "acceptance": {
@@ -26173,6 +26186,17 @@
               "controlRevision": {
                 "type": "integer",
                 "format": "int32"
+              },
+              "document": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/StoredEvidenceFile",
+                    "description": "The stored file the evidence is, when an accepted submission carried one; null for a\ncustodian reference to a document kept elsewhere."
+                  }
+                ]
               },
               "documentDigest": {
                 "type": "string"
@@ -30209,12 +30233,14 @@
           "workspaceId",
           "memberId",
           "requestId",
-          "manualEvidenceId",
+          "attempt",
           "review"
         ],
         "properties": {
-          "manualEvidenceId": {
-            "type": "string"
+          "attempt": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The submission reviewed: its attempt number on the request."
           },
           "memberId": {
             "type": "string"
@@ -30318,6 +30344,7 @@
           },
           {
             "type": "object",
+            "description": "The submission becomes the control's evidence, and a follow-up request asks for more.",
             "required": [
               "reason",
               "followUp",
@@ -32254,6 +32281,41 @@
           "skipped"
         ]
       },
+      "StoredEvidenceFile": {
+        "type": "object",
+        "description": "A stored document version that evidence carries.",
+        "required": [
+          "documentId",
+          "version",
+          "digest",
+          "fileName",
+          "contentType",
+          "sizeBytes"
+        ],
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string",
+            "description": "SHA-256 the server computed over the stored bytes, prefixed with sha256:."
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "SubmissionInput": {
         "oneOf": [
           {
@@ -32418,40 +32480,49 @@
         },
         "additionalProperties": false
       },
-      "SubmittedDocument": {
-        "type": "object",
-        "description": "The stored document version a submission carries.",
-        "required": [
-          "documentId",
-          "version",
-          "digest",
-          "fileName",
-          "contentType",
-          "sizeBytes"
-        ],
-        "properties": {
-          "contentType": {
-            "type": "string"
+      "SubmittedEvidence": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EvidenceDates"
           },
-          "digest": {
-            "type": "string",
-            "description": "SHA-256 the server computed over the stored bytes, prefixed with sha256:."
-          },
-          "documentId": {
-            "type": "string"
-          },
-          "fileName": {
-            "type": "string"
-          },
-          "sizeBytes": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "version": {
-            "type": "integer",
-            "format": "int32"
+          {
+            "type": "object",
+            "required": [
+              "controlRevision",
+              "title",
+              "documentReference",
+              "documentDigest",
+              "evidenceOn",
+              "recordedAt"
+            ],
+            "properties": {
+              "controlRevision": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "documentDigest": {
+                "type": "string"
+              },
+              "documentReference": {
+                "type": "string"
+              },
+              "evidenceOn": {
+                "type": "string",
+                "format": "date",
+                "description": "Day the evidence is about; it governs every period check."
+              },
+              "recordedAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the server received the evidence: the submission's upload time, or for an existing\nrecord the time it was recorded."
+              },
+              "title": {
+                "type": "string"
+              }
+            }
           }
-        }
+        ],
+        "description": "What a submission proposes as evidence. It becomes control evidence only when a reviewer\naccepts it."
       },
       "SwitchRole": {
         "type": "object",

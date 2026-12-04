@@ -172,13 +172,13 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
                 value={digest} onChange={setDigest} autoCapitalize="none" status={status("digest")} isDisabled={busy} />
             </>
           )}
-          <DateField label="Evidence date" description="The day the evidence is about. It cannot be later than today."
+          <DateField label="Evidence date" description="The day the evidence is about. Can't be later than today."
             value={evidenceOn} onChange={setEvidenceOn} status={status("evidenceOn")} isDisabled={busy} />
           {!request.period && (
             <>
               <DateField label="Covers from" value={coversFrom} onChange={setCoversFrom} isOptional isDisabled={busy}
                 status={status("period")} />
-              <DateField label="Covers to" description="When the evidence is about a period, its last day. It cannot be later than today."
+              <DateField label="Covers to" description="When the evidence is about a period, its last day. Can't be later than today."
                 value={coversTo} onChange={setCoversTo} isOptional isDisabled={busy} />
             </>
           )}

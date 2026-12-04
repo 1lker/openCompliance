@@ -232,7 +232,7 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
   function saveReview(draft: ReviewDraft) {
     const request = reviewSubject;
     if (!canAct || mutation.current || action?.kind !== "review" || !request?.submission || request.review || request.id !== action.id) return;
-    const key = JSON.stringify({ review: draft, id: request.id, custodyId: request.submission.evidence.id });
+    const key = JSON.stringify({ review: draft, id: request.id, attempt: request.submission.attempt });
     if (requestKey.current?.key !== key) requestKey.current = { key, id: crypto.randomUUID() };
     const { id } = requestKey.current;
     void run(async (signal) => {
@@ -350,7 +350,7 @@ export default function ControlEvidenceRequests({ access, control, requestId, ne
     const onAuthFailure = (failure?: ApiError) => void records.rejectScope(failure ?? new ControlScopeError());
     return (
       <VStack gap={2} hAlign="start">
-        <EvidenceRequestFacts request={request} hideSubmission={false} />
+        <EvidenceRequestFacts request={request} hideSubmission={false} canDownload={access.role === "operator"} />
         {(canSubmit || canReassign) && (
           <HStack gap={2} wrap="wrap">
             {canSubmit && <Button label="Submit evidence" aria-describedby={caption} ref={buttonRef(`submit:${request.id}`)}

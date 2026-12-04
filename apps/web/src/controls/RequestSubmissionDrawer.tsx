@@ -15,7 +15,7 @@ type Loaded = { kind: "loading" | "error" | "unavailable" } | { kind: "ready"; r
 /** Submission messages for the refusals an assignee can fix in the drawer. */
 export function submissionFailure(code: string | undefined) {
   switch (code) {
-    case "evidence_date_after_upload": return "The evidence date and the end of its period cannot be later than today.";
+    case "evidence_date_after_upload": return "The evidence date and the end of its period can't be later than today.";
     case "evidence_date_outside_period": return "The evidence date must fall within the period the evidence covers.";
     case "request_id_reused": return "This request conflicts with a saved operation. Review the details before retrying.";
     default: return "Could not submit evidence. Try again.";
