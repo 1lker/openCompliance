@@ -4634,6 +4634,25 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "evidenceCadence",
+            "in": "query",
+            "description": "Only controls whose current definition has this evidence type; not_set for controls without one",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/EvidenceCadence"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "not_set"
+                  ]
+                }
+              ]
+            }
           }
         ],
         "responses": {
@@ -4648,7 +4667,7 @@
             }
           },
           "400": {
-            "description": "Invalid page cursor",
+            "description": "Invalid page cursor or evidence type",
             "content": {
               "application/json": {
                 "schema": {
@@ -20232,6 +20251,7 @@
           "continuous_automated",
           "periodic_manual",
           "event_driven",
+          "policy",
           "one_time_design"
         ]
       },
@@ -20701,8 +20721,15 @@
       },
       "EvidenceSchedule": {
         "type": "object",
-        "description": "The evidence schedule fields of a control definition. All are absent on controls that\ndeclare no schedule; such controls keep counting any evidence on their current revision.",
+        "description": "The evidence fields of a control definition. All are absent on controls that declare no\nevidence type; such controls keep counting any evidence on their current revision.",
         "properties": {
+          "automatedRule": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The test that checks a continuous automated control, with its version, such as\n`google-workspace.selected-super-admin-2sv@1`. Optional, only for that type, and always\na test this release knows."
+          },
           "evidenceAssigneeMemberId": {
             "type": [
               "string",
@@ -23313,6 +23340,7 @@
           {
             "type": "object",
             "required": [
+              "evidence",
               "status",
               "controlId"
             ],
@@ -23323,6 +23351,10 @@
                   "null"
                 ],
                 "description": "The control created from this entry."
+              },
+              "evidence": {
+                "$ref": "#/components/schemas/EvidenceSchedule",
+                "description": "How a control adopted from this entry is evidenced."
               },
               "status": {
                 "$ref": "#/components/schemas/EntryStatus"
@@ -28162,12 +28194,17 @@
           "requirements",
           "howToFix",
           "versions",
+          "connectorHealth",
           "state",
           "scopes"
         ],
         "properties": {
           "cadence": {
             "$ref": "#/components/schemas/TestCadence"
+          },
+          "connectorHealth": {
+            "$ref": "#/components/schemas/ConnectorHealth",
+            "description": "The latest recorded health of the source connection, separate from any result."
           },
           "howToFix": {
             "type": "string"
@@ -28214,6 +28251,33 @@
               "$ref": "#/components/schemas/TestRuleVersion"
             },
             "description": "Newest first; the first is the version this release runs."
+          }
+        }
+      },
+      "TestIntendedControl": {
+        "type": "object",
+        "description": "A control whose current revision names the rule as the one that checks it, before any\nresult is pinned to it.",
+        "required": [
+          "controlId",
+          "title",
+          "controlRevision",
+          "ruleVersion"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The control's current revision."
+          },
+          "ruleVersion": {
+            "type": "string",
+            "description": "The rule version the control names."
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -28274,7 +28338,8 @@
         "required": [
           "entry",
           "runs",
-          "controls"
+          "controls",
+          "intendedControls"
         ],
         "properties": {
           "access": {
@@ -28291,10 +28356,18 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TestPinnedControl"
-            }
+            },
+            "description": "Controls that pin one of the rule's checks as evidence."
           },
           "entry": {
             "$ref": "#/components/schemas/TestCatalogEntry"
+          },
+          "intendedControls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestIntendedControl"
+            },
+            "description": "Controls whose current revision names this rule, whether or not it has run."
           },
           "nextAfter": {
             "type": [

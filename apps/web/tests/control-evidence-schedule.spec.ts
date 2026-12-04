@@ -159,7 +159,7 @@ test("lists each evidence period of a quarterly control with the skipped quarter
   await mockWorkspace(page);
   await page.goto(`/?view=controls&control=${accessReview.id}&revision=1`);
   await expect(page.getByRole("heading", { level: 2, name: accessReview.title, exact: true })).toBeVisible();
-  await expect(page.getByText("Periodic manual evidence · Every quarter · 14 days of grace")).toBeVisible();
+  await expect(page.getByText("Recurring evidence · Every quarter · 14 days of grace")).toBeVisible();
   const table = page.getByRole("table", { name: "Evidence periods" });
   await expect(table).toBeVisible();
   const rows = table.getByRole("row");
@@ -173,19 +173,19 @@ test("lists each evidence period of a quarterly control with the skipped quarter
   await capture(page, "control-detail-gap-after");
 });
 
-test("asks for the interval, grace window and assignee only for periodic manual evidence", async ({ page }) => {
+test("asks for the interval, grace window and assignee only for recurring evidence", async ({ page }) => {
   await mockWorkspace(page);
   await page.goto("/?view=controls");
   await page.getByRole("button", { name: "New control" }).click();
   const form = page.getByRole("dialog", { name: "New control definition" });
   await expect(form.getByRole("combobox", { name: "Collection interval" })).toHaveCount(0);
-  await form.getByRole("combobox", { name: "Evidence collection" }).click();
-  await page.getByRole("option", { name: /Periodic manual evidence/ }).click();
+  await form.getByRole("combobox", { name: "Evidence type" }).click();
+  await page.getByRole("option", { name: /^Recurring evidence/ }).click();
   await expect(form.getByRole("combobox", { name: "Collection interval" })).toBeVisible();
   await expect(form.getByLabel("Grace window")).toBeVisible();
   await expect(form.getByRole("combobox", { name: "Evidence assignee" })).toBeVisible();
   await capture(page, "control-form-periodic-after");
-  await form.getByRole("combobox", { name: "Evidence collection" }).click();
-  await page.getByRole("option", { name: /One-time design evidence/ }).click();
+  await form.getByRole("combobox", { name: "Evidence type" }).click();
+  await page.getByRole("option", { name: /^Design evidence/ }).click();
   await expect(form.getByRole("combobox", { name: "Collection interval" })).toHaveCount(0);
 });

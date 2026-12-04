@@ -21,7 +21,7 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
-    control_register::{invalid, not_found, operator},
+    control_register::{evidence_schedule::EvidenceSchedule, invalid, not_found, operator},
     framework_packs::{Origin, WriteBinding, catalogue},
 };
 
@@ -41,6 +41,8 @@ pub(crate) enum EntryStatus {
 pub(crate) struct OfferedEntry {
     #[serde(flatten)]
     entry: library::LibraryEntry,
+    /// How a control adopted from this entry is evidenced.
+    evidence: EvidenceSchedule,
     status: EntryStatus,
     /// The control created from this entry.
     #[schema(required = true)]
@@ -150,6 +152,7 @@ pub(crate) async fn list(
                 None => (EntryStatus::Available, None),
             };
             OfferedEntry {
+                evidence: entry.evidence(),
                 entry: entry.clone(),
                 status,
                 control_id,
@@ -425,6 +428,7 @@ pub(crate) async fn adopt(
                 &input.owner_member_id,
                 today,
                 entry.review_interval,
+                entry.evidence(),
             )?;
             let prefix = format!("adoption:{adoption_id}:{position}");
             let control_id = create_control(&mut tx, &member, &definition, &prefix).await?;
