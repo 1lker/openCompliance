@@ -138,6 +138,29 @@ test("links the same verified scheduled retest to the expired historical excepti
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
 });
 
+test("the action of an incomplete retest lookup shows its whole label on a narrow screen", async ({ page }) => {
+  await mockReview(page, operator, true);
+  await page.route(tasksPath, (route) => route.fulfill({ json: {
+    workspaceId: operator.workspaceId, memberId: operator.memberId,
+    tasks: [{ ...task, id: "100", failureCheckId: "unrelated-check" }], nextBefore: "99",
+  } }));
+  await page.route(exceptionPath, (route) => route.fulfill({ json: envelope(operator, fixture) }));
+  await page.goto(evidenceUrl);
+  const governance = await openHistoricalException(page);
+  await governance.getByRole("button", { name: "Choose verified retest" }).press("Enter");
+  const picker = governance.getByRole("region", { name: "Choose verified retest" });
+  const action = picker.getByRole("button", { name: "Search older remediations" });
+  await expect(action).toBeVisible();
+  // Neither the action nor anything inside it holds more than it shows.
+  const clipped = await action.evaluate((button) => [button, ...button.querySelectorAll("*")]
+    .filter((node) => node.scrollWidth > node.clientWidth).length);
+  expect(clipped).toBe(0);
+  const box = (await action.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+});
+
 test("a reviewer sees the saved retest without catalogues or access to the proof check", async ({ page }) => {
   await mockReview(page, reviewer);
   let taskReads = 0;
