@@ -260,11 +260,10 @@ pub(crate) struct Freshness {
     pub(crate) date: Option<chrono::NaiveDate>,
 }
 
-/// SQL: a control's evidence records (manual records and linked check results) with the dates
-/// they cover, the date the activity happened and whether the record is still valid on `day`.
-/// `revision` limits them to one control revision; `None` reads every revision. A record counts
-/// for a period when it is valid and `covers` overlaps the period: freshness and the period
-/// list both apply that rule to these rows.
+/// SQL: a control's evidence records (manual records and linked check results) with the control
+/// revision they were recorded on, the dates they cover, the date the activity happened and
+/// whether the record is still valid on `day`. `revision` limits them to one control revision;
+/// `None` reads every revision.
 fn dated_evidence(workspace: &str, control: &str, revision: Option<&str>, day: &str) -> String {
     let on_revision = |table: &str| {
         revision.map_or_else(String::new, |revision| {
@@ -273,41 +272,70 @@ fn dated_evidence(workspace: &str, control: &str, revision: Option<&str>, day: &
     };
     let (manual_revision, link_revision) = (on_revision("manual"), on_revision("link"));
     format!(
-        "SELECT daterange(COALESCE(manual.covers_from,manual.evidence_on),
+        "SELECT manual.control_revision AS revision,
+                daterange(COALESCE(manual.covers_from,manual.evidence_on),
                           COALESCE(manual.covers_to,manual.evidence_on),'[]') AS covers,
                 manual.evidence_on AS dated_on,
                 manual.valid_until IS NULL OR manual.valid_until>={day} AS valid
          FROM control_manual_evidence manual
          WHERE (manual.workspace_id,manual.control_id)=({workspace},{control}){manual_revision}
          UNION ALL
-         SELECT daterange((link.checked_at AT TIME ZONE 'UTC')::date,(link.checked_at AT TIME ZONE 'UTC')::date,'[]'),
+         SELECT link.control_revision,
+                daterange((link.checked_at AT TIME ZONE 'UTC')::date,(link.checked_at AT TIME ZONE 'UTC')::date,'[]'),
                 (link.checked_at AT TIME ZONE 'UTC')::date, TRUE
          FROM control_evidence_links link
          WHERE (link.workspace_id,link.control_id)=({workspace},{control}){link_revision}"
     )
 }
 
-/// SQL: the evidence records that count for the schedule period `range` (a daterange
-/// expression): valid on the period's last day, or today while it is under way, and covering
-/// part of it. `revision` limits them to one control revision, as readiness counts them; `None`
-/// reads every revision, as the period list does. The request job asks for no period that has
-/// one.
-fn period_evidence(workspace: &str, control: &str, revision: Option<&str>, range: &str) -> String {
+/// SQL: the control revision a schedule period `range` (a daterange expression) is judged by:
+/// the definition in force on the period's last day. A definition is in force from the UTC day
+/// it was recorded, as the schedule periods count it, so the period under way follows the
+/// current revision and a period that ended before a revision was recorded keeps the revision
+/// in force then.
+fn period_revision(workspace: &str, control: &str, range: &str) -> String {
+    format!(
+        "COALESCE((SELECT max(judged.revision) FROM program_control_revisions judged
+                   WHERE (judged.workspace_id,judged.control_id)=({workspace},{control})
+                     AND (judged.revised_at AT TIME ZONE 'UTC')::date<upper({range})),1)"
+    )
+}
+
+/// SQL: every evidence record of any revision that covers part of the schedule period `range`
+/// (a daterange expression) and is valid on the period's last day, or today while it is under
+/// way, with the `revision` it was recorded on and whether it `counts` for the period: only
+/// records on the period's revision ([`period_revision`]) do. Records on another revision are
+/// listed beside the period and never count for it.
+fn period_evidence(workspace: &str, control: &str, range: &str) -> String {
     let dated = dated_evidence(
         workspace,
         control,
-        revision,
+        None,
         &format!("LEAST(upper({range})-1,{TODAY_UTC})"),
     );
-    format!("SELECT 1 FROM ({dated}) dated WHERE dated.valid AND dated.covers && {range}")
+    let judged = period_revision(workspace, control, range);
+    format!(
+        "SELECT dated.revision,dated.revision=({judged}) AS counts
+         FROM ({dated}) dated WHERE dated.valid AND dated.covers && {range}"
+    )
+}
+
+/// SQL predicate: evidence counts for the schedule period `range` under [`period_evidence`].
+/// This is the one rule for whether a period is covered: the period list, freshness (and so
+/// readiness and Needs attention) and the recurring-request job all read it.
+fn period_covered(workspace: &str, control: &str, range: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM ({}) counted WHERE counted.counts)",
+        period_evidence(workspace, control, range)
+    )
 }
 
 /// SQL: a `LEFT JOIN LATERAL` yielding `freshness` (a [`FreshnessState`] value) and
 /// `freshness_on` for the control revision named by the given column expressions, whose
 /// definition document is `definition`. The current and previous periods are the latest two of
-/// the control's schedule periods, so freshness and the period list share one cut. This is the
-/// one rule for whether a control counts as evidenced: readiness, its counts and Needs
-/// attention all read it.
+/// the control's schedule periods, and whether each is covered is [`period_covered`], so
+/// freshness and the period list give one answer per period. This is the one rule for whether a
+/// control counts as evidenced: readiness, its counts and Needs attention all read it.
 pub(crate) fn freshness_join(
     workspace: &str,
     control: &str,
@@ -315,6 +343,8 @@ pub(crate) fn freshness_join(
     definition: &str,
 ) -> String {
     let dated = dated_evidence(workspace, control, Some(revision), "schedule.day");
+    let covers_current = period_covered(workspace, control, "period.current_period");
+    let covers_previous = period_covered(workspace, control, "period.previous_period");
     format!(
         "LEFT JOIN LATERAL (
             SELECT CASE
@@ -347,8 +377,8 @@ pub(crate) fn freshness_join(
             CROSS JOIN LATERAL (
                 SELECT max(dated.dated_on) AS latest,
                        bool_or(dated.valid) AS any_valid,
-                       bool_or(dated.valid AND dated.covers && period.current_period) AS covers_current,
-                       bool_or(dated.valid AND dated.covers && period.previous_period) AS covers_previous
+                       {covers_current} AS covers_current,
+                       {covers_previous} AS covers_previous
                 FROM ({dated}) dated
             ) evidence
         ) freshness ON TRUE"

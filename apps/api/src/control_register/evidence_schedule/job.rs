@@ -6,7 +6,7 @@ use chrono::NaiveDate;
 use sqlx::PgPool;
 
 use super::{
-    period_evidence,
+    period_covered,
     periods::{PeriodRequestInput, PeriodRequestOutcome, request_period},
 };
 use crate::{
@@ -34,15 +34,10 @@ pub(crate) async fn run_once(pool: &PgPool, day: Option<NaiveDate>) -> Result<u6
 
 /// SQL: the applicable controls with a periodic schedule, of workspace `$2` and control `$3`
 /// when given, whose schedule period containing `$1` (today when null) has neither a request
-/// nor evidence on the control's current revision that counts for it.
+/// nor evidence that counts for it ([`period_covered`]).
 fn due_controls() -> String {
     let day = format!("COALESCE($1::date,{TODAY_UTC})");
-    let evidence = period_evidence(
-        "c.workspace_id",
-        "c.id",
-        Some("COALESCE(latest.revision,1)"),
-        "current.period",
-    );
+    let covered = period_covered("c.workspace_id", "c.id", "current.period");
     format!(
         "SELECT c.workspace_id,c.id
          FROM program_controls c
@@ -61,7 +56,7 @@ fn due_controls() -> String {
                WHERE (existing.workspace_id,existing.control_id)=(c.workspace_id,c.id)
                  AND daterange(existing.period_start,existing.period_end,'[]') && current.period
            )
-           AND NOT EXISTS ({evidence})
+           AND NOT {covered}
          ORDER BY c.workspace_id,c.id"
     )
 }

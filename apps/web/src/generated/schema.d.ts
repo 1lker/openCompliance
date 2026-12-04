@@ -4004,11 +4004,20 @@ export interface components {
             end: string;
             /**
              * Format: int64
-             * @description Evidence records (manual records and linked check results) of any control revision that
+             * @description Evidence records (manual records and linked check results) on the period's revision that
              *     cover the period and were valid on its last day, or today while it is under way.
              */
             evidenceCount: number;
+            /** @description Records on other revisions that would otherwise cover the period, oldest revision first. */
+            otherRevisionEvidence: components["schemas"]["OtherRevisionEvidence"][];
             request: null | components["schemas"]["PeriodRequest"];
+            /**
+             * Format: int32
+             * @description The control revision the period is judged by: the one in force on its last day. The
+             *     period under way follows the current revision; a period that ended before a revision was
+             *     recorded keeps the revision in force then.
+             */
+            revision: number;
             /** Format: date */
             start: string;
             state: components["schemas"]["EvidencePeriodState"];
@@ -4029,6 +4038,11 @@ export interface components {
              *     interval that was in force when it began.
              */
             periods: components["schemas"]["EvidencePeriod"][];
+            /**
+             * Format: int32
+             * @description The control's current revision.
+             */
+            revision: number;
         };
         /** @enum {string} */
         EvidencePeriodState: "covered" | "gap" | "open";
@@ -4917,6 +4931,19 @@ export interface components {
         };
         /** @enum {string} */
         Origin: "shipped" | "custom";
+        /**
+         * @description Evidence records that cover a period but were recorded on another control revision than the
+         *     one the period is judged by. They are shown with the period and never count for it.
+         */
+        OtherRevisionEvidence: {
+            /** Format: int64 */
+            evidenceCount: number;
+            /**
+             * Format: int32
+             * @description The control revision the records were recorded on.
+             */
+            revision: number;
+        };
         /** @enum {string} */
         Outcome: "passed" | "failed" | "insufficient_evidence";
         OverdueCursor: {

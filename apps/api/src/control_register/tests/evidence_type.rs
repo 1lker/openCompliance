@@ -773,8 +773,8 @@ async fn controls_adopted_before_the_change_take_their_type_from_the_snapshot_wi
     assert_eq!(
         periods["periods"],
         json!([{
-            "start": current_start, "end": current_end, "state": "open",
-            "evidenceCount": 0, "request": null
+            "start": current_start, "end": current_end, "state": "open", "revision": 2,
+            "evidenceCount": 0, "otherRevisionEvidence": [], "request": null
         }])
     );
     // The first run asks only for the period no evidence counts for yet, and the request is not

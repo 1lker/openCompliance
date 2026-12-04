@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
-use super::{EvidenceCadence, EvidenceInterval, period_evidence};
+use super::{EvidenceCadence, EvidenceInterval, period_covered, period_evidence, period_revision};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
@@ -67,12 +67,22 @@ pub(crate) struct PersonRef {
 #[derive(Clone, Copy, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 enum EvidencePeriodState {
-    /// At least one evidence record covers the period.
+    /// At least one evidence record on the period's revision covers the period.
     Covered,
-    /// The period ended without evidence.
+    /// The period ended without evidence on its revision.
     Gap,
-    /// The current period, with no evidence yet.
+    /// The current period, with no evidence on the current revision yet.
     Open,
+}
+
+/// Evidence records that cover a period but were recorded on another control revision than the
+/// one the period is judged by. They are shown with the period and never count for it.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct OtherRevisionEvidence {
+    /// The control revision the records were recorded on.
+    revision: i32,
+    evidence_count: i64,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -96,9 +106,15 @@ struct EvidencePeriod {
     /// Last day of the period.
     end: NaiveDate,
     state: EvidencePeriodState,
-    /// Evidence records (manual records and linked check results) of any control revision that
+    /// The control revision the period is judged by: the one in force on its last day. The
+    /// period under way follows the current revision; a period that ended before a revision was
+    /// recorded keeps the revision in force then.
+    revision: i32,
+    /// Evidence records (manual records and linked check results) on the period's revision that
     /// cover the period and were valid on its last day, or today while it is under way.
     evidence_count: i64,
+    /// Records on other revisions that would otherwise cover the period, oldest revision first.
+    other_revision_evidence: Vec<OtherRevisionEvidence>,
     #[schema(required = true)]
     request: Option<PeriodRequest>,
 }
@@ -114,6 +130,7 @@ pub(crate) struct PeriodQuery {
 #[derive(FromRow)]
 struct PeriodSnapshot {
     as_of: DateTime<Utc>,
+    revision: i32,
     cadence: Option<String>,
     evidence_interval: Option<String>,
     periods: DbJson<Vec<EvidencePeriod>>,
@@ -124,6 +141,8 @@ struct PeriodSnapshot {
 pub(crate) struct EvidencePeriodPage {
     access: Member,
     as_of: DateTime<Utc>,
+    /// The control's current revision.
+    revision: i32,
     #[schema(required = true)]
     evidence_cadence: Option<EvidenceCadence>,
     #[schema(required = true)]
@@ -187,9 +206,9 @@ pub(crate) async fn list(
     let assignee = person("request.assignee_member_id");
     let reassigned = person("period.reassigned_from_member_id");
     let overdue = date_overdue("request.due_on");
-    // Valid on the period's last day, or today while the period is under way: for the current
-    // period this is the rule freshness applies.
-    let evidence = period_evidence("$1", "$2", None, "periods.range");
+    let judged = period_revision("$1", "$2", "periods.range");
+    let covered = period_covered("$1", "$2", "periods.range");
+    let evidence = period_evidence("$1", "$2", "periods.range");
     let snapshot = sqlx::query_as::<_, PeriodSnapshot>(&format!(
         "WITH control AS MATERIALIZED ({current}),
          periods AS (
@@ -201,7 +220,14 @@ pub(crate) async fn list(
          ), described AS (
             SELECT lower(periods.range) AS start,upper(periods.range)-1 AS last_day,
                    upper(periods.range)<={TODAY_UTC} AS ended,
-                   (SELECT count(*) FROM ({evidence}) evidence) AS evidence_count,
+                   {judged} AS revision,
+                   {covered} AS covered,
+                   (SELECT count(*) FILTER (WHERE evidence.counts) FROM ({evidence}) evidence) AS evidence_count,
+                   (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+                               'revision',other.revision,'evidenceCount',other.records
+                           ) ORDER BY other.revision),'[]'::jsonb)
+                    FROM (SELECT evidence.revision,count(*) AS records FROM ({evidence}) evidence
+                          WHERE NOT evidence.counts GROUP BY evidence.revision) other) AS other_revision_evidence,
                    (SELECT jsonb_build_object(
                         'id',request.id::text,
                         'submitted',NOT {REQUEST_UNSUBMITTED},
@@ -213,13 +239,14 @@ pub(crate) async fn list(
                     WHERE (period.workspace_id,period.control_id)=($1,$2) AND period.period_start=lower(periods.range)) AS request
             FROM periods
          )
-         SELECT statement_timestamp() AS as_of,
+         SELECT statement_timestamp() AS as_of,control.revision,
                 control.definition->>'evidenceCadence' AS cadence,
                 control.definition->>'evidenceInterval' AS evidence_interval,
                 COALESCE((SELECT jsonb_agg(jsonb_build_object(
                     'start',start,'end',last_day,
-                    'state',CASE WHEN evidence_count>0 THEN 'covered' WHEN ended THEN 'gap' ELSE 'open' END,
-                    'evidenceCount',evidence_count,'request',request
+                    'state',CASE WHEN covered THEN 'covered' WHEN ended THEN 'gap' ELSE 'open' END,
+                    'revision',revision,'evidenceCount',evidence_count,
+                    'otherRevisionEvidence',other_revision_evidence,'request',request
                 ) ORDER BY start DESC) FROM described),'[]'::jsonb) AS periods
          FROM control"
     ))
@@ -243,6 +270,7 @@ pub(crate) async fn list(
     Ok(Json(EvidencePeriodPage {
         access: member,
         as_of: snapshot.as_of,
+        revision: snapshot.revision,
         evidence_cadence: parse(snapshot.cadence)?,
         evidence_interval: parse(snapshot.evidence_interval)?,
         periods,

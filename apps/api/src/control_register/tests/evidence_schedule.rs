@@ -1581,6 +1581,106 @@ async fn a_revised_control_is_asked_for_a_period_only_its_earlier_revision_cover
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_revised_control_gets_one_answer_per_period_from_the_list_readiness_and_the_job() {
+    let fixture = fixture().await;
+    let current = fixture.period("monthly", fixture.today).await;
+    let before = fixture.period("monthly", previous(current.0, 1)).await;
+    let control = fixture
+        .control(
+            "revised-monthly",
+            "periodic_manual",
+            Some("monthly"),
+            None,
+            None,
+        )
+        .await;
+    // Revision 1 has a record for last month and one dated today.
+    fixture.evidence(control, before.1, Some(before)).await;
+    fixture.evidence(control, fixture.today, None).await;
+    // Revision 2 takes effect today, so last month ended under revision 1. Its only record is
+    // dated before last month, and its grace window is still open today.
+    fixture
+        .revise_on(control, 2, Some("monthly"), fixture.today)
+        .await;
+    fixture.link(control, 2).await;
+    let grace = (fixture.today - current.0).num_days() + 1;
+    sqlx::query(
+        "UPDATE program_control_revisions
+         SET definition=definition||jsonb_build_object('evidenceGraceDays',$3::integer)
+         WHERE workspace_id=$1 AND control_id=$2 AND revision=2",
+    )
+    .bind(&fixture.workspace)
+    .bind(control)
+    .bind(i32::try_from(grace).unwrap())
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO control_manual_evidence
+            (workspace_id,control_id,control_revision,title,document_reference,document_digest,
+             evidence_on,submitted_by_member_id,request_id)
+         VALUES ($1,$2,2,'Access review','access-review-2','sha256:' || repeat('c',64),$3,'operator','revision-2')",
+    )
+    .bind(&fixture.workspace)
+    .bind(control)
+    .bind(previous(before.0, 1))
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+
+    // The list judges this month by revision 2 and last month by revision 1, and shows the
+    // record revision 2 does not count with the revision it was recorded on.
+    let page = fixture.periods(control, "").await;
+    assert_eq!(page["revision"], 2, "{page}");
+    let listed = |start: NaiveDate| {
+        page["periods"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|period| period["start"] == start.to_string())
+            .cloned()
+            .unwrap()
+    };
+    let (this_month, last_month) = (listed(current.0), listed(before.0));
+    assert_eq!(this_month["state"], "open", "{this_month}");
+    assert_eq!(this_month["revision"], 2);
+    assert_eq!(this_month["evidenceCount"], 0);
+    assert_eq!(
+        this_month["otherRevisionEvidence"],
+        json!([{"revision": 1, "evidenceCount": 1}])
+    );
+    assert_eq!(last_month["state"], "covered", "{last_month}");
+    assert_eq!(last_month["revision"], 1);
+    assert_eq!(last_month["evidenceCount"], 1);
+    assert_eq!(last_month["otherRevisionEvidence"], json!([]));
+
+    // Readiness reads the same two answers: this month is not covered, last month is, and the
+    // grace window is open, so the control is due soon.
+    let row = fixture.row(control).await;
+    assert_eq!(row["freshness"]["state"], "due_soon", "{row}");
+
+    // The job asks for this month and not for last month.
+    assert_eq!(
+        job::run_for(&fixture.pool, Some(before.0), Some(&fixture.workspace))
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(fixture.request_rows(control).await, 0);
+    assert_eq!(
+        job::run_for(&fixture.pool, None, Some(&fixture.workspace))
+            .await
+            .unwrap(),
+        1
+    );
+    let page = fixture.periods(control, "").await;
+    assert_eq!(page["periods"][0]["start"], current.0.to_string());
+    assert_eq!(page["periods"][0]["state"], "open");
+    assert!(page["periods"][0]["request"].is_object(), "{page}");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn evidence_recorded_while_the_job_waits_for_the_control_is_seen_and_no_request_is_made() {
     let fixture = fixture().await;
     let control = fixture

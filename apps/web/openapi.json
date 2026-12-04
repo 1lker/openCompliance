@@ -22496,7 +22496,9 @@
           "start",
           "end",
           "state",
+          "revision",
           "evidenceCount",
+          "otherRevisionEvidence",
           "request"
         ],
         "properties": {
@@ -22508,7 +22510,14 @@
           "evidenceCount": {
             "type": "integer",
             "format": "int64",
-            "description": "Evidence records (manual records and linked check results) of any control revision that\ncover the period and were valid on its last day, or today while it is under way."
+            "description": "Evidence records (manual records and linked check results) on the period's revision that\ncover the period and were valid on its last day, or today while it is under way."
+          },
+          "otherRevisionEvidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OtherRevisionEvidence"
+            },
+            "description": "Records on other revisions that would otherwise cover the period, oldest revision first."
           },
           "request": {
             "oneOf": [
@@ -22519,6 +22528,11 @@
                 "$ref": "#/components/schemas/PeriodRequest"
               }
             ]
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The control revision the period is judged by: the one in force on its last day. The\nperiod under way follows the current revision; a period that ended before a revision was\nrecorded keeps the revision in force then."
           },
           "start": {
             "type": "string",
@@ -22534,6 +22548,7 @@
         "required": [
           "access",
           "asOf",
+          "revision",
           "evidenceCadence",
           "evidenceInterval",
           "periods",
@@ -22581,6 +22596,11 @@
               "$ref": "#/components/schemas/EvidencePeriod"
             },
             "description": "Up to 30 periods of the schedule within the range, newest first. Each period keeps the\ninterval that was in force when it began."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The control's current revision."
           }
         }
       },
@@ -25836,6 +25856,25 @@
           "shipped",
           "custom"
         ]
+      },
+      "OtherRevisionEvidence": {
+        "type": "object",
+        "description": "Evidence records that cover a period but were recorded on another control revision than the\none the period is judged by. They are shown with the period and never count for it.",
+        "required": [
+          "revision",
+          "evidenceCount"
+        ],
+        "properties": {
+          "evidenceCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The control revision the records were recorded on."
+          }
+        }
       },
       "Outcome": {
         "type": "string",
