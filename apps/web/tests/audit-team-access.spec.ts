@@ -1,9 +1,12 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { scanAccessibility } from "./support/accessibility";
 import {
   mockOperatorWorld, mockReviewerWorld, northwindWorld, operator, priya, reviewerEngagements,
 } from "./support/auditTeamMocks";
 import { routeChecks } from "./support/checkRoutes";
+
+/** The fill of a button, which tells a primary action from a destructive one without reading its label. */
+const fillOf = (button: Locator) => button.evaluate((element) => getComputedStyle(element).backgroundColor);
 
 async function expectAccessible(page: Page) {
   const results = await scanAccessibility(page, (axe) =>
@@ -59,6 +62,7 @@ test("operator releases, invites with a one-time code shown once, removes a revi
   await expect(release).toContainText("from 4 Jan 2027 to 31 Mar 2027");
   await expect(release).toContainText("cannot be undone");
   await expect(release.getByRole("button", { name: "Cancel" })).toBeFocused();
+  const primaryFill = await fillOf(release.getByRole("button", { name: "Release" }));
   await release.getByRole("button", { name: "Cancel" }).click();
   expect(world.writes.map(({ path }) => path)).not.toContain("/api/audit-engagements/eng-1/release");
   await detail.getByRole("button", { name: "Release to audit team" }).click();
@@ -111,7 +115,10 @@ test("operator releases, invites with a one-time code shown once, removes a revi
 
   await detail.getByRole("button", { name: "More engagement actions" }).click();
   await page.getByRole("menuitem", { name: "Complete engagement" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Complete engagement" }).click();
+  const complete = page.getByRole("alertdialog").getByRole("button", { name: "Complete engagement" });
+  // Completion can be reopened, so it confirms with the primary action; red is for what cannot be undone.
+  expect(await fillOf(complete)).toBe(primaryFill);
+  await complete.click();
   await expect(detail.getByText("Engagement completed")).toBeVisible();
   await expect(detail.getByRole("button", { name: "Invite reviewer" })).toHaveCount(0);
   await expect(detail.getByRole("button", { name: /Actions for/ })).toHaveCount(0);

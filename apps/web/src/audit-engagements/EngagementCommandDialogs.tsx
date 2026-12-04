@@ -131,6 +131,7 @@ export function EngagementCommandDialogs({ open, engagement, busy, error, onClos
         title={`Complete ${engagement.title}?`}
         description="Selections and dispositions become read-only for everyone, and the audit team's access ends now. An operator can reopen it with a reason."
         actionLabel="Complete engagement"
+        actionVariant="primary"
         isActionLoading={busy}
         onAction={onComplete}
       />
