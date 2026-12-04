@@ -81,6 +81,7 @@ function WorkspaceApp({
   useQuerySessionScope(sessionKey, onAccessChange);
   const [memberAddRequest, setMemberAddRequest] = useState(0);
   const [controlCreateRequest, setControlCreateRequest] = useState(0);
+  const [starterRequest, setStarterRequest] = useState(0);
   const [engagementCreateRequest, setEngagementCreateRequest] = useState(0);
   const [connectorValidateRequest, setConnectorValidateRequest] = useState(0);
   const roleSwitch = (layout: "rail" | "collapsed" | "topbar") => access && <ExampleRoleMenu access={access} layout={layout} />;
@@ -101,6 +102,7 @@ function WorkspaceApp({
   const shellActions = {
     memberAddRequest,
     controlCreateRequest,
+    starterRequest,
     engagementCreateRequest,
     connectorValidateRequest,
     setupCheck,
@@ -255,7 +257,7 @@ function WorkspaceApp({
             onEnd={endSession}
           />
         ) : access?.role === "operator" && view === "frameworks" && !verifyingNavigation && !hideProtectedContent
-          ? frameworkHeaderAction(search, { access, onNavigateSearch, onAccessChange })
+          ? frameworkHeaderAction(search, { access, onNavigateSearch, onAccessChange, onAddStarter: () => setStarterRequest((count) => count + 1) })
           : undefined}
       >
         {signOutState.error && (
