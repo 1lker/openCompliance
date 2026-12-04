@@ -184,10 +184,14 @@ test("a proposal whose evidence changed reads as no longer decidable and a new p
   await expect(chain.getByText(/^Waiting since/)).toHaveCount(0);
   await expect(governance(page).locator(".astryx-badge")).toHaveCount(0);
   await expect(governance(page).getByRole("button", { name: /Renew exception|Record exception decision/ })).toHaveCount(0);
+  // It has no expiry, and the check offers one way to propose.
+  await expect(chain.locator(`time[datetime="${undecidable.expiresAt}"]`)).toHaveCount(0);
+  await expect(chain.locator(`time[datetime="${undecidable.proposedAt}"]`)).toHaveCount(1);
+  await expect(governance(page).getByRole("button", { name: /propose/i })).toHaveCount(1);
   await accessible(page);
   await contained(page);
-  // Both controls open the same proposal, which names nothing to renew.
-  await chain.getByRole("button", { name: "Propose a new exception", exact: true }).click();
+  // The proposal names nothing to renew.
+  await governance(page).getByRole("button", { name: "Propose exception", exact: true }).click();
   const form = governance(page).getByRole("region", { name: "Propose exception", exact: true });
   await form.getByRole("combobox", { name: /^Exception owner/ }).click();
   await page.getByRole("option", { name: `${owner.displayName} · Operator`, exact: true }).click();

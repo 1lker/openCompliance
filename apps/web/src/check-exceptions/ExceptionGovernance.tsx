@@ -27,6 +27,7 @@ import "./check-exceptions.css";
 
 const decisionLabels: Record<"approved" | "rejected", string> = { approved: "Approved", rejected: "Rejected" };
 const undecidableNote = "The evidence it was proposed on changed. A new proposal is the way forward.";
+const undecidableProposeNote = "The evidence it was proposed on changed. Use Propose exception below to make a new proposal.";
 
 function ExceptionRecord({ proposal }: { proposal: CheckException }) {
   const { decision } = proposal;
@@ -42,7 +43,9 @@ function ExceptionRecord({ proposal }: { proposal: CheckException }) {
             : <Identifier value={proposal.proposedByMemberId} label="proposer member ID" />}
         </MetadataListItem>
         <MetadataListItem label="Proposed"><DateText value={proposal.proposedAt} withTime /></MetadataListItem>
-        <MetadataListItem label="Expires"><DateText value={proposal.expiresAt} withTime /></MetadataListItem>
+        {proposal.state !== "undecidable" && (
+          <MetadataListItem label="Expires"><DateText value={proposal.expiresAt} withTime /></MetadataListItem>
+        )}
         {proposal.riskTitle && (
           <MetadataListItem label="Accepted risk"><Text weight="semibold">{proposal.riskTitle}</Text></MetadataListItem>
         )}
@@ -75,15 +78,14 @@ function ExceptionRecord({ proposal }: { proposal: CheckException }) {
 /**
  * The earlier exceptions of the check, newest first: what this one renews. `earlier` is the newest
  * page and `nextBefore` pages through the older ones. An exception that can no longer be decided
- * says so, and `onPropose` (given when the viewer may propose) opens the proposal that replaces
- * `proposeTarget`, the newest of them.
+ * says so, and has no expiry; `proposeTarget` (given when the viewer may propose) is the one a new
+ * proposal replaces, whose note points to the check's own propose action.
  */
-function RenewalChain({ checkId, earlier, nextBefore, proposeTarget, onPropose, onAccessError }: {
+function RenewalChain({ checkId, earlier, nextBefore, proposeTarget, onAccessError }: {
   checkId: string;
   earlier: CheckException[];
   nextBefore: string | null;
   proposeTarget?: string;
-  onPropose?: () => void;
   onAccessError: (failure: ApiError) => void;
 }) {
   const headingId = useId();
@@ -100,16 +102,15 @@ function RenewalChain({ checkId, earlier, nextBefore, proposeTarget, onPropose, 
               <VStack gap={1}>
                 <HStack gap={3} wrap="wrap">
                   <Text type="supporting" color="secondary">Proposed <DateText value={item.proposedAt} /></Text>
-                  {item.state !== "expired" && <DueText date={item.expiresAt} state="none" prefix="Expires" />}
+                  {item.state !== "expired" && item.state !== "undecidable" && (
+                    <DueText date={item.expiresAt} state="none" prefix="Expires" />
+                  )}
                   {item.riskTitle && <Text type="supporting" color="secondary">Risk {item.riskTitle}</Text>}
                 </HStack>
                 {item.state === "undecidable" && (
-                  <HStack gap={2} wrap="wrap" vAlign="center">
-                    <Text type="supporting" color="secondary">{undecidableNote}</Text>
-                    {onPropose && item.id === proposeTarget && (
-                      <Button label="Propose a new exception" variant="ghost" size="sm" onClick={onPropose} />
-                    )}
-                  </HStack>
+                  <Text type="supporting" color="secondary">
+                    {item.id === proposeTarget ? undecidableProposeNote : undecidableNote}
+                  </Text>
                 )}
               </VStack>
             )} />
@@ -260,8 +261,7 @@ export default function ExceptionGovernance({
         <RenewalChain key={`${checkId}:${vm.data.earlierNextBefore}`} checkId={checkId} nextBefore={vm.data.earlierNextBefore}
           earlier={vm.data.earlier.filter((item) =>
             item.id !== vm.data?.coveredBy?.exceptionId && item.id !== vm.pendingElsewhere?.id)}
-          proposeTarget={vm.replacedByProposal} onPropose={vm.canPropose ? () => open("proposal") : undefined}
-          onAccessError={vm.ownerAccessError} />
+          proposeTarget={vm.canPropose ? vm.replacedByProposal : undefined} onAccessError={vm.ownerAccessError} />
       )}
       {canEdit && !showingForm && (
         <HStack gap={2} wrap="wrap">
