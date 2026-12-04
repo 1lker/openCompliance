@@ -6331,10 +6331,10 @@
             }
           },
           "401": {
-            "description": "Sign-in required"
+            "description": "Sign-in required; or a current session is required"
           },
           "403": {
-            "description": "Operator access required"
+            "description": "Operator access required; or the route does not admit the member's role"
           },
           "404": {
             "description": "Unavailable in the public demo"
@@ -6352,7 +6352,7 @@
           {
             "name": "code",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -6360,7 +6360,15 @@
           {
             "name": "state",
             "in": "query",
-            "required": true,
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -6377,8 +6385,8 @@
               }
             }
           },
-          "400": {
-            "description": "Invalid Slack install response"
+          "303": {
+            "description": "The install was cancelled or its answer is invalid; back to the Slack connection screen, which names the reason"
           }
         }
       }
@@ -6401,25 +6409,13 @@
         },
         "responses": {
           "303": {
-            "description": "Connected; back to the Slack connection screen"
-          },
-          "400": {
-            "description": "Expired, used or invalid install"
+            "description": "Back to the Slack connection screen. A refused install names its reason in the slackError search parameter: an expired, used or invalid install, another Slack team (its token is revoked), or Slack unavailable"
           },
           "401": {
-            "description": "Sign-in required"
+            "description": "Sign-in required; or a current session is required"
           },
           "403": {
-            "description": "Operator access or the request origin was refused"
-          },
-          "404": {
-            "description": "No Slack connector for this workspace"
-          },
-          "409": {
-            "description": "The install is for another Slack team; its token was revoked"
-          },
-          "502": {
-            "description": "Slack was unavailable"
+            "description": "Operator access or the request origin was refused; or the route does not admit the member's role"
           }
         }
       }
@@ -6442,13 +6438,16 @@
             }
           },
           "401": {
-            "description": "Sign-in required"
+            "description": "Sign-in required; or a current session is required"
           },
           "403": {
-            "description": "Operator access or the request origin was refused"
+            "description": "Operator access or the request origin was refused; or the route does not admit the member's role"
           },
           "404": {
             "description": "No Slack connection in this workspace"
+          },
+          "409": {
+            "description": "The connection was replaced while its token was revoked; nothing was deleted"
           },
           "502": {
             "description": "Slack could not revoke the token; nothing was deleted"
@@ -6474,13 +6473,13 @@
             }
           },
           "401": {
-            "description": "Sign-in required"
+            "description": "Sign-in required; or a current session is required"
           },
           "403": {
-            "description": "Operator access or the request origin was refused"
+            "description": "Operator access or the request origin was refused; or the route does not admit the member's role"
           },
           "404": {
-            "description": "No Slack connection in this workspace"
+            "description": "No Slack connection in this workspace, or it changed during the run"
           },
           "500": {
             "description": "The run could not be recorded"
@@ -6519,10 +6518,10 @@
             "description": "Invalid schedule"
           },
           "401": {
-            "description": "Sign-in required"
+            "description": "Sign-in required; or a current session is required"
           },
           "403": {
-            "description": "Operator access or the request origin was refused"
+            "description": "Operator access or the request origin was refused; or the route does not admit the member's role"
           },
           "404": {
             "description": "No Slack connection in this workspace"
@@ -6561,16 +6560,16 @@
             "description": "Invalid schedule"
           },
           "401": {
-            "description": "Sign-in required"
+            "description": "Sign-in required; or a current session is required"
           },
           "403": {
-            "description": "Operator access or the request origin was refused"
+            "description": "Operator access or the request origin was refused; or the route does not admit the member's role"
           },
           "404": {
             "description": "No Slack connector for this workspace"
           },
           "409": {
-            "description": "The token belongs to another Slack team or was refused"
+            "description": "The token belongs to another Slack team or was refused, or the Enterprise install was asked for where the server accepts a workspace"
           },
           "502": {
             "description": "Slack was unavailable"
@@ -6596,10 +6595,10 @@
             }
           },
           "401": {
-            "description": "Sign-in required"
+            "description": "Sign-in required; or a current session is required"
           },
           "403": {
-            "description": "Operator access or the request origin was refused"
+            "description": "Operator access or the request origin was refused; or the route does not admit the member's role"
           },
           "404": {
             "description": "No Slack connection in this workspace"
@@ -34709,7 +34708,8 @@
           "requiredScopes",
           "connection",
           "latestRun",
-          "health"
+          "health",
+          "enterpriseInstallOffered"
         ],
         "properties": {
           "configured": {
@@ -34725,6 +34725,10 @@
                 "$ref": "#/components/schemas/SlackConnectionDetails"
               }
             ]
+          },
+          "enterpriseInstallOffered": {
+            "type": "boolean",
+            "description": "An org-level Enterprise install can succeed here: the team ID the server accepts is the\nEnterprise organization's. Otherwise the server administrator changes the Slack app and\nthe team ID first."
           },
           "health": {
             "$ref": "#/components/schemas/ConnectorHealth",
@@ -34916,7 +34920,7 @@
         "properties": {
           "enterpriseInstall": {
             "type": "boolean",
-            "description": "When connecting: the workspace belongs to a Slack Enterprise organization, so the app is\ninstalled on the whole organization and also asks for `admin.users:read`. A schedule\nchange keeps the install as it is."
+            "description": "When connecting: the workspace belongs to a Slack Enterprise organization, so the app is\ninstalled on the whole organization and also asks for `admin.users:read`. Accepted only\nwhere `enterpriseInstallOffered` is true. A schedule change keeps the install as it is."
           },
           "intervalHours": {
             "type": "integer",

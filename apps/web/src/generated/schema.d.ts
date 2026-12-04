@@ -7158,6 +7158,12 @@ export interface components {
             /** @description Whether this installation has a Slack connector for this workspace. */
             configured: boolean;
             connection: null | components["schemas"]["SlackConnectionDetails"];
+            /**
+             * @description An org-level Enterprise install can succeed here: the team ID the server accepts is the
+             *     Enterprise organization's. Otherwise the server administrator changes the Slack app and
+             *     the team ID first.
+             */
+            enterpriseInstallOffered: boolean;
             /** @description Connection health, recorded separately from every test outcome. */
             health: components["schemas"]["ConnectorHealth"];
             installMethod: null | components["schemas"]["SlackInstallMethod"];
@@ -7224,8 +7230,8 @@ export interface components {
         SlackScheduleRequest: {
             /**
              * @description When connecting: the workspace belongs to a Slack Enterprise organization, so the app is
-             *     installed on the whole organization and also asks for `admin.users:read`. A schedule
-             *     change keeps the install as it is.
+             *     installed on the whole organization and also asks for `admin.users:read`. Accepted only
+             *     where `enterpriseInstallOffered` is true. A schedule change keeps the install as it is.
              */
             enterpriseInstall?: boolean;
             /** Format: int32 */
@@ -13167,14 +13173,14 @@ export interface operations {
                     "application/json": components["schemas"]["SlackConnection"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Operator access required */
+            /** @description Operator access required; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13192,9 +13198,10 @@ export interface operations {
     };
     returnSlackInstall: {
         parameters: {
-            query: {
-                code: string;
-                state: string;
+            query?: {
+                code?: string;
+                state?: string;
+                error?: string;
             };
             header?: never;
             path?: never;
@@ -13211,8 +13218,8 @@ export interface operations {
                     "text/html": string;
                 };
             };
-            /** @description Invalid Slack install response */
-            400: {
+            /** @description The install was cancelled or its answer is invalid; back to the Slack connection screen, which names the reason */
+            303: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13233,50 +13240,22 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Connected; back to the Slack connection screen */
+            /** @description Back to the Slack connection screen. A refused install names its reason in the slackError search parameter: an expired, used or invalid install, another Slack team (its token is revoked), or Slack unavailable */
             303: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Expired, used or invalid install */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Operator access or the request origin was refused */
+            /** @description Operator access or the request origin was refused; or the route does not admit the member's role */
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No Slack connector for this workspace */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The install is for another Slack team; its token was revoked */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Slack was unavailable */
-            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13302,14 +13281,14 @@ export interface operations {
                     "application/json": components["schemas"]["SlackConnection"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Operator access or the request origin was refused */
+            /** @description Operator access or the request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13318,6 +13297,13 @@ export interface operations {
             };
             /** @description No Slack connection in this workspace */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The connection was replaced while its token was revoked; nothing was deleted */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13350,21 +13336,21 @@ export interface operations {
                     "application/json": components["schemas"]["SlackConnection"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Operator access or the request origin was refused */
+            /** @description Operator access or the request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description No Slack connection in this workspace */
+            /** @description No Slack connection in this workspace, or it changed during the run */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -13409,14 +13395,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Operator access or the request origin was refused */
+            /** @description Operator access or the request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13461,14 +13447,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Operator access or the request origin was refused */
+            /** @description Operator access or the request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13482,7 +13468,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The token belongs to another Slack team or was refused */
+            /** @description The token belongs to another Slack team or was refused, or the Enterprise install was asked for where the server accepts a workspace */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13516,14 +13502,14 @@ export interface operations {
                     "application/json": components["schemas"]["SlackConnection"];
                 };
             };
-            /** @description Sign-in required */
+            /** @description Sign-in required; or a current session is required */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Operator access or the request origin was refused */
+            /** @description Operator access or the request origin was refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
