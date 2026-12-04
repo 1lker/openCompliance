@@ -29216,6 +29216,16 @@
           "id": {
             "type": "string"
           },
+          "identifiers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ObservationIdentifier"
+            },
+            "description": "What names this observation's record at its source (a GitHub account and review number),\nfor the check's Details. Absent on an observation recorded without any."
+          },
           "label": {
             "type": "string"
           },
@@ -29224,6 +29234,21 @@
             "format": "date-time"
           },
           "source": {
+            "type": "string"
+          }
+        }
+      },
+      "ObservationIdentifier": {
+        "type": "object",
+        "required": [
+          "label",
+          "value"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
             "type": "string"
           }
         }

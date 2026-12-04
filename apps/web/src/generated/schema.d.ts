@@ -5555,6 +5555,10 @@ export interface components {
         Observation: {
             detail: string;
             id: string;
+            /**
+             * @description What names this observation's record at its source (a GitHub account and review number),
+             *     for the check's Details. Absent on an observation recorded without any.
+             */
             identifiers?: components["schemas"]["ObservationIdentifier"][] | null;
             label: string;
             /** Format: date-time */
