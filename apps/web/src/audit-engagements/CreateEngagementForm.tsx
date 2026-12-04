@@ -33,7 +33,7 @@ import {
   type SelectionTitles,
 } from "./helpers";
 import { createAuditEngagement } from "./transport";
-import { AsOfDateContext, dayAfter, isPointInTime, MAX_FIRM_CHARS } from "./assurance";
+import { AsOfDateContext, dayAfter, isPointInTime, MAX_FIRM_CHARS, type EngagementScopeEntry } from "./assurance";
 import { EngagementAssuranceFields, type AssuranceInput } from "./EngagementAssuranceFields";
 import { parsePackKey } from "../framework-packs/transport";
 import { useAssuranceChoices } from "./useAssuranceChoices";
@@ -138,6 +138,7 @@ function CreateEngagementForm({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [refusal, setRefusal] = useState<{ period: string; records: readonly RecordPeriod[] }>();
+  const [scopeRefusal, setScopeRefusal] = useState<{ period: string; entries: readonly EngagementScopeEntry[] }>();
   const formRef = useRef<HTMLFormElement>(null);
   const refusalBannerRef = useRef<HTMLDivElement>(null);
   const submittingRef = useRef(false);
@@ -261,6 +262,13 @@ function CreateEngagementForm({
       : [],
     [periodFrom, periodUntil, refusal, selectedRecordKeys],
   );
+  // A scope refusal answers the submitted dates and applies to the entries still chosen.
+  const refusedScopeEntries = useMemo(
+    () => scopeRefusal?.period === `${periodFrom}/${periodUntil}`
+      ? scopeRefusal.entries.filter((entry) => assurance.scopeIds.includes(entry.id))
+      : [],
+    [assurance.scopeIds, periodFrom, periodUntil, scopeRefusal],
+  );
   const refusals = useMemo(
     () => new Map(refused.map((entry) => [periodKey(entry.record), entry])),
     [refused],
@@ -320,6 +328,7 @@ function CreateEngagementForm({
     setSubmitting(true);
     setSubmitError("");
     setRefusal(undefined);
+    setScopeRefusal(undefined);
     const requestId = getRequestId("eng");
     try {
       const created = await createAuditEngagement(
@@ -371,6 +380,9 @@ function CreateEngagementForm({
           } else {
             setSubmitError("The reviewer or a selected evidence record is unavailable in this workspace.");
           }
+        } else if (error.code === "scope_entry_not_in_scope" && error.refusedScopeEntries.length > 0) {
+          setScopeRefusal({ period: `${periodFrom}/${periodUntil}`, entries: error.refusedScopeEntries });
+          setSubmitError("A program scope entry is not in scope on the engagement's dates. Remove it or change the dates.");
         } else if (error.code === "github_window_outside_engagement_period") {
           setSubmitError("The complete collection window must fit within the engagement’s UTC dates.");
         } else if (error.code === "invalid_github_window_sample" || error.code === "invalid_github_population"
@@ -444,6 +456,7 @@ function CreateEngagementForm({
         disabled={submitting}
         atLimit={selectionCount >= 50}
         refusedPolicyIds={refused.flatMap(({ record }) => record.kind === "policy" ? [record.policyId] : [])}
+        refusedScopeEntries={refusedScopeEntries}
         dates={(
           pointInTime ? (
             <DateField

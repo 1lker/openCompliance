@@ -1,10 +1,14 @@
+import { Button } from "@astryxdesign/core/Button";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import type { ReactNode } from "react";
 import { packKey } from "../framework-packs/transport";
-import { ASSURANCE_TYPES, isPointInTime, MAX_FIRM_CHARS, type AssuranceType } from "./assurance";
-import type { useAssuranceChoices } from "./useAssuranceChoices";
+import { scopeDatesText } from "../program-scope/ScopeStatus";
+import {
+  ASSURANCE_TYPES, inScopeText, isPointInTime, MAX_FIRM_CHARS, type AssuranceType, type EngagementScopeEntry,
+} from "./assurance";
+import type { RegisterChoices, useAssuranceChoices } from "./useAssuranceChoices";
 
 export type AssuranceInput = {
   type?: AssuranceType;
@@ -22,11 +26,23 @@ function policiesDescription(type: AssuranceType | undefined) {
     : "Each policy is pinned to every version in force during the period. Until the engagement closes, versions published later for the period are added.";
 }
 
+/** A register that could not be read leaves the engagement creatable without it. */
+function registerDescription(choices: RegisterChoices<unknown>, ready: string) {
+  return choices.status === "error" ? "This list could not be loaded. You can create the engagement without it." : ready;
+}
+
+/** Whether a register's picker takes input: loaded, with at least one record. */
+function usable(choices: RegisterChoices<unknown>) {
+  return choices.status === "ready" && choices.items.length > 0;
+}
+
 /**
  * What the engagement assures: its type, then the dates the type takes, auditor firm, framework
  * pack, program scope and policies.
  */
-export function EngagementAssuranceFields({ value, onChange, choices, disabled, atLimit, refusedPolicyIds, dates }: {
+export function EngagementAssuranceFields({
+  value, onChange, choices, disabled, atLimit, refusedPolicyIds, refusedScopeEntries, dates,
+}: {
   value: AssuranceInput;
   onChange: (next: AssuranceInput) => void;
   choices: ReturnType<typeof useAssuranceChoices>;
@@ -34,17 +50,19 @@ export function EngagementAssuranceFields({ value, onChange, choices, disabled, 
   atLimit: boolean;
   /** Policies the server refused on submit: none of their versions was in force on the dates. */
   refusedPolicyIds: readonly string[];
+  /** Scope entries the server refused on submit: not in scope on any of the dates, with the days they are. */
+  refusedScopeEntries: readonly EngagementScopeEntry[];
   /** The as-of date or period fields, shown right after the type that decides them. */
   dates: ReactNode;
 }) {
-  const refusedTitles = choices.policies
+  const { packs, scopeEntries, policies } = choices;
+  const refusedTitles = policies.items
     .filter((policy) => refusedPolicyIds.includes(policy.id))
     .map((policy) => policy.title);
-  const loading = choices.status === "loading";
-  const unavailable = choices.status === "error"
-    ? "This list could not be loaded. You can create the engagement without it."
-    : undefined;
   const firm = value.firm.trim();
+  const refusedScope = refusedScopeEntries
+    .map((entry) => `${entry.name} (in scope ${inScopeText(entry) ?? "on no day"})`)
+    .join("; ");
   return (
     <>
       <Selector
@@ -71,43 +89,52 @@ export function EngagementAssuranceFields({ value, onChange, choices, disabled, 
       />
       <Selector
         label="Framework pack"
-        description={unavailable ?? "Packs this workspace imported or activated."}
-        placeholder={choices.packs.length > 0 ? "Choose a pack and edition" : "No framework packs recorded yet"}
-        options={choices.packs.map((pack) => ({ value: packKey(pack), label: pack.name, description: `Edition ${pack.edition}` }))}
+        description={registerDescription(packs, "Packs this workspace imported or activated.")}
+        placeholder={packs.items.length > 0 ? "Choose a pack and edition" : "No framework packs recorded yet"}
+        options={packs.items.map((pack) => ({ value: packKey(pack), label: pack.name, description: `Edition ${pack.edition}` }))}
         value={value.pack}
         onChange={(pack) => onChange({ ...value, pack: pack ?? undefined })}
         isOptional
-        isDisabled={disabled || loading || choices.packs.length === 0}
+        isDisabled={disabled || !usable(packs)}
         width="100%"
       />
       <MultiSelector
         label="Program scope"
-        description={unavailable ?? "Systems, entities and environments this audit covers."}
-        placeholder={choices.scopeEntries.length > 0 ? "Choose scope entries" : "No program scope entries yet"}
-        options={choices.scopeEntries.map((entry) => ({ value: entry.id, label: entry.name }))}
+        description={registerDescription(scopeEntries, "Systems, entities and environments this audit covers.")}
+        placeholder={scopeEntries.items.length > 0 ? "Choose scope entries" : "No program scope entries yet"}
+        options={scopeEntries.items.map((entry) => ({
+          value: entry.id, label: entry.name, description: `In scope ${scopeDatesText(entry.inScopeFrom, entry.retiredOn)}`,
+        }))}
         value={value.scopeIds}
         onChange={(scopeIds) => onChange({ ...value, scopeIds })}
         isOptional
-        isDisabled={disabled || loading || choices.scopeEntries.length === 0}
+        isDisabled={disabled || !usable(scopeEntries)}
+        status={refusedScope ? { type: "error", message: `Not in scope on these dates: ${refusedScope}.` } : undefined}
         width="100%"
       />
+      {scopeEntries.loadMore && (
+        <Button label="Load more scope entries" variant="secondary" size="sm" isDisabled={disabled} onClick={scopeEntries.loadMore} />
+      )}
       <MultiSelector
         label="Policies"
-        description={unavailable ?? policiesDescription(value.type)}
-        placeholder={choices.policies.length > 0 ? "Choose policies" : "No published policies yet"}
-        options={choices.policies.map((policy) => ({ value: policy.id, label: policy.title }))}
+        description={registerDescription(policies, policiesDescription(value.type))}
+        placeholder={policies.items.length > 0 ? "Choose policies" : "No published policies yet"}
+        options={policies.items.map((policy) => ({ value: policy.id, label: policy.title }))}
         value={value.policyIds}
         onChange={(policyIds) => onChange({
           ...value,
           policyIds: atLimit && policyIds.length > value.policyIds.length ? value.policyIds : policyIds,
         })}
         isOptional
-        isDisabled={disabled || loading || choices.policies.length === 0}
+        isDisabled={disabled || !usable(policies)}
         status={refusedTitles.length > 0
           ? { type: "error", message: `No version in force on these dates: ${refusedTitles.join(", ")}.` }
           : undefined}
         width="100%"
       />
+      {policies.loadMore && (
+        <Button label="Load more policies" variant="secondary" size="sm" isDisabled={disabled} onClick={policies.loadMore} />
+      )}
     </>
   );
 }

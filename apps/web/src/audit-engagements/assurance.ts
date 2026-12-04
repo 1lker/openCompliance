@@ -1,9 +1,14 @@
 import { createContext, useContext } from "react";
 import type { components } from "../generated/schema";
+import { scopeDatesText } from "../program-scope/ScopeStatus";
 
 export type AssuranceType = components["schemas"]["AssuranceType"];
 export type FrameworkPackKey = components["schemas"]["FrameworkPackKey"];
 export type SelectedPolicy = components["schemas"]["SelectedPolicy"];
+/** A scope entry the engagement names, with the days the scope register holds it in scope. */
+export type EngagementScopeEntry = components["schemas"]["ScopeEntryRef"];
+export type AssuranceChange = components["schemas"]["AssuranceChange"];
+export type AssuranceValues = components["schemas"]["AssuranceValues"];
 
 /** Types an operator chooses for a new engagement, in the order the form lists them. */
 export const ASSURANCE_TYPES: readonly { value: Exclude<AssuranceType, "unspecified">; label: string; description: string }[] = [
@@ -44,4 +49,12 @@ export const AsOfDateContext = createContext<string | undefined>(undefined);
 
 export function useAsOfDate(): string | undefined {
   return useContext(AsOfDateContext);
+}
+
+/** Every stretch of days the scope register holds an entry in scope, as text. */
+export function inScopeText(entry: Pick<EngagementScopeEntry, "inScope">): string | undefined {
+  const stretches = entry.inScope ?? [];
+  return stretches.length > 0
+    ? stretches.map((dates) => scopeDatesText(dates.inScopeFrom, dates.retiredOn)).join(", ")
+    : undefined;
 }

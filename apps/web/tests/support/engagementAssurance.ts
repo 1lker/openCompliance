@@ -35,6 +35,15 @@ export const changePolicy = {
   nextReviewOn: null, reviewDue: false, retiredAt: null,
 };
 
+/** A program scope register entry in scope from `inScopeFrom`, by default since November 2025. */
+export function scopeRegisterEntry(entry: { id: string; name: string; description: string; inScopeFrom?: string }) {
+  return {
+    kind: "system", createdAt: "2025-11-01T09:00:00Z", createdByMemberId: "ilker-yoru", revision: 1,
+    revisedAt: "2025-11-01T09:00:00Z", revisedByMemberId: "ilker-yoru", status: "active", latestPeriodId: entry.id,
+    inScopeFrom: "2025-11-01", retiredOn: null, linkedControls: 0, linkedRisks: 0, ...entry,
+  };
+}
+
 /** The framework packs, program scope and policies an operator can name on a new engagement. */
 export async function routeAssuranceChoices(page: Page, access: Access) {
   await page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
@@ -44,8 +53,9 @@ export async function routeAssuranceChoices(page: Page, access: Access) {
     json: {
       access, nextBefore: null,
       entries: [
-        { id: "12", kind: "system", name: "Payments API", description: "Customer payments", createdAt: "2025-11-01T09:00:00Z", createdByMemberId: "ilker-yoru" },
-        { id: "11", kind: "system", name: "Ledger", description: "General ledger", createdAt: "2025-11-01T09:00:00Z", createdByMemberId: "ilker-yoru" },
+        scopeRegisterEntry({ id: "13", name: "Data warehouse", description: "Reporting store", inScopeFrom: "2026-11-15" }),
+        scopeRegisterEntry({ id: "12", name: "Payments API", description: "Customer payments" }),
+        scopeRegisterEntry({ id: "11", name: "Ledger", description: "General ledger" }),
       ],
     },
   }));

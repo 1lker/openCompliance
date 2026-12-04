@@ -1,11 +1,11 @@
 import type { WorkspaceAccess } from "../api";
 import { decodeStatement, decodeStatementControlPage, type Statement } from "../applicability-statements/transport";
 import { decodeProwlerEvidence } from "../controls/prowlerEvidenceTransport";
-import { isProgramRecordId } from "../program-scope/transport";
+import { isProgramRecordId, isScopeDay } from "../program-scope/transport";
 import { isManualEvidence } from "../controls/manualEvidenceTransport";
 import { ControlScopeError } from "../controls/transport";
 import { decodeSavedWindowSample } from "./githubWindowTransport";
-import type { SelectedPolicy } from "./assurance";
+import type { EngagementScopeEntry, SelectedPolicy } from "./assurance";
 import {
   isAuditEngagement,
   isAuditFeedbackEvent,
@@ -94,9 +94,23 @@ function isManualSelection(value: unknown): value is ManualEvidenceSelection {
     && typeof value.manualEvidenceId === "string" && id.test(value.manualEvidenceId);
 }
 
+type InScopeDates = NonNullable<EngagementScopeEntry["inScope"]>[number];
+
+function isInScopeDates(value: unknown): value is InScopeDates {
+  return isRecord(value) && isScopeDay(value.inScopeFrom) && (value.retiredOn === null || isScopeDay(value.retiredOn));
+}
+
+/** A refused scope entry: its ID, name and every stretch of days it is in scope. */
+function isRefusedScopeEntry(value: unknown): value is EngagementScopeEntry {
+  return isRecord(value) && isProgramRecordId(value.id) && typeof value.kind === "string"
+    && typeof value.name === "string" && value.name.length > 0
+    && (value.inScope === undefined || (Array.isArray(value.inScope) && value.inScope.every(isInScopeDates)));
+}
+
 export async function parseErrorResponse(response: Response): Promise<EngagementApiError> {
   let code: string | undefined;
   let refused: RecordPeriod[] = [];
+  let refusedScopeEntries: EngagementScopeEntry[] = [];
   try {
     const body: unknown = await response.json();
     if (isRecord(body) && typeof body.error === "string") {
@@ -105,10 +119,13 @@ export async function parseErrorResponse(response: Response): Promise<Engagement
     if (isRecord(body) && Array.isArray(body.refused)) {
       refused = body.refused.filter(isRecordPeriod);
     }
+    if (isRecord(body) && Array.isArray(body.scopeEntries)) {
+      refusedScopeEntries = body.scopeEntries.filter(isRefusedScopeEntry);
+    }
   } catch {
     // Response may have no JSON body.
   }
-  return new EngagementApiError(response.status, code, refused);
+  return new EngagementApiError(response.status, code, refused, refusedScopeEntries);
 }
 
 export async function fetchJson(path: string, init: RequestInit): Promise<unknown> {

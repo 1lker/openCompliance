@@ -10,7 +10,7 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useCallback, useEffect, useRef, useState, type RefCallback, type RefObject } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type RefCallback, type RefObject } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { SIGNED_IN_PERSON_LABEL, useMemberPeople } from "../people/useMemberPeople";
 import { Person, type PersonRecord } from "../ui/Person";
@@ -31,6 +31,8 @@ import { PinnedEvidencePanel } from "./PinnedEvidencePanel";
 import PinnedDocumentVersions from "./PinnedDocumentVersions";
 import PinnedManualEvidence from "./PinnedManualEvidence";
 import PinnedPolicies from "./PinnedPolicies";
+import AssuranceChanges from "./AssuranceChanges";
+import { ScopeDates } from "../program-scope/ScopeStatus";
 import EngagementContinuity from "./EngagementContinuity";
 import { assuranceLabel, isPointInTime } from "./assurance";
 import PinnedProwlerEvidence from "./PinnedProwlerEvidence";
@@ -340,7 +342,22 @@ export function EngagementDetailSheet({
           )}
           {engagement.scopeEntries && (
             <MetadataListItem label="Program scope">
-              <Text>{engagement.scopeEntries.map((entry) => entry.name).join(", ")}</Text>
+              <VStack as="ul" gap={1} aria-label="Program scope entries">
+                {engagement.scopeEntries.map((entry) => (
+                  <VStack as="li" key={entry.id} gap={0}>
+                    <Text>{entry.name}</Text>
+                    {entry.inScope && entry.inScope.length > 0 && (
+                      <Text color="secondary" hasTabularNumbers>
+                        In scope {entry.inScope.map((dates, index) => (
+                          <Fragment key={dates.inScopeFrom}>
+                            {index > 0 && ", "}<ScopeDates from={dates.inScopeFrom} retiredOn={dates.retiredOn} />
+                          </Fragment>
+                        ))}
+                      </Text>
+                    )}
+                  </VStack>
+                ))}
+              </VStack>
             </MetadataListItem>
           )}
           {engagement.auditorFirm && (
@@ -478,6 +495,10 @@ export function EngagementDetailSheet({
 
       {detail.policies && detail.policies.length > 0 && (
         <PinnedPolicies items={detail.policies} pointInTime={isPointInTime(engagement.assuranceType)} />
+      )}
+
+      {engagement.assuranceChanges && engagement.assuranceChanges.length > 0 && (
+        <AssuranceChanges items={engagement.assuranceChanges} />
       )}
 
       {canReadPinned && !isPointInTime(engagement.assuranceType) && (
