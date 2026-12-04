@@ -59,6 +59,10 @@ pub(crate) struct CheckSource {
 }
 
 impl Check {
+    pub(crate) fn id(&self) -> &str {
+        &self.id
+    }
+
     pub(crate) fn repository(&self) -> &str {
         &self.repository
     }
@@ -155,7 +159,7 @@ pub(crate) async fn read(
     let Some((workspace, reviewer)) = scope(member) else {
         return Ok(Vec::new());
     };
-    read_scoped(connection, workspace, reviewer, check_id).await
+    read_scoped(connection, workspace, reviewer, &[check_id]).await
 }
 
 /// Reads one check of a workspace as its operators see it, for a writer that records the check's
@@ -165,14 +169,24 @@ pub(crate) async fn read_for_operators(
     workspace: &str,
     check_id: &str,
 ) -> Result<Vec<Check>, sqlx::Error> {
-    read_scoped(connection, workspace, None, check_id).await
+    read_scoped(connection, workspace, None, &[check_id]).await
+}
+
+/// Reads several checks of a workspace as its operators see them, in one query and in no
+/// particular order; a check that does not exist is left out.
+pub(crate) async fn read_many_for_operators(
+    connection: &mut PgConnection,
+    workspace: &str,
+    check_ids: &[&str],
+) -> Result<Vec<Check>, sqlx::Error> {
+    read_scoped(connection, workspace, None, check_ids).await
 }
 
 async fn read_scoped(
     connection: &mut PgConnection,
     workspace: &str,
     reviewer: Option<&str>,
-    check_id: &str,
+    check_ids: &[&str],
 ) -> Result<Vec<Check>, sqlx::Error> {
     sqlx::query_as(&format!(
         r#"
@@ -210,12 +224,12 @@ async fn read_scoped(
             FROM observations
             WHERE workspace_id = checks.workspace_id AND check_id = checks.id
         ) AS evidence
-        WHERE {CHECK_SCOPE} AND checks.id = $3
+        WHERE {CHECK_SCOPE} AND checks.id = ANY($3)
         "#,
     ))
     .bind(workspace)
     .bind(reviewer)
-    .bind(check_id)
+    .bind(check_ids)
     .fetch_all(connection)
     .await
 }

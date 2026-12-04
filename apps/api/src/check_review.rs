@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use axum::{
     Json,
     extract::{Path, State, rejection::JsonRejection},
@@ -82,6 +84,12 @@ impl From<ApiFailure> for ReviewFailure {
                 current_revision_digest: None,
             },
         )
+    }
+}
+
+impl From<ReviewFailure> for ApiFailure {
+    fn from(failure: ReviewFailure) -> Self {
+        api_error(failure.0, failure.1.error)
     }
 }
 
@@ -607,19 +615,86 @@ pub(crate) async fn evidence_revision(
         .map_err(database_error)?
         .pop()
         .ok_or_else(not_found)?;
+    revision_of(state, tx, &member.workspace_id, id, check).await
+}
+
+/// The current evidence revision of a check as the workspace's operators read it. A member who
+/// may open the check reads the same revision, so this answers for any of them.
+pub(crate) async fn workspace_evidence_revision(
+    state: &AppState,
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    id: &str,
+) -> Result<EvidenceRevision, ReviewFailure> {
+    let check = checks::read_for_operators(tx, workspace, id)
+        .await
+        .map_err(database_error)?
+        .pop()
+        .ok_or_else(not_found)?;
+    revision_of(state, tx, workspace, id, check).await
+}
+
+/// The current evidence revisions of several checks of a workspace, as `workspace_evidence_revision`
+/// reads each, by check ID: one read of the checks and one of their captures. A check that does not
+/// exist has no entry, and a check whose evidence cannot be read has its own failure.
+pub(crate) async fn workspace_evidence_revisions(
+    state: &AppState,
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    ids: &[&str],
+) -> Result<HashMap<String, Result<EvidenceRevision, ReviewFailure>>, ReviewFailure> {
+    let checks = checks::read_many_for_operators(tx, workspace, ids)
+        .await
+        .map_err(database_error)?;
+    let located: Vec<(&str, &str)> = checks
+        .iter()
+        .map(|check| (check.id(), check.repository()))
+        .collect();
+    let captures =
+        github_store::review_captures(tx, state.evidence_store.as_ref(), workspace, &located)
+            .await
+            .map_err(|_| unavailable())?;
+    Ok(checks
+        .into_iter()
+        .zip(captures)
+        .map(|(check, capture)| {
+            let id = check.id().to_owned();
+            let revision = capture
+                .map_err(|_| unavailable())
+                .and_then(|capture| revision_from(workspace, check, capture));
+            (id, revision)
+        })
+        .collect())
+}
+
+async fn revision_of(
+    state: &AppState,
+    tx: &mut Transaction<'_, Postgres>,
+    workspace: &str,
+    id: &str,
+    check: checks::Check,
+) -> Result<EvidenceRevision, ReviewFailure> {
     let capture = github_store::review_capture(
         tx,
         state.evidence_store.as_ref(),
-        &member.workspace_id,
+        workspace,
         id,
         check.repository(),
     )
     .await
     .map_err(|_| unavailable())?;
+    revision_from(workspace, check, capture)
+}
+
+fn revision_from(
+    workspace: &str,
+    check: checks::Check,
+    capture: Option<ReviewCapture>,
+) -> Result<EvidenceRevision, ReviewFailure> {
     let mut evidence = serde_json::to_value(check).map_err(|_| unavailable())?;
     evidence.sort_all_objects();
     let digest = store::revision_digest(
-        &member.workspace_id,
+        workspace,
         &evidence,
         capture.as_ref().map(|capture| capture.digest.as_str()),
     )

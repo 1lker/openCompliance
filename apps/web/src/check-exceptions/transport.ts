@@ -8,7 +8,12 @@ import type { PersonRecord } from "../ui/Person";
 import { sameAccess } from "../workspace-session/selectors";
 
 export type Decision = "approved" | "rejected";
-export type ExceptionState = "pending" | "approved" | "rejected" | "expired";
+export type ExceptionState = "pending" | "approved" | "rejected" | "expired" | "undecidable";
+const exceptionStates: readonly unknown[] = ["pending", "approved", "rejected", "expired", "undecidable"];
+
+function isExceptionState(value: unknown): value is ExceptionState {
+  return exceptionStates.includes(value);
+}
 type CompensatingControl = { controlId: string; controlRevision: number; controlTitle: string };
 type Proposal = {
   ownerMemberId: string;
@@ -66,11 +71,14 @@ export type CoveredRun = {
   recordedAt: string;
 };
 export type CoveredRunPage = { runs: CoveredRun[]; nextBefore: string | null };
+export type EarlierExceptionPage = { earlier: CheckException[]; nextBefore: string | null };
 export type ExceptionResponse = {
   eligible: boolean;
   exception: CheckException | null;
-  /** Earlier exceptions of the check's rule and target, newest first: the renewal chain. */
+  /** The newest page of earlier exceptions of the check's rule and target, newest first: the renewal chain. */
   earlier: CheckException[];
+  /** Pass to `loadEarlierExceptions` for older ones; null when there are none. */
+  earlierNextBefore: string | null;
   /** Latest expiry a proposal made now may have, from the server's read; write responses omit it. */
   latestExpiresAt: string | null;
   /** The maximum exception length in months that `latestExpiresAt` comes from, sent with it. */
@@ -174,13 +182,13 @@ function decodeException(value: unknown): CheckException | null {
   if (!people || !exceptionId(id) || (checkId != null && (typeof checkId !== "string" || !checkId))
     || !isValidMemberId(ownerMemberId) || !isValidMemberId(proposedByMemberId)
     || !timestamp(proposedAt) || !timestamp(expiresAt) || !reasonText(reason)
-    || (state !== "pending" && state !== "approved" && state !== "rejected" && state !== "expired")
+    || !isExceptionState(state)
     || (riskId != null && !isProgramRecordId(riskId)) || (riskTitle != null && typeof riskTitle !== "string")
     || (renewsExceptionId != null && !exceptionId(renewsExceptionId))) {
     throw new ExceptionScopeError();
   }
   const recorded = decodeDecision(decision);
-  if ((state === "pending" && recorded !== null) || (state === "approved" && recorded?.decision !== "approved")
+  if (((state === "pending" || state === "undecidable") && recorded !== null) || (state === "approved" && recorded?.decision !== "approved")
     || (state === "rejected" && recorded?.decision !== "rejected") || (state === "expired" && recorded?.decision === "rejected")) {
     throw new ExceptionScopeError();
   }
@@ -201,8 +209,7 @@ function decodeCoveringException(value: unknown): CoveringException | null {
   const memberId = owner == null ? null : record(owner).id;
   const person = typeof memberId === "string" && isValidMemberId(memberId) ? personOf(owner, memberId) : null;
   if (!exceptionId(id) || typeof checkId !== "string" || !checkId || !person || !reasonText(reason)
-    || !timestamp(expiresAt) || !timestamp(recordedAt)
-    || (state !== "pending" && state !== "approved" && state !== "rejected" && state !== "expired")) {
+    || !timestamp(expiresAt) || !timestamp(recordedAt) || !isExceptionState(state)) {
     throw new ExceptionScopeError();
   }
   return {
@@ -236,6 +243,24 @@ export async function loadCoveredRuns(
   return { runs: runs.map(decodeCoveredRun), nextBefore: (nextBefore as string | null | undefined) ?? null };
 }
 
+/** Older exceptions of the check's rule and target, newest first, one page after `before`. */
+export async function loadEarlierExceptions(
+  checkId: string, before: string, signal: AbortSignal,
+): Promise<EarlierExceptionPage> {
+  if (!checkId || !exceptionId(before)) throw new ExceptionScopeError();
+  const response = await fetch(
+    `/api/checks/${encodeURIComponent(checkId)}/exceptions/earlier?${new URLSearchParams({ before })}`,
+    { cache: "no-store", mode: "same-origin", credentials: "same-origin", redirect: "error", signal },
+  );
+  if (!response.ok) throw new ExceptionApiError(response.status);
+  const { earlier, nextBefore } = record(await response.json());
+  if (!Array.isArray(earlier) || (nextBefore != null && !exceptionId(nextBefore))) throw new ExceptionScopeError();
+  return {
+    earlier: earlier.map(decodeException).filter((item): item is CheckException => item !== null),
+    nextBefore: (nextBefore as string | null | undefined) ?? null,
+  };
+}
+
 function endpoint({ access, checkId, digest, expectedExceptionId }: ExceptionScope) {
   if ((access.role !== "operator" && access.role !== "reviewer") || access.workspaceId === "demo"
     || !checkId || !digestPattern.test(digest)) throw new ExceptionScopeError();
@@ -262,8 +287,8 @@ async function request(scope: ExceptionScope, path: string, signal: AbortSignal,
     throw new ExceptionApiError(response.status, typeof error === "string" ? error : undefined);
   }
   const {
-    access, checkId, evidenceRevisionDigest, eligible, exception, earlier = [], latestExpiresAt, maximumMonths, coveredBy,
-    proposalWaitsFor,
+    access, checkId, evidenceRevisionDigest, eligible, exception, earlier = [], earlierNextBefore, latestExpiresAt, maximumMonths,
+    coveredBy, proposalWaitsFor,
   } = record(value);
   let actual: WorkspaceAccess;
   try {
@@ -281,10 +306,11 @@ async function request(scope: ExceptionScope, path: string, signal: AbortSignal,
   const decoded = decodeException(exception);
   if (decoded?.verifiedRetest?.proofCheckId === scope.checkId) throw new ExceptionScopeError();
   if (scope.expectedExceptionId !== undefined && decoded?.id !== scope.expectedExceptionId) throw new ExceptionScopeError();
-  if (!Array.isArray(earlier)) throw new ExceptionScopeError();
+  if (!Array.isArray(earlier) || (earlierNextBefore != null && !exceptionId(earlierNextBefore))) throw new ExceptionScopeError();
   const chain = earlier.map(decodeException).filter((item): item is CheckException => item !== null);
   return {
-    eligible, exception: decoded, earlier: chain, serverClockOffset,
+    eligible, exception: decoded, earlier: chain, earlierNextBefore: (earlierNextBefore as string | null | undefined) ?? null,
+    serverClockOffset,
     latestExpiresAt: timestamp(latestExpiresAt) ? latestExpiresAt : null,
     maximumMonths: Number.isSafeInteger(maximumMonths) && (maximumMonths as number) > 0 ? maximumMonths as number : null,
     coveredBy: decodeCoveringException(coveredBy),

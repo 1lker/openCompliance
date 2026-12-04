@@ -72,7 +72,7 @@ test("opens a workspace-bound retained Failed receipt from Overview without touc
     if (pathname === "/api/check-summaries" || pathname.endsWith("/review") || pathname.endsWith("/verify")) eager.push(pathname);
   });
   await page.route("**/api/workspace/readiness/exceptions?*", (route) => route.fulfill({ json: {
-    access: actor, scope: "open", asOf: "2026-12-03T06:00:00Z", counts: { pending: 0, approved: 1, rejected: 0, expired: 0 },
+    access: actor, scope: "open", asOf: "2026-12-03T06:00:00Z", counts: { pending: 0, approved: 1, rejected: 0, expired: 0, undecidable: 0 },
     exceptions: [{ checkId: evidence.id, exceptionId: proposal.id, evidenceRevisionDigest: digest, checkTitle: evidence.title,
       ownerMemberId: proposal.ownerMemberId, owner: person(proposal.ownerMemberId, "Priya Shah"), ownerActive: true, expiresAt: proposal.expiresAt, pinnedCheckResult: "failed",
       state: "approved", recordedDecision: "approved", hasVerifiedRetest: false }], nextAfter: null,
@@ -196,7 +196,7 @@ test("retries the same immutable receipt and proposal after a temporary failure"
 test("ignores a late receipt denial after the operator leaves focused evidence", async ({ page }) => {
   await workspace(page);
   await page.route("**/api/workspace/readiness/exceptions?*", (route) => route.fulfill({ json: {
-    access: actor, scope: "open", asOf: "2026-12-03T06:00:00Z", counts: { pending: 0, approved: 0, rejected: 0, expired: 0 }, exceptions: [], nextAfter: null,
+    access: actor, scope: "open", asOf: "2026-12-03T06:00:00Z", counts: { pending: 0, approved: 0, rejected: 0, expired: 0, undecidable: 0 }, exceptions: [], nextAfter: null,
   } }));
   await page.route(exceptionPath, (route) => route.fulfill({ json: exceptionBody }));
   const held = deferred();

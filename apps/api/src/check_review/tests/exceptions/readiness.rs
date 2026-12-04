@@ -6,29 +6,55 @@ use crate::check_review_store;
 
 const READINESS: &str = "/api/workspace/readiness/exceptions";
 
+/// Seeds exceptions on connector checks whose evidence still has the revision they were proposed
+/// on, so the ones nobody decided can still be decided. The receipts pin different evidence than
+/// the checks now show.
 async fn seed_queue(pool: &PgPool, workspace: &str, fixtures: &[(String, i64, i32, Option<&str>)]) {
-    let mut rows = Vec::new();
-    for (check_id, id, hours, decision) in fixtures {
-        let evidence =
-            json!({"id":check_id,"title":format!("Pinned {check_id}"),"status":"failed"});
-        let digest = check_review_store::revision_digest(workspace, &evidence, None).unwrap();
-        rows.push(
-            json!({"check_id":check_id,"id":id,"hours":hours,"decision":decision,
-                         "evidence":evidence,"digest":digest}),
-        );
-    }
+    let check_ids: Vec<&String> = fixtures.iter().map(|(check_id, ..)| check_id).collect();
     let mut tx = pool.begin().await.unwrap();
     sqlx::query(
         "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
          SELECT $1,check_id,'Mutable check title','Synthetic fixture','fixture/approval',
                 statement_timestamp(),'failed','Fixture'
-         FROM jsonb_to_recordset($2) AS records(check_id text)",
+         FROM unnest($2::text[]) AS records(check_id)",
     )
     .bind(workspace)
-    .bind(DbJson(&rows))
+    .bind(&check_ids)
     .execute(&mut *tx)
     .await
     .unwrap();
+    sqlx::query(
+        "INSERT INTO connector_check_records
+            (workspace_id,check_id,provider,rule_id,rule_version,target_id,target_name,coverage,
+             coverage_reasons,record)
+         SELECT $1,check_id,'github','rule','1',check_id,check_id,'complete','{}','{}'
+         FROM unnest($2::text[]) AS records(check_id)",
+    )
+    .bind(workspace)
+    .bind(&check_ids)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let mut rows = Vec::new();
+    for (check_id, id, hours, decision) in fixtures {
+        let check = crate::checks::read_for_operators(&mut tx, workspace, check_id)
+            .await
+            .unwrap()
+            .pop()
+            .unwrap();
+        let digest = check_review_store::revision_digest(
+            workspace,
+            &serde_json::to_value(check).unwrap(),
+            None,
+        )
+        .unwrap();
+        let evidence =
+            json!({"id":check_id,"title":format!("Pinned {check_id}"),"status":"failed"});
+        rows.push(
+            json!({"check_id":check_id,"id":id,"hours":hours,"decision":decision,
+                         "evidence":evidence,"digest":digest}),
+        );
+    }
     sqlx::query(
         "INSERT INTO review_evidence_receipts (workspace_id,check_id,evidence_revision_digest,evidence)
          SELECT $1,check_id,digest,evidence
@@ -211,7 +237,7 @@ async fn exception_readiness_shows_scoped_pinned_history_and_stable_pages() {
     let baseline = state_snapshot(&pool, &workspace).await;
     let (status, first) = call(&app, READINESS, &operator, None).await;
     assert_eq!(status, StatusCode::OK, "{first}");
-    let counts = json!({"pending":31,"approved":1,"rejected":1,"expired":2});
+    let counts = json!({"pending":31,"approved":1,"rejected":1,"expired":2,"undecidable":0});
     assert_eq!(first["counts"], counts);
     assert_eq!(first["scope"], "open");
     assert_eq!(
@@ -293,7 +319,7 @@ async fn exception_readiness_shows_scoped_pinned_history_and_stable_pages() {
     let (_, other) = call(&app, READINESS, &foreign, None).await;
     assert_eq!(
         other["counts"],
-        json!({"pending":1,"approved":0,"rejected":0,"expired":0})
+        json!({"pending":1,"approved":0,"rejected":0,"expired":0,"undecidable":0})
     );
     assert_eq!(other["exceptions"].as_array().unwrap().len(), 1);
     assert_eq!(other["access"]["workspaceId"], other_workspace);

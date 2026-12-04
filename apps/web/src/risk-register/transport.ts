@@ -12,7 +12,7 @@ type Revisions = paths["/api/program/risks/{id}/revisions"];
 type Create = Endpoint["post"]["requestBody"]["content"]["application/json"];
 type Revise = Revisions["post"]["requestBody"]["content"]["application/json"];
 type ListedRisk = Endpoint["get"]["responses"][200]["content"]["application/json"]["risks"][number];
-export const riskExceptionStates = ["pending", "approved", "rejected", "expired"] as const;
+export const riskExceptionStates = ["pending", "approved", "rejected", "expired", "undecidable"] as const;
 export type RiskExceptionState = (typeof riskExceptionStates)[number];
 /** A check exception that names the risk. */
 export type RiskException = {
