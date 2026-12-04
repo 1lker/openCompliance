@@ -100,7 +100,7 @@ pub(crate) async fn read_snapshot(
     member: &Member,
     id: i64,
 ) -> Result<ApplicabilityStatementExport, ApiFailure> {
-    let statement = read_header(connection, member, id).await?;
+    let statement = read_header(connection, member, id, false).await?;
     let entry_count = require_complete_header(&statement)?;
     let entries = read_entries(connection, member, id, None, (MAX_ENTRIES + 1) as i64).await?;
     if entries.len() > MAX_ENTRIES {
@@ -111,10 +111,7 @@ pub(crate) async fn read_snapshot(
     }
     Ok(ApplicabilityStatementExport {
         format_version: 1,
-        statement: StatementHeader {
-            created_by: None,
-            ..statement
-        },
+        statement,
         entries,
     })
 }
