@@ -323,7 +323,7 @@ fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
 #[test]
 fn a_connector_the_release_does_not_ship_is_not_listed_or_counted() {
     // A planned connector exists only as a library entry that names a rule the catalog does not
-    // describe: it adds no connector and no requirement to any count.
+    // describe: it adds no connector and no requirement to any count. No shipped test covers CC1.1.
     let mut library = library::require_valid().unwrap().clone();
     library.entries.push(LibraryEntry {
         id: "planned-cloud-logging".to_owned(),
@@ -337,7 +337,7 @@ fn a_connector_the_release_does_not_ship_is_not_listed_or_counted() {
         mappings: vec![EntryMapping {
             framework: SOC2.0.to_owned(),
             edition: SOC2.1.to_owned(),
-            requirements: vec!["CC7.2".to_owned()],
+            requirements: vec!["CC1.1".to_owned()],
         }],
     });
     let result = assembled(
@@ -353,8 +353,8 @@ fn a_connector_the_release_does_not_ship_is_not_listed_or_counted() {
         }
     }
     assert_eq!(result.connectors.len(), providers.len());
-    assert!(!identifiers(&result.codes[0].with_test).contains("CC7.2"));
-    assert!(!identifiers(&result.codes[0].covered).contains("CC7.2"));
+    assert!(!identifiers(&result.codes[0].with_test).contains("CC1.1"));
+    assert!(!identifiers(&result.codes[0].covered).contains("CC1.1"));
 }
 
 #[test]
