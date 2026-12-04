@@ -1,9 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { shouldRetry } from "../data/queryClient";
 import { listPacks, type PackSummary } from "../framework-packs/transport";
 import { listPolicies, type Policy } from "../policies/transport";
 import { listScopeEntries, type ScopeEntry } from "../program-scope/transport";
+import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
 import { isAuthError } from "./helpers";
+import { assuranceChoiceKeys } from "./queries";
 
 type Choices = {
   status: "loading" | "ready" | "error";
@@ -24,43 +28,46 @@ async function allPages<T>(page: (before: string | null) => Promise<{ items: T[]
   return items;
 }
 
+const retry = (failureCount: number, failure: unknown) => !isScopeFailure(failure) && shouldRetry(failureCount, failure);
+const recordedPacks = (items: PackSummary[]) => items.filter((pack) => pack.recorded !== null);
+const publishedPolicies = (items: Policy[]) => items.filter((policy) => policy.latestPublishedRevision !== null);
+
 /**
  * Framework packs recorded in the workspace, program scope entries and policies the operator can
- * name on a new engagement.
+ * name on a new engagement, each read through its register's own query.
  */
 export function useAssuranceChoices(access: WorkspaceAccess, onAuthFailure: (error?: ApiError) => void): Choices {
-  const [choices, setChoices] = useState<Choices>({ status: "loading", packs: [], scopeEntries: [], policies: [] });
-  const accessRef = useRef(access);
-  accessRef.current = access;
+  const packs = useQuery({
+    queryKey: assuranceChoiceKeys.frameworkPacks(access),
+    queryFn: ({ signal }) => listPacks(access, bounded(signal)),
+    select: recordedPacks,
+    retry,
+  });
+  const scopeEntries = useQuery({
+    queryKey: assuranceChoiceKeys.scopeEntries(access),
+    queryFn: ({ signal }) => allPages((before) => listScopeEntries(access, before, bounded(signal))),
+    retry,
+  });
+  const policies = useQuery({
+    queryKey: assuranceChoiceKeys.policies(access),
+    queryFn: ({ signal }) => allPages((before) => listPolicies(access, before, bounded(signal))),
+    select: publishedPolicies,
+    retry,
+  });
   const onAuthFailureRef = useRef(onAuthFailure);
   onAuthFailureRef.current = onAuthFailure;
+  const authFailure = [packs.error, scopeEntries.error, policies.error].find(isAuthError);
   useEffect(() => {
-    const controller = new AbortController();
-    const access = accessRef.current;
-    void (async () => {
-      try {
-        const [packs, scope, policies] = await Promise.all([
-          listPacks(access, controller.signal),
-          allPages((before) => listScopeEntries(access, before, controller.signal)),
-          allPages((before) => listPolicies(access, before, controller.signal)),
-        ]);
-        if (controller.signal.aborted) return;
-        setChoices({
-          status: "ready",
-          packs: packs.filter((pack) => pack.recorded !== null),
-          scopeEntries: scope,
-          policies: policies.filter((policy) => policy.latestPublishedRevision !== null),
-        });
-      } catch (error: unknown) {
-        if (controller.signal.aborted) return;
-        if (isAuthError(error)) {
-          onAuthFailureRef.current(error);
-          return;
-        }
-        setChoices((previous) => ({ ...previous, status: "error" }));
-      }
-    })();
-    return () => controller.abort();
-  }, [access.workspaceId, access.memberId, access.role]);
-  return choices;
+    if (authFailure) onAuthFailureRef.current(authFailure);
+  }, [authFailure]);
+
+  if (packs.data && scopeEntries.data && policies.data) {
+    return { status: "ready", packs: packs.data, scopeEntries: scopeEntries.data, policies: policies.data };
+  }
+  return {
+    status: packs.isError || scopeEntries.isError || policies.isError ? "error" : "loading",
+    packs: packs.data ?? [],
+    scopeEntries: scopeEntries.data ?? [],
+    policies: policies.data ?? [],
+  };
 }

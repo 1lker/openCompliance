@@ -1,7 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { shouldRetry } from "../data/queryClient";
+import { bounded, isScopeFailure } from "../program-scope/useScopeRecords";
 import { isAuthError, sameAccess } from "./helpers";
 import { readContinuity, type EngagementContinuity } from "./continuityTransport";
+import { auditEngagementKeys } from "./queries";
 
 type ContinuityLoad =
   | { status: "loading" }
@@ -15,39 +19,36 @@ export function useEngagementContinuity({ access, engagementId, loadedAt, onAuth
   loadedAt: string | undefined;
   onAuthFailure: (error?: ApiError) => void;
 }) {
-  const [load, setLoad] = useState<ContinuityLoad>({ status: "loading" });
-  const [retry, setRetry] = useState(0);
-  const accessRef = useRef(access);
-  accessRef.current = access;
+  const queryClient = useQueryClient();
+  const queryKey = auditEngagementKeys.continuity(access, engagementId);
+  const query = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => readContinuity(engagementId, bounded(signal)),
+    retry: (failureCount, failure) => !isScopeFailure(failure) && shouldRetry(failureCount, failure),
+  });
   const onAuthFailureRef = useRef(onAuthFailure);
   onAuthFailureRef.current = onAuthFailure;
 
+  // A reloaded detail may follow a change the continuity derives from.
+  const shownLoadedAt = useRef(loadedAt);
+  const keyRef = useRef(queryKey);
+  keyRef.current = queryKey;
   useEffect(() => {
-    setLoad({ status: "loading" });
-  }, [access.memberId, access.role, access.workspaceId, engagementId]);
+    if (shownLoadedAt.current === loadedAt) return;
+    shownLoadedAt.current = loadedAt;
+    void queryClient.invalidateQueries({ queryKey: keyRef.current, exact: true });
+  }, [loadedAt, queryClient]);
 
+  const continuity = query.data;
+  const otherScope = continuity !== undefined && !sameAccess(continuity.access, access);
+  const failure = query.error;
   useEffect(() => {
-    const controller = new AbortController();
-    readContinuity(engagementId, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)])).then(
-      (continuity) => {
-        if (controller.signal.aborted) return;
-        if (!sameAccess(continuity.access, accessRef.current)) {
-          onAuthFailureRef.current();
-          return;
-        }
-        setLoad({ status: "ready", continuity });
-      },
-      (failure: unknown) => {
-        if (controller.signal.aborted) return;
-        if (isAuthError(failure)) {
-          onAuthFailureRef.current(failure);
-          return;
-        }
-        setLoad({ status: "error" });
-      },
-    );
-    return () => controller.abort();
-  }, [access.memberId, access.role, access.workspaceId, engagementId, loadedAt, retry]);
+    if (otherScope) onAuthFailureRef.current();
+    else if (isAuthError(failure)) onAuthFailureRef.current(failure);
+  }, [failure, otherScope]);
 
-  return { load, retry: () => setRetry((count) => count + 1) };
+  const load: ContinuityLoad = continuity && !otherScope
+    ? { status: "ready", continuity }
+    : query.isError ? { status: "error" } : { status: "loading" };
+  return { load, retry: () => void query.refetch() };
 }
