@@ -1038,18 +1038,30 @@ const ORIGIN: &str = "http://127.0.0.1:3000";
 struct Fixture {
     pool: sqlx::PgPool,
     router: Router,
-    resolver: Arc<Recorded>,
+    resolver: Arc<dyn DnsResolver>,
     workspace: String,
     operator: String,
 }
 
 async fn fixture(resolver: Recorded) -> Fixture {
+    fixture_with(Arc::new(resolver)).await
+}
+
+/// A fixture whose lookups wait for the returned gate, so a run stays in progress while the test acts.
+async fn held_fixture(inner: Recorded) -> (Fixture, Arc<Gated>) {
+    let gate = Arc::new(Gated {
+        inner,
+        open: tokio::sync::Semaphore::new(0),
+    });
+    (fixture_with(gate.clone()).await, gate)
+}
+
+async fn fixture_with(resolver: Arc<dyn DnsResolver>) -> Fixture {
     let pool = sqlx::PgPool::connect(&std::env::var(DATABASE).unwrap())
         .await
         .unwrap();
     sqlx::migrate!().run(&pool).await.unwrap();
     let workspace = access::random_token().unwrap();
-    let resolver = Arc::new(resolver);
     let state = AppState {
         pool: pool.clone(),
         evidence_store: None,
@@ -1057,8 +1069,7 @@ async fn fixture(resolver: Recorded) -> Fixture {
         oidc: None,
         github: None,
     };
-    let dns: Arc<dyn DnsResolver> = resolver.clone();
-    let router = crate::app(state, Path::new("unused")).layer(Extension(dns));
+    let router = crate::app(state, Path::new("unused")).layer(Extension(resolver.clone()));
     let operator = session(&pool, &router, &workspace, "priya", Role::Operator).await;
     Fixture {
         pool,
@@ -1182,7 +1193,7 @@ fn result(domain: &Value, rule: Rule) -> &Value {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn adding_a_domain_and_running_it_shows_each_rules_result() {
-    let test = fixture(
+    let (test, gate) = held_fixture(
         recorded_with(&[("_dmarc.example.com", Some("v=DMARC1; p=none"))])
             .signed(Dnssec::Validated),
     )
@@ -1221,6 +1232,7 @@ async fn adding_a_domain_and_running_it_shows_each_rules_result() {
         StatusCode::CONFLICT
     );
 
+    gate.open.add_permits(tokio::sync::Semaphore::MAX_PERMITS);
     let state = finished(&test).await;
     let domain = &state["domains"][0];
     assert_eq!(domain["dnssec"], "validated");

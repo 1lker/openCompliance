@@ -11,9 +11,21 @@ const RECORDS_PER_VIEW = 6;
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
 
+/**
+ * Tables whose rows hold actions that open a drawer, not records. A drawer left open blocks the next click, and the
+ * records of the screen are in the table after it.
+ */
+const ACTION_TABLES: readonly string[] = ["Required by the active frameworks"];
+
+/** The position of the table a screen lists its records in: the first that is not a table of row actions. */
+async function registerPosition(page: Page): Promise<number> {
+  const names = await page.getByRole("table").evaluateAll((tables) => tables.map((table) => table.getAttribute("aria-label")));
+  return Math.max(names.findIndex((name) => !ACTION_TABLES.includes(name ?? "")), 0);
+}
+
 /** Opens each of the first records of a register, then each of its tabs and evidence items. */
 async function scanRecords(page: Page, where: string): Promise<string[]> {
-  const rows = page.getByRole("table").first().getByRole("row");
+  const rows = page.getByRole("table").nth(await registerPosition(page)).getByRole("row");
   const count = Math.min(await rows.count().catch(() => 0), RECORDS_PER_VIEW + 1);
   const found: string[] = [];
   for (let index = 1; index < count; index += 1) {
