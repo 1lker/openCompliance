@@ -159,14 +159,14 @@ test("shows statement export activity with a canonical target alongside legacy e
   };
   await page.route("**/api/workspace/activity", (route) => route.fulfill({ json: {
     access: operator, nextBefore: null, events: [
-      { ...legacy, id: "39", kind: "applicability_statement_exported", applicabilityStatementId: statement.id },
+      { ...legacy, id: "39", kind: "applicability_statement_exported", applicabilityStatementId: statement.id, statementTitle: statement.title },
       legacy,
     ],
   } }));
   await page.goto("/?view=activity");
   const list = page.getByRole("list", { name: "Activity events" });
   const exported = list.getByRole("listitem").filter({ hasText: "Statement exported" });
-  await expect(exported).toContainText("Statement: 48");
+  await expect(exported).toContainText(`Statement: ${statement.title}`);
   await expect(exported).toContainText("fixture-operator");
   await expect(list.getByRole("listitem").filter({ hasText: "Signed in" })).not.toContainText("Statement:");
   await expect(list.getByRole("link")).toHaveCount(0);
