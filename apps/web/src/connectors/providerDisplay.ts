@@ -33,4 +33,9 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     resources: "Projects",
     setup: { href: workspaceHref("google-cloud"), label: "Open Google Cloud", guideAnchor: "google-cloud-setup" },
   },
+  email_domain: {
+    label: "Email domains",
+    resources: "Domains",
+    setup: { href: workspaceHref("email-domains"), label: "Open Email domains", guideAnchor: "email-domain-setup" },
+  },
 };

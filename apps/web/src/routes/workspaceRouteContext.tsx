@@ -33,6 +33,7 @@ export type ShellActions = {
   notifications: NotificationsController;
   onGoogleHeaderAction: (action: ReactNode) => void;
   onGoogleCloudHeaderAction: (action: ReactNode) => void;
+  onEmailDomainsHeaderAction: (action: ReactNode) => void;
 };
 
 export const ShellActionsContext = createContext<ShellActions | null>(null);

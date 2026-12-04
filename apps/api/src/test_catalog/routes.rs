@@ -116,14 +116,27 @@ pub(crate) async fn sources(
         .map_err(access::unavailable)?,
         None => None,
     };
+    let email_domain = health::current(tx, workspace, Provider::EmailDomain)
+        .await
+        .map_err(access::unavailable)?;
+    let email_domain_interval_hours = sqlx::query_scalar::<_, i32>(
+        "SELECT interval_hours FROM email_domain_schedules
+         WHERE workspace_id = $1 AND interval_hours IS NOT NULL",
+    )
+    .bind(workspace)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(access::unavailable)?;
     Ok(Sources {
         health: vec![
             (Provider::Github, github),
             (Provider::GoogleWorkspace, google),
             (Provider::GoogleCloud, cloud),
+            (Provider::EmailDomain, email_domain),
         ],
         github_interval_hours,
         google_cloud_interval_hours,
+        email_domain_interval_hours,
     })
 }
 

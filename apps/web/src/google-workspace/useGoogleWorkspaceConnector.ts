@@ -26,7 +26,8 @@ import { useActionToast } from "../ui/feedback";
 
 const REQUEST_TIMEOUT_MS = 10_000;
 const EXPORT_TIMEOUT_MS = 20_000;
-const REVALIDATE_INTERVAL_MS = 15_000;
+/** How often a connector screen reads its state again while it is open. */
+export const REVALIDATE_INTERVAL_MS = 15_000;
 
 /** Shown in the roster drawer when the roster changed after it opened; the drawer then shows what is current. */
 export const ROSTER_CHANGED_MESSAGE = "This administrator's roles or roster state changed since you opened this. Review them again.";
