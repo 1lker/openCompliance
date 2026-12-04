@@ -12,8 +12,8 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use super::{
-    AccessMode, AuditEngagement, AuditTarget, EngagementActor, actor, conflict,
-    engagement_in_scope, event, invalid, not_found, team,
+    AuditEngagement, AuditTarget, EngagementActor, conflict, engagement_in_scope, event, invalid,
+    not_found, team,
 };
 use crate::{
     ApiError, ApiFailure, AppState, access,
@@ -307,7 +307,7 @@ pub(crate) struct SetAssurance {
         (status = 400, description = "Invalid input", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
-        (status = 404, description = "Only operators state the assurance; the engagement, framework pack or a scope entry is unavailable in this scope", body = ApiError),
+        (status = 404, description = "The engagement, framework pack or a scope entry is unavailable in this scope", body = ApiError),
         (status = 409, description = "The engagement is closed or revoked, or the type does not take the engagement's dates (assurance_type_dates_mismatch)", body = ApiError)
     )
 )]
@@ -317,7 +317,7 @@ pub(crate) async fn set(
     headers: HeaderMap,
     payload: Result<Json<SetAssurance>, JsonRejection>,
 ) -> Result<Json<AuditEngagement>, ApiFailure> {
-    let (mut tx, member) = actor(&state, &headers, AccessMode::Manage).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     input.actor.validate(&member)?;
     let attributes = attributes(

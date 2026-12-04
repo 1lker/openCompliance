@@ -15,7 +15,7 @@ use chrono::{DateTime, NaiveTime, Utc};
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use super::{AccessMode, AuditTarget, actor, engagement_in_scope, event};
+use super::{AuditTarget, engagement_in_scope, event};
 use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
@@ -200,7 +200,7 @@ pub(crate) async fn read(
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<EngagementContinuity>, ApiFailure> {
-    let (mut tx, member) = actor(&state, &headers, AccessMode::Read).await?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let now = sqlx::query_scalar::<_, DateTime<Utc>>("SELECT statement_timestamp()")
         .fetch_one(&mut *tx)

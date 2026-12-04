@@ -479,7 +479,10 @@ async fn each_type_takes_its_dates_and_only_an_operator_states_them_from_this_wo
     let path = format!("{ENGAGEMENTS}/{type2}/assurance");
     let restated = json!({"assuranceType": "iso27001_surveillance", "scopeEntryIds": [ledger]});
     let (status, body) = w.post(&w.auditor, "auditor", &path, restated.clone()).await;
-    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(
+        (status, body["error"].as_str()),
+        (StatusCode::FORBIDDEN, Some("role_not_allowed"))
+    );
     let (status, body) = w
         .post(
             &w.operator,
@@ -984,8 +987,9 @@ async fn continuity_names_github_and_the_connectors_it_does_not_check() {
     assert_eq!(coverage().await, (json!(true), json!([])));
 }
 
-/// Every role but an operator is refused the assurance change, and continuity follows the
-/// engagement's own scope; a missing engagement reads the same as a refused one.
+/// Every role but an operator is refused the assurance change with 403, and continuity admits an
+/// operator and the engagement's own reviewers; a reviewer off the team, another workspace and a
+/// missing engagement read 404.
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn only_an_operator_changes_the_assurance_and_continuity_follows_the_engagement_scope() {
@@ -1009,9 +1013,17 @@ async fn only_an_operator_changes_the_assurance_and_continuity_follows_the_engag
     let change = json!({"assuranceType": "iso27001_stage2"});
     for (cookie, member) in [(&tester, "tester"), (&participant, "participant"), (&outsider, "outsider"), (&w.auditor, "auditor")] {
         let (status, body) = w.post(cookie, member, &assurance, change.clone()).await;
-        assert_eq!(status, StatusCode::NOT_FOUND, "{member}: {body}");
+        assert_eq!(
+            (status, body["error"].as_str()),
+            (StatusCode::FORBIDDEN, Some("role_not_allowed")),
+            "{member}: {body}"
+        );
         let (status, body) = call(&w.app, &continuity, cookie, None).await;
-        let expected = if member == "auditor" { StatusCode::OK } else { StatusCode::NOT_FOUND };
+        let expected = match member {
+            "auditor" => StatusCode::OK,
+            "outsider" => StatusCode::NOT_FOUND,
+            _ => StatusCode::FORBIDDEN,
+        };
         assert_eq!(status, expected, "{member}: {body}");
     }
     let (status, _) = call(&w.app, &continuity, &other.operator, None).await;

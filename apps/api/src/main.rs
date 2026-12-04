@@ -1178,11 +1178,12 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         )
         .route(
             "/audit-engagements/{id}/assurance",
-            post(audit_engagement::assurance::set).layer(DefaultBodyLimit::max(16 * 1024)),
+            route_guard::post(OPERATOR, audit_engagement::assurance::set)
+                .layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route(
             "/audit-engagements/{id}/continuity",
-            get(audit_engagement::continuity::read),
+            route_guard::get(OPERATOR_OR_REVIEWER, audit_engagement::continuity::read),
         )
         .route(
             "/audit-engagements/{id}/checks/{check_id}/revisions/{digest}",
