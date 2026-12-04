@@ -126,7 +126,7 @@ test.describe("a workspace outside the example", () => {
     };
     await page.route("**/api/external-findings", (route) => route.fulfill({ json: { findings: [asTesterSees], nextAfter: null } }));
     await page.route(`**/api/external-findings/${finding.id}*`, (route) => route.fulfill({ json: {
-      ...asTesterSees, reports: [{ ...report, recordedBy: named(daniel) }], nextBeforeRevision: null,
+      ...asTesterSees, reports: [{ ...report, recordedBy: named(daniel) }], nextBeforeRevision: null, reportFileLimits: null,
     } }));
     await page.goto(`/?view=findings&finding=${finding.id}`);
     await expect(page.getByRole("region", { name: "Report history", exact: true })).toBeVisible();
@@ -141,7 +141,7 @@ test.describe("a workspace outside the example", () => {
     const { recordedBy: _recordedBy, ...withoutName } = report;
     await page.route("**/api/external-findings", (route) => route.fulfill({ json: { findings: [finding], nextAfter: null } }));
     await page.route(`**/api/external-findings/${finding.id}*`, (route) =>
-      route.fulfill({ json: { ...finding, reports: [withoutName], nextBeforeRevision: null } }));
+      route.fulfill({ json: { ...finding, reports: [withoutName], nextBeforeRevision: null, reportFileLimits: null } }));
     const roster = page.waitForResponse("**/api/example/roster");
     await page.goto(`/?view=findings&finding=${finding.id}`);
     await roster;
