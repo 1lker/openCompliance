@@ -34,11 +34,15 @@ async function exampleServed(page: Page) {
   return response?.status() === 200;
 }
 
+const exampleChooser = (page: Page) => page.getByRole("region", { name: "Example workspace" });
+
 async function enterAs(page: Page, role: "Operator" | "Reviewer") {
   await page.goto("/");
-  const chooser = page.getByRole("region", { name: "Example workspace" });
-  await chooser.getByRole("button", { name: new RegExp(`^${role}`) }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: EXAMPLE_READY_MS });
+  const signedIn = page.waitForResponse((response) =>
+    response.url().endsWith("/api/example/session") && response.request().method() === "POST");
+  await exampleChooser(page).getByRole("button", { name: new RegExp(`^${role}`) }).click();
+  expect((await signedIn).ok()).toBe(true);
+  await expect(exampleChooser(page)).toHaveCount(0, { timeout: EXAMPLE_READY_MS });
 }
 
 async function badgeLabels(page: Page) {
@@ -48,6 +52,8 @@ async function badgeLabels(page: Page) {
 
 async function expectOnlyResultBadges(page: Page, where: string) {
   const labels = (await badgeLabels(page)).map((label) => label.trim());
+  // A walk that lost its session would only see the sign-in screen.
+  await expect(exampleChooser(page), where).toHaveCount(0);
   expect(labels.filter((label) => !BADGE_STATES.has(label)), where).toEqual([]);
   return labels.length;
 }
