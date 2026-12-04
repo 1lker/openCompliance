@@ -8,7 +8,6 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { useMediaQuery } from "@astryxdesign/core/hooks";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
-import { useToast } from "@astryxdesign/core/Toast";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -20,6 +19,7 @@ import {
   providerLabels, type Connector, type ConnectorProvider, type ResourceCheck, type ResourceProblem, type Validation,
 } from "./transport";
 import { isFailure, useConnectorInventory, type Failure } from "./useConnectorInventory";
+import { useActionToast } from "../ui/feedback";
 
 export const VALIDATE_CONNECTORS_BUTTON_ID = "validate-connectors";
 const NARROW_QUERY = "(width < 48rem)";
@@ -65,7 +65,7 @@ export default function ConnectorInventory({ access, validateRequest, onAccessCh
   onAccessChange: (error?: ApiError) => void;
 }) {
   const vm = useConnectorInventory(access, onAccessChange);
-  const showToast = useToast();
+  const toast = useActionToast();
   const isNarrow = useMediaQuery(NARROW_QUERY);
   const [task, setTask] = useState<Task>();
   const [error, setError] = useState("");
@@ -102,7 +102,7 @@ export default function ConnectorInventory({ access, validateRequest, onAccessCh
       if (outcome.message) setError(outcome.message);
       return;
     }
-    showToast({ body: `${providerLabels[connector.provider]} is connected again.` });
+    toast.done(`${providerLabels[connector.provider]} is connected again.`);
   }
 
   async function save(apply: () => Promise<Connector | Validation | Failure>, done: string) {
@@ -114,7 +114,7 @@ export default function ConnectorInventory({ access, validateRequest, onAccessCh
     }
     if ("connector" in outcome) setResult({ provider: task.connector.provider, resources: outcome.resources });
     setTask(undefined);
-    showToast({ body: done });
+    toast.done(done);
   }
 
   if (vm.status === "unavailable") {

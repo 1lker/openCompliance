@@ -73,6 +73,9 @@ async function mockSession(page: Page, access: WorkspaceAccess | undefined) {
     ? route.fulfill({ json: access })
     : route.fulfill({ status: 401, json: { error: "sign_in_required" } }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route("**/api/handoff-signing-keys", (route) => route.fulfill({
+    json: { access, configured: true, keys: [], nextAfter: null },
+  }));
 }
 
 async function expectAccessible(page: Page) {

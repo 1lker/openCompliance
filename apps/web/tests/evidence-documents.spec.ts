@@ -5,6 +5,7 @@ import type { DocumentVersion, EvidenceDocument } from "../src/evidence-document
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
+import { expectOneToastOnly } from "./support/toast";
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 const names: Record<string, string> = { "priya-shah": "Priya Shah", "alex-kim": "Alex Kim" };
@@ -112,6 +113,7 @@ test("uploads a document, adds a version and keeps the first version downloadabl
   await expect(drawer.getByRole("textbox", { name: /^Title/ })).toHaveValue("Access review Q1");
   await drawer.getByRole("button", { name: "Upload" }).click();
   await expect(drawer).toBeHidden();
+  await expectOneToastOnly(page);
   expect(api.uploads[0]!.params.get("sha256")).toBe(sha256(first));
   expect(api.uploads[0]!.params.get("ownerMemberId")).toBe(operator.memberId);
   expect(api.uploads[0]!.contentType).toBe("application/pdf");

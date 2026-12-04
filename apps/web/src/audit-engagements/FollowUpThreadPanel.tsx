@@ -339,8 +339,8 @@ export function FollowUpThreadPanel({
             />
           )}
 
-          {replyError && <Text as="p" role="alert">{replyError}</Text>}
-          {resolveError && <Text as="p" role="alert">{resolveError}</Text>}
+          {replyError && <Banner status="error" role="alert" title={replyError} />}
+          {resolveError && <Banner status="error" role="alert" title={resolveError} />}
 
           {isActiveEngagement && !thread.resolved && access.role === "operator" && !replyRetired && (
             <form onSubmit={(event) => void submitReply(event)}>

@@ -39,7 +39,7 @@ async fn audit_window_sample_keeps_private_verified_population_and_pins_only_sel
     sqlx::migrate!().run(&pool).await.unwrap();
     let workspace = access::random_token().unwrap();
     let beta = access::random_token().unwrap();
-    let app = crate::app(
+    let app = crate::handoff_package::tests::signed_app(
         AppState {
             pool: pool.clone(),
             evidence_store: None,

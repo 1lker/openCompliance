@@ -434,7 +434,7 @@ export function CreateEngagementSelectionPicker({
               />
             </>
           )}
-          {manualError && <Text as="p" role="alert">{manualError}</Text>}
+          {manualError && <Banner status="error" role="alert" title={manualError} />}
           <Button
             label="Add exact selection"
             variant="secondary"

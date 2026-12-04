@@ -10,7 +10,6 @@ import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Spinner } from "@astryxdesign/core/Spinner";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useToast } from "@astryxdesign/core/Toast";
 import { useCallback, useEffect, useRef, useState, type RefCallback, type RefObject } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { SIGNED_IN_PERSON_LABEL, useMemberPeople } from "../people/useMemberPeople";
@@ -27,6 +26,7 @@ import { useEngagementTeam } from "./useEngagementTeam";
 import { EngagementFeedbackSection } from "./EngagementFeedbackSection";
 import { FollowUpThreadPanel } from "./FollowUpThreadPanel";
 import { focusNarrowHeading, formatSelectionLabel, selectionKey, selectionMatches } from "./helpers";
+import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
 import { PinnedEvidencePanel } from "./PinnedEvidencePanel";
 import PinnedDocumentVersions from "./PinnedDocumentVersions";
 import PinnedManualEvidence from "./PinnedManualEvidence";
@@ -36,6 +36,7 @@ import { ReviewerFeedbackForms } from "./ReviewerFeedbackForms";
 import type { AuditSelection, FeedbackSelection, ManualFeedbackTarget } from "./types";
 import { useEngagementDetail } from "./useEngagementDetail";
 import { useEngagementFeedbackLedger } from "./useEngagementFeedback";
+import { useActionToast } from "../ui/feedback";
 
 export function EngagementDetailSheet({
   access,
@@ -91,12 +92,9 @@ export function EngagementDetailSheet({
     setRevokeOpen,
     revokeBusy,
     revokeError,
-    exportBusy,
-    exportError,
     refreshDetail,
     retryEvidence,
     confirmRevoke,
-    handleExportHandoff,
   } = useEngagementDetail({
     access,
     engagementId,
@@ -114,9 +112,10 @@ export function EngagementDetailSheet({
     ? <Person person={{ id: memberId, displayName, active: true }}
       secondary={memberId === access.memberId ? SIGNED_IN_PERSON_LABEL : undefined} />
     : people(memberId);
-  const showToast = useToast();
+  const toast = useActionToast();
   const [dialog, setDialog] = useState<EngagementDialog>();
   const [inviting, setInviting] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [issuedCode, setIssuedCode] = useState<{ name: string; memberId: string; code: OneTimeCode }>();
   const inviteButton = useRef<HTMLButtonElement>(null);
   const handleTeamChanged = useCallback(() => {
@@ -209,7 +208,7 @@ export function EngagementDetailSheet({
   async function runCommand(name: "release" | "complete" | "reopen" | "access", body?: { reason?: string; accessEndsOn?: string }, done?: string) {
     if (await team.command(name, body)) {
       setDialog(undefined);
-      if (done) showToast({ body: done });
+      if (done) toast.done(done);
       window.requestAnimationFrame(() => headingRef.current?.focus());
     }
   }
@@ -257,8 +256,7 @@ export function EngagementDetailSheet({
               variant="secondary"
               size="sm"
               className="engagements-touch-action"
-              isLoading={exportBusy}
-              onClick={() => void handleExportHandoff()}
+              onClick={() => setExporting(true)}
             />
             {menuItems.length > 0 && (
               <MoreMenu label="More engagement actions" size="lg" alignment="end" items={menuItems} />
@@ -292,7 +290,6 @@ export function EngagementDetailSheet({
 
       {revokeError && <Banner status="error" role="alert" title={revokeError} />}
       {team.error && !dialog && !inviting && <Banner status="error" role="alert" title={team.error} />}
-      {exportError && <Banner status="error" role="alert" title={exportError} />}
 
       {revoked && access.role === "operator" && (
         <Banner
@@ -305,6 +302,7 @@ export function EngagementDetailSheet({
       {completed && !revoked && (
         <Banner
           status="info"
+          isDismissable
           title="Engagement completed"
           description="Selections and dispositions are read-only, and the audit team's access has ended."
         />
@@ -356,7 +354,7 @@ export function EngagementDetailSheet({
           busy={team.busy}
           onRemove={async (reviewer) => {
             const done = await team.remove(reviewer.memberId);
-            if (done) showToast({ body: `${reviewerName(reviewer)} no longer has access to this engagement.` });
+            if (done) toast.done(`${reviewerName(reviewer)} no longer has access to this engagement.`);
             return done;
           }}
         />
@@ -504,6 +502,18 @@ export function EngagementDetailSheet({
         onRevoke={() => void confirmRevoke()}
       />
 
+      <HandoffExportPanel
+        access={access}
+        engagementId={engagementId}
+        isOpen={exporting}
+        onClose={() => setExporting(false)}
+        onMissing={() => {
+          setExporting(false);
+          refreshDetail();
+        }}
+        onAuthFailure={onAuthFailure}
+      />
+
       {operator && (
         <InviteReviewerDrawer
           access={access}
@@ -522,9 +532,9 @@ export function EngagementDetailSheet({
               if (invited.accessCode) {
                 setIssuedCode({ name, memberId: invited.reviewer.memberId, code: invited.accessCode });
               } else {
-                showToast({ body: invited.reviewer.signedIn
+                toast.done(invited.reviewer.signedIn
                   ? `${name} is on the audit team.`
-                  : `${name} is invited. The invitation completes at their first sign-in.` });
+                  : `${name} is invited. The invitation completes at their first sign-in.`);
               }
             });
           }}

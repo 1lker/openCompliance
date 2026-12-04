@@ -15,6 +15,7 @@ import { scanAccessibility } from "./support/accessibility";
 import { connector, disconnected, routeInventory } from "./support/connectorInventory";
 import { routeChecks } from "./support/checkRoutes";
 import { contractProperties, contractValues, googleLatestReply } from "./support/google-contract";
+import { dismissToasts } from "./support/toast";
 
 const operatorAccess: WorkspaceAccess = {
   workspaceId: "northwind",
@@ -609,6 +610,9 @@ test.describe("Google Workspace Directory operator screen", () => {
     await expect(page.getByRole("button", { name: "Copy file fingerprint", exact: true })).toBeVisible();
     await expect(page.getByText(/verify-google-directory/)).toBeVisible();
     await expect(page.getByText(exportedSha256)).toHaveCount(0);
+    // The toast only confirms the download; which file matched its fingerprint stays on the page.
+    await dismissToasts(page);
+    await expect(page.getByRole("main").getByRole("definition").filter({ hasText: GOOGLE_DIRECTORY_EXPORT_FILENAME })).toBeVisible();
     await expectZeroBrowserSecretOrConsentPersistence(page);
     await expectZeroAxeViolations(page);
     await expectNoHorizontalOverflow(page);

@@ -8,7 +8,6 @@ import { MetadataList, MetadataListItem } from "@astryxdesign/core/MetadataList"
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, Table, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useToast } from "@astryxdesign/core/Toast";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect } from "react";
 import { useIsNarrow } from "../my-work/useIsNarrow";
@@ -25,6 +24,7 @@ import {
 } from "./transport";
 import type { Loaded, NotificationsController } from "./useNotifications";
 import "./notifications.css";
+import { useActionToast } from "../ui/feedback";
 
 export const NOTIFICATIONS_DESCRIPTION = "Email and webhook messages about due, overdue and failed work";
 
@@ -257,12 +257,12 @@ export function NotificationsAction({ controller }: { controller: NotificationsC
 export default function NotificationsView({ controller }: { controller: NotificationsController }) {
   const { state, refresh, testResult, clearTestResult, loadOlder, loadingOlder, status, setStatus } = controller;
   const isNarrow = useIsNarrow();
-  const showToast = useToast();
+  const toast = useActionToast();
   useEffect(() => {
     if (testResult?.kind !== "queued") return;
-    showToast({ body: "Test message queued. Refresh to see its result." });
+    toast.done("Test message queued. Refresh to see its result.");
     clearTestResult();
-  }, [testResult, showToast, clearTestResult]);
+  }, [testResult, toast, clearTestResult]);
 
   if (state.kind === "unavailable") {
     return (

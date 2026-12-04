@@ -22,6 +22,7 @@ import {
 } from "./transport";
 import { bounded, useScopeRecords } from "./useScopeRecords";
 import "./program-scope.css";
+import { useActionToast } from "../ui/feedback";
 
 const filterOptions = [
   { value: "active", label: "Active and upcoming" },
@@ -63,7 +64,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   const [openWork, setOpenWork] = useState<ScopeOpenWork | "loading" | "error">("loading");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const toast = useActionToast();
   const busyRef = useRef(false);
   const requests = useRef(new Map<string, string>());
   const addButton = useRef<HTMLButtonElement>(null);
@@ -119,7 +120,6 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
   }
 
   function select(entry: ScopeRegisterEntry, nextFilter: ScopeFilter = filter) {
-    setNotice("");
     focusDetail.current = window.matchMedia("(width < 64rem)").matches;
     if (entry.id === selectedId && nextFilter === filter) void loadDetail(entry.id);
     else navigate({ filter: nextFilter, entryId: entry.id });
@@ -171,10 +171,10 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       const target = selected;
       void write(`edit:${target.id}:${target.revision}:${JSON.stringify(input)}`,
         (requestId, signal) => reviseScopeEntry(access, target, input, requestId, signal),
-        (entry) => { records.remember(entry); setForm(null); setNotice("Revision saved."); void loadDetail(entry.id); });
+        (entry) => { records.remember(entry); setForm(null); toast.done("Revision saved."); void loadDetail(entry.id); });
     } else {
       void write(`create:${JSON.stringify(input)}`, (requestId, signal) => createScopeEntry(access, input, requestId, signal),
-        (entry) => { records.remember(entry); setForm(null); select(entry, "active"); setNotice("Scope entry saved."); });
+        (entry) => { records.remember(entry); setForm(null); select(entry, "active"); toast.done("Scope entry saved."); });
     }
   }
 
@@ -195,7 +195,7 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
       (requestId, signal) => retireScopeEntry(access, target, input, requestId, signal),
       (entry) => {
         setRetiring(false);
-        setNotice(entry.status === "retired" ? `${entry.name} is retired.` : `${entry.name} retires on ${formatDate(input.retiredOn)}.`);
+        toast.done(entry.status === "retired" ? `${entry.name} is retired.` : `${entry.name} retires on ${formatDate(input.retiredOn)}.`);
         records.remember(entry);
         focusDetail.current = true;
         void loadDetail(entry.id);
@@ -218,7 +218,6 @@ export default function ProgramScope({ access, search, verifyingNavigation, onNa
         <Button ref={addButton} label="Add scope entry" isDisabled={records.status === "loading" && !records.page}
           onClick={() => { setError(""); setForm("create"); }} />
       </HStack>
-      {notice && <Text as="p" role="status">{notice}</Text>}
       <div className={`scope-layout${selectedId ? " has-selection" : ""}`}>
         <VStack gap={3} className="scope-list-panel">
           {items.length > 0 && (

@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { notifications } from "./support/toast";
 
 type Attach = components["schemas"]["AttachFrameworkReference"];
 type Reference = components["schemas"]["FrameworkReference"];
@@ -100,14 +101,17 @@ test("loads citations lazily, retries canonical input and keeps the original map
   const form = await addCitation(page, section, "NIST CSF", " 2.0 ", "https://fixture.invalid/citation");
   const submit = form.getByRole("button", { name: "Save framework reference" });
   await submit.click();
-  await expect(form.getByRole("alert")).toContainText("Enter an edition");
+  // The check belongs to the reference code, so it shows on that field and not in the form's error banner.
+  await expect(form.getByRole("textbox", { name: /^Reference code/ })).toHaveAttribute("aria-invalid", "true");
+  await expect(form.getByRole("textbox", { name: /^Edition/ })).not.toHaveAttribute("aria-invalid", "true");
+  await expect(form.getByRole("alert")).toHaveCount(0);
   expect(writes).toHaveLength(0);
   await form.getByRole("textbox", { name: /^Reference code/ }).fill(" gv.oc-01 ");
   await submit.click();
   await expect(form.getByRole("alert")).toContainText("Could not save the framework reference.");
   await form.getByRole("textbox", { name: /^Reference code/ }).fill("GV.OC-01");
   await submit.click();
-  await expect(section.getByRole("status").filter({ hasText: "Framework reference already recorded." })).toBeVisible();
+  await expect(notifications(page).getByText("Framework reference already recorded.")).toBeVisible();
   expect(writes).toEqual(Array.from({ length: 2 }, () => ({
     workspaceId: operator.workspaceId, memberId: operator.memberId, expectedRevision: 2,
     framework: "nist_csf", edition: "2.0", referenceCode: "GV.OC-01",
@@ -166,7 +170,7 @@ test("requires explicit reload and re-entry on a changed revision and preserves 
   await form.getByRole("textbox", { name: /^Edition/ }).fill("V8-1");
   await form.getByRole("textbox", { name: /^Reference code/ }).fill("4.1");
   await form.getByRole("button", { name: "Save framework reference" }).click();
-  await expect(section.getByRole("status").filter({ hasText: "Framework reference saved." })).toBeVisible();
+  await expect(notifications(page).getByText("Framework reference saved.")).toBeVisible();
   const list = section.getByRole("list", { name: "Control framework references", exact: true });
   const current = list.getByRole("listitem").filter({ hasText: "CIS Controls" });
   await expect(current).toContainText("Control revision 3");

@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { notifications } from "./support/toast";
 
 type AttachProwler = components["schemas"]["AttachProwlerEvidence"];
 type ProwlerEvidence = components["schemas"]["ProwlerEvidence"];
@@ -231,7 +232,7 @@ test("validates UTF-8 and 256 KiB boundaries, preserves exact bytes, retries wit
 
     // Retry same file & coverage -> MUST reuse exact same requestId and exact same report bytes
     await submitButton.click();
-    await expect(section.getByRole("status").filter({ hasText: "Prowler scanner result attached to control revision 2." })).toBeVisible();
+    await expect(notifications(page).getByText("Prowler scanner result attached to control revision 2.")).toBeVisible();
     await expect(form).toHaveCount(0);
     expect(writes).toHaveLength(2);
     expect(writes[0]).toEqual({
@@ -339,7 +340,7 @@ test("handles backend rejection errors, duplicate reports, and retry ID rotation
   await submit.click();
   await expect(form.getByRole("alert")).toContainText("conflicts with an earlier scanner attachment");
   await submit.click();
-  await expect(section.getByRole("status").filter({ hasText: "Prowler scanner result attached to control revision 2." })).toBeVisible();
+  await expect(notifications(page).getByText("Prowler scanner result attached to control revision 2.")).toBeVisible();
   expect(writes[4]?.requestId).not.toBe(writes[3]?.requestId);
 });
 
@@ -404,7 +405,7 @@ test("enforces explicit revision reload on 409 revision_changed without silently
   await expect(freshForm).toContainText("Target control revision 3");
   await selectValidFile(freshForm, "rev3-upload.ocsf.json", makeSyntheticOcsfReport("rev3"));
   await freshForm.getByRole("button", { name: "Attach Prowler report", exact: true }).click();
-  await expect(section.getByRole("status").filter({ hasText: "Prowler scanner result attached to control revision 3." })).toBeVisible();
+  await expect(notifications(page).getByText("Prowler scanner result attached to control revision 3.")).toBeVisible();
   expect(writes.map((w) => w.expectedRevision)).toEqual([2, 3]);
   expect(writes[1]?.requestId).not.toBe(writes[0]?.requestId);
 });
@@ -714,7 +715,7 @@ test("preserves selected file, in-flight POST, and idempotency nonce across unre
     expect(abortedPosts).toBe(0);
 
     await submit.click();
-    await expect(section.getByRole("status").filter({ hasText: "Prowler scanner result attached to control revision 2." })).toBeVisible();
+    await expect(notifications(page).getByText("Prowler scanner result attached to control revision 2.")).toBeVisible();
     expect(writes).toHaveLength(2);
     expect(writes[0]?.requestId).toMatch(/^[a-f0-9]{32}$/);
     expect(writes[1]).toEqual(writes[0]);

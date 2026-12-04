@@ -5,6 +5,7 @@ import type { components } from "../src/generated/schema";
 import type { ScopeRegisterEntry } from "../src/program-scope/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { person } from "./support/people";
+import { notifications } from "./support/toast";
 
 type Entry = ScopeRegisterEntry;
 type Create = components["schemas"]["CreateScopeEntry"];
@@ -94,7 +95,7 @@ test("records a scope entry with an exact canonical retry and reads older entrie
   await expect(form.getByRole("alert")).toBeVisible();
   await form.getByRole("textbox", { name: /^Name/ }).fill("Billing service");
   await form.getByRole("button", { name: "Save scope entry" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Scope entry saved." })).toBeVisible();
+  await expect(notifications(page).getByText("Scope entry saved.")).toBeVisible();
   await expect(form).toBeHidden();
   await expect(page).toHaveURL(/[?&]entry=24$/);
   if (compact) await page.getByRole("button", { name: "Back to program scope" }).click();
@@ -178,7 +179,7 @@ test("picks an older scope entry and requires explicit reload and a fresh choice
   await form.getByRole("button", { name: "Load older scope entries" }).click();
   await selectEntry(page, form, system.name);
   await submit.click();
-  await expect(section.getByRole("status").filter({ hasText: "Scope entry assigned." })).toBeVisible();
+  await expect(notifications(page).getByText("Scope entry assigned.")).toBeVisible();
   await expect(rows.getByRole("listitem").filter({ hasText: system.name })).toContainText("Control revision 3");
   await expect(rows.getByRole("listitem").filter({ hasText: environment.name })).toContainText("Control revision 1");
   expect(writes).toEqual([2, 3].map((expectedRevision) => ({
@@ -261,7 +262,7 @@ test("previews distinct coverage for entries with the same name and type before 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   expect(writes).toHaveLength(0);
   await submit.click();
-  await expect(section.getByRole("status").filter({ hasText: "Scope entry assigned." })).toBeVisible();
+  await expect(notifications(page).getByText("Scope entry assigned.")).toBeVisible();
   expect(writes).toEqual([{
     workspaceId: operator.workspaceId, memberId: operator.memberId, expectedRevision: control.revision, scopeEntryId: internal.id,
   }]);
@@ -283,7 +284,7 @@ test("accepts the original assignment actor on an exact replay and drops history
   await section.getByRole("button", { name: "Assign scope entry", exact: true }).click();
   await selectEntry(page, form, environment.name);
   await form.getByRole("button", { name: "Save scope assignment" }).click();
-  await expect(section.getByRole("status").filter({ hasText: "Scope entry already assigned." })).toBeVisible();
+  await expect(notifications(page).getByText("Scope entry already assigned.")).toBeVisible();
   const rows = section.getByRole("list", { name: "Control scope assignments" }).getByRole("listitem");
   await expect(rows).toHaveCount(2);
   await expect(rows.filter({ hasText: "Control revision 2" })).toContainText("Assigned by prior-operator");
@@ -353,7 +354,7 @@ test("retires an entry from its detail with a required reason and lists open req
     workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.stringMatching(/^[a-f0-9]{32}$/),
     periodId: "7", retiredOn, reason: "Region closed.",
   }]);
-  await expect(page.getByRole("status").filter({ hasText: `${environment.name} retires on 31 Dec 2026.` })).toBeVisible();
+  await expect(notifications(page).getByText(`${environment.name} retires on 31 Dec 2026.`)).toBeVisible();
   await expect(heading).toBeFocused();
   await expect(page.locator("#scope-entry-detail")).toContainText("Retires on");
   const back = page.getByRole("button", { name: "Back to program scope" });

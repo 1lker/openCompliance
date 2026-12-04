@@ -13,9 +13,10 @@ use super::{
 
 const MAX_WINDOW_CAPTURES: usize = 50;
 
-/// Closed and merged pull requests of one repository, most recently updated first, with
-/// only the fields a window needs. Each page costs one point of the GraphQL rate limit,
-/// which is separate from the REST limit.
+/// Closed and merged pull requests of one repository, most recently updated first (see
+/// [`ListingOrder`] for what that order guarantees), with only the fields a window needs.
+/// Each page costs one point of the GraphQL rate limit, which is separate from the REST
+/// limit.
 /// https://docs.github.com/en/graphql/reference/repos#repository
 /// https://docs.github.com/en/graphql/reference/pulls#pullrequestorder
 /// https://docs.github.com/en/graphql/guides/using-pagination-in-the-graphql-api
@@ -24,7 +25,7 @@ const LISTING_QUERY: &str = "query($owner: String!, $name: String!, $first: Int!
   repository(owner: $owner, name: $name) {
     pullRequests(states: [CLOSED, MERGED], orderBy: {field: UPDATED_AT, direction: DESC}, first: $first, after: $after) {
       pageInfo { hasNextPage endCursor }
-      nodes { fullDatabaseId number state updatedAt mergedAt baseRepository { databaseId nameWithOwner } }
+      nodes { fullDatabaseId number state updatedAt mergedAt closedAt baseRepository { databaseId nameWithOwner } }
     }
   }
 }";
@@ -112,6 +113,7 @@ struct ListedPull {
     updated_at: DateTime<Utc>,
     #[serde(deserialize_with = "Deserialize::deserialize")]
     merged_at: Option<DateTime<Utc>>,
+    closed_at: DateTime<Utc>,
 }
 
 /// GraphQL sends a `BigInt` as a string.
@@ -131,6 +133,55 @@ struct ListedPage {
 struct Listing {
     pages: Vec<ListedPage>,
     failure: Option<SourceError>,
+}
+
+/// The order rule a window's completeness rests on, checked row by row over one listing
+/// pass.
+///
+/// GitHub does not document the time it sorts the listing by, and the listing does not
+/// follow the `updatedAt` it reports: a pull request can be listed among those updated
+/// around its merge or close while it reports a later update. Listings of busy public
+/// repositories fit a sort time between a pull request's merge (or its close, without a
+/// merge) and its reported update, which gives this weaker rule: no pull request merged or
+/// closed after the reported update of a pull request listed before it. Under that rule,
+/// every pull request listed after one updated before a window's start merged or closed
+/// before that start, so the listing can stop there. The rule is an assumption about
+/// GitHub. It was checked on 4 December 2026 against the 600 most recently updated closed
+/// pull requests of each of four busy public repositories, one pass each, and no pair broke
+/// it. Every row the collector reads is checked against it, but the rows after the stop are
+/// not read, so for them the rule is assumed.
+/// https://docs.github.com/en/graphql/reference/pulls#pullrequestorder
+#[derive(Default)]
+struct ListingOrder {
+    /// The earliest update reported so far, with the number of its pull request.
+    earliest_update: Option<(DateTime<Utc>, NonZeroU64)>,
+}
+
+/// Two listed pull requests, by number, where the later one merged or closed after the
+/// update reported by the earlier one.
+#[derive(Debug, PartialEq, Eq)]
+struct OrderBreak {
+    earlier: NonZeroU64,
+    later: NonZeroU64,
+}
+
+impl ListingOrder {
+    /// Admits the next row of the pass when it merged or closed no later than every update
+    /// reported before it.
+    fn admit(&mut self, pull: &ListedPull) -> Result<(), OrderBreak> {
+        let ended = pull.merged_at.unwrap_or(pull.closed_at);
+        match self.earliest_update {
+            Some((updated, earlier)) if ended > updated => {
+                return Err(OrderBreak {
+                    earlier,
+                    later: pull.number,
+                });
+            }
+            Some((updated, _)) if updated <= pull.updated_at => {}
+            _ => self.earliest_update = Some((pull.updated_at, pull.number)),
+        }
+        Ok(())
+    }
 }
 
 impl GitHubTransport {
@@ -333,12 +384,14 @@ impl GitHubTransport {
     }
 
     /// Lists closed and merged pull requests, most recently updated first, until a page
-    /// ends before `from` or GitHub reports no next page.
+    /// ends with a pull request updated before `from` or GitHub reports no next page.
     ///
     /// GitHub's listing has no update-time filter, so every page back to `from` is read,
     /// however many pull requests were updated after the window. The GraphQL listing asks
     /// only for the fields a window needs, which keeps each page small. The caller's
-    /// capture timeout and the rate-limit handling bound the run.
+    /// capture timeout and the rate-limit handling bound the run. Stopping there is
+    /// complete only under the order rule of [`ListingOrder`], so a listing that breaks it
+    /// is refused.
     async fn list_window(
         &self,
         token: &str,
@@ -349,7 +402,7 @@ impl GitHubTransport {
         let mut listing = Listing::default();
         let mut known_ids = BTreeSet::new();
         let mut known_numbers = BTreeSet::new();
-        let mut previous_updated = None;
+        let mut order = ListingOrder::default();
         let mut cursor = None;
 
         loop {
@@ -361,9 +414,16 @@ impl GitHubTransport {
                 }
             };
             let valid = page.pulls.iter().all(|pull| {
-                let ordered = previous_updated.is_none_or(|previous| previous >= pull.updated_at);
-                previous_updated = Some(pull.updated_at);
-                ordered
+                let ordered = order.admit(pull).inspect_err(|rows| {
+                    tracing::warn!(
+                        owner = repository.owner,
+                        name = repository.name,
+                        earlier = rows.earlier.get(),
+                        later = rows.later.get(),
+                        "GitHub listed a pull request merged or closed after the update of one listed before it"
+                    );
+                });
+                ordered.is_ok()
                     && (pull.state == PullState::Merged) == pull.merged_at.is_some()
                     && pull.base_repository.database_id == repository_id
                     && names(&pull.base_repository.name_with_owner, repository)
@@ -378,8 +438,8 @@ impl GitHubTransport {
                 return listing;
             }
 
-            // A pull request cannot merge after its last update. The entire page has been
-            // checked for descending update times, including any rows after the cutoff.
+            // Every row after one updated before `from` merged or closed before it. The
+            // entire page has been checked against that rule, including rows after the cutoff.
             let done = !page.next || page.pulls.last().is_some_and(|pull| pull.updated_at < from);
             listing.pages.push(page);
             if done {
@@ -483,7 +543,10 @@ mod tests {
         Stable,
         ListingDrift,
         EmptyContinuation,
-        WrongOrder,
+        GitHubUpdateOrder,
+        MergedAfterListedUpdate,
+        EndedBeforeStartLastOnPage,
+        BreakOnSecondPage,
         MissingMergeField,
         DetailChanged,
         MergeChanged,
@@ -535,6 +598,41 @@ mod tests {
             updated_at,
             merged_at,
         )
+    }
+
+    /// Rows in the order GitHub listed them for kubernetes/kubernetes: #144295, merged on
+    /// 19 Nov, sits among pull requests updated that day but reports an update on 27 Nov.
+    fn rows_listed_out_of_update_order() -> Vec<Value> {
+        [
+            (
+                143400,
+                "2026-11-20T10:48:17Z",
+                Some("2026-11-20T10:48:17Z"),
+                "2026-11-20T10:48:17Z",
+            ),
+            (
+                143673,
+                "2026-11-19T21:02:15Z",
+                Some("2026-11-19T21:02:15Z"),
+                "2026-11-19T21:02:15Z",
+            ),
+            (137477, "2026-11-19T20:18:05Z", None, "2026-11-19T20:18:03Z"),
+            (
+                144295,
+                "2026-11-27T03:24:16Z",
+                Some("2026-11-19T06:36:25Z"),
+                "2026-11-19T06:36:25Z",
+            ),
+            (144347, "2026-11-19T16:36:41Z", None, "2026-11-19T16:36:39Z"),
+            (143975, "2026-11-19T14:43:31Z", None, "2026-11-19T14:43:31Z"),
+        ]
+        .into_iter()
+        .map(|(number, updated_at, merged_at, closed_at)| {
+            let mut row = pull(number, merged_at, updated_at);
+            row["closedAt"] = closed_at.into();
+            row
+        })
+        .collect()
     }
 
     async fn metadata(State(fixture): State<Fixture>) -> Json<Value> {
@@ -622,8 +720,22 @@ mod tests {
                 if fixture.mode == Mode::ListingDrift && pass > 0 {
                     rows.pop();
                 }
-                if fixture.mode == Mode::WrongOrder {
-                    rows.swap(0, 1);
+                if fixture.mode == Mode::GitHubUpdateOrder {
+                    // Merged within the window but reporting a later update, listed among
+                    // the pull requests updated after its merge, as GitHub lists #144295.
+                    rows[2] = pull(5, Some(WITHIN), LATER);
+                    rows.splice(0..0, rows_listed_out_of_update_order());
+                }
+                if fixture.mode == Mode::EndedBeforeStartLastOnPage {
+                    // The page ends with a pull request merged before the window that
+                    // reports a later update, as GitHub lists #144295. The window's own
+                    // merges follow on the next page.
+                    rows.truncate(2);
+                    rows.push(pull(9, Some("2026-01-01T00:00:00Z"), LATER));
+                }
+                if fixture.mode == Mode::MergedAfterListedUpdate {
+                    // #5 merged after #2's reported update but is listed after it.
+                    rows.swap(2, 3);
                 }
                 if fixture.mode == Mode::MissingMergeField {
                     rows[1].as_object_mut().unwrap().remove("mergedAt");
@@ -636,6 +748,16 @@ mod tests {
                 }
                 rows
             }
+            2 if fixture.mode == Mode::BreakOnSecondPage => vec![
+                // Closed after #2's reported update on the previous page.
+                pull(4, None, "2026-01-03T00:00:00Z"),
+                pull(6, Some("2026-01-01T00:00:00Z"), "2026-01-01T00:00:00Z"),
+            ],
+            2 if fixture.mode == Mode::EndedBeforeStartLastOnPage => vec![
+                pull(5, Some(WITHIN), WITHIN),
+                pull(2, Some("2026-01-02T03:00:00+03:00"), "2026-01-02T00:00:00Z"),
+                pull(4, Some("2026-01-01T00:00:00Z"), "2026-01-01T00:00:00Z"),
+            ],
             2 if fixture.mode == Mode::EmptyContinuation => {
                 return Json(fake_listing::page(page, vec![], true)).into_response();
             }
@@ -904,11 +1026,85 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn completes_a_window_github_lists_out_of_its_reported_update_order() {
+        let (window, fixture) = capture(Mode::GitHubUpdateOrder).await;
+        assert_eq!(window.failure, None);
+        assert_eq!(
+            window
+                .captures
+                .iter()
+                .map(|(number, _)| number.get())
+                .collect::<Vec<_>>(),
+            vec![5, 2]
+        );
+        assert_eq!(fixture.listing_passes.load(Ordering::Relaxed), 2);
+    }
+
+    #[test]
+    fn a_listing_that_breaks_the_order_rule_names_both_pull_requests() {
+        let mut order = ListingOrder::default();
+        for row in rows_listed_out_of_update_order() {
+            assert_eq!(order.admit(&serde_json::from_value(row).unwrap()), Ok(()));
+        }
+        // Merged one second after the earliest update listed so far, #143975's.
+        let late = pull(7, Some("2026-11-19T14:43:32Z"), "2026-11-19T14:43:32Z");
+        assert_eq!(
+            order.admit(&serde_json::from_value(late).unwrap()),
+            Err(OrderBreak {
+                earlier: NonZeroU64::new(143975).unwrap(),
+                later: NonZeroU64::new(7).unwrap(),
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn the_listing_goes_on_past_a_last_row_merged_before_the_window_but_updated_since() {
+        let (window, fixture) = capture(Mode::EndedBeforeStartLastOnPage).await;
+        assert_eq!(window.failure, None);
+        assert_eq!(
+            window
+                .captures
+                .iter()
+                .map(|(number, _)| number.get())
+                .collect::<Vec<_>>(),
+            vec![5, 2]
+        );
+        assert_eq!(fixture.listing_passes.load(Ordering::Relaxed), 2);
+    }
+
+    #[tokio::test]
+    async fn a_row_ended_after_an_update_reported_on_an_earlier_page_refuses_the_listing() {
+        let (window, fixture) = capture(Mode::BreakOnSecondPage).await;
+        assert_eq!(window.failure, Some(SourceError::InvalidResponse));
+        // The first page's merges are read before the refusal, as when a later page fails.
+        assert_eq!(window.captures.len(), 2);
+        assert_eq!(fixture.listing_passes.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn the_order_rule_holds_against_the_earliest_update_and_not_the_previous_row() {
+        let mut order = ListingOrder::default();
+        for row in rows_listed_out_of_update_order().into_iter().take(4) {
+            assert_eq!(order.admit(&serde_json::from_value(row).unwrap()), Ok(()));
+        }
+        // The previous row, #144295, reports an update on 27 Nov; the earliest update so far
+        // is #137477's. This row merged one second after it.
+        let late = pull(7, Some("2026-11-19T20:18:06Z"), "2026-11-19T20:18:06Z");
+        assert_eq!(
+            order.admit(&serde_json::from_value(late).unwrap()),
+            Err(OrderBreak {
+                earlier: NonZeroU64::new(137477).unwrap(),
+                later: NonZeroU64::new(7).unwrap(),
+            })
+        );
+    }
+
+    #[tokio::test]
     async fn drift_early_empty_pages_and_invalid_rows_prevent_complete_coverage() {
         for (mode, captures, confirmations) in [
             (Mode::ListingDrift, 2, 2),
             (Mode::EmptyContinuation, 2, 1),
-            (Mode::WrongOrder, 0, 1),
+            (Mode::MergedAfterListedUpdate, 0, 1),
             (Mode::MissingMergeField, 0, 1),
             (Mode::DetailChanged, 0, 1),
             (Mode::MissingDetailRepo, 0, 1),

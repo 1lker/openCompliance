@@ -80,7 +80,6 @@ export default function RiskRegister({ access, onAccessChange }: {
           onScopeAccessError={records.rejectScope} save={(input) => void vm.save(input)}
           reload={() => void vm.reload()} cancel={vm.closeForm} />
       )}
-      {vm.confirmation && <Text as="p" role="status">{vm.confirmation}</Text>}
       {records.page?.items.length ? (
         <List aria-label="Recorded risks" hasDividers>
           {records.page.items.map((risk) => {

@@ -1,13 +1,14 @@
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Heading } from "@astryxdesign/core/Heading";
 import { HStack } from "@astryxdesign/core/HStack";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useId, useState, type FormEvent } from "react";
 import { DateField } from "../ui/DateField";
-import { validateEvidenceMetadata, type EvidenceMetadata } from "./manualEvidenceTransport";
+import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
+import { validateEvidenceMetadata, type EvidenceMetadata, type EvidenceMetadataField } from "./manualEvidenceTransport";
 
 export default function ManualEvidenceForm({
   busy,
@@ -29,7 +30,8 @@ export default function ManualEvidenceForm({
   const [date, setDate] = useState<ISODateString>();
   const [documentReference, setDocumentReference] = useState("");
   const [documentDigest, setDocumentDigest] = useState("");
-  const [validation, setValidation] = useState("");
+  const [problem, setProblem] = useState<FieldProblem<EvidenceMetadataField> | null>(null);
+  const serverError = useServerError(error, problem);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -42,17 +44,22 @@ export default function ManualEvidenceForm({
       documentDigest: checksum.startsWith("sha256:") ? checksum : `sha256:${checksum}`,
     };
     const failure = validateEvidenceMetadata(metadata);
-    setValidation(failure ?? "");
-    if (!failure) onRecord(metadata);
+    setProblem(failure ?? null);
+    if (!failure) {
+      serverError.submitted();
+      onRecord(metadata);
+    }
   }
 
   return (
     <VStack as="section" aria-labelledby={headingId} gap={3}>
       <Heading level={4} id={headingId}>{heading}</Heading>
-      <form noValidate onSubmit={submit}>
+      <form noValidate onSubmit={submit} onChange={serverError.edited}>
         <VStack gap={4} maxWidth="42rem">
-          <TextInput label="Evidence title" value={title} onChange={setTitle} hasAutoFocus isRequired isDisabled={busy} />
-          <DateField label="Evidence date" value={date} onChange={setDate} isRequired isDisabled={busy} />
+          <TextInput label="Evidence title" value={title} onChange={setTitle} hasAutoFocus isRequired isDisabled={busy}
+            status={fieldStatus(problem, "title")} />
+          <DateField label="Evidence date" value={date} onChange={setDate} isRequired isDisabled={busy}
+            status={fieldStatus(problem, "evidenceOn")} />
           <TextInput
             label="Custodian document reference"
             description="Use the document identifier assigned by the custodian."
@@ -60,6 +67,7 @@ export default function ManualEvidenceForm({
             onChange={setDocumentReference}
             isRequired
             isDisabled={busy}
+            status={fieldStatus(problem, "documentReference")}
           />
           <TextInput
             label="SHA-256 checksum"
@@ -69,8 +77,9 @@ export default function ManualEvidenceForm({
             autoCapitalize="none"
             isRequired
             isDisabled={busy}
+            status={fieldStatus(problem, "documentDigest")}
           />
-          {(validation || error) && <Text as="p" role="alert">{validation || error}</Text>}
+          {serverError.shown && <Banner status="error" role="alert" title={serverError.shown} />}
           <HStack gap={2} wrap="wrap">
             <Button type="submit" label={submitLabel} variant="primary" isDisabled={busy} isLoading={busy} />
             <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={onCancel} />

@@ -29,7 +29,8 @@ impl ListingRequest {
     }
 }
 
-/// A listed pull request; a merge time makes it merged, otherwise it is closed.
+/// A listed pull request; a merge time makes it merged, otherwise it is closed at its last
+/// update.
 pub(crate) fn pull(
     id: u64,
     number: u64,
@@ -44,6 +45,7 @@ pub(crate) fn pull(
         "baseRepository": {"databaseId": repository.0, "nameWithOwner": repository.1},
         "updatedAt": updated_at,
         "mergedAt": merged_at,
+        "closedAt": merged_at.unwrap_or(updated_at),
     })
 }
 

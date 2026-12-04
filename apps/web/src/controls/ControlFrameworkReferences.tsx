@@ -114,7 +114,6 @@ export default function ControlFrameworkReferences({
         <FrameworkReferenceForm revision={control.revision} busy={vm.busy} error={vm.error}
           onSave={vm.save} onCancel={vm.closeForm} />
       )}
-      {vm.confirmation && <Text as="p" role="status">{vm.confirmation}</Text>}
       {(listBusy || mapped.state.status === "loading") && <Spinner label="Loading framework references" />}
       {mapped.state.status === "error" && (
         <Banner status="error" role="alert" title="Could not load framework requirements."

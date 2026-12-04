@@ -83,17 +83,6 @@ export default function ExternalFindings({
         />
       )}
 
-      {vm.statusAnnouncement && (
-        <Banner
-          status="success"
-          role="status"
-          title={vm.statusAnnouncement}
-          isDismissable
-          dismissLabel="Dismiss notification"
-          onDismiss={() => vm.setStatusAnnouncement("")}
-        />
-      )}
-
       {vm.isOperator && (
         <HStack gap={3} wrap="wrap" justify="between" vAlign="center" className="findings-toolbar">
           <Text as="p" color="secondary">

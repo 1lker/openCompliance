@@ -62,8 +62,7 @@ export type ActionFeedback =
       refreshEvidence?: boolean;
     }
   | { kind: "error"; message: string }
-  | { kind: "info"; message: string }
-  | { kind: "success"; message: string };
+  | { kind: "info"; message: string };
 
 export type RequestTracker = {
   id: string;
