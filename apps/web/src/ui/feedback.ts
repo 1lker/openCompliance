@@ -14,6 +14,17 @@ export interface FailedOptions {
   retry?: () => void;
 }
 
+/** A form check that one field owns. Its message shows under that field, never as text elsewhere in the form. */
+export interface FieldProblem<Field extends string> {
+  field: Field;
+  message: string;
+}
+
+/** The `status` a field passes to its input: the problem's message when the problem belongs to this field. */
+export function fieldStatus<Field extends string>(problem: FieldProblem<Field> | null, field: Field) {
+  return problem?.field === field ? { type: "error" as const, message: problem.message } : undefined;
+}
+
 export interface ActionToast {
   /** An action succeeded: a few words in the past tense naming the object, such as `Control saved`. */
   done: (message: string, options?: DoneOptions) => void;

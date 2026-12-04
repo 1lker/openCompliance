@@ -11,6 +11,7 @@ import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
 import { trimProgramText } from "../program-scope/transport";
+import { fieldStatus, type FieldProblem } from "../ui/feedback";
 import type { RequestDraft } from "./evidenceRequestTransport";
 import { isControlDate, type Control } from "./transport";
 
@@ -29,7 +30,7 @@ export default function EvidenceRequestForm({ access, control, busy, error, onCa
   const [returned, setReturned] = useState<ReadonlySet<string>>(() => new Set());
   const [prompt, setPrompt] = useState("");
   const [dueOn, setDueOn] = useState<ISODateString>();
-  const [validation, setValidation] = useState("");
+  const [problem, setProblem] = useState<FieldProblem<"assignee" | "prompt" | "dueOn"> | null>(null);
 
   useLayoutEffect(() => { heading.current?.focus(); }, []);
 
@@ -37,11 +38,11 @@ export default function EvidenceRequestForm({ access, control, busy, error, onCa
     event.preventDefault();
     if (busy) return;
     const text = trimProgramText(prompt);
-    if (!returned.has(assigneeMemberId)) setValidation("Select an active operator.");
-    else if (!text || text.includes("\0") || [...text].length > 2000) setValidation("Enter a request of up to 2,000 characters.");
-    else if (!isControlDate(dueOn)) setValidation("Enter a valid UTC due date.");
+    if (!returned.has(assigneeMemberId)) setProblem({ field: "assignee", message: "Select an active operator." });
+    else if (!text || text.includes("\0") || [...text].length > 2000) setProblem({ field: "prompt", message: "Enter a request of up to 2,000 characters." });
+    else if (!isControlDate(dueOn)) setProblem({ field: "dueOn", message: "Enter a valid UTC due date." });
     else {
-      setValidation("");
+      setProblem(null);
       onSend({ assigneeMemberId, prompt: text, dueOn });
     }
   }
@@ -53,10 +54,13 @@ export default function EvidenceRequestForm({ access, control, busy, error, onCa
       <form noValidate onSubmit={submit}>
         <VStack gap={4} maxWidth="42rem">
           <AssignmentMemberSelector access={access} role="operator" label="Assignee" value={assigneeMemberId}
-            onChange={setAssignee} onReturnedIdsChange={setReturned} onAuthFailure={onAuthFailure} isRequired isDisabled={busy} />
-          <TextArea label="Evidence requested" value={prompt} onChange={setPrompt} isRequired isDisabled={busy} />
-          <DateInput label="Due date (UTC)" presentation="native" value={dueOn} onChange={setDueOn} isRequired isDisabled={busy} />
-          {(validation || error) && <Banner status="error" role="alert" title={validation || error} />}
+            onChange={setAssignee} onReturnedIdsChange={setReturned} onAuthFailure={onAuthFailure} isRequired isDisabled={busy}
+            status={fieldStatus(problem, "assignee")} />
+          <TextArea label="Evidence requested" value={prompt} onChange={setPrompt} isRequired isDisabled={busy}
+            status={fieldStatus(problem, "prompt")} />
+          <DateInput label="Due date (UTC)" presentation="native" value={dueOn} onChange={setDueOn} isRequired isDisabled={busy}
+            status={fieldStatus(problem, "dueOn")} />
+          {error && <Banner status="error" role="alert" title={error} />}
           <HStack gap={2} wrap="wrap">
             <Button type="submit" label="Send request" variant="primary" isLoading={busy} />
             <Button type="button" label="Cancel" variant="ghost" isDisabled={busy} onClick={onCancel} />

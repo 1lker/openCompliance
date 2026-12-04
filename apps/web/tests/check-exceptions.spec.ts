@@ -5,6 +5,7 @@ import type { CheckException } from "../src/check-exceptions/transport";
 import type { Control } from "../src/controls/transport";
 import { scanAccessibility } from "./support/accessibility";
 import { routeChecks } from "./support/checkRoutes";
+import { fieldError } from "./support/fields";
 import { notifications } from "./support/toast";
 
 const operator = { workspaceId: "exceptions-fixture", memberId: "operator-primary", role: "operator" } satisfies WorkspaceAccess;
@@ -173,7 +174,7 @@ test("lets the server check proposal expiry when the operator clock is ahead", a
   const submit = form.getByRole("button", { name: "Submit exception proposal" });
   await expiry.fill("");
   await submit.click();
-  await expect(form.getByRole("alert").filter({ hasText: "Enter a valid UTC date and time." })).toBeVisible();
+  await expect(fieldError(form, "Enter a valid UTC date and time.")).toBeVisible();
   expect(writes).toHaveLength(0);
   await expiry.fill("2037-12-02T13:15");
   await submit.click();

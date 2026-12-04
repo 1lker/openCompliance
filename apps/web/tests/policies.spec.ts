@@ -1,7 +1,8 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { fieldError } from "./support/fields";
 import { person } from "./support/people";
 import { expectOneToastOnly } from "./support/toast";
 
@@ -67,10 +68,6 @@ async function fixture(page: Page, policies: Policy[] = [summary, overdue]) {
   });
   await page.goto("/?view=policies");
   return { reviews, revisions };
-}
-
-function fieldError(scope: Locator, text: string | RegExp) {
-  return scope.locator("[data-type='error']").filter({ hasText: text });
 }
 
 async function open(page: Page) {

@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { fieldError } from "./support/fields";
 import { notifications } from "./support/toast";
 
 type Catalog = components["schemas"]["TestCatalog"];
@@ -299,7 +300,8 @@ test("asks one evidence question whose follow-up fields belong to the chosen typ
   const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
   await save.click();
-  await expect(notifications(page).getByText("Control revision saved.")).toBeVisible();
+  await expect.poll(() => submissions.length).toBe(2);
+  await expect(notifications(page).getByText("Control revision saved.").last()).toBeVisible();
   expect(submissions[1]).toMatchObject({ expectedRevision: 2, evidenceCadence: "continuous_automated", automatedRule: GOOGLE_RULE });
   await expect(detail.getByRole("region", { name: "Automated test" })).toBeVisible();
 
@@ -312,12 +314,13 @@ test("asks one evidence question whose follow-up fields belong to the chosen typ
   await expect(grace).toBeVisible();
   await expect(form.getByRole("combobox", { name: "Evidence assignee" })).toBeVisible();
   await save.click();
-  await expect(form.getByRole("alert").filter({ hasText: "Choose how often evidence is collected." })).toBeVisible();
+  await expect(fieldError(form, "Choose how often evidence is collected.")).toBeVisible();
   await interval.click();
   await page.getByRole("option", { name: "Every quarter", exact: true }).click();
   await grace.fill("10");
   await save.click();
-  await expect(notifications(page).getByText("Control revision saved.")).toBeVisible();
+  await expect.poll(() => submissions.length).toBe(3);
+  await expect(notifications(page).getByText("Control revision saved.").last()).toBeVisible();
   expect(submissions[2]).toMatchObject({ expectedRevision: 3, evidenceCadence: "periodic_manual", evidenceInterval: "quarterly", evidenceGraceDays: 10 });
   expect(submissions[2]?.automatedRule).toBeUndefined();
   await expect(detail.getByText("Recurring evidence · Every quarter · 10 days of grace", { exact: true })).toBeVisible();
@@ -330,12 +333,13 @@ test("asks one evidence question whose follow-up fields belong to the chosen typ
   await type.click();
   await page.getByRole("option", { name: /^Recurring evidence/ }).click();
   await save.click();
-  await expect(form.getByRole("alert").filter({ hasText: "Choose how often evidence is collected." })).toBeVisible();
+  await expect(fieldError(form, "Choose how often evidence is collected.")).toBeVisible();
   expect(submissions).toHaveLength(3);
   await type.click();
   await page.getByRole("option", { name: /^Policy/ }).click();
   await save.click();
-  await expect(notifications(page).getByText("Control revision saved.")).toBeVisible();
+  await expect.poll(() => submissions.length).toBe(4);
+  await expect(notifications(page).getByText("Control revision saved.").last()).toBeVisible();
   expect(submissions[3]).toMatchObject({ expectedRevision: 4, evidenceCadence: "policy" });
   for (const key of ["evidenceInterval", "evidenceGraceDays", "evidenceAssigneeMemberId", "automatedRule"] as const) {
     expect(submissions[3]?.[key]).toBeUndefined();

@@ -18,12 +18,15 @@ import { isValidMemberId } from "../assignment-members/transport";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { versionLabel } from "../test-catalog/display";
 import { readCatalog } from "../test-catalog/transport";
+import { fieldStatus, type FieldProblem } from "../ui/feedback";
 import type { EvidenceInterval } from "./evidencePeriodsTransport";
 import { EVIDENCE_TYPES, INTERVAL_LABELS, isEvidenceType, NOT_SET, NOT_SET_OPTION, type EvidenceType } from "./evidenceType";
 import { ControlApiError, isControlDate, type Control, type ControlDefinition, type ControlWriteResult } from "./transport";
 
 /** The API refuses a grace window as long as the shortest period of the chosen interval. */
 const GRACE_TOO_LONG = "evidence_grace_too_long";
+
+type ControlField = "title" | "objective" | "scope" | "owner" | "rationale" | "reviewDate" | "interval" | "graceDays";
 
 const EVIDENCE_TYPE_OPTIONS = [NOT_SET_OPTION, ...EVIDENCE_TYPES];
 
@@ -136,6 +139,7 @@ export default function ControlDefinitionForm({
   const [assigneeMemberId, setAssigneeMemberId] = useState(initial?.evidenceAssigneeMemberId ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [problem, setProblem] = useState<FieldProblem<ControlField> | null>(null);
   const [conflict, setConflict] = useState(false);
   const pending = useRef(false);
   const lifetime = useRef<AbortController | null>(null);
@@ -163,42 +167,43 @@ export default function ControlDefinitionForm({
       ...evidenceFields(cadence, rule, interval, graceDays, assigneeMemberId),
     } satisfies ControlDefinition;
     if (!definition.title || !validText(definition.title, 160)) {
-      setError("Enter a title of up to 160 characters.");
+      setProblem({ field: "title", message: "Enter a title of up to 160 characters." });
       return;
     }
     if (!definition.objective || !validText(definition.objective, 2_000)) {
-      setError("Enter an objective of up to 2,000 characters.");
+      setProblem({ field: "objective", message: "Enter an objective of up to 2,000 characters." });
       return;
     }
     if (!definition.scope || !validText(definition.scope, 2_000)) {
-      setError("Enter a scope of up to 2,000 characters.");
+      setProblem({ field: "scope", message: "Enter a scope of up to 2,000 characters." });
       return;
     }
     if (!isValidMemberId(ownerMemberId)) {
-      setError("Select an active operator as the control owner.");
+      setProblem({ field: "owner", message: "Select an active operator as the control owner." });
       return;
     }
     if (applicability === "excluded" && !definition.applicabilityRationale) {
-      setError("Enter a rationale for excluding this control.");
+      setProblem({ field: "rationale", message: "Enter a rationale for excluding this control." });
       return;
     }
     if (!validText(definition.applicabilityRationale ?? "", 2_000)) {
-      setError("Use up to 2,000 characters for the rationale.");
+      setProblem({ field: "rationale", message: "Use up to 2,000 characters for the rationale." });
       return;
     }
     if (!isControlDate(definition.nextReviewOn)) {
-      setError("Enter a valid next review date.");
+      setProblem({ field: "reviewDate", message: "Enter a valid next review date." });
       return;
     }
     if (cadence === "periodic_manual" && !interval) {
-      setError("Choose how often evidence is collected.");
+      setProblem({ field: "interval", message: "Choose how often evidence is collected." });
       return;
     }
     if (definition.evidenceGraceDays != null && (!Number.isInteger(definition.evidenceGraceDays) || definition.evidenceGraceDays < 0)) {
-      setError("Enter the grace window as a whole number of days.");
+      setProblem({ field: "graceDays", message: "Enter the grace window as a whole number of days." });
       return;
     }
 
+    setProblem(null);
     const key = JSON.stringify(definition);
     if (prior.current?.key !== key) {
       const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -263,9 +268,12 @@ export default function ControlDefinitionForm({
           <LayoutContent>
       <form noValidate onSubmit={(event) => void submit(event)}>
         <VStack gap={4}>
-          <TextInput label="Title" value={title} onChange={setTitle} hasAutoFocus isRequired isDisabled={locked} />
-          <TextArea label="Objective" value={objective} onChange={setObjective} rows={3} isRequired isDisabled={locked} />
-          <TextArea label="Scope" value={scope} onChange={setScope} rows={3} isRequired isDisabled={locked} />
+          <TextInput label="Title" value={title} onChange={setTitle} hasAutoFocus isRequired isDisabled={locked}
+            status={fieldStatus(problem, "title")} />
+          <TextArea label="Objective" value={objective} onChange={setObjective} rows={3} isRequired isDisabled={locked}
+            status={fieldStatus(problem, "objective")} />
+          <TextArea label="Scope" value={scope} onChange={setScope} rows={3} isRequired isDisabled={locked}
+            status={fieldStatus(problem, "scope")} />
           <AssignmentMemberSelector
             access={access}
             role="operator"
@@ -273,6 +281,7 @@ export default function ControlDefinitionForm({
             value={ownerMemberId}
             onChange={setOwnerMemberId}
             onAuthFailure={(failure) => onAccessChange(failure?.status === 404 ? undefined : failure)}
+            status={fieldStatus(problem, "owner")}
             isRequired
             isDisabled={locked}
             knownPeople={initial?.owner ? [initial.owner] : undefined}
@@ -293,9 +302,11 @@ export default function ControlDefinitionForm({
             onChange={setRationale}
             rows={3}
             isRequired={applicability === "excluded"}
+            status={fieldStatus(problem, "rationale")}
             isDisabled={locked}
           />
-          <DateInput label="Next review date" presentation="native" value={reviewDate} onChange={setReviewDate} isRequired isDisabled={locked} />
+          <DateInput label="Next review date" presentation="native" value={reviewDate} onChange={setReviewDate} isRequired isDisabled={locked}
+            status={fieldStatus(problem, "reviewDate")} />
           <Selector
             label="Evidence type"
             description="How this control is evidenced. Changing it records a new revision."
@@ -317,6 +328,7 @@ export default function ControlDefinitionForm({
                 onChange={(value) => setEvidenceInterval(value && isInterval(value) ? value : null)}
                 options={INTERVAL_OPTIONS}
                 width="100%"
+                status={fieldStatus(problem, "interval")}
                 isRequired
                 isDisabled={locked}
               />
@@ -329,7 +341,7 @@ export default function ControlDefinitionForm({
                   setGraceDays(days);
                   setGraceTooLong(false);
                 }}
-                status={graceTooLong ? { type: "error", message: "Use fewer days than one collection period." } : undefined}
+                status={graceTooLong ? { type: "error", message: "Use fewer days than one collection period." } : fieldStatus(problem, "graceDays")}
                 hasClear
                 min={0}
                 isIntegerOnly

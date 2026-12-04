@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { scanAccessibility } from "./support/accessibility";
+import { fieldError } from "./support/fields";
 import { person } from "./support/people";
 import { expectOneToastOnly, notifications } from "./support/toast";
 
@@ -132,7 +133,7 @@ test("creates a definition with an active operator owner and retries the exact r
   await form.getByLabel("Next review date").fill(first.nextReviewOn);
   const save = form.getByRole("button", { name: "Save control" });
   await save.click();
-  await expect(form.getByRole("alert").filter({ hasText: "Enter a rationale for excluding this control." })).toBeVisible();
+  await expect(fieldError(form, "Enter a rationale for excluding this control.")).toBeVisible();
   expect(submitted).toHaveLength(0);
 
   await form.getByLabel("Applicability rationale").fill(first.applicabilityRationale!);

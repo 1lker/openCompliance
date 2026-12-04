@@ -10,6 +10,7 @@ import { useId, useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import type { ApiError, WorkspaceAccess } from "../api";
 import { AssignmentMemberSelector } from "../assignment-members/AssignmentMemberSelector";
 import type { Control } from "../controls/transport";
+import { fieldStatus, type FieldProblem } from "../ui/feedback";
 import { formatDateTime } from "../ui/format";
 import CompensatingControlPicker from "./CompensatingControlPicker";
 import RiskPicker, { type RiskChoice } from "./RiskPicker";
@@ -46,7 +47,7 @@ export default function ExceptionForm({
   const [control, setControl] = useState<Control>();
   const [risk, setRisk] = useState<RiskChoice>();
   const [reason, setReason] = useState("");
-  const [validation, setValidation] = useState("");
+  const [problem, setProblem] = useState<FieldProblem<"rationale" | "decision" | "owner" | "expiry"> | null>(null);
   const expiryId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   useLayoutEffect(() => { heading.current?.focus(); }, []);
@@ -58,21 +59,21 @@ export default function ExceptionForm({
     event.preventDefault();
     if (busy) return;
     const rationale = normalizeReason(reason);
-    if (!rationale) { setValidation("Enter a rationale of up to 2,000 characters."); return; }
+    if (!rationale) { setProblem({ field: "rationale", message: "Enter a rationale of up to 2,000 characters." }); return; }
     if (proposal && !renewsExceptionId) {
-      if (!decision) { setValidation("Choose Approve or Reject."); return; }
-      setValidation("");
+      if (!decision) { setProblem({ field: "decision", message: "Choose Approve or Reject." }); return; }
+      setProblem(null);
       save({ kind: "decision", exceptionId: proposal.id, decision, reason: rationale, compensatingControl: proposal.compensatingControl });
       return;
     }
-    if (!members.has(ownerMemberId)) { setValidation("Choose an active operator as the exception owner."); return; }
+    if (!members.has(ownerMemberId)) { setProblem({ field: "owner", message: "Choose an active operator as the exception owner." }); return; }
     const expiresAt = parseUtcExpiry(expiry);
-    if (!expiresAt) { setValidation("Enter a valid UTC date and time."); return; }
+    if (!expiresAt) { setProblem({ field: "expiry", message: "Enter a valid UTC date and time." }); return; }
     if (latest && expiry.slice(0, 16) > latest) {
-      setValidation(beyondMaximumText(maximumMonths ?? null));
+      setProblem({ field: "expiry", message: beyondMaximumText(maximumMonths ?? null) });
       return;
     }
-    setValidation("");
+    setProblem(null);
     save({ kind: "proposal", proposal: {
       ownerMemberId, reason: rationale, expiresAt,
       ...(control && { compensatingControl: { controlId: control.id, controlRevision: control.revision, controlTitle: control.title } }),
@@ -89,19 +90,20 @@ export default function ExceptionForm({
       <form noValidate onSubmit={submit}>
         <VStack gap={3} maxWidth="42rem">
           {deciding ? (
-            <RadioList label="Decision" value={decision ?? ""} isRequired isDisabled={busy}
+            <RadioList label="Decision" value={decision ?? ""} isRequired isDisabled={busy} status={fieldStatus(problem, "decision")}
               onChange={(value) => { if (value === "approved" || value === "rejected") setDecision(value); }}>
               <RadioListItem value="approved" label="Approve" />
               <RadioListItem value="rejected" label="Reject" />
             </RadioList>
           ) : (
             <AssignmentMemberSelector access={access} role="operator" label="Exception owner" value={ownerMemberId}
-              onChange={setOwner} onReturnedIdsChange={setMembers} onAuthFailure={onOwnerAccessError} isRequired isDisabled={busy} />
+              onChange={setOwner} onReturnedIdsChange={setMembers} onAuthFailure={onOwnerAccessError} isRequired isDisabled={busy}
+              status={fieldStatus(problem, "owner")} />
           )}
           <TextArea label={deciding ? "Decision rationale" : "Proposal rationale"} value={reason} onChange={setReason}
-            rows={3} isRequired isDisabled={busy} />
+            rows={3} isRequired isDisabled={busy} status={fieldStatus(problem, "rationale")} />
           {!deciding && (
-            <Field label="Expires at (UTC)" inputID={expiryId} width="100%" isRequired isDisabled={busy}
+            <Field label="Expires at (UTC)" inputID={expiryId} width="100%" isRequired isDisabled={busy} status={fieldStatus(problem, "expiry")}
               description={latestExpiresAt
                 ? `${maximumMonths ? `At most ${maximumMonths} ${maximumMonths === 1 ? "month" : "months"}, until` : "Until"} ${
                   formatDateTime(latestExpiresAt)}. Renew with a new decision after that.`
@@ -117,7 +119,7 @@ export default function ExceptionForm({
           {!deciding && (
             <RiskPicker access={access} value={risk} disabled={busy} onChange={setRisk} onAccessError={onOwnerAccessError} />
           )}
-          {(validation || error) && <Banner status="error" role="alert" title={validation || error} />}
+          {error && <Banner status="error" role="alert" title={error} />}
           <HStack gap={2} wrap="wrap">
             <Button type="submit" label={deciding ? "Save exception decision" : renewsExceptionId ? "Submit renewal proposal" : "Submit exception proposal"}
               className="exception-action" isDisabled={busy} isLoading={busy} />
