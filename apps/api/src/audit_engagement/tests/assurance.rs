@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use super::*;
 use crate::handoff_package::{
-    format::HANDOFF_FILE,
+    format::{HANDOFF_FILE, MANIFEST_FILE},
     tests::{files, signed_app},
 };
 
@@ -26,6 +26,18 @@ async fn handoff_bytes(
     member: &str,
     id: &str,
 ) -> Vec<u8> {
+    export_file(app, cookie, workspace, member, id, HANDOFF_FILE).await
+}
+
+/// One file of an export package.
+async fn export_file(
+    app: &Router,
+    cookie: &str,
+    workspace: &str,
+    member: &str,
+    id: &str,
+    file: &str,
+) -> Vec<u8> {
     let response = send(
         app,
         &format!("{ENGAGEMENTS}/{id}/export"),
@@ -37,7 +49,7 @@ async fn handoff_bytes(
     let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     files(&bytes)
         .into_iter()
-        .find(|(name, _)| name == HANDOFF_FILE)
+        .find(|(name, _)| name == file)
         .unwrap()
         .1
 }
@@ -453,6 +465,12 @@ async fn each_type_takes_its_dates_and_only_an_operator_states_them_from_this_wo
         .unwrap();
         assert_eq!(handoff["engagement"]["assuranceType"], *kind);
         assert_eq!(handoff["checks"].as_array().unwrap().len(), 1);
+        let manifest: Value = serde_json::from_slice(
+            &export_file(&w.app, &w.operator, &w.id, "operator", &id, MANIFEST_FILE).await,
+        )
+        .unwrap();
+        let as_of = engagement.get("asOfOn").cloned().unwrap_or(Value::Null);
+        assert_eq!(manifest["engagement"]["asOfOn"], as_of, "{kind}");
         created.push(id);
     }
 
