@@ -234,6 +234,18 @@ pub(crate) const SHIPPED: &[CatalogRule] = &[
             insufficient_when: "No limit is set, a listing could not be read to its last page or was refused, Slack listed no active member, or the workspace is on the Enterprise plan without the Enterprise organization install, so organization-level owners and admins cannot be read.",
         }],
     },
+    crate::email_domain::CATALOG[0],
+    crate::email_domain::CATALOG[1],
+    crate::email_domain::CATALOG[2],
+    crate::email_domain::CATALOG[3],
+    crate::email_domain::CATALOG[4],
+    crate::email_domain::CATALOG[5],
+    crate::email_domain::CATALOG[6],
+    crate::email_domain::CATALOG[7],
+    crate::email_domain::CATALOG[8],
+    crate::email_domain::CATALOG[9],
+    crate::email_domain::CATALOG[10],
+    crate::email_domain::CATALOG[11],
 ];
 
 /// A defect in catalog data, or a disagreement between the catalog and the starter control

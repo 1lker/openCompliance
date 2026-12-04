@@ -303,7 +303,8 @@ fn a_catalog_lists_exactly_the_connectors_of_its_rules_in_catalog_order() {
             Provider::Github,
             Provider::GoogleWorkspace,
             Provider::GoogleCloud,
-            Provider::Slack
+            Provider::Slack,
+            Provider::EmailDomain
         ]
     );
     let google_only = assembled(
@@ -621,7 +622,13 @@ async fn with_nothing_connected_every_connector_is_not_set_up_and_nothing_is_cov
         .collect();
     assert_eq!(
         providers,
-        ["github", "google_workspace", "google_cloud", "slack"]
+        [
+            "github",
+            "google_workspace",
+            "google_cloud",
+            "slack",
+            "email_domain"
+        ]
     );
     for provider in providers {
         assert_eq!(connector(&view, provider)["state"], "not_set_up");

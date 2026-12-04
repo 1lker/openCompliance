@@ -38,4 +38,9 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     resources: "Workspace",
     setup: { href: workspaceHref("slack"), label: "Open Slack", guideAnchor: "slack-setup" },
   },
+  email_domain: {
+    label: "Email domains",
+    resources: "Domains",
+    setup: { href: workspaceHref("email-domains"), label: "Open Email domains", guideAnchor: "email-domain-setup" },
+  },
 };

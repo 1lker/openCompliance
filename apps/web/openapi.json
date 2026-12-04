@@ -10385,6 +10385,375 @@
         }
       }
     },
+    "/api/email-domains": {
+      "get": {
+        "tags": [
+          "email_domain::routes"
+        ],
+        "operationId": "listEmailDomains",
+        "responses": {
+          "200": {
+            "description": "The listed email domains with each rule's latest result, the schedule and the last run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailDomains"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The domains could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "email_domain::routes"
+        ],
+        "operationId": "addEmailDomain",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddEmailDomain"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The domain is listed; Run now reads it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailDomains"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The domain or a selector is not a valid DNS name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required, or the request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The domain is already listed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The domain could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/email-domains/run": {
+      "post": {
+        "tags": [
+          "email_domain::routes"
+        ],
+        "operationId": "runEmailDomains",
+        "responses": {
+          "202": {
+            "description": "A run of every listed domain has started; the state shows it running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailDomains"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required, or the request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No domain is listed, or a run is already in progress",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/email-domains/schedule": {
+      "put": {
+        "tags": [
+          "email_domain::routes"
+        ],
+        "operationId": "setEmailDomainSchedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetEmailDomainSchedule"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved and its first run is due one interval after the last run, or after now when there was none",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailDomains"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The interval is outside 1 to 168 hours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required, or the request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/email-domains/{name}": {
+      "delete": {
+        "tags": [
+          "email_domain::routes"
+        ],
+        "operationId": "removeEmailDomain",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The listed domain",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The domain is no longer listed; its recorded results stay in the checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailDomains"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required, or the request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The domain is not listed, or unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The domain could not be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/example/roster": {
       "get": {
         "tags": [
@@ -20396,6 +20765,32 @@
           }
         }
       },
+      "AddEmailDomain": {
+        "type": "object",
+        "required": [
+          "name",
+          "sendsMail",
+          "selectors"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The domain, such as example.com."
+          },
+          "selectors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "DKIM selectors the domain signs with; none for a parked domain."
+          },
+          "sendsMail": {
+            "type": "boolean",
+            "description": "False for a parked domain that never sends mail."
+          }
+        },
+        "additionalProperties": false
+      },
       "AddMember": {
         "type": "object",
         "required": [
@@ -23307,7 +23702,8 @@
           "github",
           "google_workspace",
           "google_cloud",
-          "slack"
+          "slack",
+          "email_domain"
         ]
       },
       "ConnectorResourceCheck": {
@@ -25225,6 +25621,211 @@
             }
           }
         ]
+      },
+      "EmailDomain": {
+        "type": "object",
+        "required": [
+          "name",
+          "sendsMail",
+          "selectors",
+          "addedAt",
+          "results"
+        ],
+        "properties": {
+          "addedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dnssec": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "validated, not_signed or not_determinable; null before the first run."
+          },
+          "lastCheckedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmailDomainResult"
+            }
+          },
+          "selectors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sendsMail": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EmailDomainObservation": {
+        "type": "object",
+        "required": [
+          "label",
+          "detail",
+          "source",
+          "observedAt"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      },
+      "EmailDomainResult": {
+        "type": "object",
+        "description": "One rule's latest result for one domain.",
+        "required": [
+          "ruleId",
+          "title",
+          "statement",
+          "howToFix",
+          "outcome",
+          "coverage",
+          "description",
+          "checkedAt",
+          "observations"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "coverage": {
+            "type": "string",
+            "description": "complete, partial or unknown: whether every lookup the result needed was answered."
+          },
+          "description": {
+            "type": "string"
+          },
+          "howToFix": {
+            "type": "string"
+          },
+          "observations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmailDomainObservation"
+            }
+          },
+          "outcome": {
+            "type": "string",
+            "description": "passed, failed, insufficient_evidence or not_applicable."
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "statement": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "EmailDomainRun": {
+        "type": "object",
+        "required": [
+          "finishedAt",
+          "complete"
+        ],
+        "properties": {
+          "complete": {
+            "type": "boolean",
+            "description": "False when a lookup of the run failed or timed out."
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "EmailDomainSchedule": {
+        "type": "object",
+        "required": [
+          "intervalHours",
+          "nextRunAt"
+        ],
+        "properties": {
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nextRunAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "EmailDomains": {
+        "type": "object",
+        "required": [
+          "access",
+          "resolver",
+          "domains",
+          "running"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "domains": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmailDomain"
+            }
+          },
+          "lastRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EmailDomainRun"
+              }
+            ]
+          },
+          "resolver": {
+            "type": "string",
+            "description": "The resolver the records are read through."
+          },
+          "running": {
+            "type": "boolean",
+            "description": "True while a run, scheduled or started with Run now, is reading the domains."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EmailDomainSchedule",
+                "description": "Null until the operator saves a schedule; nothing runs on its own before then."
+              }
+            ]
+          }
+        }
       },
       "EngagementActor": {
         "type": "object",
@@ -35416,6 +36017,19 @@
             }
           }
         ]
+      },
+      "SetEmailDomainSchedule": {
+        "type": "object",
+        "required": [
+          "intervalHours"
+        ],
+        "properties": {
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
       },
       "SetupCheck": {
         "type": "object",
