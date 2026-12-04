@@ -14,7 +14,12 @@ import { posix } from "node:path";
 //     query) other than the allowlisted pairs below, by import, export-from, `import x = require()`,
 //     import() or import.meta.glob;
 //   - a `style` JSX attribute, a `style` property in an object literal (so `{...{ style }}`, a props
-//     object and createElement are seen), and a `style` passed to createElement or cloneElement.
+//     object and createElement are seen), and a `style` passed to createElement or cloneElement;
+//   - importing from @astryxdesign/core/Toast, or useToast, Toast or ToastViewport from @astryxdesign/core.
+//     A screen confirms an action with useActionToast from src/ui/feedback.ts, and LayerProvider in App.tsx
+//     mounts the one toast viewport;
+//   - a `Text` with role="alert" (a bare error paragraph) and a `Banner` with status="success". A failed
+//     field shows the input's `status`, a failed form or page an error `Banner`, and a success a toast.
 //
 // What it does not stop. A reviewer has to read the diff for these:
 //   - growth of the allowlist below or of eslint-suppressions.json. Both are plain files in the diff,
@@ -85,8 +90,20 @@ const styleMessage = "No inline styles in new code. Use an Astryx prop, an Astry
   + "Existing uses are recorded in eslint-suppressions.json: do not add to it, a reviewer refuses a diff that "
   + "does. After removing a use, run eslint --prune-suppressions.";
 
+const toastMessage = "Report the outcome of an action with useActionToast from src/ui/feedback.ts, not with a toast "
+  + "of your own. LayerProvider in App.tsx mounts the one toast viewport.";
+
+const feedbackMessage = "No bare alert paragraph and no success banner. A failed field shows the input's `status`, a "
+  + "failed form or page an error Banner, and a success a toast from useActionToast (src/ui/feedback.ts).";
+
 function cssImports(allowed = []) {
-  return { patterns: [{ group: [...stylesheetGroups, ...allowed.map((path) => `!${path}`)], message: cssMessage }] };
+  return {
+    paths: [
+      { name: "@astryxdesign/core/Toast", message: toastMessage },
+      { name: "@astryxdesign/core", importNames: ["useToast", "Toast", "ToastViewport"], message: toastMessage },
+    ],
+    patterns: [{ group: [...stylesheetGroups, ...allowed.map((path) => `!${path}`)], message: cssMessage }],
+  };
 }
 
 function importSpecifier(importer, css) {
@@ -121,6 +138,8 @@ export default [
         { selector: "JSXAttribute[name.name='style']", message: styleMessage },
         // A style handed over in an object literal: a spread, a props object or createElement.
         { selector: "ObjectExpression > Property[key.name='style'], ObjectExpression > Property[key.value='style']", message: styleMessage },
+        { selector: "JSXOpeningElement[name.name='Text'] > JSXAttribute[name.name='role'][value.value='alert']", message: feedbackMessage },
+        { selector: "JSXOpeningElement[name.name='Banner'] > JSXAttribute[name.name='status'][value.value='success']", message: feedbackMessage },
         // no-restricted-imports does not see import(); a lazy stylesheet import is still a stylesheet import.
         { selector: `ImportExpression[source.value=/${stylesheetPath}/]`, message: cssMessage },
         { selector: `ImportExpression > TemplateLiteral > TemplateElement[value.raw=/${stylesheetPath}/]`, message: cssMessage },
