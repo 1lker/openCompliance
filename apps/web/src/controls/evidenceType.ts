@@ -49,6 +49,11 @@ export function evidenceTypeLabel(type: EvidenceType | null | undefined) {
   return EVIDENCE_TYPES.find((option) => option.value === type)?.label ?? NOT_SET_LABEL;
 }
 
+/** Whether a control belongs in the register under `filter`; every control does without one. */
+export function matchesEvidenceTypeFilter(control: EvidenceFields, filter: EvidenceTypeFilter | undefined) {
+  return filter === undefined || (control.evidenceCadence ?? NOT_SET) === filter;
+}
+
 /** "Recurring evidence · Every quarter · 10 days of grace", "Automated test" or "Not set". */
 export function evidenceLabel(evidence: EvidenceFields) {
   const parts = [evidenceTypeLabel(evidence.evidenceCadence)];

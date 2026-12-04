@@ -36,7 +36,7 @@ export default function ControlRegister({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const evidenceType = parseEvidenceTypeFilter(search);
-  const { state, paging, filtering, receiptRefresh, refreshReplayed, loadOlder, save, revise, loadLatest, handleHistoryError, retry } =
+  const { state, findControl, paging, filtering, receiptRefresh, refreshReplayed, loadOlder, save, revise, loadLatest, handleHistoryError, retry } =
     useControlRegister(access, onAccessChange, evidenceType);
   const [form, setForm] = useState<"new" | Control>();
   const [selectedId, setSelectedId] = useState<string>();
@@ -48,7 +48,7 @@ export default function ControlRegister({
   const detailHeading = useRef<HTMLHeadingElement>(null);
   const pendingFocus = useRef<"new" | "edit" | "detail" | undefined>(undefined);
   const editing = form === "new" ? undefined : form;
-  const selected = state.kind === "ready" ? state.controls.find(({ id }) => id === selectedId) : undefined;
+  const selected = findControl(selectedId);
 
   function openDetail(control: Control) {
     if (control.id !== selectedId) {

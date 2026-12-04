@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
-import type { EvidenceTypeFilter } from "./evidenceType";
+import { matchesEvidenceTypeFilter, type EvidenceTypeFilter } from "./evidenceType";
 import {
   ControlScopeError,
   createControl,
@@ -106,6 +106,10 @@ export function useControlRegister(access: WorkspaceAccess, onAccessChange: (err
     return scopeSignal && AbortSignal.any([scopeSignal, callerSignal]);
   }
 
+  /**
+   * Keeps the latest revision of a control the register wrote or read, so its detail stays open;
+   * the list shows it only while it matches the evidence type filter.
+   */
   function rememberControl(control: Control) {
     setState((current) => {
       if (current.kind !== "ready") return current;
@@ -207,8 +211,17 @@ export function useControlRegister(access: WorkspaceAccess, onAccessChange: (err
     }
   }
 
+  const shown = useMemo<State>(() => (state.kind === "ready"
+    ? { ...state, controls: state.controls.filter((control) => matchesEvidenceTypeFilter(control, evidenceType)) }
+    : state), [state, evidenceType]);
+  const findControl = useCallback(
+    (id: string | undefined) => (state.kind === "ready" ? state.controls.find((control) => control.id === id) : undefined),
+    [state],
+  );
+
   return {
-    state,
+    state: shown,
+    findControl,
     paging,
     filtering,
     receiptRefresh,

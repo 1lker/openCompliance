@@ -184,6 +184,67 @@ test("explains a filter that matches nothing and clears it", async ({ page }) =>
   await expect(page.getByRole("button", { name: twoStep.title })).toBeVisible();
 });
 
+test("keeps a filtered register to the controls that match after a revision or a new control", async ({ page }) => {
+  await mockSession(page);
+  const acceptableUse: Control = { ...base, id: "8", title: "Acceptable use policy", evidenceCadence: "policy" };
+  const policies = [policy, acceptableUse];
+  let current: Control = policy;
+  await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: { access: operator, memberIds: [operator.memberId], nextAfter: null } }));
+  await page.route(controlsPath, (route) => {
+    if (route.request().method() === "POST") {
+      const { requestId: _requestId, workspaceId: _workspaceId, memberId: _memberId, ...definition } = route.request().postDataJSON() as components["schemas"]["CreateControl"];
+      return route.fulfill({ status: 201, json: { access: operator, control: { ...base, ...definition, id: "9" } } });
+    }
+    return route.fulfill({ json: { access: operator, controls: policies, nextBefore: null } });
+  });
+  await page.route("**/api/controls/2/revisions*", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { access: operator, revisions: [current], nextBefore: null } });
+    const { requestId: _requestId, workspaceId: _workspaceId, memberId: _memberId, expectedRevision, ...definition } = route.request().postDataJSON() as components["schemas"]["ReviseControl"];
+    current = { ...base, ...definition, id: policy.id, revision: expectedRevision + 1 };
+    return route.fulfill({ status: 201, json: { access: operator, control: current } });
+  });
+  await page.goto("/?view=controls&evidence=policy");
+  const table = page.getByRole("table", { name: "Control definitions" });
+  await expect(page.getByText("2 controls", { exact: true })).toBeVisible();
+
+  const revise = async (type: RegExp) => {
+    await page.getByRole("region", { name: policy.title, exact: true }).getByRole("button", { name: "Edit control", exact: true }).click();
+    const form = page.getByRole("dialog", { name: "Edit control definition" });
+    await form.getByRole("combobox", { name: "Evidence type" }).click();
+    await page.getByRole("option", { name: type }).click();
+    await form.getByRole("button", { name: "Save revision" }).click();
+    await expect(form).toHaveCount(0);
+  };
+  // Revised to a record, the control leaves the Policy list; its detail stays open.
+  await table.getByRole("button", { name: policy.title }).click();
+  await revise(/^Record/);
+  await expect(table.getByRole("button", { name: policy.title })).toHaveCount(0);
+  await expect(page.getByText("1 control", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: policy.title, exact: true }).getByText("Record", { exact: true }).first()).toBeVisible();
+  const accessibility = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
+  expect(accessibility.violations.map(({ id }) => id)).toEqual([]);
+
+  // Revised back to a policy, it returns to the list.
+  await revise(/^Policy/);
+  await expect(table.getByRole("button", { name: policy.title })).toBeVisible();
+  await expect(page.getByText("2 controls", { exact: true })).toBeVisible();
+
+  // A new control without a type is saved and opened, but is not counted as a policy.
+  await page.getByRole("button", { name: "New control" }).click();
+  const form = page.getByRole("dialog", { name: "New control definition" });
+  await form.getByLabel("Title").fill(handWritten.title);
+  await form.getByLabel("Objective").fill(handWritten.objective);
+  await form.getByLabel("Scope").fill(handWritten.scope);
+  await form.getByRole("combobox", { name: "Control owner" }).click();
+  await page.getByRole("option", { name: operator.memberId, exact: true }).click();
+  await form.getByLabel("Next review date").fill(handWritten.nextReviewOn);
+  await form.getByRole("button", { name: "Save control" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Control saved." })).toBeVisible();
+  await expect(page.getByRole("region", { name: handWritten.title, exact: true })).toBeVisible();
+  await expect(table.getByRole("button", { name: handWritten.title })).toHaveCount(0);
+  await expect(page.getByText("2 controls", { exact: true })).toBeVisible();
+});
+
 /** A register of one hand-written control whose revisions are recorded as the API would. */
 async function mockRevisions(page: Page, submissions: components["schemas"]["ReviseControl"][]) {
   await page.route("**/api/workspace/members?*", (route) => route.fulfill({ json: { access: operator, memberIds: [operator.memberId], nextAfter: null } }));
