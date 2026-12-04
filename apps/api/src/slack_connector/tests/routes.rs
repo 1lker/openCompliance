@@ -968,7 +968,7 @@ async fn an_expired_lease_is_claimed_again_and_a_late_release_keeps_the_new_one(
     let priya = session(&pool, &workspace, "priya", Role::Operator).await;
     let fake = FakeSlack::start(vec![auth_test("T0NORTHWIND")]).await;
     let config = Config::fixture(workspace.clone(), token_file(TOKEN), fake.slack.clone());
-    as_route(
+    let started = as_route(
         &state,
         routes::start(
             State(state.clone()),
@@ -980,6 +980,7 @@ async fn an_expired_lease_is_claimed_again_and_a_late_release_keeps_the_new_one(
     .await
     .map_err(|error| error.0)
     .unwrap();
+    assert!(started.authorization_url.is_none());
     let mut connection = pool.acquire().await.unwrap();
     let first = store::claim_due(&mut connection, &workspace)
         .await
