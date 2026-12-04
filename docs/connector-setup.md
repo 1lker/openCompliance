@@ -139,6 +139,26 @@ The verifier checks the exact exported bytes, validates the selected scope, then
 
 Any check recorded through the connector contract can be downloaded with a same-origin POST of `{"workspaceId": "<workspace>"}` to `/api/checks/{id}/connector-record`. Operators and reviewers with a grant for the check can download it. The JSON contains the rule identity and version, target, collection run, source coverage, outcome and observations, with an `X-Content-SHA256` integrity pin. Replay it offline with `open-compliance-api verify-connector-check <file> <sha256:digest>`. The verifier confirms that the check ID addresses exactly this record, that the rule version is known, and that partial or unknown coverage does not report a passing outcome.
 
+## Email domain setup
+
+The Email domains connector reads the public DNS records of the domains an organization sends mail from. It needs no credentials, no provider account and no deployment setting. The API server only needs outbound DNS through its operating system resolver. It runs only in private workspaces; the public demo has no email domains.
+
+1. Open **Email domains** and choose **Add domain**. Enter the domain, for example `example.com`. For a domain that never sends mail (a parked domain), tick **This domain never sends mail**.
+2. List the DKIM selectors each sending domain signs with, one per line or separated by commas. DNS cannot list them, so enter the ones your mail platform publishes. Google Workspace uses `google` unless the Admin console shows another. Microsoft 365 uses `selector1` and `selector2`. A domain with no selector still gets its SPF and DMARC tests; its DKIM tests report insufficient evidence until a selector is added.
+3. Choose **Run now**, or wait for the schedule. Every listed domain is read again every 24 hours until you change the interval under **Edit schedule** (1 to 168 hours).
+
+Each domain shows one result per test: SPF record published, SPF fails unapproved senders, SPF within the 10-lookup limit, DKIM key published, DKIM key strength (RSA keys of 2048 bits or more), DMARC record published, DMARC policy reject, DMARC subdomain policy, DMARC aggregate and failure report addresses, DMARC report destinations authorised, and, for parked domains, a record set that refuses all mail. Open a result to see the records as read, where and when they were read, and how to fix it. Each run is recorded as Evidence checks through the shared connector contract, so results can be reviewed, linked to controls and exported like any other check.
+
+A lookup that fails or times out is insufficient evidence, never a pass. The DNSSEC status of each domain is shown where the resolver can determine it: validated, not signed, or not determinable. Not determinable is never reported as signed. A resolver that cannot carry DNSSEC data still answers the record lookups.
+
+### Check it works
+
+1. Add a domain you control and run it. The screen should list the domain with a result for each test and the time of the last run.
+2. Publish or change a record in DNS (for example set a DMARC policy to `reject`), wait for the record's TTL to pass, choose **Run now** and confirm the matching result changes.
+3. To see a failed lookup, run the domain while the server cannot reach DNS. The results read insufficient evidence and the last run is marked as incomplete.
+
+The deployment kit needs no change: there are no environment variables, secrets or overlay files for this connector.
+
 ## Credential management
 
 Operators manage enabled connectors on the **Connectors** screen (`/?view=connectors`, API `/api/connectors/inventory`). It lists each provider with its selected resources, where its secret is read from, its connection health, the last attempt, the last complete run and the next scheduled run. Environment settings are the bootstrap: a connector nobody has changed uses them unchanged. After a rotation the inventory's reference is the active one: startup, every scheduled run, manual capture, the setup check and `check-deployment` sign with it, and the `*_FILE` key is no longer read. A connector secret never stops the server: when the active key cannot be read, the server starts, GitHub health shows failing with the reason, and collection waits until the file is readable again or another reference is rotated in. A restored file needs no restart: manual capture, Verify and Validate read it again on their next use, and a scheduled run reads it when it starts. `check-deployment` reports GitHub as invalid while the key in force cannot be read or holds no RSA private key.

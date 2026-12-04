@@ -78,7 +78,18 @@ pub(crate) const SHIPPED: &[CatalogRule] = &[
             fails_when: "A selected account is suspended, is not a super admin, or does not have 2-Step Verification enrolled and enforced.",
             insufficient_when: "One or more selected accounts could not be read, for example because consent was withdrawn, a permission is missing or Google was unavailable.",
         }],
-    },
+    },    crate::email_domain::CATALOG[0],
+    crate::email_domain::CATALOG[1],
+    crate::email_domain::CATALOG[2],
+    crate::email_domain::CATALOG[3],
+    crate::email_domain::CATALOG[4],
+    crate::email_domain::CATALOG[5],
+    crate::email_domain::CATALOG[6],
+    crate::email_domain::CATALOG[7],
+    crate::email_domain::CATALOG[8],
+    crate::email_domain::CATALOG[9],
+    crate::email_domain::CATALOG[10],
+    crate::email_domain::CATALOG[11],
 ];
 
 /// A defect in catalog data, or a disagreement between the catalog and the starter control

@@ -11,6 +11,7 @@ mod connector_contract;
 mod connector_inventory;
 mod control_register;
 mod deployment_check;
+mod email_domain;
 mod evidence_documents;
 mod evidence_store;
 mod external_findings;
@@ -282,6 +283,11 @@ pub(crate) struct AppState {
         connector_inventory::routes::reconnect,
         notifications::routes::list,
         notifications::routes::send_test,
+        email_domain::routes::list,
+        email_domain::routes::add_domain,
+        email_domain::routes::remove_domain,
+        email_domain::routes::set_schedule,
+        email_domain::routes::run_now,
         test_catalog::routes::list,
         test_catalog::routes::read,
         vendors::list,
@@ -591,12 +597,17 @@ async fn main() -> Result<(), Box<dyn Error>> {
     };
     let evidence_schedule =
         tokio::spawn(control_register::evidence_schedule::job::run(state.clone()));
+    let dns = email_domain::system_resolver();
+    let email_domains = tokio::spawn(email_domain::run_scheduled(
+        state.pool.clone(),
+        Arc::clone(&dns),
+    ));
     let google = google_routes::Config::load(&state.access, state.oidc.is_some())?;
     let notifier_config = notifications::config::configure(state.access.origin())?;
     let notifier = notifier_config
         .clone()
         .map(|config| tokio::spawn(notifications::worker::run(state.pool.clone(), config)));
-    let mut router = app(state, Path::new(&web_dist));
+    let mut router = app(state, Path::new(&web_dist)).layer(Extension(dns));
     if let Some(config) = notifier_config {
         router = router.layer(Extension(config));
     }
@@ -637,6 +648,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     evidence_schedule.abort();
     let _ = evidence_schedule.await;
+    email_domains.abort();
+    let _ = email_domains.await;
     if let Some(notifier) = notifier {
         notifier.abort();
         let _ = notifier.await;
@@ -1424,6 +1437,24 @@ fn app(state: AppState, web_dist: &Path) -> Router {
                 .post(access::sign_in)
                 .delete(access::sign_out)
                 .layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/email-domains",
+            get(email_domain::routes::list)
+                .post(email_domain::routes::add_domain)
+                .layer(DefaultBodyLimit::max(8192)),
+        )
+        .route(
+            "/email-domains/schedule",
+            put(email_domain::routes::set_schedule).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/email-domains/run",
+            post(email_domain::routes::run_now).layer(DefaultBodyLimit::max(1024)),
+        )
+        .route(
+            "/email-domains/{name}",
+            delete(email_domain::routes::remove_domain),
         )
         .route("/test-catalog", get(test_catalog::routes::list))
         .route("/test-catalog/{ruleId}", get(test_catalog::routes::read))

@@ -1,0 +1,1297 @@
+use std::{collections::HashMap, path::Path, time::Duration};
+
+use axum::{
+    Extension, Router,
+    body::{Body, to_bytes},
+    http::{Method, Request, StatusCode, header},
+};
+use futures_util::future::BoxFuture;
+use serde_json::{Value, json};
+use std::sync::Arc;
+use tower::ServiceExt;
+
+use super::{
+    records::{self, Policy},
+    resolver::{Answer, DnsResolver, Dnssec, Read, Reason},
+    rules::{ALL, Domain, Rule},
+    run::run_domain,
+    schedule,
+    walk::{self, DmarcLookup, SpfAll, SpfCount, Step},
+};
+use crate::{
+    AppState,
+    access::{self, AccessPolicy, Role},
+    connector_contract::{CoverageState, Outcome},
+};
+
+// 1024-bit and 2048-bit RSA public keys, SubjectPublicKeyInfo DER in base64, made for these tests.
+const KEY_1024: &str = "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDNpVFp7gQRfr2VVdcCjNS61jlTILvNAPtE5B1/YD1+DNilUCw1+kUT3R2ruZ4f8R7Qxw+1HMfn1i1iWd0QBIdO9mtHjCQ+fJZThTT5q+6M9/gAIUvfwWHw3OLsDM4mMA9eK19CIDUSlDftRzaFhwy+m8+XIuDuBlsCR5yCEa4QnQIDAQAB";
+const KEY_2048: &str = include_str!("tests/rsa2048.b64");
+
+struct Recorded {
+    answers: HashMap<String, Read>,
+    dnssec: Dnssec,
+}
+
+impl Recorded {
+    fn new(entries: &[(&str, &[&str])]) -> Self {
+        Self {
+            answers: entries
+                .iter()
+                .map(|(name, texts)| ((*name).to_owned(), Ok(Answer::texts(texts))))
+                .collect(),
+            dnssec: Dnssec::NotSigned,
+        }
+    }
+
+    fn failing(mut self, name: &str, reason: Reason) -> Self {
+        self.answers.insert(name.to_owned(), Err(reason));
+        self
+    }
+
+    fn everything_failing(reason: Reason) -> Self {
+        let mut recorded = Self::new(&[]);
+        for name in [
+            "example.com",
+            "_dmarc.example.com",
+            "google._domainkey.example.com",
+            "_spf.google.com",
+            "dmarc.example.net._report._dmarc.example.com",
+        ] {
+            recorded.answers.insert(name.to_owned(), Err(reason));
+        }
+        recorded
+    }
+
+    fn signed(mut self, dnssec: Dnssec) -> Self {
+        self.dnssec = dnssec;
+        self
+    }
+}
+
+impl DnsResolver for Recorded {
+    fn txt<'a>(&'a self, name: &'a str) -> BoxFuture<'a, Read> {
+        Box::pin(async move {
+            self.answers
+                .get(name)
+                .cloned()
+                .unwrap_or_else(|| Ok(Answer::none()))
+        })
+    }
+
+    fn dnssec<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Dnssec> {
+        Box::pin(async move { self.dnssec })
+    }
+
+    fn describe(&self) -> &str {
+        "recorded answers"
+    }
+}
+
+fn key(bits_key: &str) -> String {
+    format!("v=DKIM1; k=rsa; p={}", bits_key.trim())
+}
+
+const SPF: &str = "v=spf1 include:_spf.google.com ~all";
+const GOOGLE_SPF: &str = "v=spf1 ip4:35.190.247.0/24 ~all";
+const DMARC: &str =
+    "v=DMARC1; p=reject; rua=mailto:dmarc@example.com; ruf=mailto:dmarc@example.com";
+
+fn sending() -> Domain {
+    Domain {
+        name: "example.com".to_owned(),
+        sends_mail: true,
+        selectors: vec!["google".to_owned()],
+    }
+}
+
+fn parked() -> Domain {
+    Domain {
+        name: "example.com".to_owned(),
+        sends_mail: false,
+        selectors: Vec::new(),
+    }
+}
+
+/// A resolver that holds a domain with every record in order.
+fn complete() -> Vec<(&'static str, Vec<String>)> {
+    vec![
+        ("example.com", vec![SPF.to_owned()]),
+        ("_spf.google.com", vec![GOOGLE_SPF.to_owned()]),
+        ("_dmarc.example.com", vec![DMARC.to_owned()]),
+        ("google._domainkey.example.com", vec![key(KEY_2048)]),
+    ]
+}
+
+fn recorded_with(changes: &[(&str, Option<&str>)]) -> Recorded {
+    let mut entries: HashMap<&str, Vec<String>> = complete().into_iter().collect();
+    for (name, text) in changes {
+        match text {
+            Some(text) => entries.insert(name, vec![(*text).to_owned()]),
+            None => entries.insert(name, Vec::new()),
+        };
+    }
+    let mut recorded = Recorded::new(&[]);
+    for (name, texts) in entries {
+        recorded.answers.insert(
+            name.to_owned(),
+            Ok(Answer {
+                texts,
+                alias: None,
+                nonexistent: false,
+            }),
+        );
+    }
+    recorded
+}
+
+async fn outcomes(
+    domain: Domain,
+    resolver: &Recorded,
+) -> HashMap<&'static str, (Outcome, CoverageState)> {
+    run_domain(resolver, domain)
+        .await
+        .results
+        .iter()
+        .map(|result| {
+            (
+                result.collection().rule.id,
+                (result.outcome(), result.collection().coverage.state()),
+            )
+        })
+        .collect()
+}
+
+async fn assert_outcome(domain: Domain, resolver: &Recorded, expected: &[(Rule, Outcome)]) {
+    let found = outcomes(domain, resolver).await;
+    for (rule, outcome) in expected {
+        assert_eq!(
+            found[rule.identity().id].0,
+            *outcome,
+            "{}",
+            rule.identity().id
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_domain_that_publishes_every_record_passes_every_rule() {
+    let found = outcomes(sending(), &recorded_with(&[])).await;
+    assert_eq!(found.len(), 11);
+    for (rule, (outcome, coverage)) in found {
+        assert_eq!(
+            (outcome, coverage),
+            (Outcome::Passed, CoverageState::Complete),
+            "{rule}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn spf_is_published_once_or_the_rule_fails() {
+    let none = recorded_with(&[("example.com", None)]);
+    assert_outcome(
+        sending(),
+        &none,
+        &[
+            (Rule::SpfPublished, Outcome::Failed),
+            (Rule::SpfFailsUnapproved, Outcome::Failed),
+        ],
+    )
+    .await;
+    let mut two = recorded_with(&[]);
+    two.answers.insert(
+        "example.com".to_owned(),
+        Ok(Answer::texts(&[SPF, "v=spf1 -all"])),
+    );
+    assert_outcome(sending(), &two, &[(Rule::SpfPublished, Outcome::Failed)]).await;
+    let timeout = recorded_with(&[]).failing("example.com", Reason::Timeout);
+    let found = outcomes(sending(), &timeout).await;
+    assert_eq!(
+        found[Rule::SpfPublished.identity().id],
+        (Outcome::InsufficientEvidence, CoverageState::Unknown)
+    );
+}
+
+#[tokio::test]
+async fn the_final_all_decides_whether_unapproved_senders_fail() {
+    for (record, expected) in [
+        ("v=spf1 ip4:192.0.2.1 -all", Outcome::Passed),
+        ("v=spf1 ip4:192.0.2.1 ~all", Outcome::Passed),
+        ("v=spf1 ip4:192.0.2.1 ?all", Outcome::Failed),
+        ("v=spf1 ip4:192.0.2.1 +all", Outcome::Failed),
+        ("v=spf1 ip4:192.0.2.1 all", Outcome::Failed),
+        ("v=spf1 ip4:192.0.2.1", Outcome::Failed),
+    ] {
+        let resolver = recorded_with(&[("example.com", Some(record))]);
+        assert_outcome(
+            sending(),
+            &resolver,
+            &[(Rule::SpfFailsUnapproved, expected)],
+        )
+        .await;
+    }
+    let redirected = recorded_with(&[("example.com", Some("v=spf1 redirect=_spf.google.com"))]);
+    assert_outcome(
+        sending(),
+        &redirected,
+        &[(Rule::SpfFailsUnapproved, Outcome::Passed)],
+    )
+    .await;
+    let looping = recorded_with(&[("example.com", Some("v=spf1 redirect=example.com"))]);
+    assert_outcome(
+        sending(),
+        &looping,
+        &[(Rule::SpfFailsUnapproved, Outcome::InsufficientEvidence)],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn spf_lookups_are_counted_through_every_include() {
+    let ten = (1..=10)
+        .map(|n| format!("include:s{n}.example.net"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let within = recorded_with(&[("example.com", Some(&format!("v=spf1 {ten} -all")))]);
+    assert_outcome(
+        sending(),
+        &within,
+        &[(Rule::SpfLookupLimit, Outcome::Passed)],
+    )
+    .await;
+    let eleven = format!("{ten} a");
+    let over = recorded_with(&[("example.com", Some(&format!("v=spf1 {eleven} -all")))]);
+    assert_outcome(sending(), &over, &[(Rule::SpfLookupLimit, Outcome::Failed)]).await;
+    // An include that itself includes others counts them: 1 + 10 nested.
+    let nested = recorded_with(&[
+        ("example.com", Some("v=spf1 include:deep.example.net -all")),
+        ("deep.example.net", Some(&format!("v=spf1 {ten} -all"))),
+    ]);
+    assert_outcome(
+        sending(),
+        &nested,
+        &[(Rule::SpfLookupLimit, Outcome::Failed)],
+    )
+    .await;
+    let unreadable =
+        recorded_with(&[("example.com", Some("v=spf1 include:down.example.net -all"))])
+            .failing("down.example.net", Reason::ServerFailure);
+    assert_outcome(
+        sending(),
+        &unreadable,
+        &[(Rule::SpfLookupLimit, Outcome::InsufficientEvidence)],
+    )
+    .await;
+    let no_record = recorded_with(&[("example.com", None)]);
+    assert_outcome(
+        sending(),
+        &no_record,
+        &[(Rule::SpfLookupLimit, Outcome::NotApplicable)],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn dkim_keys_must_be_published_present_and_not_in_testing() {
+    let name = "google._domainkey.example.com";
+    let revoked = recorded_with(&[(name, Some("v=DKIM1; k=rsa; p="))]);
+    assert_outcome(
+        sending(),
+        &revoked,
+        &[(Rule::DkimKeyPublished, Outcome::Failed)],
+    )
+    .await;
+    let testing = recorded_with(&[(name, Some(&format!("{}; t=y", key(KEY_2048))))]);
+    assert_outcome(
+        sending(),
+        &testing,
+        &[(Rule::DkimKeyPublished, Outcome::Failed)],
+    )
+    .await;
+    let missing = recorded_with(&[(name, None)]);
+    assert_outcome(
+        sending(),
+        &missing,
+        &[(Rule::DkimKeyPublished, Outcome::Failed)],
+    )
+    .await;
+    let timeout = recorded_with(&[]).failing(name, Reason::Timeout);
+    assert_outcome(
+        sending(),
+        &timeout,
+        &[(Rule::DkimKeyPublished, Outcome::InsufficientEvidence)],
+    )
+    .await;
+    let no_selector = Domain {
+        selectors: Vec::new(),
+        ..sending()
+    };
+    assert_outcome(
+        no_selector,
+        &recorded_with(&[]),
+        &[(Rule::DkimKeyPublished, Outcome::InsufficientEvidence)],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn rsa_keys_below_2048_bits_fail_and_key_material_is_never_recorded() {
+    let name = "google._domainkey.example.com";
+    let weak = recorded_with(&[(name, Some(&key(KEY_1024)))]);
+    assert_outcome(
+        sending(),
+        &weak,
+        &[
+            (Rule::DkimKeyStrength, Outcome::Failed),
+            (Rule::DkimKeyPublished, Outcome::Passed),
+        ],
+    )
+    .await;
+    let run = run_domain(&weak, sending()).await;
+    for result in &run.results {
+        for observation in result.observations() {
+            assert!(
+                !observation.detail.contains(KEY_1024),
+                "{}",
+                observation.detail
+            );
+        }
+    }
+    let strength = run
+        .results
+        .iter()
+        .find(|result| result.collection().rule.id == Rule::DkimKeyStrength.identity().id)
+        .unwrap();
+    assert!(
+        strength
+            .observations()
+            .iter()
+            .any(|observation| observation.detail.contains("1024-bit RSA key"))
+    );
+    let broken = recorded_with(&[(name, Some("v=DKIM1; k=rsa; p=bm90IGEga2V5"))]);
+    assert_outcome(
+        sending(),
+        &broken,
+        &[(Rule::DkimKeyStrength, Outcome::InsufficientEvidence)],
+    )
+    .await;
+    let ed25519 = recorded_with(&[(
+        name,
+        Some("v=DKIM1; k=ed25519; p=11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo="),
+    )]);
+    assert_outcome(
+        sending(),
+        &ed25519,
+        &[(Rule::DkimKeyStrength, Outcome::InsufficientEvidence)],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn dmarc_must_apply_and_enforce_reject_in_full() {
+    let none = recorded_with(&[("_dmarc.example.com", None)]);
+    assert_outcome(
+        sending(),
+        &none,
+        &[
+            (Rule::DmarcPublished, Outcome::Failed),
+            (Rule::DmarcPolicy, Outcome::Failed),
+            (Rule::DmarcSubdomainPolicy, Outcome::NotApplicable),
+            (Rule::DmarcAggregateAddress, Outcome::Failed),
+            (Rule::DmarcReportAuthorised, Outcome::NotApplicable),
+        ],
+    )
+    .await;
+    for (record, policy) in [
+        (
+            "v=DMARC1; p=quarantine; rua=mailto:a@example.com",
+            Outcome::Failed,
+        ),
+        (
+            "v=DMARC1; p=none; rua=mailto:a@example.com",
+            Outcome::Failed,
+        ),
+        (
+            "v=DMARC1; p=reject; pct=50; rua=mailto:a@example.com",
+            Outcome::Failed,
+        ),
+        (
+            "v=DMARC1; p=reject; pct=100; rua=mailto:a@example.com",
+            Outcome::Passed,
+        ),
+        (
+            "v=DMARC1; p=reject; t=y; rua=mailto:a@example.com",
+            Outcome::Failed,
+        ),
+    ] {
+        let resolver = recorded_with(&[("_dmarc.example.com", Some(record))]);
+        assert_outcome(
+            sending(),
+            &resolver,
+            &[
+                (Rule::DmarcPublished, Outcome::Passed),
+                (Rule::DmarcPolicy, policy),
+            ],
+        )
+        .await;
+    }
+    let invalid = recorded_with(&[("_dmarc.example.com", Some("v=DMARC1; p=sometimes"))]);
+    assert_outcome(
+        sending(),
+        &invalid,
+        &[(Rule::DmarcPublished, Outcome::Failed)],
+    )
+    .await;
+    let mut two = recorded_with(&[]);
+    two.answers.insert(
+        "_dmarc.example.com".to_owned(),
+        Ok(Answer::texts(&[DMARC, DMARC])),
+    );
+    assert_outcome(sending(), &two, &[(Rule::DmarcPublished, Outcome::Failed)]).await;
+    let timeout = recorded_with(&[]).failing("_dmarc.example.com", Reason::Timeout);
+    assert_outcome(
+        sending(),
+        &timeout,
+        &[
+            (Rule::DmarcPublished, Outcome::InsufficientEvidence),
+            (Rule::DmarcPolicy, Outcome::InsufficientEvidence),
+        ],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_subdomain_is_covered_by_the_nearest_parent_record_and_its_sp_tag() {
+    let subdomain = Domain {
+        name: "mail.example.com".to_owned(),
+        selectors: Vec::new(),
+        ..sending()
+    };
+    let covered = Recorded::new(&[
+        ("mail.example.com", &["v=spf1 -all"]),
+        (
+            "_dmarc.example.com",
+            &["v=DMARC1; p=none; sp=reject; rua=mailto:a@example.com"],
+        ),
+    ]);
+    assert_outcome(
+        subdomain.clone(),
+        &covered,
+        &[
+            (Rule::DmarcPublished, Outcome::Passed),
+            (Rule::DmarcPolicy, Outcome::Passed),
+        ],
+    )
+    .await;
+    let weak = Recorded::new(&[(
+        "_dmarc.example.com",
+        &["v=DMARC1; p=reject; sp=quarantine; rua=mailto:a@example.com"],
+    )]);
+    assert_outcome(
+        subdomain,
+        &weak,
+        &[
+            (Rule::DmarcPolicy, Outcome::Failed),
+            (Rule::DmarcSubdomainPolicy, Outcome::Failed),
+        ],
+    )
+    .await;
+    let np = recorded_with(&[(
+        "_dmarc.example.com",
+        Some("v=DMARC1; p=reject; np=none; rua=mailto:a@example.com"),
+    )]);
+    assert_outcome(
+        sending(),
+        &np,
+        &[(Rule::DmarcSubdomainPolicy, Outcome::Failed)],
+    )
+    .await;
+    assert_outcome(
+        sending(),
+        &recorded_with(&[]),
+        &[(Rule::DmarcSubdomainPolicy, Outcome::Passed)],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn report_addresses_are_required_and_outside_ones_must_authorise_the_domain() {
+    let without = recorded_with(&[("_dmarc.example.com", Some("v=DMARC1; p=reject"))]);
+    assert_outcome(
+        sending(),
+        &without,
+        &[
+            (Rule::DmarcAggregateAddress, Outcome::Failed),
+            (Rule::DmarcFailureAddress, Outcome::Failed),
+            (Rule::DmarcReportAuthorised, Outcome::NotApplicable),
+        ],
+    )
+    .await;
+    let outside = "v=DMARC1; p=reject; rua=mailto:reports@dmarc.example.net";
+    let missing = recorded_with(&[("_dmarc.example.com", Some(outside))]);
+    assert_outcome(
+        sending(),
+        &missing,
+        &[
+            (Rule::DmarcAggregateAddress, Outcome::Passed),
+            (Rule::DmarcReportAuthorised, Outcome::Failed),
+        ],
+    )
+    .await;
+    let mut authorised = recorded_with(&[("_dmarc.example.com", Some(outside))]);
+    authorised.answers.insert(
+        "example.com._report._dmarc.dmarc.example.net".to_owned(),
+        Ok(Answer::texts(&["v=DMARC1"])),
+    );
+    assert_outcome(
+        sending(),
+        &authorised,
+        &[(Rule::DmarcReportAuthorised, Outcome::Passed)],
+    )
+    .await;
+    let mut wildcard = recorded_with(&[("_dmarc.example.com", Some(outside))]);
+    wildcard.answers.insert(
+        "*._report._dmarc.dmarc.example.net".to_owned(),
+        Ok(Answer::texts(&["v=DMARC1"])),
+    );
+    assert_outcome(
+        sending(),
+        &wildcard,
+        &[(Rule::DmarcReportAuthorised, Outcome::Passed)],
+    )
+    .await;
+    let unreadable = recorded_with(&[("_dmarc.example.com", Some(outside))]).failing(
+        "example.com._report._dmarc.dmarc.example.net",
+        Reason::Timeout,
+    );
+    assert_outcome(
+        sending(),
+        &unreadable,
+        &[(Rule::DmarcReportAuthorised, Outcome::InsufficientEvidence)],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_parked_domain_must_refuse_all_mail() {
+    let good = Recorded::new(&[
+        ("example.com", &["v=spf1 -all"]),
+        ("_dmarc.example.com", &["v=DMARC1; p=reject"]),
+    ]);
+    let found = outcomes(parked(), &good).await;
+    assert_eq!(found.len(), 1);
+    assert_outcome(parked(), &good, &[(Rule::ParkedDomain, Outcome::Passed)]).await;
+    let lists_senders = Recorded::new(&[
+        ("example.com", &["v=spf1 include:_spf.google.com -all"]),
+        ("_dmarc.example.com", &["v=DMARC1; p=reject"]),
+    ]);
+    assert_outcome(
+        parked(),
+        &lists_senders,
+        &[(Rule::ParkedDomain, Outcome::Failed)],
+    )
+    .await;
+    let weak = Recorded::new(&[
+        ("example.com", &["v=spf1 -all"]),
+        ("_dmarc.example.com", &["v=DMARC1; p=none"]),
+    ]);
+    assert_outcome(parked(), &weak, &[(Rule::ParkedDomain, Outcome::Failed)]).await;
+    let timeout = Recorded::new(&[("_dmarc.example.com", &["v=DMARC1; p=reject"])])
+        .failing("example.com", Reason::Timeout);
+    assert_outcome(
+        parked(),
+        &timeout,
+        &[(Rule::ParkedDomain, Outcome::InsufficientEvidence)],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn a_failed_or_timed_out_lookup_is_never_a_pass() {
+    for reason in [
+        Reason::Timeout,
+        Reason::ServerFailure,
+        Reason::Refused,
+        Reason::Truncated,
+        Reason::Unavailable,
+    ] {
+        let resolver = Recorded::everything_failing(reason);
+        for domain in [sending(), parked()] {
+            for (rule, (outcome, coverage)) in outcomes(domain, &resolver).await {
+                assert_eq!(outcome, Outcome::InsufficientEvidence, "{rule} {reason:?}");
+                assert_ne!(coverage, CoverageState::Complete, "{rule} {reason:?}");
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_failed_lookup_keeps_a_failure_found_elsewhere_a_failure() {
+    let resolver = recorded_with(&[("example.com", Some("v=spf1 +all"))])
+        .failing("_dmarc.example.com", Reason::Timeout);
+    let found = outcomes(sending(), &resolver).await;
+    assert_eq!(
+        found[Rule::SpfFailsUnapproved.identity().id].0,
+        Outcome::Failed
+    );
+    assert_eq!(
+        found[Rule::DmarcPolicy.identity().id].0,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(
+        found[Rule::DmarcPolicy.identity().id].1,
+        CoverageState::Unknown
+    );
+}
+
+#[tokio::test]
+async fn dnssec_status_is_recorded_and_never_claimed_when_not_determinable() {
+    for (status, text) in [
+        (Dnssec::Validated, "DNSSEC validated"),
+        (Dnssec::NotSigned, "DNSSEC not signed"),
+        (Dnssec::NotDeterminable, "DNSSEC not determinable"),
+    ] {
+        let resolver = recorded_with(&[]).signed(status);
+        let run = run_domain(&resolver, sending()).await;
+        assert_eq!(run.dnssec, status);
+        let published = run
+            .results
+            .iter()
+            .find(|result| result.collection().rule.id == Rule::SpfPublished.identity().id)
+            .unwrap();
+        let note = published
+            .observations()
+            .iter()
+            .find(|observation| observation.key == "dnssec")
+            .unwrap();
+        assert!(note.detail.starts_with(text), "{}", note.detail);
+        assert_eq!(published.outcome(), Outcome::Passed);
+    }
+}
+
+#[tokio::test]
+async fn the_record_as_read_and_where_it_was_read_are_kept_with_the_result() {
+    let run = run_domain(&recorded_with(&[]), sending()).await;
+    let published = run
+        .results
+        .iter()
+        .find(|result| result.collection().rule.id == Rule::SpfPublished.identity().id)
+        .unwrap();
+    let record = published
+        .observations()
+        .iter()
+        .find(|observation| observation.label == "SPF record")
+        .unwrap();
+    assert_eq!(record.detail, SPF);
+    assert_eq!(
+        record.source,
+        "DNS TXT example.com through recorded answers"
+    );
+    assert_eq!(published.collection().target.name, "example.com");
+}
+
+#[test]
+fn spf_records_are_parsed_by_mechanism() {
+    let spf = records::parse_spf("v=spf1 ip4:192.0.2.0/24 include:a.example.net a mx ~all");
+    assert_eq!(spf.lookup_terms(), 3);
+    assert_eq!(spf.targets(), vec!["a.example.net"]);
+    assert_eq!(spf.all(), Some(records::Qualifier::SoftFail));
+    assert!(records::is_spf("V=SPF1 -all"));
+    assert!(!records::is_spf("v=spf10 -all"));
+}
+
+#[test]
+fn dmarc_tags_are_read_with_defaults() {
+    let dmarc = records::Dmarc::parse(
+        "v=DMARC1; p=quarantine; sp=reject; pct=25; rua=mailto:a@example.com,mailto:b@example.net; t=y",
+    );
+    assert_eq!(dmarc.policy(), Some(Policy::Quarantine));
+    assert_eq!(dmarc.subdomain_policy(), Some(Policy::Reject));
+    assert_eq!(dmarc.percentage(), Some(25));
+    assert!(dmarc.testing());
+    assert_eq!(
+        dmarc.aggregate_addresses(),
+        vec!["a@example.com", "b@example.net"]
+    );
+    assert!(dmarc.failure_addresses().is_empty());
+}
+
+#[test]
+fn domains_and_selectors_are_checked_as_dns_names() {
+    assert!(records::domain_valid("example.com"));
+    assert!(records::domain_valid("mail.example.co.uk"));
+    for invalid in [
+        "example",
+        "Example.com",
+        "exa mple.com",
+        "-a.example.com",
+        "example.123",
+        "http://example.com",
+        "",
+    ] {
+        assert!(!records::domain_valid(invalid), "{invalid}");
+    }
+    assert!(records::selector_valid("google", "example.com"));
+    assert!(records::selector_valid("s1.mail", "example.com"));
+    assert!(!records::selector_valid("go ogle", "example.com"));
+    assert!(!records::selector_valid("", "example.com"));
+}
+
+#[test]
+fn the_dmarc_walk_reads_the_domain_then_its_parents_and_stops_at_eight() {
+    assert_eq!(
+        walk::dmarc_candidates("a.b.example.com"),
+        vec!["a.b.example.com", "b.example.com", "example.com", "com"]
+            .into_iter()
+            .filter(|name| name.contains('.'))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    );
+    let long = "h.g.f.e.d.c.b.a.example.com";
+    assert_eq!(walk::dmarc_candidates(long).len(), 8);
+    assert_eq!(walk::dmarc_candidates(long)[0], long);
+    let reads = walk::Reads::default();
+    assert!(
+        matches!(walk::dmarc_walk(&reads, "example.com"), Step::Need(name) if name == "_dmarc.example.com")
+    );
+    assert!(
+        matches!(walk::spf_all(&reads, "example.com"), Step::Need(name) if name == "example.com")
+    );
+    let _ = (
+        SpfAll::NoRecord(String::new()),
+        SpfCount::NoRecord,
+        DmarcLookup::Missing { read: Vec::new() },
+    );
+}
+
+// The routes and the schedule, against the database.
+
+const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
+const ORIGIN: &str = "http://127.0.0.1:3000";
+
+struct Fixture {
+    pool: sqlx::PgPool,
+    router: Router,
+    resolver: Arc<Recorded>,
+    workspace: String,
+    operator: String,
+}
+
+async fn fixture(resolver: Recorded) -> Fixture {
+    let pool = sqlx::PgPool::connect(&std::env::var(DATABASE).unwrap())
+        .await
+        .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let workspace = access::random_token().unwrap();
+    let resolver = Arc::new(resolver);
+    let state = AppState {
+        pool: pool.clone(),
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let dns: Arc<dyn DnsResolver> = resolver.clone();
+    let router = crate::app(state, Path::new("unused")).layer(Extension(dns));
+    let operator = session(&pool, &router, &workspace, "priya", Role::Operator).await;
+    Fixture {
+        pool,
+        router,
+        resolver,
+        workspace,
+        operator,
+    }
+}
+
+async fn session(
+    pool: &sqlx::PgPool,
+    router: &Router,
+    workspace: &str,
+    member: &str,
+    role: Role,
+) -> String {
+    let code = access::issue_code(pool, workspace, member, role, None)
+        .await
+        .unwrap();
+    let response = send(
+        router,
+        "",
+        Method::POST,
+        "/api/session",
+        Some(json!({"code": code})),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    response.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+async fn send(
+    router: &Router,
+    cookie: &str,
+    method: Method,
+    path: &str,
+    body: Option<Value>,
+) -> axum::response::Response {
+    let request = Request::builder()
+        .method(method)
+        .uri(path)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::COOKIE, cookie)
+        .header(header::CONTENT_TYPE, "application/json");
+    router
+        .clone()
+        .oneshot(
+            request
+                .body(body.map_or_else(Body::empty, |body| Body::from(body.to_string())))
+                .unwrap(),
+        )
+        .await
+        .unwrap()
+}
+
+async fn call(
+    router: &Router,
+    cookie: &str,
+    method: Method,
+    path: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let response = send(router, cookie, method, path, body).await;
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+async fn add(test: &Fixture, name: &str, selectors: &[&str]) -> (StatusCode, Value) {
+    call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/email-domains",
+        Some(json!({"name": name, "sendsMail": true, "selectors": selectors})),
+    )
+    .await
+}
+
+/// Waits, at most ten seconds, until a run has ended and its results are listed.
+async fn finished(test: &Fixture) -> Value {
+    for _ in 0..100 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let (_, state) = call(
+            &test.router,
+            &test.operator,
+            Method::GET,
+            "/api/email-domains",
+            None,
+        )
+        .await;
+        if state["schedule"]["running"] == json!(false) && state["lastRun"] != Value::Null {
+            return state;
+        }
+    }
+    panic!("the run did not end");
+}
+
+fn result<'a>(domain: &'a Value, rule: Rule) -> &'a Value {
+    domain["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|result| result["ruleId"] == rule.identity().id)
+        .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn adding_a_domain_and_running_it_shows_each_rules_result() {
+    let test = fixture(
+        recorded_with(&[("_dmarc.example.com", Some("v=DMARC1; p=none"))])
+            .signed(Dnssec::Validated),
+    )
+    .await;
+    let (status, state) = add(&test, "Example.com.", &["google"]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(state["domains"][0]["name"], "example.com");
+    assert_eq!(state["domains"][0]["results"], json!([]));
+    assert_eq!(add(&test, "example.com", &[]).await.0, StatusCode::CONFLICT);
+
+    let (status, started) = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/email-domains/run",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    assert_eq!(started["schedule"]["running"], true);
+    assert_eq!(
+        call(
+            &test.router,
+            &test.operator,
+            Method::POST,
+            "/api/email-domains/run",
+            None
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+
+    let state = finished(&test).await;
+    let domain = &state["domains"][0];
+    assert_eq!(domain["dnssec"], "validated");
+    assert_eq!(domain["results"].as_array().unwrap().len(), 11);
+    assert_eq!(result(domain, Rule::SpfPublished)["outcome"], "passed");
+    assert_eq!(result(domain, Rule::DmarcPolicy)["outcome"], "failed");
+    assert_eq!(
+        result(domain, Rule::DmarcPolicy)["observations"][0]["detail"],
+        "v=DMARC1; p=none"
+    );
+    assert_eq!(state["lastRun"]["complete"], true);
+    assert_eq!(state["resolver"], "recorded answers");
+    let health = crate::connector_contract::health::current(
+        &mut test.pool.acquire().await.unwrap(),
+        &test.workspace,
+        crate::connector_contract::Provider::EmailDomain,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        health,
+        crate::connector_contract::health::HealthState::Verified
+    );
+    let sources = test.resolver.answers.len();
+    assert!(sources > 0);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn a_dns_failure_is_recorded_as_insufficient_evidence_and_degrades_health() {
+    let test =
+        fixture(Recorded::everything_failing(Reason::Timeout).signed(Dnssec::NotDeterminable))
+            .await;
+    add(&test, "example.com", &["google"]).await;
+    call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/email-domains/run",
+        None,
+    )
+    .await;
+    let state = finished(&test).await;
+    let domain = &state["domains"][0];
+    for result in domain["results"].as_array().unwrap() {
+        assert_eq!(
+            result["outcome"], "insufficient_evidence",
+            "{}",
+            result["ruleId"]
+        );
+        assert_ne!(result["coverage"], "complete");
+    }
+    assert_eq!(domain["dnssec"], "not_determinable");
+    assert_eq!(state["lastRun"]["complete"], false);
+    let health = crate::connector_contract::health::current(
+        &mut test.pool.acquire().await.unwrap(),
+        &test.workspace,
+        crate::connector_contract::Provider::EmailDomain,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        health,
+        crate::connector_contract::health::HealthState::Degraded
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn only_operators_reach_the_routes_and_each_workspace_sees_only_its_domains() {
+    let test = fixture(recorded_with(&[])).await;
+    add(&test, "example.com", &["google"]).await;
+    let routes = [
+        (Method::GET, "/api/email-domains", None),
+        (
+            Method::POST,
+            "/api/email-domains",
+            Some(json!({"name": "other.example", "sendsMail": true, "selectors": []})),
+        ),
+        (
+            Method::PUT,
+            "/api/email-domains/schedule",
+            Some(json!({"intervalHours": 12})),
+        ),
+        (Method::POST, "/api/email-domains/run", None),
+        (Method::DELETE, "/api/email-domains/example.com", None),
+    ];
+    for (member, role) in [
+        ("reviewer", Role::Reviewer),
+        ("tester", Role::Tester),
+        ("participant", Role::Participant),
+    ] {
+        let cookie = session(&test.pool, &test.router, &test.workspace, member, role).await;
+        for (method, path, body) in routes.clone() {
+            assert_eq!(
+                call(&test.router, &cookie, method, path, body).await.0,
+                StatusCode::FORBIDDEN,
+                "{member} {path}"
+            );
+        }
+    }
+    let anonymous = call(&test.router, "", Method::GET, "/api/email-domains", None).await;
+    assert_eq!(anonymous.0, StatusCode::UNAUTHORIZED);
+    let foreign_workspace = access::random_token().unwrap();
+    let foreign = session(
+        &test.pool,
+        &test.router,
+        &foreign_workspace,
+        "operator",
+        Role::Operator,
+    )
+    .await;
+    let (status, state) = call(
+        &test.router,
+        &foreign,
+        Method::GET,
+        "/api/email-domains",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(state["domains"], json!([]));
+    assert_eq!(
+        call(
+            &test.router,
+            &foreign,
+            Method::DELETE,
+            "/api/email-domains/example.com",
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(
+            &test.router,
+            &foreign,
+            Method::POST,
+            "/api/email-domains/run",
+            None
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    let (_, mine) = call(
+        &test.router,
+        &test.operator,
+        Method::GET,
+        "/api/email-domains",
+        None,
+    )
+    .await;
+    assert_eq!(mine["domains"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn invalid_requests_are_refused_and_a_removed_domain_is_no_longer_listed() {
+    let test = fixture(recorded_with(&[])).await;
+    assert_eq!(
+        call(
+            &test.router,
+            &test.operator,
+            Method::POST,
+            "/api/email-domains/run",
+            None
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        call(
+            &test.router,
+            &test.operator,
+            Method::PUT,
+            "/api/email-domains/schedule",
+            Some(json!({"intervalHours": 24}))
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    for name in ["example", "http://example.com", "exa mple.com", ""] {
+        assert_eq!(
+            add(&test, name, &[]).await.0,
+            StatusCode::BAD_REQUEST,
+            "{name}"
+        );
+    }
+    assert_eq!(
+        add(&test, "example.com", &["bad selector"]).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    let parked_with_selector = call(
+        &test.router,
+        &test.operator,
+        Method::POST,
+        "/api/email-domains",
+        Some(json!({"name": "example.com", "sendsMail": false, "selectors": ["google"]})),
+    )
+    .await;
+    assert_eq!(parked_with_selector.0, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        add(&test, "example.com", &["Google", "google"]).await.1["domains"][0]["selectors"],
+        json!(["google"])
+    );
+    for hours in [0, 169, -1] {
+        let (status, _) = call(
+            &test.router,
+            &test.operator,
+            Method::PUT,
+            "/api/email-domains/schedule",
+            Some(json!({"intervalHours": hours})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{hours}");
+    }
+    let (status, state) = call(
+        &test.router,
+        &test.operator,
+        Method::PUT,
+        "/api/email-domains/schedule",
+        Some(json!({"intervalHours": 6})),
+    )
+    .await;
+    assert_eq!(
+        (status, state["schedule"]["intervalHours"].clone()),
+        (StatusCode::OK, json!(6))
+    );
+    let (status, state) = call(
+        &test.router,
+        &test.operator,
+        Method::DELETE,
+        "/api/email-domains/example.com",
+        None,
+    )
+    .await;
+    assert_eq!(
+        (status, state["domains"].clone()),
+        (StatusCode::OK, json!([]))
+    );
+    assert_eq!(
+        call(
+            &test.router,
+            &test.operator,
+            Method::DELETE,
+            "/api/email-domains/example.com",
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    let wrong_origin = Request::builder()
+        .method(Method::POST)
+        .uri("/api/email-domains")
+        .header(header::ORIGIN, "http://evil.example")
+        .header(header::COOKIE, &test.operator)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            json!({"name": "example.org", "sendsMail": true, "selectors": []}).to_string(),
+        ))
+        .unwrap();
+    assert_eq!(
+        test.router
+            .clone()
+            .oneshot(wrong_origin)
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn a_due_schedule_runs_once_and_is_set_ahead_by_its_interval() {
+    let test = fixture(recorded_with(&[])).await;
+    add(&test, "example.com", &["google"]).await;
+    call(
+        &test.router,
+        &test.operator,
+        Method::PUT,
+        "/api/email-domains/schedule",
+        Some(json!({"intervalHours": 4})),
+    )
+    .await;
+    sqlx::query("UPDATE email_domain_schedules SET next_due_at = statement_timestamp() - interval '1 minute' WHERE workspace_id = $1")
+        .bind(&test.workspace).execute(&test.pool).await.unwrap();
+    // Other workspaces' due schedules are in the same table: take only until ours has run.
+    for _ in 0..50 {
+        if schedule::run_once(&test.pool, test.resolver.as_ref())
+            .await
+            .unwrap()
+        {
+            let ran: Option<bool> = sqlx::query_scalar("SELECT complete FROM email_domain_runs WHERE workspace_id = $1 AND trigger = 'scheduled'")
+                .bind(&test.workspace).fetch_optional(&test.pool).await.unwrap();
+            if ran.is_some() {
+                break;
+            }
+        }
+    }
+    let (_, state) = call(
+        &test.router,
+        &test.operator,
+        Method::GET,
+        "/api/email-domains",
+        None,
+    )
+    .await;
+    assert_eq!(state["domains"][0]["results"].as_array().unwrap().len(), 11);
+    let ahead: bool = sqlx::query_scalar("SELECT next_due_at > statement_timestamp() + interval '3 hours' FROM email_domain_schedules WHERE workspace_id = $1")
+        .bind(&test.workspace).fetch_one(&test.pool).await.unwrap();
+    assert!(ahead);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
+async fn the_public_demo_has_no_email_domains() {
+    let pool = sqlx::PgPool::connect(&std::env::var(DATABASE).unwrap())
+        .await
+        .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    let state = AppState {
+        pool,
+        evidence_store: None,
+        access: AccessPolicy::new(ORIGIN, true, true).unwrap(),
+        oidc: None,
+        github: None,
+    };
+    let dns: Arc<dyn DnsResolver> = Arc::new(Recorded::new(&[]));
+    let router = crate::app(state, Path::new("unused")).layer(Extension(dns));
+    for (method, path) in [
+        (Method::GET, "/api/email-domains"),
+        (Method::POST, "/api/email-domains/run"),
+    ] {
+        assert_eq!(
+            call(&router, "", method, path, None).await.0,
+            StatusCode::NOT_FOUND,
+            "{path}"
+        );
+    }
+    let _ = ALL;
+}
