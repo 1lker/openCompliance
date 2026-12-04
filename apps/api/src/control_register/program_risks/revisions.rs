@@ -12,7 +12,7 @@ use utoipa::ToSchema;
 
 use super::{
     CreateProgramRisk, FIELDS, ProgramRisk, ProgramRiskResponse, RiskLevel, RiskTreatment,
-    SCOPE_JOIN, require_active_scope,
+    SCOPE_JOIN, require_active_scope, settle_exceptions,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
@@ -123,6 +123,7 @@ pub(crate) async fn list(
     } else {
         None
     };
+    settle_exceptions(&state, &mut tx, &member.workspace_id, &mut revisions).await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(Json(ProgramRiskRevisionPage {
         access: member,
@@ -177,7 +178,7 @@ pub(crate) async fn append(
             (saved, eligibility)
         }
     };
-    let (status, risk) = if let Some(saved) = saved {
+    let (status, mut risk) = if let Some(saved) = saved {
         if saved.revision - 1 != expected_revision || !saved.matches(&input, &scope_ids) {
             return Err(api_error(StatusCode::CONFLICT, "request_id_reused"));
         }
@@ -228,6 +229,13 @@ pub(crate) async fn append(
             .ok_or_else(|| access::unavailable(sqlx::Error::RowNotFound))?;
         (StatusCode::CREATED, saved)
     };
+    settle_exceptions(
+        &state,
+        &mut tx,
+        &member.workspace_id,
+        std::slice::from_mut(&mut risk),
+    )
+    .await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok((
         status,

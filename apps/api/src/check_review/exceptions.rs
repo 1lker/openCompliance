@@ -15,19 +15,20 @@ pub(crate) mod constants;
 pub(crate) mod coverage;
 pub(crate) mod readiness;
 pub(crate) mod retest;
+pub(crate) mod undecidable;
 
 use constants::EXCEPTION_MAX_MONTHS;
 
 use super::{
     CheckLock, EvidenceRevision, ReviewErrorBody, ReviewFailure, authorize, authorize_member,
     database_error, evidence_revision, invalid, not_found, require_check, store as reviews,
-    store_error, text, valid_revision,
+    store_error, text, valid_revision, workspace_evidence_revision,
 };
 use crate::{
     AppState,
     access::{self, Member, Role},
     api_error,
-    control_register::positive_id,
+    control_register::{PAGE_SIZE, positive_id},
     people::{self, NamesPeople, PersonRef, person_sql},
     valid_id,
 };
@@ -44,10 +45,15 @@ enum ExceptionDecisionKind {
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "check_exception_state", rename_all = "snake_case")]
 pub(crate) enum ExceptionState {
+    /// Waiting for an independent decision.
     Pending,
     Approved,
     Rejected,
     Expired,
+    /// A proposal nobody decided, on a run whose evidence has changed since: a decision is
+    /// refused, and a new proposal is the way forward. Never stored: a listing sets it on a
+    /// pending exception (`undecidable`).
+    Undecidable,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -255,9 +261,14 @@ pub(crate) struct ExceptionResponse {
     eligible: bool,
     #[schema(required = true)]
     exception: Option<CheckException>,
-    /// Earlier exceptions of the check's subject, newest first: the renewal chain of `exception`,
-    /// or for a check with none of its own, the exceptions of earlier runs it may renew.
+    /// The newest page of earlier exceptions of the check's subject, newest first: the renewal
+    /// chain of `exception`, or for a check with none of its own, the exceptions of earlier runs
+    /// it may renew.
     earlier: Vec<CheckException>,
+    /// Pass to `GET /api/checks/{id}/exceptions/earlier` for older exceptions; null when there
+    /// are none.
+    #[schema(required = true)]
+    earlier_next_before: Option<String>,
     /// Latest expiry a proposal made now may have: the maximum exception length from now. Set
     /// on the read, not on write responses, so a replayed write returns the same body.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -301,39 +312,29 @@ pub(crate) async fn read(
         return Err(invalid("invalid_request"));
     }
     let exception = by_revision(&mut tx, &member, &id, &digest).await?;
-    let current = if exception.is_some() {
+    let (current, past_deciding) = if exception.is_some() {
         reviews::receipt(&mut tx, &member, &id, &digest)
             .await
             .map_err(store_error)?;
-        current_eligible(&state, &mut tx, &member, &id, &digest).await
+        let verdict = require_current(&state, &mut tx, &member.workspace_id, &id, &digest).await;
+        (verdict.is_ok(), verdict.as_ref().is_err_and(refused))
     } else {
         let revision = evidence_revision(&state, &mut tx, &member, &id).await?;
         if revision.digest != digest {
             return Err(not_found());
         }
-        eligible(&state, &member, &revision)
+        (eligible(&state, &member.workspace_id, &revision), false)
     };
     let newest = exception
         .as_ref()
         .map(|newest| positive_id(&newest.id))
         .transpose()?;
-    // Operators see every exception of the subject; anyone else only those of checks they review.
-    let reviewer = (member.role != Role::Operator).then_some(member.member_id.as_str());
-    let earlier = sqlx::query_as::<_, CheckException>(&format!(
-        "{SUBJECT_EXCEPTION_SELECT} AND ($3::bigint IS NULL OR p.id < $3) AND {} ORDER BY p.id DESC",
-        coverage::reviewer_sees("$4"),
-    ))
-    .bind(&member.workspace_id)
-    .bind(&id)
-    .bind(newest)
-    .bind(reviewer)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(database_error)?;
+    let (mut earlier, earlier_next_before) =
+        earlier_page(&state, &mut tx, &member, &id, newest).await?;
     let waits_for = match newest_of_subject(&mut tx, &member, &id).await? {
         Some(newest)
             if newest.check_id != id
-                && awaits_decision(&state, &mut tx, &member, &newest).await =>
+                && awaits_decision(&state, &mut tx, &member.workspace_id, &newest).await =>
         {
             let newest = newest.id.to_string();
             earlier
@@ -344,14 +345,105 @@ pub(crate) async fn read(
         _ => None,
     };
     let bounds = ExpiryBounds::read(&mut tx).await?;
-    let mut earlier = earlier;
     people::as_seen_by(member.role, &mut earlier);
     let mut out = respond(tx, member, id, digest, current, exception).await?;
+    // A read says what a write could not have known: the exception's evidence has moved on.
+    if let Some(pending) = out
+        .exception
+        .as_mut()
+        .filter(|pending| matches!(pending.state, ExceptionState::Pending) && past_deciding)
+    {
+        pending.state = ExceptionState::Undecidable;
+    }
     out.earlier = earlier;
+    out.earlier_next_before = earlier_next_before;
     out.proposal_waits_for = waits_for;
     out.latest_expires_at = Some(bounds.latest);
     out.maximum_months = Some(EXCEPTION_MAX_MONTHS);
     Ok(Json(out))
+}
+
+/// Up to one page of the earlier exceptions of the check's subject older than `before`, newest
+/// first, with the cursor of the next page. Operators see every exception of the subject; anyone
+/// else only those of checks they review.
+async fn earlier_page(
+    state: &AppState,
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    member: &Member,
+    id: &str,
+    before: Option<i64>,
+) -> Result<(Vec<CheckException>, Option<String>), ReviewFailure> {
+    let reviewer = (member.role != Role::Operator).then_some(member.member_id.as_str());
+    let mut earlier = sqlx::query_as::<_, CheckException>(&format!(
+        "{SUBJECT_EXCEPTION_SELECT} AND ($3::bigint IS NULL OR p.id < $3) AND {} ORDER BY p.id DESC LIMIT $5",
+        coverage::reviewer_sees("$4"),
+    ))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(before)
+    .bind(reviewer)
+    .bind((PAGE_SIZE + 1) as i64)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(database_error)?;
+    let next_before = if earlier.len() > PAGE_SIZE {
+        earlier.truncate(PAGE_SIZE);
+        earlier.last().map(|item| item.id.clone())
+    } else {
+        None
+    };
+    undecidable::settle(state, tx, &member.workspace_id, earlier.iter_mut()).await?;
+    Ok((earlier, next_before))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct EarlierQuery {
+    before: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct EarlierExceptionPage {
+    access: Member,
+    /// Up to 30 earlier exceptions, newest first.
+    earlier: Vec<CheckException>,
+    #[schema(required = true)]
+    next_before: Option<String>,
+}
+
+#[utoipa::path(
+    get, path = "/api/checks/{id}/exceptions/earlier", operation_id = "listEarlierCheckExceptions",
+    params(("id" = String, Path, description = "Workspace check ID"),
+           ("before" = Option<String>, Query, description = "Use earlierNextBefore from the check's exceptions, or nextBefore from the preceding page")),
+    responses(
+        (status = 200, description = "Up to 30 earlier exceptions of the check's rule and target, newest first", body = EarlierExceptionPage),
+        (status = 400, description = "Invalid page cursor", body = ReviewErrorBody),
+        (status = 401, description = "Sign-in required", body = ReviewErrorBody),
+        (status = 404, description = "Check unavailable in scope", body = ReviewErrorBody),
+        (status = 500, description = "Earlier exceptions unavailable", body = ReviewErrorBody)
+    )
+)]
+pub(crate) async fn earlier(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    query: Result<Query<EarlierQuery>, QueryRejection>,
+) -> Result<Json<EarlierExceptionPage>, ReviewFailure> {
+    let (mut tx, member) = authorize(&state, &headers, &id, false).await?;
+    if !matches!(member.role, Role::Operator | Role::Reviewer) {
+        return Err(not_found());
+    }
+    let Query(query) = query.map_err(|_| invalid("invalid_request"))?;
+    let before = query.before.as_deref().map(positive_id).transpose()?;
+    let (mut earlier, next_before) = earlier_page(&state, &mut tx, &member, &id, before).await?;
+    tx.commit().await.map_err(database_error)?;
+    people::as_seen_by(member.role, &mut earlier);
+    Ok(Json(EarlierExceptionPage {
+        access: member,
+        earlier,
+        next_before,
+    }))
 }
 
 /// The expiry a proposal made now may have, from one reading of the database clock: later than
@@ -478,21 +570,23 @@ pub(crate) async fn propose(
         reviews::receipt(&mut tx, &member, &id, &digest)
             .await
             .map_err(store_error)?;
-        let current = current_eligible(&state, &mut tx, &member, &id, &digest).await;
+        let current = current_eligible(&state, &mut tx, &member.workspace_id, &id, &digest).await;
         let out = respond(tx, member, id, digest, current, Some(saved)).await?;
         return Ok((StatusCode::OK, Json(out)));
     }
     if !control_available {
         return Err(not_found());
     }
-    let revision = require_current(&state, &mut tx, &member, &id, &digest).await?;
+    let revision = require_current(&state, &mut tx, &member.workspace_id, &id, &digest).await?;
     let renews_check = match renews {
         None if by_revision(&mut tx, &member, &id, &digest).await?.is_some() => {
             return Err(conflict("exception_already_exists"));
         }
         // A proposal pending on another run of the subject is decided first.
         None => match newest_of_subject(&mut tx, &member, &id).await? {
-            Some(newest) if awaits_decision(&state, &mut tx, &member, &newest).await => {
+            Some(newest)
+                if awaits_decision(&state, &mut tx, &member.workspace_id, &newest).await =>
+            {
                 return Err(conflict("exception_pending"));
             }
             _ => None,
@@ -626,7 +720,7 @@ pub(crate) async fn decide(
         reviews::receipt(&mut tx, &member, &id, &digest)
             .await
             .map_err(store_error)?;
-        let current = current_eligible(&state, &mut tx, &member, &id, &digest).await;
+        let current = current_eligible(&state, &mut tx, &member.workspace_id, &id, &digest).await;
         return Ok(Json(
             respond(tx, member, id, digest, current, Some(saved)).await?,
         ));
@@ -640,7 +734,7 @@ pub(crate) async fn decide(
     if matches!(target.state, ExceptionState::Expired) {
         return Err(conflict("exception_expired"));
     }
-    require_current(&state, &mut tx, &member, &id, &digest).await?;
+    require_current(&state, &mut tx, &member.workspace_id, &id, &digest).await?;
     reviews::receipt(&mut tx, &member, &id, &digest)
         .await
         .map_err(store_error)?;
@@ -717,13 +811,13 @@ fn validate(
 }
 
 /// A failed GitHub capture or a failed check recorded by any connector can carry an exception.
-fn eligible(state: &AppState, member: &Member, revision: &EvidenceRevision) -> bool {
+fn eligible(state: &AppState, workspace: &str, revision: &EvidenceRevision) -> bool {
     let source = match &revision.capture {
         Some(capture) => {
             capture.change_approval_outcome == Some(crate::github_approval::Outcome::Failed)
                 && (!capture.synthetic_example
                     || (state.access.approval_example
-                        && member.workspace_id == crate::approval_example::WORKSPACE))
+                        && workspace == crate::approval_example::WORKSPACE))
         }
         None => revision
             .evidence
@@ -739,33 +833,62 @@ fn eligible(state: &AppState, member: &Member, revision: &EvidenceRevision) -> b
             == Some("failed")
 }
 
+/// Whether `digest` is the check's current evidence revision and the check can carry an exception.
 async fn current_eligible(
     state: &AppState,
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    member: &Member,
+    workspace: &str,
     id: &str,
     digest: &str,
 ) -> bool {
-    evidence_revision(state, tx, member, id)
+    require_current(state, tx, workspace, id, digest)
         .await
-        .is_ok_and(|revision| revision.digest == digest && eligible(state, member, &revision))
+        .is_ok()
 }
 
+/// Refuses an action on `digest` unless it is the check's current evidence revision and the check
+/// can carry an exception. A decision needs this, and so does a proposal. A proposal nobody
+/// decided that it `refused` can no longer be decided (`undecidable`).
 async fn require_current(
     state: &AppState,
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    member: &Member,
+    workspace: &str,
     id: &str,
     digest: &str,
 ) -> Result<EvidenceRevision, ReviewFailure> {
-    let revision = evidence_revision(state, tx, member, id).await?;
+    let revision = workspace_evidence_revision(state, tx, workspace, id).await?;
+    match refusal(state, workspace, &revision, digest) {
+        Some(refused) => Err(refused),
+        None => Ok(revision),
+    }
+}
+
+/// Why `require_current` refuses `digest` when `revision` is the check's current evidence revision.
+fn refusal(
+    state: &AppState,
+    workspace: &str,
+    revision: &EvidenceRevision,
+    digest: &str,
+) -> Option<ReviewFailure> {
     if revision.digest != digest {
-        return Err(conflict("revision_changed"));
+        return Some(conflict("revision_changed"));
     }
-    if !eligible(state, member, &revision) {
-        return Err(conflict("exception_not_eligible"));
+    if !eligible(state, workspace, revision) {
+        return Some(conflict("exception_not_eligible"));
     }
-    Ok(revision)
+    None
+}
+
+/// Whether a failure of `require_current` refuses a decision for good: the run's evidence has
+/// moved, the check can no longer carry an exception, or the check is gone. A failure to read the
+/// evidence is not a verdict; the proposal can be decided once the evidence is readable again.
+pub(crate) fn refused(failure: &ReviewFailure) -> bool {
+    failure.is_not_found()
+        || (failure.0 == StatusCode::CONFLICT
+            && matches!(
+                failure.1.error,
+                "revision_changed" | "exception_not_eligible"
+            ))
 }
 
 async fn lock_control_revision(
@@ -809,7 +932,7 @@ async fn require_renewable(
     if newest.id != renewed {
         return Err(conflict("exception_already_renewed"));
     }
-    if awaits_decision(state, tx, member, &newest).await {
+    if awaits_decision(state, tx, &member.workspace_id, &newest).await {
         return Err(conflict("exception_pending"));
     }
     Ok(newest.check_id)
@@ -828,14 +951,14 @@ struct NewestException {
 async fn awaits_decision(
     state: &AppState,
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    member: &Member,
+    workspace: &str,
     exception: &NewestException,
 ) -> bool {
     matches!(exception.state, ExceptionState::Pending)
         && current_eligible(
             state,
             tx,
-            member,
+            workspace,
             &exception.check_id,
             &exception.evidence_revision_digest,
         )
@@ -924,6 +1047,7 @@ async fn respond(
         eligible,
         exception,
         earlier: Vec::new(),
+        earlier_next_before: None,
         latest_expires_at: None,
         maximum_months: None,
         covered_by,

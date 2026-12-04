@@ -500,6 +500,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/checks/{id}/exceptions/earlier": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listEarlierCheckExceptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/checks/{id}/exceptions/{exception_id}/covered-runs": {
         parameters: {
             query?: never;
@@ -3919,6 +3935,12 @@ export interface components {
              */
             today: string;
         };
+        EarlierExceptionPage: {
+            access: components["schemas"]["Member"];
+            /** @description Up to 30 earlier exceptions, newest first. */
+            earlier: components["schemas"]["CheckException"][];
+            nextBefore: string | null;
+        };
         EditVendor: components["schemas"]["VendorRevisionBinding"] & components["schemas"]["VendorFields"] & {
             /**
              * @description Why the vendor receives personal data without a data processing agreement, up to 2,000
@@ -4173,10 +4195,18 @@ export interface components {
             approved: number;
             /** Format: int64 */
             expired: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Waiting for a decision a reviewer can still make.
+             */
             pending: number;
             /** Format: int64 */
             rejected: number;
+            /**
+             * Format: int64
+             * @description Proposed, never decided, and past deciding: the run's evidence changed after the proposal.
+             */
+            undecidable: number;
         };
         ExceptionReadinessCursor: {
             checkId: string;
@@ -4220,10 +4250,16 @@ export interface components {
             checkId: string;
             coveredBy: null | components["schemas"]["CoveringException"];
             /**
-             * @description Earlier exceptions of the check's subject, newest first: the renewal chain of `exception`,
-             *     or for a check with none of its own, the exceptions of earlier runs it may renew.
+             * @description The newest page of earlier exceptions of the check's subject, newest first: the renewal
+             *     chain of `exception`, or for a check with none of its own, the exceptions of earlier runs
+             *     it may renew.
              */
             earlier: components["schemas"]["CheckException"][];
+            /**
+             * @description Pass to `GET /api/checks/{id}/exceptions/earlier` for older exceptions; null when there
+             *     are none.
+             */
+            earlierNextBefore: string | null;
             /** @description Whether this is the current eligible failed GitHub check revision. */
             eligible: boolean;
             evidenceRevisionDigest: string;
@@ -4248,7 +4284,7 @@ export interface components {
             proposalWaitsFor?: string | null;
         };
         /** @enum {string} */
-        ExceptionState: "pending" | "approved" | "rejected" | "expired";
+        ExceptionState: "pending" | "approved" | "rejected" | "expired" | "undecidable";
         ExportRequest: {
             workspaceId: string;
         };
@@ -9401,6 +9437,68 @@ export interface operations {
                 };
             };
             /** @description Exception could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+        };
+    };
+    listEarlierCheckExceptions: {
+        parameters: {
+            query?: {
+                /** @description Use earlierNextBefore from the check's exceptions, or nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Workspace check ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 30 earlier exceptions of the check's rule and target, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EarlierExceptionPage"];
+                };
+            };
+            /** @description Invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Check unavailable in scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewErrorBody"];
+                };
+            };
+            /** @description Earlier exceptions unavailable */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -20858,7 +20956,7 @@ export interface operations {
     listExceptionReadiness: {
         parameters: {
             query?: {
-                /** @description Open (default) for pending and approved, closed for expired and rejected */
+                /** @description Open (default) for pending and approved, closed for expired, rejected and undecidable */
                 scope?: components["schemas"]["ExceptionReadinessScope"];
                 /** @description UTC expiry from nextAfter */
                 afterExpiresAt?: string;

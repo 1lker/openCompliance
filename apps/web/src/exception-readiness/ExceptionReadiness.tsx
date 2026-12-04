@@ -22,6 +22,7 @@ const states: Record<ExceptionRow["state"], string> = {
   approved: "Approved",
   rejected: "Rejected",
   expired: "Expired",
+  undecidable: "Can no longer be decided",
 };
 
 export default function ExceptionReadiness({
@@ -109,6 +110,7 @@ export default function ExceptionReadiness({
             <MetadataListItem label="Approved">{shown.counts.approved}</MetadataListItem>
             <MetadataListItem label="Rejected">{shown.counts.rejected}</MetadataListItem>
             <MetadataListItem label="Expired">{shown.counts.expired}</MetadataListItem>
+            <MetadataListItem label="Can no longer be decided">{shown.counts.undecidable}</MetadataListItem>
             <MetadataListItem label="As of (UTC)">
               <CheckTimestamp value={shown.asOf} />
             </MetadataListItem>
@@ -145,7 +147,7 @@ export default function ExceptionReadiness({
                           {item.recordedDecision ? states[item.recordedDecision] : "None recorded"}
                         </Text>
                         <Text type="supporting" color="secondary">
-                          Expires <CheckTimestamp value={item.expiresAt} /> ·{" "}
+                          {item.state !== "undecidable" && <>Expires <CheckTimestamp value={item.expiresAt} /> ·{" "}</>}
                           {item.hasVerifiedRetest ? "Verified retest recorded" : "No verified retest"}
                         </Text>
                         <Person person={item.owner} secondary="Owner" operator={item.ownerActive} />
