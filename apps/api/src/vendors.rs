@@ -72,6 +72,14 @@ pub(crate) enum VendorStatus {
     Ended,
 }
 
+impl VendorStatus {
+    /// Approved or in use: the states with a review schedule and the data processing agreement
+    /// rule.
+    fn scheduled(self) -> bool {
+        matches!(self, Self::Approved | Self::InUse)
+    }
+}
+
 /// Ordered from least to most critical.
 #[derive(
     Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, sqlx::Type, ToSchema,
@@ -192,22 +200,37 @@ struct Draft {
 }
 
 impl Draft {
-    /// Applies the documented tiering rule and the approval rule to the revision about to be saved.
-    fn settle(mut self) -> Result<Self, ApiFailure> {
+    /// Applies the documented tiering rule, the review schedule and the approval rule to the
+    /// revision about to be saved over `before` (None when creating). A change of data shared
+    /// that changes the tier is a new tier assessment on `today`.
+    ///
+    /// Review dates start at approval. Approval sets the next review to the tier's interval after
+    /// the later of the approval date and the last review; a later review moves it the same way;
+    /// a tier change after approval moves it to the interval after `today`; any other change
+    /// keeps it. A proposed or ended vendor has no next review.
+    fn settle(mut self, before: Option<&Draft>, today: NaiveDate) -> Result<Self, ApiFailure> {
         let rule = tiering::rule()?;
         if let Some(answers) = &self.tier_answers
             && let Some(tier) = rule.tier(self.data_shared, answers)
+            && self.tier != Some(tier)
         {
             self.tier = Some(tier);
+            self.tier_assessed_on = Some(today);
         }
-        self.next_review_on = match (self.status, self.tier) {
-            (VendorStatus::Ended, _) | (_, None) => None,
-            (_, Some(tier)) => self
-                .last_reviewed_on
-                .or(self.tier_assessed_on)
-                .and_then(|from| rule.next_review(tier, from)),
+        self.next_review_on = match (self.status.scheduled(), self.tier) {
+            (true, Some(tier)) => match before.filter(|before| before.status.scheduled()) {
+                Some(before) if before.tier != self.tier => rule.next_review(tier, today),
+                Some(before) if before.last_reviewed_on == self.last_reviewed_on => {
+                    before.next_review_on
+                }
+                _ => self
+                    .approved_on
+                    .max(self.last_reviewed_on)
+                    .and_then(|from| rule.next_review(tier, from)),
+            },
+            _ => None,
         };
-        if matches!(self.status, VendorStatus::Approved | VendorStatus::InUse)
+        if self.status.scheduled()
             && self.data_shared.personal()
             && self.dpa_reference.is_none()
             && self.dpa_exemption_reason.is_none()
@@ -619,18 +642,29 @@ async fn vendor_member(
     Ok((tx, member, reader))
 }
 
+/// SQL predicate: the engagement of row `source` (its `workspace_id` and `engagement_id`) is open
+/// and the member at `reviewer` reviews it.
+fn reviewed_by(source: &str, reviewer: &str) -> String {
+    format!(
+        "EXISTS (
+            SELECT 1 FROM audit_engagements engagement
+            JOIN audit_engagement_reviewers reviewer
+              ON (reviewer.workspace_id,reviewer.engagement_id)=(engagement.workspace_id,engagement.id)
+            WHERE (engagement.workspace_id,engagement.id)=({source}.workspace_id,{source}.engagement_id)
+              AND engagement.revoked_at IS NULL AND reviewer.member_id={reviewer}
+        )"
+    )
+}
+
 /// SQL predicate: vendor `v` is selected in an open engagement the member at `reviewer` reviews.
 fn selected_for(reviewer: &str) -> String {
     format!(
         "EXISTS (
             SELECT 1 FROM audit_engagement_vendors selected
-            JOIN audit_engagements engagement
-              ON (engagement.workspace_id,engagement.id)=(selected.workspace_id,selected.engagement_id)
-            JOIN audit_engagement_reviewers reviewer
-              ON (reviewer.workspace_id,reviewer.engagement_id)=(engagement.workspace_id,engagement.id)
             WHERE (selected.workspace_id,selected.vendor_id)=(v.workspace_id,v.vendor_id)
-              AND engagement.revoked_at IS NULL AND reviewer.member_id={reviewer}
-        )"
+              AND {open}
+        )",
+        open = reviewed_by("selected", reviewer),
     )
 }
 
@@ -976,7 +1010,7 @@ pub(crate) async fn create(
         disposition_confirmation: None,
     };
     input.fields.apply(&mut draft);
-    let draft = draft.settle()?;
+    let draft = draft.settle(None, today(&mut tx).await?)?;
     insert_revision(
         &mut tx,
         &member,
@@ -1143,7 +1177,8 @@ async fn revise(
             Revise::Replayed(revision) => (StatusCode::OK, revision),
             Revise::Current(draft, current) => {
                 let today = today(&mut tx).await?;
-                let next = apply(*draft, today, &member)?.settle()?;
+                let before = (*draft).clone();
+                let next = apply(*draft, today, &member)?.settle(Some(&before), today)?;
                 access::require_workspace_role(
                     &mut tx,
                     &member.workspace_id,

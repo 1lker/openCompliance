@@ -13,8 +13,8 @@ use utoipa::ToSchema;
 
 use super::{
     Change, ExaminedKind, Revise, Vendor, VendorChange, VendorRevisionBinding, at_revision,
-    begin_revision, due_soon_days, insert_revision, optional_text, request_digest, tiering, today,
-    writer,
+    begin_revision, due_soon_days, insert_revision, optional_text, request_digest, reviewed_by,
+    tiering, today, writer,
 };
 use crate::{
     ApiError, ApiFailure, AppState,
@@ -58,6 +58,8 @@ pub(crate) struct CertificateInput {
     /// Certificate name, such as the standard and certifying body, up to 160 characters.
     name: String,
     expires_on: NaiveDate,
+    /// The certificate's document version; without it the certificate does not count towards
+    /// what the tier requires a review to examine.
     #[serde(default)]
     document: Option<DocumentVersionRef>,
 }
@@ -130,13 +132,18 @@ impl RecordVendorReview {
         )
     }
 
+    /// What the review examined towards its tier's required contents. A certificate counts only
+    /// with its document version; a typed name alone is a note.
     fn examined(&self) -> Vec<ExaminedKind> {
         [
             self.report.as_ref().map(|_| ExaminedKind::Report),
             self.questionnaire
                 .as_ref()
                 .map(|_| ExaminedKind::Questionnaire),
-            self.certificate.as_ref().map(|_| ExaminedKind::Certificate),
+            self.certificate
+                .as_ref()
+                .and_then(|certificate| certificate.document.as_ref())
+                .map(|_| ExaminedKind::Certificate),
         ]
         .into_iter()
         .flatten()
@@ -174,9 +181,6 @@ pub(crate) struct VendorFinding {
     risk_id: Option<String>,
     #[schema(required = true)]
     risk_title: Option<String>,
-    /// Remediation task opened for this finding; null when none, or when the reader is not an operator.
-    #[schema(required = true)]
-    remediation_task_id: Option<String>,
 }
 
 #[derive(FromRow, Serialize, ToSchema)]
@@ -199,6 +203,9 @@ pub(crate) struct VendorReview {
     #[schema(required = true)]
     #[sqlx(json(nullable))]
     certificate: Option<VendorCertificate>,
+    /// Examined document versions left out above because they are not shared with an open
+    /// engagement of the reviewer reading; always 0 for operators.
+    documents_not_shared: i32,
     decision: VendorReviewDecision,
     #[schema(required = true)]
     decision_notes: Option<String>,
@@ -214,18 +221,48 @@ pub(crate) struct VendorReviewResponse {
     review: VendorReview,
 }
 
-/// SQL: the examined document version whose columns start with `prefix`, as JSON, or NULL.
-fn examined(prefix: &str) -> String {
+/// The document versions a review can examine, by the prefix of their columns.
+const EXAMINED: [&str; 3] = ["report", "questionnaire", "certificate"];
+
+/// SQL predicate: the examined document version `prefix` of review `r` is shown to the reader.
+/// An operator (`operator` true) sees every one; a reviewer (member at `reader`) sees one only
+/// while it is pinned, and not withdrawn, in an open engagement they review.
+fn shown(prefix: &str, operator: &str, reader: &str) -> String {
+    format!(
+        "({operator} OR EXISTS (
+            SELECT 1 FROM audit_engagement_document_versions pinned
+            WHERE (pinned.workspace_id,pinned.document_id,pinned.document_version)
+                  =(r.workspace_id,r.{prefix}_document_id,r.{prefix}_version)
+              AND pinned.withdrawn_at IS NULL AND {open}
+        ))",
+        open = reviewed_by("pinned", reader),
+    )
+}
+
+/// SQL: the examined document version whose columns start with `prefix`, as JSON, or NULL when
+/// there is none or it is not shown to the reader.
+fn examined(prefix: &str, operator: &str, reader: &str) -> String {
     format!(
         "(SELECT jsonb_build_object('documentId',d.id::text,'version',dv.version,'title',d.title,'fileName',dv.file_name)
           FROM evidence_documents d
           JOIN evidence_document_versions dv ON (dv.workspace_id,dv.document_id)=(d.workspace_id,d.id)
-          WHERE (d.workspace_id,d.id,dv.version)=(r.workspace_id,r.{prefix}_document_id,r.{prefix}_version))"
+          WHERE (d.workspace_id,d.id,dv.version)=(r.workspace_id,r.{prefix}_document_id,r.{prefix}_version)
+            AND {shown})",
+        shown = shown(prefix, operator, reader),
     )
 }
 
-/// SQL selecting reviews `r`; risk links are included only when `$risks` (a placeholder) is true.
-fn review_fields(risks: &str) -> String {
+/// SQL selecting reviews `r` for a reader. `operator` (a placeholder) is true for an operator,
+/// who also sees risk links; `reader` is the placeholder of the reading member.
+fn review_fields(operator: &str, reader: &str) -> String {
+    let not_shared = EXAMINED
+        .map(|prefix| {
+            format!(
+                "(r.{prefix}_document_id IS NOT NULL AND NOT {})::int",
+                shown(prefix, operator, reader)
+            )
+        })
+        .join("+");
     format!(
         "r.id::text AS id,r.vendor_id::text AS vendor_id,r.vendor_revision,r.reviewed_on,r.reviewer_member_id,
          (SELECT profile.display_name FROM workspace_member_profiles profile
@@ -234,24 +271,24 @@ fn review_fields(risks: &str) -> String {
          CASE WHEN r.certificate_name IS NULL THEN NULL ELSE jsonb_build_object(
              'name',r.certificate_name,'expiresOn',r.certificate_expires_on,'document',{certificate}
          ) END AS certificate,
+         {not_shared} AS documents_not_shared,
          r.decision,r.decision_notes,
          COALESCE((
              SELECT jsonb_agg(jsonb_build_object(
                  'id',f.id::text,'title',f.title,'description',f.description,
-                 'riskId',CASE WHEN {risks} THEN f.risk_id::text END,
-                 'riskTitle',CASE WHEN {risks} THEN (
+                 'riskId',CASE WHEN {operator} THEN f.risk_id::text END,
+                 'riskTitle',CASE WHEN {operator} THEN (
                      SELECT snapshot.title FROM program_risk_snapshots snapshot
                      WHERE (snapshot.workspace_id,snapshot.risk_id)=(f.workspace_id,f.risk_id)
                      ORDER BY snapshot.revision DESC LIMIT 1
-                 ) END,
-                 'remediationTaskId',CASE WHEN {risks} THEN f.remediation_task_id::text END
+                 ) END
              ) ORDER BY f.id)
              FROM vendor_findings f WHERE (f.workspace_id,f.review_id)=(r.workspace_id,r.id)
          ),'[]'::jsonb) AS findings,
          revision.revised_at AS recorded_at",
-        report = examined("report"),
-        questionnaire = examined("questionnaire"),
-        certificate = examined("certificate"),
+        report = examined("report", operator, reader),
+        questionnaire = examined("questionnaire", operator, reader),
+        certificate = examined("certificate", operator, reader),
     )
 }
 
@@ -267,12 +304,13 @@ pub(super) async fn latest(
     sqlx::query_as(&format!(
         "SELECT {} FROM vendor_reviews r {REVIEW_JOIN}
          WHERE (r.workspace_id,r.vendor_id)=($1,$2) ORDER BY r.reviewed_on DESC,r.id DESC LIMIT $3",
-        review_fields("$4")
+        review_fields("$4", "$5")
     ))
     .bind(&member.workspace_id)
     .bind(vendor_id)
     .bind(PAGE_SIZE as i64)
     .bind(member.role == Role::Operator)
+    .bind(&member.member_id)
     .fetch_all(connection)
     .await
     .map_err(access::unavailable)
@@ -287,11 +325,13 @@ async fn by_revision(
     sqlx::query_as(&format!(
         "SELECT {} FROM vendor_reviews r {REVIEW_JOIN}
          WHERE (r.workspace_id,r.vendor_id,r.vendor_revision)=($1,$2,$3)",
-        review_fields("true")
+        review_fields("$4", "$5")
     ))
     .bind(&member.workspace_id)
     .bind(vendor_id)
     .bind(revision)
+    .bind(member.role == Role::Operator)
+    .bind(&member.member_id)
     .fetch_optional(connection)
     .await
     .map_err(access::unavailable)?
@@ -373,12 +413,14 @@ pub(crate) async fn record(
     {
         Revise::Replayed(revision) => (StatusCode::OK, revision),
         Revise::Current(draft, current) => {
+            let before = (*draft).clone();
             let mut draft = *draft;
             draft.require_open()?;
             let tier = draft
                 .tier
                 .ok_or_else(|| api_error(StatusCode::CONFLICT, "tier_required"))?;
-            if input.reviewed_on > today(&mut tx).await? {
+            let today = today(&mut tx).await?;
+            if input.reviewed_on > today {
                 return Err(api_error(StatusCode::BAD_REQUEST, "review_date_in_future"));
             }
             if !tiering::rule()?.review_complete(tier, &input.examined()) {
@@ -411,7 +453,7 @@ pub(crate) async fn record(
                     .last_reviewed_on
                     .map_or(input.reviewed_on, |last| last.max(input.reviewed_on)),
             );
-            let draft = draft.settle()?;
+            let draft = draft.settle(Some(&before), today)?;
             let revision = current
                 .checked_add(1)
                 .ok_or_else(|| api_error(StatusCode::CONFLICT, "revision_limit_reached"))?;

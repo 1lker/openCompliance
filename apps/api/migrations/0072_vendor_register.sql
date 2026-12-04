@@ -62,7 +62,8 @@ CREATE TABLE vendor_revisions (
     ),
     CHECK ((status = 'ended') = (ended_on IS NOT NULL)),
     CHECK ((ended_on IS NULL) = (data_disposition IS NULL) AND (ended_on IS NULL) = (disposition_confirmation IS NULL)),
-    CHECK (status <> 'ended' OR next_review_on IS NULL)
+    -- Review dates start at approval and stop when the vendor ends.
+    CHECK (status IN ('approved', 'in_use') OR next_review_on IS NULL)
 );
 
 CREATE VIEW vendor_current AS
@@ -115,9 +116,6 @@ CREATE TABLE vendor_findings (
     title text NOT NULL CHECK (length(title) BETWEEN 1 AND 160),
     description text CHECK (length(description) BETWEEN 1 AND 2000),
     risk_id bigint,
-    -- The remediation task opened for this finding. Its foreign key is added when findings link
-    -- to remediation tasks.
-    remediation_task_id bigint,
     PRIMARY KEY (workspace_id, id),
     FOREIGN KEY (workspace_id, review_id) REFERENCES vendor_reviews (workspace_id, id),
     FOREIGN KEY (workspace_id, risk_id) REFERENCES program_risks (workspace_id, id)

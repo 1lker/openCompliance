@@ -58,6 +58,11 @@ fn past_review_day() -> NaiveDate {
     NaiveDate::from_ymd_opt(2025, 3, 3).unwrap()
 }
 
+/// An approval before `past_review_day`, so that review sets the schedule.
+fn past_approval_day() -> NaiveDate {
+    NaiveDate::from_ymd_opt(2025, 2, 3).unwrap()
+}
+
 async fn fixture(due_soon_days: Option<u16>) -> Fixture {
     let pool = PgPool::connect(&std::env::var(DATABASE).unwrap())
         .await
@@ -161,10 +166,18 @@ impl Fixture {
     }
 
     async fn in_use(&self, vendor: &Value) -> Value {
+        self.in_use_since(vendor, self.today).await
+    }
+
+    /// Approves the vendor on `approved_on` and marks it in use.
+    async fn in_use_since(&self, vendor: &Value, approved_on: NaiveDate) -> Value {
         let (status, approved) = self
             .approve(
                 vendor,
-                json!({"dpaExemptionReason":"Covered by the master agreement"}),
+                json!({
+                    "approvedOn":approved_on.to_string(),
+                    "dpaExemptionReason":"Covered by the master agreement"
+                }),
             )
             .await;
         assert_eq!(status, StatusCode::CREATED, "{approved}");
@@ -218,6 +231,35 @@ impl Fixture {
         assert_eq!(status, StatusCode::OK, "{body}");
         body["groups"].clone()
     }
+
+    /// The kinds of the operator's My work items, in any group, for the vendor.
+    async fn my_work_kinds(&self, vendor: &Value) -> Vec<String> {
+        let (status, work) = call(&self.app, "/api/my-work", Some(&self.operator), None).await;
+        assert_eq!(status, StatusCode::OK, "{work}");
+        let mut kinds: Vec<String> = work["groups"]
+            .as_object()
+            .unwrap()
+            .values()
+            .flat_map(|group| group["items"].as_array().unwrap())
+            .filter(|item| item["id"] == vendor["id"])
+            .map(|item| item["kind"].as_str().unwrap().to_owned())
+            .collect();
+        kinds.sort();
+        kinds
+    }
+
+    /// Records a review of the vendor and returns its status and body.
+    async fn review(&self, vendor: &Value, request: &str, extra: Value) -> (StatusCode, Value) {
+        let mut body = json!({"reviewedOn":self.today.to_string(),"decision":"continue"});
+        body.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        self.change(vendor, "reviews", request, body).await
+    }
+}
+
+fn group_ids(groups: &Value, group: &str) -> Vec<String> {
+    ids(&groups[group]["rows"])
 }
 
 fn ids(rows: &Value) -> Vec<String> {
@@ -343,6 +385,7 @@ async fn tier_answers_set_the_tier_and_next_review_date_by_the_documented_rule()
     let Ok(rule) = tiering::rule() else {
         panic!("tiering rule")
     };
+    let approved_on = fx.today - Days::new(1);
     let cases = [
         ("none", "no", "no", Tier::Low),
         ("none", "yes", "no", Tier::Medium),
@@ -358,9 +401,16 @@ async fn tier_answers_set_the_tier_and_next_review_date_by_the_documented_rule()
         let tiered = fx.tier(&vendor, access, dependency).await;
         assert_eq!(tiered["tier"], json!(tier), "case {index}");
         assert_eq!(tiered["tierAssessedOn"], fx.today.to_string());
-        let expected = rule.next_review(tier, fx.today).unwrap();
-        assert_eq!(tiered["nextReviewOn"], expected.to_string());
-        assert_eq!(tiered["reviewState"], "upcoming");
+        // The tier is set while proposed; the review schedule starts with approval.
+        assert!(tiered["nextReviewOn"].is_null(), "case {index}");
+        let approved = fx.in_use_since(&tiered, approved_on).await;
+        let expected = rule.next_review(tier, approved_on).unwrap();
+        assert_eq!(
+            approved["nextReviewOn"],
+            expected.to_string(),
+            "case {index}"
+        );
+        assert_eq!(approved["reviewState"], "upcoming");
     }
     let vendor = fx.create("bad-answers", "Analytics", "none", "none").await;
     for answers in [
@@ -410,8 +460,8 @@ async fn vendor_one_day_past_its_review_date_is_listed_as_overdue() {
         [&high["tier"], &medium["tier"], &low["tier"]],
         [&json!("high"), &json!("medium"), &json!("low")]
     );
-    let high = fx.in_use(&high).await;
-    let medium = fx.in_use(&medium).await;
+    let high = fx.in_use_since(&high, past_approval_day()).await;
+    let medium = fx.in_use_since(&medium, past_approval_day()).await;
     fx.in_use(&low).await;
 
     // A high-tier review must examine a report or certificate. The reviews use fixed past dates
@@ -562,15 +612,18 @@ async fn certificate_is_expiring_within_the_due_soon_setting_and_expired_after_i
             )
             .await;
         let vendor = fx.tier(&vendor, "no", "no").await;
+        let (status, approved) = fx.approve(&vendor, json!({})).await;
+        assert_eq!(status, StatusCode::CREATED, "{approved}");
+        let document = fx
+            .document_version(&format!("ISO/IEC 27001 certificate {index}"))
+            .await;
         let (status, recorded) = fx
-            .change(
-                &vendor,
-                "reviews",
+            .review(
+                &approved["vendor"],
                 "certificate",
-                json!({
-                    "reviewedOn":fx.today.to_string(),"decision":"continue",
-                    "certificate":{"name":"ISO/IEC 27001 certificate","expiresOn":expires_on.to_string()}
-                }),
+                json!({"certificate":{
+                    "name":"ISO/IEC 27001 certificate","expiresOn":expires_on.to_string(),"document":document
+                }}),
             )
             .await;
         assert_eq!(status, StatusCode::CREATED, "{recorded}");
@@ -606,17 +659,19 @@ async fn certificate_is_expiring_within_the_due_soon_setting_and_expired_after_i
         .create("certified", "Cloud host", "internal", "none")
         .await;
     let vendor = without_window.tier(&vendor, "no", "no").await;
-    let (_, recorded) = without_window
-        .change(
+    let document = without_window
+        .document_version("ISO/IEC 27001 certificate")
+        .await;
+    let (status, recorded) = without_window
+        .review(
             &vendor,
-            "reviews",
             "certificate",
-            json!({
-                "reviewedOn":without_window.today.to_string(),"decision":"continue",
-                "certificate":{"name":"ISO/IEC 27001 certificate","expiresOn":without_window.today.to_string()}
-            }),
+            json!({"certificate":{
+                "name":"ISO/IEC 27001 certificate","expiresOn":without_window.today.to_string(),"document":document
+            }}),
         )
         .await;
+    assert_eq!(status, StatusCode::CREATED, "{recorded}");
     assert_eq!(recorded["vendor"]["certificateState"], "valid");
 }
 
@@ -674,7 +729,6 @@ async fn finding_links_to_a_risk_and_the_risk_links_back() {
     assert_eq!(back["findings"][0]["id"], finding["id"]);
     assert_eq!(back["findings"][0]["vendorId"], vendor["id"]);
     assert_eq!(back["findings"][0]["vendorName"], "Payroll provider");
-    assert!(finding["remediationTaskId"].is_null());
 }
 
 #[tokio::test]
@@ -904,6 +958,7 @@ async fn vendor_owner_gets_overdue_reviews_and_expired_certificates_in_my_work_a
     let due = rule.next_review(Tier::Low, reviewed_on).unwrap();
     let hosting = fx.create("hosting", "Hosting", "none", "none").await;
     let hosting = fx.tier(&hosting, "no", "no").await;
+    let hosting = fx.in_use_since(&hosting, past_approval_day()).await;
     let (status, recorded) = fx
         .change(
             &hosting,
@@ -921,6 +976,7 @@ async fn vendor_owner_gets_overdue_reviews_and_expired_certificates_in_my_work_a
     let (status, omars) = call(&fx.app, VENDORS, Some(&fx.operator), Some(body)).await;
     assert_eq!(status, StatusCode::CREATED, "{omars}");
     let omars = fx.tier(&omars["vendor"], "no", "no").await;
+    let omars = fx.in_use(&omars).await;
     let ended = fx.create("ended", "Old mailer", "none", "none").await;
     let ended = fx.tier(&ended, "no", "no").await;
     let ended = fx.in_use(&ended).await;
@@ -1125,4 +1181,239 @@ async fn history_pages_past_the_first_revisions() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+/// Review dates start at approval. A proposed vendor has none and needs no attention, even with
+/// an old review and an expired certificate; approval sets the date by the tier rule; a tier
+/// change after approval, by new answers or by new data shared, restarts it from today.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn review_dates_start_at_approval_and_a_tier_change_after_approval_restarts_them_today() {
+    let fx = fixture(None).await;
+    let Ok(rule) = tiering::rule() else {
+        panic!("tiering rule")
+    };
+    let approved_on = fx.today - Days::new(30);
+    for (index, retier) in ["answers", "data shared"].into_iter().enumerate() {
+        let vendor = fx
+            .create(&format!("proposed-{index}"), "Hosting", "none", "none")
+            .await;
+        let vendor = fx.tier(&vendor, "no", "no").await;
+        let id = vendor["id"].as_str().unwrap().to_owned();
+        let (status, recorded) = fx
+            .review(
+                &vendor,
+                "old-review",
+                json!({
+                    "reviewedOn":past_review_day().to_string(),
+                    "certificate":{"name":"ISO/IEC 27001 certificate","expiresOn":past_review_day().to_string()}
+                }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{recorded}");
+        let proposed = &recorded["vendor"];
+        assert_eq!(proposed["status"], "proposed");
+        assert!(proposed["nextReviewOn"].is_null(), "{proposed}");
+        assert_eq!(proposed["reviewState"], "not_scheduled");
+        let groups = fx.attention().await;
+        for group in [
+            "vendorReviewsOverdue",
+            "vendorReviewsDueSoon",
+            "vendorCertificatesExpiring",
+            "vendorCertificatesExpired",
+        ] {
+            assert!(!group_ids(&groups, group).contains(&id), "{group}");
+        }
+        assert_eq!(fx.my_work_kinds(&vendor).await, Vec::<String>::new());
+
+        let (status, approved) = fx
+            .approve(proposed, json!({"approvedOn":approved_on.to_string()}))
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{approved}");
+        let approved = &approved["vendor"];
+        assert_eq!(
+            approved["nextReviewOn"],
+            rule.next_review(Tier::Low, approved_on)
+                .unwrap()
+                .to_string()
+        );
+        assert_eq!(approved["reviewState"], "upcoming");
+        assert!(group_ids(&fx.attention().await, "vendorCertificatesExpired").contains(&id));
+        assert_eq!(
+            fx.my_work_kinds(&vendor).await,
+            ["vendor_certificate", "vendor_review"]
+        );
+
+        let retiered = if retier == "answers" {
+            fx.tier(approved, "yes", "no").await
+        } else {
+            let (status, edited) = fx
+                .edit(
+                    approved,
+                    "more-data",
+                    json!({"name":"Hosting","dataShared":"internal"}),
+                )
+                .await;
+            assert_eq!(status, StatusCode::CREATED, "{edited}");
+            edited["vendor"].clone()
+        };
+        assert_eq!(retiered["tier"], "medium", "{retier}");
+        assert_eq!(retiered["tierAssessedOn"], fx.today.to_string(), "{retier}");
+        assert_eq!(
+            retiered["nextReviewOn"],
+            rule.next_review(Tier::Medium, fx.today)
+                .unwrap()
+                .to_string(),
+            "{retier}"
+        );
+        // Any other change keeps the date.
+        let in_use = fx.changed(&retiered, "use", "start-use", json!({})).await;
+        assert_eq!(in_use["nextReviewOn"], retiered["nextReviewOn"], "{retier}");
+    }
+}
+
+/// A certificate counts towards what the tier requires a review to examine only with its document
+/// version; a typed name alone is kept as a note.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_typed_certificate_without_its_document_does_not_meet_the_tier() {
+    let fx = fixture(None).await;
+    let vendor = fx
+        .create("ticketing", "Ticketing", "internal", "none")
+        .await;
+    let vendor = fx.tier(&vendor, "no", "no").await;
+    assert_eq!(vendor["tier"], "medium");
+    let typed = json!({
+        "name":"ISO/IEC 27001 certificate","expiresOn":(fx.today + Days::new(200)).to_string()
+    });
+    let (status, body) = fx
+        .review(&vendor, "typed", json!({"certificate":typed}))
+        .await;
+    assert_eq!(
+        (status, body["error"].clone()),
+        (StatusCode::BAD_REQUEST, json!("review_evidence_required"))
+    );
+    // Beside a questionnaire, the typed certificate is kept as a note.
+    let questionnaire = fx.document_version("Security questionnaire 2026").await;
+    let (status, noted) = fx
+        .review(
+            &vendor,
+            "noted",
+            json!({"certificate":typed,"questionnaire":questionnaire}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{noted}");
+    assert_eq!(
+        noted["review"]["certificate"]["name"],
+        "ISO/IEC 27001 certificate"
+    );
+    assert!(noted["review"]["certificate"]["document"].is_null());
+    let document = fx.document_version("ISO/IEC 27001 certificate").await;
+    let mut certificate = typed.clone();
+    certificate["document"] = document.clone();
+    let (status, recorded) = fx
+        .review(
+            &noted["vendor"],
+            "with-document",
+            json!({"certificate":certificate}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{recorded}");
+    assert_eq!(
+        recorded["review"]["certificate"]["document"]["documentId"],
+        document["documentId"]
+    );
+}
+
+/// A reviewer sees an examined document of a review only while that version is shared, and not
+/// withdrawn, in an open engagement they review; the others are counted, never named.
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn reviewer_sees_only_the_examined_documents_shared_with_their_engagement() {
+    let fx = fixture(None).await;
+    let reviewer = sign_in(&fx.pool, &fx.app, &fx.workspace, "auditor", Role::Reviewer).await;
+    let vendor = fx
+        .create("payroll", "Payroll provider", "none", "processor")
+        .await;
+    let vendor = fx.tier(&vendor, "no", "no").await;
+    let report = fx.document_version("Ledger SOC 2 Type II report").await;
+    let questionnaire = fx.document_version("Ledger security questionnaire").await;
+    let (status, recorded) = fx
+        .review(
+            &vendor,
+            "review",
+            json!({"report":report,"questionnaire":questionnaire}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{recorded}");
+    let (status, control) = call(
+        &fx.app,
+        "/api/controls",
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId":fx.workspace,"memberId":"priya","requestId":"control","title":"Supplier security",
+            "scope":"Production","objective":"Review suppliers yearly.","ownerMemberId":"priya",
+            "applicability":"applicable","nextReviewOn":"2027-01-01"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{control}");
+    let control = control["control"]["id"].as_str().unwrap().to_owned();
+    let (status, pinned) = call(
+        &fx.app,
+        &format!("/api/controls/{control}/document-pins"),
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId":fx.workspace,"memberId":"priya","requestId":"pin","expectedRevision":1,
+            "documentId":report["documentId"],"version":1,"evidenceOn":"2026-01-12"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{pinned}");
+    let (status, engagement) = call(
+        &fx.app,
+        "/api/audit-engagements",
+        Some(&fx.operator),
+        Some(json!({
+            "workspaceId":fx.workspace,"memberId":"priya","requestId":"audit","title":"Supplier audit",
+            "reviewerMemberId":"auditor","periodFrom":"2026-01-10","periodUntil":"2026-01-20",
+            "selections":[],"vendorIds":[vendor["id"]],
+            "documentVersionSelections":[{"controlId":control,"pinId":pinned["pin"]["id"]}]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{engagement}");
+
+    let path = format!("{VENDORS}/{}", vendor["id"].as_str().unwrap());
+    let (status, shared) = call(&fx.app, &path, Some(&reviewer), None).await;
+    assert_eq!(status, StatusCode::OK, "{shared}");
+    let review = &shared["reviews"][0];
+    assert_eq!(review["report"]["documentId"], report["documentId"]);
+    assert!(review["questionnaire"].is_null(), "{review}");
+    assert_eq!(review["documentsNotShared"], 1);
+    assert!(!shared.to_string().contains("Ledger security questionnaire"));
+    let operator_review = &fx.read(&vendor).await["reviews"][0];
+    assert_eq!(
+        operator_review["questionnaire"]["documentId"],
+        questionnaire["documentId"]
+    );
+    assert_eq!(operator_review["documentsNotShared"], 0);
+
+    // Withdrawing the version from the engagement hides it again.
+    let (status, withdrawn) = call(
+        &fx.app,
+        &format!(
+            "/api/audit-engagements/{}/documents/{}/versions/1/withdraw",
+            engagement["id"].as_str().unwrap(),
+            report["documentId"].as_str().unwrap()
+        ),
+        Some(&fx.operator),
+        Some(json!({"workspaceId":fx.workspace,"memberId":"priya"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{withdrawn}");
+    let (_, hidden) = call(&fx.app, &path, Some(&reviewer), None).await;
+    assert!(hidden["reviews"][0]["report"].is_null(), "{hidden}");
+    assert_eq!(hidden["reviews"][0]["documentsNotShared"], 2);
+    assert!(!hidden.to_string().contains("Ledger SOC 2 Type II report"));
 }
