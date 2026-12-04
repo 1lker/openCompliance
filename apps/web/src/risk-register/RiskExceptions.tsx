@@ -6,7 +6,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { useId } from "react";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { DueText } from "../ui/status/DueText";
-import { ExceptionStateText } from "../ui/status/ExceptionStateText";
+import { ExceptionStateText, showsExpiry } from "../ui/status/ExceptionStateText";
 import type { RiskException } from "./transport";
 
 /** The check exceptions that name this risk, each linking to its check. Nothing is shown without any. */
@@ -23,7 +23,7 @@ export default function RiskExceptions({ exceptions }: { exceptions: RiskExcepti
             description={(
               <HStack gap={3} wrap="wrap" vAlign="center">
                 <ExceptionStateText state={exception.state} expiresAt={exception.expiresAt} />
-                {exception.state !== "expired" && <DueText date={exception.expiresAt} state="none" prefix="Expires" />}
+                {exception.state !== "expired" && showsExpiry(exception.state) && <DueText date={exception.expiresAt} state="none" prefix="Expires" />}
               </HStack>
             )} />
         ))}

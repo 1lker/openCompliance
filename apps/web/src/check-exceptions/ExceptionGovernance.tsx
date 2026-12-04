@@ -15,7 +15,7 @@ import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
-import { ExceptionStateText } from "../ui/status/ExceptionStateText";
+import { ExceptionStateText, showsExpiry } from "../ui/status/ExceptionStateText";
 import { CoveredBy, CoveredRuns } from "./ExceptionCoverage";
 import ExceptionForm from "./ExceptionForm";
 import { renewalTarget } from "./route";
@@ -43,7 +43,7 @@ function ExceptionRecord({ proposal }: { proposal: CheckException }) {
             : <Identifier value={proposal.proposedByMemberId} label="proposer member ID" />}
         </MetadataListItem>
         <MetadataListItem label="Proposed"><DateText value={proposal.proposedAt} withTime /></MetadataListItem>
-        {proposal.state !== "undecidable" && (
+        {showsExpiry(proposal.state) && (
           <MetadataListItem label="Expires"><DateText value={proposal.expiresAt} withTime /></MetadataListItem>
         )}
         {proposal.riskTitle && (
@@ -77,9 +77,9 @@ function ExceptionRecord({ proposal }: { proposal: CheckException }) {
 
 /**
  * The earlier exceptions of the check, newest first: what this one renews. `earlier` is the newest
- * page and `nextBefore` pages through the older ones. An exception that can no longer be decided
- * says so, and has no expiry; `proposeTarget` (given when the viewer may propose) is the one a new
- * proposal replaces, whose note points to the check's own propose action.
+ * page and `nextBefore` pages through the older ones. A rejected exception, and one that can no
+ * longer be decided, has no expiry; the latter says so. `proposeTarget` (given when the viewer may
+ * propose) is the one a new proposal replaces, whose note points to the check's own propose action.
  */
 function RenewalChain({ checkId, earlier, nextBefore, proposeTarget, onAccessError }: {
   checkId: string;
@@ -102,8 +102,8 @@ function RenewalChain({ checkId, earlier, nextBefore, proposeTarget, onAccessErr
               <VStack gap={1}>
                 <HStack gap={3} wrap="wrap">
                   <Text type="supporting" color="secondary">Proposed <DateText value={item.proposedAt} /></Text>
-                  {item.state !== "expired" && item.state !== "undecidable" && (
-                    <DueText date={item.expiresAt} state="none" prefix="Expires" />
+                  {item.state !== "expired" && showsExpiry(item.state) && (
+                    <Text type="supporting" color="secondary">Expires <DateText value={item.expiresAt} /></Text>
                   )}
                   {item.riskTitle && <Text type="supporting" color="secondary">Risk {item.riskTitle}</Text>}
                 </HStack>

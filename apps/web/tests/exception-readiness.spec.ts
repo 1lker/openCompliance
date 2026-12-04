@@ -101,6 +101,7 @@ test("shows Open and Closed exception facts without fetching underlying evidence
   await expect(leaver).not.toContainText("sam-okafor");
   await expect(leaver).not.toContainText("No longer an operator");
   await expect(row.locator(`time[datetime="${expired.expiresAt}"]`)).toHaveCount(1);
+  await expect(leaver.locator(`time[datetime="${rejected.expiresAt}"]`)).toHaveCount(0);
   expect(extra).toEqual([]);
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
@@ -127,9 +128,9 @@ test("counts a proposal that can no longer be decided apart from pending and lis
   const row = rows.getByRole("listitem").filter({ hasText: stale.checkTitle });
   await expect(row).toContainText("Exception state · Can no longer be decided");
   await expect(row).not.toContainText("Pending decision");
-  // A proposal that can never take effect has no expiry; a rejected one keeps its date.
+  // Neither a proposal that can never take effect nor a rejected one has an expiry.
   await expect(row.locator("time")).toHaveCount(0);
-  await expect(rows.getByRole("listitem").filter({ hasText: rejected.checkTitle }).locator("time")).toHaveCount(1);
+  await expect(rows.getByRole("listitem").filter({ hasText: rejected.checkTitle }).locator("time")).toHaveCount(0);
   const scan = await scanAccessibility(page, (axe) => axe.withTags(["wcag2a", "wcag2aa", "wcag21aa"]));
   expect(scan.violations.map(({ id }) => id)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
