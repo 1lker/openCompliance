@@ -239,6 +239,77 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+async fn capture_pool() -> PgPool {
+    let pool = PgPool::connect(
+        &std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap(),
+    )
+    .await
+    .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    pool
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_check_review_scope_gives_a_role_it_does_not_expect_only_what_is_shared() {
+    let pool = capture_pool().await;
+    let workspace = access::random_token().unwrap();
+    // A check of the workspace that no review grant shares with anyone.
+    sqlx::query(
+        "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+         VALUES ($1,'unshared','Unshared check','Synthetic','fixture/evidence','2026-01-10','failed','Fixture')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let tester = access::Member {
+        workspace_id: workspace,
+        member_id: "tester".to_owned(),
+        role: Role::Tester,
+    };
+    let mut connection = pool.acquire().await.unwrap();
+    // What a check-review route declared for testers would let them read.
+    let reached = crate::check_review::require_check(
+        &mut connection,
+        &tester,
+        "unshared",
+        crate::check_review::CheckLock::None,
+    )
+    .await;
+    assert!(
+        reached.is_err(),
+        "a tester reached a check that no grant shares with them"
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn the_vendor_register_refuses_a_role_it_does_not_expect() {
+    let pool = capture_pool().await;
+    let state = state(pool.clone());
+    let workspace = access::random_token().unwrap();
+    let app = crate::app(state.clone(), Path::new("unused"));
+    let cookie = sign_in(&pool, &app, &workspace, Role::Tester).await;
+    // The vendor register, declared for every member.
+    let widened = super::ApiRoutes::new()
+        .route(
+            "/vendors",
+            super::get(super::ANY_MEMBER, crate::vendors::list),
+        )
+        .into_app(state, Path::new("unused"));
+    let route = Declared {
+        method: Method::GET,
+        path: "/vendors".to_owned(),
+        requirement: super::ANY_MEMBER,
+    };
+    let (status, body) = call(&widened, &route, Some(&cookie)).await;
+    assert!(
+        refused_for_role(status, &body),
+        "a tester read the vendor register: {status} {body}"
+    );
+}
+
 /// Collects `file` and, through its `mod` declarations, the files of the modules it declares;
 /// `directory` holds those files. A module declared under `#[cfg(test)]` is test code, whatever
 /// its file is called, and is left out with everything it declares.

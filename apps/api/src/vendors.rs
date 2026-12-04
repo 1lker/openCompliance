@@ -618,7 +618,8 @@ enum Reader {
 }
 
 /// The signed-in member using the vendor register, as the route admitted them: operators read
-/// and write; reviewers read the vendors their open audit engagements select.
+/// and write; reviewers read the vendors their open audit engagements select. Any other role is
+/// refused, even where a route admits it.
 async fn vendor_member(
     state: &AppState,
     headers: &HeaderMap,
@@ -626,8 +627,10 @@ async fn vendor_member(
     let (tx, member) = access::guard(state, headers).await?;
     let reader = if member.is_operator() {
         Reader::Operator
-    } else {
+    } else if member.is_reviewer() {
         Reader::Reviewer
+    } else {
+        return Err(crate::route_guard::wrong_role());
     };
     Ok((tx, member, reader))
 }
