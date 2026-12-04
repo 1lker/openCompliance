@@ -226,7 +226,7 @@ export function CreateEngagementSelectionPicker({
       {pickerSource === "checks" && (
         <VStack gap={3} className="engagements-subpanel">
           <Text type="supporting" color="secondary">
-            Selecting a check resolves its exact revision digest from check review. GitHub captures use their UTC merge date when checked by the server.
+            Selecting a check pins the exact evidence it shows today. GitHub captures use their UTC merge date when checked by the server.
           </Text>
           <TextInput
             label="Search checks"
