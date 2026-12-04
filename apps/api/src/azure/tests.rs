@@ -1448,7 +1448,7 @@ mod routes {
         },
         connector_contract::Provider,
         github_schedule_store::LEASE_SECONDS,
-        route_guard::serving,
+        route_guard_app::serving,
     };
 
     type Settings = Option<Extension<Arc<Config>>>;

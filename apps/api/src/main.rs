@@ -45,6 +45,7 @@ mod people;
 mod portable_bundle;
 mod remediation_tasks;
 mod route_guard;
+mod route_guard_app;
 mod server_secret;
 mod setup_check;
 mod slack_connector;
@@ -87,8 +88,8 @@ use evidence_store::EvidenceStore;
 use route_guard::{
     ANY_MEMBER, ApiRoutes, OPERATOR, OPERATOR_OR_REVIEWER,
     Requirement::{Members, MembersOrPublicDemo, MembersRecordingRefusals, Public},
-    app,
 };
+use route_guard_app::app;
 
 static MIGRATIONS: Migrator = sqlx::migrate!();
 
