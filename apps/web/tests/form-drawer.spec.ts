@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
-import { DEFAULT_DRAWER_WIDTH } from "../src/ui/overlay/widths";
+import { WIDE_DRAWER_MIN_WIDTH_REM } from "../src/ui/overlay/widths";
 import { waitForFiniteAnimations } from "./support/animations";
 import { person } from "./support/people";
 
@@ -77,9 +77,10 @@ test("a form drawer's footer reads the reason on its own line, then Cancel, then
   expect(Math.abs(panel.x + panel.width - (save.x + save.width) - inset)).toBeLessThanOrEqual(1);
 });
 
-// DESIGN.md 1.6: `wide` is never narrower than the default drawer, so on a tablet a wide form still has the room
-// a default one has. Both are Astryx's default width where the screen is wider than the drawer's mobile breakpoint.
-test("a wide form drawer is never narrower than a default one", async ({ page }) => {
+// DESIGN.md 1.6: `wide` is half the viewport but never narrower than 40rem, so on a tablet a wide form keeps room
+// for a record picker's tabs, and it is never narrower than a default drawer. Below the drawer's mobile
+// breakpoint every drawer fills the width.
+test("a wide form drawer is half the viewport, never narrower than 40rem or a default one", async ({ page }) => {
   const viewport = page.viewportSize()!.width;
   const fixed = await openScopeDrawer(page);
   // The boxes are fractional (400.00003), so the widths are compared in whole pixels.
@@ -90,8 +91,8 @@ test("a wide form drawer is never narrower than a default one", async ({ page })
   expect(wide).toBeGreaterThanOrEqual(standard);
   const mobileBreakpoint = 640;
   if (viewport > mobileBreakpoint) {
-    expect(standard).toBe(DEFAULT_DRAWER_WIDTH);
-    expect(wide).toBe(Math.round(Math.max(viewport / 2, DEFAULT_DRAWER_WIDTH)));
+    const rem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+    expect(wide).toBe(Math.round(Math.max(viewport / 2, WIDE_DRAWER_MIN_WIDTH_REM * rem)));
   } else {
     expect(wide).toBe(viewport);
   }

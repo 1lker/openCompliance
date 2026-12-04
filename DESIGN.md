@@ -126,9 +126,9 @@ One component, `FormDrawer`, for every create and edit.
 | Size | `width` | Used for |
 | --- | --- | --- |
 | `default` | prop omitted, so the Astryx default applies and follows upgrades | Every peek and every ordinary form |
-| `wide` | `"max(50%, 400px)"`: half the viewport, pattern 9's "about half the viewport", and never narrower than `default` | A form with a paragraph-length text field (policy text, report summary), a record picker, a stepped form |
+| `wide` | `"max(50%, 40rem)"`: half the viewport, pattern 9's "about half the viewport", and never narrower than 40rem | A form with a paragraph-length text field (policy text, report summary), a record picker, a stepped form |
 
-No screen passes a width; the wrapper alone sets it. Half the viewport is 384 px at 768, less than the 400 px `default`, so `wide` takes the larger of the two. Astryx exports no token for its default, so `src/ui/overlay/widths.ts` holds the 400 and `tests/form-drawer.spec.ts` measures a default and a wide drawer to catch a change in Astryx. The eight old values (400, 480 ×4, 520, `36rem`, `40rem`) are deleted. Below 640 px every drawer fills the width (`experimental.isFullWidthOnMobile`, set in the wrapper only, so a change in Astryx is a one-file fix).
+No screen passes a width; the wrapper alone sets it. Half the viewport is 384 px at 768, too narrow for a record picker's tabs, so `wide` never goes below 40rem, the width the stepped "Add starter controls" drawer already had. `src/ui/overlay/widths.ts` holds the 40, and `tests/form-drawer.spec.ts` measures a default and a wide drawer at every viewport. The other old values (400, 480 ×4, 520, `36rem`) are deleted. Below 640 px every drawer fills the width (`experimental.isFullWidthOnMobile`, set in the wrapper only, so a change in Astryx is a one-file fix).
 
 **Composition.** `Drawer purpose="form"` → `Layout` with slots → `DrawerHeader` (title; subtitle says what is saved: `Saves revision 5 of CTL-01`) → `LayoutContent` with `FormLayout defaultOptionality="required"` → `LayoutFooter`. The footer only pins when the content is a `Layout` with slot props.
 
@@ -335,7 +335,7 @@ States the inventory found in code but the sheet did not capture:
 ## 3. The eleven product-owner questions, answered
 
 1. **Widths.**
-   - Drawers: `default` (Astryx default, prop omitted) and `wide` (`"50%"`). Dialogs and menus: the Astryx default, prop omitted (menu widths 192 and 240 go).
+   - Drawers: `default` (Astryx default, prop omitted) and `wide` (`"max(50%, 40rem)"`). Dialogs and menus: the Astryx default, prop omitted (menu widths 192 and 240 go).
    - Astryx ships no width tokens (the theme has spacing, radius, font-size and element-size only). The app therefore names exactly two layout constants in `ui/layout.css`, both taken from values already in the code, and no other width literal is allowed:
      - `--oc-page-max: 80rem` for every page (72 and 76rem go).
      - `--oc-measure: 42rem` for prose read in a column (policy text, observations). The 40rem variant goes.

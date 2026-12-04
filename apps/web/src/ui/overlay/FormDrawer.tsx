@@ -10,7 +10,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useEffect, useState, type ReactNode, type RefObject, type SyntheticEvent } from "react";
 import { clearToasts } from "../feedback";
-import { DEFAULT_DRAWER_WIDTH } from "./widths";
+import { WIDE_DRAWER_MIN_WIDTH_REM } from "./widths";
 
 /** Our own checks and messages run on submit, so the browser's native bubbles stay out of the way. VStack types no form attributes. */
 const noValidate: Record<string, unknown> = { noValidate: true };
@@ -67,7 +67,7 @@ export function FormDrawer({
   }
 
   return (
-    <Drawer isOpen={isOpen} label={title} purpose="form" side="end" width={size === "wide" ? `max(50%, ${DEFAULT_DRAWER_WIDTH}px)` : undefined}
+    <Drawer isOpen={isOpen} label={title} purpose="form" side="end" width={size === "wide" ? `max(50%, ${WIDE_DRAWER_MIN_WIDTH_REM}rem)` : undefined}
       experimental={{ isFullWidthOnMobile: true }} onOpenChange={(open) => { if (!open) requestClose(); }}>
       <VStack as="form" ref={formRef} height="100%" onSubmit={submit} onChange={onFormChange} {...noValidate}>
         <SizeProvider value={controlSize ?? null}>
