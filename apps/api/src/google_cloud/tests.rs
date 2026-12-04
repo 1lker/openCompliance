@@ -1248,10 +1248,15 @@ mod routes {
         });
         let results = || async {
             let view = serde_json::to_value(
-                read(
-                    State(state.clone()),
-                    Some(Extension(config.clone())),
-                    operator.clone(),
+                crate::route_guard::serving(
+                    &state.access,
+                    axum::http::Method::GET,
+                    "/connectors/google-cloud",
+                    read(
+                        State(state.clone()),
+                        Some(Extension(config.clone())),
+                        operator.clone(),
+                    ),
                 )
                 .await
                 .ok()
