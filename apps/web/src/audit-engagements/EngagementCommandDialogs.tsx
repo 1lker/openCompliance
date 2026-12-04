@@ -114,6 +114,7 @@ export function EngagementCommandDialogs({ open, engagement, busy, error, onClos
         title={`Release ${engagement.title} to the audit team?`}
         description={releaseConsequence(engagement)}
         actionLabel="Release"
+        actionVariant="primary"
         isActionLoading={busy}
         onAction={onRelease}
       />
