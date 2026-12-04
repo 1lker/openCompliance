@@ -18,6 +18,8 @@ use crate::{
     my_work,
 };
 
+mod reviewer_reads;
+
 const VENDORS: &str = "/api/vendors";
 const ATTENTION: &str = "/api/workspace/readiness/needs-attention";
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";

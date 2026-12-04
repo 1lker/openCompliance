@@ -29,8 +29,10 @@ use crate::{
     my_work::DueSoonWindow,
     valid_id,
 };
+use reviewer_reads::ReviewerRead;
 
 pub(crate) mod attention;
+mod reviewer_reads;
 pub(crate) mod reviews;
 pub(crate) mod selection;
 pub(crate) mod tiering;
@@ -778,7 +780,7 @@ pub(crate) async fn list(
     get, path = "/api/vendors/{id}", operation_id = "getVendor",
     params(("id" = String, Path, description = "Vendor ID")),
     responses(
-        (status = 200, description = "The vendor with its latest reviews and revisions", body = VendorDetail),
+        (status = 200, description = "The vendor with its latest reviews and revisions; a reviewer's read is recorded in workspace activity for each open engagement that selects the vendor", body = VendorDetail),
         (status = 400, description = "Invalid vendor ID", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "This role cannot read the vendor, or the vendor is not selected in the reviewer's engagement", body = ApiError),
@@ -795,6 +797,7 @@ pub(crate) async fn detail(
     let (mut tx, member, reader) = vendor_member(&state, &headers, false).await?;
     let id = positive_id(&id)?;
     readable_vendor(&mut tx, &member, reader, id).await?;
+    reviewer_reads::record(&mut tx, &member, reader, id, ReviewerRead::Vendor).await?;
     let due = due_soon_days(window);
     let vendor = current(&mut tx, &member, id, due).await?;
     let (revisions, revisions_next_before) = revision_page(&mut tx, &member, id, None, due).await?;
@@ -850,7 +853,7 @@ async fn revision_page(
         ("before" = Option<String>, Query, description = "Use revisionsNextBefore from the vendor, or nextBefore from the preceding history page")
     ),
     responses(
-        (status = 200, description = "Up to 30 vendor revisions, newest first", body = VendorRevisionPage),
+        (status = 200, description = "Up to 30 vendor revisions, newest first; a reviewer's read is recorded in workspace activity for each open engagement that selects the vendor", body = VendorRevisionPage),
         (status = 400, description = "Invalid vendor ID or revision cursor", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "This role cannot read the vendor, or the vendor is not selected in the reviewer's engagement", body = ApiError),
@@ -874,6 +877,7 @@ pub(crate) async fn revisions(
         .map(|value| i32::try_from(positive_id(value)?).map_err(|_| invalid()))
         .transpose()?;
     readable_vendor(&mut tx, &member, reader, id).await?;
+    reviewer_reads::record(&mut tx, &member, reader, id, ReviewerRead::Revisions).await?;
     let (revisions, next_before) =
         revision_page(&mut tx, &member, id, before, due_soon_days(window)).await?;
     tx.commit().await.map_err(access::unavailable)?;
