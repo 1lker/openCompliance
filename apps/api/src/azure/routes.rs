@@ -150,7 +150,6 @@ struct RunRow {
 #[derive(FromRow)]
 struct ResultRow {
     target_id: String,
-    target_name: String,
     rule_id: String,
     result: CheckStatus,
     coverage: String,
@@ -271,7 +270,7 @@ async fn describe(
     };
     let rows = sqlx::query_as::<_, ResultRow>(
         "SELECT DISTINCT ON (record.target_id, record.rule_id)
-                record.target_id, record.target_name, record.rule_id, checks.status AS result,
+                record.target_id, record.rule_id, checks.status AS result,
                 record.coverage, record.coverage_reasons, checks.checked_at, record.check_id
          FROM connector_check_records record
          JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
