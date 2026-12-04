@@ -752,7 +752,7 @@
         },
         "responses": {
           "200": {
-            "description": "Type, framework pack, scope and auditor firm recorded",
+            "description": "Type, framework pack, scope and auditor firm recorded; after release, the change and its reason are recorded too",
             "content": {
               "application/json": {
                 "schema": {
@@ -762,7 +762,7 @@
             }
           },
           "400": {
-            "description": "Invalid input",
+            "description": "Invalid input, or no reason for a change after release (reason_required)",
             "content": {
               "application/json": {
                 "schema": {
@@ -802,11 +802,11 @@
             }
           },
           "409": {
-            "description": "The engagement is closed or revoked, or the type does not take the engagement's dates (assurance_type_dates_mismatch)",
+            "description": "The engagement is closed or revoked, the type does not take the engagement's dates (assurance_type_dates_mismatch), or a scope entry is not in scope on the engagement's dates (scope_entry_not_in_scope, listed in scopeEntries)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/CreateConflict"
                 }
               }
             }
@@ -20544,6 +20544,39 @@
           }
         }
       },
+      "AssuranceChange": {
+        "type": "object",
+        "description": "A change to what the engagement assures, made after it was released to its audit team.",
+        "required": [
+          "id",
+          "reason",
+          "changedBy",
+          "changedAt",
+          "previous",
+          "current"
+        ],
+        "properties": {
+          "changedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "changedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "current": {
+            "$ref": "#/components/schemas/AssuranceValues"
+          },
+          "id": {
+            "type": "string"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/AssuranceValues"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
       "AssuranceType": {
         "type": "string",
         "description": "The assurance an engagement gives. Point-in-time types (SOC 2 Type 1, ISO/IEC 27001 stage 1)\nare judged at an as-of date; the others, a GDPR review included, over an operating period.\nEngagements recorded before types existed are unspecified and keep their period; a new\nengagement may still omit its type, for clients written before types existed.",
@@ -20556,6 +20589,43 @@
           "iso27001_surveillance",
           "gdpr_review"
         ]
+      },
+      "AssuranceValues": {
+        "type": "object",
+        "description": "The type, framework pack, scope entries and auditor firm of an engagement at one moment, with\nnames as they read then.",
+        "required": [
+          "assuranceType",
+          "frameworkPack",
+          "scopeEntries",
+          "auditorFirm"
+        ],
+        "properties": {
+          "assuranceType": {
+            "$ref": "#/components/schemas/AssuranceType"
+          },
+          "auditorFirm": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "frameworkPack": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FrameworkPackRef"
+              }
+            ]
+          },
+          "scopeEntries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScopeEntryRef"
+            }
+          }
+        }
       },
       "AttachEvidence": {
         "type": "object",
@@ -21019,6 +21089,16 @@
             ],
             "format": "date",
             "description": "The date a point-in-time engagement is judged at. Its period is that one day."
+          },
+          "assuranceChanges": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/AssuranceChange"
+            },
+            "description": "Changes to the type, framework pack, scope or auditor firm made after the engagement was\nreleased, oldest first, each with its reason. Left out of the handoff export."
           },
           "assuranceType": {
             "$ref": "#/components/schemas/AssuranceType",
@@ -23659,7 +23739,7 @@
       },
       "CreateConflict": {
         "type": "object",
-        "description": "Body of a 409 from engagement creation.",
+        "description": "Body of a 409 from engagement creation or a change of its assurance.",
         "required": [
           "error"
         ],
@@ -23673,6 +23753,13 @@
               "$ref": "#/components/schemas/RecordPeriod"
             },
             "description": "Present with `selection_unavailable` only: every refused record with its reason. Accepted records are not listed."
+          },
+          "scopeEntries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScopeEntryRef"
+            },
+            "description": "Present with `scope_entry_not_in_scope` only: every refused scope entry with the days the\nscope register holds it in scope. Accepted entries are not listed."
           }
         }
       },
@@ -28595,6 +28682,29 @@
             }
           }
         ]
+      },
+      "InScopeDates": {
+        "type": "object",
+        "description": "One stretch of days a scope entry is in scope, as the scope register states it.",
+        "required": [
+          "inScopeFrom",
+          "retiredOn"
+        ],
+        "properties": {
+          "inScopeFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "First UTC day in scope."
+          },
+          "retiredOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "First UTC day out of scope; null while the entry stays in scope."
+          }
+        }
       },
       "InvalidControlList": {
         "type": "object",
@@ -34222,6 +34332,13 @@
           "id": {
             "type": "string"
           },
+          "inScope": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InScopeDates"
+            },
+            "description": "Every stretch of days the scope register holds the entry in scope, oldest first. Left out\nof the handoff export and of a change record."
+          },
           "kind": {
             "type": "string",
             "description": "system, entity or environment."
@@ -34816,6 +34933,13 @@
                     "description": "A framework pack recorded in this workspace: imported, or a shipped one activated once.\nThe request replaces every attribute: an omitted pack is cleared."
                   }
                 ]
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Why the assurance changes. Required once the engagement is released to its audit team,\nand kept with the values before and after; not asked before release."
               },
               "scopeEntryIds": {
                 "type": "array",

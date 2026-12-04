@@ -3092,6 +3092,16 @@ export interface components {
             memberId: string;
             role: components["schemas"]["Role"];
         };
+        /** @description A change to what the engagement assures, made after it was released to its audit team. */
+        AssuranceChange: {
+            /** Format: date-time */
+            changedAt: string;
+            changedBy: components["schemas"]["PersonRef"];
+            current: components["schemas"]["AssuranceValues"];
+            id: string;
+            previous: components["schemas"]["AssuranceValues"];
+            reason: string;
+        };
         /**
          * @description The assurance an engagement gives. Point-in-time types (SOC 2 Type 1, ISO/IEC 27001 stage 1)
          *     are judged at an as-of date; the others, a GDPR review included, over an operating period.
@@ -3100,6 +3110,16 @@ export interface components {
          * @enum {string}
          */
         AssuranceType: "unspecified" | "soc2_type1" | "soc2_type2" | "iso27001_stage1" | "iso27001_stage2" | "iso27001_surveillance" | "gdpr_review";
+        /**
+         * @description The type, framework pack, scope entries and auditor firm of an engagement at one moment, with
+         *     names as they read then.
+         */
+        AssuranceValues: {
+            assuranceType: components["schemas"]["AssuranceType"];
+            auditorFirm: string | null;
+            frameworkPack: null | components["schemas"]["FrameworkPackRef"];
+            scopeEntries: components["schemas"]["ScopeEntryRef"][];
+        };
         AttachEvidence: {
             checkId: string;
             evidenceRevisionDigest: string;
@@ -3239,6 +3259,11 @@ export interface components {
              * @description The date a point-in-time engagement is judged at. Its period is that one day.
              */
             asOfOn?: string | null;
+            /**
+             * @description Changes to the type, framework pack, scope or auditor firm made after the engagement was
+             *     released, oldest first, each with its reason. Left out of the handoff export.
+             */
+            assuranceChanges?: components["schemas"]["AssuranceChange"][] | null;
             /** @description Absent for an engagement recorded before types, whose type is unspecified. */
             assuranceType?: components["schemas"]["AssuranceType"];
             auditorFirm?: string | null;
@@ -3951,11 +3976,16 @@ export interface components {
             /** @description Vendors the reviewer may read, included in the shared 50-item limit. */
             vendorIds?: string[];
         };
-        /** @description Body of a 409 from engagement creation. */
+        /** @description Body of a 409 from engagement creation or a change of its assurance. */
         CreateConflict: {
             error: string;
             /** @description Present with `selection_unavailable` only: every refused record with its reason. Accepted records are not listed. */
             refused?: components["schemas"]["RecordPeriod"][];
+            /**
+             * @description Present with `scope_entry_not_in_scope` only: every refused scope entry with the days the
+             *     scope register holds it in scope. Accepted entries are not listed.
+             */
+            scopeEntries?: components["schemas"]["ScopeEntryRef"][];
         };
         CreateControl: components["schemas"]["ControlDefinition"] & {
             memberId: string;
@@ -5381,6 +5411,19 @@ export interface components {
             licenceNote: string;
             name: string;
             sourceNote: string;
+        };
+        /** @description One stretch of days a scope entry is in scope, as the scope register states it. */
+        InScopeDates: {
+            /**
+             * Format: date
+             * @description First UTC day in scope.
+             */
+            inScopeFrom: string;
+            /**
+             * Format: date
+             * @description First UTC day out of scope; null while the entry stays in scope.
+             */
+            retiredOn: string | null;
         };
         InvalidControlList: {
             error: string;
@@ -6933,6 +6976,11 @@ export interface components {
          */
         ScopeEntryRef: {
             id: string;
+            /**
+             * @description Every stretch of days the scope register holds the entry in scope, oldest first. Left out
+             *     of the handoff export and of a change record.
+             */
+            inScope?: components["schemas"]["InScopeDates"][];
             /** @description system, entity or environment. */
             kind: string;
             name: string;
@@ -7137,6 +7185,11 @@ export interface components {
             /** @description An omitted firm is cleared. */
             auditorFirm?: string | null;
             frameworkPack?: null | components["schemas"]["FrameworkPackKey"];
+            /**
+             * @description Why the assurance changes. Required once the engagement is released to its audit team,
+             *     and kept with the values before and after; not asked before release.
+             */
+            reason?: string | null;
             /** @description Program scope entries of this workspace. Replaces the current list. */
             scopeEntryIds?: string[];
         };
@@ -8580,7 +8633,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Type, framework pack, scope and auditor firm recorded */
+            /** @description Type, framework pack, scope and auditor firm recorded; after release, the change and its reason are recorded too */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -8589,7 +8642,7 @@ export interface operations {
                     "application/json": components["schemas"]["AuditEngagement"];
                 };
             };
-            /** @description Invalid input */
+            /** @description Invalid input, or no reason for a change after release (reason_required) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8625,13 +8678,13 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The engagement is closed or revoked, or the type does not take the engagement's dates (assurance_type_dates_mismatch) */
+            /** @description The engagement is closed or revoked, the type does not take the engagement's dates (assurance_type_dates_mismatch), or a scope entry is not in scope on the engagement's dates (scope_entry_not_in_scope, listed in scopeEntries) */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["CreateConflict"];
                 };
             };
         };
