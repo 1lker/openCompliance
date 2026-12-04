@@ -9,11 +9,12 @@ export const auditEngagementKeys = {
 };
 
 /**
- * Keys of the register lists the create drawer offers, one per register, so a change to one
- * register refreshes only its own list.
+ * Keys of the register lists the create drawer offers, every page in one entry. Each sits under
+ * its register's own prefix, so a change to one register refreshes only its own list, and ends
+ * in "choices" so it never shares a key with the register's paged list.
  */
 export const assuranceChoiceKeys = {
-  frameworkPacks: (access: WorkspaceAccess) => ["framework-packs", ...sessionScopeKey(access)] as const,
-  scopeEntries: (access: WorkspaceAccess) => ["program-scope", ...sessionScopeKey(access), "entries"] as const,
-  policies: (access: WorkspaceAccess) => ["policies", ...sessionScopeKey(access)] as const,
+  frameworkPacks: (access: WorkspaceAccess) => ["framework-packs", ...sessionScopeKey(access), "choices"] as const,
+  scopeEntries: (access: WorkspaceAccess) => ["program-scope", ...sessionScopeKey(access), "choices"] as const,
+  policies: (access: WorkspaceAccess) => ["policies", ...sessionScopeKey(access), "choices"] as const,
 };
