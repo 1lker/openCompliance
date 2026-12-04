@@ -368,24 +368,6 @@ export async function recordAuditEngagementFeedback(
   return payload;
 }
 
-export async function exportAuditHandoff(
-  engagementId: string,
-  actor: EngagementActor,
-  signal?: AbortSignal,
-): Promise<Blob> {
-  const response = await fetch(`/api/audit-engagements/${encodeURIComponent(engagementId)}/export`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(actor),
-    cache: "no-store",
-    signal,
-  });
-  if (!response.ok) {
-    throw await parseErrorResponse(response);
-  }
-  return response.blob();
-}
-
 /** Operator-only: resolves a workspace check's current `evidenceRevisionDigest`. */
 export async function loadOperatorCheckReview(
   checkId: string,
