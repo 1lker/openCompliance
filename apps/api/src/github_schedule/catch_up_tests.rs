@@ -13,7 +13,7 @@ use std::{
 use axum::{
     Router,
     body::{Body, to_bytes},
-    extract::{Path as UrlPath, Query, State as Fixture},
+    extract::{Path as UrlPath, State as Fixture},
     http::{Request, header},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -28,8 +28,11 @@ use url::Url;
 use super::*;
 use crate::{
     access::{AccessPolicy, OidcSessionPolicy, Role},
-    collection_catch_up::CoverageState,
-    github_transport::{AppCredentials, GitHubTransport},
+    collection_catch_up::{CoverageState, RUN_BUDGET_REACHED},
+    github_transport::{
+        AppCredentials, GitHubTransport,
+        fake_listing::{self, ListingRequest},
+    },
 };
 
 const ORIGIN: &str = "http://127.0.0.1:3000";
@@ -40,6 +43,8 @@ const INSTALLATION_ID: u64 = 2;
 const RATE_LIMIT_WAIT_SECONDS: u64 = 60;
 /// Closed pull requests updated after the window: more than twenty full listing pages.
 const UPDATED_AFTER_THE_WINDOW: i64 = 2_050;
+/// One listing page per second, about the GraphQL page time measured on GitHub.
+const PAGE_TIME: Duration = Duration::from_secs(1);
 
 #[derive(Clone)]
 struct Synthetic {
@@ -48,14 +53,12 @@ struct Synthetic {
     unmerged: Arc<Vec<DateTime<Utc>>>,
     /// Highest listing page served.
     deepest_page: Arc<AtomicUsize>,
+    listing_requests: Arc<AtomicUsize>,
+    /// Whether each listing page takes [`PAGE_TIME`] to answer.
+    slow_pages: Arc<AtomicBool>,
     down: Arc<AtomicBool>,
     /// Pull request whose next detail read is refused with a rate limit; zero for none.
     rate_limit_pull: Arc<AtomicU64>,
-}
-
-#[derive(Deserialize)]
-struct Page {
-    page: usize,
 }
 
 fn timestamp(value: DateTime<Utc>) -> String {
@@ -91,7 +94,7 @@ impl Synthetic {
                     .into_response()
                 }),
             )
-            .route("/repos/example/app/pulls", get(listing))
+            .route("/graphql", post(listing))
             .route("/repos/example/app/pulls/{number}", get(detail))
             .route(
                 "/repos/example/app/pulls/{number}/reviews",
@@ -112,10 +115,14 @@ impl Synthetic {
 
 async fn listing(
     Fixture(source): Fixture<Synthetic>,
-    Query(page): Query<Page>,
-    headers: HeaderMap,
+    Json(request): Json<ListingRequest>,
 ) -> Response {
-    source.deepest_page.fetch_max(page.page, Ordering::Relaxed);
+    let page = request.page();
+    source.deepest_page.fetch_max(page, Ordering::Relaxed);
+    source.listing_requests.fetch_add(1, Ordering::Relaxed);
+    if source.slow_pages.load(Ordering::Relaxed) {
+        tokio::time::sleep(PAGE_TIME).await;
+    }
     let merged_count = source.merged.len() as u64;
     let mut pulls: Vec<(u64, DateTime<Utc>, Option<DateTime<Utc>>)> = (1..=merged_count)
         .filter_map(|number| {
@@ -134,29 +141,19 @@ async fn listing(
     pulls.sort_by(|left, right| right.1.cmp(&left.1).then(right.0.cmp(&left.0)));
     let rows: Vec<Value> = pulls
         .iter()
-        .skip((page.page - 1) * 100)
+        .skip((page - 1) * 100)
         .take(100)
         .map(|(number, updated, merged)| {
-            json!({
-                "id": 1_000 + number, "number": number, "state": "closed",
-                "base": {"repo": {"id": REPOSITORY_ID, "full_name": "example/app"}},
-                "updated_at": timestamp(*updated),
-                "merged_at": merged.map(timestamp),
-            })
+            fake_listing::pull(
+                1_000 + number,
+                *number,
+                (REPOSITORY_ID, "example/app"),
+                &timestamp(*updated),
+                merged.map(timestamp).as_deref(),
+            )
         })
         .collect();
-    let mut response = Json(rows).into_response();
-    if pulls.len() > page.page * 100 {
-        let host = headers[header::HOST].to_str().unwrap();
-        let link = format!(
-            "<http://{host}/repos/example/app/pulls?page={}>; rel=\"next\"",
-            page.page + 1
-        );
-        response
-            .headers_mut()
-            .insert(header::LINK, link.parse().unwrap());
-    }
-    response
+    Json(fake_listing::page(page, rows, pulls.len() > page * 100)).into_response()
 }
 
 async fn detail(Fixture(source): Fixture<Synthetic>, UrlPath(number): UrlPath<u64>) -> Response {
@@ -224,6 +221,8 @@ async fn harness_with_unmerged(
         merged: Arc::new(merged),
         unmerged: Arc::new(unmerged),
         deepest_page: Arc::new(AtomicUsize::new(0)),
+        listing_requests: Arc::new(AtomicUsize::new(0)),
+        slow_pages: Arc::new(AtomicBool::new(false)),
         down: Arc::new(AtomicBool::new(false)),
         rate_limit_pull: Arc::new(AtomicU64::new(0)),
     };
@@ -459,6 +458,49 @@ async fn a_run_reaches_its_checkpoint_behind_more_than_2000_later_updated_pull_r
     assert_eq!(windows.first().unwrap().0, start);
     assert_eq!(windows.last().unwrap().1, due);
     assert!(windows.windows(2).all(|pair| pair[0].1 == pair[1].0));
+    test.server.abort();
+}
+
+#[tokio::test]
+#[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL for a disposable PostgreSQL DB"]
+async fn a_busy_slot_behind_later_updates_records_a_part_per_three_listings_at_github_page_times() {
+    // 400 merges 216 seconds apart need three halvings before a part holds 50. Halving
+    // listed every page once per halving, so at one page per second no part fit the run.
+    let start = now() - TimeDelta::hours(25);
+    let due = start + TimeDelta::hours(24);
+    let spacing = TimeDelta::seconds(216);
+    let test = harness_with_unmerged(merges(start, 400, spacing), updated_after(due)).await;
+    test.source.slow_pages.store(true, Ordering::Relaxed);
+    test.place(start, due).await;
+
+    assert!(run_once(&test.state, &settings()).await.unwrap());
+    let history = test.history().await;
+    let run = &history.runs[0];
+    assert_eq!(
+        (run.complete, run.reason.as_deref()),
+        (false, Some(RUN_BUDGET_REACHED))
+    );
+    // The part ends at the 51st merge; the next poll continues from it.
+    let part_end = start + spacing * 51;
+    assert_eq!(test.checkpoint().await, Some(part_end));
+    assert_eq!(test.captures().await, 50);
+    let windows: Vec<(DateTime<Utc>, DateTime<Utc>, bool)> = sqlx::query_as(
+        "SELECT window_from, window_until, failure IS NULL FROM github_collection_runs
+         WHERE workspace_id = $1 ORDER BY window_from",
+    )
+    .bind(&test.workspace)
+    .fetch_all(&test.pool)
+    .await
+    .unwrap();
+    assert_eq!(windows, vec![(start, part_end, true)]);
+    // One refused listing, then the part's own listing and its confirmation.
+    let pages = test.source.deepest_page.load(Ordering::Relaxed);
+    assert!(pages > 20);
+    assert_eq!(
+        test.source.listing_requests.load(Ordering::Relaxed),
+        3 * pages
+    );
+    assert!(test.next_due().await <= Utc::now());
     test.server.abort();
 }
 

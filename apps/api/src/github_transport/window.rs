@@ -1,31 +1,45 @@
 use std::{collections::BTreeSet, num::NonZeroU64};
 
 use chrono::{DateTime, Utc};
-use serde::Deserialize;
-use url::Url;
+use serde::{Deserialize, Deserializer};
+use serde_json::json;
 
 use crate::github_source::has_required_facts;
 
 use super::{
-    AppCredentials, GitHubTransport, InstallationToken, PAGE_SIZE, Repository, SourceError,
-    WindowCaptures, WindowSource, decode, next_page,
+    AppCredentials, GRAPHQL_PATH, GitHubTransport, InstallationToken, PAGE_SIZE, Repository,
+    SourceError, WindowCaptures, WindowSource, decode, next_page, rate_limit_wait,
 };
 
 const MAX_WINDOW_CAPTURES: usize = 50;
+
+/// Closed and merged pull requests of one repository, most recently updated first, with
+/// only the fields a window needs. Each page costs one point of the GraphQL rate limit,
+/// which is separate from the REST limit.
+/// https://docs.github.com/en/graphql/reference/repos#repository
+/// https://docs.github.com/en/graphql/reference/pulls#pullrequestorder
+/// https://docs.github.com/en/graphql/guides/using-pagination-in-the-graphql-api
+/// https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api
+const LISTING_QUERY: &str = "query($owner: String!, $name: String!, $first: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(states: [CLOSED, MERGED], orderBy: {field: UPDATED_AT, direction: DESC}, first: $first, after: $after) {
+      pageInfo { hasNextPage endCursor }
+      nodes { fullDatabaseId number state updatedAt mergedAt baseRepository { databaseId nameWithOwner } }
+    }
+  }
+}";
+
+/// Whether `full_name` names the configured repository; GitHub compares names without case.
+fn names(full_name: &str, repository: &Repository<'_>) -> bool {
+    full_name.split_once('/').is_some_and(|(owner, name)| {
+        owner.eq_ignore_ascii_case(repository.owner) && name.eq_ignore_ascii_case(repository.name)
+    })
+}
 
 #[derive(Deserialize, PartialEq, Eq)]
 struct RepositoryMetadata {
     id: NonZeroU64,
     full_name: String,
-}
-
-impl RepositoryMetadata {
-    fn matches(&self, repository: &Repository<'_>) -> bool {
-        self.full_name.split_once('/').is_some_and(|(owner, name)| {
-            owner.eq_ignore_ascii_case(repository.owner)
-                && name.eq_ignore_ascii_case(repository.name)
-        })
-    }
 }
 
 #[derive(Deserialize)]
@@ -34,27 +48,83 @@ struct InstallationRepositories {
     repositories: Vec<RepositoryMetadata>,
 }
 
-#[derive(Deserialize, PartialEq, Eq)]
-struct PullBase {
-    repo: RepositoryMetadata,
+#[derive(Deserialize)]
+struct GraphQlResponse<T> {
+    data: Option<T>,
+    #[serde(default)]
+    errors: Vec<GraphQlError>,
+}
+
+#[derive(Deserialize)]
+struct GraphQlError {
+    #[serde(rename = "type")]
+    kind: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ListingData {
+    repository: Option<ListingRepository>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ListingRepository {
+    pull_requests: PullConnection,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PullConnection {
+    page_info: PageInfo,
+    nodes: Vec<ListedPull>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PageInfo {
+    has_next_page: bool,
+    end_cursor: Option<String>,
 }
 
 #[derive(Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+enum PullState {
+    Closed,
+    Merged,
+}
+
+#[derive(Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+struct PullBase {
+    database_id: NonZeroU64,
+    name_with_owner: String,
+}
+
+#[derive(Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 struct ListedPull {
+    /// GitHub's numeric pull request ID, the `id` of the REST API.
+    #[serde(rename = "fullDatabaseId", deserialize_with = "big_int")]
     id: NonZeroU64,
     number: NonZeroU64,
-    state: String,
-    base: PullBase,
+    state: PullState,
+    base_repository: PullBase,
     updated_at: DateTime<Utc>,
     #[serde(deserialize_with = "Deserialize::deserialize")]
     merged_at: Option<DateTime<Utc>>,
+}
+
+/// GraphQL sends a `BigInt` as a string.
+fn big_int<'de, D: Deserializer<'de>>(deserializer: D) -> Result<NonZeroU64, D::Error> {
+    String::deserialize(deserializer)?
+        .parse()
+        .map_err(serde::de::Error::custom)
 }
 
 #[derive(PartialEq, Eq)]
 struct ListedPage {
     pulls: Vec<ListedPull>,
     next: bool,
-    last_page: Option<usize>,
 }
 
 #[derive(Default, PartialEq, Eq)]
@@ -256,20 +326,19 @@ impl GitHubTransport {
         let [metadata] = scope.repositories.as_slice() else {
             return Err(SourceError::ScopeDenied);
         };
-        if next || scope.total_count != 1 || !metadata.matches(repository) {
+        if next || scope.total_count != 1 || !names(&metadata.full_name, repository) {
             return Err(SourceError::ScopeDenied);
         }
         Ok(metadata.id)
     }
 
-    /// Lists closed pull requests, most recently updated first, until a page ends before
-    /// `from` or GitHub names no next page.
+    /// Lists closed and merged pull requests, most recently updated first, until a page
+    /// ends before `from` or GitHub reports no next page.
     ///
-    /// GitHub's listing has no update-time filter and documents no page limit, so every
-    /// page back to `from` is read, however many pull requests were updated after the
-    /// window. The caller's capture timeout and the rate-limit handling bound the run.
-    /// https://docs.github.com/en/rest/pulls/pulls#list-pull-requests
-    /// https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api
+    /// GitHub's listing has no update-time filter, so every page back to `from` is read,
+    /// however many pull requests were updated after the window. The GraphQL listing asks
+    /// only for the fields a window needs, which keeps each page small. The caller's
+    /// capture timeout and the rate-limit handling bound the run.
     async fn list_window(
         &self,
         token: &str,
@@ -277,20 +346,14 @@ impl GitHubTransport {
         repository_id: NonZeroU64,
         from: DateTime<Utc>,
     ) -> Listing {
-        let endpoint = self.url(&["repos", repository.owner, repository.name, "pulls"]);
         let mut listing = Listing::default();
         let mut known_ids = BTreeSet::new();
         let mut known_numbers = BTreeSet::new();
         let mut previous_updated = None;
-        let mut last_page = None;
-        let mut number = 0;
+        let mut cursor = None;
 
         loop {
-            number += 1;
-            let page = match self
-                .list_page(token, &endpoint, number, &mut last_page)
-                .await
-            {
+            let (page, next_cursor) = match self.list_page(token, repository, cursor).await {
                 Ok(page) => page,
                 Err(error) => {
                     listing.failure = Some(error);
@@ -301,9 +364,9 @@ impl GitHubTransport {
                 let ordered = previous_updated.is_none_or(|previous| previous >= pull.updated_at);
                 previous_updated = Some(pull.updated_at);
                 ordered
-                    && pull.state == "closed"
-                    && pull.base.repo.id == repository_id
-                    && pull.base.repo.matches(repository)
+                    && (pull.state == PullState::Merged) == pull.merged_at.is_some()
+                    && pull.base_repository.database_id == repository_id
+                    && names(&pull.base_repository.name_with_owner, repository)
                     && pull
                         .merged_at
                         .is_none_or(|merged| merged <= pull.updated_at)
@@ -322,37 +385,63 @@ impl GitHubTransport {
             if done {
                 return listing;
             }
+            cursor = next_cursor;
         }
     }
 
+    /// One page of the listing after `after`, with the cursor of its last row.
     async fn list_page(
         &self,
         token: &str,
-        endpoint: &Url,
-        page: usize,
-        last_page: &mut Option<usize>,
-    ) -> Result<ListedPage, SourceError> {
+        repository: &Repository<'_>,
+        after: Option<String>,
+    ) -> Result<(ListedPage, Option<String>), SourceError> {
+        let first_page = after.is_none();
         let request = self
             .client
-            .get(endpoint.clone())
+            .post(self.url(&[GRAPHQL_PATH]))
             .bearer_auth(token)
-            .query(&[
-                ("state", "closed"),
-                ("sort", "updated"),
-                ("direction", "desc"),
-            ])
-            .query(&[("per_page", PAGE_SIZE), ("page", page)]);
+            .json(&json!({
+                "query": LISTING_QUERY,
+                "variables": {
+                    "owner": repository.owner,
+                    "name": repository.name,
+                    "first": PAGE_SIZE,
+                    "after": after,
+                },
+            }));
         let response = self.send(request, true).await?;
-        let next = next_page(response.headers(), endpoint, page, last_page)?;
-        let pulls: Vec<ListedPull> = decode(response).await?;
-        if pulls.len() > PAGE_SIZE || (pulls.is_empty() && (page > 1 || next)) {
+        let headers = response.headers().clone();
+        let body: GraphQlResponse<ListingData> = decode(response).await?;
+        if !body.errors.is_empty() {
+            // GitHub answers a GraphQL rate limit with 200, an error and the wait in headers.
+            let kinds = || body.errors.iter().filter_map(|error| error.kind.as_deref());
+            if rate_limit_wait(&headers).is_some() || kinds().any(|kind| kind == "RATE_LIMITED") {
+                self.note_rate_limit(&headers);
+                return Err(SourceError::RateLimited);
+            }
+            if kinds().any(|kind| matches!(kind, "NOT_FOUND" | "FORBIDDEN")) {
+                return Err(SourceError::ScopeDenied);
+            }
             return Err(SourceError::InvalidResponse);
         }
-        Ok(ListedPage {
-            pulls,
-            next,
-            last_page: *last_page,
-        })
+        let connection = body
+            .data
+            .and_then(|data| data.repository)
+            .ok_or(SourceError::InvalidResponse)?
+            .pull_requests;
+        let PageInfo {
+            has_next_page: next,
+            end_cursor,
+        } = connection.page_info;
+        let pulls = connection.nodes;
+        if pulls.len() > PAGE_SIZE
+            || (next && end_cursor.is_none())
+            || (pulls.is_empty() && (!first_page || next))
+        {
+            return Err(SourceError::InvalidResponse);
+        }
+        Ok((ListedPage { pulls, next }, end_cursor))
     }
 }
 
@@ -365,16 +454,21 @@ mod tests {
 
     use axum::{
         Json, Router,
-        extract::{Path, Query, State},
-        http::{StatusCode, header},
+        extract::{Path, State},
+        http::StatusCode,
         response::{IntoResponse, Response},
-        routing::get,
+        routing::{get, post},
     };
-    use serde_json::{Value, json};
+    use chrono::TimeDelta;
+    use serde_json::Value;
     use tokio::net::TcpListener;
+    use url::Url;
 
     use super::*;
-    use crate::github_approval::{Outcome, evaluate};
+    use crate::{
+        github_approval::{Outcome, evaluate},
+        github_transport::fake_listing::{self, ListingRequest},
+    };
 
     const FROM: &str = "2026-01-02T00:00:00Z";
     const UNTIL: &str = "2026-01-04T00:00:00Z";
@@ -396,6 +490,9 @@ mod tests {
         MissingDismissals,
         EmptyRepositoryChanged,
         TooManyCandidates,
+        MergedStateContradicted,
+        NextPageWithoutCursor,
+        RateLimitedListing,
         StartBehindLaterPages,
         UnavailableBehindLaterPages,
         MissingHead,
@@ -426,24 +523,14 @@ mod tests {
         detail_reads: Arc<AtomicUsize>,
     }
 
-    #[derive(Deserialize)]
-    struct PageQuery {
-        state: String,
-        sort: String,
-        direction: String,
-        page: usize,
-        per_page: usize,
-    }
-
     fn pull(number: u64, merged_at: Option<&str>, updated_at: &str) -> Value {
-        json!({
-            "id": 100 + number,
-            "number": number,
-            "state": "closed",
-            "base": {"repo": {"id": 900, "full_name": "Example/app"}},
-            "updated_at": updated_at,
-            "merged_at": merged_at,
-        })
+        fake_listing::pull(
+            100 + number,
+            number,
+            (900, "Example/app"),
+            updated_at,
+            merged_at,
+        )
     }
 
     async fn metadata(State(fixture): State<Fixture>) -> Json<Value> {
@@ -470,30 +557,57 @@ mod tests {
         Json(body)
     }
 
-    async fn listing(State(fixture): State<Fixture>, Query(query): Query<PageQuery>) -> Response {
+    /// The merge time `minutes` after the window's start.
+    fn merged_after_start(minutes: i64) -> String {
+        (FROM.parse::<DateTime<Utc>>().unwrap() + TimeDelta::minutes(minutes)).to_rfc3339()
+    }
+
+    async fn listing(
+        State(fixture): State<Fixture>,
+        Json(request): Json<ListingRequest>,
+    ) -> Response {
+        assert_eq!(request.query, LISTING_QUERY);
         assert_eq!(
-            (&query.state[..], &query.sort[..], &query.direction[..]),
-            ("closed", "updated", "desc")
+            (&request.variables.owner[..], &request.variables.name[..]),
+            ("example", "app")
         );
-        assert_eq!(query.per_page, PAGE_SIZE);
+        assert_eq!(request.variables.first, PAGE_SIZE);
+        let page = request.page();
         fixture.listing_pages.fetch_add(1, Ordering::Relaxed);
         if fixture.mode == Mode::TooManyCandidates {
             let rows = (1..=MAX_WINDOW_CAPTURES + 1)
-                .map(|number| pull(number as u64, Some(WITHIN), WITHIN))
+                .map(|number| {
+                    let merged = merged_after_start(number as i64);
+                    pull(number as u64, Some(&merged), WITHIN)
+                })
                 .collect::<Vec<_>>();
-            return Json(rows).into_response();
+            return Json(fake_listing::page(page, rows, false)).into_response();
+        }
+        if fixture.mode == Mode::RateLimitedListing {
+            // GitHub answers a GraphQL rate limit with 200 and names the reset in headers.
+            let reset = (Utc::now() + TimeDelta::seconds(30))
+                .timestamp()
+                .to_string();
+            return (
+                [
+                    ("x-ratelimit-remaining", "0".to_owned()),
+                    ("x-ratelimit-reset", reset),
+                ],
+                Json(json!({"errors": [{"type": "RATE_LIMITED"}]})),
+            )
+                .into_response();
         }
         if matches!(
             fixture.mode,
             Mode::StartBehindLaterPages | Mode::UnavailableBehindLaterPages
         ) {
-            return later_pages(&fixture, query.page);
+            return later_pages(&fixture, page);
         }
-        let (rows, next) = match query.page {
+        let rows = match page {
             1 => {
                 let pass = fixture.listing_passes.fetch_add(1, Ordering::Relaxed);
                 if fixture.mode == Mode::EmptyRepositoryChanged {
-                    return Json(Vec::<Value>::new()).into_response();
+                    return Json(fake_listing::page(page, vec![], false)).into_response();
                 }
                 let mut rows = vec![
                     pull(1, Some(UNTIL), "2026-01-05T00:00:00Z"),
@@ -508,32 +622,28 @@ mod tests {
                     rows.swap(0, 1);
                 }
                 if fixture.mode == Mode::MissingMergeField {
-                    rows[1].as_object_mut().unwrap().remove("merged_at");
+                    rows[1].as_object_mut().unwrap().remove("mergedAt");
                 }
-                (rows, 2)
+                if fixture.mode == Mode::MergedStateContradicted {
+                    rows[1]["state"] = "MERGED".into();
+                }
+                rows
             }
             2 if fixture.mode == Mode::EmptyContinuation => {
-                return Json(Vec::<Value>::new()).into_response();
+                return Json(fake_listing::page(page, vec![], true)).into_response();
             }
-            2 => (
-                vec![pull(
-                    4,
-                    Some("2026-01-01T00:00:00Z"),
-                    "2026-01-01T00:00:00Z",
-                )],
-                3,
-            ),
+            2 => vec![pull(
+                4,
+                Some("2026-01-01T00:00:00Z"),
+                "2026-01-01T00:00:00Z",
+            )],
             _ => panic!("collector requested a page past the verified lower bound"),
         };
-        let target = fixture
-            .api
-            .join(&format!("repositories/900/pulls?page={next}"))
-            .unwrap();
-        (
-            [(header::LINK, format!("<{target}>; rel=\"next\""))],
-            Json(rows),
-        )
-            .into_response()
+        let mut body = fake_listing::page(page, rows, true);
+        if fixture.mode == Mode::NextPageWithoutCursor {
+            body["data"]["repository"]["pullRequests"]["pageInfo"]["endCursor"] = Value::Null;
+        }
+        Json(body).into_response()
     }
 
     /// More than twenty full pages updated after the window, then the page holding its start.
@@ -556,15 +666,7 @@ mod tests {
         } else {
             panic!("collector requested a page past the verified lower bound");
         };
-        let target = fixture
-            .api
-            .join(&format!("repositories/900/pulls?page={}", page + 1))
-            .unwrap();
-        (
-            [(header::LINK, format!("<{target}>; rel=\"next\""))],
-            Json(rows),
-        )
-            .into_response()
+        Json(fake_listing::page(page, rows, true)).into_response()
     }
 
     async fn detail(State(fixture): State<Fixture>, Path(number): Path<u64>) -> Json<Value> {
@@ -654,7 +756,7 @@ mod tests {
         };
         let app = Router::new()
             .route("/installation/repositories", get(metadata))
-            .route("/repos/example/app/pulls", get(listing))
+            .route("/graphql", post(listing))
             .route("/repos/example/app/pulls/{number}", get(detail))
             .route("/repos/example/app/pulls/{number}/reviews", get(reviews))
             .route("/repos/example/app/issues/{number}/events", get(events))
@@ -793,6 +895,8 @@ mod tests {
             (Mode::MissingDetailRepo, 0, 1),
             (Mode::WrongDetailRepo, 0, 1),
             (Mode::MergeChanged, 0, 1),
+            (Mode::MergedStateContradicted, 0, 1),
+            (Mode::NextPageWithoutCursor, 0, 1),
         ] {
             let (window, fixture) = capture(mode).await;
             assert_eq!(window.failure, Some(SourceError::InvalidResponse));
@@ -829,6 +933,15 @@ mod tests {
     async fn distinguishes_candidate_overflow_from_a_window_start_behind_many_pages() {
         let (too_many, fixture) = capture(Mode::TooManyCandidates).await;
         assert_eq!(too_many.failure, Some(SourceError::WindowLimit));
+        // The first merge past the limit, counted from the window's start.
+        assert_eq!(
+            too_many.fits_before,
+            Some(
+                merged_after_start(MAX_WINDOW_CAPTURES as i64 + 1)
+                    .parse()
+                    .unwrap()
+            )
+        );
         assert!(too_many.captures.is_empty());
         assert_eq!(fixture.detail_reads.load(Ordering::Relaxed), 0);
         assert_eq!(fixture.listing_pages.load(Ordering::Relaxed), 1);
@@ -854,9 +967,38 @@ mod tests {
         // A listing that stops before the window's start leaves it incomplete.
         let (unreached, fixture) = capture(Mode::UnavailableBehindLaterPages).await;
         assert_eq!(unreached.failure, Some(SourceError::Unavailable));
+        assert_eq!(unreached.fits_before, None);
         assert!(unreached.captures.is_empty());
         assert_eq!(fixture.detail_reads.load(Ordering::Relaxed), 0);
         assert_eq!(fixture.listing_passes.load(Ordering::Relaxed), 1);
+    }
+
+    #[tokio::test]
+    async fn a_rate_limited_listing_names_the_wait_and_records_nothing_complete() {
+        let (transport, fixture, server) = start_fixture(Mode::RateLimitedListing).await;
+        let repository = Repository {
+            owner: "example",
+            name: "app",
+        };
+        let source = transport
+            .prepare_source("synthetic-token".to_owned(), &repository)
+            .await
+            .unwrap();
+        let window = transport
+            .capture_window(
+                source,
+                repository,
+                FROM.parse().unwrap(),
+                UNTIL.parse().unwrap(),
+            )
+            .await
+            .unwrap();
+        server.abort();
+        assert_eq!(window.failure, Some(SourceError::RateLimited));
+        assert!(window.captures.is_empty());
+        assert!(transport.take_rate_limit_wait().is_some());
+        assert_eq!(fixture.listing_pages.load(Ordering::Relaxed), 1);
+        assert_eq!(fixture.detail_reads.load(Ordering::Relaxed), 0);
     }
 
     #[tokio::test]

@@ -11,10 +11,17 @@ use crate::{
     github_source::{self, Collected, IssueEvent, PullRequest, PullRequestReview},
 };
 
+#[cfg(test)]
+pub(crate) mod fake_listing;
 mod window;
 
 const API: &str = "https://api.github.com/";
 const API_VERSION: &str = "2022-11-28";
+/// GitHub's GraphQL endpoint, the same for every query, relative to the API root:
+/// https://docs.github.com/en/graphql/guides/forming-calls-with-graphql#the-graphql-endpoint
+const GRAPHQL_PATH: &str = "graphql";
+/// Records per page: the most a REST page or a GraphQL connection returns (`first` is 1
+/// to 100): https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api
 const PAGE_SIZE: usize = 100;
 const MAX_PAGES: usize = 20;
 const MAX_BODY: usize = 8 * 1024 * 1024;
@@ -162,7 +169,9 @@ impl GitHubTransport {
     }
 
     pub(crate) fn with_api(api: Url) -> Result<Self, SourceError> {
+        // Ask for compressed responses; `decode` limits the decompressed body.
         let client = Client::builder()
+            .gzip(true)
             .redirect(Policy::none())
             .timeout(Duration::from_secs(10))
             .user_agent("Open Compliance")
