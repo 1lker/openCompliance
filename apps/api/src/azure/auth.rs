@@ -4,7 +4,12 @@
 //! comes from the Azure CLI login on the server host. Tokens and secrets stay in memory and
 //! are never stored or logged.
 
-use std::{path::Path, process::Command};
+use std::{
+    io::Read,
+    path::Path,
+    process::{Command, Stdio},
+    sync::{Arc, Mutex},
+};
 
 use base64::{
     Engine,
@@ -15,6 +20,8 @@ use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
+
+use open_compliance_api::google_workspace::REQUEST_TIMEOUT;
 
 use super::Credentials;
 
@@ -182,29 +189,46 @@ async fn client_credentials(
         .map_err(|_| AuthError::Unavailable)
 }
 
-/// The Azure CLI's token for the tenant, from the signed-in CLI on this host.
-async fn cli_token(tenant: String) -> Result<String, AuthError> {
-    let output = tokio::task::spawn_blocking(move || {
-        Command::new(AZURE_CLI)
-            .args([
-                "account",
-                "get-access-token",
-                "--scope",
-                ARM_SCOPE,
-                "--tenant",
-                &tenant,
-                "--output",
-                "json",
-            ])
-            .output()
-    })
-    .await
-    .map_err(|_| AuthError::Unavailable)?
-    .map_err(|_| AuthError::Unreadable)?;
-    if !output.status.success() {
+/// The Azure CLI's token for the tenant, from the signed-in CLI on this host. The CLI gets
+/// no input and as long as one connector request to answer; one that hangs is stopped.
+pub(crate) async fn cli_token(program: &str, tenant: &str) -> Result<String, AuthError> {
+    let mut child = Command::new(program)
+        .args([
+            "account",
+            "get-access-token",
+            "--scope",
+            ARM_SCOPE,
+            "--tenant",
+            tenant,
+            "--output",
+            "json",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| AuthError::Unreadable)?;
+    let stdout = child.stdout.take();
+    let child = Arc::new(Mutex::new(child));
+    let waited = Arc::clone(&child);
+    let finished = tokio::task::spawn_blocking(move || {
+        let mut bytes = Vec::new();
+        stdout?.read_to_end(&mut bytes).ok()?;
+        let status = waited.lock().ok()?.wait().ok()?;
+        Some((status, bytes))
+    });
+    let Ok(Ok(Some((status, bytes)))) = tokio::time::timeout(REQUEST_TIMEOUT, finished).await
+    else {
+        // A CLI still writing holds no lock: it is stopped, and the reader reaps it.
+        if let Ok(mut running) = child.try_lock() {
+            let _ = running.kill();
+        }
+        return Err(AuthError::Unavailable);
+    };
+    if !status.success() {
         return Err(AuthError::Refused);
     }
-    serde_json::from_slice::<CliToken>(&output.stdout)
+    serde_json::from_slice::<CliToken>(&bytes)
         .map(|token| token.access_token)
         .map_err(|_| AuthError::Unavailable)
 }
@@ -247,6 +271,6 @@ pub(crate) async fn token(
             )
             .await
         }
-        Credentials::AzureCli => cli_token(tenant.to_owned()).await,
+        Credentials::AzureCli => cli_token(AZURE_CLI, tenant).await,
     }
 }
