@@ -85,8 +85,25 @@ test("lists every enabled connector with its selection, health and last complete
   const table = page.getByRole("table", { name: "Connectors" });
   await expect(table.getByRole("row")).toHaveCount(3);
   await expect(table).toContainText("northwind/payments-api");
+  // A healthy connection is on; a degraded one asks for attention.
+  const healthForm = (provider: string) =>
+    table.getByRole("row").filter({ hasText: provider }).locator("[data-status-form]").first();
+  await expect(healthForm("GitHub")).toHaveAttribute("data-status-form", "on");
+  await expect(healthForm("Google Workspace")).toHaveAttribute("data-status-form", "attention");
   await expect(page.getByText("2 connectors")).toBeVisible();
   expect(reads()).toBe(1);
+  await expectAccessible(page);
+});
+
+test("tells a failing connection from a degraded one by the tone of its mark", async ({ page }) => {
+  await openInventory(page, [{ ...github, health: "failing" }, google]);
+  const table = page.getByRole("table", { name: "Connectors" });
+  const mark = (provider: string) =>
+    table.getByRole("row").filter({ hasText: provider }).locator("[data-status-form]").first();
+  await expect(mark("GitHub")).toHaveAttribute("data-status-form", "failure");
+  await expect(mark("Google Workspace")).toHaveAttribute("data-status-form", "attention");
+  const iconColor = (provider: string) => mark(provider).locator("svg").first().evaluate((icon) => getComputedStyle(icon).color);
+  expect(await iconColor("GitHub")).not.toBe(await iconColor("Google Workspace"));
   await expectAccessible(page);
 });
 

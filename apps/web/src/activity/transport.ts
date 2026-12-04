@@ -18,6 +18,7 @@ export type ActivityEvent = Omit<components["schemas"]["ActivityEvent"], "member
   member: PersonRef | null;
   actor: PersonRef | null;
   previousMember: PersonRef | null;
+  reportFileId: string | null;
   auditEngagementTitle: string | null;
   reviewerDisplayName: string | null;
   accessChangeReason: string | null;
@@ -46,6 +47,7 @@ export const documentEventLabels = new Map([
 ]);
 
 export const exampleRoleSwitched = "example_role_switched";
+export const reportFileDownloaded = "external_report_file_downloaded";
 
 export class ActivityScopeError extends Error {}
 
@@ -123,6 +125,15 @@ function decodePerson(value: unknown, memberId: string | null): PersonRef | null
   return person;
 }
 
+function decodeReportFile(kind: string, { reportFileId, externalFindingId, auditItemId }: Record<string, unknown>): string | null {
+  if (kind !== reportFileDownloaded) {
+    if (reportFileId === undefined || reportFileId === null) return null;
+  } else if (isPositiveId(reportFileId) && typeof externalFindingId === "string" && typeof auditItemId === "string") {
+    return reportFileId;
+  }
+  throw new Error("Invalid activity report file target");
+}
+
 function optionalText(value: unknown): string | null {
   if (value === undefined || value === null) return null;
   if (typeof value === "string" && value.trim() !== "") return value;
@@ -154,6 +165,7 @@ function decodeEvent(value: unknown): ActivityEvent {
   const document = decodeDocumentTarget(kind, value);
   const previousMemberId = decodePreviousMember(kind, value);
   const actorMemberId = decodeActor(value);
+  const reportFileId = decodeReportFile(kind, value);
   const otherTargets = [checkId, externalFindingId, auditEngagementId, auditItemId];
   if (control.controlId !== null && otherTargets.some((target) => target !== null)) {
     throw new Error("Invalid activity control target");
@@ -181,6 +193,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     member: decodePerson(value.member, memberId),
     actor: decodePerson(value.actor, actorMemberId),
     previousMember: decodePerson(value.previousMember, previousMemberId),
+    reportFileId,
     ...decodeAuditDetails(value),
   };
 }

@@ -268,7 +268,7 @@ export function EngagementDetailSheet({
 
         <HStack gap={3} wrap="wrap" vAlign="center">
           <EngagementLifecycleState engagement={engagement} />
-          <EngagementPeriodState state={engagement.periodState} />
+          <EngagementPeriodState state={engagement.periodState} periodUntil={engagement.periodUntil} />
         </HStack>
 
         <Button
@@ -394,6 +394,7 @@ export function EngagementDetailSheet({
         )}
 
         {(selections.length > 0 || isInvalidItem || (!manualSelections.length && !prowlerEvidence.length && !documentVersions.length)) && <PinnedEvidencePanel
+          engagementId={engagementId}
           selection={activeSelection}
           checkEvidence={checkEvidence}
           reportEvidence={reportEvidence}

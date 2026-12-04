@@ -1,4 +1,3 @@
-import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Card } from "@astryxdesign/core/Card";
 import { Code } from "@astryxdesign/core/Code";
@@ -9,26 +8,23 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { useMemo } from "react";
-import { CheckResult, CheckTimestamp, evidenceHref } from "../WorkspaceOverview";
+import { CheckTimestamp, evidenceHref } from "../WorkspaceOverview";
+import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { buildTimelineFromHistory } from "./selectors";
 import type { RemediationDisplayStatus, RemediationTask, ScheduleRun } from "./types";
 
-const remediationStatusMeta = {
-  unassigned: { label: "Unassigned", icon: "info", variant: "neutral" },
-  open: { label: "Open", icon: "wrench", variant: "orange" },
-  verified: { label: "Verified", icon: "checkDouble", variant: "green" },
-} as const;
+export function RemediationStatusText({ status }: { status: RemediationDisplayStatus }) {
+  return <LifecycleText kind="remediation" state={status} />;
+}
 
-export function RemediationStatusBadge({ status }: { status: RemediationDisplayStatus }) {
-  const { label, icon, variant } = remediationStatusMeta[status];
-  return (
-    <Badge
-      className="remediation-badge"
-      variant={variant}
-      icon={<Icon icon={icon} />}
-      label={<span className="remediation-badge-label">{label}</span>}
-    />
-  );
+/** The member a task names as its owner, drawn as the person display the rest of the product uses. */
+export function RemediationOwner({ memberId, viewer, left = false }: {
+  memberId: string; viewer: MemberViewer; left?: boolean;
+}) {
+  const people = useMemberPeople(viewer);
+  return <>{people(left ? { id: memberId, displayName: "", active: false } : memberId)}</>;
 }
 
 export function TabularTimestamp({ value }: { value: string }) {
@@ -71,7 +67,7 @@ export function RemediationTimeline({
           <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
             <Heading level={4} id={headingId}>Remediation timeline</Heading>
             {historyTruncated && (
-              <Badge variant="neutral" label="Latest 30 entries shown" />
+              <Text type="supporting" color="secondary">Latest 30 entries shown</Text>
             )}
           </HStack>
           <Text as="p" type="supporting" color="secondary">
@@ -91,11 +87,7 @@ export function RemediationTimeline({
           {entries.map((entry) => {
             const isFailure = entry.kind === "failed_observation";
             const isVerified = entry.kind === "verified";
-            const markerModifier = isFailure
-              ? "remediation-timeline-marker--failed"
-              : isVerified
-                ? "remediation-timeline-marker--verified"
-                : "";
+            const markerModifier = isFailure ? "remediation-timeline-marker--failed" : "";
             const markerIcon = isFailure ? "close" : isVerified ? "checkDouble" : "wrench";
 
             return (
@@ -109,13 +101,12 @@ export function RemediationTimeline({
                 <VStack gap={1.5} className="remediation-timeline-body">
                   <HStack gap={2} wrap="wrap" vAlign="center">
                     <Text type="label" weight="semibold">{entry.summary}</Text>
-                    {isFailure && <CheckResult status="failed" />}
-                    {!isFailure && !isVerified && <RemediationStatusBadge status="open" />}
-                    {entry.currentOwnerRemoved && <Badge variant="neutral" label="Owner removed" />}
+                    {isFailure && <CheckResultBadge result="failed" />}
+                    {!isFailure && !isVerified && <RemediationStatusText status="open" />}
                     {isVerified && (
                       <>
-                        <CheckResult status="passed" />
-                        <RemediationStatusBadge status="verified" />
+                        <CheckResultBadge result="passed" />
+                        <RemediationStatusText status="verified" />
                       </>
                     )}
                   </HStack>

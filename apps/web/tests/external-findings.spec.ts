@@ -201,7 +201,7 @@ test("operator lists findings with cursor pagination, creates with stable reques
         const olderDetails: FindingDetails = {
           ...sampleFinding1,
           reports: [reportRev1],
-          nextBeforeRevision: null,
+          nextBeforeRevision: null, reportFileLimits: null,
         };
         await route.fulfill({ json: olderDetails });
         return;
@@ -209,7 +209,7 @@ test("operator lists findings with cursor pagination, creates with stable reques
       const initialDetails: FindingDetails = {
         ...sampleFinding1,
         reports: [reportRev2],
-        nextBeforeRevision: 2,
+        nextBeforeRevision: 2, reportFileLimits: null,
       };
       await route.fulfill({ json: initialDetails });
       return;
@@ -219,7 +219,7 @@ test("operator lists findings with cursor pagination, creates with stable reques
       const details: FindingDetails = {
         ...createdFinding,
         reports: [],
-        nextBeforeRevision: null,
+        nextBeforeRevision: null, reportFileLimits: null,
       };
       await route.fulfill({ json: details });
       return;
@@ -336,7 +336,7 @@ test("tester records original report then retest with validation, requestId stab
       const details: FindingDetails = {
         ...sampleFinding1,
         reports: [...reports].sort((a, b) => b.revisionNumber - a.revisionNumber),
-        nextBeforeRevision: null,
+        nextBeforeRevision: null, reportFileLimits: null,
       };
       await route.fulfill({ json: details });
       return;
@@ -346,7 +346,7 @@ test("tester records original report then retest with validation, requestId stab
       const details: FindingDetails = {
         ...sampleFinding3,
         reports: finding3Reports,
-        nextBeforeRevision: null,
+        nextBeforeRevision: null, reportFileLimits: null,
       };
       await route.fulfill({ json: details });
       return;
@@ -401,7 +401,7 @@ test("tester records original report then retest with validation, requestId stab
 
   await page.goto("/?view=findings");
 
-  // Tester badge visible in shell (or mobile drawer); tester cannot create findings or upload raw files.
+  // Tester badge visible in shell (or mobile drawer); tester cannot create findings.
   const viewportWidth = page.viewportSize()?.width ?? 1440;
   if (viewportWidth >= 1024) {
     await expect(page.getByText("Tester", { exact: true })).toBeVisible();
@@ -413,17 +413,17 @@ test("tester records original report then retest with validation, requestId stab
     await expect(drawer).toBeHidden();
   }
   await expect(page.getByRole("button", { name: "New finding" })).toHaveCount(0);
-  await expect(page.locator('input[type="file"]')).toHaveCount(0);
 
-  // Original report form shown when reports.length === 0.
-  await expect(page.getByRole("heading", { name: "Record original report", exact: true })).toBeVisible();
+  // Original report drawer offered when reports.length === 0; the report stays with the custodian here.
+  await page.getByRole("button", { name: "Record original report", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Record original report" })).toBeVisible();
 
   // Client-side validation for reference and digest.
   await page.getByLabel(/Assessed on/i).fill("2026-10-15");
   await page.getByLabel(/External document reference/i).fill("bad ref with spaces!");
   await page.getByLabel(/Document SHA-256 digest/i).fill("sha256:nothex");
   await page.getByLabel(/Report summary/i).fill("Confirmed legacy TLS.");
-  await page.getByRole("button", { name: "Record original report", exact: true }).click();
+  await page.getByRole("button", { name: "Record", exact: true }).click();
   await expect(page.getByText(/Use 1 to 160 characters from A-Z/).first()).toBeVisible();
   await expect(page.getByText(/Enter sha256: followed by 64 lowercase hexadecimal characters/).first()).toBeVisible();
   expect(reportSubmissions).toHaveLength(0);
@@ -432,21 +432,22 @@ test("tester records original report then retest with validation, requestId stab
   await page.getByLabel(/External document reference/i).fill("CUSTODIAN-RPT-2026-001.pdf");
   await page.getByLabel(/Document SHA-256 digest/i).fill(validDigest1);
   postBehavior = "502";
-  await page.getByRole("button", { name: "Record original report", exact: true }).click();
+  await page.getByRole("button", { name: "Record", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Could not record report. Try again." })).toBeVisible();
 
   postBehavior = "ok";
   holdDetailRefresh = true;
-  await page.getByRole("button", { name: "Record original report", exact: true }).click();
+  await page.getByRole("button", { name: "Record", exact: true }).click();
 
   expect(reportSubmissions).toHaveLength(2);
   expect(reportSubmissions[0]?.requestId).toBe(reportSubmissions[1]?.requestId);
   expect(reportSubmissions[0]?.outcome).toBe("finding_confirmed");
 
-  // Form retired immediately and transitioned to Retest form even while GET refresh is pending!
-  await expect(page.getByRole("heading", { name: "Record retest", exact: true })).toBeVisible();
-  await expect(page.getByLabel(/External document reference/i)).toHaveValue("");
+  // Form retired immediately and transitioned to Retest even while GET refresh is pending!
+  await expect(page.getByRole("dialog", { name: "Record original report" })).toBeHidden();
   await expect(page.getByText("Revision 1", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Record retest", exact: true }).click();
+  await expect(page.getByLabel(/External document reference/i)).toHaveValue("");
 
   holdDetailRefresh = false;
   releaseDetailRefresh();
@@ -456,20 +457,20 @@ test("tester records original report then retest with validation, requestId stab
   await page.getByLabel(/External document reference/i).fill("CUSTODIAN-RPT-2026-002.pdf");
   await page.getByLabel(/Document SHA-256 digest/i).fill(validDigest2);
   await page.getByLabel(/Report summary/i).fill("Retest passed.");
-  await page.getByRole("button", { name: "Record retest", exact: true }).click();
-  await expect(page.getByText(/Retest date must be on or after 2026-10-15/).first()).toBeVisible();
+  await page.getByRole("button", { name: "Record", exact: true }).click();
+  await expect(page.getByText(/Retest date must be on or after 15 Oct 2026/).first()).toBeVisible();
 
   // Server 409 retest_precedes_prior_assessment handled cleanly.
   await page.getByLabel(/Assessed on/i).fill("2026-10-18");
   postBehavior = "409_precedes";
-  await page.getByRole("button", { name: "Record retest", exact: true }).click();
+  await page.getByRole("button", { name: "Record", exact: true }).click();
   await expect(page.getByRole("alert").filter({
     hasText: "The retest assessment date cannot precede the latest recorded report. Refreshing report history.",
   })).toBeVisible();
 
   // Server 409 request_id_reused rotates requestId on subsequent submit.
   postBehavior = "409_reused";
-  await page.getByRole("button", { name: "Record retest", exact: true }).click();
+  await page.getByRole("button", { name: "Record", exact: true }).click();
   await expect(page.getByRole("alert").filter({
     hasText: "This request ID was already used for different report inputs. Review and submit again.",
   })).toBeVisible();
@@ -479,32 +480,36 @@ test("tester records original report then retest with validation, requestId stab
   postBehavior = "ok";
   await page.getByRole("radio", { name: /Resolved/i }).check();
   await page.getByLabel(/Document SHA-256 digest/i).fill(validDigest3);
-  await page.getByRole("button", { name: "Record retest", exact: true }).click();
+  await page.getByRole("button", { name: "Record", exact: true }).click();
 
   const finalRequestId = reportSubmissions.at(-1)?.requestId;
   expect(finalRequestId).toBeTruthy();
   expect(finalRequestId).not.toBe(reusedRequestId);
   await expect(page.getByText("Revision 2", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Record retest", exact: true }).click();
   await expect(page.getByLabel(/Report summary/i)).toHaveValue("");
 
   // Switching findings clears report form cleanly, and 409 original_report_already_recorded refreshes into retest state.
   await page.getByLabel(/Report summary/i).fill("Unsaved draft");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("button", { name: `${sampleFinding3.title} ${sampleFinding3.id}`, exact: true }).click();
   await expect(page.getByRole("heading", { name: sampleFinding3.title, exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Record original report", exact: true }).click();
   await expect(page.getByLabel(/Report summary/i)).toHaveValue("");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
 
   await page.getByRole("button", { name: `${sampleFinding1.title} ${sampleFinding1.id}`, exact: true }).click();
   await expect(page.getByRole("heading", { name: sampleFinding1.title, exact: true })).toBeVisible();
 
   // Verify 409 original_report_already_recorded on a fresh finding.
   await page.getByRole("button", { name: `${sampleFinding3.title} ${sampleFinding3.id}`, exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Record original report", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Record original report", exact: true }).click();
   await page.getByLabel(/Assessed on/i).fill("2026-10-15");
   await page.getByLabel(/External document reference/i).fill("CUSTODIAN-RPT-CONFLICT");
   await page.getByLabel(/Document SHA-256 digest/i).fill(validDigest1);
   await page.getByLabel(/Report summary/i).fill("Concurrent original report.");
   postBehavior = "409_already";
-  await page.getByRole("button", { name: "Record original report", exact: true }).click();
+  await page.getByRole("button", { name: "Record", exact: true }).click();
   await expect(page.getByRole("alert").filter({
     hasText: "The original report was already recorded. Refreshing report history so you can submit a retest.",
   })).toBeVisible();
@@ -518,6 +523,9 @@ test("handles direct-URL 404 after session revalidation, revocation while open, 
 
   let sessionRevalidated = 0;
   let revokeOpenFinding = false;
+  // Holds the list refresh after the revocation so the unavailable state is seen before the list empties.
+  let releaseRevokedList!: () => void;
+  const revokedListGate = new Promise<void>((resolve) => { releaseRevokedList = resolve; });
 
   await page.route(sessionPath, (route) => {
     sessionRevalidated += 1;
@@ -530,6 +538,7 @@ test("handles direct-URL 404 after session revalidation, revocation while open, 
     const pathname = url.pathname;
 
     if (pathname === "/api/external-findings" && request.method() === "GET") {
+      if (revokeOpenFinding) await revokedListGate;
       await route.fulfill({
         json: {
           findings: revokeOpenFinding ? [] : [sampleFinding1],
@@ -553,7 +562,7 @@ test("handles direct-URL 404 after session revalidation, revocation while open, 
         json: {
           ...sampleFinding1,
           reports: [],
-          nextBeforeRevision: null,
+          nextBeforeRevision: null, reportFileLimits: null,
         },
       });
       return;
@@ -581,13 +590,15 @@ test("handles direct-URL 404 after session revalidation, revocation while open, 
   await expect(page.getByRole("heading", { name: sampleFinding1.title, exact: true })).toBeVisible();
 
   // Revocation while open on report submit -> clears form and shows unavailable state.
+  await page.getByRole("button", { name: "Record original report", exact: true }).click();
   await page.getByLabel(/Assessed on/i).fill("2026-10-15");
   await page.getByLabel(/External document reference/i).fill("CUSTODIAN-RPT-REVOKED");
   await page.getByLabel(/Document SHA-256 digest/i).fill(validDigest1);
   await page.getByLabel(/Report summary/i).fill("Report during revocation");
-  await page.getByRole("button", { name: "Record original report", exact: true }).click();
+  await page.getByRole("button", { name: "Record", exact: true }).click();
 
   await expect(page.getByRole("heading", { name: "Finding unavailable", exact: true })).toBeVisible();
+  releaseRevokedList();
   await expect(page.getByRole("heading", { name: "No assigned findings", exact: true })).toBeVisible();
 });
 
@@ -605,10 +616,10 @@ test("keeps previous tester assignments hidden until the scoped findings list re
     });
   });
   await page.route(`**/api/external-findings/${sampleFinding1.id}`, (route) =>
-    route.fulfill({ json: { ...sampleFinding1, reports: [reportRev1], nextBeforeRevision: null } }),
+    route.fulfill({ json: { ...sampleFinding1, reports: [reportRev1], nextBeforeRevision: null, reportFileLimits: null } }),
   );
   await page.route(`**/api/external-findings/${sampleFinding3.id}`, (route) =>
-    route.fulfill({ json: { ...sampleFinding3, reports: [], nextBeforeRevision: null } }),
+    route.fulfill({ json: { ...sampleFinding3, reports: [], nextBeforeRevision: null, reportFileLimits: null } }),
   );
 
   await page.goto("/?view=findings");
@@ -665,11 +676,11 @@ test("supports narrow-viewport focus flow, 44px touch targets, dark/accent acces
       return;
     }
     if (url.pathname === `/api/external-findings/${sampleFinding1.id}`) {
-      await route.fulfill({ json: { ...sampleFinding1, reports: [reportRev1], nextBeforeRevision: null } });
+      await route.fulfill({ json: { ...sampleFinding1, reports: [reportRev1], nextBeforeRevision: null, reportFileLimits: null } });
       return;
     }
     if (url.pathname === `/api/external-findings/${sampleFinding2.id}`) {
-      await route.fulfill({ json: { ...sampleFinding2, reports: [reportRev2], nextBeforeRevision: null } });
+      await route.fulfill({ json: { ...sampleFinding2, reports: [reportRev2], nextBeforeRevision: null, reportFileLimits: null } });
       return;
     }
     await route.fulfill({ status: 404, json: { error: "not_found" } });

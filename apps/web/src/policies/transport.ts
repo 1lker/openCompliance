@@ -80,10 +80,6 @@ export function stateOfRevision(revision: PolicyRevision): PolicyState {
   return revision.state;
 }
 
-export function policyStateLabel(state: PolicyState) {
-  return stateLabels[state];
-}
-
 function optionalDate(value: unknown): value is string | null {
   return value === null || isControlDate(value);
 }

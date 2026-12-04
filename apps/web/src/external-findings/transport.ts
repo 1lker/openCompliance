@@ -1,4 +1,5 @@
-import { ApiError } from "../api";
+import { ApiError, type WorkspaceAccess } from "../api";
+import { declaredContentType } from "../evidence-documents/transport";
 import type { components } from "../generated/schema";
 import { isPersonOf, peopleOf, type OptionalPeople } from "../people/personRecord";
 
@@ -10,6 +11,7 @@ export type CreateFinding = components["schemas"]["CreateFinding"];
 export type RecordReport = components["schemas"]["RecordReport"];
 /** `recordedBy` is absent from older releases, which send only the member ID. */
 export type Report = OptionalPeople<components["schemas"]["Report"], "recordedBy">;
+export type ReportFile = components["schemas"]["ReportFile"];
 export type ReportOutcome = components["schemas"]["ReportOutcome"];
 export type RetestOutcome = Exclude<ReportOutcome, "finding_confirmed">;
 
@@ -77,6 +79,16 @@ function isFinding(value: unknown): value is Finding {
     }) !== undefined;
 }
 
+function isReportFile(value: unknown): value is ReportFile {
+  return isRecord(value)
+    && isNonEmptyString(value.id)
+    && isNonEmptyString(value.fileName)
+    && typeof value.sizeBytes === "number"
+    && isNonEmptyString(value.contentType)
+    && isNonEmptyString(value.digest)
+    && isTimestamp(value.uploadedAt);
+}
+
 function isReport(value: unknown): value is Report {
   return isRecord(value)
     && isNonEmptyString(value.id)
@@ -89,7 +101,7 @@ function isReport(value: unknown): value is Report {
     && typeof value.assessedOn === "string"
     && isValidIsoDate(value.assessedOn)
     && isTimestamp(value.recordedAt)
-    && isNonEmptyString(value.documentReference)
+    && (value.file == null ? isNonEmptyString(value.documentReference) : isReportFile(value.file))
     && isNonEmptyString(value.documentDigest)
     && isNonEmptyString(value.summary)
     && isReportOutcome(value.outcome);
@@ -103,7 +115,8 @@ function isFindingPage(value: unknown): value is FindingPage {
 }
 
 function hasFindingDetailsFields(value: Record<string, unknown>): boolean {
-  return Array.isArray(value.reports)
+  return (value.reportFileLimits === null || isRecord(value.reportFileLimits))
+    && Array.isArray(value.reports)
     && value.reports.every(isReport)
     && (value.nextBeforeRevision == null
       || (typeof value.nextBeforeRevision === "number"
@@ -183,6 +196,45 @@ export async function getExternalFinding(
     throw new Error("Invalid external finding details response");
   }
   return payload;
+}
+
+/**
+ * Stores the original report file for a finding (assigned tester only). The server checks it
+ * like a document upload and computes its SHA-256; the client sends no digest. No client timeout:
+ * the transfer time grows with the file. A retry passes the same request ID and gets the stored file.
+ */
+export async function uploadReportFile(
+  access: Pick<WorkspaceAccess, "workspaceId" | "memberId">,
+  findingId: string,
+  file: File,
+  requestId: string,
+  signal?: AbortSignal,
+): Promise<ReportFile> {
+  const params = new URLSearchParams({
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+    requestId,
+    fileName: file.name,
+  });
+  const response = await fetch(`/api/external-findings/${encodeURIComponent(findingId)}/report-files?${params}`, {
+    method: "POST",
+    headers: { "Content-Type": declaredContentType(file) || "application/octet-stream" },
+    cache: "no-store",
+    body: await file.arrayBuffer(),
+    signal,
+  });
+  if (!response.ok) {
+    throw new ExternalFindingApiError(response.status, await readErrorReason(response));
+  }
+  const payload: unknown = await response.json();
+  if (!isReportFile(payload)) {
+    throw new Error("Invalid report file response");
+  }
+  return payload;
+}
+
+export function reportFileHref(findingId: string, reportId: string): string {
+  return `/api/external-findings/${encodeURIComponent(findingId)}/reports/${encodeURIComponent(reportId)}/file`;
 }
 
 /** Append an original report or dated retest to an external finding (tester only). */

@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { ApiError } from "../api";
+import { uploadFailureMessages } from "../evidence-documents/DocumentUploadDrawer";
 import {
   buildFindingsSearch,
   createErrorMessage,
@@ -11,15 +12,18 @@ import {
   validateRecordReport,
   type DetailState,
   type ListState,
+  type ReportDocumentMode,
   type RequestCache,
 } from "./helpers";
 import {
   createExternalFinding,
   ExternalFindingApiError,
   recordExternalFindingReport,
+  uploadReportFile,
   type CreateFinding,
   type RecordReport,
   type Report,
+  type ReportFile,
   type ReportOutcome,
   type RetestOutcome,
 } from "./transport";
@@ -74,16 +78,21 @@ export function useFindingMutations({
   const [createError, setCreateError] = useState("");
 
   const [assessedOn, setAssessedOn] = useState("");
+  const [documentMode, setDocumentMode] = useState<ReportDocumentMode>("file");
+  const [reportFile, setReportFile] = useState<File | null>(null);
   const [documentReference, setDocumentReference] = useState("");
   const [documentDigest, setDocumentDigest] = useState("");
   const [reportSummary, setReportSummary] = useState("");
   const [retestOutcome, setRetestOutcome] = useState<RetestOutcome>("resolved");
+  const [reportDrawerOpen, setReportDrawerOpen] = useState(false);
   const [reportSubmitted, setReportSubmitted] = useState(false);
   const [submittingReport, setSubmittingReport] = useState(false);
   const [reportError, setReportError] = useState("");
 
   const createRequestRef = useRef<RequestCache | null>(null);
   const reportRequestRef = useRef<RequestCache | null>(null);
+  const uploadRequestRef = useRef<RequestCache | null>(null);
+  const uploadedFileRef = useRef<{ key: string; file: ReportFile } | null>(null);
   const createPendingRef = useRef(false);
   const reportPendingRef = useRef(false);
 
@@ -104,7 +113,11 @@ export function useFindingMutations({
 
   const resetReportForm = useCallback(() => {
     reportRequestRef.current = null;
+    uploadRequestRef.current = null;
+    uploadedFileRef.current = null;
     setAssessedOn("");
+    setDocumentMode("file");
+    setReportFile(null);
     setDocumentReference("");
     setDocumentDigest("");
     setReportSummary("");
@@ -112,6 +125,7 @@ export function useFindingMutations({
     setReportSubmitted(false);
     setSubmittingReport(false);
     setReportError("");
+    setReportDrawerOpen(false);
     reportPendingRef.current = false;
   }, []);
 
@@ -191,10 +205,11 @@ export function useFindingMutations({
   const latestReport: Report | undefined = currentReports[0];
   const isRetest = currentReports.length > 0;
   const effectiveOutcome: ReportOutcome = isRetest ? retestOutcome : "finding_confirmed";
+  const fileLimits = detailState.kind === "ready" ? detailState.details.reportFileLimits : null;
+  const effectiveDocumentMode: ReportDocumentMode = fileLimits === null ? "custodian" : documentMode;
   const reportValidation = validateRecordReport(
     assessedOn,
-    documentReference,
-    documentDigest,
+    { mode: effectiveDocumentMode, file: reportFile, limits: fileLimits, documentReference, documentDigest },
     reportSummary,
     isRetest,
     latestReport?.assessedOn,
@@ -208,23 +223,46 @@ export function useFindingMutations({
     setStatusAnnouncement("");
     if (!reportValidation.isValid) return;
 
-    const payloadBase = {
-      workspaceId,
-      memberId,
-      assessedOn: reportValidation.normalizedAssessedOn,
-      documentReference: reportValidation.normalizedDocRef,
-      documentDigest: reportValidation.normalizedDocDigest,
-      summary: reportValidation.normalizedSummary,
-      outcome: effectiveOutcome,
-    };
-    const requestId = resolveRequestId(reportRequestRef, JSON.stringify({ findingId, ...payloadBase }));
-    const body: RecordReport = { ...payloadBase, requestId };
-
     reportPendingRef.current = true;
     setSubmittingReport(true);
     const epoch = scopeEpochRef.current;
     const controller = new AbortController();
+    let uploading = false;
     try {
+      let document: Pick<RecordReport, "documentReference" | "documentDigest" | "reportFileId">;
+      if (effectiveDocumentMode === "file" && reportFile) {
+        const key = JSON.stringify([findingId, reportFile.name, reportFile.size, reportFile.type, reportFile.lastModified]);
+        let stored = uploadedFileRef.current?.key === key ? uploadedFileRef.current.file : null;
+        if (!stored) {
+          uploading = true;
+          stored = await uploadReportFile(
+            { workspaceId, memberId },
+            findingId,
+            reportFile,
+            resolveRequestId(uploadRequestRef, key),
+            controller.signal,
+          );
+          if (epoch !== scopeEpochRef.current) return;
+          uploading = false;
+          uploadedFileRef.current = { key, file: stored };
+        }
+        document = { reportFileId: stored.id };
+      } else {
+        document = {
+          documentReference: reportValidation.normalizedDocRef,
+          documentDigest: reportValidation.normalizedDocDigest,
+        };
+      }
+      const payloadBase = {
+        workspaceId,
+        memberId,
+        assessedOn: reportValidation.normalizedAssessedOn,
+        ...document,
+        summary: reportValidation.normalizedSummary,
+        outcome: effectiveOutcome,
+      };
+      const requestId = resolveRequestId(reportRequestRef, JSON.stringify({ findingId, ...payloadBase }));
+      const body: RecordReport = { ...payloadBase, requestId };
       const savedReport = await recordExternalFindingReport(
         findingId,
         body,
@@ -260,7 +298,10 @@ export function useFindingMutations({
         return;
       }
       if (failure instanceof ExternalFindingApiError && failure.status === 409) {
-        if (failure.reason === "request_id_reused") reportRequestRef.current = null;
+        if (failure.reason === "request_id_reused") {
+          if (uploading) uploadRequestRef.current = null;
+          else reportRequestRef.current = null;
+        }
         setReportError(reportErrorMessage(failure));
         if (
           failure.reason === "original_report_required"
@@ -270,6 +311,19 @@ export function useFindingMutations({
           refreshDetail();
         }
         return;
+      }
+      const uploadFailure = failure instanceof ExternalFindingApiError && failure.reason
+        ? uploadFailureMessages[failure.reason]
+        : undefined;
+      if (uploadFailure) {
+        if (failure instanceof ExternalFindingApiError && failure.reason === "document_storage_unavailable") refreshDetail();
+        setReportError(uploadFailure);
+        return;
+      }
+      if (failure instanceof ExternalFindingApiError && failure.reason === "report_file_unavailable") {
+        // The stored file can no longer back this report: the next attempt uploads it again.
+        uploadedFileRef.current = null;
+        uploadRequestRef.current = null;
       }
       setReportError(reportErrorMessage(failure));
     } finally {
@@ -304,10 +358,17 @@ export function useFindingMutations({
       submit: submitCreateFinding,
     },
     reportForm: {
+      isOpen: reportDrawerOpen,
+      setOpen: setReportDrawerOpen,
       isRetest,
       latestReport,
       assessedOn,
       setAssessedOn,
+      fileLimits,
+      documentMode: effectiveDocumentMode,
+      setDocumentMode,
+      file: reportFile,
+      setFile: setReportFile,
       documentReference,
       setDocumentReference,
       documentDigest,

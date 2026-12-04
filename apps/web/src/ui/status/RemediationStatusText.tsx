@@ -1,18 +1,8 @@
-import { HStack } from "@astryxdesign/core/HStack";
-import { Icon } from "@astryxdesign/core/Icon";
-import { Text } from "@astryxdesign/core/Text";
-import "../icons";
-import "../ui.css";
+import { LifecycleText } from "./LifecycleText";
 
 export type RemediationStatus = "open" | "verified";
 
-/** The state of a remediation task: open until its fix is verified. Neutral icon and text, never a pill. */
+/** The state of a remediation task, a thin map onto the remediation lifecycle: open until its fix is verified. */
 export function RemediationStatusText({ status }: { status: RemediationStatus }) {
-  const closed = status === "verified";
-  return (
-    <HStack gap={1.5} vAlign="center" className="oc-status-text">
-      <Icon icon={closed ? "oc:taskClosed" : "oc:taskOpen"} size="sm" color="secondary" />
-      <Text type="body">{closed ? "Fixed" : "Open"}</Text>
-    </HStack>
-  );
+  return <LifecycleText kind="remediation" state={status} />;
 }

@@ -201,7 +201,7 @@ test("names the people in a finding by display name, shows the ID where the clie
     const { pathname } = new URL(route.request().url());
     return pathname === "/api/external-findings"
       ? route.fulfill({ json: { findings: [finding], nextAfter: null } })
-      : route.fulfill({ json: { ...finding, reports: [report], nextBeforeRevision: null } });
+      : route.fulfill({ json: { ...finding, reports: [report], nextBeforeRevision: null, reportFileLimits: null } });
   });
 
   await page.goto("/?view=findings&finding=finding-1");

@@ -211,6 +211,8 @@ pub(crate) struct AppState {
         external_findings::create,
         external_findings::read,
         external_findings::record_report,
+        external_findings::report_files::upload,
+        external_findings::report_files::download,
         audit_engagement::list,
         audit_engagement::create,
         audit_engagement::period::preview,
@@ -227,6 +229,7 @@ pub(crate) struct AppState {
         audit_engagement::team::reopen,
         audit_engagement::read_check,
         audit_engagement::read_report,
+        audit_engagement::read_report_file,
         audit_engagement::manual_evidence::read,
         audit_engagement::applicability_statement::read,
         audit_engagement::feedback::list,
@@ -435,9 +438,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
     tracing_subscriber::fmt().with_writer(io::stderr).init();
     let options = database_options()?;
-    let pool = PgPoolOptions::new()
-        .max_connections(5)
-        .acquire_timeout(Duration::from_secs(3))
+    let pool = database_pool()
         .connect_with(options)
         .await
         .map_err(|_| io::Error::other("Could not connect to the configured PostgreSQL database"))?;
@@ -486,7 +487,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if let Some(store) = &evidence_store {
         let digests = sqlx::query_scalar::<_, String>(
             "SELECT artifact_digest FROM github_change_captures WHERE artifact_digest IS NOT NULL
-             UNION SELECT content_digest FROM evidence_document_versions",
+             UNION SELECT content_digest FROM evidence_document_versions
+             UNION SELECT content_digest FROM external_finding_report_files",
         )
         .fetch_all(&pool)
         .await?;
@@ -495,7 +497,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         })?;
     } else if sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS (SELECT 1 FROM github_change_captures WHERE artifact_digest IS NOT NULL)
-             OR EXISTS (SELECT 1 FROM evidence_document_versions)",
+             OR EXISTS (SELECT 1 FROM evidence_document_versions)
+             OR EXISTS (SELECT 1 FROM external_finding_report_files)",
     )
     .fetch_one(&pool)
     .await?
@@ -636,6 +639,14 @@ fn runtime_access_configuration() -> io::Result<RuntimeAccess> {
         seed_demo,
         seed_example,
     })
+}
+
+/// The server's connection pool. A request that waits longer than the acquire timeout for a
+/// connection fails, so no request may hold one while a client is still sending.
+fn database_pool() -> PgPoolOptions {
+    PgPoolOptions::new()
+        .max_connections(5)
+        .acquire_timeout(Duration::from_secs(3))
 }
 
 fn database_options() -> io::Result<PgConnectOptions> {
@@ -943,6 +954,14 @@ fn app(state: AppState, web_dist: &Path) -> Router {
             post(external_findings::record_report).layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route(
+            "/external-findings/{id}/report-files",
+            post(external_findings::report_files::upload),
+        )
+        .route(
+            "/external-findings/{id}/reports/{report_id}/file",
+            get(external_findings::report_files::download),
+        )
+        .route(
             "/audit-engagements",
             get(audit_engagement::list)
                 .post(audit_engagement::create)
@@ -1009,6 +1028,10 @@ fn app(state: AppState, web_dist: &Path) -> Router {
         .route(
             "/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}",
             get(audit_engagement::read_report),
+        )
+        .route(
+            "/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}/file",
+            get(audit_engagement::read_report_file),
         )
         .route(
             "/audit-engagements/{id}/controls/{control_id}/manual-evidence/{manual_evidence_id}",

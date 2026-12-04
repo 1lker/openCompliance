@@ -260,6 +260,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadAuditExternalReportFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}/github-window-sample": {
         parameters: {
             query?: never;
@@ -1284,6 +1300,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/external-findings/{id}/report-files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["uploadExternalReportFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/external-findings/{id}/reports": {
         parameters: {
             query?: never;
@@ -1294,6 +1326,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["recordExternalFindingReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/external-findings/{id}/reports/{report_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadExternalReportFile"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2595,6 +2643,8 @@ export interface components {
             previousRole?: null | components["schemas"]["Role"];
             /** Format: date-time */
             recordedAt: string;
+            /** @description Stored report file a report file download read. */
+            reportFileId?: string | null;
             /** @description Display name of the reviewer an audit team invitation or removal is about. */
             reviewerDisplayName?: string | null;
             role?: null | components["schemas"]["Role"];
@@ -4201,6 +4251,7 @@ export interface components {
         FindingDetails: components["schemas"]["Finding"] & {
             /** Format: int32 */
             nextBeforeRevision?: number | null;
+            reportFileLimits: null | components["schemas"]["DocumentLimits"];
             reports: components["schemas"]["Report"][];
         };
         FindingInput: {
@@ -5413,11 +5464,19 @@ export interface components {
         RecordReport: components["schemas"]["FindingRequestBinding"] & {
             /** Format: date */
             assessedOn: string;
-            /** @description SHA-256 of the exact document bytes, prefixed with sha256:. */
-            documentDigest: string;
-            /** @description Opaque reference to a document retained by the testing organization. */
-            documentReference: string;
+            /**
+             * @description SHA-256 of the exact document bytes the custodian keeps, prefixed with sha256:. Never sent
+             *     with reportFileId: the server computes a stored file's digest itself.
+             */
+            documentDigest?: string | null;
+            /**
+             * @description Opaque reference to a document the testing organization keeps. Send it with
+             *     documentDigest only when the report stays with the custodian.
+             */
+            documentReference?: string | null;
             outcome: components["schemas"]["ReportOutcome"];
+            /** @description The original report file uploaded to this finding by the same tester. */
+            reportFileId?: string | null;
             summary: string;
         };
         RecordVendorReview: components["schemas"]["VendorRevisionBinding"] & {
@@ -5583,8 +5642,11 @@ export interface components {
         Report: {
             /** Format: date */
             assessedOn: string;
+            /** @description SHA-256 of the report bytes, prefixed with sha256:. For a stored file the server computed it. */
             documentDigest: string;
-            documentReference: string;
+            /** @description Custodian reference of a report that stays with the custodian; absent when the file is stored. */
+            documentReference?: string | null;
+            file?: null | components["schemas"]["ReportFile"];
             findingId: string;
             id: string;
             outcome: components["schemas"]["ReportOutcome"];
@@ -5596,6 +5658,18 @@ export interface components {
             /** Format: int32 */
             revisionNumber: number;
             summary: string;
+        };
+        /** @description An original report file the server stored for a finding. */
+        ReportFile: {
+            contentType: string;
+            /** @description SHA-256 the server computed over the stored bytes, prefixed with sha256:. */
+            digest: string;
+            fileName: string;
+            id: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** Format: date-time */
+            uploadedAt: string;
         };
         /** @enum {string} */
         ReportOutcome: "finding_confirmed" | "resolved" | "still_open" | "inconclusive";
@@ -8006,6 +8080,69 @@ export interface operations {
             };
             /** @description Report unavailable in this scope */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    downloadAuditExternalReportFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+                /** @description External finding ID */
+                finding_id: string;
+                /** @description Selected report ID */
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The selected report's stored file as an attachment, never rendered inline */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Report or its stored file unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Stored bytes are missing or no longer match their hash */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Private document storage is not configured */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13684,6 +13821,133 @@ export interface operations {
             };
         };
     };
+    uploadExternalReportFile: {
+        parameters: {
+            query: {
+                /** @description Active workspace */
+                workspaceId: string;
+                /** @description Signed-in tester */
+                memberId: string;
+                /** @description Idempotency key for this upload */
+                requestId: string;
+                /** @description Original file name */
+                fileName: string;
+            };
+            header?: never;
+            path: {
+                /** @description External finding ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description The original report bytes, checked like a document upload. The server computes the SHA-256 and takes no digest from the client. */
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            /** @description Original upload for the exact request */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportFile"];
+                };
+            };
+            /** @description Report file stored; name it as reportFileId when recording the report */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportFile"];
+                };
+            };
+            /** @description Invalid metadata, a file name with control or bidirectional characters, or an empty file */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin or session binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Finding unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request ID already belongs to a different upload */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description File exceeds the document size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description File type is not on the document allow-list, or the file name or leading bytes do not match it */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description File could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Private document storage is not configured */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     recordExternalFindingReport: {
         parameters: {
             query?: never;
@@ -13718,7 +13982,7 @@ export interface operations {
                     "application/json": components["schemas"]["Report"];
                 };
             };
-            /** @description Invalid input */
+            /** @description Invalid input, a digest sent with a stored file, or a report file this tester did not upload to this finding */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -13756,6 +14020,67 @@ export interface operations {
             };
             /** @description Report sequence, date, or request ID conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    downloadExternalReportFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description External finding ID */
+                id: string;
+                /** @description Report ID */
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stored report bytes as an attachment, never rendered inline */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Finding, report or stored file unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Stored bytes are missing or no longer match their hash */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Private document storage is not configured */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

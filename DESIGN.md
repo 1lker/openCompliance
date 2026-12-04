@@ -297,6 +297,8 @@ Tile numbers are those on `sheets/status-and-badges.png`.
 | Approved · revision 1 (19–22), Approved (23, 24) | Lifecycle (policy revision) | Done `Approved`; `Revision 1` as separate text |
 | Awaiting original report: clock + text (43, 44) | Lifecycle (finding) | In progress: accent dot |
 | Active + Period in progress (39, 78); Period in progress (42, 81) | Lifecycle + time state | On `Active`. The period is shown as its dates (`1 Jan 2026 – 1 Jan 2027`); "Period in progress" is dropped. After the end: `DueText` `Period ended 1 Jan 2027` |
+| Audit engagement for its team: Draft, Released · access from 1 Apr 2027, Released, In review, Completed, Access ended, Reviewer removed | Lifecycle (engagement) | Plain `Draft`; plain `Released` with a clock and `access from <date>` while access has not started; On `Released`; In progress `In review`; Done `Completed`; plain `Access ended` and `Reviewer removed`. No badge |
+| Exception: Waiting since, Pending decision, Approved, Rejected, Expired; remediation: Open, Verified, Needs a new owner | Lifecycle + time state | `Waiting since <proposed date>` when the proposal date is known, else In progress `Pending decision`; Done `Approved`; plain `Rejected`; `DueText` `Expired <date>`. Remediation: In progress `Open`, Done `Verified`, Attention `Needs a new owner`. No badge |
 | Open · Due 2026-12-20 (UTC) (13) | Time state | `DueText`: `Due 20 Dec 2026`, or `Overdue · due 20 Dec 2026` |
 | No control (64), No control 0 (62) | Source coverage | A requirement with none: Attention (warning) `No control`. As a header count: plain number |
 | Mapped (65), Mapped 33 (63) | Not a status | Plain count: `2 controls`, `33 mapped` |

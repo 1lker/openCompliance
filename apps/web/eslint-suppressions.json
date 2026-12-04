@@ -96,7 +96,7 @@
   },
   "src/members/MemberTable.tsx": {
     "no-restricted-syntax": {
-      "count": 6
+      "count": 4
     }
   },
   "src/members/MembersView.tsx": {

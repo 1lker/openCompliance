@@ -3,40 +3,6 @@
   overflow-wrap: anywhere;
 }
 
-.prowler-badge {
-  block-size: auto;
-  border: 1px solid transparent;
-  font-weight: var(--font-weight-medium);
-}
-
-.prowler-badge-label {
-  white-space: normal;
-}
-
-.prowler-badge-neutral {
-  background-color: var(--color-background-gray);
-  color: var(--color-text-gray);
-  border-color: var(--color-border);
-}
-
-.prowler-badge-warning {
-  background-color: var(--color-background-yellow);
-  color: var(--color-text-yellow);
-  border-color: light-dark(
-    color-mix(in srgb, var(--color-border-yellow) 80%, transparent),
-    color-mix(in srgb, var(--color-border-yellow) 45%, transparent)
-  );
-}
-
-.prowler-badge-error {
-  background-color: var(--color-background-red);
-  color: var(--color-text-red);
-  border-color: light-dark(
-    color-mix(in srgb, var(--color-border-red) 75%, transparent),
-    color-mix(in srgb, var(--color-border-red) 40%, transparent)
-  );
-}
-
 .prowler-code {
   display: inline-block;
   max-inline-size: 100%;

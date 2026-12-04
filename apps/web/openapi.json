@@ -1543,6 +1543,100 @@
         }
       }
     },
+    "/api/audit-engagements/{id}/findings/{finding_id}/reports/{report_id}/file": {
+      "get": {
+        "tags": [
+          "audit_engagement"
+        ],
+        "operationId": "downloadAuditExternalReportFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "finding_id",
+            "in": "path",
+            "description": "External finding ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "report_id",
+            "in": "path",
+            "description": "Selected report ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The selected report's stored file as an attachment, never rendered inline",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Report or its stored file unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Stored bytes are missing or no longer match their hash",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private document storage is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/audit-engagements/{id}/github-window-sample": {
       "post": {
         "tags": [
@@ -8617,6 +8711,189 @@
         }
       }
     },
+    "/api/external-findings/{id}/report-files": {
+      "post": {
+        "tags": [
+          "external_findings::report_files"
+        ],
+        "operationId": "uploadExternalReportFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "External finding ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "workspaceId",
+            "in": "query",
+            "description": "Active workspace",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "query",
+            "description": "Signed-in tester",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "query",
+            "description": "Idempotency key for this upload",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "fileName",
+            "in": "query",
+            "description": "Original file name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The original report bytes, checked like a document upload. The server computes the SHA-256 and takes no digest from the client.",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Original upload for the exact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportFile"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Report file stored; name it as reportFileId when recording the report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportFile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid metadata, a file name with control or bidirectional characters, or an empty file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Request origin or session binding refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Finding unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Request ID already belongs to a different upload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File exceeds the document size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "File type is not on the document allow-list, or the file name or leading bytes do not match it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "File could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private document storage is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/external-findings/{id}/reports": {
       "post": {
         "tags": [
@@ -8666,7 +8943,7 @@
             }
           },
           "400": {
-            "description": "Invalid input",
+            "description": "Invalid input, a digest sent with a stored file, or a report file this tester did not upload to this finding",
             "content": {
               "application/json": {
                 "schema": {
@@ -8707,6 +8984,91 @@
           },
           "409": {
             "description": "Report sequence, date, or request ID conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/external-findings/{id}/reports/{report_id}/file": {
+      "get": {
+        "tags": [
+          "external_findings::report_files"
+        ],
+        "operationId": "downloadExternalReportFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "External finding ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "report_id",
+            "in": "path",
+            "description": "Report ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The stored report bytes as an attachment, never rendered inline",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Finding, report or stored file unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Stored bytes are missing or no longer match their hash",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Private document storage is not configured",
             "content": {
               "application/json": {
                 "schema": {
@@ -17277,6 +17639,13 @@
             "type": "string",
             "format": "date-time"
           },
+          "reportFileId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Stored report file a report file download read."
+          },
           "reviewerDisplayName": {
             "type": [
               "string",
@@ -22954,7 +23323,8 @@
           {
             "type": "object",
             "required": [
-              "reports"
+              "reports",
+              "reportFileLimits"
             ],
             "properties": {
               "nextBeforeRevision": {
@@ -22963,6 +23333,17 @@
                   "null"
                 ],
                 "format": "int32"
+              },
+              "reportFileLimits": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DocumentLimits",
+                    "description": "Limits for attaching the original report file; null when private document storage is\nnot configured, so only the custodian reference can be recorded."
+                  }
+                ]
               },
               "reports": {
                 "type": "array",
@@ -27407,8 +27788,6 @@
             "type": "object",
             "required": [
               "assessedOn",
-              "documentReference",
-              "documentDigest",
               "summary",
               "outcome"
             ],
@@ -27418,15 +27797,28 @@
                 "format": "date"
               },
               "documentDigest": {
-                "type": "string",
-                "description": "SHA-256 of the exact document bytes, prefixed with sha256:."
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "SHA-256 of the exact document bytes the custodian keeps, prefixed with sha256:. Never sent\nwith reportFileId: the server computes a stored file's digest itself."
               },
               "documentReference": {
-                "type": "string",
-                "description": "Opaque reference to a document retained by the testing organization."
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Opaque reference to a document the testing organization keeps. Send it with\ndocumentDigest only when the report stays with the custodian."
               },
               "outcome": {
                 "$ref": "#/components/schemas/ReportOutcome"
+              },
+              "reportFileId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The original report file uploaded to this finding by the same tester."
               },
               "summary": {
                 "type": "string"
@@ -28088,7 +28480,6 @@
           "recordedByMemberId",
           "assessedOn",
           "recordedAt",
-          "documentReference",
           "documentDigest",
           "summary",
           "outcome",
@@ -28100,10 +28491,26 @@
             "format": "date"
           },
           "documentDigest": {
-            "type": "string"
+            "type": "string",
+            "description": "SHA-256 of the report bytes, prefixed with sha256:. For a stored file the server computed it."
           },
           "documentReference": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Custodian reference of a report that stays with the custodian; absent when the file is stored."
+          },
+          "file": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReportFile",
+                "description": "The stored original report file, when the tester attached one."
+              }
+            ]
           },
           "findingId": {
             "type": "string"
@@ -28131,6 +28538,41 @@
           },
           "summary": {
             "type": "string"
+          }
+        }
+      },
+      "ReportFile": {
+        "type": "object",
+        "description": "An original report file the server stored for a finding.",
+        "required": [
+          "id",
+          "fileName",
+          "sizeBytes",
+          "contentType",
+          "digest",
+          "uploadedAt"
+        ],
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string",
+            "description": "SHA-256 the server computed over the stored bytes, prefixed with sha256:."
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "uploadedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

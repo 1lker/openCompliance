@@ -165,10 +165,10 @@ pub(crate) struct NewVersion {
 }
 
 /// The validated bytes of one upload, hashed by the server.
-struct Received {
-    digest: String,
-    content_type: String,
-    file_name: String,
+pub(crate) struct Received {
+    pub(crate) digest: String,
+    pub(crate) content_type: String,
+    pub(crate) file_name: String,
     bytes: Bytes,
 }
 
@@ -342,18 +342,23 @@ pub(crate) async fn upload(
     query: Result<Query<NewDocument>, QueryRejection>,
     body: Body,
 ) -> Result<(StatusCode, Json<DocumentUpload>), ApiFailure> {
-    let (mut tx, member) = documents_operator(&state, &headers, true, None).await?;
-    let limits = configured(limits);
-    let Query(input) = query.map_err(|_| invalid())?;
-    bind_request(
-        &member,
-        &input.workspace_id,
-        &input.member_id,
-        &input.request_id,
-    )?;
-    let title = text(&input.title, TITLE_LIMIT)?;
+    let input = query.ok().map(|Query(input)| input);
+    // The body streams with no pooled connection held: access is checked before it is read and
+    // again, in the transaction that stores it, after it arrived.
+    let (tx, _, _) = new_document_scope(&state, &headers, input.as_ref()).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    let input = input.ok_or_else(invalid)?;
     storage(&state)?;
-    let received = receive(&limits, &headers, &input.file_name, &input.sha256, body).await?;
+    let limits = configured(limits);
+    let received = receive(
+        &limits,
+        &headers,
+        &input.file_name,
+        Some(&input.sha256),
+        body,
+    )
+    .await?;
+    let (mut tx, member, title) = new_document_scope(&state, &headers, Some(&input)).await?;
 
     if let Some(upload) = upload_by_request(&mut tx, &member, &input.request_id).await? {
         let same = same_document_upload(&upload, &title, &input, &received);
@@ -391,6 +396,24 @@ pub(crate) async fn upload(
     store_and_finish(&state, tx, member, id, 1, &input.request_id, received).await
 }
 
+/// The signed-in operator bound to this upload request, and the document title it names.
+async fn new_document_scope(
+    state: &AppState,
+    headers: &HeaderMap,
+    input: Option<&NewDocument>,
+) -> Result<(Transaction<'static, Postgres>, Member, String), ApiFailure> {
+    let (tx, member) = documents_operator(state, headers, true, None).await?;
+    let input = input.ok_or_else(invalid)?;
+    bind_request(
+        &member,
+        &input.workspace_id,
+        &input.member_id,
+        &input.request_id,
+    )?;
+    let title = text(&input.title, TITLE_LIMIT)?;
+    Ok((tx, member, title))
+}
+
 #[utoipa::path(
     post, path = "/api/documents/{id}/versions", operation_id = "uploadEvidenceDocumentVersion",
     params(
@@ -425,18 +448,23 @@ pub(crate) async fn upload_version(
     body: Body,
 ) -> Result<(StatusCode, Json<DocumentUpload>), ApiFailure> {
     let id = positive_id(&id)?;
-    let (mut tx, member) = documents_operator(&state, &headers, true, Some(id)).await?;
-    let limits = configured(limits);
-    workspace_document(&mut tx, &member, id, true).await?;
-    let Query(input) = query.map_err(|_| invalid())?;
-    bind_request(
-        &member,
-        &input.workspace_id,
-        &input.member_id,
-        &input.request_id,
-    )?;
+    let input = query.ok().map(|Query(input)| input);
+    // The body streams with no pooled connection or document lock held: access is checked before
+    // it is read and again, in the transaction that stores it, after it arrived.
+    let (tx, _) = new_version_scope(&state, &headers, id, input.as_ref(), false).await?;
+    tx.commit().await.map_err(access::unavailable)?;
+    let input = input.ok_or_else(invalid)?;
     storage(&state)?;
-    let received = receive(&limits, &headers, &input.file_name, &input.sha256, body).await?;
+    let limits = configured(limits);
+    let received = receive(
+        &limits,
+        &headers,
+        &input.file_name,
+        Some(&input.sha256),
+        body,
+    )
+    .await?;
+    let (mut tx, member) = new_version_scope(&state, &headers, id, Some(&input), true).await?;
 
     if let Some(upload) = upload_by_request(&mut tx, &member, &input.request_id).await? {
         let same = upload.document.id == id.to_string() && received.matches(&upload.version);
@@ -452,6 +480,27 @@ pub(crate) async fn upload_version(
     .await
     .map_err(access::unavailable)?;
     store_and_finish(&state, tx, member, id, version, &input.request_id, received).await
+}
+
+/// The signed-in operator bound to this upload request, on a document of the workspace, locked
+/// when the version is about to be written.
+async fn new_version_scope(
+    state: &AppState,
+    headers: &HeaderMap,
+    id: i64,
+    input: Option<&NewVersion>,
+    lock: bool,
+) -> Result<(Transaction<'static, Postgres>, Member), ApiFailure> {
+    let (mut tx, member) = documents_operator(state, headers, true, Some(id)).await?;
+    workspace_document(&mut tx, &member, id, lock).await?;
+    let input = input.ok_or_else(invalid)?;
+    bind_request(
+        &member,
+        &input.workspace_id,
+        &input.member_id,
+        &input.request_id,
+    )?;
+    Ok((tx, member))
 }
 
 #[utoipa::path(
@@ -490,11 +539,7 @@ pub(crate) async fn download(
     .map_err(access::unavailable)?
     .ok_or_else(not_found)?;
     let store = storage(&state)?;
-    let digest = stored.digest.trim_start_matches(DIGEST_PREFIX);
-    let bytes = store.read(digest).await.map_err(|_| {
-        tracing::error!("Stored evidence document bytes are missing or changed");
-        api_error(StatusCode::INTERNAL_SERVER_ERROR, "document_unavailable")
-    })?;
+    let bytes = read_stored(store, stored.digest.trim_start_matches(DIGEST_PREFIX)).await?;
     record(
         &mut tx,
         &member,
@@ -505,6 +550,17 @@ pub(crate) async fn download(
     .await?;
     tx.commit().await.map_err(access::unavailable)?;
     Ok(attachment(&stored.content_type, &stored.file_name, bytes))
+}
+
+/// The stored bytes for a digest, checked against it on read.
+pub(crate) async fn read_stored(
+    store: &EvidenceStore,
+    digest: &str,
+) -> Result<Vec<u8>, ApiFailure> {
+    store.read(digest).await.map_err(|_| {
+        tracing::error!("Stored evidence document bytes are missing or changed");
+        api_error(StatusCode::INTERNAL_SERVER_ERROR, "document_unavailable")
+    })
 }
 
 /// Response headers that keep a stored document from rendering or running in the browser.
@@ -602,7 +658,7 @@ pub(crate) async fn version_exists(
 
 /// The upload limits the router carries, resolved only after the caller is authorized. A router
 /// built without them serves the documented defaults, so a refusal never depends on them.
-fn configured(limits: Option<Extension<DocumentLimits>>) -> DocumentLimits {
+pub(crate) fn configured(limits: Option<Extension<DocumentLimits>>) -> DocumentLimits {
     limits.map_or_else(DocumentLimits::default, |Extension(limits)| limits)
 }
 
@@ -725,7 +781,7 @@ async fn insert_event(
     Ok(())
 }
 
-fn bind_request(
+pub(crate) fn bind_request(
     member: &Member,
     workspace_id: &str,
     member_id: &str,
@@ -752,12 +808,13 @@ pub(crate) fn storage(state: &AppState) -> Result<&EvidenceStore, ApiFailure> {
     })
 }
 
-/// Checks name, type, size, content and the declared hash before anything is stored.
-async fn receive(
+/// Checks name, type, size, content and, when the client declares one, its hash before anything
+/// is stored. The digest kept is always the one the server computes over the bytes it received.
+pub(crate) async fn receive(
     limits: &DocumentLimits,
     headers: &HeaderMap,
     file_name: &str,
-    declared: &str,
+    declared: Option<&str>,
     body: Body,
 ) -> Result<Received, ApiFailure> {
     let file_name = text(file_name, FILE_NAME_LIMIT)?;
@@ -765,9 +822,13 @@ async fn receive(
         return Err(invalid());
     }
     let declared = declared
-        .strip_prefix(DIGEST_PREFIX)
-        .filter(|digest| evidence_store::validate_digest(digest).is_ok())
-        .ok_or_else(invalid)?;
+        .map(|declared| {
+            declared
+                .strip_prefix(DIGEST_PREFIX)
+                .filter(|digest| evidence_store::validate_digest(digest).is_ok())
+                .ok_or_else(invalid)
+        })
+        .transpose()?;
     let type_not_allowed = || {
         api_error(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
@@ -786,7 +847,7 @@ async fn receive(
         return Err(type_not_allowed());
     }
     let digest = evidence_store::sha256(&bytes);
-    if digest != declared {
+    if declared.is_some_and(|declared| declared != digest) {
         return Err(api_error(StatusCode::BAD_REQUEST, "document_hash_mismatch"));
     }
     Ok(Received {
@@ -816,6 +877,25 @@ async fn read_limited(mut body: Body, max_bytes: usize) -> Result<Bytes, ApiFail
 }
 
 impl Received {
+    pub(crate) fn size(&self) -> Result<i64, ApiFailure> {
+        i64::try_from(self.bytes.len()).map_err(|_| invalid())
+    }
+
+    /// Writes the bytes to private storage and confirms the store kept them under their digest.
+    pub(crate) async fn write(&self, store: &EvidenceStore) -> Result<(), ApiFailure> {
+        let stored = store.write(self.bytes.to_vec()).await.map_err(|_| {
+            tracing::error!("Evidence document bytes could not be stored");
+            api_error(StatusCode::INTERNAL_SERVER_ERROR, "document_unavailable")
+        })?;
+        if stored != self.digest {
+            return Err(api_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "document_unavailable",
+            ));
+        }
+        Ok(())
+    }
+
     fn matches(&self, version: &DocumentVersion) -> bool {
         version.digest.trim_start_matches(DIGEST_PREFIX) == self.digest
             && version.content_type == self.content_type
@@ -868,10 +948,11 @@ async fn store_and_finish(
     outcome
 }
 
-/// Removes an object no version row or capture names. A failed check keeps the object.
-async fn discard_unreferenced(pool: &PgPool, store: &EvidenceStore, digest: &str) {
+/// Removes an object no version row, report file or capture names. A failed check keeps the object.
+pub(crate) async fn discard_unreferenced(pool: &PgPool, store: &EvidenceStore, digest: &str) {
     let referenced = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS (SELECT 1 FROM evidence_document_versions WHERE content_digest = $1)
+             OR EXISTS (SELECT 1 FROM external_finding_report_files WHERE content_digest = $1)
              OR EXISTS (SELECT 1 FROM github_change_captures WHERE artifact_digest = $1)",
     )
     .bind(digest)
@@ -897,17 +978,8 @@ async fn store_version(
     request_id: &str,
     received: Received,
 ) -> Result<(), ApiFailure> {
-    let size = i64::try_from(received.bytes.len()).map_err(|_| invalid())?;
-    let stored = store.write(received.bytes.to_vec()).await.map_err(|_| {
-        tracing::error!("Evidence document bytes could not be stored");
-        api_error(StatusCode::INTERNAL_SERVER_ERROR, "document_unavailable")
-    })?;
-    if stored != received.digest {
-        return Err(api_error(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "document_unavailable",
-        ));
-    }
+    let size = received.size()?;
+    received.write(store).await?;
     sqlx::query(
         "INSERT INTO evidence_document_versions
             (workspace_id, document_id, version, content_digest, size_bytes, content_type, file_name,

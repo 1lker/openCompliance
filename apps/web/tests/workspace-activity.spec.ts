@@ -19,6 +19,7 @@ const first = {
   auditEngagementId: null,
   auditItemId: null,
 } satisfies LegacyEvent;
+const reportFileDownload = "external_report_file_downloaded";
 const longCheckId = `check-${"a".repeat(250)}`;
 const older = {
   ...first,
@@ -226,7 +227,54 @@ test("names who acted and the member each event concerns", async ({ page }) => {
   }
 });
 
-test("rejects incomplete, invalid and unexpected control or policy targets", async ({ page }) => {
+test("lists a report file download with its finding, report and file, and rejects a page with one bad download", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const privateFields = {
+    fileName: "Northwind external pentest 2026.pdf",
+    documentDigest: `sha256:${"4".repeat(64)}`,
+  };
+  const throughFinding = {
+    ...first, ...privateFields, id: "40", kind: reportFileDownload, memberId: "aisha-khan",
+    externalFindingId: "finding-101", auditItemId: "report-1", reportFileId: "41",
+  };
+  const throughEngagement = { ...throughFinding, id: "39", memberId: "marta-ruiz", auditEngagementId: "eng-q4" };
+  const olderDownload = { ...throughFinding, id: "38", reportFileId: "42" };
+  const withoutFile = { ...olderDownload, id: "37", reportFileId: undefined };
+  await page.route(activityPath, (route) => {
+    const before = new URL(route.request().url()).searchParams.get("before");
+    return route.fulfill({ json: before === null
+      ? { access: operator, events: [throughFinding, throughEngagement], nextBefore: throughEngagement.id }
+      : { access: operator, events: [olderDownload, withoutFile], nextBefore: withoutFile.id } });
+  });
+
+  await page.goto("/?view=activity");
+  const list = activityList(page);
+  const downloads = list.getByRole("listitem").filter({ hasText: "External report file downloaded" });
+  await expect(downloads).toHaveCount(2);
+
+  const finding = downloads.filter({ hasText: "Member: aisha-khan" });
+  await expect(finding).toContainText("External finding: finding-101");
+  await expect(finding).toContainText("Audit item: report-1");
+  await expect(finding).toContainText("Report file: 41");
+  await expect(finding).not.toContainText("Audit engagement:");
+  await expect(finding.locator("time")).toHaveAttribute("datetime", first.recordedAt);
+
+  const reviewer = downloads.filter({ hasText: "Member: marta-ruiz" });
+  await expect(reviewer).toContainText("Audit engagement: eng-q4");
+  await expect(reviewer).toContainText("External finding: finding-101");
+  await expect(reviewer).toContainText("Audit item: report-1");
+  await expect(reviewer).toContainText("Report file: 41");
+  for (const value of Object.values(privateFields)) await expect(list).not.toContainText(value);
+  await expect(list.getByRole("link")).toHaveCount(0);
+
+  // The page is decoded as a whole: one download without its file refuses its valid neighbour too.
+  await page.getByRole("button", { name: "Load older activity", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText("Could not load older activity.");
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await expect(list).not.toContainText("Report file: 42");
+});
+
+test("rejects incomplete, invalid and unexpected control, policy or report file targets", async ({ page }) => {
   await mockSession(page, () => operator);
   const invalid = { ...first, id: "9007199254740994", kind: "control_created", memberId: "invalid-event-member" };
   const invalidTargets = [
@@ -241,6 +289,11 @@ test("rejects incomplete, invalid and unexpected control or policy targets", asy
     { policyId: "12", policyRevision: 1, kind: "signed_in" },
     { policyId: "12", policyRevision: 1, kind: "policy_revision_recorded", checkId: "unexpected-check" },
     { policyId: "12", policyRevision: 1, kind: "policy_revision_reviewed", applicabilityStatementId: "7" },
+    { kind: reportFileDownload, externalFindingId: "finding-101", auditItemId: "report-1" },
+    { kind: reportFileDownload, externalFindingId: "finding-101", auditItemId: "report-1", reportFileId: "0" },
+    { kind: reportFileDownload, externalFindingId: null, auditItemId: "report-1", reportFileId: "41" },
+    { kind: reportFileDownload, externalFindingId: "finding-101", auditItemId: null, reportFileId: "41" },
+    { kind: "signed_in", externalFindingId: "finding-101", auditItemId: "report-1", reportFileId: "41" },
   ] as const;
   let target: (typeof invalidTargets)[number] = invalidTargets[0];
   await page.route(activityPath, (route) => {

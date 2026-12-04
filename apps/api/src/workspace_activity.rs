@@ -74,6 +74,9 @@ struct ActivityEvent {
     #[schema(required = true)]
     #[sqlx(json(nullable))]
     previous_member: Option<PersonRef>,
+    /// Stored report file a report file download read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    report_file_id: Option<String>,
     /// Title of the audit engagement the event is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     audit_engagement_title: Option<String>,
@@ -154,6 +157,7 @@ pub(crate) async fn list(
                 a.policy_id::text AS policy_id, a.policy_revision,
                 a.actor_member_id, a.previous_role, a.role, a.previous_member_id,
                 a.document_id::text AS document_id, a.document_version,
+                a.report_file_id::text AS report_file_id,
                 engagement.title AS audit_engagement_title,
                 reviewer.display_name AS reviewer_display_name,
                 change.reason AS access_change_reason,

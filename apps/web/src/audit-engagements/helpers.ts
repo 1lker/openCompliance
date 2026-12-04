@@ -220,7 +220,7 @@ export function isExternalReport(value: unknown): value is ExternalReport {
     && (value.recordedBy === undefined || isPersonOf(value.recordedBy, value.recordedByMemberId))
     && isValidIsoDate(value.assessedOn)
     && isTimestamp(value.recordedAt)
-    && isNonEmptyString(value.documentReference)
+    && (isNonEmptyString(value.documentReference) || (isRecord(value.file) && isNonEmptyString(value.file.fileName)))
     && isNonEmptyString(value.documentDigest)
     && typeof value.summary === "string"
     && isReportOutcome(value.outcome);
