@@ -196,6 +196,7 @@ test.describe("statuses", () => {
     "lifecycle-engagement-access_scheduled": "plain",
     "lifecycle-engagement-released": "on",
     "lifecycle-engagement-completed": "done",
+    "lifecycle-stored_file-reference_only": "plain",
     "lifecycle-exception-pending": "progress",
     "lifecycle-exception-rejected": "plain",
     "lifecycle-delivery-failed": "failure",

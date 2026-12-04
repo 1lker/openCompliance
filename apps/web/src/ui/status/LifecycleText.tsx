@@ -93,6 +93,7 @@ export const LIFECYCLES = {
     superseded: plain("Superseded"),
   },
   evidence_request: { submitted: done("Submitted") },
+  stored_file: { reference_only: plain("Reference only, no stored file") },
   delivery: {
     sent: done("Sent"),
     queued: progress("Queued"),
