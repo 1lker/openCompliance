@@ -116,6 +116,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/{id}/assurance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["setAuditEngagementAssurance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}/checks/{check_id}/revisions/{digest}": {
         parameters: {
             query?: never;
@@ -142,6 +158,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["completeAuditEngagement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/audit-engagements/{id}/continuity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAuditEngagementContinuity"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2724,38 +2756,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/audit-engagements/{id}/assurance": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["setAuditEngagementAssurance"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/audit-engagements/{id}/continuity": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getAuditEngagementContinuity"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3022,6 +3022,13 @@ export interface components {
             memberId: string;
             role: components["schemas"]["Role"];
         };
+        /**
+         * @description The assurance an engagement gives. Point-in-time types (SOC 2 Type 1, ISO/IEC 27001 stage 1,
+         *     GDPR review) are judged at an as-of date; the others over an operating period. Engagements
+         *     recorded before types existed are unspecified and keep their period.
+         * @enum {string}
+         */
+        AssuranceType: "unspecified" | "soc2_type1" | "soc2_type2" | "iso27001_stage1" | "iso27001_stage2" | "iso27001_surveillance" | "gdpr_review";
         AttachEvidence: {
             checkId: string;
             evidenceRevisionDigest: string;
@@ -3156,14 +3163,24 @@ export interface components {
              * @description Reviewers who currently have the engagement.
              */
             activeReviewers: number;
+            /**
+             * Format: date
+             * @description The date a point-in-time engagement is judged at. Its period is that one day.
+             */
+            asOfOn?: string | null;
+            /** @description Absent for an engagement recorded before types, whose type is unspecified. */
+            assuranceType?: components["schemas"]["AssuranceType"];
+            auditorFirm?: string | null;
             /** Format: date-time */
             completedAt: string | null;
+            completedBy?: null | components["schemas"]["PersonRef"];
             completedByMemberId: string | null;
             /** Format: date-time */
             createdAt: string;
             createdBy?: null | components["schemas"]["PersonRef"];
             createdByDisplayName: string | null;
             createdByMemberId: string;
+            frameworkPack?: null | components["schemas"]["FrameworkPackRef"];
             id: string;
             /** @description Who invited the current member, when the current member is on the audit team. */
             invitedByDisplayName: string | null;
@@ -3172,6 +3189,7 @@ export interface components {
              * @description Selected checks and reports with no disposition yet.
              */
             itemsToReview: number;
+            lifecycle?: null | components["schemas"]["Lifecycle"];
             /** Format: date */
             periodFrom: string;
             /** @description Whether the period has not started, is in progress or has ended, judged on the server's UTC date. Independent of revocation. */
@@ -3195,22 +3213,11 @@ export interface components {
             revokedBy?: null | components["schemas"]["PersonRef"];
             revokedByDisplayName: string | null;
             revokedByMemberId?: string | null;
+            scopeEntries?: components["schemas"]["ScopeEntryRef"][] | null;
             /** @description Where the engagement stands for the audit team, judged on the server's UTC date. */
             state: components["schemas"]["EngagementState"];
             title: string;
             workspaceId: string;
-            /**
-             * Format: date
-             * @description The date a point-in-time engagement is judged at. Its period is that one day.
-             */
-            asOfOn?: string | null;
-            /** @description Absent for an engagement recorded before types, whose type is unspecified. */
-            assuranceType?: components["schemas"]["AssuranceType"];
-            auditorFirm?: string | null;
-            completedBy?: null | components["schemas"]["PersonRef"];
-            frameworkPack?: null | components["schemas"]["FrameworkPackRef"];
-            lifecycle?: null | components["schemas"]["Lifecycle"];
-            scopeEntries?: components["schemas"]["ScopeEntryRef"][] | null;
         };
         AuditEngagementDetail: {
             access: components["schemas"]["Member"];
@@ -3219,13 +3226,13 @@ export interface components {
             engagement: components["schemas"]["AuditEngagement"];
             githubWindowSample?: null | components["schemas"]["GitHubWindowSample"];
             manualEvidenceSelections?: components["schemas"]["ManualEvidenceSelection"][];
+            /** @description Policy revisions in force on the as-of date or during the period. */
+            policies?: components["schemas"]["SelectedPolicy"][];
             prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
             /** @description The audit team. Reviewers see the current team; operators also see removed reviewers. */
             reviewers: components["schemas"]["EngagementReviewer"][];
             selections: components["schemas"]["PinnedSelection"][];
             vendorIds?: string[];
-            /** @description Policy revisions in force on the as-of date or during the period. */
-            policies?: components["schemas"]["SelectedPolicy"][];
         };
         AuditEngagementPage: {
             access: components["schemas"]["Member"];
@@ -3369,6 +3376,17 @@ export interface components {
             source?: null | components["schemas"]["CheckSource"];
             status: components["schemas"]["CheckStatus"];
             title: string;
+        };
+        CheckContinuity: {
+            /** @description Intervals that are not complete. */
+            gaps: number;
+            /** @description The whole period in order, merged where the state does not change. */
+            intervals: components["schemas"]["ContinuityInterval"][];
+            /** @description The repository's name as GitHub last reported it. */
+            repository: string | null;
+            repositoryId: string;
+            /** @description The connector that collects the check's evidence. */
+            source: string;
         };
         CheckCursor: {
             /** Format: date-time */
@@ -3634,6 +3652,17 @@ export interface components {
             connector: components["schemas"]["ConnectorInventoryItem"];
             resources: components["schemas"]["ConnectorResourceCheck"][];
         };
+        ContinuityInterval: {
+            /** Format: date-time */
+            from: string;
+            /** @description The failure an incomplete window recorded. */
+            reason?: string | null;
+            state: components["schemas"]["ContinuityState"];
+            /** Format: date-time */
+            until: string;
+        };
+        /** @enum {string} */
+        ContinuityState: "complete" | "incomplete" | "not_collected" | "not_connected";
         Control: components["schemas"]["ControlDefinition"] & {
             /** Format: date-time */
             createdAt: string;
@@ -4178,6 +4207,20 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        EngagementContinuity: {
+            access: components["schemas"]["Member"];
+            checks: components["schemas"]["CheckContinuity"][];
+            /**
+             * Format: date-time
+             * @description Start of the period.
+             */
+            from: string;
+            /**
+             * Format: date-time
+             * @description End of the period, or the database's current time while the period is under way.
+             */
+            until: string;
+        };
         EngagementReviewer: {
             displayName: string | null;
             /** Format: date-time */
@@ -4669,6 +4712,19 @@ export interface components {
         FollowUpStatus: "open" | "responded" | "resolved" | "superseded";
         /** @enum {string} */
         Framework: "soc2" | "iso27001" | "nist_csf" | "cis_controls";
+        /** @description A framework pack version recorded in the workspace, named the way the pack routes name it. */
+        FrameworkPackKey: {
+            edition: string;
+            framework: string;
+            origin: components["schemas"]["Origin"];
+        };
+        /** @description The framework pack and edition the engagement is judged against. */
+        FrameworkPackRef: {
+            edition: string;
+            framework: string;
+            name: string;
+            origin: components["schemas"]["Origin"];
+        };
         FrameworkReference: {
             /** Format: int32 */
             controlRevision: number;
@@ -4969,12 +5025,12 @@ export interface components {
             githubRepositories?: null | components["schemas"]["GitHubRepositoryReport"];
             githubWindowSample?: null | components["schemas"]["GitHubWindowSample"];
             manualEvidence?: components["schemas"]["SelectedManualEvidence"][];
+            /** @description Policy revisions in force on the as-of date or during the period, with their text. */
+            policies?: components["schemas"]["SelectedPolicy"][];
             prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
             reports: components["schemas"]["Report"][];
             /** @description Frozen links on the selected statement whose exact receipt this engagement also selects. */
             statementReceiptLinks?: components["schemas"]["StatementReceiptLink"][];
-            /** @description Policy revisions in force on the as-of date or during the period, with their text. */
-            policies?: components["schemas"]["SelectedPolicy"][];
         };
         HandoffDocumentVersion: components["schemas"]["SelectedDocumentVersion"] & {
             /** @description Path of the exact bytes inside the package. Absent once access to the version was withdrawn. */
@@ -5132,6 +5188,12 @@ export interface components {
             /** Format: int32 */
             libraryVersion: number;
         };
+        /**
+         * @description Where the engagement is in its life: planned until it is released to the audit team, in
+         *     fieldwork until it is closed, then closed. Closing freezes selections and feedback.
+         * @enum {string}
+         */
+        Lifecycle: "planned" | "fieldwork" | "closed";
         LinkTreatmentControl: {
             controlId: string;
             /**
@@ -5527,6 +5589,11 @@ export interface components {
         PeriodPreviewRequest: {
             /**
              * Format: date
+             * @description As-of date of a point-in-time engagement: evidence up to and including it.
+             */
+            asOfOn?: string | null;
+            /**
+             * Format: date
              * @description First included UTC date of an operating period. Not with `asOfOn`.
              */
             periodFrom?: string | null;
@@ -5536,11 +5603,6 @@ export interface components {
              */
             periodUntil?: string | null;
             records: components["schemas"]["PeriodRecord"][];
-            /**
-             * Format: date
-             * @description As-of date of a point-in-time engagement: evidence up to and including it.
-             */
-            asOfOn?: string | null;
         };
         /** @description A record named for the period check. Check digests may be omitted to use the current revision. */
         PeriodRecord: {
@@ -6600,6 +6662,13 @@ export interface components {
             entries: components["schemas"]["ScopeRegisterEntry"][];
             nextBefore: string | null;
         };
+        /** @description A program scope entry the engagement covers, by its current name. */
+        ScopeEntryRef: {
+            id: string;
+            /** @description system, entity or environment. */
+            kind: string;
+            name: string;
+        };
         ScopeEntryResponse: {
             access: components["schemas"]["Member"];
             entry: components["schemas"]["ScopeRegisterEntry"];
@@ -6774,12 +6843,33 @@ export interface components {
             controlId: string;
             evidence: components["schemas"]["ManualEvidence"];
         };
+        /** @description A policy revision pinned to the engagement. The handoff also carries its text. */
+        SelectedPolicy: {
+            content?: string | null;
+            /**
+             * Format: date
+             * @description The day this revision came into force.
+             */
+            effectiveFrom: string;
+            policyId: string;
+            /** Format: int32 */
+            revision: number;
+            title: string;
+        };
         SelectedProwlerEvidence: {
             controlId: string;
             evidence: components["schemas"]["ProwlerEvidence"];
         };
         SetActivation: components["schemas"]["WriteBinding"] & {
             active: boolean;
+        };
+        SetAssurance: components["schemas"]["EngagementActor"] & {
+            /** @description A point-in-time type for an engagement with an as-of date, a period type for one with a period. */
+            assuranceType: components["schemas"]["AssuranceType"];
+            auditorFirm?: string | null;
+            frameworkPack?: null | components["schemas"]["FrameworkPackKey"];
+            /** @description Program scope entries of this workspace. Replaces the current list. */
+            scopeEntryIds?: string[];
         };
         SetupCheck: {
             access: components["schemas"]["Member"];
@@ -7598,96 +7688,6 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
-        /**
-         * @description The assurance an engagement gives. Point-in-time types (SOC 2 Type 1, ISO/IEC 27001 stage 1,
-         *     GDPR review) are judged at an as-of date; the others over an operating period. Engagements
-         *     recorded before types existed are unspecified and keep their period.
-         * @enum {string}
-         */
-        AssuranceType: "unspecified" | "soc2_type1" | "soc2_type2" | "iso27001_stage1" | "iso27001_stage2" | "iso27001_surveillance" | "gdpr_review";
-        CheckContinuity: {
-            /** @description Intervals that are not complete. */
-            gaps: number;
-            /** @description The whole period in order, merged where the state does not change. */
-            intervals: components["schemas"]["ContinuityInterval"][];
-            /** @description The repository's name as GitHub last reported it. */
-            repository: string | null;
-            repositoryId: string;
-            /** @description The connector that collects the check's evidence. */
-            source: string;
-        };
-        ContinuityInterval: {
-            /** Format: date-time */
-            from: string;
-            /** @description The failure an incomplete window recorded. */
-            reason?: string | null;
-            state: components["schemas"]["ContinuityState"];
-            /** Format: date-time */
-            until: string;
-        };
-        /** @enum {string} */
-        ContinuityState: "complete" | "incomplete" | "not_collected" | "not_connected";
-        EngagementContinuity: {
-            access: components["schemas"]["Member"];
-            checks: components["schemas"]["CheckContinuity"][];
-            /**
-             * Format: date-time
-             * @description Start of the period.
-             */
-            from: string;
-            /**
-             * Format: date-time
-             * @description End of the period, or the database's current time while the period is under way.
-             */
-            until: string;
-        };
-        /** @description A framework pack version recorded in the workspace, named the way the pack routes name it. */
-        FrameworkPackKey: {
-            edition: string;
-            framework: string;
-            origin: components["schemas"]["Origin"];
-        };
-        /** @description The framework pack and edition the engagement is judged against. */
-        FrameworkPackRef: {
-            edition: string;
-            framework: string;
-            name: string;
-            origin: components["schemas"]["Origin"];
-        };
-        /**
-         * @description Where the engagement is in its life: planned until it is released to the audit team, in
-         *     fieldwork until it is closed, then closed. Closing freezes selections and feedback.
-         * @enum {string}
-         */
-        Lifecycle: "planned" | "fieldwork" | "closed";
-        /** @description A program scope entry the engagement covers, by its current name. */
-        ScopeEntryRef: {
-            id: string;
-            /** @description system, entity or environment. */
-            kind: string;
-            name: string;
-        };
-        /** @description A policy revision pinned to the engagement. The handoff also carries its text. */
-        SelectedPolicy: {
-            content?: string | null;
-            /**
-             * Format: date
-             * @description The day this revision came into force.
-             */
-            effectiveFrom: string;
-            policyId: string;
-            /** Format: int32 */
-            revision: number;
-            title: string;
-        };
-        SetAssurance: components["schemas"]["EngagementActor"] & {
-            /** @description A point-in-time type for an engagement with an as-of date, a period type for one with a period. */
-            assuranceType: components["schemas"]["AssuranceType"];
-            auditorFirm?: string | null;
-            frameworkPack?: null | components["schemas"]["FrameworkPackKey"];
-            /** @description Program scope entries of this workspace. Replaces the current list. */
-            scopeEntryIds?: string[];
-        };
     };
     responses: never;
     parameters: never;
@@ -8250,6 +8250,78 @@ export interface operations {
             };
         };
     };
+    setAuditEngagementAssurance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetAssurance"];
+            };
+        };
+        responses: {
+            /** @description Type, framework pack, scope and auditor firm recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEngagement"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or actor binding refused */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Only operators state the assurance; the engagement, framework pack or a scope entry is unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The engagement is closed or revoked, or the type does not take the engagement's dates (assurance_type_dates_mismatch) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     readAuditCheckRevision: {
         parameters: {
             query?: never;
@@ -8358,6 +8430,56 @@ export interface operations {
             };
             /** @description The engagement is revoked */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getAuditEngagementContinuity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Collection continuity of each GitHub repository over the engagement period */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementContinuity"];
+                };
+            };
+            /** @description Sign-in required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Continuity could not be read */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -22438,128 +22560,6 @@ export interface operations {
                 };
             };
             /** @description The session could not be read */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    setAuditEngagementAssurance: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Audit engagement ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetAssurance"];
-            };
-        };
-        responses: {
-            /** @description Type, framework pack, scope and auditor firm recorded */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AuditEngagement"];
-                };
-            };
-            /** @description Invalid input */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Sign-in required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Origin or actor binding refused */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Only operators state the assurance; the engagement, framework pack or a scope entry is unavailable in this scope */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description The engagement is closed or revoked, or the type does not take the engagement's dates (assurance_type_dates_mismatch) */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
-    getAuditEngagementContinuity: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Audit engagement ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Collection continuity of each GitHub repository over the engagement period */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EngagementContinuity"];
-                };
-            };
-            /** @description Sign-in required */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Engagement unavailable in this scope */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-            /** @description Continuity could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
