@@ -536,6 +536,17 @@ async fn control_evidence_links_are_scoped_idempotent_and_pin_both_revisions() {
     let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
     let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
     let foreign = sign_in(&pool, &app, &foreign_workspace, "operator", Role::Operator).await;
+    let peer = sign_in(&pool, &app, &workspace, "peer", Role::Operator).await;
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
+         VALUES ($1, 'operator', 'Priya Shah'), ($2, 'operator', 'Foreign Operator'),
+                ($2, 'peer', 'Lena Fischer')",
+    )
+    .bind(&workspace)
+    .bind(&foreign_workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
     let initial_definition = json!({
         "workspaceId":workspace,"memberId":"operator","requestId":"control",
         "title":"Change approval","objective":"Review releases.","scope":"Production",
@@ -647,6 +658,10 @@ async fn control_evidence_links_are_scoped_idempotent_and_pin_both_revisions() {
     assert_eq!(retained["checkedAt"], "2026-01-01T00:00:00Z");
     assert_eq!(retained["evidenceRevisionDigest"], original_digest);
     assert_eq!(retained["linkedByMemberId"], "operator");
+    assert_eq!(
+        retained["linkedBy"],
+        json!({"id":"operator","displayName":"Priya Shah","active":true})
+    );
 
     sqlx::query(
         "UPDATE checks SET title='New check', status='passed', checked_at='2026-01-02'
@@ -845,6 +860,31 @@ async fn control_evidence_links_are_scoped_idempotent_and_pin_both_revisions() {
     let (_, review_state) = call(&app, &review_path, Some(&reviewer), None).await;
     assert_eq!(review_state["disposition"], "pending_review");
     assert_eq!(review_state["followUps"], json!([]));
+
+    // A member with no name here is not named from another workspace's profile of the same ID.
+    sqlx::query(
+        "INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+         VALUES ($1,'peer-check','Peer check','Synthetic','fixture/changes','2026-01-03','passed','Fixture')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, peer_review) = call(&app, "/api/checks/peer-check/review", Some(&operator), None).await;
+    let peer_digest = peer_review["evidenceRevisionDigest"].as_str().unwrap();
+    let mut peer_link = request(2, "peer-check", peer_digest);
+    peer_link["memberId"] = json!("peer");
+    let (status, linked) = call(&app, &path, Some(&peer), Some(peer_link)).await;
+    assert_eq!(status, StatusCode::CREATED, "{linked}");
+    assert_eq!(linked["link"]["linkedByMemberId"], "peer");
+    assert_eq!(
+        linked["link"]["linkedBy"],
+        json!({"id":"peer","displayName":"","active":true})
+    );
+    let (_, listed) = call(&app, &path, Some(&operator), None).await;
+    assert_eq!(listed["links"][0], linked["link"]);
+    assert!(!listed.to_string().contains("Lena Fischer"));
+    assert!(!listed.to_string().contains("Foreign Operator"));
 }
 
 #[tokio::test]
