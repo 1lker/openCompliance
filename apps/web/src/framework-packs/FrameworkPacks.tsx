@@ -89,6 +89,11 @@ function PackCatalogue({ access, onAccessChange }: Pick<Props, "access" | "onAcc
         current?.map((candidate) => (packKey(candidate) === packKey(updated) ? updated : candidate)));
       void queryClient.invalidateQueries({ queryKey: starterKeys.library(access), exact: true });
     },
+    onError: (failure) => {
+      if (!isScopeFailure(failure)) return;
+      setActivating(undefined);
+      onAccessChange(failure instanceof ApiError ? failure : undefined);
+    },
   });
   const busyKey = setActive.isPending && setActive.variables ? packKey(setActive.variables.pack) : undefined;
 

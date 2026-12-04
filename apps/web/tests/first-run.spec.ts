@@ -379,3 +379,36 @@ test("a link to the review opens it without a result, and a workspace with every
   await expect(drawer.getByRole("button", { name: "Continue" })).toBeDisabled();
   await expect(drawer.getByRole("button", { name: "Back" })).toBeEnabled();
 });
+
+const activationRoute = /\/api\/framework-packs\/shipped\/[^/]+\/[^/]+\/activation$/;
+
+/** What the shell shows once an access failure reaches it: 403 ends the access, 404 marks the workspace data stale. */
+function accessPathShown(page: Page, status: number) {
+  return status === 403
+    ? page.getByRole("alert").filter({ has: page.getByRole("heading", { name: "Workspace access unavailable" }) })
+    : page.getByRole("region", { name: "Workspace refresh status" });
+}
+
+for (const status of [403, 404]) {
+  test(`a ${status} when activating from the Frameworks list closes the confirmation and goes to the access path`, async ({ page }) => {
+    await mockWorkspace(page, ["eu-gdpr"]);
+    await page.route(activationRoute, (route) => route.fulfill({ status, json: { error: status === 403 ? "role_not_allowed" : "not_found" } }));
+    await page.goto("/frameworks");
+    await expect(page.getByText(/^1 of 3 frameworks active\./)).toBeVisible();
+    await page.getByRole("button", { name: "Activate ISO/IEC 27001" }).click();
+    const confirm = page.getByRole("alertdialog", { name: "Activate ISO/IEC 27001?" });
+    await confirm.getByRole("button", { name: "Activate framework" }).click();
+    await expect(accessPathShown(page, status)).toBeVisible();
+    await expect(confirm).toBeHidden();
+  });
+
+  test(`a ${status} when deactivating from the Frameworks list goes to the access path and offers no retry`, async ({ page }) => {
+    await mockWorkspace(page, ["eu-gdpr"]);
+    await page.route(activationRoute, (route) => route.fulfill({ status, json: { error: status === 403 ? "role_not_allowed" : "not_found" } }));
+    await page.goto("/frameworks");
+    await expect(page.getByText(/^1 of 3 frameworks active\./)).toBeVisible();
+    await page.getByRole("button", { name: "Deactivate GDPR" }).click();
+    await expect(accessPathShown(page, status)).toBeVisible();
+    await expect(notifications(page).getByRole("button", { name: "Retry" })).toHaveCount(0);
+  });
+}
