@@ -41,6 +41,7 @@ import RiskRegister from "./risk-register/RiskRegister";
 import VendorRegister from "./vendors/VendorRegister";
 import SetupCheck, { SetupCheckAction } from "./setup-check/SetupCheck";
 import { useSetupCheck } from "./setup-check/useSetupCheck";
+import { SigningKeySection } from "./handoff-package/SigningKeySection";
 import NotificationsView, { NOTIFICATIONS_DESCRIPTION, NotificationsAction } from "./notifications/NotificationsView";
 import { useNotifications } from "./notifications/useNotifications";
 import Roadmap from "./Roadmap";
@@ -296,7 +297,10 @@ function WorkspaceApp({
     content = verifyingNavigation ? (
       <WorkspacePending view="setup-check" />
     ) : (
-      <SetupCheck state={setupCheck.state} onRerun={setupCheck.rerun} />
+      <VStack gap={6}>
+        <SetupCheck state={setupCheck.state} onRerun={setupCheck.rerun} />
+        <SigningKeySection key={sessionKey} access={access} onAccessChange={onAccessChange} />
+      </VStack>
     );
   } else if (view === "notifications" && access?.role === "operator") {
     content = verifyingNavigation ? (

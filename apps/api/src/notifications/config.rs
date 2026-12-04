@@ -5,7 +5,7 @@ use url::Url;
 use crate::{my_work, oidc_routes::setting};
 
 /// Reads one setting; empty values count as unset.
-type Lookup<'a> = &'a dyn Fn(&str) -> Option<String>;
+pub(crate) type Lookup<'a> = &'a dyn Fn(&str) -> Option<String>;
 
 const SMTP_HOST: &str = "OPEN_COMPLIANCE_SMTP_HOST";
 const SMTP_PORT: &str = "OPEN_COMPLIANCE_SMTP_PORT";
@@ -90,7 +90,9 @@ fn number<T: std::str::FromStr + PartialOrd + Copy>(
     })
 }
 
-fn secret_file(lookup: Lookup<'_>, key: &str) -> io::Result<String> {
+/// Reads a secret from the file a setting names; trailing line breaks are dropped and an empty
+/// file is invalid.
+pub(crate) fn secret_file(lookup: Lookup<'_>, key: &str) -> io::Result<String> {
     let path = lookup(key).ok_or_else(|| invalid(key))?;
     let value = fs::read_to_string(path).map_err(|_| invalid(key))?;
     let value = value.trim_end_matches(['\r', '\n']).to_owned();

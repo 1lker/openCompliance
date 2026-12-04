@@ -1,0 +1,175 @@
+import { expect, test, type Page } from "@playwright/test";
+import type { components } from "../src/generated/schema";
+import { scanAccessibility } from "./support/accessibility";
+import { releasedTeam } from "./support/auditTeam";
+import { routeChecks } from "./support/checkRoutes";
+import { person } from "./support/people";
+
+type HandoffExport = components["schemas"]["HandoffExport"];
+type SigningKey = components["schemas"]["SigningKey"];
+
+const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } as const;
+const priya = person("priya-shah", "Priya Shah");
+const daniel = person("daniel-okafor", "Daniel Okafor");
+const engagement = {
+  id: "soc2-fieldwork", workspaceId: "northwind", title: "SOC 2 Type II fieldwork", ...releasedTeam,
+  createdByMemberId: "priya-shah", periodFrom: "2026-07-01", periodUntil: "2026-12-31", periodState: "in_progress",
+  createdAt: "2026-11-02T09:00:00Z", createdBy: priya,
+} satisfies components["schemas"]["AuditEngagement"];
+const activeFingerprint = "3f1c 9a0e 7b42 d815 60ac e93b 2d7f 41c8 a5e0 9b36 0c72 f4d1 18be 6a09 c3f5 72e4";
+const retiredFingerprint = "b04e 1d9a 62f3 8c57 e1a0 4b92 7d3c 05f8 9e61 a2d4 c7b0 3f15 86ea 2c49 d0b7 5a13";
+const newFingerprint = "61d2 0f8b 93ce 4a17 b5e6 2c09 d84f 7a31 e0b9 5c62 1f4a 8d73 c2e5 09b6 47fa 3d18";
+const pastExports: HandoffExport[] = [
+  {
+    id: "2", exportedAt: "2026-12-01T15:42:00Z", exportedBy: daniel, engagementState: "open",
+    packageDigest: `sha256:${"7c3e9a41".repeat(8)}`, packageSize: 2_418_903, keyFingerprint: activeFingerprint,
+  },
+  {
+    id: "1", exportedAt: "2026-11-20T10:05:00Z", exportedBy: priya, engagementState: "open",
+    packageDigest: `sha256:${"e2b15d08".repeat(8)}`, packageSize: 1_906_112, keyFingerprint: retiredFingerprint,
+  },
+];
+const keys: SigningKey[] = [
+  {
+    id: "2", publicKey: "6Zw1E1y8mJ5o0b3+VtqN6pQhVYw0k1u8b0r2mJx4n7A=", fingerprint: activeFingerprint,
+    activatedAt: "2026-11-24T08:30:00Z", retiredAt: null, createdBy: priya, createdForExportId: null,
+  },
+  {
+    id: "1", publicKey: "q3s7HkPz1wF0b9cXr2LmV5uT8yN4eJ6aD1gK0oQ3iZE=", fingerprint: retiredFingerprint,
+    activatedAt: "2026-11-02T09:00:00Z", retiredAt: "2026-11-24T08:30:00Z", createdBy: null, createdForExportId: "1",
+  },
+];
+
+async function expectAccessible(page: Page) {
+  const results = await scanAccessibility(page, (axe) =>
+    axe.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"]));
+  expect(results.violations.map(({ id }) => id)).toEqual([]);
+}
+
+async function expectNoHorizontalOverflow(page: Page) {
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(width).toBeLessThanOrEqual(page.viewportSize()!.width);
+}
+
+async function mockEngagement(page: Page, history: { signingConfigured: boolean; signingFingerprint: string | null; exports: HandoffExport[] }) {
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await routeChecks(page, (route) => route.fulfill({ json: { access: operator, checks: [] } }));
+  await page.route("**/api/external-findings", (route) => route.fulfill({ json: { findings: [], nextAfter: null } }));
+  await page.route("**/api/audit-engagements", (route) => route.fulfill({
+    json: { access: operator, engagements: [engagement], nextAfter: null },
+  }));
+  await page.route(`**/api/audit-engagements/${engagement.id}`, (route) => route.fulfill({
+    json: { access: operator, engagement, selections: [] },
+  }));
+  await page.route(`**/api/audit-engagements/${engagement.id}/feedback*`, (route) => route.fulfill({
+    json: { access: operator, entries: [], nextBefore: null },
+  }));
+  await page.route(`**/api/audit-engagements/${engagement.id}/exports`, (route) => route.fulfill({
+    json: { access: operator, ...history, nextAfter: null },
+  }));
+}
+
+async function openPanel(page: Page) {
+  await page.goto(`/?view=engagements&engagement=${engagement.id}`);
+  await page.getByRole("button", { name: "Export handoff", exact: true }).click();
+  return page.getByRole("dialog", { name: "Export handoff package" });
+}
+
+test("lists every exported package with who exported it, when and its digest, beside the signing fingerprint", async ({ page }) => {
+  await mockEngagement(page, { signingConfigured: true, signingFingerprint: activeFingerprint, exports: pastExports });
+  const exports: unknown[] = [];
+  await page.route(`**/api/audit-engagements/${engagement.id}/export`, (route) => {
+    exports.push(route.request().postDataJSON());
+    return route.fulfill({ status: 200, contentType: "application/zip", body: Buffer.from("PK\u0005\u0006") });
+  });
+
+  const panel = await openPanel(page);
+  const past = panel.getByRole("list", { name: "Past exports" });
+  await expect(past.getByRole("listitem")).toHaveCount(2);
+  await expect(past.getByRole("listitem").first()).toContainText("Daniel Okafor");
+  await expect(past.getByRole("listitem").first()).toContainText("Open at export");
+  await expect(past.getByRole("button", { name: "Copy manifest digest" })).toHaveCount(2);
+  await expect(panel.getByRole("button", { name: "Copy signing key fingerprint" })).toBeVisible();
+  await expect(panel.getByText(activeFingerprint, { exact: true })).toBeVisible();
+  await expect(panel.getByText("no certification decision and no audit opinion", { exact: false })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await expectAccessible(page);
+
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    panel.getByRole("button", { name: "Export package", exact: true }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("open-compliance-audit-handoff.zip");
+  expect(exports).toEqual([{ workspaceId: operator.workspaceId, memberId: operator.memberId }]);
+  await expect(page.getByLabel("Notifications").getByText("Package exported", { exact: true })).toBeVisible();
+});
+
+test("refuses to export until signing is set up, and says who sets it up", async ({ page }) => {
+  await mockEngagement(page, { signingConfigured: false, signingFingerprint: null, exports: [] });
+  let exports = 0;
+  await page.route(`**/api/audit-engagements/${engagement.id}/export`, (route) => {
+    exports += 1;
+    return route.fulfill({ status: 409, json: { error: "handoff_signing_not_configured" } });
+  });
+
+  const panel = await openPanel(page);
+  await expect(panel.getByText("Signing is not set up", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Export package", exact: true })).toBeDisabled();
+  await expect(panel.getByRole("heading", { name: "No package exported yet" })).toBeVisible();
+  expect(exports).toBe(0);
+  await expectAccessible(page);
+});
+
+test("rotates the signing key after a confirmation, keeps the retired key listed and retries with the same request", async ({ page }) => {
+  await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
+  await page.route(/\/api\/workspace\/setup-check(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, checkedAt: "2026-12-03T09:30:00Z", ready: true, nextStep: "open_evidence",
+      probes: [
+        { id: "oidc_discovery", status: "ok", code: "issuer_discovered" },
+        { id: "github_app", status: "ok", code: "repository_visible" },
+        { id: "active_operator", status: "ok", code: "operator_present" },
+      ] },
+  }));
+  let current = keys;
+  await page.route("**/api/handoff-signing-keys", (route) => route.fulfill({
+    json: { access: operator, configured: true, keys: current, nextAfter: null },
+  }));
+  const rotations: Array<Record<string, unknown>> = [];
+  await page.route("**/api/handoff-signing-keys/rotate", (route) => {
+    rotations.push(route.request().postDataJSON());
+    if (rotations.length === 1) return route.fulfill({ status: 503, json: { error: "unavailable" } });
+    current = [
+      { ...keys[0]!, id: "3", fingerprint: newFingerprint, activatedAt: "2026-12-04T07:00:00Z" },
+      { ...keys[0]!, retiredAt: "2026-12-04T07:00:00Z" },
+      keys[1]!,
+    ];
+    return route.fulfill({ json: { access: operator, configured: true, keys: current, nextAfter: null } });
+  });
+
+  await page.goto("/?view=setup-check");
+  const list = page.getByRole("list", { name: "Signing keys" });
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await expect(list.getByRole("listitem").first()).toContainText("Active");
+  await expect(list.getByRole("listitem").nth(1)).toContainText("Retired");
+  await expect(list.getByText(retiredFingerprint, { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Rotate key", exact: true }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Rotate the signing key?" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await expectNoHorizontalOverflow(page);
+  await expectAccessible(page);
+
+  await dialog.getByRole("button", { name: "Rotate key", exact: true }).click();
+  await expect(dialog).toContainText("The key was not rotated. Try again.");
+  await dialog.getByRole("button", { name: "Rotate key", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByLabel("Notifications").getByText("Signing key rotated", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Audit handoff signing" })).toBeFocused();
+  await expect(list.getByRole("listitem")).toHaveCount(3);
+  expect(rotations).toHaveLength(2);
+  expect(rotations[1]).toEqual(rotations[0]);
+  expect(rotations[0]).toEqual({
+    workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.stringMatching(/^rotate-key/),
+  });
+});
