@@ -11,7 +11,7 @@ const reviewer = { workspaceId: "alpha", memberId: "auditor", role: "reviewer" }
 const engagement = {
   id: "audit-1", workspaceId: "alpha", title: "Access review assessment", ...releasedTeam,
   createdByMemberId: "operator", periodFrom: "2026-11-01", periodUntil: "2026-12-01", periodState: "ended", createdAt: "2026-12-02T12:00:00Z",
-  reviewer: person("auditor", "Daniel Okafor"), createdBy: person("operator", "Priya Shah"),
+  createdBy: person("operator", "Priya Shah"),
 } satisfies components["schemas"]["AuditEngagement"];
 const control = {
   id: "12", title: "Quarterly access review", objective: "Confirm timely review", scope: "Production",

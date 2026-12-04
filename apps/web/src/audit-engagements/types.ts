@@ -4,7 +4,7 @@ import type { components, paths } from "../generated/schema";
 import type { OptionalPeople } from "../people/personRecord";
 import type { WindowSample, WindowSampleInput } from "./githubWindowTransport";
 
-export type AuditEngagement = OptionalPeople<components["schemas"]["AuditEngagement"], "reviewer" | "createdBy" | "revokedBy">;
+export type AuditEngagement = OptionalPeople<components["schemas"]["AuditEngagement"], "createdBy" | "revokedBy">;
 export type AuditEngagementPage =
   Omit<paths["/api/audit-engagements"]["get"]["responses"][200]["content"]["application/json"], "engagements">
   & { engagements: AuditEngagement[] };

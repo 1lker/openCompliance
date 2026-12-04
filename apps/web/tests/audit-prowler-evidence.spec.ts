@@ -39,7 +39,6 @@ const engagement: AuditEngagement = {
   title: "Q1 AWS S3 Scanner Review",
   ...releasedTeam,
   createdByMemberId: "operator",
-  reviewer: person("auditor", "Daniel Okafor"),
   createdBy: person("operator", "Priya Shah"),
   periodFrom: "2026-01-01",
   periodUntil: "2026-02-01",

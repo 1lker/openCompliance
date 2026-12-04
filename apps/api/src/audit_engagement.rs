@@ -241,11 +241,8 @@ pub(crate) struct AuditEngagement {
     #[schema(required = true)]
     revoked_by_display_name: Option<String>,
     revoked_at: Option<DateTime<Utc>>,
-    /// The reviewer by display name. People by name are left out of the handoff export, which
+    /// The creator by display name. People by name are left out of the handoff export, which
     /// keeps its format.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[sqlx(json(nullable))]
-    reviewer: Option<PersonRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[sqlx(json(nullable))]
     created_by: Option<PersonRef>,
@@ -256,21 +253,15 @@ pub(crate) struct AuditEngagement {
 
 impl NamesPeople for AuditEngagement {
     fn people(&mut self) -> Vec<&mut PersonRef> {
-        [
-            &mut self.reviewer,
-            &mut self.created_by,
-            &mut self.revoked_by,
-        ]
-        .into_iter()
-        .flatten()
-        .collect()
+        [&mut self.created_by, &mut self.revoked_by]
+            .into_iter()
+            .flatten()
+            .collect()
     }
 }
 
 /// The engagement's people by display name, selected next to the columns of `audit_engagements e`.
 const PEOPLE_SQL: &str = concat!(
-    person_sql!("e.workspace_id", "e.reviewer_member_id"),
-    " AS reviewer, ",
     person_sql!("e.workspace_id", "e.created_by_member_id"),
     " AS created_by, ",
     person_sql!("e.workspace_id", "e.revoked_by_member_id"),

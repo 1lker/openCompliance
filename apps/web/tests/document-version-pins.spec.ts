@@ -25,7 +25,7 @@ const pin = {
 const engagement = {
   id: "audit-1", workspaceId: "northwind", title: "Q3 access review audit", ...releasedTeam,
   createdByMemberId: operator.memberId, periodFrom: "2026-07-01", periodUntil: "2026-10-01", periodState: "ended",
-  createdAt: "2026-10-04T12:00:00Z", reviewer: person(reviewer.memberId, "Marco Ruiz"),
+  createdAt: "2026-10-04T12:00:00Z",
   createdBy: person(operator.memberId, "Priya Shah"),
 } satisfies components["schemas"]["AuditEngagement"];
 const selected = {

@@ -186,7 +186,7 @@ export function isAuditEngagement(value: unknown): value is AuditEngagement {
     && isOptionalText(value.invitedByDisplayName)
     && (value.createdByDisplayName === undefined || isOptionalText(value.createdByDisplayName))
     && (value.revokedByDisplayName === undefined || isOptionalText(value.revokedByDisplayName))
-    && peopleOf(value, { reviewer: "reviewerMemberId", createdBy: "createdByMemberId", revokedBy: "revokedByMemberId" }) !== undefined;
+    && peopleOf(value, { createdBy: "createdByMemberId", revokedBy: "revokedByMemberId" }) !== undefined;
 }
 
 function isFeedbackSelection(value: unknown): value is FeedbackSelection {
