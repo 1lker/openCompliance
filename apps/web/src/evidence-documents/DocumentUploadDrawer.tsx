@@ -25,13 +25,15 @@ const typeNames: Record<string, string> = {
   "text/csv": "CSV",
 };
 
+const STORAGE_UNAVAILABLE = "document_storage_unavailable";
+
 /** What each upload refusal means, by the server's reason code. */
 export const uploadFailureMessages: Record<string, string> = {
+  [STORAGE_UNAVAILABLE]: "Document storage is not set up on this server.",
   document_type_not_allowed: "This file type is not accepted.",
   document_too_large: "This file is larger than the upload limit.",
   document_hash_mismatch: "The file changed while uploading. Choose it again.",
   document_empty: "This file is empty.",
-  document_storage_unavailable: "Private document storage is not configured for this workspace.",
   document_access_denied: "Your role cannot upload documents.",
 };
 
@@ -46,13 +48,15 @@ function titleFromFile(name: string): string {
   return dot > 0 ? name.slice(0, dot) : name;
 }
 
-export function DocumentUploadDrawer({ access, limits, target, onClose, onUploaded, onAccessChange }: {
+export function DocumentUploadDrawer({ access, limits, target, onClose, onUploaded, onStorageUnavailable, onAccessChange }: {
   access: WorkspaceAccess;
   /** Known once the document list has loaded; the server checks size and type either way. */
   limits: DocumentLimits | null;
   target: UploadTarget | null;
   onClose: () => void;
   onUploaded: (documentId: string, message: string) => void;
+  /** The server has no private storage after all: the page reloads and says so, instead of this form failing. */
+  onStorageUnavailable: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const [file, setFile] = useState<File | null>(null);
@@ -117,6 +121,10 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
         return;
       }
       const reason = failure instanceof DocumentApiError ? failure.reason : undefined;
+      if (reason === STORAGE_UNAVAILABLE) {
+        onStorageUnavailable();
+        return;
+      }
       setError((reason && uploadFailureMessages[reason]) ?? "The document could not be uploaded. Try again.");
     } finally {
       setBusy(false);

@@ -2,7 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { views } from "../workspace-nav";
 import { documentsSearch } from "./route";
-import { requestDocumentUpload } from "./uploadRequests";
+import { requestDocumentUpload, useDocumentStorageSetUp } from "./uploadRequests";
 
 /** Tabs between check results and private documents inside Evidence. */
 export function EvidenceSections({ current }: { current: "checks" | "documents" }) {
@@ -14,8 +14,13 @@ export function EvidenceSections({ current }: { current: "checks" | "documents" 
   );
 }
 
-/** Opens the upload drawer; from outside the documents view it first opens that view. */
+/**
+ * Opens the upload drawer; from outside the documents view it first opens that view. It is not drawn
+ * once the documents view has found that storage is not set up: the view says so in its place.
+ */
 export function UploadDocumentAction({ onOpenDocuments }: { onOpenDocuments?: () => void }) {
+  const storageSetUp = useDocumentStorageSetUp();
+  if (storageSetUp === false) return null;
   return (
     <Button
       label="Upload document"
