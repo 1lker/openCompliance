@@ -257,8 +257,10 @@ function WorkspaceRailDock({
       <VStack gap={0.5} className="workspace-rail-utilities">
         {isExampleWorkspace && roleSwitchMenu && <HStack className="workspace-rail-utility">{roleSwitchMenu}</HStack>}
         <HStack className="workspace-rail-utility">{appearanceMenu}</HStack>
-        <AboutButton layout="rail" />
-        {signOutControl}
+        <HStack gap={0.5}>
+          <AboutButton layout="rail" />
+          {signOutControl}
+        </HStack>
       </VStack>
     </VStack>
   );

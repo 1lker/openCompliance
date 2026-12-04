@@ -7,11 +7,30 @@ import { posix } from "node:path";
 // come from Astryx or from a wrapper in src/ui, and CSS lives in the shared layer. These rules freeze
 // the module CSS and inline styles that exist today so that nothing new arrives while each family
 // moves to the shared layer.
+//
+// What it stops, in every script file under src (js, jsx, mjs, cjs, ts, tsx, mts, cts; nothing under
+// src is ignored) except src/ui and src/main.tsx:
+//   - importing a stylesheet (css, pcss, postcss, sss, scss, sass, less, styl, stylus, with or without a
+//     query) other than the allowlisted pairs below, by import, export-from, `import x = require()`,
+//     import() or import.meta.glob;
+//   - a `style` JSX attribute, a `style` property in an object literal (so `{...{ style }}`, a props
+//     object and createElement are seen), and a `style` passed to createElement or cloneElement.
+//
+// What it does not stop. A reviewer has to read the diff for these:
+//   - growth of the allowlist below or of eslint-suppressions.json. Both are plain files in the diff,
+//     and `eslint --suppress-rule` can add to the second. A reviewer refuses any diff that adds to them;
+//     a swap (one `style` removed, another added in the same file) hides in the same count.
+//   - editing an allowlisted CSS file. "Frozen" means the set of files and of their importers, not their
+//     content. tests/design-language.spec.ts rejects an `@import` inside any CSS file under src.
+//   - a `style` that reaches an element through an object the rule cannot see written out (`<div {...props} />`
+//     where `props` is a parameter or comes from a call), `<style>{css}</style>`, `element.style.x = ...`,
+//     an import path computed at run time, a stylesheet linked from index.html, and `import.meta.glob` of a
+//     pattern that names no stylesheet extension.
 
 /**
- * Module CSS that exists today, and the only files that may import it. This list may only shrink:
- * delete a line when its family moves to the shared layer. Do not add a line to make a new import
- * pass; use an Astryx component or a wrapper in src/ui instead.
+ * Module CSS that exists today, and the only files that may import it. Delete a line when its family
+ * moves to the shared layer. Do not add a line to make a new import pass; use an Astryx component or
+ * a wrapper in src/ui instead. Nothing here stops an added line, so a diff that adds one is refused.
  */
 const moduleCss = {
   "src/assignment-members/assignment-members.css": ["src/assignment-members/AssignmentMemberSelector.tsx"],
@@ -54,14 +73,23 @@ const moduleCss = {
   "src/workspace-shell.css": ["src/WorkspaceShell.tsx"],
 };
 
+// Every extension Vite compiles as a stylesheet without a further dependency, plus the preprocessor ones.
+const stylesheetExtensions = ["css", "pcss", "postcss", "sss", "scss", "sass", "less", "styl", "stylus"];
+const stylesheetGroups = stylesheetExtensions.flatMap((extension) => [`**/*.${extension}`, `**/*.${extension}?*`]);
+const stylesheetPath = `\\.(${stylesheetExtensions.join("|")})(\\?.*)?$`;
+// A glob pattern names a stylesheet by an extension that ends it, ends a query or sits in a brace list.
+const stylesheetGlob = `(^|[.{,])(${stylesheetExtensions.join("|")})($|[?,}])`;
+
 const cssMessage = "Module CSS is frozen. Build from an Astryx component or a wrapper in src/ui; CSS belongs "
-  + "to the shared layer in src/ui. The existing files are allowlisted in eslint.config.js and that list only shrinks.";
+  + "to the shared layer in src/ui. The existing files are allowlisted in eslint.config.js: do not add to that "
+  + "list, a reviewer refuses a diff that does.";
 
 const styleMessage = "No inline styles in new code. Use an Astryx prop, an Astryx component or a wrapper in src/ui. "
-  + "Existing uses are recorded in eslint-suppressions.json, which only shrinks (eslint --prune-suppressions).";
+  + "Existing uses are recorded in eslint-suppressions.json: do not add to it, a reviewer refuses a diff that "
+  + "does. After removing a use, run eslint --prune-suppressions.";
 
 function cssImports(allowed = []) {
-  return { patterns: [{ group: ["**/*.css", "**/*.css?*", ...allowed.map((path) => `!${path}`)], message: cssMessage }] };
+  return { patterns: [{ group: [...stylesheetGroups, ...allowed.map((path) => `!${path}`)], message: cssMessage }] };
 }
 
 function importSpecifier(importer, css) {
@@ -76,24 +104,35 @@ for (const [css, importers] of Object.entries(moduleCss)) {
   }
 }
 
+const scriptFiles = ["src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"];
+
 export default [
-  { ignores: ["dist/**", "src/generated/**"] },
+  { ignores: ["dist/**"] },
   {
-    files: ["src/**/*.{ts,tsx}"],
+    files: scriptFiles,
     languageOptions: { parser: tsParser },
     linterOptions: { noInlineConfig: true },
   },
   {
     // The shared layer (src/ui) owns CSS, and src/main.tsx loads the theme and the global stylesheet.
-    files: ["src/**/*.{ts,tsx}"],
+    files: scriptFiles,
     ignores: ["src/ui/**", "src/main.tsx"],
     rules: {
       "no-restricted-imports": ["error", cssImports()],
       "no-restricted-syntax": [
         "error",
         { selector: "JSXAttribute[name.name='style']", message: styleMessage },
-        // no-restricted-imports does not see import(); a lazy CSS import is still a CSS import.
-        { selector: "ImportExpression[source.value=/\\.css(\\?.*)?$/]", message: cssMessage },
+        // A style handed over in an object literal: a spread, a props object or createElement.
+        { selector: "ObjectExpression > Property[key.name='style'], ObjectExpression > Property[key.value='style']", message: styleMessage },
+        // no-restricted-imports does not see import(); a lazy stylesheet import is still a stylesheet import.
+        { selector: `ImportExpression[source.value=/${stylesheetPath}/]`, message: cssMessage },
+        { selector: `ImportExpression > TemplateLiteral > TemplateElement[value.raw=/${stylesheetPath}/]`, message: cssMessage },
+        // import.meta.glob loads whatever it matches; a pattern that names a stylesheet loads stylesheets.
+        {
+          selector: "CallExpression[callee.object.type='MetaProperty'][callee.property.name=/^glob(Eager)?$/]"
+            + `:has(Literal[value=/${stylesheetGlob}/], TemplateElement[value.raw=/${stylesheetGlob}/])`,
+          message: cssMessage,
+        },
       ],
     },
   },

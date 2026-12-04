@@ -2,7 +2,7 @@
 
 Decided 4 Dec 2026 for `main` `b4e2694`. This section is canonical. Where it differs from an older line in this file, this section wins; each such difference is listed in "What this changes in the older text" at the end.
 
-Open Compliance has one design language of its own. It is built on [Astryx](https://github.com/meta/astryx) (`@astryxdesign/core` 0.7.17, theme Neutral, by Meta Open Source, MIT; [documentation](https://astryx.atmeta.com/storybook/)). Credit: the first line of this file, the README, and an `About` item in the account menu that reads `Interface built with Astryx`.
+Open Compliance has one design language of its own. It is built on [Astryx](https://github.com/meta/astryx) (`@astryxdesign/core` 0.7.17, theme Neutral, by Meta Open Source, MIT; [documentation](https://astryx.atmeta.com/storybook/)). Credit: this paragraph, the README, and `About` in the account area, which opens a dialog headed `Interface built with Astryx` (today a button in the rail dock and in the participant top bar; the decided account menu will hold it).
 
 Sources used: the component inventory and interaction census of 4 Dec 2026, the twelve contact sheets, UX-FOUNDATION.md (approved 3 Dec), and each Astryx component's own `*.doc.mjs`. Astryx facts below were read from those docs, not from memory.
 
@@ -14,7 +14,7 @@ Sources used: the component inventory and interaction census of 4 Dec 2026, the 
 4. **Quiet by default.** A status is a word with a small mark. A badge exists for exactly two states in the whole product (section 2.3).
 5. **The URL says what is open.** Reload, Back and a copied link all give the same screen.
 
-`pnpm --dir apps/web lint` enforces rules 1 and 2 locally. It refuses a CSS import outside `apps/web/src/ui`, `src/main.tsx` and the allowlist in `apps/web/eslint.config.js`, and any new inline `style`. The allowlist and `eslint-suppressions.json` only shrink: delete a line when its family moves to the shared layer.
+`pnpm --dir apps/web lint` enforces only the stylesheet-import and inline-`style` part of rules 1 and 2, locally (no workflow runs it). It refuses a stylesheet import outside `apps/web/src/ui`, `src/main.tsx` and the allowlist in `apps/web/eslint.config.js`, and any new inline `style`; `tests/design-language.spec.ts` also fails on an `@import` inside a stylesheet under `src`. It does not check which properties a module's CSS sets (rule 2) or whether a job has one implementation (rule 1). It cannot stop the two lists from growing: a line added to the allowlist, or a count raised in `eslint-suppressions.json` (`eslint --suppress-rule` does that), passes lint and shows only in the diff, and a reviewer refuses a diff that adds to either. Each list shrinks by deleting a line when its family moves to the shared layer. The header of `eslint.config.js` lists what lint cannot see.
 
 ---
 
@@ -520,7 +520,7 @@ Existing and kept as they are: `format.ts`, `DateText`, `DateField`, `Identifier
 | `AccountMenu` | `Person`, `DropdownMenu` | `person`, `role`, `workspace` | Dock rows, monogram CSS |
 | `layout.css`, `breakpoints.ts`, `ui.css` | tokens | page max, measure, breakpoints, touch target | Three page widths, ten breakpoints, 26 touch-target copies |
 
-Guard rails, added to the existing lint config (no new CI job): `Badge`, `Drawer`, `Dialog`, `AlertDialog`, `Card` and `StatusDot` may be imported only under `src/ui`; module CSS may not contain the properties listed in rule 2 of section 0.
+Guard rails planned for the lint config (no new CI job), not in it yet; migration step 14 turns them on: `Badge`, `Drawer`, `Dialog`, `AlertDialog`, `Card` and `StatusDot` may be imported only under `src/ui`; module CSS may not contain the properties listed in rule 2 of section 0. What the lint enforces today is described in section 0.
 
 ### 5.2 Migration order
 
@@ -562,7 +562,10 @@ To verify while building (engineering checks, not product decisions):
 - **Pattern 11:** unchanged, and now applied to Revoke engagement, Deactivate framework and Withdraw access.
 - **"Workspace overview":** the "framed neutral result cards" and "framed audit ledger" lines are replaced by pattern 4's Home.
 - **"Shared components", rail:** the bottom dock becomes one account row with a menu.
-- **"Evidence workspace":** opening a check pushes history; `Older checks` / `Newest checks` become `Pagination`.
+- **"Evidence workspace":** opening a check pushes history; `Older checks` / `Newest checks` become `Pagination`; a check opens from the `Link` on its title, not from a button.
+- **Pattern 4, Coverage:** check results are counts, not outcome badges; only Failed and Insufficient evidence get a badge, when their count is above zero.
+- **Pattern 5:** a person opens in a peek over the list, not beside it.
+- **"Rules by area", first two paragraphs:** the Astryx link is the repository, `https://github.com/meta/astryx`, the one the credit uses, where it was `https://astryx.atmeta.com/`. A check outcome is paired with its label in the form 2.2 gives it, not always with an icon.
 
 ---
 
@@ -570,7 +573,7 @@ To verify while building (engineering checks, not product decisions):
 
 Open Compliance uses [Astryx](https://github.com/meta/astryx) with the Neutral theme. The default is Light and Monochrome. Appearance offers Light, Dark and System modes and the accents defined in [appearance.tsx](apps/web/src/appearance.tsx). Preferences stay on the current device. Optional accents extend Neutral's accent tokens with colors from its own palette. Figtree and the Neutral icon set ship with the app.
 
-Use neutral surfaces, text, lines and badges for the base interface. Keep semantic outcomes independent of the selected accent. Use Astryx error red for failed checks and destructive actions, warning amber for insufficient evidence, and neutral for passed checks. Pair each check outcome with its text label and icon.
+Use neutral surfaces, text, lines and badges for the base interface. Keep semantic outcomes independent of the selected accent. Use Astryx error red for failed checks and destructive actions, warning amber for insufficient evidence, and neutral for passed checks. Pair each check outcome with its text label, in the form section 2.2 gives it (a badge with an icon, a dot, or plain text).
 
 ## Shared components
 
@@ -594,7 +597,7 @@ Use neutral surfaces, text, lines and badges for the base interface. Keep semant
 ## Evidence workspace
 
 - Use the Astryx app shell, headings and stacks for page structure. Use theme spacing tokens for responsive gutters and keep local CSS to layout and wrapping.
-- Open a check with a button in the primary cell of the checks table. Mark the current check with `aria-current`. A check ID in the Evidence URL opens that record when available. The list is one server page of checks, newest first, with `Pagination` under it; the footer says how many checks the page shows, never a total. The page cursor and the open check both live in the URL, and opening a check pushes a history entry. A check that is not on the open page loads by its ID and shows without a current row. While another check opens, the list stays and the detail shows its placeholder (signed in, the shell's loading state covers the page until that one read returns, as it does for any navigation); `Check unavailable` appears only after that check's own read answers 404. On mobile, opening a check moves focus to its detail heading. Back to checks restores focus to the active row.
+- Open a check with the `Link` on its title in the checks table (section 4.4: a `Button` never navigates). Mark the current check with `aria-current`. A check ID in the Evidence URL opens that record when available. The list is one server page of checks, newest first, with `Pagination` under it; the footer says how many checks the page shows, never a total. The page cursor and the open check both live in the URL, and opening a check pushes a history entry. A check that is not on the open page loads by its ID and shows without a current row. While another check opens, the list stays and the detail shows its placeholder (signed in, the shell's loading state covers the page until that one read returns, as it does for any navigation); `Check unavailable` appears only after that check's own read answers 404. On mobile, opening a check moves focus to its detail heading. Back to checks restores focus to the active row.
 - Put the repository and checked time in the metadata list, followed by the check rule and ordered observations. Every observation identifies its source and recorded time. Show UTC timestamps to the precision recorded. Let long evidence text wrap and preserve its line breaks.
 - Use Astryx spinner, banner and empty state for request feedback. Keep interface copy free of emoji and preserve imported evidence.
 - Review at 360, 768 and 1440 CSS px in Chromium and WebKit. Check keyboard navigation, focus, long evidence strings and WCAG 2.2 AA contrast.
@@ -681,7 +684,7 @@ Use for overdue, failed, expiring or unowned work across scopes, and for the Ove
 - The operator Home shows the first page of the same query with `View all` to the full queue; counts carry their denominator (`4 of 31 controls overdue`).
 - Operator Home, in this order: the work queue, oldest first; coverage as counts; recent activity. No percentages, no readiness score, no stage cards. The header is `Home` and one line with the workspace name and the next audit milestone; it has no primary button because each row carries its action.
   - Needs attention: columns Item (title link, kind as supporting text), Why (time state or result per patterns 7 and 8: `Overdue · due 28 Nov 2026`, `Failed · checked 3 Dec 2026`, `Waiting since 1 Dec 2026`), Owner (`Person`) and Action (a secondary button that names its verb: `Review control`, `Upload evidence`, `Open check`, `Review policy`, `Respond`, `Assign owner`). `Mine` / `Everyone`, the count and order (`7 open · oldest first`), and `View all`.
-  - Coverage: one line of check results as outcome badges with counts (`11 controls with checks: Failed 2, Insufficient evidence 2, Passed 5, Not run 2`), then one row per active framework (`Requirements with a control: 55 of 61`, `Without a control: 6 requirements` linking to the gap filter, `Controls with failed checks: 2`), with the time of the counts in the section header.
+  - Coverage: one line of check results as counts, each a link to the filtered list, with a badge only on Failed and Insufficient evidence when their count is above zero (section 2.3; `11 controls with checks: Failed 2 · Insufficient evidence 2 · Passed 5 · Not run 2`), then one row per active framework (`Requirements with a control: 55 of 61`, `Without a control: 6 requirements` linking to the gap filter, `Controls with failed checks: 2`), with the time of the counts in the section header.
   - Recent activity: five sentences that start with a name (`Priya Shah approved Access control policy, revision 4`) and `View all`.
 - 1440 px: table. 360 px: each row stacks title, reason, owner and date; the action sits on its own line at full width.
 - States: skeleton rows; denied for roles without the queue; failure keeps the last list and its load time; empty says `Nothing needs attention` and names what is watched; a missing owner is itself a row (`No owner`), never a blank cell. A new workspace's Home has one `EmptyState` per fact: an empty queue names what is watched, and empty coverage offers `Activate a framework` and, with no connector, `Connect GitHub` as the first-run setup (pattern 3), not warning cards.
@@ -695,7 +698,7 @@ Use for workspace members, the people directory, handovers, leavers, onboarding 
 - Components: `Table`, `Avatar`, `Text`, `Code`, `TextInput`, `MultiSelector`, `Pagination`, `MoreMenu`, `Drawer`, `DateText`.
 - Columns: name (`Avatar` initials, display name, email as supporting text), role in plain text, source (identity provider or manual), status per pattern 7 (active, ended), last relevant date. Member IDs appear only in the detail, in monospace with copy.
 - Row actions (`Change role`, `Hand over work`, `Remove`) live in a `MoreMenu`; `Remove` and `Revoke` follow pattern 11. The current user's row says `You` and cannot remove itself.
-- 1440 px: full-width table inside the register layout (pattern 1), person detail beside it. 360 px: name and role on the first line, status and date as supporting text; the `MoreMenu` stays at the row end with a 44 px target.
+- 1440 px: full-width table inside the register layout (pattern 1), the person in a peek over it (section 1.2). 360 px: name and role on the first line, status and date as supporting text; the `MoreMenu` stays at the row end with a 44 px target.
 - States: skeleton rows; denied for roles that cannot list members; failure keeps the last list; an empty directory names the identity provider sync or `Add person`.
 - Focus: after a role change focus returns to the row's `MoreMenu`; after removal, to the next row.
 - Reference: none yet; first built by IAN-79.

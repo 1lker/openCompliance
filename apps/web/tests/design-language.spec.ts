@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { readdirSync, readFileSync } from "node:fs";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import { ASTRYX_CREDIT, OPEN_COMPLIANCE_LICENSE } from "../src/about/credits";
@@ -8,6 +8,7 @@ import { scanAccessibility } from "./support/accessibility";
 type Notifications = components["schemas"]["Notifications"];
 
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
+const participant = { workspaceId: "northwind", memberId: "sam-okafor", role: "participant" } satisfies WorkspaceAccess;
 
 async function mockSession(page: Page) {
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
@@ -78,25 +79,54 @@ test("a toast appears in the app's own viewport, not a fallback one", async ({ p
   await page.goto("/?view=notifications");
 
   await page.getByRole("button", { name: "Send test" }).click();
-  // Astryx also announces the message in a live region, which comes first in the document.
-  await expect(page.getByText("Test message queued. Refresh to see its result.").last()).toBeVisible();
+  // Astryx also announces the message in a one-pixel live region (role "status") that is last in the document,
+  // so look for it inside the layer region that holds toasts; the live region is outside it.
+  const viewport = page.getByRole("region", { name: "Notifications", exact: true });
+  await expect(viewport.getByText("Test message queued. Refresh to see its result.")).toBeVisible();
   await expect(page.locator("[data-astryx-toast-fallback]")).toHaveCount(0);
 });
 
+async function openNotificationsAsOperator(page: Page) {
+  await mockSession(page);
+  await page.route(/\/api\/notifications(?:\?|$)/, (route) => route.fulfill({
+    json: { access: operator, settings: null, channels: [], deliveries: [], nextAfter: null } satisfies Notifications,
+  }));
+  await page.goto("/?view=notifications");
+  await expect(page.getByRole("heading", { name: "Notifications", level: 1 })).toBeVisible();
+}
+
+/**
+ * Opens About from the keyboard (WebKit does not focus a button on click), checks that each license sits under
+ * its own heading and that Close is the dialog's only control of that name, then closes it and expects focus back.
+ */
+async function openAndCloseAbout(page: Page, opener: Locator, closeWith: "Escape" | "Close") {
+  await opener.focus();
+  await opener.press("Enter");
+
+  const dialog = page.getByRole("dialog", { name: "About Open Compliance" });
+  await expect(dialog).toBeVisible();
+  const own = dialog.getByRole("region", { name: "Open Compliance", exact: true });
+  await expect(own.getByText(OPEN_COMPLIANCE_LICENSE.license, { exact: true })).toBeVisible();
+  await expect(own.getByRole("link", { name: /Open Compliance license/ })).toHaveAttribute("href", OPEN_COMPLIANCE_LICENSE.licenseText);
+  const credit = dialog.getByRole("region", { name: /^Interface built with Astryx/ });
+  await expect(credit.getByText(ASTRYX_CREDIT.license, { exact: true })).toBeVisible();
+  await expect(credit.getByRole("link", { name: /Astryx license/ })).toHaveAttribute("href", ASTRYX_CREDIT.licenseText);
+  await expect(dialog.getByRole("button", { name: "Close" })).toHaveCount(1);
+
+  if (closeWith === "Escape") await page.keyboard.press("Escape");
+  else await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+}
+
 test.describe("About", () => {
   test.beforeEach(async ({ page }) => {
-    await mockSession(page);
-    await page.route(/\/api\/notifications(?:\?|$)/, (route) => route.fulfill({
-      json: { access: operator, settings: null, channels: [], deliveries: [], nextAfter: null } satisfies Notifications,
-    }));
-    await page.goto("/?view=notifications");
-    await expect(page.getByRole("heading", { name: "Notifications", level: 1 })).toBeVisible();
+    await openNotificationsAsOperator(page);
   });
 
   test("credits Astryx with its link and license from the account area, and returns focus on close", async ({ page }) => {
     await openAccountArea(page);
     const opener = page.getByRole("button", { name: "About", exact: true });
-    // WebKit does not focus a button on click, so open it from the keyboard, as its users do.
     await opener.focus();
     await opener.press("Enter");
 
@@ -105,10 +135,6 @@ test.describe("About", () => {
     await expect(dialog.getByRole("heading", { name: "Interface built with Astryx" })).toBeVisible();
     await expect(dialog.getByRole("link", { name: /^Astryx/ }).first()).toHaveAttribute("href", ASTRYX_CREDIT.homepage);
     for (const name of ASTRYX_CREDIT.packages) await expect(dialog.getByText(name, { exact: true })).toBeVisible();
-    await expect(dialog.getByText("MIT", { exact: true })).toBeVisible();
-    await expect(dialog.getByRole("link", { name: /Astryx license/ })).toHaveAttribute("href", ASTRYX_CREDIT.licenseText);
-    await expect(dialog.getByText(OPEN_COMPLIANCE_LICENSE.license, { exact: true })).toBeVisible();
-    await expect(dialog.getByRole("link", { name: /Open Compliance license/ })).toHaveAttribute("href", OPEN_COMPLIANCE_LICENSE.licenseText);
 
     const layout = await page.evaluate(() => ({
       clientWidth: document.documentElement.clientWidth,
@@ -123,6 +149,19 @@ test.describe("About", () => {
     await expect(opener).toBeFocused();
   });
 
+  test("opens from the rail, each license under its own heading, and closes with its one Close button", async ({ page }) => {
+    await openAccountArea(page);
+    await openAndCloseAbout(page, page.getByRole("button", { name: "About", exact: true }), "Close");
+  });
+
+  test("opens from the collapsed rail's icon", async ({ page }) => {
+    test.skip((page.viewportSize()?.width ?? 1440) < 1024, "The rail collapses only in the desktop layout");
+    const nav = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
+    await nav.getByRole("button", { name: "Collapse sidebar", exact: true }).click();
+    await expect(nav.getByRole("button", { name: "Expand sidebar", exact: true })).toBeVisible();
+    await openAndCloseAbout(page, nav.getByRole("button", { name: "About", exact: true }), "Escape");
+  });
+
   test("serves the Astryx license text it links to", async ({ request, baseURL }) => {
     const response = await request.get(new URL(ASTRYX_CREDIT.licenseText, baseURL).toString());
     expect(response.ok()).toBe(true);
@@ -134,6 +173,31 @@ test.describe("About", () => {
     expect(response.ok()).toBe(true);
     expect(await response.text()).toBe(readFileSync(new URL("../../../LICENSE", import.meta.url), "utf8"));
   });
+});
+
+test("About opens from the participant top bar", async ({ page }) => {
+  await page.route("**/api/session", (route) => route.fulfill({ json: participant }));
+  await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
+  await page.route(/\/api\/policy-acknowledgements(?:\?|$)/, (route) => route.fulfill({
+    json: { access: participant, assignments: [], nextBefore: null },
+  }));
+  await page.goto("/?view=assigned-policies");
+  const opener = page.getByRole("button", { name: "About", exact: true });
+  await expect(opener).toBeVisible();
+  await openAndCloseAbout(page, opener, "Close");
+});
+
+test("the rail's dock does not cover the last navigation link at 1440 by 1000", async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 1024, "The rail and its dock are the desktop layout");
+  await openNotificationsAsOperator(page);
+  const last = page.getByRole("navigation", { name: "Workspace navigation", exact: true }).getByRole("link", { name: "Setup check", exact: true });
+  await expect(last).toBeVisible();
+  // Visible is not enough: a dock that grows taller covers the end of the list, and Playwright still calls it visible.
+  const reachable = await last.evaluate((link) => {
+    const box = link.getBoundingClientRect();
+    return link.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  });
+  expect(reachable).toBe(true);
 });
 
 test("Open Compliance's license matches the one its manifests declare", () => {
@@ -152,4 +216,13 @@ test("the credit matches the license and homepage Astryx declares", () => {
     expect(manifest.license).toBe(ASTRYX_CREDIT.license);
     expect(manifest.homepage.replace(/#.*$/, "")).toBe(ASTRYX_CREDIT.homepage);
   }
+});
+
+test("no stylesheet under src pulls in another with @import, which the lint cannot see", () => {
+  const src = new URL("../src/", import.meta.url);
+  const sheets = readdirSync(src, { recursive: true, encoding: "utf8" })
+    .filter((path) => /\.(css|pcss|postcss|sss|scss|sass|less|styl|stylus)$/.test(path));
+  expect(sheets.length).toBeGreaterThan(0);
+  const importing = sheets.filter((path) => /@import\b/i.test(readFileSync(new URL(path, src), "utf8").replace(/\/\*[\s\S]*?\*\//g, "")));
+  expect(importing).toEqual([]);
 });
