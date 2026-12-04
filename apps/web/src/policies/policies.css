@@ -31,13 +31,6 @@
   padding: var(--spacing-3) var(--spacing-4);
 }
 
-.policy-form {
-  display: flex;
-  flex-direction: column;
-  block-size: 100%;
-  min-block-size: 0;
-}
-
 .policy-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

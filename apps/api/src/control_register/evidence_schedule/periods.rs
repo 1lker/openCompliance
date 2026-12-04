@@ -21,7 +21,7 @@ use crate::{
     api_error,
     control_register::{
         ControlActivity, LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, TODAY_UTC,
-        date_overdue, evidence_requests::REQUEST_UNSUBMITTED, invalid,
+        date_overdue, evidence_requests::REQUEST_AWAITING_SUBMISSION, invalid,
         manual_evidence::EvidenceDates, not_found, operator, positive_id, record_activity,
         revisions::require_control,
     },
@@ -235,8 +235,8 @@ pub(crate) async fn list(
                           WHERE NOT evidence.own GROUP BY evidence.revision) other) AS other_revision_evidence,
                    (SELECT jsonb_build_object(
                         'id',request.id::text,
-                        'submitted',NOT {REQUEST_UNSUBMITTED},
-                        'overdue',{REQUEST_UNSUBMITTED} AND {overdue},
+                        'submitted',NOT {REQUEST_AWAITING_SUBMISSION},
+                        'overdue',{REQUEST_AWAITING_SUBMISSION} AND {overdue},
                         'assignee',{assignee},'assigneeActive',{assignee_active},
                         'reassignedFrom',{reassigned},'dueOn',request.due_on)
                     FROM control_evidence_request_periods period

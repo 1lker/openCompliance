@@ -19,6 +19,11 @@ import { posix } from "node:path";
 //     including with import().
 //     A screen confirms an action with useActionToast from src/ui/feedback.ts, and LayerProvider in App.tsx
 //     mounts the one toast viewport;
+//   - importing Astryx's Drawer (`@astryxdesign/core/Drawer`, or Drawer and DrawerHeader from
+//     `@astryxdesign/core`, including with import() and export-from) anywhere but src/ui/overlay. A form drawer is
+//     FormDrawer (DESIGN.md 1.6), which builds the one footer, and a read-only side panel is InfoDrawer, both in
+//     src/ui/overlay. It is an import rule, so an alias, a constant, a computed prop or a spread cannot get past it;
+//     a form in a Dialog is not a drawer and is not covered;
 //   - role="alert" on any element but a `Banner` (a bare error paragraph), as an attribute in any spelling
 //     or as a `role` property in an object literal, and status="success" on any element (a success banner).
 //     A failed field shows the input's `status`, a failed form or page an error `Banner`, and a success a
@@ -30,7 +35,9 @@ import { posix } from "node:path";
 //     a swap (one `style` removed, another added in the same file) hides in the same count.
 //   - editing an allowlisted CSS file. "Frozen" means the set of files and of their importers, not their
 //     content. tests/design-language.spec.ts rejects an `@import` inside any CSS file under src.
-//   - a toast hook re-exported from a file in src/ui and imported by a screen: src/ui is not linted.
+//   - a toast hook re-exported from a file in src/ui and imported by a screen: src/ui is not linted, and nor is a
+//     Drawer re-exported from a file in src/ui/overlay.
+//   - another Astryx surface (BottomSheet, Dialog, Popover) used as a form container of the screen's own.
 //   - a `role` or `status` that reaches an element through an object the rule cannot see written out, as
 //     for `style` below.
 //   - a `style` that reaches an element through an object the rule cannot see written out (`<div {...props} />`
@@ -59,7 +66,6 @@ const moduleCss = {
     "src/framework-packs/FrameworkPacks.tsx",
     "src/framework-packs/GapView.tsx",
   ],
-  "src/github-schedule/schedule-drawer.css": ["src/github-schedule/ScheduleDrawer.tsx"],
   "src/google-workspace/google-workspace.css": ["src/google-workspace/GoogleWorkspaceConnector.tsx"],
   "src/login.css": ["src/WorkspaceFeedback.tsx", "src/WorkspaceSignIn.tsx"],
   "src/members/members.css": ["src/members/MembersView.tsx"],
@@ -102,11 +108,26 @@ const toastMessage = "Report the outcome of an action with useActionToast from s
 const feedbackMessage = "No bare alert paragraph and no success banner. A failed field shows the input's `status`, a "
   + "failed form or page an error Banner, and a success a toast from useActionToast (src/ui/feedback.ts).";
 
+const drawerMessage = "Astryx's Drawer is imported only under src/ui/overlay. Open a form drawer with FormDrawer "
+  + "(src/ui/overlay/FormDrawer.tsx, DESIGN.md 1.6), which builds the one footer, and a read-only side panel with "
+  + "InfoDrawer (src/ui/overlay/InfoDrawer.tsx).";
+
+const drawerImports = [
+  { name: "@astryxdesign/core/Drawer", message: drawerMessage },
+  { name: "@astryxdesign/core", importNames: ["Drawer", "DrawerHeader"], message: drawerMessage },
+];
+
+// no-restricted-imports does not see import(). The root package is refused outright for a screen (the toast rule
+// below); a file in src/ui also loses it, because it could take Drawer from the namespace.
+const lazyDrawerImport = "ImportExpression[source.value=/^@astryxdesign\\/core\\/Drawer$/]";
+const lazyDrawerOrRootImport = "ImportExpression[source.value=/^@astryxdesign\\/core(\\/Drawer)?$/]";
+
 function cssImports(allowed = []) {
   return {
     paths: [
       { name: "@astryxdesign/core/Toast", message: toastMessage },
       { name: "@astryxdesign/core", importNames: ["useToast", "Toast", "ToastViewport"], message: toastMessage },
+      ...drawerImports,
     ],
     patterns: [{ group: [...stylesheetGroups, ...allowed.map((path) => `!${path}`)], message: cssMessage }],
   };
@@ -134,6 +155,15 @@ export default [
     linterOptions: { noInlineConfig: true },
   },
   {
+    // Only the drawers in src/ui/overlay may import Astryx's Drawer. The block below repeats this for the screens.
+    files: scriptFiles,
+    ignores: ["src/ui/overlay/**"],
+    rules: {
+      "no-restricted-imports": ["error", { paths: drawerImports }],
+      "no-restricted-syntax": ["error", { selector: lazyDrawerOrRootImport, message: drawerMessage }],
+    },
+  },
+  {
     // The shared layer (src/ui) owns CSS, and src/main.tsx loads the theme and the global stylesheet.
     files: scriptFiles,
     ignores: ["src/ui/**", "src/main.tsx"],
@@ -156,6 +186,8 @@ export default [
         { selector: "JSXAttribute[name.name='status']:matches([value.value='success'], [value.expression.value='success'])", message: feedbackMessage },
         // no-restricted-imports does not see import(); a lazy toast import is still a toast of its own.
         { selector: "ImportExpression[source.value=/^@astryxdesign\\/core(\\/Toast)?$/]", message: toastMessage },
+        // Astryx's Drawer by import() is still a Drawer of the screen's own.
+        { selector: lazyDrawerImport, message: drawerMessage },
         // no-restricted-imports does not see import(); a lazy stylesheet import is still a stylesheet import.
         { selector: `ImportExpression[source.value=/${stylesheetPath}/]`, message: cssMessage },
         { selector: `ImportExpression > TemplateLiteral > TemplateElement[value.raw=/${stylesheetPath}/]`, message: cssMessage },

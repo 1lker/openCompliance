@@ -1,15 +1,11 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
-import { FormLayout } from "@astryxdesign/core/FormLayout";
-import { HStack } from "@astryxdesign/core/HStack";
-import { Layout, LayoutContent, LayoutFooter } from "@astryxdesign/core/Layout";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { listControls, type Control } from "../controls/transport";
 import { bounded } from "../program-scope/useScopeRecords";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { mapControl, newRequestId, type PackKey, type Requirement } from "./transport";
 
 export type MapStart = { requirement: string | null; controlId: string | null };
@@ -92,39 +88,20 @@ export default function MapControlDrawer({ access, pack, requirements, start, is
   }
 
   return (
-    <Drawer isOpen={isOpen} onOpenChange={(open) => { if (!open) onClose(); }} label="Map control" purpose="form"
-      experimental={{ isFullWidthOnMobile: true }}>
-      <Layout
-        header={<DrawerHeader title="Map control" subtitle="Link a control to the requirement it covers."
-          onOpenChange={(open) => { if (!open) onClose(); }} />}
-        content={(
-          <LayoutContent>
-            <FormLayout defaultOptionality="required">
-              {error && <Banner status="error" role="alert" title={error} />}
-              {loadError && (
-                <Banner status="error" role="alert" title="Could not load controls."
-                  endContent={<Button label="Retry" variant="secondary" onClick={() => void load(null)} />} />
-              )}
-              <Selector label="Requirement" options={requirementOptions} value={requirementId}
-                onChange={(value) => setRequirementId(value ?? undefined)}
-                hasSearch isDisabled={busy} placeholder="Choose a requirement" width="100%" />
-              <Selector label="Control" options={controlOptions} value={controlId} onChange={(value) => setControlId(value ?? undefined)}
-                hasSearch isDisabled={busy || !controls} placeholder={controls ? "Choose a control" : "Loading controls"}
-                emptyText="No controls yet. Create a control in Controls first." width="100%" />
-              {nextBefore && <Button label="Load more controls" variant="ghost" onClick={() => void load(nextBefore)} />}
-            </FormLayout>
-          </LayoutContent>
-        )}
-        footer={(
-          <LayoutFooter hasDivider>
-            <HStack gap={2} wrap="wrap" vAlign="center">
-              <Button label="Map control" variant="primary" isDisabled={missing !== "" || busy} isLoading={busy} onClick={() => void submit()} />
-              <Button label="Cancel" variant="ghost" isDisabled={busy} onClick={onClose} />
-              {missing && <Text type="supporting">{missing}</Text>}
-            </HStack>
-          </LayoutFooter>
-        )}
-      />
-    </Drawer>
+    <FormDrawer isOpen={isOpen} title="Map control" subtitle="Link a control to the requirement it covers." onClose={onClose}
+      onSubmit={() => void submit()} submitLabel="Map control" isSubmitting={busy} disabledReason={missing || undefined}
+      error={error || undefined}>
+      {loadError && (
+        <Banner status="error" role="alert" title="Could not load controls."
+          endContent={<Button label="Retry" variant="secondary" onClick={() => void load(null)} />} />
+      )}
+      <Selector label="Requirement" options={requirementOptions} value={requirementId}
+        onChange={(value) => setRequirementId(value ?? undefined)}
+        hasSearch isDisabled={busy} placeholder="Choose a requirement" width="100%" />
+      <Selector label="Control" options={controlOptions} value={controlId} onChange={(value) => setControlId(value ?? undefined)}
+        hasSearch isDisabled={busy || !controls} placeholder={controls ? "Choose a control" : "Loading controls"}
+        emptyText="No controls yet. Create a control in Controls first." width="100%" />
+      {nextBefore && <Button label="Load more controls" variant="ghost" onClick={() => void load(nextBefore)} />}
+    </FormDrawer>
   );
 }

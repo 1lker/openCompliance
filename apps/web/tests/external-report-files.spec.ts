@@ -95,7 +95,7 @@ test("tester attaches the report file and the record shows the server's fingerpr
   // Submitting without a file names the missing file next to the field.
   await drawer.getByLabel(/Assessed on/i).fill("2026-10-15");
   await drawer.getByLabel(/Report summary/i).fill(recorded.summary);
-  await drawer.getByRole("button", { name: "Record", exact: true }).click();
+  await drawer.getByRole("button", { name: "Record evidence", exact: true }).click();
   await expect(drawer.getByText("Choose the report file.").first()).toBeVisible();
   expect(uploads).toHaveLength(0);
 
@@ -104,7 +104,7 @@ test("tester attaches the report file and the record shows the server's fingerpr
     mimeType: "application/pdf",
     buffer: Buffer.from(reportBytes),
   });
-  await drawer.getByRole("button", { name: "Record", exact: true }).click();
+  await drawer.getByRole("button", { name: "Record evidence", exact: true }).click();
   await expect.poll(() => records.length).toBe(1);
   await expect(drawer).toBeHidden();
 
@@ -171,7 +171,7 @@ test("without private storage the tester sees why up front and records the custo
   await drawer.getByLabel(/External document reference/i).fill("NORTHWIND-RPT-2026-001.pdf");
   await drawer.getByLabel(/Document SHA-256 digest/i).fill(digest);
   await drawer.getByLabel(/Report summary/i).fill(recorded.summary);
-  await drawer.getByRole("button", { name: "Record", exact: true }).click();
+  await drawer.getByRole("button", { name: "Record evidence", exact: true }).click();
   await expect.poll(() => records.length).toBe(1);
   expect(uploads).toBe(0);
   expect(records[0]).toMatchObject({ documentReference: "NORTHWIND-RPT-2026-001.pdf", documentDigest: digest });
@@ -299,7 +299,7 @@ test("after a refused upload or an unavailable file, the next attempt uploads th
     mimeType: "application/pdf",
     buffer: Buffer.from(reportBytes),
   });
-  const record = drawer.getByRole("button", { name: "Record", exact: true });
+  const record = drawer.getByRole("button", { name: "Record evidence", exact: true });
 
   // The upload's request ID was taken: the retry sends the file under a new one.
   await record.click();

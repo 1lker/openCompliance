@@ -16,7 +16,10 @@ use crate::{
     ApiError, ApiFailure, AppState,
     access::{self, Member},
     api_error,
-    control_register::{PAGE_SIZE, invalid, not_found, operator, positive_id},
+    control_register::{
+        PAGE_SIZE, evidence_requests::REQUEST_AWAITING_SUBMISSION, invalid, not_found, operator,
+        positive_id,
+    },
 };
 
 #[derive(Deserialize, ToSchema)]
@@ -407,7 +410,7 @@ pub(crate) async fn open_work(
 ) -> Result<Json<ScopeOpenWork>, ApiFailure> {
     let (mut tx, member) = operator(&state, &headers, false).await?;
     let id = positive_id(&id)?;
-    let row = sqlx::query_as::<_, OpenWorkRow>(
+    let row = sqlx::query_as::<_, OpenWorkRow>(&format!(
         "WITH controls AS (
             SELECT link.workspace_id, link.control_id
             FROM control_scope_links link
@@ -429,11 +432,7 @@ pub(crate) async fn open_work(
                 WHERE (revision.workspace_id, revision.control_id) = (control.workspace_id, control.id)
                 ORDER BY revision.revision DESC LIMIT 1
             ) latest ON TRUE
-            WHERE NOT EXISTS (
-                SELECT 1 FROM control_evidence_request_submissions submission
-                WHERE (submission.workspace_id, submission.control_id, submission.evidence_request_id)
-                    = (request.workspace_id, request.control_id, request.id)
-            )
+            WHERE {REQUEST_AWAITING_SUBMISSION}
          ), page AS (
             SELECT * FROM open ORDER BY due_on, id LIMIT $3
          )
@@ -443,7 +442,7 @@ pub(crate) async fn open_work(
                 ) ORDER BY page.due_on, page.id) FROM page), '[]'::jsonb) AS requests,
                 (SELECT count(*) FROM open) AS total
          FROM program_scope_entries entry WHERE entry.workspace_id=$1 AND entry.id=$2",
-    )
+    ))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(PAGE_SIZE as i64)

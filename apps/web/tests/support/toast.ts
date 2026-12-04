@@ -21,3 +21,11 @@ export async function dismissToasts(page: Page) {
   for (const button of (await dismiss.all()).reverse()) await button.click();
   await expect(dismiss).toHaveCount(0);
 }
+
+// A form drawer closes the toasts on screen as it opens, so none sits over its pinned footer (DESIGN.md 4.5).
+// The wait is well under the 5 s Astryx keeps a confirmation, so a toast that only timed out does not pass.
+const CLEARED_BY_FORM_MS = 2_000;
+
+export async function expectToastsClearedByForm(page: Page) {
+  await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0, { timeout: CLEARED_BY_FORM_MS });
+}

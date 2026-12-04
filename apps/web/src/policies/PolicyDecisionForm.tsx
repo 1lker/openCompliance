@@ -5,8 +5,8 @@ import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useState } from "react";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { dateInputFormat } from "./dates";
-import PolicyFormDrawer from "./PolicyFormDrawer";
 import { normalizePolicyReason, type PolicyReview, type PolicyRevision } from "./transport";
 
 type DecisionProps = { revision: PolicyRevision; busy: boolean; error: string; onCancel: () => void };
@@ -40,8 +40,8 @@ export function PolicyReviewForm({ revision, busy, error, onSave, onCancel, memb
   }
 
   return (
-    <PolicyFormDrawer isOpen title="Review revision" subtitle={`Records a decision on revision ${revision.revision}`}
-      submitLabel="Record review" busy={busy} error={error} onSubmit={submit} onCancel={onCancel}>
+    <FormDrawer title="Review revision" subtitle={`Records a decision on revision ${revision.revision}`}
+      submitLabel="Record review" isSubmitting={busy} error={error} onSubmit={submit} onClose={onCancel}>
       <RadioList label="Decision" value={decision ?? ""} isDisabled={busy} width="100%"
         status={errors.decision ? { type: "error", message: errors.decision } : undefined}
         onChange={(value) => setDecision(value as PolicyReview["decision"])}>
@@ -65,17 +65,17 @@ export function PolicyReviewForm({ revision, busy, error, onSave, onCancel, memb
           )}
         </>
       )}
-    </PolicyFormDrawer>
+    </FormDrawer>
   );
 }
 
 export function PolicyPublishConfirmation({ revision, busy, error, onPublish, onCancel }: DecisionProps & { onPublish: () => void }) {
   return (
-    <PolicyFormDrawer isOpen title="Schedule revision" subtitle={`Puts revision ${revision.revision} in force`}
-      submitLabel="Put in force" busy={busy} error={error} onSubmit={onPublish} onCancel={onCancel}>
+    <FormDrawer title="Schedule revision" subtitle={`Puts revision ${revision.revision} in force`}
+      submitLabel="Put in force" isSubmitting={busy} error={error} onSubmit={onPublish} onClose={onCancel}>
       <Text as="p">
         Revision {revision.revision} takes effect today (UTC) and replaces the revision in force.
       </Text>
-    </PolicyFormDrawer>
+    </FormDrawer>
   );
 }

@@ -65,7 +65,7 @@ async fn review_pins_submitted_custody_and_creates_one_follow_up_on_the_original
     .await;
     assert_eq!(status, StatusCode::CREATED, "{submitted}");
     let original = &submitted["request"];
-    let evidence_id = original["submission"]["evidence"]["id"].as_str().unwrap();
+    assert!(original["submission"]["manualEvidenceId"].is_null());
     assert!(original.get("review").is_none() && original.get("followsUpOn").is_none());
     definition["expectedRevision"] = json!(1);
     definition["requestId"] = json!("edit");
@@ -80,7 +80,7 @@ async fn review_pins_submitted_custody_and_creates_one_follow_up_on_the_original
     assert_eq!(status, StatusCode::CREATED, "{new}");
     access::revoke(&pool, &workspace, "assignee").await.unwrap();
 
-    let body = json!({"workspaceId":workspace,"memberId":"operator","requestId":"followup-review","manualEvidenceId":evidence_id,
+    let body = json!({"workspaceId":workspace,"memberId":"operator","requestId":"followup-review","attempt":1,
         "review":{"kind":"follow_up_requested","reason":"  Need a second custody record. ",
                    "followUp":{"assigneeMemberId":"successor","prompt":"  Confirm the previous deployment batch. ","dueOn":"2030-02-02"}}});
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
@@ -101,7 +101,7 @@ async fn review_pins_submitted_custody_and_creates_one_follow_up_on_the_original
         )
     );
     let mut changed = body.clone();
-    changed["manualEvidenceId"] = json!("999");
+    changed["attempt"] = json!(2);
     assert_eq!(
         call(&app, &review_path, Some(&operator), Some(changed)).await,
         (
@@ -147,7 +147,9 @@ async fn review_pins_submitted_custody_and_creates_one_follow_up_on_the_original
     // The submission is pinned; only the submitter's current membership is live.
     let pinned = |submission: &Value| {
         let mut submission = submission.clone();
-        submission.as_object_mut().unwrap().remove("submittedBy");
+        let fields = submission.as_object_mut().unwrap();
+        fields.remove("submittedBy");
+        fields.remove("manualEvidenceId");
         submission
     };
     assert_eq!(
@@ -155,7 +157,9 @@ async fn review_pins_submitted_custody_and_creates_one_follow_up_on_the_original
         pinned(&original["submission"])
     );
     assert_eq!(parent["review"]["decision"], "follow_up_requested");
-    assert_eq!(parent["review"]["manualEvidenceId"], evidence_id);
+    // Accepting with a follow-up records the submission as the control's evidence.
+    let evidence_id = parent["review"]["manualEvidenceId"].as_str().unwrap();
+    assert_eq!(parent["submission"]["manualEvidenceId"], evidence_id);
     assert_eq!(parent["review"]["reviewedByMemberId"], "operator");
     // Requester, submitter and reviewer come with their names; a member who left says so.
     let (status, named) = call(&app, &parent_path, Some(&operator), None).await;
@@ -224,12 +228,12 @@ async fn review_pins_submitted_custody_and_creates_one_follow_up_on_the_original
     assert_eq!(status, StatusCode::CREATED, "{child_submitted}");
     let child_evidence = &child_submitted["request"]["submission"]["evidence"];
     assert_eq!(child_evidence["controlRevision"], 1);
-    let accept = json!({"workspaceId":workspace,"memberId":"successor","requestId":"accept-child",
-        "manualEvidenceId":child_evidence["id"],"review":{"kind":"accepted","reason":"Custody metadata is complete."}});
+    let accept = json!({"workspaceId":workspace,"memberId":"operator","requestId":"accept-child",
+        "attempt":1,"review":{"kind":"accepted","reason":"Custody metadata is complete."}});
     let (status, accepted) = call(
         &app,
         &format!("{child_path}/review"),
-        Some(&successor),
+        Some(&operator),
         Some(accept),
     )
     .await;

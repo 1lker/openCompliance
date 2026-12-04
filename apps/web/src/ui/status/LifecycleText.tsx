@@ -94,7 +94,13 @@ export const LIFECYCLES = {
     resolved: done("Resolved"),
     superseded: plain("Superseded"),
   },
-  evidence_request: { submitted: done("Submitted") },
+  evidence_request: {
+    submitted: done("Submitted"),
+    returned: progress("Returned for changes"),
+    rejected: done("Rejected"),
+    assignee_inactive: attention("Assignee no longer active"),
+  },
+  evidence_review: { not_independent: attention("No independent reviewer") },
   stored_file: { reference_only: plain("Reference only, no stored file") },
   delivery: {
     sent: done("Sent"),

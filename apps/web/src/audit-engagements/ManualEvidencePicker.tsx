@@ -102,7 +102,7 @@ export default function ManualEvidencePicker({
       {inspect && control && (
         <VStack as="section" aria-labelledby="pin-manual-evidence-heading" gap={3} className="engagements-card-surface">
           <Heading level={4} id="pin-manual-evidence-heading">Confirm manual evidence</Heading>
-          <ManualEvidenceMetadata evidence={inspect} />
+          <ManualEvidenceMetadata evidence={inspect} canDownload={access.role === "operator"} />
           <Button
             label="Pin manual evidence"
             className="engagements-touch-action"

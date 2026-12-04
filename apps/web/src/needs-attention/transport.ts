@@ -4,6 +4,7 @@ import { ControlScopeError, requestControlResponse } from "../controls/transport
 import { isCheckId } from "../exception-readiness/transport";
 import { renewalHref } from "../check-exceptions/route";
 import type { components } from "../generated/schema";
+import { evidenceRequestHref } from "../overdue-evidence/transport";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { personOf } from "../people/personRecord";
 import { isProgramRecordId } from "../program-scope/transport";
@@ -23,7 +24,7 @@ const needsAttentionPath = "/api/workspace/readiness/needs-attention";
 const pageSize = 30;
 const digestPattern = /^sha256:[a-f0-9]{64}$/;
 const recordKinds: readonly AttentionRow["recordKind"][] = [
-  "control", "risk", "remediation", "exception", "policy", "follow_up", "vendor",
+  "control", "risk", "remediation", "exception", "policy", "follow_up", "vendor", "evidence_request",
 ];
 
 export const attentionGroupKeys: readonly AttentionGroupKey[] = [
@@ -68,7 +69,7 @@ function decodeRow(value: unknown): AttentionRow {
   if (!isRecord(value)) throw new ControlScopeError();
   const {
     recordKind, id, label, ownerMemberId, ownerActive, since, checkId, evidenceRevisionDigest, revision, sourceKind, sourceId,
-    vendorId,
+    vendorId, controlId,
   } = value;
   if (!recordKinds.includes(recordKind as AttentionRow["recordKind"]) || !isProgramRecordId(id) || !isText(label)
     || (ownerMemberId !== null && !isValidMemberId(ownerMemberId)) || typeof ownerActive !== "boolean"
@@ -76,7 +77,8 @@ function decodeRow(value: unknown): AttentionRow {
     || (evidenceRevisionDigest !== null && (typeof evidenceRevisionDigest !== "string" || !digestPattern.test(evidenceRevisionDigest)))
     || (revision !== null && (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1))
     || (sourceKind != null && typeof sourceKind !== "string") || (sourceId != null && typeof sourceId !== "string")
-    || (vendorId != null && typeof vendorId !== "string")) {
+    || (vendorId != null && typeof vendorId !== "string")
+    || (recordKind === "evidence_request" ? !isProgramRecordId(controlId) : controlId != null)) {
     throw new ControlScopeError();
   }
   const owner = personOf(value.owner, ownerMemberId);
@@ -95,6 +97,7 @@ function decodeRow(value: unknown): AttentionRow {
     sourceKind: (sourceKind as AttentionRow["sourceKind"]) ?? null,
     sourceId: (sourceId as string | null | undefined) ?? null,
     vendorId: (vendorId as string | null | undefined) ?? null,
+    ...(typeof controlId === "string" && { controlId }),
     scopeEntries: decodeScopeEntries(value.scopeEntries),
   };
 }
@@ -149,5 +152,7 @@ export function attentionRowHref(row: AttentionRow): string | undefined {
       return views.policies.href;
     case "vendor":
       return vendorHref(row.id);
+    case "evidence_request":
+      return row.controlId ? evidenceRequestHref(row.controlId, row.id) : views.controls.href;
   }
 }

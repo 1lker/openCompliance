@@ -87,3 +87,8 @@
 ) {
   outline: none;
 }
+
+.oc-written-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
