@@ -13,7 +13,7 @@ struct Writer {
     event: Option<&'static str>,
 }
 
-fn writers() -> [Writer; 5] {
+fn writers() -> [Writer; 7] {
     [
         Writer {
             name: "capture one change",
@@ -60,6 +60,18 @@ fn writers() -> [Writer; 5] {
             path: "/api/checks/missing/export",
             body: |workspace, _| json!({"workspaceId": workspace}),
             event: Some("evidence_exported"),
+        },
+        Writer {
+            name: "add a control",
+            path: "/api/controls",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: None,
+        },
+        Writer {
+            name: "add a member",
+            path: "/api/members",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: None,
         },
     ]
 }
